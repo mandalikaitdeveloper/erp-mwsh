@@ -32,9 +32,11 @@ export function buildForecastGroupSeedPlans(
     const codeBySlug = new Map(items.map((item) => [item.slug, item.code]));
     const suggestions = suggestForecastGroups(
         items.map((item) => ({
-            fg_slug: item.slug,
-            fg_code: item.code,
-            fg_name: item.name,
+            // The seed groups the old FG master rows (fg_id params, keyed by slug). It creates no member row for an
+            // FG item: items start fresh (BR4, N2 grant). Old rows keep their group and never count (AC10).
+            key: item.slug,
+            code: item.code,
+            name: item.name,
             category_slug: item.category_slug,
             category_name: item.category_name,
             size: item.size,
@@ -51,10 +53,10 @@ export function buildForecastGroupSeedPlans(
             name: group.name,
             name_key: normalizeForecastGroupName(group.name),
             members: group.members.map((member) => {
-                const fgCode = codeBySlug.get(member.fg_slug);
+                const fgCode = codeBySlug.get(member.key);
                 if (!fgCode) {
                     throw new Error(
-                        `Seed Forecast Group tidak menemukan kode untuk slug ${member.fg_slug}`,
+                        `Seed Forecast Group tidak menemukan kode untuk slug ${member.key}`,
                     );
                 }
                 return {

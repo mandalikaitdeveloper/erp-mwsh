@@ -35,7 +35,6 @@ importRoute.get(
 importRoute.post(
     "/execute",
     requirePerm("inventory:fg:write"),
-    requirePerm("inventory:fg-forecast:write"),
     validate("json", RequestFGImportSchema),
     executeHandler,
 );

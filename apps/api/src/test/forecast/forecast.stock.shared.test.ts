@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { loadLastOperationalRmStock, loadOpeningFgStock, loadOperationalRmStock, loadQcRmStock } from "../../modules/application/forecast/internal/forecast.stock.shared.js";
+import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
+import { loadLastOperationalRmStock, loadLiveItemStock, loadOpeningFgStock, loadOperationalRmStock, loadQcRmStock } from "../../modules/application/forecast/internal/forecast.stock.shared.js";
 
 const ACTOR = "forecast.stock@test.local";
 const PREFIX = "FSTK-";
@@ -164,5 +165,70 @@ describe("loadLastOperationalRmStock — last balance for a month without a stoc
         expect(last.has(counted.id)).toBe(false);
         expect(last.has(zero.id)).toBe(false);
         expect((await loadLastOperationalRmStock(prisma, [], 11, 2026)).size).toBe(0);
+    });
+});
+
+// S8 BR3 (README AC3, AC4, AC5, ADR 0023): the stock of an FG item is its live GOOD balance over the live Warehouses.
+describe("loadLiveItemStock — live GOOD balance at Warehouses (BR3)", () => {
+    const fixture = itemForecastFixture({ prefix: "FSTKI-" });
+    beforeEach(fixture.cleanup);
+    afterEach(fixture.cleanup);
+
+    test("AC3: sums GOOD over every Warehouse and ignores outlets and RETURN", async () => {
+        const item = await fixture.createFgItem({ suffix: "A" });
+        const w1 = await fixture.createWarehouse("1");
+        const w2 = await fixture.createWarehouse("2");
+        const outlet = await fixture.createOutlet("O1");
+        await fixture.setWarehouseStock(item.id, w1.id, 50);
+        await fixture.setWarehouseStock(item.id, w2.id, 30);
+        await fixture.setOutletStock(item.id, outlet.id, 20);
+        await fixture.setWarehouseStock(item.id, w1.id, 5, "RETURN");
+
+        const stock = await loadLiveItemStock(prisma, [item.id]);
+
+        expect(stock.get(item.id)).toBe(80);
+    });
+
+    test("AC3: REJECT and HOLD do not count", async () => {
+        const item = await fixture.createFgItem({ suffix: "B" });
+        const w1 = await fixture.createWarehouse("1");
+        await fixture.setWarehouseStock(item.id, w1.id, 7);
+        await fixture.setWarehouseStock(item.id, w1.id, 9, "REJECT");
+        await fixture.setWarehouseStock(item.id, w1.id, 11, "HOLD");
+
+        expect((await loadLiveItemStock(prisma, [item.id])).get(item.id)).toBe(7);
+    });
+
+    test("AC4: an item without a balance row reads 0", async () => {
+        const item = await fixture.createFgItem({ suffix: "C" });
+
+        const stock = await loadLiveItemStock(prisma, [item.id]);
+
+        expect(stock.get(item.id) ?? 0).toBe(0);
+        expect((await loadLiveItemStock(prisma, [])).size).toBe(0);
+    });
+
+    test("AC5: the QC Warehouse and Dalam Perjalanan count", async () => {
+        const item = await fixture.createFgItem({ suffix: "D" });
+        const qc = await fixture.createWarehouse("qc", "QC_INCOMING");
+        const inTransit = await fixture.createWarehouse("transit", "IN_TRANSIT");
+        await fixture.setWarehouseStock(item.id, qc.id, 10);
+        await fixture.setWarehouseStock(item.id, inTransit.id, 4);
+
+        expect((await loadLiveItemStock(prisma, [item.id])).get(item.id)).toBe(14);
+    });
+
+    test("a Warehouse in Trash does not count, and each item reads its own balance", async () => {
+        const first = await fixture.createFgItem({ suffix: "E1" });
+        const second = await fixture.createFgItem({ suffix: "E2" });
+        const live = await fixture.createWarehouse("live");
+        const trashed = await fixture.createWarehouse("trashed", "STANDARD", true);
+        await fixture.setWarehouseStock(first.id, live.id, 3);
+        await fixture.setWarehouseStock(first.id, trashed.id, 100);
+        await fixture.setWarehouseStock(second.id, live.id, 8);
+
+        const stock = await loadLiveItemStock(prisma, [first.id, second.id]);
+
+        expect(Object.fromEntries(stock)).toEqual({ [first.id]: 3, [second.id]: 8 });
     });
 });

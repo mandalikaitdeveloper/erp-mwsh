@@ -16,9 +16,9 @@ import {
     RequestForecastBootstrapCandidateSchema,
 } from "@erp/shared/forecast/settings/bootstrap.schema";
 import {
-    QueryForecastFgOptionSchema,
-    ResponseForecastFgOptionSchema,
-} from "@erp/shared/forecast/settings/fg-option.schema";
+    QueryForecastItemOptionSchema,
+    ResponseForecastItemOptionSchema,
+} from "@erp/shared/forecast/settings/item-option.schema";
 import {
     FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
     ResponseForecastSettingSchema,
@@ -78,13 +78,15 @@ async function cleanup(): Promise<void> {
     await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
     await prisma.forecastPercentage.deleteMany({ where: { year: { in: YEARS } } });
     await prisma.finishGoodForecastParam.updateMany({
-        where: { fg: { code: { startsWith: PREFIX } } },
+        where: { item: { sku: { startsWith: PREFIX } } },
         data: { forecast_group_id: null, forecast_role: null },
     });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: CATEGORY_PREFIX } } });
+    await prisma.forecast.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.fGSafetyStock.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: CATEGORY_PREFIX } } });
     await prisma.finishGoodSize.deleteMany({ where: { size: { gte: 9500, lte: 9699 } } });
     await prisma.forecastSetting.upsert({
         where: { id: 1 },
@@ -108,12 +110,18 @@ async function cleanup(): Promise<void> {
     });
 }
 
+// An FG item with its parameter row keyed by item_id (S8).
 async function createFg(
     suffix: string,
-    options: { edar?: number; acuan?: number | null; status?: "ACTIVE" | "FAVOURITE" | "PENDING"; size?: number } = {},
+    options: { edar?: number; acuan?: number | null; status?: "ACTIVE" | "NEW_LAUNCHING" | "DISCONTINUE"; size?: number } = {},
 ) {
-    const category = await prisma.finishGoodCategory.create({
+    const category = await prisma.itemCategory.create({
         data: { slug: `${CATEGORY_PREFIX}${suffix.toLowerCase()}`, name: "EDP" },
+    });
+    const unit = await prisma.unit.upsert({
+        where: { slug: `${CATEGORY_PREFIX}unit` },
+        create: { slug: `${CATEGORY_PREFIX}unit`, name: "FG SET ROUTE UNIT" },
+        update: {},
     });
     const sizeValue = options.size ?? 9500 + suffix.charCodeAt(0);
     const size = await prisma.finishGoodSize.upsert({
@@ -121,19 +129,23 @@ async function createFg(
         create: { size: sizeValue },
         update: {},
     });
-    const fg = await prisma.finishGood.create({
+    const item = await prisma.item.create({
         data: {
-            code: `${PREFIX}${suffix}`,
-            slug: `${PREFIX}${suffix}`.toLowerCase(),
+            sku: `${PREFIX}${suffix}`,
+            type: "FG",
             name: `${PREFIX}${suffix} 100`,
             status: options.status ?? "ACTIVE",
             category_id: category.id,
+            unit_id: unit.id,
             size_id: size.id,
+            gender: "WOMEN",
+            updated_by: ACTOR,
         },
     });
     await prisma.finishGoodForecastParam.create({
         data: {
-            fg_id: fg.id,
+            item_id: item.id,
+            item_type: "FG",
             distribution_percentage: options.edar ?? 100,
             reference_distribution_percentage: options.acuan,
             safety_percentage: 25,
@@ -141,12 +153,12 @@ async function createFg(
             lead_time: 17,
         },
     });
-    return fg;
+    return item;
 }
 
-function member(fg: { slug: string }, acuan = 100, edar = 100, safety = 20) {
+function member(fg: { id: string }, acuan = 100, edar = 100, safety = 20) {
     return {
-        fg_slug: fg.slug,
+        item_id: fg.id,
         role: "MAIN_BOTTLE" as const,
         reference_distribution_percentage: acuan,
         distribution_percentage: edar,
@@ -154,7 +166,7 @@ function member(fg: { slug: string }, acuan = 100, edar = 100, safety = 20) {
     };
 }
 
-async function postGroup(token: string, suffix: string, fg: { slug: string }, acuan = 100, edar = 100) {
+async function postGroup(token: string, suffix: string, fg: { id: string }, acuan = 100, edar = 100) {
     return app.request(`${BASE}/groups`, {
         method: "POST",
         headers: json(token),
@@ -207,7 +219,7 @@ const endpointCases = [
     { name: "group detail", path: `${BASE}/groups/${VALID_ID}`, method: "GET", denied: () => noPermToken },
     { name: "group update", path: `${BASE}/groups/${VALID_ID}`, method: "PUT", denied: () => readToken, body: { name: "Auth", version: 1, members: [] } },
     { name: "group delete", path: `${BASE}/groups/${VALID_ID}`, method: "DELETE", denied: () => readToken },
-    { name: "FG options", path: `${BASE}/fg-options`, method: "GET", denied: () => noPermToken },
+    { name: "item options", path: `${BASE}/item-options`, method: "GET", denied: () => noPermToken },
     { name: "percentage read", path: `${BASE}/percentages?year=2095`, method: "GET", denied: () => noPermToken },
     { name: "percentage update", path: `${BASE}/percentages`, method: "PUT", denied: () => readToken, body: { year: 2095, values: [] } },
     { name: "history", path: `${BASE}/history`, method: "GET", denied: () => noPermToken },
@@ -249,7 +261,7 @@ describe("forecast settings empty-permission system bypass", () => {
     const readEndpoints = [
         { name: "global read", path: BASE },
         { name: "group list", path: `${BASE}/groups` },
-        { name: "FG options", path: `${BASE}/fg-options` },
+        { name: "item options", path: `${BASE}/item-options` },
         { name: "percentage read", path: `${BASE}/percentages?year=2095` },
         { name: "history", path: `${BASE}/history` },
     ] as const;
@@ -325,9 +337,9 @@ describe("forecast settings shared response parsing", () => {
         expect(groupUpdateResponse.status).toBe(200);
         successEnvelope(ResponseForecastGroupSchema).parse(await groupUpdateResponse.json());
 
-        const fgOptionsResponse = await app.request(`${BASE}/fg-options?search=${encodeURIComponent(fg.code)}&page=1&take=25`, { headers: auth(readToken) });
+        const fgOptionsResponse = await app.request(`${BASE}/item-options?search=${encodeURIComponent(fg.sku)}&page=1&take=25`, { headers: auth(readToken) });
         expect(fgOptionsResponse.status).toBe(200);
-        paginatedEnvelope(ResponseForecastFgOptionSchema, QueryForecastFgOptionSchema).parse(await fgOptionsResponse.json());
+        paginatedEnvelope(ResponseForecastItemOptionSchema, QueryForecastItemOptionSchema).parse(await fgOptionsResponse.json());
 
         const previewResponse = await app.request(`${BASE}/groups/bootstrap-preview`, {
             method: "POST",
@@ -807,6 +819,26 @@ describe("forecast settings global routes", () => {
     });
 });
 
+describe("forecast settings group member cap (F2, S22)", () => {
+    test("returns 422 on create and update when members exceed the cap", async () => {
+        const members = Array.from({ length: 501 }, () => ({
+            item_id: VALID_ID,
+            role: "MAIN_BOTTLE" as const,
+            reference_distribution_percentage: 100,
+            distribution_percentage: 100,
+            safety_percentage: 0,
+        }));
+        const created = await app.request(`${BASE}/groups`, {
+            method: "POST", headers: json(settingsToken), body: JSON.stringify({ name: `${PREFIX}CAP`, members }),
+        });
+        expect(created.status).toBe(422);
+        const updated = await app.request(`${BASE}/groups/${VALID_ID}`, {
+            method: "PUT", headers: json(settingsToken), body: JSON.stringify({ name: `${PREFIX}CAP`, version: 1, members }),
+        });
+        expect(updated.status).toBe(422);
+    });
+});
+
 describe("forecast settings group CRUD and field permissions", () => {
     test("creates, lists, reads, updates, and deletes a group with canonical responses", async () => {
         const fg = await createFg("CRUD", { acuan: 100 });
@@ -846,7 +878,7 @@ describe("forecast settings group CRUD and field permissions", () => {
         const denied = await postGroup(settingsToken, "NULL-ACUAN-DENIED", fg, 80, 80);
         expect(denied.status).toBe(403);
         expect(await prisma.forecastGroup.count({ where: { name_key: { startsWith: PREFIX } } })).toBe(0);
-        const persisted = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } });
+        const persisted = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: fg.id } });
         expect(persisted.forecast_group_id).toBeNull();
         expect(persisted.reference_distribution_percentage).toBeNull();
         expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR } })).toBe(beforeHistory);
@@ -884,7 +916,7 @@ describe("forecast settings group CRUD and field permissions", () => {
             body: JSON.stringify({ name: edarUpdated.name, version: edarUpdated.version, members: [member(fg, 85, 90)] }),
         });
         expect(denied.status).toBe(403);
-        const unchanged = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } });
+        const unchanged = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: fg.id } });
         expect(Number(unchanged.reference_distribution_percentage)).toBe(90);
         expect(Number(unchanged.distribution_percentage)).toBe(95);
         expect((await prisma.forecastGroup.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(edarUpdated.version);
@@ -922,7 +954,7 @@ describe("forecast settings group CRUD and field permissions", () => {
         const persistedGroup = await prisma.forecastGroup.findUniqueOrThrow({ where: { id: created.id } });
         expect(persistedGroup).toMatchObject({ name: created.name, version: created.version });
         expect(await prisma.finishGoodForecastParam.count({ where: { forecast_group_id: created.id } })).toBe(1);
-        expect((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: other.id } })).forecast_group_id).toBeNull();
+        expect((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: other.id } })).forecast_group_id).toBeNull();
         expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR, group_id: created.id, action: "UPDATE" } })).toBe(0);
     });
 
@@ -937,7 +969,7 @@ describe("forecast settings group CRUD and field permissions", () => {
             body: JSON.stringify({ name: created.name, version: created.version, members: [member(fg, 80, 70)] }),
         });
         expect(denied.status).toBe(403);
-        const unchanged = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } });
+        const unchanged = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: fg.id } });
         expect(Number(unchanged.reference_distribution_percentage)).toBe(100);
         expect(Number(unchanged.distribution_percentage)).toBe(100);
         expect((await prisma.forecastGroup.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(created.version);
@@ -1002,16 +1034,16 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
     });
     test("lists eligible FG options and performs preview plus authorized confirmation", async () => {
         const fg = await createFg("BOOT", { edar: 100, acuan: null, size: 100 });
-        await createFg("PENDING", { status: "PENDING" });
-        const optionResponse = await app.request(`${BASE}/fg-options?search=${encodeURIComponent(fg.code)}&page=1&take=25`, { headers: auth(readToken) });
+        await createFg("PENDING", { status: "NEW_LAUNCHING" });
+        const optionResponse = await app.request(`${BASE}/item-options?search=${encodeURIComponent(fg.sku)}&page=1&take=25`, { headers: auth(readToken) });
         expect(optionResponse.status).toBe(200);
-        const options = paginatedEnvelope(ResponseForecastFgOptionSchema, QueryForecastFgOptionSchema).parse(await optionResponse.json()).data;
-        expect(options.items.map((item) => item.fg_slug)).toEqual([fg.slug]);
+        const options = paginatedEnvelope(ResponseForecastItemOptionSchema, QueryForecastItemOptionSchema).parse(await optionResponse.json()).data;
+        expect(options.items.map((item) => item.item_id)).toEqual([fg.id]);
 
         const previewResponse = await app.request(`${BASE}/groups/bootstrap-preview`, {
             method: "POST",
             headers: json(readToken),
-            body: JSON.stringify({ search: fg.code }),
+            body: JSON.stringify({ search: fg.sku }),
         });
         expect(previewResponse.status).toBe(200);
         const preview = successEnvelope(ResponseForecastBootstrapSchema).parse(await previewResponse.json()).data;
@@ -1020,7 +1052,7 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
             RequestForecastBootstrapCandidateSchema.parse({
                 name: group.name,
                 members: group.members.map((item) => ({
-                    fg_slug: item.fg_slug,
+                    item_id: item.item_id,
                     role: item.role,
                     reference_distribution_percentage: item.reference_distribution_percentage,
                     distribution_percentage: item.distribution_percentage,
@@ -1079,7 +1111,7 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
     });
 
     test("validates every query and mutation composition at the route boundary", async () => {
-        expect((await app.request(`${BASE}/fg-options?take=101`, { headers: auth(readToken) })).status).toBe(422);
+        expect((await app.request(`${BASE}/item-options?take=101`, { headers: auth(readToken) })).status).toBe(422);
         expect((await app.request(`${BASE}/groups/bootstrap-preview`, { method: "POST", headers: json(readToken), body: JSON.stringify({ search: "x".repeat(101) }) })).status).toBe(422);
         expect((await app.request(`${BASE}/groups/bootstrap-confirm`, { method: "POST", headers: json(settingsToken), body: JSON.stringify({ groups: [] }) })).status).toBe(422);
         expect((await app.request(`${BASE}/percentages`, { method: "PUT", headers: json(settingsToken), body: JSON.stringify({ year: 2095, values: [{ month: 1, value: 1 }, { month: 1, value: 2 }] }) })).status).toBe(422);
@@ -1091,7 +1123,8 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         const sentinel = await createFg("RESULT-SENTINEL", { acuan: 100 });
         await prisma.forecast.create({
             data: {
-                fg_id: sentinel.id,
+                item_id: sentinel.id,
+                item_type: "FG",
                 month: 11,
                 year: 2094,
                 base_forecast: 123.45,
@@ -1106,7 +1139,8 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: sentinel.id,
+                item_id: sentinel.id,
+                item_type: "FG",
                 month: 11,
                 year: 2094,
                 mean_absolute_error: 10.11,
@@ -1124,10 +1158,10 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
             forecastCount: await prisma.forecast.count(),
             safetyCount: await prisma.fGSafetyStock.count(),
             forecast: await prisma.forecast.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: sentinel.id, month: 11, year: 2094 } },
+                where: { item_id_month_year: { item_id: sentinel.id, month: 11, year: 2094 } },
             }),
             safety: await prisma.fGSafetyStock.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: sentinel.id, month: 11, year: 2094 } },
+                where: { item_id_month_year: { item_id: sentinel.id, month: 11, year: 2094 } },
             }),
         });
         const before = await snapshot();
@@ -1149,14 +1183,14 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         const previewResponse = await app.request(`${BASE}/groups/bootstrap-preview`, {
             method: "POST",
             headers: json(readToken),
-            body: JSON.stringify({ search: bootstrapFg.code }),
+            body: JSON.stringify({ search: bootstrapFg.sku }),
         });
         const preview = successEnvelope(ResponseForecastBootstrapSchema).parse(await previewResponse.json()).data;
         const reviewedGroups = preview.groups.map((group) =>
             RequestForecastBootstrapCandidateSchema.parse({
                 name: group.name,
                 members: group.members.map((item) => ({
-                    fg_slug: item.fg_slug,
+                    item_id: item.item_id,
                     role: item.role,
                     reference_distribution_percentage: item.reference_distribution_percentage,
                     distribution_percentage: item.distribution_percentage,

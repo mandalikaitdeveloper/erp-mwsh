@@ -23,7 +23,7 @@ export async function processForecastRunJob(
     const payload = ForecastRunJobPayloadSchema.parse(job.data);
     try {
         const request = RequestForecastSchema.pick({
-            fg_slug: true,
+            item_id: true,
             start_month: true,
             start_year: true,
             horizon: true,
@@ -42,14 +42,14 @@ export async function processForecastRunJob(
             "CREATE",
             `Forecast Run: ${result.processed_record_count} record(s) untuk ${payload.request.start_month}/${payload.request.start_year}`,
         );
-        if (!payload.request.fg_slug && payload.lockToken) {
+        if (!payload.request.item_id && payload.lockToken) {
             await releaseGlobalLock(payload.lockToken);
         }
         return result;
     } catch (error) {
         const attempts = job.opts?.attempts ?? 1;
         const isFinalAttempt = (job.attemptsMade ?? 0) + 1 >= attempts;
-        if (!payload.request.fg_slug && isFinalAttempt && payload.lockToken) {
+        if (!payload.request.item_id && isFinalAttempt && payload.lockToken) {
             await releaseGlobalLock(payload.lockToken);
         }
         throw error;

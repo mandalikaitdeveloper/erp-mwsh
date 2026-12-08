@@ -180,18 +180,19 @@ export const describeBulkPlanPurchase = (type: ResponseItemDTO["type"], planPurc
     withSkus(`Set Rencanakan Pembelian ${planPurchase ? "on" : "off"} on ${skus.length} ${type} items`, skus);
 
 // BR26, F4, BR19: each skipped Trash item counts once, under its first reason in this order: issuance, stock, recipe,
-// component.
-export type CleanTrashSkips = { issuance: number; stock: number; recipe: number; component: number };
+// component, then forecast (S8: an FG item keeps its forecast parameter row, a Restrict key, so it never leaves Trash).
+export type CleanTrashSkips = { issuance: number; stock: number; recipe: number; component: number; forecast: number };
 
 export const describeCleanTrash = (
     type: ResponseItemDTO["type"],
     count: number,
     skus: string[],
-    skips: CleanTrashSkips = { issuance: 0, stock: 0, recipe: 0, component: 0 },
+    skips: CleanTrashSkips = { issuance: 0, stock: 0, recipe: 0, component: 0, forecast: 0 },
 ): string => {
-    const skipped = skips.issuance + skips.stock + skips.recipe + skips.component;
+    const skipped = skips.issuance + skips.stock + skips.recipe + skips.component + skips.forecast;
+    const forecastNote = skips.forecast > 0 ? `, forecast ${skips.forecast}` : "";
     const note = skipped > 0
-        ? `, skipped ${skipped} (issuance ${skips.issuance}, stock ${skips.stock}, recipe ${skips.recipe}, component ${skips.component})`
+        ? `, skipped ${skipped} (issuance ${skips.issuance}, stock ${skips.stock}, recipe ${skips.recipe}, component ${skips.component}${forecastNote})`
         : "";
     return withSkus(`Cleaned ${count} ${type} items from Trash${note}`, skus);
 };

@@ -26,7 +26,7 @@ test("forecast settings service exposes the Task 5 functional API", async () => 
             "getGlobalSettings",
             "getGroup",
             "getPercentages",
-            "listFgOptions",
+            "listItemOptions",
             "listGroups",
             "listHistory",
             "previewBootstrap",
@@ -58,7 +58,7 @@ test("bootstrap confirmation persistence stays batched", async () => {
     expect(confirmBody).not.toContain("persistGroup(");
     expect(confirmBody).not.toContain("for (const candidate");
     expect(confirmBody).toContain("createManyAndReturn");
-    expect(confirmBody).toContain("$queryRaw<Array<{ fg_id: string }>>");
+    expect(confirmBody).toContain("$queryRaw<Array<{ item_id: string }>>");
 });
 
 test("group summaries do not materialize full group aggregates", async () => {

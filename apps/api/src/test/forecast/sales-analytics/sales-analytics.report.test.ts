@@ -107,7 +107,7 @@ describe("service: table report rows", () => {
     await setIssuance(h3.id, y.id, 2026, 1, 100);
 
     const report = await reportService.reportRows(
-      request({ scope: "SELECTED", selected_ids: [h1.slug, h2.slug], query: { tab: "hampers", ...WINDOW, sort_by: "fg_code", sort_order: "desc" } }),
+      request({ scope: "SELECTED", selected_ids: [h1.id, h2.id], query: { tab: "hampers", ...WINDOW, sort_by: "sku", sort_order: "desc" } }),
       NOW,
     );
 
@@ -116,15 +116,14 @@ describe("service: table report rows", () => {
     expect(report.total_row.total_quantity).toBe(137);
   });
 
-  test("AB4: SELECTED with a deleted, PENDING, out-of-tab, or unknown slug is 409", async () => {
+  test("AB4: SELECTED with a deleted, out-of-tab, or unknown id is 409", async () => {
     const { h1 } = await seedHampers();
     const deleted = await createFg("DEL", { category: "hampers", deleted: true });
-    const pending = await createFg("PEN", { category: "hampers", status: "PENDING" });
     const parfum = await createFg("K2", { category: "parfum" });
 
-    for (const slug of [deleted.slug, pending.slug, parfum.slug, "fsa-no-such-fg"]) {
+    for (const id of [deleted.id, parfum.id, "00000000-0000-4000-8000-000000000000"]) {
       await expect(
-        reportService.reportRows(request({ scope: "SELECTED", selected_ids: [h1.slug, slug], query: { tab: "hampers", ...WINDOW } }), NOW),
+        reportService.reportRows(request({ scope: "SELECTED", selected_ids: [h1.id, id], query: { tab: "hampers", ...WINDOW } }), NOW),
       ).rejects.toMatchObject({ statusCode: 409, code: "CONFLICT" });
     }
   });
@@ -133,7 +132,7 @@ describe("service: table report rows", () => {
     const { h1, h2 } = await seedHampers();
 
     await expect(
-      reportService.reportRows(request({ scope: "SELECTED", selected_ids: [h1.slug, h2.slug], query: { tab: "hampers", ...WINDOW, search: "One" } }), NOW),
+      reportService.reportRows(request({ scope: "SELECTED", selected_ids: [h1.id, h2.id], query: { tab: "hampers", ...WINDOW, search: "One" } }), NOW),
     ).rejects.toMatchObject({ statusCode: 409 });
   });
 
@@ -156,9 +155,9 @@ describe("service: CSV", () => {
     expect(text.startsWith("﻿")).toBe(true);
     expect(text.endsWith("\r\n")).toBe(true);
     const lines = text.slice(1).split("\r\n").filter((line) => line !== "");
-    expect(lines[0]).toBe("Kode FG,Nama FG,Kategori,Ukuran,Satuan,Qty 2026-01,MoM 2026-01 (%),Qty 2026-02,MoM 2026-02 (%),Total");
-    expect(lines[1]).toBe("FSA-H1,FSA Hampers One,Hampers Lebaran,,,10,,15,50,25");
-    expect(lines[2]).toBe("FSA-H2,FSA Hampers Two,Hampers Lebaran,,,0,,0,,0");
+    expect(lines[0]).toBe("SKU,Nama,Kategori,Ukuran,Satuan,Qty 2026-01,MoM 2026-01 (%),Qty 2026-02,MoM 2026-02 (%),Total");
+    expect(lines[1]).toBe("FSA-H1,FSA Hampers One,Hampers Lebaran,9901,PCS,10,,15,50,25");
+    expect(lines[2]).toBe("FSA-H2,FSA Hampers Two,Hampers Lebaran,9901,PCS,0,,0,,0");
     expect(lines[lines.length - 1]).toBe("TOTAL ALL HAMPERS,,,,,10,,15,50,25");
     expect(lines).toHaveLength(4);
   });
@@ -242,10 +241,10 @@ describe("routes: 401, 403, validation", () => {
     expect((await post("/print", readToken, body)).status).toBe(400);
   });
 
-  test("409 for a SELECTED slug outside the tab", async () => {
+  test("409 for a SELECTED item outside the tab", async () => {
     await seedHampers();
     const parfum = await createFg("K3", { category: "parfum" });
-    const body = { scope: "SELECTED", selected_ids: [parfum.slug], query: { tab: "hampers", ...WINDOW } };
+    const body = { scope: "SELECTED", selected_ids: [parfum.id], query: { tab: "hampers", ...WINDOW } };
 
     expect((await post("/csv", readToken, body)).status).toBe(409);
     expect((await post("/print", readToken, body)).status).toBe(409);
@@ -277,7 +276,7 @@ describe("routes: success and activity log", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
     const lines = (await response.text()).replace("﻿", "").split("\r\n").filter((line) => line !== "");
-    expect(lines.map((line) => line.split(",")[0])).toEqual(["Kode FG", "FSA-H1", "FSA-H2", "TOTAL ALL HAMPERS"]);
+    expect(lines.map((line) => line.split(",")[0])).toEqual(["SKU", "FSA-H1", "FSA-H2", "TOTAL ALL HAMPERS"]);
     expect(lines[lines.length - 1]).toBe("TOTAL ALL HAMPERS,,,,,10,,15,50,25");
 
     const summary = (await (await app.request(`/api/app/forecast/sales-analytics/summary?tab=hampers&start_year=2026&start_month=1&end_year=2026&end_month=2&channel_codes=${x.code}`, { headers: { Authorization: `Bearer ${readToken}` } })).json()) as { data: { summary: Array<{ quantity: number }> } };

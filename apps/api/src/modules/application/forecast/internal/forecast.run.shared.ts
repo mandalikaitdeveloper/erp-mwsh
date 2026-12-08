@@ -25,20 +25,20 @@ import {
     type ForecastTrend,
 } from "../../../../lib/planning/forecast.formula.utils.js";
 import { assertForecastPeriodRange, monthDate, shiftMonth } from "./forecast.period.utils.js";
-import { findFrozenMonths, lockForecastMonthsShared } from "./forecast.period-lock.shared.js";
+import { findFrozenItemMonths, lockForecastMonthsShared } from "./forecast.period-lock.shared.js";
 import { allocateStock } from "../../../../lib/planning/forecast.stock-allocation.utils.js";
-import { loadOpeningFgStock } from "./forecast.stock.shared.js";
+import { loadLiveItemStock } from "./forecast.stock.shared.js";
 import {
-    FG_SELECT,
-    FORECAST_ELIGIBLE_FG_STATUSES,
+    ITEM_SELECT,
+    toSelectedItem,
     type ForecastPeriod,
-    type SelectedFG,
+    type SelectedItem,
 } from "./forecast.types.shared.js";
 import type { ForecastRunDb } from "./forecast.db.shared.js";
 
 export type RunForecastRequest = Pick<
     RequestForecastDTO,
-    "fg_slug" | "horizon" | "model_used"
+    "item_id" | "horizon" | "model_used"
 > & Required<
     Pick<RequestForecastDTO, "start_month" | "start_year">
 >;
@@ -56,7 +56,7 @@ export type ForecastSkipReason =
     | "FG_NOT_ELIGIBLE";
 
 export type BatchRow = {
-    fg_id: string;
+    item_id: string;
     month: number;
     year: number;
     base_forecast: number;
@@ -91,7 +91,7 @@ export type PercentageSafetySeed = {
 };
 
 export type SafetyStockSeed = {
-    fg_id: string;
+    item_id: string;
     mae: number;
     ss_qty: number;
     ss_ratio: number;
@@ -104,12 +104,12 @@ export type SafetyStockSeed = {
 export type PreparedRun = {
     batch: BatchRow[];
     ssSeed: Map<string, SafetyStockSeed>;
-    skippedFgIds: string[];
+    skippedItemIds: string[];
     skippedReasons: Map<string, ForecastSkipReason>;
 };
 
 export type PrepareRunCandidatesArgs = {
-    fgs: SelectedFG[];
+    items: SelectedItem[];
     isTargetedRun: boolean;
     anchor: ForecastPeriod;
     histPeriods: ForecastPeriod[];
@@ -124,7 +124,7 @@ export type PrepareRunCandidatesArgs = {
 };
 
 export const prepareRunCandidates = ({
-    fgs,
+    items,
     isTargetedRun,
     anchor,
     histPeriods,
@@ -139,18 +139,18 @@ export const prepareRunCandidates = ({
 }: PrepareRunCandidatesArgs): PreparedRun => {
     const batch: BatchRow[] = [];
     const ssSeed = new Map<string, SafetyStockSeed>();
-    const skippedFgIds: string[] = [];
+    const skippedItemIds: string[] = [];
     const skippedReasons = new Map<string, ForecastSkipReason>();
 
-    for (const fg of fgs) {
+    for (const item of items) {
         const rawHistory = histPeriods.map(
-            (p) => issuanceMap.get(`${fg.id}|${p.year}|${p.month}`) ?? 0,
+            (p) => issuanceMap.get(`${item.id}|${p.year}|${p.month}`) ?? 0,
         );
         const anchorIssuance =
-            issuanceMap.get(`${fg.id}|${anchor.year}|${anchor.month}`) ?? 0;
+            issuanceMap.get(`${item.id}|${anchor.year}|${anchor.month}`) ?? 0;
         if (anchorIssuance <= 0) {
-            skippedFgIds.push(fg.code ?? fg.id);
-            skippedReasons.set(fg.code ?? fg.id, "NO_ANCHOR_ISSUANCE");
+            skippedItemIds.push(item.sku);
+            skippedReasons.set(item.sku, "NO_ANCHOR_ISSUANCE");
             continue;
         }
 
@@ -173,7 +173,7 @@ export const prepareRunCandidates = ({
 
         const forecasted = engineForecasted.map(normalizeEngineForecast);
         const firstForecastVal = forecasted[0] ?? 0;
-        const zParam = fg.forecast_param?.z_value;
+        const zParam = item.forecast_param?.z_value;
         const {
             mae,
             zValue,
@@ -187,17 +187,17 @@ export const prepareRunCandidates = ({
             firstForecast: firstForecastVal,
             lastActual,
             zValue: zParam == null ? null : Number(zParam),
-            leadTimeDays: fg.forecast_param?.lead_time ?? null,
+            leadTimeDays: item.forecast_param?.lead_time ?? null,
             useLeadTime,
         });
         const totalFc = forecasted.reduce((a, b) => a + b, 0);
-        const currentStockVal = stockMap.get(fg.id) ?? 0;
+        const currentStockVal = stockMap.get(item.id) ?? 0;
 
         if (systemRatioOutOfRange) {
-            const message = `System ratio FG ${fg.code ?? fg.id} di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX}`;
+            const message = `System ratio item ${item.sku} di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX}`;
             if (isTargetedRun) throw new BadRequestError(message);
-            skippedFgIds.push(fg.code ?? fg.id);
-            skippedReasons.set(fg.code ?? fg.id, "SYSTEM_RATIO_OUT_OF_RANGE");
+            skippedItemIds.push(item.sku);
+            skippedReasons.set(item.sku, "SYSTEM_RATIO_OUT_OF_RANGE");
             continue;
         }
 
@@ -208,7 +208,7 @@ export const prepareRunCandidates = ({
                 : 0;
             const isActionable = i === 0;
             batch.push({
-                fg_id: fg.id,
+                item_id: item.id,
                 month: m.month,
                 year: m.year,
                 base_forecast: projected,
@@ -222,8 +222,8 @@ export const prepareRunCandidates = ({
             });
         }
 
-        ssSeed.set(fg.id, {
-            fg_id: fg.id,
+        ssSeed.set(item.id, {
+            item_id: item.id,
             mae: Number.isFinite(mae) ? mae : 0,
             ss_qty: Number.isFinite(ssQty) ? ssQty : 0,
             ss_ratio: Number.isFinite(ssRatio) ? ssRatio : 0,
@@ -234,17 +234,17 @@ export const prepareRunCandidates = ({
         });
     }
 
-    return { batch, ssSeed, skippedFgIds, skippedReasons };
+    return { batch, ssSeed, skippedItemIds, skippedReasons };
 };
 
 export type ResolveEmptyBatchOutcomeArgs = {
     isTargetedRun: boolean;
-    skippedFgIds: string[];
+    skippedItemIds: string[];
     skippedReasons: Map<string, ForecastSkipReason>;
     anchor: ForecastPeriod;
 };
 
-// When every FG candidate got skipped, a targeted run (single fg_slug) has
+// When every FG candidate got skipped, a targeted run (single item_id) has
 // nowhere else to report the failure but an error — the user asked for one
 // specific FG and it can't be forecasted. A bulk run has no single target to
 // blame: skipping everyone is a valid outcome (e.g. a fresh anchor month with
@@ -252,43 +252,44 @@ export type ResolveEmptyBatchOutcomeArgs = {
 // with a full skip report instead of failing the whole background job.
 export const resolveEmptyBatchOutcome = ({
     isTargetedRun,
-    skippedFgIds,
+    skippedItemIds,
     skippedReasons,
     anchor,
 }: ResolveEmptyBatchOutcomeArgs): ResponseForecastRunDTO => {
-    const allRatioOverflow = skippedFgIds.every(
+    const allRatioOverflow = skippedItemIds.every(
         (code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE",
     );
     const message = allRatioOverflow
-        ? `Semua FG dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedFgIds.length} FG)`
+        ? `Semua item dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedItemIds.length} item)`
         : `Tidak ada data issuance pada bulan anchor ${anchor.month}/${anchor.year}`;
 
     if (isTargetedRun) throw new BadRequestError(message);
 
     return {
-        message: `${message} — ${skippedFgIds.length} FG dilewati, tidak ada yang diproses.`,
+        message: `${message} — ${skippedItemIds.length} item dilewati, tidak ada yang diproses.`,
         processed_fg_count: 0,
         processed_record_count: 0,
-        skipped_fg_count: skippedFgIds.length,
-        skipped_fgs: skippedFgIds,
+        skipped_fg_count: skippedItemIds.length,
+        skipped_items: skippedItemIds,
+        skipped_details: skippedItemIds.map((sku) => ({ sku, reason: skippedReasons.get(sku) ?? "FG_NOT_ELIGIBLE" })),
     };
 };
 
-export const groupRowsByFg = (batch: BatchRow[]): Map<string, BatchRow[]> => {
-    const rowsByFg = new Map<string, BatchRow[]>();
+export const groupRowsByItem = (batch: BatchRow[]): Map<string, BatchRow[]> => {
+    const rowsByItem = new Map<string, BatchRow[]>();
     for (const row of batch) {
-        const rows = rowsByFg.get(row.fg_id) ?? [];
+        const rows = rowsByItem.get(row.item_id) ?? [];
         rows.push(row);
-        rowsByFg.set(row.fg_id, rows);
+        rowsByItem.set(row.item_id, rows);
     }
-    return rowsByFg;
+    return rowsByItem;
 };
 
 export type ProcessRunChunkArgs = {
     tx: Prisma.TransactionClient;
-    chunkFgIds: string[];
+    chunkItemIds: string[];
     isTargetedRun: boolean;
-    rowsByFg: Map<string, BatchRow[]>;
+    rowsByItem: Map<string, BatchRow[]>;
     safetyStockSeeds: Map<string, SafetyStockSeed>;
     existingAdditionalRatios: Map<string, number>;
     monthsRange: ForecastPeriod[];
@@ -303,14 +304,14 @@ export type ProcessRunChunkArgs = {
 export type ProcessRunChunkResult = {
     recordCount: number;
     fgCount: number;
-    skippedFgIds: string[];
+    skippedItemIds: string[];
 };
 
 export const processRunChunk = async ({
     tx,
-    chunkFgIds,
+    chunkItemIds,
     isTargetedRun,
-    rowsByFg,
+    rowsByItem,
     safetyStockSeeds,
     existingAdditionalRatios,
     monthsRange,
@@ -324,62 +325,62 @@ export const processRunChunk = async ({
     // finish_goods → forecasts) so a concurrent finalize cannot commit between
     // the frozen check and the insert.
     await lockForecastMonthsShared(tx, monthsRange);
-    const frozenMonths = await findFrozenMonths(tx, monthsRange, false);
+    const frozenMonths = await findFrozenItemMonths(tx, monthsRange, false);
 
-    const lockedFgs = await tx.$queryRaw<
+    const lockedItems = await tx.$queryRaw<
         Array<{
             id: string;
-            status: "PENDING" | "ACTIVE" | "FAVOURITE";
+            type: "FG" | "RM";
+            status: "ACTIVE" | "NEW_LAUNCHING" | "DISCONTINUE";
             deleted_at: Date | null;
         }>
     >`
-            SELECT id, status, deleted_at
-            FROM "finish_goods"
-            WHERE id IN (${Prisma.join(chunkFgIds)})
+            SELECT id, type, status, deleted_at
+            FROM "items"
+            WHERE id IN (${Prisma.join(chunkItemIds)})
             ORDER BY id ASC
             FOR UPDATE
         `;
-    const eligibleFgIds = new Set(
-        lockedFgs
+    const eligibleItemIds = new Set(
+        lockedItems
             .filter(
-                (fg) =>
-                    fg.deleted_at === null &&
-                    FORECAST_ELIGIBLE_FG_STATUSES.some(
-                        (status) => status === fg.status,
-                    ),
+                (item) =>
+                    item.deleted_at === null &&
+                    item.type === "FG" &&
+                    item.status === "ACTIVE",
             )
-            .map((fg) => fg.id),
+            .map((item) => item.id),
     );
-    const concurrentlySkippedFgIds = chunkFgIds.filter(
-        (id) => !eligibleFgIds.has(id),
+    const concurrentlySkippedItemIds = chunkItemIds.filter(
+        (id) => !eligibleItemIds.has(id),
     );
-    if (isTargetedRun && concurrentlySkippedFgIds.length > 0) {
-        throw new NotFoundError("FG tidak ditemukan / tidak aktif");
+    if (isTargetedRun && concurrentlySkippedItemIds.length > 0) {
+        throw new NotFoundError("Item FG tidak ditemukan / tidak aktif");
     }
 
-    const eligibleChunkFgIds = chunkFgIds.filter((id) => eligibleFgIds.has(id));
-    const chunkRows = eligibleChunkFgIds.flatMap(
-        (id) => rowsByFg.get(id) ?? [],
+    const eligibleChunkItemIds = chunkItemIds.filter((id) => eligibleItemIds.has(id));
+    const chunkRows = eligibleChunkItemIds.flatMap(
+        (id) => rowsByItem.get(id) ?? [],
     );
     if (chunkRows.length === 0) {
         return {
             recordCount: 0,
             fgCount: 0,
-            skippedFgIds: concurrentlySkippedFgIds,
+            skippedItemIds: concurrentlySkippedItemIds,
         };
     }
 
     const locked = await tx.$queryRaw<
         Array<{
-            fg_id: string;
+            item_id: string;
             month: number;
             year: number;
             additional_ratio: Prisma.Decimal | null;
         }>
     >`
-            SELECT fg_id, month, year, additional_ratio
+            SELECT item_id, month, year, additional_ratio
             FROM "forecasts"
-            WHERE fg_id IN (${Prisma.join(eligibleChunkFgIds)})
+            WHERE item_id IN (${Prisma.join(eligibleChunkItemIds)})
               AND (${Prisma.join(
                   monthsRange.map(
                       (period) =>
@@ -387,13 +388,13 @@ export const processRunChunk = async ({
                   ),
                   " OR ",
               )})
-            ORDER BY fg_id ASC, year ASC, month ASC
+            ORDER BY item_id ASC, year ASC, month ASC
             FOR UPDATE
         `;
     const lockedByPeriod = new Map<string, number>();
     for (const l of locked) {
         lockedByPeriod.set(
-            `${l.fg_id}|${l.year}|${l.month}`,
+            `${l.item_id}|${l.year}|${l.month}`,
             Number(l.additional_ratio ?? 0),
         );
     }
@@ -404,29 +405,29 @@ export const processRunChunk = async ({
     const insertableRows = chunkRows.filter(
         (row) =>
             !frozenMonths.has(`${row.year}|${row.month}`) ||
-            lockedByPeriod.has(`${row.fg_id}|${row.year}|${row.month}`),
+            lockedByPeriod.has(`${row.item_id}|${row.year}|${row.month}`),
     );
     if (insertableRows.length === 0) {
-        return { recordCount: 0, fgCount: 0, skippedFgIds: concurrentlySkippedFgIds };
+        return { recordCount: 0, fgCount: 0, skippedItemIds: concurrentlySkippedItemIds };
     }
 
     const lockedSafetyStocks = await tx.$queryRaw<
         Array<{
-            fg_id: string;
+            item_id: string;
             additional_ratio: Prisma.Decimal | null;
         }>
     >`
-            SELECT fg_id, additional_ratio
+            SELECT item_id, additional_ratio
             FROM "fg_safety_stocks"
-            WHERE fg_id IN (${Prisma.join(eligibleChunkFgIds)})
+            WHERE item_id IN (${Prisma.join(eligibleChunkItemIds)})
               AND month = ${startMonth}
               AND year = ${startYear}
-            ORDER BY fg_id ASC
+            ORDER BY item_id ASC
             FOR UPDATE
         `;
-    const addSsRatioByFg = new Map(
+    const addSsRatioByItem = new Map(
         lockedSafetyStocks.map((row) => [
-            row.fg_id,
+            row.item_id,
             Number(row.additional_ratio ?? 0),
         ]),
     );
@@ -440,17 +441,17 @@ export const processRunChunk = async ({
             return { r, addRatio: 0, gross: r.percentage_final_forecast };
         }
         const lockedRatio = lockedByPeriod.get(
-            `${r.fg_id}|${r.year}|${r.month}`,
+            `${r.item_id}|${r.year}|${r.month}`,
         );
         const addRatio =
             lockedRatio !== undefined
                 ? lockedRatio
                 : (existingAdditionalRatios.get(
-                      `${r.fg_id}|${r.month}|${r.year}`,
+                      `${r.item_id}|${r.month}|${r.year}`,
                   ) ?? 0);
-        const seed = safetyStockSeeds.get(r.fg_id)!;
+        const seed = safetyStockSeeds.get(r.item_id)!;
         const baseSsRatio = roundSafetyStockRatio(seed.ss_ratio);
-        const addSsRatio = addSsRatioByFg.get(r.fg_id) ?? 0;
+        const addSsRatio = addSsRatioByItem.get(r.item_id) ?? 0;
         const gross = resolveFinalForecast(
             r.is_actionable,
             r.base_forecast,
@@ -461,14 +462,14 @@ export const processRunChunk = async ({
         return { r, addRatio, gross };
     });
 
-    const byFg = new Map<string, typeof resolved>();
+    const byItem = new Map<string, typeof resolved>();
     for (const entry of resolved) {
-        const list = byFg.get(entry.r.fg_id) ?? [];
+        const list = byItem.get(entry.r.item_id) ?? [];
         list.push(entry);
-        byFg.set(entry.r.fg_id, list);
+        byItem.set(entry.r.item_id, list);
     }
-    const needByFg = new Map<string, number>();
-    for (const [fgId, entries] of byFg) {
+    const needByItem = new Map<string, number>();
+    for (const [itemId, entries] of byItem) {
         const ordered = [...entries].sort(
             (a, b) => a.r.year - b.r.year || a.r.month - b.r.month,
         );
@@ -477,7 +478,7 @@ export const processRunChunk = async ({
             ordered[0]?.r.current_stock ?? 0,
             ordered.map((entry) => ({ month: entry.r.month, year: entry.r.year })),
         );
-        needByFg.set(fgId, allocation.needProduce);
+        needByItem.set(itemId, allocation.needProduce);
     }
 
     const forecastValues = resolved.map(({ r, addRatio, gross }) => {
@@ -487,14 +488,14 @@ export const processRunChunk = async ({
                 ? (r.percentage_need_produce ?? 0)
                 : 0
             : r.is_actionable
-              ? (needByFg.get(r.fg_id) ?? 0)
+              ? (needByItem.get(r.item_id) ?? 0)
               : 0;
         // Single source of truth for need_produce — FGSafetyStock's copy
         // (below) reuses this instead of recomputing from a different
         // ratio subset, so the two tables can never drift apart.
-        needProduceByPeriod.set(`${r.fg_id}|${r.year}|${r.month}`, needProduce);
+        needProduceByPeriod.set(`${r.item_id}|${r.year}|${r.month}`, needProduce);
         return {
-            fg_id: r.fg_id,
+            item_id: r.item_id,
             month: r.month,
             year: r.year,
             trend: r.trend,
@@ -516,11 +517,11 @@ export const processRunChunk = async ({
     });
 
     const result = await tx.$queryRaw<
-        Array<{ fg_id: string; month: number; year: number }>
+        Array<{ item_id: string; month: number; year: number }>
     >`
             WITH input AS (
                 SELECT * FROM jsonb_to_recordset(${JSON.stringify(forecastValues)}::jsonb) AS x(
-                    fg_id uuid, month integer, year integer, trend "ForecastTrend",
+                    item_id text, month integer, year integer, trend "ForecastTrend",
                     base_forecast numeric, final_forecast numeric,
                     model_used "ForecastModel", system_ratio numeric, additional_ratio numeric,
                     reference_distribution_percentage_snapshot numeric,
@@ -530,20 +531,20 @@ export const processRunChunk = async ({
                 )
             )
             INSERT INTO "forecasts" (
-                fg_id, month, year, trend, status,
+                item_id, item_type, month, year, trend, status,
                 base_forecast, final_forecast,
                 model_used, system_ratio, additional_ratio,
                 reference_distribution_percentage_snapshot, distribution_percentage_snapshot, safety_percentage_snapshot,
                 forecast_for, generated_in,
                 is_actionable, absolute_error, mape, need_produce, updated_by, created_at, updated_at
             )
-            SELECT fg_id, month, year, trend, 'DRAFT'::"ForecastStatus",
+            SELECT item_id, 'FG'::"ItemType", month, year, trend, 'DRAFT'::"ForecastStatus",
                    base_forecast, final_forecast, model_used, system_ratio, additional_ratio,
                    reference_distribution_percentage_snapshot, distribution_percentage_snapshot, safety_percentage_snapshot,
                    forecast_for, generated_in, is_actionable, absolute_error, mape, need_produce,
                    ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
             FROM input
-            ON CONFLICT (fg_id, month, year) DO UPDATE SET
+            ON CONFLICT (item_id, month, year) DO UPDATE SET
                 trend            = EXCLUDED.trend,
                 base_forecast    = EXCLUDED.base_forecast,
                 final_forecast   = EXCLUDED.final_forecast,
@@ -562,23 +563,23 @@ export const processRunChunk = async ({
                 updated_by       = EXCLUDED.updated_by,
                 updated_at       = NOW() AT TIME ZONE 'UTC'
             WHERE "forecasts".status <> 'FINALIZED'
-            RETURNING fg_id, month, year
+            RETURNING item_id, month, year
         `;
 
     const affected = new Set(
-        result.map((r) => `${r.fg_id}|${r.month}|${r.year}`),
+        result.map((r) => `${r.item_id}|${r.month}|${r.year}`),
     );
     const ssValues = insertableRows
-        .filter((r) => affected.has(`${r.fg_id}|${r.month}|${r.year}`))
+        .filter((r) => affected.has(`${r.item_id}|${r.month}|${r.year}`))
         .map((r) => {
             const needProduce =
-                needProduceByPeriod.get(`${r.fg_id}|${r.year}|${r.month}`) ?? 0;
+                needProduceByPeriod.get(`${r.item_id}|${r.year}|${r.month}`) ?? 0;
             const percentage = percentageSafety?.get(
-                `${r.fg_id}|${r.year}|${r.month}`,
+                `${r.item_id}|${r.year}|${r.month}`,
             );
             if (percentage) {
                 return {
-                    fg_id: r.fg_id,
+                    item_id: r.item_id,
                     month: r.month,
                     year: r.year,
                     mean_absolute_error: 0,
@@ -592,10 +593,10 @@ export const processRunChunk = async ({
                     additional_ratio: 0,
                 };
             }
-            const seed = safetyStockSeeds.get(r.fg_id);
+            const seed = safetyStockSeeds.get(r.item_id);
             if (!seed) return null;
             return {
-                fg_id: r.fg_id,
+                item_id: r.item_id,
                 month: r.month,
                 year: r.year,
                 mean_absolute_error: seed.mae,
@@ -607,7 +608,7 @@ export const processRunChunk = async ({
                 total_forecast: seed.total_forecast,
                 need_produce: needProduce,
                 additional_ratio: r.is_actionable
-                    ? (addSsRatioByFg.get(r.fg_id) ?? 0)
+                    ? (addSsRatioByItem.get(r.item_id) ?? 0)
                     : 0,
             };
         })
@@ -616,7 +617,7 @@ export const processRunChunk = async ({
         await tx.$executeRaw`
                 WITH input AS (
                     SELECT * FROM jsonb_to_recordset(${JSON.stringify(ssValues)}::jsonb) AS x(
-                        fg_id uuid, month integer, year integer,
+                        item_id text, month integer, year integer,
                         mean_absolute_error numeric, safety_stock_quantity numeric,
                         safety_stock_ratio numeric, z_value_used numeric, lead_time_used integer,
                         avg_forecast numeric, total_forecast numeric, need_produce numeric,
@@ -624,15 +625,15 @@ export const processRunChunk = async ({
                     )
                 )
                 INSERT INTO "fg_safety_stocks" (
-                    fg_id, month, year, mean_absolute_error, safety_stock_quantity,
+                    item_id, item_type, month, year, mean_absolute_error, safety_stock_quantity,
                     safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
                     total_forecast, need_produce, additional_ratio, created_at, updated_at
                 )
-                SELECT fg_id, month, year, mean_absolute_error, safety_stock_quantity,
+                SELECT item_id, 'FG'::"ItemType", month, year, mean_absolute_error, safety_stock_quantity,
                        safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
                        total_forecast, need_produce, additional_ratio, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
                 FROM input
-                ON CONFLICT (fg_id, month, year) DO UPDATE SET
+                ON CONFLICT (item_id, month, year) DO UPDATE SET
                     mean_absolute_error   = EXCLUDED.mean_absolute_error,
                     safety_stock_quantity = EXCLUDED.safety_stock_quantity,
                     safety_stock_ratio    = EXCLUDED.safety_stock_ratio,
@@ -648,8 +649,8 @@ export const processRunChunk = async ({
 
     return {
         recordCount: result.length,
-        fgCount: new Set(result.map((row) => row.fg_id)).size,
-        skippedFgIds: concurrentlySkippedFgIds,
+        fgCount: new Set(result.map((row) => row.item_id)).size,
+        skippedItemIds: concurrentlySkippedItemIds,
     };
 };
 
@@ -665,33 +666,36 @@ type RunSetting = {
 type SalesPeriod = { year: number; month: number };
 
 /**
- * Monthly sales per FG over the history window, keyed `fg_id|year|month` (BR14). A month with an FGIssuance row
- * uses its summed quantity, also 0. A month without a row takes the copied sales of a FINISHED Prodev Projection,
- * so real sales replace the copy month by month. Two statements for any number of FG.
+ * Monthly sales per FG item over the history window, keyed `item_id|year|month` (BR2). The quantity is the item issuance
+ * of the month summed over every channel. A month without a row has no entry; the caller reads it as 0. The Prodev
+ * sales copy is not read (README ID3, until S9). One statement for any number of items.
  */
-export const loadFgSalesHistory = async (
-    db: Pick<ForecastRunDb, "fGIssuance" | "$queryRaw">,
-    fgIds: string[],
+export const loadItemSalesHistory = async (
+    db: Pick<ForecastRunDb, "itemIssuance">,
+    itemIds: string[],
     periods: SalesPeriod[],
 ): Promise<Map<string, number>> => {
-    const [issuanceRows, copies] = await Promise.all([
-        db.fGIssuance.groupBy({
-            by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
-            _sum: { qty: true },
-            where: { fg_id: { in: fgIds }, OR: periods.map((p) => ({ year: p.year, month: p.month })) },
-        }),
-        db.$queryRaw<Array<{ fg_id: string; year: number; month: number; qty: number }>>`
-            SELECT c.fg_id, c.year::int AS year, c.month::int AS month, c.qty::int AS qty
-            FROM prodev_sales_copies c
-            JOIN prodev_projections p ON p.id = c.projection_id AND p.status = 'FINISHED'
-            WHERE c.fg_id = ANY(${fgIds}::text[])
-              AND (c.year * 12 + c.month) = ANY(${periods.map((p) => p.year * 12 + p.month)}::int[])
-        `,
-    ]);
-    const sales = new Map<string, number>();
-    for (const copy of copies) sales.set(`${copy.fg_id}|${copy.year}|${copy.month}`, copy.qty);
-    for (const row of issuanceRows) sales.set(`${row.fg_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
-    return sales;
+    if (itemIds.length === 0 || periods.length === 0) return new Map();
+    const rows = await db.itemIssuance.groupBy({
+        by: ["item_id", "year", "month"] as ["item_id", "year", "month"],
+        _sum: { qty: true },
+        where: {
+            item_type: "FG",
+            item_id: { in: itemIds },
+            OR: periods.map((p) => ({ year: p.year, month: p.month })),
+        },
+    });
+    return new Map(rows.map((row) => [`${row.item_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0)]));
+};
+
+/** Eligible FG items (BR1): type FG, status ACTIVE, not in Trash, not Others. `itemId` narrows to one item. */
+const findEligibleItems = async (db: Pick<ForecastRunDb, "item">, itemId?: string): Promise<SelectedItem[]> => {
+    const rows = await db.item.findMany({
+        where: { type: "FG", status: "ACTIVE", deleted_at: null, is_others: false, ...(itemId ? { id: itemId } : {}) },
+        select: ITEM_SELECT,
+        orderBy: { id: "asc" },
+    });
+    return rows.map(toSelectedItem);
 };
 
 const getRunSetting = async (db: ForecastRunDb): Promise<RunSetting> => {
@@ -723,7 +727,7 @@ const runPercentageForecastSnapshot = async (
     actorEmail: string,
     setting: RunSetting,
 ): Promise<ResponseForecastRunDTO> => {
-    const fg_slug = body.fg_slug;
+    const item_id = body.item_id;
     const start_year = Number(body.start_year);
     const start_month = Number(body.start_month);
     const horizon = Number(body.horizon ?? DEFAULT_FORECAST_HORIZON);
@@ -737,29 +741,26 @@ const runPercentageForecastSnapshot = async (
         shiftMonth(anchor.year, anchor.month, -(historyMonths - 1) + i),
     );
 
-    const eligibleWhere: Prisma.FinishGoodWhereInput = {
+    const eligibleWhere: Prisma.ItemWhereInput = {
+        type: "FG",
+        status: "ACTIVE",
         deleted_at: null,
         is_others: false,
-        status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
     };
 
-    const seedFgs: SelectedFG[] = fg_slug
-        ? await db.finishGood.findMany({
-              where: { ...eligibleWhere, slug: fg_slug },
-              select: FG_SELECT,
-          })
-        : await db.finishGood.findMany({ where: eligibleWhere, select: FG_SELECT });
-    if (seedFgs.length === 0)
-        throw new NotFoundError("FG tidak ditemukan / tidak aktif");
+    const seedItems = await findEligibleItems(db, item_id);
+    if (seedItems.length === 0)
+        throw new NotFoundError("Item FG tidak ditemukan / tidak aktif");
 
     const groupIds = new Set<string>();
     const ungroupedIds = new Set<string>();
-    for (const fg of seedFgs) {
-        const gid = fg.forecast_param?.forecast_group?.id ?? null;
+    for (const seed of seedItems) {
+        const gid = seed.forecast_param?.forecast_group?.id ?? null;
         if (gid) groupIds.add(gid);
-        else ungroupedIds.add(fg.id);
+        else ungroupedIds.add(seed.id);
     }
 
+    // Lock order (flow.md → Run): forecast_groups, then items by id, then parameter rows by item_id.
     // Lock the complete pool, including ineligible members, before computing.
     // Keep all SQL chunks in one serializable transaction: a concurrent edit
     // while locks are acquired rejects the stale snapshot without partial rows.
@@ -773,37 +774,39 @@ const runPercentageForecastSnapshot = async (
         ? Prisma.sql`p.forecast_group_id IN (${Prisma.join([...groupIds])}) OR`
         : Prisma.empty;
     await db.$queryRaw`
-        SELECT fg.id FROM "finish_goods" fg
-        LEFT JOIN "finish_good_forecast_params" p ON p.fg_id = fg.id
-        WHERE ${membershipScope} fg.id IN (${Prisma.join(seedFgs.map((fg) => fg.id))})
-        ORDER BY fg.id FOR UPDATE OF fg
+        SELECT i.id FROM "items" i
+        LEFT JOIN "finish_good_forecast_params" p ON p.item_id = i.id
+        WHERE ${membershipScope} i.id IN (${Prisma.join(seedItems.map((seed) => seed.id))})
+        ORDER BY i.id FOR UPDATE OF i
     `;
     await db.$queryRaw`
-        SELECT p.fg_id FROM "finish_good_forecast_params" p
-        WHERE ${membershipScope} p.fg_id IN (${Prisma.join(seedFgs.map((fg) => fg.id))})
-        ORDER BY p.fg_id FOR UPDATE
+        SELECT p.item_id FROM "finish_good_forecast_params" p
+        WHERE p.item_id IS NOT NULL
+          AND (${membershipScope} p.item_id IN (${Prisma.join(seedItems.map((seed) => seed.id))}))
+        ORDER BY p.item_id FOR UPDATE
     `;
 
     // A targeted run recalculates the whole group so members stay consistent.
-    const members: SelectedFG[] = await db.finishGood.findMany({
+    const members: SelectedItem[] = (await db.item.findMany({
         where: {
             ...eligibleWhere,
             OR: [
                 ...(groupIds.size
-                    ? [{ forecast_param: { is: { forecast_group_id: { in: [...groupIds] } } } }]
+                    ? [{ forecast_params: { some: { forecast_group_id: { in: [...groupIds] } } } }]
                     : []),
                 ...(ungroupedIds.size ? [{ id: { in: [...ungroupedIds] } }] : []),
             ],
         },
-        select: FG_SELECT,
-    });
+        select: ITEM_SELECT,
+        orderBy: { id: "asc" },
+    })).map(toSelectedItem);
     if (members.length === 0)
-        throw new NotFoundError("FG tidak ditemukan / tidak aktif");
+        throw new NotFoundError("Item FG tidak ditemukan / tidak aktif");
     const memberIds = members.map((m) => m.id);
 
     const [issuanceMap, stockMap, growthRows] = await Promise.all([
-        loadFgSalesHistory(db, memberIds, historyPeriods),
-        loadOpeningFgStock(db, memberIds, start_month, start_year),
+        loadItemSalesHistory(db, memberIds, historyPeriods),
+        loadLiveItemStock(db, memberIds),
         db.forecastPercentage.findMany({
             where: { OR: monthsRange.map((m) => ({ year: m.year, month: m.month })) },
             select: { year: true, month: true, value: true },
@@ -831,11 +834,11 @@ const runPercentageForecastSnapshot = async (
     const codeById = new Map<string, string>();
     const memberById = new Map(members.map((m) => [m.id, m]));
     for (const member of members) {
-        codeById.set(member.id, member.code);
+        codeById.set(member.id, member.sku);
         const gid = member.forecast_param?.forecast_group?.id ?? null;
         const list = byGroup.get(gid) ?? [];
         list.push({
-            fg_id: member.id,
+            item_id: member.id,
             role: member.forecast_param?.forecast_role ?? null,
             edar: Number(member.forecast_param?.distribution_percentage ?? 0),
             avg: avgById.get(member.id) ?? 0,
@@ -857,9 +860,9 @@ const runPercentageForecastSnapshot = async (
         safety_window_months: setting.safety_window_months,
     });
 
-    const skippedFgs = result.skipped.map((s) => codeById.get(s.fg_id) ?? s.fg_id);
+        const skippedSkus = result.skipped.map((s) => codeById.get(s.item_id) ?? s.item_id);
     const skippedDetails = result.skipped.map((s) => ({
-        fg: codeById.get(s.fg_id) ?? s.fg_id,
+        sku: codeById.get(s.item_id) ?? s.item_id,
         reason: s.reason,
     }));
 
@@ -870,17 +873,17 @@ const runPercentageForecastSnapshot = async (
         return {
             message: growthMissing
                 ? `Data persentase forecast untuk periode ${start_month}/${start_year} belum diatur — mode Percentage tidak dijalankan.`
-                : `Tidak ada FG yang dihitung pada mode Percentage — ${skippedFgs.length} FG dilewati.`,
+                : `Tidak ada item yang dihitung pada mode Percentage — ${skippedSkus.length} item dilewati.`,
             processed_fg_count: 0,
             processed_record_count: 0,
-            skipped_fg_count: skippedFgs.length,
-            skipped_fgs: skippedFgs,
+            skipped_fg_count: skippedSkus.length,
+            skipped_items: skippedSkus,
             skipped_details: skippedDetails,
         };
     }
 
     const batch: BatchRow[] = result.rows.map((row) => ({
-        fg_id: row.fg_id,
+        item_id: row.item_id,
         month: row.month,
         year: row.year,
         base_forecast: row.base_forecast,
@@ -890,21 +893,21 @@ const runPercentageForecastSnapshot = async (
         is_actionable: row.is_actionable,
         absolute_error: null,
         mape: null,
-        current_stock: stockMap.get(row.fg_id) ?? 0,
+        current_stock: stockMap.get(row.item_id) ?? 0,
         percentage_final_forecast: row.final_forecast,
         percentage_need_produce: row.need_produce,
         percentage_parameters: {
-            reference_distribution_percentage: memberById.get(row.fg_id)?.forecast_param?.reference_distribution_percentage == null
-                ? null : Number(memberById.get(row.fg_id)?.forecast_param?.reference_distribution_percentage),
-            distribution_percentage: Number(memberById.get(row.fg_id)?.forecast_param?.distribution_percentage ?? 0),
-            safety_percentage: Number(memberById.get(row.fg_id)?.forecast_param?.safety_percentage ?? 0),
+            reference_distribution_percentage: memberById.get(row.item_id)?.forecast_param?.reference_distribution_percentage == null
+                ? null : Number(memberById.get(row.item_id)?.forecast_param?.reference_distribution_percentage),
+            distribution_percentage: Number(memberById.get(row.item_id)?.forecast_param?.distribution_percentage ?? 0),
+            safety_percentage: Number(memberById.get(row.item_id)?.forecast_param?.safety_percentage ?? 0),
         },
     }));
 
     const percentageSafety = new Map<string, PercentageSafetySeed>();
     for (const s of result.safety) {
-        const member = memberById.get(s.fg_id);
-        percentageSafety.set(`${s.fg_id}|${s.year}|${s.month}`, {
+        const member = memberById.get(s.item_id);
+        percentageSafety.set(`${s.item_id}|${s.year}|${s.month}`, {
             avg_forecast: s.avg_forecast,
             total_forecast: s.total_forecast,
             safety_stock_quantity: s.safety_stock_quantity,
@@ -916,17 +919,17 @@ const runPercentageForecastSnapshot = async (
     const generatedIn = new Date();
     generatedIn.setUTCHours(0, 0, 0, 0);
     const generatedInStr = generatedIn.toISOString().slice(0, 10);
-    const fgIdsForRun = [...new Set(batch.map((r) => r.fg_id))].sort();
-    const rowsByFg = groupRowsByFg(batch);
+    const itemIdsForRun = [...new Set(batch.map((r) => r.item_id))].sort();
+    const rowsByItem = groupRowsByItem(batch);
 
     let processedRecordCount = 0;
     let processedFgCount = 0;
-    for (let i = 0; i < fgIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
+    for (let i = 0; i < itemIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
         const chunkResult = await processRunChunk({
             tx: db,
-            chunkFgIds: fgIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE),
-            isTargetedRun: Boolean(fg_slug),
-            rowsByFg,
+            chunkItemIds: itemIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE),
+            isTargetedRun: Boolean(item_id),
+            rowsByItem,
             safetyStockSeeds: new Map(),
             existingAdditionalRatios: new Map(),
             monthsRange,
@@ -944,8 +947,8 @@ const runPercentageForecastSnapshot = async (
         message: `Forecast Percentage berhasil disimpan: ${processedRecordCount} record.`,
         processed_fg_count: processedFgCount,
         processed_record_count: processedRecordCount,
-        skipped_fg_count: skippedFgs.length,
-        skipped_fgs: skippedFgs,
+        skipped_fg_count: skippedSkus.length,
+        skipped_items: skippedSkus,
         skipped_details: skippedDetails,
     };
 };
@@ -993,7 +996,7 @@ export const runForecast = async (
     body: RunForecastRequest,
     actorEmail: string,
 ): Promise<ResponseForecastRunDTO> => {
-    const fg_slug = body.fg_slug;
+    const item_id = body.item_id;
     const start_year = Number(body.start_year);
     const start_month = Number(body.start_month);
     const horizon = Number(body.horizon ?? DEFAULT_FORECAST_HORIZON);
@@ -1017,28 +1020,10 @@ export const runForecast = async (
             ? { ...result, message: `FG forecast tidak aktif; forecast menggunakan MODEL. ${result.message}` }
             : result;
 
-    const fgs: SelectedFG[] = fg_slug
-        ? await db.finishGood.findMany({
-              where: {
-                  slug: fg_slug,
-                  deleted_at: null,
-                  is_others: false,
-                  status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-              },
-              select: FG_SELECT,
-          })
-        : await db.finishGood.findMany({
-              where: {
-                  deleted_at: null,
-                  is_others: false,
-                  status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-              },
-              select: FG_SELECT,
-          });
-
-    if (fgs.length === 0)
-        throw new NotFoundError("FG tidak ditemukan / tidak aktif");
-    const fgIds = fgs.map((f) => f.id);
+    const items = await findEligibleItems(db, item_id);
+    if (items.length === 0)
+        throw new NotFoundError("Item FG tidak ditemukan / tidak aktif");
+    const itemIds = items.map((item) => item.id);
 
     const histPeriods = Array.from({ length: FORECAST_HISTORY_MONTHS }, (_, i) =>
         shiftMonth(anchor.year, anchor.month, -(FORECAST_HISTORY_MONTHS - 1) + i),
@@ -1046,18 +1031,18 @@ export const runForecast = async (
 
     const [issuanceMap, stockMap, existingForecasts] =
         await Promise.all([
-            loadFgSalesHistory(db, fgIds, histPeriods),
-            loadOpeningFgStock(db, fgIds, start_month, start_year),
+            loadItemSalesHistory(db, itemIds, histPeriods),
+            loadLiveItemStock(db, itemIds),
             db.forecast.findMany({
                 where: {
-                    fg_id: { in: fgIds },
+                    item_id: { in: itemIds },
                     OR: monthsRange.map((m) => ({
                         year: m.year,
                         month: m.month,
                     })),
                 },
                 select: {
-                    fg_id: true,
+                    item_id: true,
                     month: true,
                     year: true,
                     additional_ratio: true,
@@ -1068,16 +1053,16 @@ export const runForecast = async (
     const addRatioMap = new Map<string, number>();
     for (const f of existingForecasts) {
         addRatioMap.set(
-            `${f.fg_id}|${f.month}|${f.year}`,
+            `${f.item_id}|${f.month}|${f.year}`,
             Number(f.additional_ratio ?? 0),
         );
     }
     const selectionMetric: ForecastAccuracyMetric = setting.fg_forecast_active ? "MAE" : "MAPE";
 
-    const { batch, ssSeed, skippedFgIds, skippedReasons } =
+    const { batch, ssSeed, skippedItemIds, skippedReasons } =
         prepareRunCandidates({
-            fgs,
-            isTargetedRun: Boolean(fg_slug),
+            items,
+            isTargetedRun: Boolean(item_id),
             anchor,
             histPeriods,
             monthsRange,
@@ -1092,8 +1077,8 @@ export const runForecast = async (
 
     if (batch.length === 0) {
         return withFallbackMessage(resolveEmptyBatchOutcome({
-            isTargetedRun: Boolean(fg_slug),
-            skippedFgIds,
+            isTargetedRun: Boolean(item_id),
+            skippedItemIds,
             skippedReasons,
             anchor,
         }));
@@ -1103,23 +1088,23 @@ export const runForecast = async (
     generatedIn.setUTCHours(0, 0, 0, 0);
     const generatedInStr = generatedIn.toISOString().slice(0, 10);
 
-    const fgIdsForRun = [...new Set(batch.map((r) => r.fg_id))].sort();
-    const rowsByFg = groupRowsByFg(batch);
+    const itemIdsForRun = [...new Set(batch.map((r) => r.item_id))].sort();
+    const rowsByItem = groupRowsByItem(batch);
 
     let processedRecordCount = 0;
     let processedFgCount = 0;
 
     let firstChunkError: unknown = null;
-    for (let i = 0; i < fgIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
-        const chunk = fgIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE);
+    for (let i = 0; i < itemIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
+        const chunk = itemIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE);
         try {
             const chunkResult = await db.$transaction(
                 (tx) =>
                     processRunChunk({
                         tx,
-                        chunkFgIds: chunk,
-                        isTargetedRun: Boolean(fg_slug),
-                        rowsByFg,
+                        chunkItemIds: chunk,
+                        isTargetedRun: Boolean(item_id),
+                        rowsByItem,
                         safetyStockSeeds: ssSeed,
                         existingAdditionalRatios: addRatioMap,
                         monthsRange,
@@ -1132,13 +1117,13 @@ export const runForecast = async (
             );
             processedRecordCount += chunkResult.recordCount;
             processedFgCount += chunkResult.fgCount;
-            for (const skippedId of chunkResult.skippedFgIds) {
-                const skippedFg = fgs.find((fg) => fg.id === skippedId);
-                skippedFgIds.push(skippedFg?.code ?? skippedId);
-                skippedReasons.set(skippedFg?.code ?? skippedId, "FG_NOT_ELIGIBLE");
+            for (const skippedId of chunkResult.skippedItemIds) {
+                const skippedItem = items.find((item) => item.id === skippedId);
+                skippedItemIds.push(skippedItem?.sku ?? skippedId);
+                skippedReasons.set(skippedItem?.sku ?? skippedId, "FG_NOT_ELIGIBLE");
             }
         } catch (err) {
-            if (fg_slug && err instanceof NotFoundError) throw err;
+            if (item_id && err instanceof NotFoundError) throw err;
             // Prior chunks already committed and persist. Fail-fast: stop and
             // surface a clear, explainable error with counts committed so far.
             firstChunkError = err;
@@ -1148,7 +1133,7 @@ export const runForecast = async (
 
     if (firstChunkError) {
         throw new Error(
-            `Forecast global run gagal pada sebagian FG (sudah tersimpan ${processedRecordCount} record / ${processedFgCount} FG): ${
+            `Forecast global run gagal pada sebagian item (sudah tersimpan ${processedRecordCount} record / ${processedFgCount} item): ${
                 firstChunkError instanceof Error
                     ? firstChunkError.message
                     : String(firstChunkError)
@@ -1157,15 +1142,15 @@ export const runForecast = async (
     }
 
     // L2: a skipped FG keeps the rows of its earlier run; say so, so the planner does not read them as new.
-    const skippedNote = skippedFgIds.length > 0
-        ? ` ${skippedFgIds.length} FG dilewati; forecast sebelumnya tetap dipakai untuk FG tersebut.`
+    const skippedNote = skippedItemIds.length > 0
+        ? ` ${skippedItemIds.length} item dilewati; forecast sebelumnya tetap dipakai untuk item tersebut.`
         : "";
     return withFallbackMessage({
         message: `Forecast berhasil disimpan: ${processedRecordCount} record.${skippedNote}`,
         processed_fg_count: processedFgCount,
         processed_record_count: processedRecordCount,
-        skipped_fg_count: skippedFgIds.length,
-        skipped_fgs: skippedFgIds,
-        skipped_details: skippedFgIds.map((fg) => ({ fg, reason: skippedReasons.get(fg) ?? "FG_NOT_ELIGIBLE" })),
+        skipped_fg_count: skippedItemIds.length,
+        skipped_items: skippedItemIds,
+        skipped_details: skippedItemIds.map((sku) => ({ sku, reason: skippedReasons.get(sku) ?? "FG_NOT_ELIGIBLE" })),
     });
 };

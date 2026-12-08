@@ -90,21 +90,6 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
     expect([row.status, row.is_others, row.name]).toEqual(["NEW_LAUNCHING", false, `${PRDV} renamed`]);
   });
 
-  test("refuses to remove the member from its group and to change its role", async () => {
-    const { member, param, group } = await seedOpenMember("GRP");
-    const otherRole = param.forecast_role === "SINGLE" ? "MAIN_BOTTLE" : "SINGLE";
-
-    await expect(fgService.update(member.slug, { forecast_group_change: { current: { id: group.id, version: group.version }, next: null } }, ACTOR))
-      .rejects.toMatchObject({ statusCode: 409, message: OPEN_FG_MESSAGE });
-    await expect(fgService.update(member.slug, {
-      forecast_group_change: { current: { id: group.id, version: group.version }, next: { id: group.id, version: group.version, role: otherRole } },
-    }, ACTOR)).rejects.toMatchObject({ statusCode: 409, message: OPEN_FG_MESSAGE });
-
-    const row = await stored(member.id);
-    expect([row.forecast_param?.forecast_group_id, row.forecast_param?.forecast_role]).toEqual([group.id, param.forecast_role]);
-    expect((await prisma.forecastGroup.findUniqueOrThrow({ where: { id: group.id } })).version).toBe(group.version);
-  });
-
   test("refuses Others for a selection that holds a member and changes no other FG", async () => {
     const { member } = await seedOpenMember("OTH");
     const free = await createFg({ code: fgCode(`${KEY}OTHFREE`), name: `${PRDV} free`, status: "ACTIVE" });
@@ -149,7 +134,7 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
 describe("FG import guard for an OPEN Prodev member (BR12, N11)", () => {
   const bulkRow = (code: string, slug: string | null, isOthers: boolean | undefined): BulkFGRow => ({
     slug, code, name: `${PRDV} import ${code}`, gender: "UNISEX", category_id: null, size_id: 1, unit_id: null,
-    safety_percentage: 0, distribution_percentage: 0, is_others: isOthers, z_value: null, lead_time: null, updated_by: ACTOR,
+    is_others: isOthers, updated_by: ACTOR,
   });
 
   test("bulkUpsertFG returns the member row as skipped, with the reason, and saves the other rows", async () => {
@@ -224,44 +209,5 @@ describe("FG guard races (BR19, AB12, N2)", () => {
       const openMembers = await prisma.prodevProjectionMember.count({ where: { fg_id: candidate.id, projection: { status: "OPEN" } } });
       expect((await stored(candidate.id)).status === "ACTIVE" && openMembers > 0).toBe(false);
     }
-  });
-
-  test("a grouping edit and a PERCENTAGE FG run on one group finish without a deadlock (N2)", async () => {
-    const source = await createGroup(`${PRDV} ${KEY} N2 source`);
-    const target = await createGroup(`${PRDV} ${KEY} N2 target`);
-    const fg = await createFg({ code: fgCode(`${KEY}N2`), name: `${PRDV} n2`, status: "ACTIVE", group_id: source.id, role: "SINGLE" });
-    let release!: () => void;
-    let groupLocked!: () => void;
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    const held = new Promise<void>((resolve) => { groupLocked = resolve; });
-    // The holder takes the locks in the FG run order (forecast.run.shared.ts:760-780): groups, then the FG row.
-    const run = prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM forecast_groups WHERE id = ${source.id} FOR UPDATE`;
-      groupLocked();
-      await released;
-      await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${fg.id} FOR UPDATE`;
-    }, { timeout: 20_000 });
-    await held;
-
-    const edit = fgService.update(fg.slug, {
-      forecast_group_change: { current: { id: source.id, version: source.version }, next: { id: target.id, version: target.version, role: "SINGLE" } },
-    }, ACTOR);
-    const settled = edit.then(() => "saved" as const, (error: Error) => error.message);
-    let waiterSeen = false;
-    const deadline = Date.now() + 10_000;
-    while (!waiterSeen && Date.now() < deadline) {
-      const [state] = await prisma.$queryRaw<Array<{ count: number }>>`
-        SELECT COUNT(*)::int AS count FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%forecast_groups%'`;
-      waiterSeen = (state?.count ?? 0) >= 1;
-      if (!waiterSeen) await Bun.sleep(25);
-    }
-    release();
-
-    await run;
-    // The edit must wait on the held group lock first, or the race is not proven.
-    expect(waiterSeen).toBe(true);
-    expect(await settled).toBe("saved");
-    expect((await stored(fg.id)).forecast_param?.forecast_group_id).toBe(target.id);
   });
 });

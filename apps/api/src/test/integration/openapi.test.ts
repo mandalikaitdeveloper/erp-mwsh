@@ -386,7 +386,7 @@ test("forecast group read documents the scope, the query bounds, strict sections
     expect(Object.keys(schemas.IntegrationForecastGroupSection?.properties ?? {}).sort()).toEqual(["id", "kind", "member_count", "members", "name"]);
     expect(schemas.IntegrationForecastGroupSection?.properties?.members?.items).toEqual({ $ref: "#/components/schemas/IntegrationForecastGroupMember" });
     expect(schemas.IntegrationForecastGroupSection?.properties?.members?.maxItems).toBe(500);
-    expect(Object.keys(schemas.IntegrationForecastGroupMember?.properties ?? {}).sort()).toEqual(["code", "name", "role", "slug", "status"]);
+    expect(Object.keys(schemas.IntegrationForecastGroupMember?.properties ?? {}).sort()).toEqual(["code", "name", "role", "status"]);
     for (const name of ["IntegrationForecastGroupSection", "IntegrationForecastGroupMember"]) {
         expect(schemas[name]?.additionalProperties, name).toBe(false);
         expect(JSON.stringify(schemas[name])).not.toMatch(/"(qty|issuance|version|deleted_at|updated_by|distribution_percentage|safety_percentage)"/);

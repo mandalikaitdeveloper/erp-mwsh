@@ -52,7 +52,7 @@ describe("list", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as { status: string; data: unknown };
     const data = ResponseSalesAnalyticsListSchema.parse(body.data);
-    expect(data.items[0]).toMatchObject({ fg_code: "FSA-A", total_quantity: 40 });
+    expect(data.items[0]).toMatchObject({ sku: "FSA-A", total_quantity: 40 });
     expect(data.periods).toEqual([{ year: 2026, month: 1 }, { year: 2026, month: 2 }]);
   });
 

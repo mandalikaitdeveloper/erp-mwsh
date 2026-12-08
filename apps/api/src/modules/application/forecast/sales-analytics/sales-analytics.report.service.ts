@@ -15,14 +15,15 @@ import {
 } from "./sales-analytics.schema.js";
 import { countScope, readFgRows, readSummary, resolveChannelIds, resolveWindow, type FgRow, type SalesAnalyticsWindow } from "./sales-analytics.service.js";
 
+// The column ids keep their names (fg_code, fg_name, fg_size); their values come from the item fields (BR18).
 // Table reports (CSV and print) of Sales Analytics: docs/modules/table-reports.md. Read-only (S18).
 
 /** The request as the route validates it: channel_codes is an array here, a comma string on the wire. */
 export type SalesAnalyticsReportRequest = z.output<typeof RequestSalesAnalyticsReportSchema>;
 
 const FIXED_LABELS = {
-    fg_code: "Kode FG",
-    fg_name: "Nama FG",
+    fg_code: "SKU",
+    fg_name: "Nama",
     category_name: "Kategori",
     fg_size: "Ukuran",
     unit_name: "Satuan",
@@ -64,10 +65,10 @@ const monthKeyOf = (key: SalesAnalyticsReportColumnDTO): string => `${key.slice(
 const fgCells = (row: FgRow, columns: readonly SalesAnalyticsReportColumnDTO[]): Record<string, ReportCellDTO> => {
     const months = new Map(row.months.map((month) => [`${month.year}-${pad(month.month)}`, month]));
     return Object.fromEntries(columns.map((key): [string, ReportCellDTO] => {
-        if (key === "fg_code") return [key, row.code];
+        if (key === "fg_code") return [key, row.sku];
         if (key === "fg_name") return [key, row.name];
         if (key === "category_name") return [key, row.category_name];
-        if (key === "fg_size") return [key, row.fg_size];
+        if (key === "fg_size") return [key, row.size];
         if (key === "unit_name") return [key, row.unit_name];
         if (key === "total_quantity") return [key, row.total_quantity];
         const month = months.get(monthKeyOf(key));
@@ -92,7 +93,7 @@ const totalCells = (summary: readonly ResponseSalesAnalyticsSummaryItemDTO[], co
  * The report dataset: FG rows plus the TOTAL ALL row, read in one read-only snapshot.
  * @throws ValidationError (422) when the period is out of range or a channel code is unknown.
  * @throws BadRequestError (400) when a period column is outside the window, or the scope holds more than the report cap.
- * @throws ConflictError (409) when a SELECTED slug is no longer in the tab, the search, or the active FG list.
+ * @throws ConflictError (409) when a SELECTED item id is no longer in the tab, the search, or the active FG list.
  */
 export const reportRows = async (request: SalesAnalyticsReportRequest, now: Date = new Date()): Promise<ResponseSalesAnalyticsReportDTO> =>
     prisma.$transaction(async (tx) => {
@@ -102,7 +103,7 @@ export const reportRows = async (request: SalesAnalyticsReportRequest, now: Date
         const columns = resolveColumns(request.columns, window);
         const channelIds = await resolveChannelIds(tx, query.channel_codes);
         const selected = request.scope === "SELECTED" ? request.selected_ids : undefined;
-        const scope = { tab: query.tab, search: query.search, slugs: selected };
+        const scope = { tab: query.tab, search: query.search, itemIds: selected };
 
         // S18: count first. A selection that matches fewer FG than named is stale (409, AB4).
         const count = await countScope(tx, scope);

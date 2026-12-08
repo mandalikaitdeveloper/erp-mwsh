@@ -3,7 +3,6 @@ import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
 import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { RequestFGReportSchema } from "./fg.schema.js";
 import { reportPrintHandler, reportCsvHandler } from "./fg.controller.js";
-import { RequestFGGroupingChangeSchema } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
@@ -144,7 +143,7 @@ fgRoute.patch(
     "/:slug",
     requirePerm(PERMISSIONS.inventory.fgWrite),
     validate("param", ParamFGSchema),
-    validate("json", RequestFGSchema.omit({ forecast_group: true, paired_rm: true }).partial().extend({ forecast_group_change: RequestFGGroupingChangeSchema.optional() }).strict()),
+    validate("json", RequestFGSchema.partial()),
     updateHandler,
 );
 

@@ -1,7 +1,5 @@
 import type { RequestFGReportDTO, ResponseFGReportDTO } from "./fg.schema.js";
 import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
-import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
-import { assignForecastGroup, prepareForecastGroupChange, applyForecastGroupChange, groupingChangesMembership } from "../shared/fg-group.shared.js";
 import { assertNotOpenProdevMember, findOpenProdevMemberFgIds, prodevOpenFgError } from "../shared/prodev-member.shared.js";
 import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
@@ -52,7 +50,6 @@ export const FG_INCLUDE = {
     size: true,
     category: true,
     unit: true,
-    forecast_param: { include: { forecast_group: true } },
     paired_rm: { select: { slug: true, barcode: true, name: true, deleted_at: true } },
 } satisfies Prisma.FinishGoodInclude;
 
@@ -64,13 +61,6 @@ export const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
     code: fg.code,
     slug: fg.slug,
     name: fg.name,
-    forecast_group: fg.forecast_param?.forecast_group
-        ? {
-              id: fg.forecast_param.forecast_group.id,
-              name: fg.forecast_param.forecast_group.name,
-              role: fg.forecast_param.forecast_role,
-          }
-        : null,
     gender: fg.gender,
     status: fg.status,
     size: fg.size?.size ?? null,
@@ -82,15 +72,6 @@ export const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
     created_at: fg.created_at,
     updated_at: fg.updated_at,
     deleted_at: fg.deleted_at,
-    forecast_param: fg.forecast_param
-        ? {
-              z_value: fg.forecast_param.z_value?.toNumber() ?? 1.65,
-              lead_time: fg.forecast_param.lead_time ?? 30,
-              distribution_percentage:
-                  fg.forecast_param.distribution_percentage.toNumber(),
-              safety_percentage: fg.forecast_param.safety_percentage.toNumber(),
-          }
-        : null,
     paired_rm: fg.paired_rm
         ? {
               slug: fg.paired_rm.slug,
@@ -137,23 +118,10 @@ const fgInnerSortSql = (query: QueryFGDTO): Prisma.Sql => {
     }
 };
 
-const fgGroupedOrderSql = (query: QueryFGDTO): Prisma.Sql => {
+// BR13: the list no longer groups by Forecast Group; it sorts by the chosen column, then by slug.
+const fgOrderSql = (query: QueryFGDTO): Prisma.Sql => {
     const direction = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
-    return Prisma.sql`
-        ("fg_group"."id" IS NULL) ASC,
-        "fg_group"."name_key" ASC NULLS LAST,
-        "fg_group"."id" ASC NULLS LAST,
-        CASE
-            WHEN "fg_group"."id" IS NULL THEN 4
-            WHEN "fp"."forecast_role" = 'MAIN_BOTTLE' THEN 0
-            WHEN "fp"."forecast_role" = 'VIAL' THEN 1
-            WHEN "fp"."forecast_role" = 'ATOMIZER' THEN 2
-            WHEN "fp"."forecast_role" = 'SINGLE' THEN 3
-            ELSE 4
-        END ASC,
-        ${fgInnerSortSql(query)} ${direction},
-        "fg"."slug" ASC
-    `;
+    return Prisma.sql`${fgInnerSortSql(query)} ${direction}, "fg"."slug" ASC`;
 };
 
 const fgFilterSql = (query: QueryFGDTO): Prisma.Sql => {
@@ -212,10 +180,8 @@ export const list = async (
         db.$queryRaw<FGPageIdRow[]>`
             SELECT "fg"."id"
             FROM "finish_goods" AS "fg"
-            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
-            LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
             WHERE ${fgFilterSql(query)}
-            ORDER BY ${fgGroupedOrderSql(query)}
+            ORDER BY ${fgOrderSql(query)}
             LIMIT ${take} OFFSET ${skip}
         `,
         db.finishGood.count({ where }),
@@ -289,22 +255,6 @@ export const createWithOutcome = async (
                 },
             });
 
-            await tx.finishGoodForecastParam.create({
-                data: {
-                    fg_id: fg.id,
-                    z_value: data.z_value != null ? Number(data.z_value) : null,
-                    lead_time: data.lead_time != null ? Number(data.lead_time) : null,
-                    distribution_percentage: data.distribution_percentage != null
-                        ? Number(data.distribution_percentage)
-                        : 0,
-                    safety_percentage: data.safety_percentage != null
-                        ? Number(data.safety_percentage)
-                        : 0,
-                },
-            });
-
-            if (data.forecast_group) await assignForecastGroup(tx, fg.id, data.forecast_group, actorEmail);
-
             // README PC1, PC2: the new FG row first, then the RM row (P13); P1 holds for a new FG.
             let pair: PairRmOutcome | null = null;
             if (data.paired_rm) {
@@ -353,7 +303,7 @@ const lockFGRow = async (tx: Prisma.TransactionClient, slug: string, liveOnly = 
     return row;
 };
 
-type FGUpdateInput = Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO };
+type FGUpdateInput = Partial<RequestFGDTO>;
 
 /** Old and new paired FG stock setting for the activity log (FG README F3); null when the edit keeps the value. */
 export type FGSettingChange = { from: boolean; to: boolean } | null;
@@ -372,34 +322,18 @@ export const updateWithSettingChange = async (
         category,
         unit,
         code: _ignored,
-        forecast_group: _creationOnlyGroup,
         // Create only (README PC3); the update route omits it, so it never reaches here.
         paired_rm: _createOnlyPair,
-        forecast_group_change,
-        z_value,
-        lead_time,
-        distribution_percentage,
-        safety_percentage,
         ...fgFields
     } = data;
 
         const result = await prisma.$transaction(async (tx) => {
-        const groupingChange = forecast_group_change !== undefined
-            ? await prepareForecastGroupChange(tx, slug, forecast_group_change, actorEmail)
-            : undefined;
-        // Lock order (plan N2): the group rows above, then the FG row. Both sides of BR19 lock this row.
+        // Both sides of BR19 lock this row.
         const locked = await lockFGRow(tx, slug);
         if (!locked) throw new NotFoundError("Finish Good tidak ditemukan");
-        const groupingParam = forecast_group_change !== undefined
-            ? await tx.finishGoodForecastParam.findUnique({
-                where: { fg_id: locked.id },
-                select: { forecast_group_id: true, forecast_role: true },
-            })
-            : null;
         const changesProdevMember =
             (fgFields.status !== undefined && fgFields.status !== locked.status)
-            || (fgFields.is_others !== undefined && fgFields.is_others !== locked.is_others)
-            || (forecast_group_change !== undefined && groupingChangesMembership(groupingParam, forecast_group_change));
+            || (fgFields.is_others !== undefined && fgFields.is_others !== locked.is_others);
         if (changesProdevMember) await assertNotOpenProdevMember(tx, locked.id);
         const sizeId =
             size !== undefined
@@ -443,43 +377,6 @@ export const updateWithSettingChange = async (
                 throw new NotFoundError("Finish Good tidak ditemukan");
             throw err;
         }
-
-        const hasForecastUpdate = [
-            z_value,
-            lead_time,
-            distribution_percentage,
-            safety_percentage,
-        ].some((v) => v !== undefined);
-
-        if (hasForecastUpdate) {
-            const parsedZValue = z_value === undefined ? undefined : z_value === null ? null : Number(z_value);
-            const parsedLeadTime = lead_time === undefined ? undefined : lead_time === null ? null : Number(lead_time);
-            const parsedDist = distribution_percentage === undefined
-                ? undefined
-                : distribution_percentage === null ? 0 : Number(distribution_percentage);
-            const parsedSafety = safety_percentage === undefined
-                ? undefined
-                : safety_percentage === null ? 0 : Number(safety_percentage);
-
-            await tx.finishGoodForecastParam.upsert({
-                where: { fg_id: fg.id },
-                update: {
-                    z_value: parsedZValue,
-                    lead_time: parsedLeadTime,
-                    distribution_percentage: parsedDist,
-                    safety_percentage: parsedSafety,
-                },
-                create: {
-                    fg_id: fg.id,
-                    z_value: parsedZValue ?? null,
-                    lead_time: parsedLeadTime ?? null,
-                    distribution_percentage: parsedDist ?? 0,
-                    safety_percentage: parsedSafety ?? 0,
-                },
-            });
-        }
-
-        if (groupingChange) await applyForecastGroupChange(tx, groupingChange, actorEmail);
 
         const full = await tx.finishGood.findUniqueOrThrow({
             where: { id: fg.id },
@@ -724,7 +621,7 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
         const trashedIds = trashed.map((fg) => fg.id);
         await tx.$queryRaw<Array<{ id: number }>>`
             SELECT id FROM "forecasts"
-            WHERE fg_id IN (${Prisma.join(trashedIds)})
+            WHERE fg_id IN (${Prisma.join(trashedIds)}) AND item_id IS NULL
             ORDER BY fg_id, year, month
             FOR UPDATE
         `;
@@ -734,7 +631,7 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
             SELECT id FROM finish_goods WHERE id IN (${Prisma.join(trashedIds)}) ORDER BY id FOR UPDATE
         `;
         const protectedRows = await tx.forecast.findMany({
-            where: { fg_id: { in: trashedIds }, status: "FINALIZED" },
+            where: { fg_id: { in: trashedIds }, item_id: null, status: "FINALIZED" },
             select: { fg_id: true },
             distinct: ["fg_id"],
         });
@@ -743,7 +640,7 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
             select: { entity_id: true },
             distinct: ["entity_id"],
         });
-        const protectedIds = new Set([...protectedRows.map((row) => row.fg_id), ...movedRows.map((row) => row.entity_id)]);
+        const protectedIds = new Set([...protectedRows.flatMap((row) => (row.fg_id === null ? [] : [row.fg_id])), ...movedRows.map((row) => row.entity_id)]);
         const deletable = trashedIds.filter((id) => !protectedIds.has(id));
         const purged = deletable.length > 0
             ? await tx.$queryRaw<Array<{ id: string }>>`
@@ -761,13 +658,11 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
 };
 
 export const EXPORT_MAX_ROWS = 50_000;
-const FORECAST_KEYS = new Set(["distribution", "safety", "zValue", "leadTime"]);
 
 type FGExportRow = Record<string, string | number>;
 
 const resolveFGExportRows = async (
     query: QueryFGDTO,
-    options: { includeForecast: boolean },
     selectedIds?: readonly string[],
     db: Prisma.TransactionClient = prisma,
     groupedReport = false,
@@ -779,9 +674,7 @@ const resolveFGExportRows = async (
               .map((k) => k.trim())
               .filter((k) => allKeys.includes(k as keyof typeof EXPORT_ALL_HEADERS))
         : allKeys;
-    const allowedKeys = options.includeForecast
-        ? requestedKeys
-        : requestedKeys.filter((k) => !FORECAST_KEYS.has(k));
+    const allowedKeys = requestedKeys;
 
     const where = buildFGWhere(query);
     const batches = selectedIds
@@ -802,11 +695,9 @@ const resolveFGExportRows = async (
         }
         const orderedSlugs = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
             SELECT "fg"."slug" FROM "finish_goods" AS "fg"
-            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
-            LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
             WHERE ${fgFilterSql(query)}
             ${selectedIds ? Prisma.sql`AND "fg"."slug" = ANY(${[...selectedIds]}::text[])` : Prisma.empty}
-            ORDER BY ${fgGroupedOrderSql(query)}
+            ORDER BY ${fgOrderSql(query)}
         `);
         const ids = orderedSlugs.map((row) => row.slug);
         const fetchBatches = chunk(ids, 1000);
@@ -829,11 +720,7 @@ const resolveFGExportRows = async (
         gender: fg.gender,
         size: fg.size?.size ?? "",
         uom: fg.unit?.name ?? "",
-        distribution: fg.forecast_param?.distribution_percentage?.toNumber() ?? 0,
-        safety: fg.forecast_param?.safety_percentage?.toNumber() ?? 0,
         others: fg.is_others ? "TRUE" : "FALSE",
-        zValue: fg.forecast_param?.z_value?.toNumber() ?? "",
-        leadTime: fg.forecast_param?.lead_time ?? "",
         status: fg.status,
         updatedBy: fg.updated_by ?? "",
     }));
@@ -842,9 +729,8 @@ const resolveFGExportRows = async (
 };
 export const exportCsv = async (
     query: QueryFGDTO,
-    options: { includeForecast: boolean },
 ): Promise<Buffer> => {
-    const { allowedKeys, rows } = await resolveFGExportRows(query, options);
+    const { allowedKeys, rows } = await resolveFGExportRows(query);
 
     const wb = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet("Finish Goods");
@@ -864,18 +750,15 @@ export const exportCsv = async (
 // filter/column resolution, no ExcelJS/CSV wrapping.
 export const exportRows = async (
     query: QueryFGDTO,
-    options: { includeForecast: boolean },
 ): Promise<ResponseFGExportRowsDTO> => {
-    const { allowedKeys, rows } = await resolveFGExportRows(query, options);
+    const { allowedKeys, rows } = await resolveFGExportRows(query);
     return {
         columns: allowedKeys.map((key) => ({
             key,
             label: EXPORT_ALL_HEADERS[key as keyof typeof EXPORT_ALL_HEADERS],
         })),
         // Unlike exportCsv (where ExcelJS's sheet.columns definition silently
-        // drops keys not listed there), rows are returned as-is here — must trim
-        // to allowedKeys ourselves or a caller without forecast perm would still
-        // receive forecast fields in the row payload even though `columns` omits them.
+        // drops keys not listed there), rows are returned as-is here, so trim to allowedKeys.
         rows: rows.map((row) =>
             Object.fromEntries(
                 allowedKeys.map((key) => [key, row[key]] as [string, string | number]),
@@ -884,16 +767,16 @@ export const exportRows = async (
     };
 };
 
-export const reportRows = async (request: RequestFGReportDTO, options: { includeForecast: boolean }): Promise<ResponseFGReportDTO> => prisma.$transaction(async (tx) => {
+export const reportRows = async (request: RequestFGReportDTO): Promise<ResponseFGReportDTO> => prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET TRANSACTION READ ONLY`;
     const query = { ...request.query, ...(request.columns ? { visibleColumns: request.columns.join(",") } : {}) };
-    const { allowedKeys, rows } = await resolveFGExportRows(query, options, request.scope === "SELECTED" ? request.selected_ids : undefined, tx, true);
+    const { allowedKeys, rows } = await resolveFGExportRows(query, request.scope === "SELECTED" ? request.selected_ids : undefined, tx, true);
     if (allowedKeys.length === 0) throw new BadRequestError("Tidak ada kolom laporan yang diizinkan.");
     return { title: "Finish Goods", columns: allowedKeys.map((key) => ({ key, label: EXPORT_ALL_HEADERS[key as keyof typeof EXPORT_ALL_HEADERS] })), rows: rows.map((row) => Object.fromEntries(allowedKeys.map((key) => [key, row[key] ?? null]))), total: rows.length };
 }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
 
-export const reportCsv = async (request: RequestFGReportDTO, options: { includeForecast: boolean }): Promise<Buffer> => {
-    const report = await reportRows(request, options);
+export const reportCsv = async (request: RequestFGReportDTO): Promise<Buffer> => {
+    const report = await reportRows(request);
     const escape = (value: string | number | boolean | null): string => {
         const text = value === null ? "" : String(value);
         const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadBomProjection } from "../../../modules/application/forecast/recipe/recipe-bom.shared.js";
-import { getForecast } from "../../../modules/application/forecast/internal/forecast.read.shared.js";
 import { loadForecastSafetyContext } from "../../../modules/application/forecast/internal/forecast.safety-scope.shared.js";
 
 const ACTOR = "bom.shared@test.local";
@@ -32,6 +31,12 @@ const createCountingDatabase = <T extends object>(database: T): { db: T; callCou
 type FgStatus = "PENDING" | "ACTIVE" | "FAVOURITE" | "DISCONTINUE" | "NEW_LAUNCHING";
 
 async function cleanup() {
+  // Item rows restrict their item (ADR 0029): delete the S8 forecast rows first, then the item and its lookups.
+  await prisma.fGSafetyStock.deleteMany({ where: { item: { sku: { startsWith: FG_PREFIX } } } });
+  await prisma.forecast.deleteMany({ where: { item: { sku: { startsWith: FG_PREFIX } } } });
+  await prisma.item.deleteMany({ where: { sku: { startsWith: FG_PREFIX } } });
+  await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: FG_PREFIX.toLowerCase() } } });
+  await prisma.unit.deleteMany({ where: { slug: { startsWith: FG_PREFIX.toLowerCase() } } });
   await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
   await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
 }
@@ -153,6 +158,36 @@ async function createSafety(fgId: string, month: number, year: number, qty: numb
 }
 
 describe("loadBomProjection", () => {
+  test("reads old rows only: forecast and safety rows of an item (item_id set, fg_id NULL) never count (AB3, BR5)", async () => {
+    const fg = await createFG("LEGACY");
+    await createForecast(fg.id, 10, 2026, { base: 100, final: 100 });
+    await createSafety(fg.id, 10, 2026, 8);
+    const category = await prisma.itemCategory.create({ data: { slug: `${FG_PREFIX.toLowerCase()}cat`, name: `${FG_PREFIX}Cat` } });
+    const unit = await prisma.unit.create({ data: { slug: `${FG_PREFIX.toLowerCase()}pcs`, name: `${FG_PREFIX}PCS` } });
+    const size = await prisma.finishGoodSize.upsert({ where: { size: 50 }, create: { size: 50 }, update: {} });
+    const item = await prisma.item.create({
+      data: { sku: `${FG_PREFIX}ITEM`, type: "FG", name: "BOM FC item", gender: "WOMEN", category_id: category.id, unit_id: unit.id, size_id: size.id },
+    });
+    await prisma.forecast.create({
+      data: {
+        item_id: item.id, item_type: "FG", month: 10, year: 2026, base_forecast: new Prisma.Decimal(999), final_forecast: new Prisma.Decimal(999),
+        forecast_for: anchorDate(10, 2026), generated_in: anchorDate(10, 2026),
+      },
+    });
+    await prisma.fGSafetyStock.create({
+      data: {
+        item_id: item.id, item_type: "FG", month: 10, year: 2026, mean_absolute_error: new Prisma.Decimal(0),
+        safety_stock_quantity: new Prisma.Decimal(77), safety_stock_ratio: new Prisma.Decimal(0), z_value_used: new Prisma.Decimal(1.65),
+      },
+    });
+
+    const projection = await loadBomProjection(prisma, [fg.id, item.id], ANCHOR);
+
+    expect([...projection.keys()]).toEqual([fg.id]);
+    expect(projection.get(fg.id)?.projection.forecast[0]?.amount).toEqual({ available: true, value: 100 });
+    expect(projection.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 8 });
+  });
+
   test("uses canonical gross Forecast with legacy allocation; a Model M1 row outside the first month of its run takes the Safety FC (BR4)", async () => {
     const fg = await createFG("GENERAL");
     await createForecast(fg.id, 10, 2026, { base: 100, final: 100 });
@@ -165,10 +200,8 @@ describe("loadBomProjection", () => {
     const entry = projection.get(fg.id);
     expect(entry).toBeDefined();
 
-    const list = await getForecast(prisma, { start_month: 10, start_year: 2026, horizon: 4, is_others: false, search: fg.code });
-    const item = list.items.find((row) => row.fg_slug === fg.slug);
-    expect(item).toBeDefined();
-
+    // L234: the old lines compared the BOM projection with the Forecast list row of the same old FG. The list reads FG items
+    // only (S8 BR5), so an old FG never shows there. The mapper both use is covered by forecast.mapper.test.ts.
     expect(entry!.projection.forecast.map(row => row.amount)).toEqual([70, 200, 0, 50].map(value => ({ available: true, value })));
     expect(entry!.projection.forecast[0]?.amount).toEqual({ available: true, value: 70 });
     expect(entry!.projection.forecast[2]?.amount).toEqual({ available: true, value: 0 });
@@ -210,9 +243,8 @@ describe("loadBomProjection", () => {
     expect(entry!.size).toBe(2);
     expect(entry!.projection.forecast[0]?.amount).toEqual({ available: true, value: 80 });
 
-    const list = await getForecast(prisma, { start_month: 10, start_year: 2026, horizon: 4, is_others: true, search: fg.code });
+    // L234: the list comparison (gross 80 on the Forecast list) is gone for the same reason; see the test above.
     expect(entry!.projection.forecast.map(row => row.amount)).toEqual([80, 0, 0, 0].map(value => ({ available: true, value })));
-    expect(list.items[0]?.monthly_data[0]?.gross_forecast).toBe(80);
   });
 
   test("FG Forecast active: the safety line is the FC Safety of the M1 row; no row gives 0 (BR8a)", async () => {

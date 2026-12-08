@@ -23,8 +23,17 @@ const ID_BATCH = 1_000;
 
 const COLUMN_KEYS = { FG: ITEM_FG_REPORT_COLUMN_KEYS, RM: ITEM_RM_REPORT_COLUMN_KEYS } as const;
 
+// The default file is the import file (BR11): `forecast_group` is on request only, because its header "Grup Forecast" is not an import header.
+const DEFAULT_COLUMN_KEYS = {
+    FG: ITEM_FG_REPORT_COLUMN_KEYS.filter((key) => key !== "forecast_group"),
+    RM: ITEM_RM_REPORT_COLUMN_KEYS,
+} as const;
+
 // Report key -> header, by position: the key arrays and `ITEM_CSV_COLUMNS` share one order.
+// S8: `forecast_group` is the one key whose header is not the import header (FORECAST GROUP): the report says "Grup Forecast".
+const FORECAST_GROUP_HEADER = "Grup Forecast";
 const headerOf = (type: ItemTypeValue, key: string): string => {
+    if (key === "forecast_group") return FORECAST_GROUP_HEADER;
     const keys: readonly string[] = COLUMN_KEYS[type];
     return ITEM_CSV_COLUMNS[type][keys.indexOf(key)] ?? key;
 };
@@ -41,20 +50,23 @@ const REPORT_SUPPLIER_SELECT = {
 const REPORT_ITEM_INCLUDE = {
     ...ITEM_INCLUDE,
     suppliers: { where: { is_preferred: true }, select: REPORT_SUPPLIER_SELECT },
+    // The group name of the `forecast_group` column; one param row per FG item (item_id is unique).
+    forecast_params: { select: { forecast_group: { select: { name: true } } } },
 } satisfies Prisma.ItemInclude;
 
 type ItemDetailRow = Prisma.ItemGetPayload<{ include: typeof REPORT_ITEM_INCLUDE }>;
 type ReportSupplier = Prisma.ItemSupplierGetPayload<{ select: typeof REPORT_SUPPLIER_SELECT }>;
 
 // One export row: the item and its preferred supplier row, only when the actor can read that supplier (BR10).
-type ReportRow = { item: ResponseItemDTO; preferred: ReportSupplier | undefined };
+type ReportRow = { item: ResponseItemDTO; preferred: ReportSupplier | undefined; groupName: string | null };
 
 const toReportRow = (row: ItemDetailRow, access: SupplierReadAccess): ReportRow => ({
     item: mapItem(row),
     preferred: row.suppliers.find((link) => canReadSupplier(link.supplier.is_fragrance, access)),
+    groupName: row.forecast_params[0]?.forecast_group?.name ?? null,
 });
 
-const cellOf = ({ item, preferred }: ReportRow, key: string): ReportCellDTO => {
+const cellOf = ({ item, preferred, groupName }: ReportRow, key: string): ReportCellDTO => {
     switch (key) {
         case "category": return encodeItemCsvText(item.category.name);
         case "size": return item.size;
@@ -72,6 +84,7 @@ const cellOf = ({ item, preferred }: ReportRow, key: string): ReportCellDTO => {
         case "currency": return preferred?.currency ?? null;
         case "min_buy": return preferred && preferred.min_buy !== null ? Number(preferred.min_buy) : null;
         case "lead_time": return preferred?.lead_time ?? null;
+        case "forecast_group": return groupName;
         default: return null;
     }
 };
@@ -108,7 +121,7 @@ export const reportItemRows = async (
         async (tx) => {
             await tx.$executeRaw`SET TRANSACTION READ ONLY`;
             const requested: readonly string[] | undefined = request.columns;
-            const keys: readonly string[] = requested ?? COLUMN_KEYS[type];
+            const keys: readonly string[] = requested ?? DEFAULT_COLUMN_KEYS[type];
             const filter = buildWhere(type, request.query ?? {}, access);
             const sortBy = request.query?.sortBy ?? "updated_at";
             const sortOrder = request.query?.sortOrder ?? "desc";

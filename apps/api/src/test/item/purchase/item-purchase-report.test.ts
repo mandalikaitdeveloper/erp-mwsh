@@ -237,6 +237,8 @@ async function seedSuppliers(): Promise<void> {
 
 async function cleanup(): Promise<void> {
     // Items cascade their supplier rows (BR14); the suppliers go after them (Restrict FK).
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { OR: [{ code: { startsWith: PREFIX } }, { code: DASH }] } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });

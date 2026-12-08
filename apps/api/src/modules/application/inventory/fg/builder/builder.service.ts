@@ -1,4 +1,3 @@
-import { assignForecastGroup } from "../../shared/fg-group.shared.js";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, BadRequestError, ValidationError } from "../../../../../lib/errors.js";
@@ -97,22 +96,6 @@ export const create = async (
                     updated_by: actorEmail,
                 },
             });
-
-            await tx.finishGoodForecastParam.create({
-                data: {
-                    fg_id: fg.id,
-                    z_value: data.fg.z_value != null ? Number(data.fg.z_value) : null,
-                    lead_time: data.fg.lead_time != null ? Number(data.fg.lead_time) : null,
-                    distribution_percentage: data.fg.distribution_percentage != null
-                        ? Number(data.fg.distribution_percentage)
-                        : 0,
-                    safety_percentage: data.fg.safety_percentage != null
-                        ? Number(data.fg.safety_percentage)
-                        : 0,
-                },
-            });
-
-            if (data.fg.forecast_group) await assignForecastGroup(tx, fg.id, data.fg.forecast_group, actorEmail, ["fg", "forecast_group"]);
 
             // --- 2. Paired RM ------------------------------------------------
             // is_others stays false on purpose: an is_others RM is excluded from

@@ -6,17 +6,18 @@ import type {
     ForecastPeriod,
     SalesHistory,
     SelectedFG,
+    SelectedItem,
 } from "./forecast.types.shared.js";
 
 export type ForecastRow = Prisma.ForecastGetPayload<object>;
 export type SafetyStockRow = Prisma.FGSafetyStockGetPayload<object> | null;
 
+// An FG item row (S8) carries `item_id`; the legacy FG rows of the BOM projection carry `fg_id`.
 type IssuanceGroupRow = {
-    fg_id: string;
     year: number;
     month: number;
-    _sum: { qty: number | null };
-};
+    _sum: { qty: unknown };
+} & ({ item_id: string } | { fg_id: string });
 
 export const buildSalesHistoryMap = (
     fgIds: string[],
@@ -26,9 +27,10 @@ export const buildSalesHistoryMap = (
     const result = new Map<string, SalesHistory>();
     const byFg = new Map<string, Map<string, number>>();
     for (const r of rows) {
-        const inner = byFg.get(r.fg_id) ?? new Map<string, number>();
+        const key = "item_id" in r ? r.item_id : r.fg_id;
+        const inner = byFg.get(key) ?? new Map<string, number>();
         inner.set(`${r.year}|${r.month}`, Number(r._sum.qty ?? 0));
-        byFg.set(r.fg_id, inner);
+        byFg.set(key, inner);
     }
     for (const fgId of fgIds) {
         const inner = byFg.get(fgId) ?? new Map<string, number>();
@@ -96,8 +98,14 @@ export const resolveScopedSafetyAddition = ({ gate, scope, fgCode, sales, outlet
     };
 };
 
+/** The identity fields of the response (BR18). A legacy FG (the BOM projection, until S3b) maps `id` and `code` to them. */
+const productIdentity = (fg: SelectedFG | SelectedItem) =>
+    "sku" in fg
+        ? { item_id: fg.id, sku: fg.sku, name: fg.name }
+        : { item_id: fg.id, sku: fg.code, name: fg.name };
+
 export function buildForecastResponse(
-    fg: SelectedFG,
+    fg: SelectedFG | SelectedItem,
     monthsWindow: { month: number; year: number }[],
     fgForecasts: ForecastRow[],
     ssByPeriod: Map<string, SafetyStockRow>,
@@ -202,12 +210,10 @@ export function buildForecastResponse(
     const safetyInsideM1 = !isOthers && anchorForecast !== undefined && anchorForecast.model_used !== "PERCENTAGE";
 
     return {
-        fg_slug: fg.slug,
-        fg_code: fg.code,
-        fg_name: fg.name,
-        fg_category: fg.category?.name ?? null,
-        fg_size: fg.size?.size ?? null,
-        fg_unit: fg.unit?.name ?? null,
+        ...productIdentity(fg),
+        category_name: fg.category?.name ?? null,
+        size: fg.size?.size ?? null,
+        unit_name: fg.unit?.name ?? null,
         forecast_group: fg.forecast_param?.forecast_group
             ? {
                   id: fg.forecast_param.forecast_group.id,

@@ -2,7 +2,6 @@ import { beforeEach, afterEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import * as supplier from "../../modules/application/suppliers/supplier.service.js";
 import * as fragrance from "../../modules/application/suppliers/fragrance/fragrance.service.js";
-import * as fg from "../../modules/application/inventory/fg/fg.service.js";
 import * as rm from "../../modules/application/inventory/rm/rm.service.js";
 const PREFIX = "wave-a-svc-";
 async function cleanup() {
@@ -20,7 +19,7 @@ describe("master report service boundaries", () => {
     await expect(fragrance.reportRows({ scope: "SELECTED", selected_ids: [`${PREFIX}general`] })).rejects.toThrow("Refresh");
   });
   test("forecast-only projections fail after permission stripping", async () => {
-    await expect(fg.reportRows({ scope: "ALL", columns: ["distribution", "safety"] }, { includeForecast: false })).rejects.toThrow();
+    // The old FG master has no forecast columns after S8 (T14), so only the RM projection is left to check.
     await expect(rm.reportRows({ scope: "ALL", columns: ["zValue"] }, { USD: 1, CNY: 1, EUR: 1, JPY: 1 }, { includeForecast: false })).rejects.toThrow();
   });
   test("large selected set stays below PostgreSQL bind limits and fails generically", async () => {

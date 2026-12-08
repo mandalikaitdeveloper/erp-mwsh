@@ -29,6 +29,30 @@ export const loadOpeningFgStock = async (
 };
 
 /**
+ * Stock of FG items for a run (S8 BR3, ADR 0023): the live GOOD balance summed over the live Warehouses (STANDARD,
+ * QC_INCOMING, IN_TRANSIT). Outlets, RETURN, REJECT, and HOLD do not count. The value is the same for every start month.
+ * An item without a balance row has no entry; the caller reads it as 0. One statement for any number of items.
+ */
+export const loadLiveItemStock = async (
+    db: Pick<PrismaClient, "$queryRaw">,
+    itemIds: string[],
+): Promise<Map<string, number>> => {
+    if (itemIds.length === 0) return new Map();
+    const rows = await db.$queryRaw<Array<{ item_id: string; qty: number }>>`
+        SELECT b.item_id, SUM(b.qty)::float8 AS qty
+        FROM "item_stock_balances" AS b
+        JOIN "warehouses" AS w ON w.id = b.warehouse_id
+        WHERE b.item_id IN (${Prisma.join(itemIds)})
+          AND b.item_type = 'FG'
+          AND b.stock_condition = 'GOOD'
+          AND w.deleted_at IS NULL
+          AND w.stock_role IN ('STANDARD', 'QC_INCOMING', 'IN_TRANSIT')
+        GROUP BY b.item_id
+    `;
+    return new Map(rows.map((row) => [row.item_id, Math.max(0, Number(row.qty))]));
+};
+
+/**
  * Operational Raw Material stock for one month: GOOD rows of that exact month
  * outside QC_INCOMING warehouses (ST-08). HOLD, REJECT, and GOOD in a QC
  * warehouse are not operational. Locations that are not QC warehouses keep
