@@ -101,7 +101,7 @@ with `item_id`, `sku`, `name`. Old FG member rows keep their `forecast_group_id`
 ## Integration `forecast-groups`
 
 Read only. GROUP sections list item param rows with a group; UNGROUPED lists live FG items without a group. The
-member slug is built at read time (BR14). The S0.1 baseline test is saved before the service changes (BR15).
+member has no `slug` (removed, BR14). The S0.1 baseline test is saved before the service changes (BR15).
 
 ## Cross-module effects
 

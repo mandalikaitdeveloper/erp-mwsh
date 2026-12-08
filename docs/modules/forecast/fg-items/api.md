@@ -77,7 +77,7 @@ No new permission key (BR8).
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| GET | `/forecast-groups` (page) | wire shape unchanged (BR14, BR15); members from FG items: `code` = SKU, `slug` = `normalizeSlug(name)` with `-2`, `-3`, … for a duplicate base in SKU order; `status` from the item (`ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`); UNGROUPED = live FG items without a group | planned |
+| GET | `/forecast-groups` (page) | wire shape unchanged except: the member field `slug` is removed (BR14, user 2026-12-08; breaking for clients, see README → Rollout); members from FG items: `code` = SKU; `status` from the item (`ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`); UNGROUPED = live FG items without a group | planned |
 
 ## Error cases
 
@@ -96,4 +96,4 @@ No new permission key (BR8).
 | 2026-12-08 | Item FG: `forecast` on create, read, list filter, import columns | no (additive) | planned |
 | 2026-12-08 | Old FG master: forecast fields removed | yes, web app only, same PR | planned |
 | 2026-12-08 | `/forecast/recipe/*` removed | yes, web app only, same PR | planned |
-| 2026-12-08 | Integration `forecast-groups`: values from FG items, shape unchanged | no | planned |
+| 2026-12-08 | Integration `forecast-groups`: values from FG items; member `slug` removed | yes (integration clients; README → Rollout) | planned |
