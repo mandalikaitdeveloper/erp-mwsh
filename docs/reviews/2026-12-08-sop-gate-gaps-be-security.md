@@ -4,7 +4,7 @@ Skill: backend-security-review (Bug tier gate, track `be`, branch `bugfix/sop-ga
 Scope: apps/api (diff `432457f14..92be3a41f`): `src/test/arch/` S1 checker and baseline, `scripts/conventions/r002-log-activity.ts`, root `scripts/check-security-quality.ts` (BSEC005), `src/worker.ts` and `src/config/queue.ts` (example queue removed), `inventory/fg/import/bulk/bulk.upsert.ts`, eleven list services (outlet, warehouse, master unit, charge category, FG category, master user, user, integration client, division, stock condition, FG reject), `inventory/issuance/rm/issuance.service.ts`, and their tests.
 Findings: none.
 Remediation: none needed.
-Re-review: PENDING (scan output follows after the commit).
+Re-review: `bun run check:security -- --base de30ccbe7 --head HEAD` → `security-quality: PASS (57 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Security Review — SOP gate gaps (be)
