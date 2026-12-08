@@ -17,6 +17,11 @@ const UNIT = `${PREFIX}UNIT`;
 const SIZE = 9922;
 const ACTOR = "item-report-actor@test.local";
 const BOM = "﻿";
+// S8: the report header row is the import header row, except the FG key `forecast_group`, which reads "Grup Forecast".
+const reportHeaders = (type: "FG" | "RM"): string[] => {
+    const headers: string[] = [...ITEM_CSV_COLUMNS[type].slice(0, type === "FG" ? ITEM_FG_REPORT_COLUMN_KEYS.length : ITEM_RM_REPORT_COLUMN_KEYS.length)];
+    return type === "FG" ? [...headers.slice(0, -1), "Grup Forecast"] : headers;
+};
 
 type Type = "FG" | "RM";
 const LOWER = { FG: "fg", RM: "rm" } as const;
@@ -120,7 +125,8 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
         expect(response.headers.get("content-disposition")).toContain("attachment");
         const { rows } = await readCsv(response);
-        expect(rows[0]).toEqual([...columns]);
+        // S8: the FG report key `forecast_group` has the header "Grup Forecast", not the import header FORECAST GROUP.
+        expect(rows[0]).toEqual(reportHeaders(type));
         const data = rows.slice(1).filter((row) => row[0]!.startsWith(PREFIX));
         expect(rows).toHaveLength(1 + data.length);
         expect(data.map((row) => row[0])).toEqual([`${PREFIX}A`, `${PREFIX}B`, `${PREFIX}C`]);
@@ -132,7 +138,7 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         // S2B: the purchase cells are blank for an item without supplier rows; FG adds PLAN PURCHASE (FALSE here).
         expect(data[0]).toEqual(
             type === "FG"
-                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", "FALSE", "", "", "", "", "", ""]
+                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", "FALSE", "", "", "", "", "", "", ""]
                 : [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Botol`, UNIT, "ACTIVE", "2.5", "TRUE", "", "", "", "", "", ""],
         );
         expect(rows.some((row) => row[0] === `${PREFIX}OTHER`)).toBe(false);
@@ -170,7 +176,7 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
 
         const { text, rows } = await readCsv(await post(type, { scope: "ALL", query: { search: `${PREFIX}D1` } }));
 
-        expect(rows[0]).toEqual([...columns]);
+        expect(rows[0]).toEqual(reportHeaders(type));
         expect(rows[0]).not.toContain("DESCRIPTION");
         expect(text).not.toContain("Botol kaca");
         const refused = await post(type, { scope: "ALL", columns: ["sku", "description"] });
@@ -217,6 +223,31 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
 
         expect((await post(type, { scope: "SELECTED", selected_ids: [item.id] })).status).toBe(409);
     });
+
+    if (type === "FG") {
+        test("forecast_group column holds the group name, empty without a group, in the CSV and in the print", async () => {
+            const group = await prisma.forecastGroup.create({ data: { name: `${PREFIX}Grup`, name_key: `${PREFIX}grup`.toLowerCase() } });
+            try {
+                const grouped = await seed("FG", `${PREFIX}GRP`);
+                await seed("FG", `${PREFIX}FREE`);
+                await prisma.finishGoodForecastParam.update({ where: { item_id: grouped.id }, data: { forecast_group_id: group.id } });
+                const body = { scope: "ALL", query: { search: PREFIX, sortBy: "sku", sortOrder: "asc" }, columns: ["sku", "forecast_group"] };
+
+                const { rows } = await readCsv(await post("FG", body));
+                const printed = await app.request("/api/app/item/fg/report/print", {
+                    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${tokens.fgRead}` }, body: JSON.stringify(body),
+                });
+                const print = (await printed.json()) as { data: { columns: Array<{ key: string; label: string }>; rows: Array<Record<string, unknown>> } };
+
+                expect(rows).toEqual([["SKU", "Grup Forecast"], [`${PREFIX}FREE`, ""], [`${PREFIX}GRP`, `${PREFIX}Grup`]]);
+                expect(print.data.columns).toEqual([{ key: "sku", label: "SKU" }, { key: "forecast_group", label: "Grup Forecast" }]);
+                expect(print.data.rows.map((row) => row.forecast_group)).toEqual([null, `${PREFIX}Grup`]);
+            } finally {
+                await prisma.finishGoodForecastParam.deleteMany({ where: { forecast_group_id: group.id } });
+                await prisma.forecastGroup.delete({ where: { id: group.id } });
+            }
+        });
+    }
 
     test("columns option exports only the chosen columns in the requested order", async () => {
         await seed(type, `${PREFIX}COL`);
@@ -341,7 +372,7 @@ describe.each(["FG", "RM"] as const)("%s item report print", (type) => {
 
         const report = await dataOf(await printPost(type, { scope: "ALL", query: { search: PREFIX } }));
 
-        expect(report.columns.map((column) => column.label)).toEqual([...ITEM_CSV_COLUMNS[type].slice(0, REPORT_KEY_COUNT[type])]);
+        expect(report.columns.map((column) => column.label)).toEqual(reportHeaders(type));
         expect(report.rows.map((row) => row.sku)).toEqual([live.sku]);
         expect((await prisma.loggingActivity.findFirstOrThrow({ where: { email: ACTOR } })).description).toBe(
             `Report ${key} item: print, scope=ALL, columns=default`,
