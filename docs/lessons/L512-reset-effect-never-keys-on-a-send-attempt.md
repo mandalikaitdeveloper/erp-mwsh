@@ -1,4 +1,4 @@
-# L507 — A form reset effect never keys on a send attempt
+# L512 — A form reset effect never keys on a send attempt
 
 Date: 2026-12-07 · Area: frontend · Source: QA · Status: active
 Keywords: form.reset, useEffect, attempt, useCommandOutcome, server field error, 409, batched render, deferred promise, regression
