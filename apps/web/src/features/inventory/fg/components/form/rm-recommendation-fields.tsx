@@ -12,8 +12,8 @@ interface Props {
     showPairHint: boolean;
 }
 
-// Paired FG stock setting (FG ui.md). Its own section: "Parameter Perencanaan" also needs
-// inventory:fg:forecast:write, this setting needs inventory:fg:write only (FG README F1).
+// Paired FG stock setting (FG ui.md). Its own section: the planning parameters moved to
+// Finish Goods items in S8 (BR13); this setting needs inventory:fg:write only (FG README F1).
 export function RmRecommendationFields({ name, showPairHint }: Props) {
     const form = useFormContext();
     return (
