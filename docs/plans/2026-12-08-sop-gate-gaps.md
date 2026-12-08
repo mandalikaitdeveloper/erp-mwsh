@@ -64,6 +64,9 @@ A02 move of the 30 imports (needs design: A08 forbids business code in `src/lib/
 | security | fe | claude:sonnet-5.5 | 6b9d6381e | frontend-security-review | – | `docs/reviews/2026-12-08-sop-gate-gaps-fe-security.md`: SEC-FE-1 low, accepted |
 | self-review BE | T1, T2 | claude:opus-5.5 | – | backend-security-review | – | same evidence file as the be security row |
 | self-review FE | T3 | claude:sonnet-5.5 | – | frontend-security-review | – | same evidence file as the fe security row |
+| review | branch r1 | codex:gpt-6-luna medium | 09a700f37 | `.agents/prompt-review.md` CODE, 6 slices | – | `docs/reviews/2026-12-08-sop-gate-gaps-code-branch-r1.md`: REVISE (A-F1, D-F1 accepted; B-F1, F-F1 rejected) |
+| fix | A-F1 | claude:opus-5.5 | b9f69da13 ← 687891b3e | `bun test src/test/conventions/r002.test.ts`; `bun run check:conventions` | 0; 0 | RED 2 fixtures fail, GREEN 11 pass; 0 error |
+| fix | D-F1 | claude:sonnet-5.5 | 6b9d6381e → d893a092b | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; verify-greps | 0; 0 | Worker report: 3 RED fixtures, then 6253 tests green; baseline unchanged (22) |
 
 ## Record
 
