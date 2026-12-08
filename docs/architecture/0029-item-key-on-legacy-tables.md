@@ -17,8 +17,10 @@ ke items id … itu juga berlaku nanti ke semua model".
    slice migration. The old key becomes nullable. No table is created, renamed, or dropped.
 2. **Old rows stay as they are.** The migration writes no row. Old rows keep `fg_id` or `rm_id` with `item_id` NULL.
 3. **One owner per row.** CHECK `num_nonnulls(<old key>, item_id) = 1`, and CHECK `(item_id IS NULL) = (item_type IS NULL)`.
-4. **Type by the FK.** A composite FK `(item_id, item_type)` → `items (id, type)` with `onDelete: Restrict`, plus a
-   CHECK on the allowed `item_type` of the table (FG or RM).
+4. **Type by the FK.** A composite FK `(item_id, item_type)` → `items (id, type)`, plus a CHECK on the allowed
+   `item_type` of the table (FG or RM). A history table (for example `forecasts`, `fg_safety_stocks`) uses
+   `onDelete: Restrict`. A configuration table of the item (for example `finish_good_forecast_params`) uses
+   `onDelete: Cascade`: its row goes with the item (S8, T13, migration `20261208150000_forecast_item_param_cascade`).
 5. **Uniqueness per key kind.** Each unique key on the old id keeps its form; a mirror unique key on `item_id` is
    added. PostgreSQL treats NULLs as distinct, so each key covers only its own rows. A PK on the old id moves to a
    new surrogate `id`.
@@ -36,7 +38,8 @@ ke items id … itu juga berlaku nanti ke semua model".
   slice.
 - Release gate: the `main` build on a clone reads the old rows; the `staging` build reads the item rows that the
   script fills. The comparison needs no archive.
-- An item with rows in these tables cannot be deleted permanently (Restrict). Items use soft delete.
+- An item with rows in a history table cannot be deleted permanently (Restrict, 409 `ITEM_HAS_FORECAST` in S8). Its
+  configuration rows go with it (Cascade). Items use soft delete.
 
 ## Alternatives
 
