@@ -7,6 +7,9 @@ import {
 } from "../../enums.js";
 import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
+// Same size as the integration page cap (INTEGRATION_FORECAST_GROUP_MEMBERS_MAX); the request side owns this one.
+export const FORECAST_GROUP_MEMBERS_MAX = 500;
+
 export const ResponseForecastGroupMembershipSchema = z
   .object({
     id: z.guid(),
@@ -52,7 +55,8 @@ export type ResponseForecastGroupMemberDTO = z.infer<typeof ResponseForecastGrou
 export const RequestForecastGroupSchema = z.object({
   name: z.string().trim().min(1).max(100),
   version: z.number().int().positive().optional(),
-  members: z.array(RequestForecastGroupMemberSchema),
+  members: z.array(RequestForecastGroupMemberSchema)
+    .max(FORECAST_GROUP_MEMBERS_MAX, `Maksimal ${FORECAST_GROUP_MEMBERS_MAX} anggota per grup forecast`),
   reason: z.string().trim().max(500).optional(),
 });
 export type RequestForecastGroupDTO = z.input<typeof RequestForecastGroupSchema>;
