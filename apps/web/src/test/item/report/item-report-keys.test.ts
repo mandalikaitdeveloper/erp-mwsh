@@ -25,6 +25,26 @@ describe("FG print keys (BR5, AC13, AC16)", () => {
   });
 });
 
+describe("Grup Forecast report key (BR12, BR5)", () => {
+  it("maps the FG forecast_group column to the forecast_group key", () => {
+    expect(fgPrintKeys(["sku", "forecast_group", "status"])).toEqual(["sku", "forecast_group", "status"]);
+  });
+
+  it("sends forecast_group in the FG CSV keys after the required keys", () => {
+    expect(itemCsvKeys("fg", fgPrintKeys(["sku", "forecast_group"]))).toEqual([
+      "sku", "name", "category", "unit", "size", "gender", "forecast_group",
+    ]);
+  });
+
+  it("holds no forecast_group key when the column is hidden", () => {
+    expect(fgPrintKeys(FG_ALL)).not.toContain("forecast_group");
+  });
+
+  it("gives the RM list no forecast_group key", () => {
+    expect(rmPrintKeys(["sku", "forecast_group"])).toEqual(["sku"]);
+  });
+});
+
 describe("RM print keys (BR5, AC16)", () => {
   it("maps Others to is_others and drops the Diperbarui and action columns", () => {
     expect(rmPrintKeys(RM_ALL)).toEqual([
