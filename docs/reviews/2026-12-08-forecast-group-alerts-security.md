@@ -32,3 +32,7 @@ Entry points reviewed: 5, all existing routes with their existing `requirePerm`.
   that the API did not already send.
 - The input bound reads the shared constant. The backend `validate(...)` stays the authority.
 - No Web Storage, no `innerHTML`, no new dependency, no `VITE_*` change, no route or guard change.
+
+## Scan
+
+`bun run check:security` → `security-quality: PASS (16 changed files, 1 security scope(s))`.
