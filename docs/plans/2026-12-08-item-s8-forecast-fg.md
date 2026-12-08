@@ -188,3 +188,8 @@ Notes:
 | code-review branch r1 | – | codex:gpt-6-luna medium (cli) | 2a8132bcb | seam slices x1–x3 (chunked rerun) | 0 | x1 APPROVED; x2 F1 bug fixed by be fix 3 (3d87c6ee8); Postman lows fixed; x3 F1/F2 rejected (`docs/reviews/2026-12-08-item-s8-forecast-fg-code-branch-r1.md`) |
 | build | be fix 3 | claude:sonnet | 2a8132bcb → 3d87c6ee8 | `bun run --cwd apps/api test src/test/item`; api gate | 0 | 811 pass; FG list carries `forecast`; RM list none |
 | qa api black box | T30 | claude:sonnet subagent | 2a8132bcb | seeded through the API; `/tmp/item-s8-forecast-fg/qa/api-blackbox.md` | 0 | 45 PASS, 0 FAIL; AC5 not testable through adjust (QC and in-transit locations need a transfer) |
+| code-review branch r2 | – | codex:gpt-6-luna medium (cli) | d513e5ecc | delta 2a8132bcb..d513e5ecc | 0 | APPROVED (`docs/reviews/2026-12-08-item-s8-forecast-fg-code-branch-r2.md`) |
+| qa screens | T30 | claude:haiku subagent | 2a8132bcb → 3d87c6ee8 (server hot-reloaded) | Orca browser split pane, 10 cases; orchestrator checked screenshots and read S10 from the DOM | 0 | 10 PASS; QA finding Q2 (old FG dialog texts) |
+| build | fe fix 5 | claude:sonnet | d513e5ecc → cd278f0f0 | `test:ui src/test/inventory/fg`; web gate; verify-greps | 0 | 132 pass; Q2 fixed |
+| code-review branch r3 | – | codex:gpt-6-luna medium (cli) | cd278f0f0 | delta d513e5ecc..cd278f0f0 | 0 | APPROVED (`docs/reviews/2026-12-08-item-s8-forecast-fg-code-branch-r3.md`) |
+| self-review QA | T32 | claude:opus-5.5 (QA position) | cd278f0f0 | `docs/qa/README.md` checklist | 0 | 63 BB rows cover AC1–AC22 (with AC19b–AC19d, AC20c; AC20b dropped), 18 WB rows cover BR1–BR18, every finding has a status, no secret in the evidence |
