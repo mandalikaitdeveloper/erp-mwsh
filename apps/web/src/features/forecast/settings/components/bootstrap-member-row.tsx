@@ -25,7 +25,7 @@ interface BootstrapMemberRowProps {
     onPatch: (patch: BootstrapMemberPatch) => void;
     onRemove: () => void;
     onValidityChange?: (
-        field: "distribution_percentage" | "safety_percentage",
+        field: "reference_distribution_percentage" | "distribution_percentage" | "safety_percentage",
         valid: boolean,
     ) => void;
 }
@@ -41,16 +41,25 @@ function memberLabel(member: BootstrapMember): string {
 }
 
 export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange }: BootstrapMemberRowProps) {
+    const [acuan, setAcuan] = useState(formatValue(member.reference_distribution_percentage));
     const [edar, setEdar] = useState(formatValue(member.distribution_percentage));
     const [safety, setSafety] = useState(formatValue(member.safety_percentage));
 
+    useEffect(
+        () => setAcuan(formatValue(member.reference_distribution_percentage)),
+        [member.reference_distribution_percentage],
+    );
     useEffect(() => setEdar(formatValue(member.distribution_percentage)), [member.distribution_percentage]);
     useEffect(() => setSafety(formatValue(member.safety_percentage)), [member.safety_percentage]);
 
+    // ACUAN is nullable: blank is valid and stores null.
     const handleAcuan = (value: string) => {
-        onPatch({
-            reference_distribution_percentage: value === "" ? null : Number(value),
-        });
+        setAcuan(value);
+        const parsed = Number(value);
+        const valid = value === "" ||
+            (Number.isFinite(parsed) && parsed >= 0 && parsed <= FORECAST_MEMBER_PERCENTAGE_MAX);
+        onValidityChange?.("reference_distribution_percentage", valid);
+        if (valid) onPatch({ reference_distribution_percentage: value === "" ? null : parsed });
     };
 
     const handleEdar = (value: string) => {
@@ -135,7 +144,7 @@ export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange
                                 min={0}
                                 max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
-                                value={formatValue(member.reference_distribution_percentage)}
+                                value={acuan}
                                 onChange={(e) => handleAcuan(e.target.value)}
                                 className="h-8 text-xs"
                                 aria-label={`ACUAN ${memberLabel(member)}`}

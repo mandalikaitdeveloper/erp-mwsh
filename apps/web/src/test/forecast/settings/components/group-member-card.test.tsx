@@ -127,6 +127,23 @@ describe("GroupMemberCard", () => {
         );
     });
 
+    // Review F1 (2026-12-08): ACUAN follows the shared bound; blank stays valid (nullable).
+    test("marks ACUAN above 999.99 invalid without patching and keeps blank valid", () => {
+        const onPatch = vi.fn();
+        const onValidityChange = vi.fn();
+        renderCard({ onPatch, onValidityChange });
+        const input = screen.getByLabelText(/ACUAN Parfum A EDP 100ml/i) as HTMLInputElement;
+        fireEvent.change(input, { target: { value: "1000" } });
+        expect(input.value).toBe("1000");
+        expect(onPatch).not.toHaveBeenCalled();
+        expect(onValidityChange).toHaveBeenLastCalledWith("reference_distribution_percentage", false);
+        fireEvent.change(input, { target: { value: "999.99" } });
+        expect(onPatch).toHaveBeenLastCalledWith({ reference_distribution_percentage: 999.99 });
+        expect(onValidityChange).toHaveBeenLastCalledWith("reference_distribution_percentage", true);
+        fireEvent.change(input, { target: { value: "" } });
+        expect(onValidityChange).toHaveBeenLastCalledWith("reference_distribution_percentage", true);
+    });
+
     test("clearing ACUAN calls onPatch with null", () => {
         const onPatch = vi.fn();
         renderCard({ onPatch });
