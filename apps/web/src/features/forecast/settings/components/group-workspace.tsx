@@ -169,8 +169,7 @@ export function GroupWorkspace() {
     const handleAddMember = useCallback((item: ResponseForecastItemOptionDTO) => {
         setDraftMembers((prev) => {
             if (prev.some((m) => m.item_id === item.item_id)) return prev;
-            // The item option carries no percentages (contract: item_id, sku, name, status).
-            // A new member starts neutral; the planner sets ACUAN, EDAR, and SAFETY in the card.
+            // A new member starts with the stored percentages of the item option.
             return [
                 ...prev,
                 {
@@ -178,9 +177,9 @@ export function GroupWorkspace() {
                     sku: item.sku,
                     name: item.name,
                     role: null,
-                    reference_distribution_percentage: null,
-                    distribution_percentage: 0,
-                    safety_percentage: 0,
+                    reference_distribution_percentage: item.reference_distribution_percentage,
+                    distribution_percentage: item.distribution_percentage,
+                    safety_percentage: item.safety_percentage,
                     is_forecast_eligible: true,
                 },
             ];

@@ -82,6 +82,9 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
                 sku: "FG999",
                 name: "New FG",
                 status: "ACTIVE",
+                reference_distribution_percentage: 40,
+                distribution_percentage: 35,
+                safety_percentage: 15,
             },
         ],
         meta: { total: 1, page: 1, take: 25, query: {} },
@@ -296,7 +299,7 @@ describe("GroupWorkspace", () => {
         expect(screen.getByRole("button", { name: /sudah ada/i })).toBeTruthy();
     });
 
-    test("adds an FG item by item_id with neutral percentages before save (AC8)", () => {
+    test("adds an FG item by item_id seeded with its stored percentages before save (AC8)", () => {
         render(<GroupWorkspace />, { wrapper });
         fireEvent.click(screen.getByText("Parfum A"));
         const searchInput = screen.getByPlaceholderText(/cari finish good/i);
@@ -310,9 +313,9 @@ describe("GroupWorkspace", () => {
                 members: expect.arrayContaining([
                     expect.objectContaining({
                         item_id: "99999999-9999-4999-8999-999999999999",
-                        reference_distribution_percentage: null,
-                        distribution_percentage: 0,
-                        safety_percentage: 0,
+                        reference_distribution_percentage: 40,
+                        distribution_percentage: 35,
+                        safety_percentage: 15,
                     }),
                 ]),
             }),
