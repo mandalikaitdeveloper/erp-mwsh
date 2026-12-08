@@ -168,10 +168,11 @@ the final release, after the release gate comparison.
 | AC19d | BR18 | Given FG item A with `item_id` X, when a planner resets the forecast of A for 2027-01 with path `/forecast/reset/X`, then the rows of A are reset; a path with an unknown id returns 404 | `/forecast` | route test |
 | AC20 | BR14 | Given group G with FG items "Rose EDP 100 ml" (SKU `RS-100`) and "Lily EDP 50 ml" (SKU `LL-50`), when an integration client reads `forecast-group`, then G has 2 members: `{ slug: "rose-edp-100-ml", code: "RS-100", ... }` and `{ slug: "lily-edp-50-ml", code: "LL-50", ... }` | - | route test |
 | AC20b | BR14 | Given live FG items "Rose EDP 100 ml" with SKU `RS-100` and "Rose EDP 100 ml" with SKU `RS-100B`, when a client reads `forecast-group`, then their slugs are `rose-edp-100-ml` and `rose-edp-100-ml-2` | - | route test |
+| AC20c | BR5, BR14 | Given group G has one old FG member (param row with `fg_id`, no `item_id`) and FG item A as a member, when a client reads `forecast-groups`, then G has 1 member (A) and `member_count` = 1 | - | route test |
 | AC21 | BR15 | Given the baseline file saved before the change, when the suite runs after S8, then the wire shape (keys, types, null, envelope, status codes) matches it | - | baseline test |
 | AC22 | BR16 | Given a planner with `forecast:read`, when the planner opens the Forecast menu, then no recipe entry shows, and `GET /api/app/forecast/recipe` returns 404 | `/forecast` | route test + visual |
 
-QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20b), white box BR1–BR18.
+QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20b, AC20c), white box BR1–BR18.
 
 ## Abuse cases
 
@@ -188,7 +189,7 @@ QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20b), white
 | C1 | Problem and outcome | Clear | This README |
 | C2 | Actors, permissions, scope | Clear | Existing keys (Codebase findings) |
 | C3 | Scope and non-goals | Clear | User, 2026-12-08 |
-| C4 | Rules and examples | Clear | BR1–BR18, AC1–AC22 (with AC19b–AC19d, AC20b) |
+| C4 | Rules and examples | Clear | BR1–BR18, AC1–AC22 (with AC19b–AC19d, AC20b, AC20c) |
 | C5 | Data, lifecycle, delete | Clear | BR4 (rows kept, `item_id` added; S12 fills and drops `fg_id`) |
 | C6 | States and transitions | Clear | DRAFT, ADJUSTED, FINALIZED unchanged |
 | C7 | UX flow and list mode | Clear | Same screens and list modes; FG code shows as SKU; groups in Settings and on the FG item (BR12) |

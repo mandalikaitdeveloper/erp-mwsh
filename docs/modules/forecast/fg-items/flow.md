@@ -40,6 +40,32 @@ sequenceDiagram
 | Map keys | `fg_id|year|month` (`forecast.run.shared.ts:407,668`) | `item_id|year|month` | BR4 |
 | Written rows | `fg_id` set | `item_id`, `item_type = 'FG'` set; `fg_id` NULL | BR4 |
 
+## Readers and writers that move in S8
+
+Each file below changes from FG keys to item keys and filters `item_id IS NOT NULL` (BR5). Source: grep of
+`fg_issuances`, `finish_good_forecast_params`, `prisma.forecast`, `fGSafetyStock`, `FORECAST_ELIGIBLE_FG_STATUSES`,
+and `loadOpeningFgStock` in `apps/api/src` (2026-12-08, design review r1).
+
+| File | Moves to |
+|---|---|
+| `forecast/internal/forecast.run.shared.ts` | eligible FG items, item issuance, item stock, item rows (table above) |
+| `forecast/internal/forecast.read.shared.ts` | list, detail, export from item rows; joins `items`, `item_categories`; Others from `items.is_others` |
+| `forecast/internal/forecast.mutation.shared.ts`, `forecast.reset.shared.ts`, `forecast.period-lock.shared.ts` | adjust, reset, bulk reset, finalize, unfinalize, period delete on item rows only |
+| `forecast/internal/forecast.safety-scope.shared.ts` | sales window from `item_issuances` |
+| `forecast/internal/forecast.outlet-safety-stock.shared.ts` | match on `items.sku` |
+| `forecast/internal/forecast.db.shared.ts`, `forecast.types.shared.ts`, `forecast.mapper.utils.ts` | item select and row types |
+| `forecast/settings/settings.service.ts`, `lib/planning/settings.bootstrap.engine.ts` | members and options by `item_id`; member count of item rows |
+| `forecast/sales-analytics/sales-analytics.service.ts` (+ report service) | `item_issuances`, `items`, `item_categories` |
+| `integration/forecast-group/forecast-group.service.ts` | GROUP members from param rows with `item_id` joined to live FG items; UNGROUPED from live FG items without an item param group; old `fg_id` param rows are never read (AC20c) |
+| `item/fg/*`, `item/import/*` | Forecast step, list column and filter, import columns (BR12) |
+
+**Legacy helpers kept for modules that have not moved.** `recipe-bom.shared.ts` and RM planning
+(`rm-planning.source.shared.ts`, `rm-planning.paired-stock.shared.ts`) import `loadOpeningFgStock`, `FG_SELECT`, and
+`FORECAST_ELIGIBLE_FG_STATUSES` from `forecast/internal`. These helpers stay unchanged as FG-only legacy exports
+(they read `fg_stocks`, `finish_goods`, and old rows by `fg_id`) until S3b. No S8 screen, run, or integration read
+calls them. S8 adds item helpers beside them; a test asserts that the S8 readers above do not import the legacy
+helpers (arch check in the plan).
+
 Old FG rows are never read, locked, or written by the run, by reset, by finalize, or by history clear (BR5). Finalize
 and unfinalize of a period change item rows only.
 
