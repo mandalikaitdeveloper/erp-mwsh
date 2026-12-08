@@ -15,5 +15,8 @@ export const ResponseForecastItemOptionSchema = z.object({
   sku: z.string().min(1),
   name: z.string(),
   status: z.enum(ITEM_STATUS),
+  reference_distribution_percentage: z.number().min(0).max(200).nullable(),
+  distribution_percentage: z.number().min(0).max(200),
+  safety_percentage: z.number().min(0).max(200),
 });
 export type ResponseForecastItemOptionDTO = z.infer<typeof ResponseForecastItemOptionSchema>;
