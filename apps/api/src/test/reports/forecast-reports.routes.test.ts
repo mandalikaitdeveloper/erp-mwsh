@@ -3,6 +3,7 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../setup.js";
+import { itemForecastFixture } from "../forecast/fixtures/item-forecast.fixture.js";
 let token: string;
 let noPerm: string;
 beforeAll(async () => {
@@ -69,6 +70,8 @@ test("forecast group print route returns the group id, name, and rank of each ro
     const channelCode = `FC_RT_${runId}`;
     const groupKey = `TEST-GROUP-RT-${runId}`;
     const columns = ["fg_name", "forecast_group_id", "forecast_group_name", "forecast_group_rank"];
+    // The FG items (S8): the report reads item rows and the item issuance of every channel.
+    const fixture = itemForecastFixture({ prefix });
     try {
         const channel = await prisma.issuanceChannel.create({
             data: { code: channelCode, name: `Forecast route ${runId}`, created_by: "report-c@test.local" },
@@ -82,20 +85,13 @@ test("forecast group print route returns the group id, name, and rank of each ro
             const group = await prisma.forecastGroup.create({
                 data: { name: spec.name, name_key: `${groupKey}-${spec.key}` },
             });
-            const fg = await prisma.finishGood.create({
-                data: {
-                    code: `${prefix}${index}`,
-                    slug: `${prefix}${index}`.toLowerCase(),
-                    name: `Forecast route ${spec.key}`,
-                    updated_by: "report-c@test.local",
-                },
+            const fg = await fixture.createFgItem({ suffix: String(index) });
+            await prisma.item.update({ where: { id: fg.id }, data: { name: `Forecast route ${spec.key}` } });
+            await prisma.finishGoodForecastParam.update({
+                where: { item_id: fg.id },
+                data: { forecast_group_id: group.id, forecast_role: "SINGLE" },
             });
-            await prisma.finishGoodForecastParam.create({
-                data: { fg_id: fg.id, z_value: 1.65, lead_time: 30, forecast_group_id: group.id, forecast_role: "SINGLE" },
-            });
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: spec.sales, created_by: "report-c@test.local" },
-            });
+            await fixture.addIssuance(fg.id, channel.id, { year: 2025, month: 12 }, spec.sales);
             groups.push({ id: group.id, name: spec.name });
         }
 
@@ -118,9 +114,7 @@ test("forecast group print route returns the group id, name, and rank of each ro
         expect(byName[groups[0]!.name]).toMatchObject({ forecast_group_id: groups[0]!.id, forecast_group_name: groups[0]!.name, forecast_group_rank: 1 });
         expect(byName[groups[1]!.name]).toMatchObject({ forecast_group_id: groups[1]!.id, forecast_group_name: groups[1]!.name, forecast_group_rank: 2 });
     } finally {
-        await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: prefix } } } });
-        await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: prefix } } } });
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: prefix } } });
+        await fixture.cleanup();
         await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: groupKey } } });
         await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: channelCode } } });
     }

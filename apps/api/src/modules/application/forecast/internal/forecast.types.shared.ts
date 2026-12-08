@@ -2,6 +2,9 @@ import type { Prisma } from "@prisma/client";
 
 export const FORECAST_ELIGIBLE_FG_STATUSES = ["ACTIVE", "FAVOURITE"] as const;
 
+/** The one status of a live FG item in the forecast (S8 BR1). */
+export const FORECAST_ELIGIBLE_ITEM_STATUS = "ACTIVE" as const;
+
 export const FG_SELECT = {
     id: true,
     slug: true,
@@ -64,7 +67,7 @@ export const toSelectedItem = ({ forecast_params, ...item }: SelectedItemRow): S
 
 export type ForecastPeriod = { month: number; year: number };
 
-export type ForecastPeriodKey = { fg_id: string; month: number; year: number };
+export type ForecastPeriodKey = { item_id: string; month: number; year: number };
 
 export type SalesHistoryEntry = {
     month: number;

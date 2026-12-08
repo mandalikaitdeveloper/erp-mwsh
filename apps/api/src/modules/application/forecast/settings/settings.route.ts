@@ -4,7 +4,7 @@ import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.j
 import type { RequestUser } from "../../../../types/index.js";
 import {
     ParamForecastGroupSchema,
-    QueryForecastFgOptionSchema,
+    QueryForecastItemOptionSchema,
     QueryForecastGroupSchema,
     QueryForecastHistorySchema,
     QueryForecastPercentageSchema,
@@ -100,7 +100,7 @@ settingsRoute.delete(
 settingsRoute.get(
     "/fg-options",
     requirePerm("forecast:read"),
-    validate("query", QueryForecastFgOptionSchema),
+    validate("query", QueryForecastItemOptionSchema),
     listFgOptionsHandler,
 );
 settingsRoute.get(

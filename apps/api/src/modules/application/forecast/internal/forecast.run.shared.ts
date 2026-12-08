@@ -838,7 +838,7 @@ const runPercentageForecastSnapshot = async (
         const gid = member.forecast_param?.forecast_group?.id ?? null;
         const list = byGroup.get(gid) ?? [];
         list.push({
-            fg_id: member.id,
+            item_id: member.id,
             role: member.forecast_param?.forecast_role ?? null,
             edar: Number(member.forecast_param?.distribution_percentage ?? 0),
             avg: avgById.get(member.id) ?? 0,
@@ -860,10 +860,9 @@ const runPercentageForecastSnapshot = async (
         safety_window_months: setting.safety_window_months,
     });
 
-    // The engine names its member key fg_id (forecast.percentage.engine.ts, T10); here it holds an item id.
-    const skippedSkus = result.skipped.map((s) => codeById.get(s.fg_id) ?? s.fg_id);
+        const skippedSkus = result.skipped.map((s) => codeById.get(s.item_id) ?? s.item_id);
     const skippedDetails = result.skipped.map((s) => ({
-        sku: codeById.get(s.fg_id) ?? s.fg_id,
+        sku: codeById.get(s.item_id) ?? s.item_id,
         reason: s.reason,
     }));
 
@@ -884,7 +883,7 @@ const runPercentageForecastSnapshot = async (
     }
 
     const batch: BatchRow[] = result.rows.map((row) => ({
-        item_id: row.fg_id,
+        item_id: row.item_id,
         month: row.month,
         year: row.year,
         base_forecast: row.base_forecast,
@@ -894,21 +893,21 @@ const runPercentageForecastSnapshot = async (
         is_actionable: row.is_actionable,
         absolute_error: null,
         mape: null,
-        current_stock: stockMap.get(row.fg_id) ?? 0,
+        current_stock: stockMap.get(row.item_id) ?? 0,
         percentage_final_forecast: row.final_forecast,
         percentage_need_produce: row.need_produce,
         percentage_parameters: {
-            reference_distribution_percentage: memberById.get(row.fg_id)?.forecast_param?.reference_distribution_percentage == null
-                ? null : Number(memberById.get(row.fg_id)?.forecast_param?.reference_distribution_percentage),
-            distribution_percentage: Number(memberById.get(row.fg_id)?.forecast_param?.distribution_percentage ?? 0),
-            safety_percentage: Number(memberById.get(row.fg_id)?.forecast_param?.safety_percentage ?? 0),
+            reference_distribution_percentage: memberById.get(row.item_id)?.forecast_param?.reference_distribution_percentage == null
+                ? null : Number(memberById.get(row.item_id)?.forecast_param?.reference_distribution_percentage),
+            distribution_percentage: Number(memberById.get(row.item_id)?.forecast_param?.distribution_percentage ?? 0),
+            safety_percentage: Number(memberById.get(row.item_id)?.forecast_param?.safety_percentage ?? 0),
         },
     }));
 
     const percentageSafety = new Map<string, PercentageSafetySeed>();
     for (const s of result.safety) {
-        const member = memberById.get(s.fg_id);
-        percentageSafety.set(`${s.fg_id}|${s.year}|${s.month}`, {
+        const member = memberById.get(s.item_id);
+        percentageSafety.set(`${s.item_id}|${s.year}|${s.month}`, {
             avg_forecast: s.avg_forecast,
             total_forecast: s.total_forecast,
             safety_stock_quantity: s.safety_stock_quantity,

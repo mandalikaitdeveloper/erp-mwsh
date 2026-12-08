@@ -16,6 +16,7 @@ import {
 } from "@erp/shared/forecast/forecast.schema";
 import { z } from "zod";
 import { parse } from "csv-parse/sync";
+import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
 import { TOKO_120, useOutletSales } from "./forecast.outlet-sales.fixture.js";
 import { GLOBAL_FORECAST_RUN_LOCK_KEY, getForecastRunQueue } from "../../modules/application/forecast/run/queue/run.queue.js";
 import { redisClient } from "../../config/redis.js";
@@ -52,16 +53,16 @@ const endpointAuthCases = [
     { name: "Pure CSV export", path: "/api/app/forecast/export?export_mode=PURE&export_columns=fg_code", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "CSV export", path: "/api/app/forecast/export?export_columns=fg_name,fg_code", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "detail", path: "/api/app/forecast/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "GET" as const, deniedToken: () => runToken },
-    { name: "manual update", path: "/api/app/forecast/manual-update", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, additional_ratio: 5 }, deniedToken: () => readToken },
-    { name: "safety ratio", path: "/api/app/forecast/safety-ratio", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, add_ss_ratio: 5 }, deniedToken: () => readToken },
-    { name: "Others safety percentage", path: "/api/app/forecast/others/safety-percentage", method: "PATCH" as const, body: { fg_slug: "forecast-fixture", safety_percentage: 25 }, deniedToken: () => readToken },
+    { name: "manual update", path: "/api/app/forecast/manual-update", method: "PATCH" as const, body: { item_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, additional_ratio: 5 }, deniedToken: () => readToken },
+    { name: "safety ratio", path: "/api/app/forecast/safety-ratio", method: "PATCH" as const, body: { item_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, add_ss_ratio: 5 }, deniedToken: () => readToken },
+    { name: "Others safety percentage", path: "/api/app/forecast/others/safety-percentage", method: "PATCH" as const, body: { item_id: "11111111-1111-4111-8111-111111111111", safety_percentage: 25 }, deniedToken: () => readToken },
     { name: "finalize", path: "/api/app/forecast/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
     { name: "Others finalize", path: "/api/app/forecast/others/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
     { name: "unfinalize", path: "/api/app/forecast/unfinalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => finalizeToken },
     { name: "Others unfinalize", path: "/api/app/forecast/others/unfinalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => finalizeToken },
     { name: "delete period", path: "/api/app/forecast/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "reset FG", path: "/api/app/forecast/reset/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
-    { name: "bulk reset", path: "/api/app/forecast/bulk-reset", method: "PATCH" as const, body: { fg_slugs: ["forecast-fixture"], month: 1, year: 2026 }, deniedToken: () => readToken },
+    { name: "bulk reset", path: "/api/app/forecast/bulk-reset", method: "PATCH" as const, body: { item_ids: ["11111111-1111-4111-8111-111111111111"], month: 1, year: 2026 }, deniedToken: () => readToken },
 ] as const;
 
 async function cleanupRouteFixtures() {
@@ -69,14 +70,13 @@ async function cleanupRouteFixtures() {
     const runJobs = await getForecastRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
     await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
     await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
+    warehouseId = undefined;
+    // Old FG rows of the S8 tests (BR5): they carry `fg_id` only.
     await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-route-member-order-" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-route-filter-" } } });
+    await fixture.cleanup();
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: "fc-route-member-order-" } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: "fc-route-filter-" } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-ROUTE-GROUP-SALES-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
@@ -115,14 +115,26 @@ beforeAll(async () => {
     unfinalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:unfinalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
 });
 
+const fixture = itemForecastFixture({ prefix: FG_PREFIX });
+let warehouseId: string | undefined;
+
+// An FG item with the parameter row (S8); the name keeps the "Forecast RT" text that the search tests match.
+async function createFgItem(suffix: string, name = `Forecast RT ${suffix}`) {
+    const base = await fixture.createFgItem({ suffix });
+    return prisma.item.update({ where: { id: base.id }, data: { name } });
+}
+
+// Live GOOD stock at one live Warehouse (S8 BR3, ADR 0023).
+async function setStock(itemId: string, qty: number) {
+    warehouseId ??= (await fixture.createWarehouse("main")).id;
+    await fixture.setWarehouseStock(itemId, warehouseId, qty);
+}
+
 async function seedFgWithHistory(suffix: string) {
-    const fg = await prisma.finishGood.create({
-        data: { code: `${FG_PREFIX}${suffix}`, slug: `${FG_PREFIX}${suffix}`.toLowerCase(), name: `Forecast RT ${suffix}`, updated_by: ROUTE_ACTOR_EMAIL },
-    });
-    await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, z_value: 1.65, lead_time: 30 } });
+    const fg = await createFgItem(suffix);
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
     for (let m = 1; m <= 12; m++) {
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
+        await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
     }
     return fg;
 }
@@ -148,7 +160,7 @@ async function seedRouteListFixtures() {
         for (const [index, period] of periods.entries()) {
             await prisma.forecast.create({
                 data: {
-                    fg_id: fg.id,
+                    item_id: fg.id, item_type: "FG",
                     ...period,
                     status: index === 0 ? status : index === 1 ? "FINALIZED" : "ADJUSTED",
                     base_forecast: need_produce,
@@ -186,12 +198,12 @@ describe("forecast route group sales ordering", () => {
                 name, name_key: `TEST-ROUTE-GROUP-SALES-${name.toUpperCase()}`,
             } });
             await prisma.finishGoodForecastParam.update({
-                where: { fg_id: fg.id },
+                where: { item_id: fg.id, item_type: "FG" },
                 data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" },
             });
         }
-        await prisma.fGIssuance.updateMany({
-            where: { fg_id: b.id, year: 2025, month: 12 }, data: { qty: 500 },
+        await prisma.itemIssuance.updateMany({
+            where: { item_id: b.id, item_type: "FG", year: 2025, month: 12 }, data: { qty: 500 },
         });
         for (const [page, expectedFg] of [[1, b], [2, a]] as const) {
             const res = await app.request(
@@ -200,7 +212,7 @@ describe("forecast route group sales ordering", () => {
             );
             expect(res.status).toBe(200);
             const payload = ForecastListEnvelopeSchema.parse(await res.json());
-            expect(payload.data.items[0]?.fg_code).toBe(expectedFg.code);
+            expect(payload.data.items[0]?.sku).toBe(expectedFg.sku);
             expect(payload.data.total).toBe(2);
             expect(payload.data.items[0]?.forecast_group).toEqual({
                 id: expect.any(String), name: page === 1 ? "Beta" : "Alpha", role: "MAIN_BOTTLE",
@@ -238,7 +250,7 @@ describe("forecast route group sales ordering", () => {
         const expected = [];
         for (const [index, spec] of specs.entries()) {
             const fg = await seedFgWithHistory(spec.suffix);
-            const category = await prisma.finishGoodCategory.create({
+            const category = await prisma.itemCategory.create({
                 data: {
                     slug: `fc-route-member-order-${index}`,
                     name: spec.category,
@@ -249,15 +261,15 @@ describe("forecast route group sales ordering", () => {
                 create: { size: spec.size },
                 update: {},
             });
-            await prisma.finishGood.update({
+            await prisma.item.update({
                 where: { id: fg.id },
                 data: { category_id: category.id, size_id: size.id },
             });
             await prisma.finishGoodForecastParam.update({
-                where: { fg_id: fg.id },
+                where: { item_id: fg.id, item_type: "FG" },
                 data: { forecast_group_id: group.id, forecast_role: spec.role },
             });
-            expected.push(fg.code);
+            expected.push(fg.sku);
         }
 
         const actual = [];
@@ -271,7 +283,7 @@ describe("forecast route group sales ordering", () => {
             const payload = ForecastListEnvelopeSchema.parse(raw);
             expect(payload.data.total).toBe(expected.length);
             expect(payload.data.items[0]).not.toHaveProperty("group_rank");
-            actual.push(payload.data.items[0]?.fg_code);
+            actual.push(payload.data.items[0]?.sku);
         }
         expect(actual).toEqual(expected);
     });
@@ -309,7 +321,7 @@ describe("GET /api/app/forecast/export selected columns", () => {
         const response = await app.request("/api/app/forecast/export?search=NO-REPORT-FIXTURE&export_columns=fg_name,fg_code", { headers: auth(readToken) });
         expect(response.status).toBe(200);
         expect(response.headers.get("content-type")).toContain("text/csv");
-        expect((await response.text()).trim()).toBe("NAMA FG,SIZE,TYPE,KODE");
+        expect((await response.text()).trim()).toBe("NAMA,SIZE,TYPE,SKU");
     });
     test.each(["unknown", "fg_name,fg_name", "fg_code,"])("rejects invalid export columns %s", async (columns) => {
         const response = await app.request(`/api/app/forecast/export?export_columns=${encodeURIComponent(columns)}`, { headers: auth(readToken) });
@@ -339,13 +351,13 @@ describe("GET /api/app/forecast", () => {
     test("accepts is_others=true from the URL and retains regular-list default", async () => {
         const regularFg = await seedFgWithHistory("FILTER-REGULAR");
         const othersFg = await seedFgWithHistory("FILTER-OTHERS");
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: othersFg.id },
             data: { is_others: true },
         });
         await prisma.forecast.createMany({
             data: [regularFg, othersFg].map((fg) => ({
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: 1,
                 year: 2026,
                 status: "DRAFT",
@@ -364,7 +376,7 @@ describe("GET /api/app/forecast", () => {
         expect(othersRes.status).toBe(200);
         const othersData = ForecastListEnvelopeSchema.parse(await othersRes.json()).data;
         expect(othersData.total).toBe(1);
-        expect(othersData.items.map((item) => item.fg_code)).toEqual([othersFg.code]);
+        expect(othersData.items.map((item) => item.sku)).toEqual([othersFg.sku]);
         expect(othersData.query.is_others).toBe(true);
 
         const regularRes = await app.request(
@@ -374,7 +386,7 @@ describe("GET /api/app/forecast", () => {
         expect(regularRes.status).toBe(200);
         const regularData = ForecastListEnvelopeSchema.parse(await regularRes.json()).data;
         expect(regularData.total).toBe(1);
-        expect(regularData.items.map((item) => item.fg_code)).toEqual([regularFg.code]);
+        expect(regularData.items.map((item) => item.sku)).toEqual([regularFg.sku]);
         expect(regularData.query.is_others).toBeUndefined();
     });
 
@@ -400,7 +412,7 @@ describe("GET /api/app/forecast", () => {
     test("returns the requested page and canonical query envelope", async () => {
         await seedRouteListFixtures();
         const res = await app.request(
-            `/api/app/forecast?search=${encodeURIComponent(LIST_MATRIX_SEARCH)}&sortBy=code&sortOrder=asc&page=2&take=1&start_month=11&start_year=2026&horizon=2`,
+            `/api/app/forecast?search=${encodeURIComponent(LIST_MATRIX_SEARCH)}&sortBy=sku&sortOrder=asc&page=2&take=1&start_month=11&start_year=2026&horizon=2`,
             { headers: auth(readToken) },
         );
 
@@ -411,7 +423,7 @@ describe("GET /api/app/forecast", () => {
         expect(body.data.items).toHaveLength(1);
         expect(body.data.query).toEqual({
             search: LIST_MATRIX_SEARCH,
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
             page: 2,
             take: 1,
@@ -420,7 +432,7 @@ describe("GET /api/app/forecast", () => {
             horizon: 2,
         });
         const item = body.data.items[0]!;
-        expect(item.fg_code).toBe("FC-ROUTE-LIST-B");
+        expect(item.sku).toBe("FC-ROUTE-LIST-B");
         expect(item.monthly_data.map(({ month, year }) => ({ month, year }))).toEqual([
             { month: 11, year: 2026 },
             { month: 12, year: 2026 },
@@ -439,7 +451,7 @@ describe("GET /api/app/forecast", () => {
         expect(codeRes.status).toBe(200);
         const codeData = ForecastListEnvelopeSchema.parse(await codeRes.json()).data;
         expect(codeData.total).toBe(1);
-        expect(codeData.items.map((item) => item.fg_code)).toEqual(["FC-ROUTE-LIST-B"]);
+        expect(codeData.items.map((item) => item.sku)).toEqual(["FC-ROUTE-LIST-B"]);
 
         const nameRes = await app.request(
             "/api/app/forecast?search=Forecast%20RT%20LIST-C&start_month=11&start_year=2026&horizon=1",
@@ -448,7 +460,7 @@ describe("GET /api/app/forecast", () => {
         expect(nameRes.status).toBe(200);
         const nameData = ForecastListEnvelopeSchema.parse(await nameRes.json()).data;
         expect(nameData.total).toBe(1);
-        expect(nameData.items.map((item) => item.fg_code)).toEqual(["FC-ROUTE-LIST-C"]);
+        expect(nameData.items.map((item) => item.sku)).toEqual(["FC-ROUTE-LIST-C"]);
     });
 
     test("filters status using only the anchor period and keeps all horizon statuses", async () => {
@@ -462,7 +474,7 @@ describe("GET /api/app/forecast", () => {
         const data = ForecastListEnvelopeSchema.parse(await res.json()).data;
         expect(data.total).toBe(1);
         const item = data.items[0]!;
-        expect(item.fg_code).toBe("FC-ROUTE-LIST-B");
+        expect(item.sku).toBe("FC-ROUTE-LIST-B");
         expect(item.monthly_data.map(({ month, year, status }) => ({ month, year, status }))).toEqual([
             { month: 11, year: 2026, status: "ADJUSTED" },
             { month: 12, year: 2026, status: "FINALIZED" },
@@ -473,21 +485,21 @@ describe("GET /api/app/forecast", () => {
     test("sorts by code in ascending and descending order", async () => {
         await seedRouteListFixtures();
         const request = (sortOrder: "asc" | "desc") => app.request(
-            `/api/app/forecast?search=${encodeURIComponent(LIST_MATRIX_SEARCH)}&sortBy=code&sortOrder=${sortOrder}&start_month=11&start_year=2026&horizon=1`,
+            `/api/app/forecast?search=${encodeURIComponent(LIST_MATRIX_SEARCH)}&sortBy=sku&sortOrder=${sortOrder}&start_month=11&start_year=2026&horizon=1`,
             { headers: auth(readToken) },
         );
 
         const ascRes = await request("asc");
         const ascData = ForecastListEnvelopeSchema.parse(await ascRes.json()).data;
         expect(ascRes.status).toBe(200);
-        expect(ascData.items.map((item) => item.fg_code)).toEqual([
+        expect(ascData.items.map((item) => item.sku)).toEqual([
             "FC-ROUTE-LIST-A", "FC-ROUTE-LIST-B", "FC-ROUTE-LIST-C",
         ]);
 
         const descRes = await request("desc");
         const descData = ForecastListEnvelopeSchema.parse(await descRes.json()).data;
         expect(descRes.status).toBe(200);
-        expect(descData.items.map((item) => item.fg_code)).toEqual([
+        expect(descData.items.map((item) => item.sku)).toEqual([
             "FC-ROUTE-LIST-C", "FC-ROUTE-LIST-B", "FC-ROUTE-LIST-A",
         ]);
     });
@@ -495,7 +507,7 @@ describe("GET /api/app/forecast", () => {
     test("sorts by need_produce both ways with code then ID tie-breaks", async () => {
         const fgs = await seedRouteListFixtures();
         const tiedByCode = fgs.slice(0, 2).sort((a, b) =>
-            a.code.localeCompare(b.code) || a.id.localeCompare(b.id),
+            a.sku.localeCompare(b.sku) || a.id.localeCompare(b.id),
         );
         const request = (sortOrder: "asc" | "desc") => app.request(
             `/api/app/forecast?search=${encodeURIComponent(LIST_MATRIX_SEARCH)}&sortBy=need_produce&sortOrder=${sortOrder}&start_month=11&start_year=2026&horizon=1`,
@@ -506,16 +518,16 @@ describe("GET /api/app/forecast", () => {
         const ascData = ForecastListEnvelopeSchema.parse(await ascRes.json()).data;
         expect(ascRes.status).toBe(200);
         expect(ascData.items.map((item) => item.need_produce)).toEqual([10, 10, 30]);
-        expect(ascData.items.slice(0, 2).map((item) => item.fg_code)).toEqual(
-            tiedByCode.map((fg) => fg.code),
+        expect(ascData.items.slice(0, 2).map((item) => item.sku)).toEqual(
+            tiedByCode.map((fg) => fg.sku),
         );
 
         const descRes = await request("desc");
         const descData = ForecastListEnvelopeSchema.parse(await descRes.json()).data;
         expect(descRes.status).toBe(200);
         expect(descData.items.map((item) => item.need_produce)).toEqual([30, 10, 10]);
-        expect(descData.items.slice(1).map((item) => item.fg_code)).toEqual(
-            tiedByCode.map((fg) => fg.code),
+        expect(descData.items.slice(1).map((item) => item.sku)).toEqual(
+            tiedByCode.map((fg) => fg.sku),
         );
     });
 
@@ -544,7 +556,7 @@ describe("GET /api/app/forecast", () => {
             take: 1,
         });
         const item = body.data.items[0]!;
-        expect(item.fg_code).toBe("FC-ROUTE-LIST-A");
+        expect(item.sku).toBe("FC-ROUTE-LIST-A");
         expect(item.monthly_data.map(({ month, year, status }) => ({ month, year, status }))).toEqual([
             { month: 11, year: 2026, status: "DRAFT" },
             { month: 12, year: 2026, status: "FINALIZED" },
@@ -557,12 +569,12 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
     test("updates only an Others FG, validates response and logs activity", async () => {
         const others = await seedFgWithHistory("SAFETY-OTHERS");
         const regular = await seedFgWithHistory("SAFETY-REGULAR");
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: others.id }, data: { is_others: true } });
 
         const response = await app.request("/api/app/forecast/others/safety-percentage", {
             method: "PATCH",
             headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: others.slug, safety_percentage: 35 }),
+            body: JSON.stringify({ item_id: others.id, safety_percentage: 35 }),
         });
         expect(response.status).toBe(200);
         const payload: unknown = await response.json();
@@ -572,31 +584,31 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
         }).parse(payload);
         expect(result.data.message).toContain("berhasil");
         expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({
-            where: { fg_id: others.id },
+            where: { item_id: others.id, item_type: "FG" },
         })).safety_percentage)).toBe(35);
 
         const activity = await prisma.loggingActivity.findFirst({
-            where: { email: ROUTE_ACTOR_EMAIL, description: { contains: others.slug } },
+            where: { email: ROUTE_ACTOR_EMAIL, description: { contains: others.id } },
         });
         expect(activity).toMatchObject({ activity: "UPDATE" satisfies LogActivities });
 
         const regularResponse = await app.request("/api/app/forecast/others/safety-percentage", {
             method: "PATCH",
             headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: regular.slug, safety_percentage: 35 }),
+            body: JSON.stringify({ item_id: regular.id, safety_percentage: 35 }),
         });
         expect(regularResponse.status).toBe(400);
         expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({
-            where: { fg_id: regular.id },
+            where: { item_id: regular.id, item_type: "FG" },
         })).safety_percentage)).toBe(0);
     });
 
     test("AB2: a stored % Safety of 30 changes no read of the Others list: safety 0, no Toko, no Gudang (BR4)", async () => {
         const others = await seedFgWithHistory("SAFETY-AB2");
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: others.id }, data: { is_others: true } });
         await prisma.forecast.create({
             data: {
-                fg_id: others.id, month: 1, year: 2026, status: "DRAFT", model_used: "LINEAR_REGRESSION",
+                item_id: others.id, item_type: "FG", month: 1, year: 2026, status: "DRAFT", model_used: "LINEAR_REGRESSION",
                 base_forecast: 500, final_forecast: 500, is_actionable: true,
                 forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
             },
@@ -609,15 +621,15 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
             const patch = await app.request("/api/app/forecast/others/safety-percentage", {
                 method: "PATCH",
                 headers: json(adjustToken),
-                body: JSON.stringify({ fg_slug: others.slug, safety_percentage: 30 }),
+                body: JSON.stringify({ item_id: others.id, safety_percentage: 30 }),
             });
             expect(patch.status).toBe(200);
-            expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: others.id } })).safety_percentage)).toBe(30);
+            expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: others.id, item_type: "FG" } })).safety_percentage)).toBe(30);
 
-            const list = await app.request(`/api/app/forecast?search=${others.code}&is_others=true&start_month=1&start_year=2026&horizon=1`, { headers: json(readToken) });
+            const list = await app.request(`/api/app/forecast?search=${others.sku}&is_others=true&start_month=1&start_year=2026&horizon=1`, { headers: json(readToken) });
             expect(list.status).toBe(200);
             const body = z.object({ data: z.object({ items: z.array(ResponseForecastSchema) }) }).parse(await list.json());
-            const row = body.data.items.find(item => item.fg_slug === others.slug)!;
+            const row = body.data.items.find(item => item.item_id === others.id)!;
             expect(row).toMatchObject({ safety_stock: 0, safety_stock_outlet: 0, safety_stock_warehouse: 0, safety_percentage: 0, safety_stock_summary: null });
             expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 500, safety_addition: 0 });
         } finally {
@@ -627,20 +639,20 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
 
     test("rejects a PENDING Others FG", async () => {
         const pendingOthers = await seedFgWithHistory("SAFETY-PENDING-OTHERS");
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: pendingOthers.id },
-            data: { is_others: true, status: "PENDING" },
+            data: { is_others: true, status: "DISCONTINUE" },
         });
 
         const response = await app.request("/api/app/forecast/others/safety-percentage", {
             method: "PATCH",
             headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: pendingOthers.slug, safety_percentage: 35 }),
+            body: JSON.stringify({ item_id: pendingOthers.id, safety_percentage: 35 }),
         });
 
         expect(response.status).toBe(404);
         expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({
-            where: { fg_id: pendingOthers.id },
+            where: { item_id: pendingOthers.id, item_type: "FG" },
         })).safety_percentage)).toBe(0);
     });
 });
@@ -650,19 +662,19 @@ describe("PATCH /api/app/forecast/others/finalize", () => {
         const others = await seedFgWithHistory("FINALIZE-OTHERS");
         const regular = await seedFgWithHistory("FINALIZE-REGULAR");
         const pendingOthers = await seedFgWithHistory("FINALIZE-PENDING");
-        await prisma.finishGood.updateMany({
+        await prisma.item.updateMany({
             where: { id: { in: [others.id, pendingOthers.id] } },
             data: { is_others: true },
         });
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: pendingOthers.id },
-            data: { status: "PENDING" },
+            data: { status: "DISCONTINUE" },
         });
         await prisma.forecast.createMany({
             data: [
-                { fg_id: others.id, month: 9, year: 2026, status: "ADJUSTED", base_forecast: 10, final_forecast: 10, forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z") },
-                { fg_id: regular.id, month: 9, year: 2026, status: "DRAFT", base_forecast: 20, final_forecast: 20, forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z") },
-                { fg_id: pendingOthers.id, month: 9, year: 2026, status: "DRAFT", base_forecast: 30, final_forecast: 30, forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z") },
+                { item_id: others.id, item_type: "FG" as const, month: 9, year: 2026, status: "ADJUSTED", base_forecast: 10, final_forecast: 10, forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z") },
+                { item_id: regular.id, item_type: "FG" as const, month: 9, year: 2026, status: "DRAFT", base_forecast: 20, final_forecast: 20, forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z") },
+                { item_id: pendingOthers.id, item_type: "FG" as const, month: 9, year: 2026, status: "DRAFT", base_forecast: 30, final_forecast: 30, forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z") },
             ],
         });
 
@@ -680,13 +692,13 @@ describe("PATCH /api/app/forecast/others/finalize", () => {
         }).parse(payload);
         expect(result.data.count).toBe(1);
         expect((await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: others.id, month: 9, year: 2026 } },
+            where: { item_id_month_year: { item_id: others.id, month: 9, year: 2026 } },
         })).status).toBe("FINALIZED");
         expect((await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: regular.id, month: 9, year: 2026 } },
+            where: { item_id_month_year: { item_id: regular.id, month: 9, year: 2026 } },
         })).status).toBe("DRAFT");
         expect((await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: pendingOthers.id, month: 9, year: 2026 } },
+            where: { item_id_month_year: { item_id: pendingOthers.id, month: 9, year: 2026 } },
         })).status).toBe("DRAFT");
         expect(await prisma.loggingActivity.count({
             where: { email: ROUTE_ACTOR_EMAIL, description: { contains: "Others Finalize" } },
@@ -699,14 +711,14 @@ describe("POST /api/app/forecast/run", () => {
         const fg = await seedFgWithHistory("RUN");
         const res = await app.request("/api/app/forecast/run", {
             method: "POST", headers: json(runToken),
-            body: JSON.stringify({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 2 }),
+            body: JSON.stringify({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 2 }),
         });
         expect(res.status).toBe(202);
         const body = await res.json() as unknown;
         const parsed = ResponseForecastRunEnqueueSchema.safeParse((body as { data: unknown }).data);
         expect(parsed.success).toBe(true);
         expect(parsed.data!.state).toBe("queued");
-        const stored = await prisma.forecast.findMany({ where: { fg_id: fg.id } });
+        const stored = await prisma.forecast.findMany({ where: { item_id: fg.id, item_type: "FG" } });
         expect(stored.length).toBe(0);
 
         const statusRes = await app.request(
@@ -722,7 +734,7 @@ describe("POST /api/app/forecast/run", () => {
         const fg = await seedFgWithHistory("RUN0");
         const res = await app.request("/api/app/forecast/run", {
             method: "POST", headers: json(runToken),
-            body: JSON.stringify({ fg_slug: fg.slug, start_month: 2, start_year: 2026, horizon: 1 }),
+            body: JSON.stringify({ item_id: fg.id, start_month: 2, start_year: 2026, horizon: 1 }),
         });
         expect(res.status).toBe(202);
     });
@@ -743,12 +755,12 @@ describe("POST /api/app/forecast/run", () => {
         expect(res.status).toBe(422);
     });
 
-    test("202 defers target lookup to the worker", async () => {
+    test("404 for an unknown item id before the job starts (T9: the lookup is synchronous)", async () => {
         const res = await app.request("/api/app/forecast/run", {
             method: "POST", headers: json(runToken),
-            body: JSON.stringify({ fg_slug: "missing-forecast-fg", start_month: 1, start_year: 2026, horizon: 1 }),
+            body: JSON.stringify({ item_id: "b0000000-0000-4000-8000-000000000000", start_month: 1, start_year: 2026, horizon: 1 }),
         });
-        expect(res.status).toBe(202);
+        expect(res.status).toBe(404);
     });
 
     test("404 for an unknown run job", async () => {
@@ -759,35 +771,36 @@ describe("POST /api/app/forecast/run", () => {
     });
 });
 
-describe("GET /api/app/forecast/:fg_id", () => {
+describe("GET /api/app/forecast/:item_id", () => {
     test("200 returns the detail DTO for a run period with horizon-controlled monthly_data", async () => {
         const fg = await seedFgWithHistory("DET");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 3 }, ROUTE_ACTOR_EMAIL);
-        const res = await app.request(`/api/app/forecast/${fg.slug}?month=1&year=2026&horizon=3`, { headers: auth(readToken) });
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 3 }, ROUTE_ACTOR_EMAIL);
+        const res = await app.request(`/api/app/forecast/${fg.id}?month=1&year=2026&horizon=3`, { headers: auth(readToken) });
         expect(res.status).toBe(200);
         const body = await res.json() as unknown;
         const parsed = ResponseForecastSchema.safeParse((body as { data: unknown }).data);
         expect(parsed.success).toBe(true);
         expect(parsed.data!.monthly_data).toHaveLength(3);
         expect(parsed.data!.sales_history).toHaveLength(13);
-        expect(parsed.data!.fg_slug).toBe(fg.slug);
+        expect(parsed.data!.item_id).toBe(fg.id);
     });
 
     test("404 when no forecast exists for the period", async () => {
         const fg = await seedFgWithHistory("DET0");
-        const res = await app.request(`/api/app/forecast/${fg.slug}?month=5&year=2026`, { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/${fg.id}?month=5&year=2026`, { headers: auth(readToken) });
         expect(res.status).toBe(404);
     });
 
     test("422 when month/year missing", async () => {
         const fg = await seedFgWithHistory("DET1");
-        const res = await app.request(`/api/app/forecast/${fg.slug}`, { headers: auth(readToken) });
+        const res = await app.request(`/api/app/forecast/${fg.id}`, { headers: auth(readToken) });
         expect(res.status).toBe(422);
     });
 
-    test("404 when fg_slug does not exist", async () => {
-        const res = await app.request("/api/app/forecast/not-a-uuid?month=1&year=2026", { headers: auth(readToken) });
+    test("404 when the item id does not exist; 422 when the path is not a UUID (BR18)", async () => {
+        const res = await app.request("/api/app/forecast/b0000000-0000-4000-8000-000000000000?month=1&year=2026", { headers: auth(readToken) });
         expect(res.status).toBe(404);
+        expect((await app.request("/api/app/forecast/not-a-uuid?month=1&year=2026", { headers: auth(readToken) })).status).toBe(422);
     });
 
     test("422 when horizon exceeds the allowed maximum", async () => {
@@ -808,20 +821,20 @@ describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)
         let previous: Awaited<ReturnType<typeof prisma.forecastSetting.findUniqueOrThrow<{ where: { id: 1 }; select: typeof scopeColumns }>>> | undefined;
         try {
             await outletSales.addProducts([code]);
-            const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "Forecast RT PCT3", updated_by: ROUTE_ACTOR_EMAIL } });
+            const fg = await createFgItem("PCT3", "Forecast RT PCT3");
             for (const [month, year] of [[11, 2026], [12, 2026], [1, 2027], [2, 2027]] as const) {
                 await prisma.forecast.create({
                     data: {
-                        fg_id: fg.id, month, year, model_used: "PERCENTAGE", status: "DRAFT", base_forecast: 1000, final_forecast: 1000,
+                        item_id: fg.id, item_type: "FG", month, year, model_used: "PERCENTAGE", status: "DRAFT", base_forecast: 1000, final_forecast: 1000,
                         need_produce: 0, is_actionable: month === 11, forecast_for: new Date(Date.UTC(year, month - 1, 1)),
                         generated_in: new Date("2026-10-01T00:00:00.000Z"),
                     },
                 });
             }
-            await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: `${FG_PREFIX}LOC-PCT3`, period_month: new Date(Date.UTC(2026, 10, 1)), qty: 500 } });
-            await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 150, safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: 0 } });
+            await setStock(fg.id, 500);
+            await prisma.fGSafetyStock.create({ data: { item_id: fg.id, item_type: "FG", month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 150, safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: 0 } });
             const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}PCT3`, name: "RT PCT3", created_by: ROUTE_ACTOR_EMAIL } });
-            await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: 800, created_by: ROUTE_ACTOR_EMAIL } });
+            await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 10, qty: 800, created_by: ROUTE_ACTOR_EMAIL } });
             previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: scopeColumns });
             const pinOthers = (months: number) => prisma.forecastSetting.update({ where: { id: 1 }, data: {
                 warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: months,
@@ -872,12 +885,12 @@ describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)
                 await pinOthers(months);
                 const list = await app.request(`/api/app/forecast?search=${encodeURIComponent(code)}&${period}`, { headers: auth(readToken) });
                 expect(list.status).toBe(200);
-                const listItem = ForecastListEnvelopeSchema.parse(await list.json()).data.items.find((row) => row.fg_slug === fg.slug)!;
+                const listItem = ForecastListEnvelopeSchema.parse(await list.json()).data.items.find((row) => row.item_id === fg.id)!;
                 expect([listItem.safety_stock_outlet, listItem.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
                 expect(listItem.monthly_data.map((month) => month.safety_addition)).toEqual(additions);
                 expect(listItem.monthly_data.map((month) => month.gross_forecast)).toEqual(gross);
 
-                const detail = await app.request(`/api/app/forecast/${fg.slug}?month=11&year=2026&horizon=4`, { headers: auth(readToken) });
+                const detail = await app.request(`/api/app/forecast/${fg.id}?month=11&year=2026&horizon=4`, { headers: auth(readToken) });
                 expect(detail.status).toBe(200);
                 const detailData = ResponseForecastSchema.parse((await detail.json() as { data: unknown }).data);
                 expect([detailData.safety_stock_outlet, detailData.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
@@ -887,7 +900,7 @@ describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)
             }
             // The n 3 detail: final 780 in M1 (stock 500 leaves 780 of 1,280).
             await pinOthers(3);
-            const detail3 = ResponseForecastSchema.parse(((await (await app.request(`/api/app/forecast/${fg.slug}?month=11&year=2026&horizon=4`, { headers: auth(readToken) })).json()) as { data: unknown }).data);
+            const detail3 = ResponseForecastSchema.parse(((await (await app.request(`/api/app/forecast/${fg.id}?month=11&year=2026&horizon=4`, { headers: auth(readToken) })).json()) as { data: unknown }).data);
             expect(detail3.monthly_data.map((month) => month.final_forecast)).toEqual([780, 1280, 1280, 1000]);
         } finally {
             // The Outlet Sales fixture is restored even when the settings restore fails.
@@ -903,15 +916,15 @@ describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)
 describe("PATCH /api/app/forecast/manual-update", () => {
     test("200 stores additional_ratio and logs UPDATE", async () => {
         const fg = await seedFgWithHistory("MU");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
         const res = await app.request("/api/app/forecast/manual-update", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, additional_ratio: 10 }),
+            body: JSON.stringify({ item_id: fg.id, month: 1, year: 2026, additional_ratio: 10 }),
         });
         expect(res.status).toBe(200);
         const body = await res.json() as unknown;
         expect(ResponseForecastMutationSchema.safeParse((body as { data: unknown }).data).success).toBe(true);
-        const stored = await prisma.forecast.findFirst({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        const stored = await prisma.forecast.findFirst({ where: { item_id: fg.id, item_type: "FG", month: 1, year: 2026 } });
         expect(stored).not.toBeNull();
         expect(Number(stored!.additional_ratio)).toBe(10);
         expect(stored!.status).toBe("ADJUSTED");
@@ -922,23 +935,23 @@ describe("PATCH /api/app/forecast/manual-update", () => {
     test("404 when no forecast exists for the period", async () => {
         const res = await app.request("/api/app/forecast/manual-update", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: "missing-forecast-fg", month: 1, year: 2000, additional_ratio: 5 }),
+            body: JSON.stringify({ item_id: "b0000000-0000-4000-8000-000000000000", month: 1, year: 2000, additional_ratio: 5 }),
         });
         expect(res.status).toBe(404);
     });
 
     test("rejects manual update for a PENDING Others FG", async () => {
         const pendingOthers = await seedFgWithHistory("MANUAL-PENDING-OTHERS");
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: pendingOthers.id },
-            data: { is_others: true, status: "PENDING" },
+            data: { is_others: true, status: "DISCONTINUE" },
         });
 
         const res = await app.request("/api/app/forecast/manual-update", {
             method: "PATCH",
             headers: json(adjustToken),
             body: JSON.stringify({
-                fg_slug: pendingOthers.slug,
+                item_id: pendingOthers.id,
                 month: 1,
                 year: 2026,
                 final_forecast: 10,
@@ -946,13 +959,13 @@ describe("PATCH /api/app/forecast/manual-update", () => {
         });
 
         expect(res.status).toBe(404);
-        expect(await prisma.forecast.count({ where: { fg_id: pendingOthers.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: pendingOthers.id, item_type: "FG" } })).toBe(0);
     });
 
     test("422 when both final_forecast and additional_ratio supplied", async () => {
         const res = await app.request("/api/app/forecast/manual-update", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_id: "a0000000-0000-4000-8000-000000000000", month: 1, year: 2026, final_forecast: 100, additional_ratio: 5 }),
+            body: JSON.stringify({ item_id: "a0000000-0000-4000-8000-000000000000", month: 1, year: 2026, final_forecast: 100, additional_ratio: 5 }),
         });
         expect(res.status).toBe(422);
     });
@@ -960,21 +973,21 @@ describe("PATCH /api/app/forecast/manual-update", () => {
     test("422 when neither final_forecast nor additional_ratio is supplied", async () => {
         const res = await app.request("/api/app/forecast/manual-update", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026 }),
+            body: JSON.stringify({ item_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026 }),
         });
         expect(res.status).toBe(422);
     });
 
     test("409 when period is already FINALIZED", async () => {
         const fg = await seedFgWithHistory("MUF");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
         await app.request("/api/app/forecast/finalize", {
             method: "PATCH", headers: json(finalizeToken),
             body: JSON.stringify({ month: 1, year: 2026 }),
         });
         const res = await app.request("/api/app/forecast/manual-update", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, additional_ratio: 10 }),
+            body: JSON.stringify({ item_id: fg.id, month: 1, year: 2026, additional_ratio: 10 }),
         });
         expect(res.status).toBe(409);
     });
@@ -983,15 +996,15 @@ describe("PATCH /api/app/forecast/manual-update", () => {
 describe("PATCH /api/app/forecast/safety-ratio", () => {
     test("200 stores add_ss_ratio and logs UPDATE", async () => {
         const fg = await seedFgWithHistory("SR");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
         const res = await app.request("/api/app/forecast/safety-ratio", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, add_ss_ratio: 7 }),
+            body: JSON.stringify({ item_id: fg.id, month: 1, year: 2026, add_ss_ratio: 7 }),
         });
         expect(res.status).toBe(200);
         const body = await res.json() as unknown;
         expect(ResponseForecastMutationSchema.safeParse((body as { data: unknown }).data).success).toBe(true);
-        const ss = await prisma.fGSafetyStock.findFirst({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        const ss = await prisma.fGSafetyStock.findFirst({ where: { item_id: fg.id, item_type: "FG", month: 1, year: 2026 } });
         expect(ss).not.toBeNull();
         expect(Number(ss!.additional_ratio)).toBe(7);
         await assertActivity("UPDATE", "Forecast %SAFETY:");
@@ -1000,7 +1013,7 @@ describe("PATCH /api/app/forecast/safety-ratio", () => {
     test("422 when add_ss_ratio missing", async () => {
         const res = await app.request("/api/app/forecast/safety-ratio", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_id: "a0000000-0000-4000-8000-000000000000", month: 1, year: 2026 }),
+            body: JSON.stringify({ item_id: "a0000000-0000-4000-8000-000000000000", month: 1, year: 2026 }),
         });
         expect(res.status).toBe(422);
     });
@@ -1008,34 +1021,34 @@ describe("PATCH /api/app/forecast/safety-ratio", () => {
     test("404 when no forecast exists for the period", async () => {
         const res = await app.request("/api/app/forecast/safety-ratio", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: "missing-forecast-fg", month: 1, year: 2000, add_ss_ratio: 5 }),
+            body: JSON.stringify({ item_id: "b0000000-0000-4000-8000-000000000000", month: 1, year: 2000, add_ss_ratio: 5 }),
         });
         expect(res.status).toBe(404);
     });
 
     test("404 for an FG outside ACTIVE/FAVOURITE, like the manual edit", async () => {
         const fg = await seedFgWithHistory("SRD");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "PENDING" } });
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await prisma.item.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
         const res = await app.request("/api/app/forecast/safety-ratio", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, add_ss_ratio: 7 }),
+            body: JSON.stringify({ item_id: fg.id, month: 1, year: 2026, add_ss_ratio: 7 }),
         });
         expect(res.status).toBe(404);
-        const ss = await prisma.fGSafetyStock.findFirst({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        const ss = await prisma.fGSafetyStock.findFirst({ where: { item_id: fg.id, item_type: "FG", month: 1, year: 2026 } });
         expect(Number(ss?.additional_ratio ?? 0)).toBe(0);
     });
 
     test("409 when period is already FINALIZED", async () => {
         const fg = await seedFgWithHistory("SRF");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
         await app.request("/api/app/forecast/finalize", {
             method: "PATCH", headers: json(finalizeToken),
             body: JSON.stringify({ month: 1, year: 2026 }),
         });
         const res = await app.request("/api/app/forecast/safety-ratio", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, add_ss_ratio: 7 }),
+            body: JSON.stringify({ item_id: fg.id, month: 1, year: 2026, add_ss_ratio: 7 }),
         });
         expect(res.status).toBe(409);
     });
@@ -1044,7 +1057,7 @@ describe("PATCH /api/app/forecast/safety-ratio", () => {
 describe("PATCH /api/app/forecast/finalize", () => {
     test("200 finalizes a run period and logs UPDATE", async () => {
         const fg = await seedFgWithHistory("FIN");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
         const res = await app.request("/api/app/forecast/finalize", {
             method: "PATCH", headers: json(finalizeToken),
             body: JSON.stringify({ month: 1, year: 2026 }),
@@ -1054,7 +1067,7 @@ describe("PATCH /api/app/forecast/finalize", () => {
         const parsed = ResponseForecastCountSchema.safeParse((body as { data: unknown }).data);
         expect(parsed.success).toBe(true);
         expect(parsed.data!.count).toBe(1);
-        const stored = await prisma.forecast.findFirst({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        const stored = await prisma.forecast.findFirst({ where: { item_id: fg.id, item_type: "FG", month: 1, year: 2026 } });
         expect(stored!.status).toBe("FINALIZED");
         await assertActivity("UPDATE", "Forecast Finalize:");
     });
@@ -1081,7 +1094,7 @@ describe("PATCH /api/app/forecast/finalize", () => {
 
 describe("PATCH /api/app/forecast/unfinalize", () => {
     const periodRow = (fgId: string, status: "DRAFT" | "ADJUSTED" | "FINALIZED", adjusted: boolean, month = 9) => ({
-        fg_id: fgId, month, year: 2026, status, base_forecast: 10, final_forecast: 10,
+        item_id: fgId, item_type: "FG" as const, month, year: 2026, status, base_forecast: 10, final_forecast: 10,
         adjusted_at: adjusted ? new Date("2026-08-15T00:00:00.000Z") : null,
         forecast_for: new Date(`2026-${String(month).padStart(2, "0")}-01T00:00:00.000Z`),
         generated_in: new Date("2026-08-01T00:00:00.000Z"),
@@ -1107,7 +1120,7 @@ describe("PATCH /api/app/forecast/unfinalize", () => {
         const parsed = z.object({ status: z.literal("success"), data: ResponseForecastCountSchema }).parse(await res.json());
         expect(parsed.data.count).toBe(2);
         const status = async (fgId: string, month: number) => (await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fgId, month, year: 2026 } },
+            where: { item_id_month_year: { item_id: fgId, month, year: 2026 } },
         })).status;
         expect(await status(adjusted.id, 9)).toBe("ADJUSTED");
         expect(await status(draft.id, 9)).toBe("DRAFT");
@@ -1117,13 +1130,13 @@ describe("PATCH /api/app/forecast/unfinalize", () => {
 
     test("unfinalized period accepts a manual update again", async () => {
         const fg = await seedFgWithHistory("UNFIN-EDIT");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
         await app.request("/api/app/forecast/finalize", {
             method: "PATCH", headers: json(finalizeToken), body: JSON.stringify({ month: 1, year: 2026 }),
         });
         const blocked = await app.request("/api/app/forecast/manual-update", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, final_forecast: 999 }),
+            body: JSON.stringify({ item_id: fg.id, month: 1, year: 2026, final_forecast: 999 }),
         });
         expect(blocked.status).toBe(409);
 
@@ -1134,11 +1147,11 @@ describe("PATCH /api/app/forecast/unfinalize", () => {
 
         const edited = await app.request("/api/app/forecast/manual-update", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, final_forecast: 999 }),
+            body: JSON.stringify({ item_id: fg.id, month: 1, year: 2026, final_forecast: 999 }),
         });
         expect(edited.status).toBe(200);
         const stored = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(stored.status).toBe("ADJUSTED");
         expect(Number(stored.final_forecast)).toBe(999);
@@ -1175,10 +1188,10 @@ describe("PATCH /api/app/forecast/others/unfinalize", () => {
         const others = await seedFgWithHistory("UNFIN-OTHERS");
         const regular = await seedFgWithHistory("UNFIN-REGULAR");
         const deleted = await seedFgWithHistory("UNFIN-DELETED");
-        await prisma.finishGood.update({ where: { id: deleted.id }, data: { is_others: true, deleted_at: new Date() } });
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: deleted.id }, data: { is_others: true, deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: others.id }, data: { is_others: true } });
         const row = (fgId: string) => ({
-            fg_id: fgId, month: 9, year: 2026, status: "FINALIZED" as const, base_forecast: 10, final_forecast: 10,
+            item_id: fgId, item_type: "FG" as const, month: 9, year: 2026, status: "FINALIZED" as const, base_forecast: 10, final_forecast: 10,
             forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z"),
         });
         await prisma.forecast.createMany({ data: [row(others.id), row(regular.id), row(deleted.id)] });
@@ -1194,13 +1207,13 @@ describe("PATCH /api/app/forecast/others/unfinalize", () => {
         // too; a non-Others row never is.
         expect(parsed.data.count).toBe(2);
         expect((await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: others.id, month: 9, year: 2026 } },
+            where: { item_id_month_year: { item_id: others.id, month: 9, year: 2026 } },
         })).status).toBe("DRAFT");
         expect((await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: deleted.id, month: 9, year: 2026 } },
+            where: { item_id_month_year: { item_id: deleted.id, month: 9, year: 2026 } },
         })).status).toBe("DRAFT");
         expect((await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: regular.id, month: 9, year: 2026 } },
+            where: { item_id_month_year: { item_id: regular.id, month: 9, year: 2026 } },
         })).status).toBe("FINALIZED");
         await assertActivity("UPDATE", "Forecast Others Unfinalize:");
     });
@@ -1209,7 +1222,7 @@ describe("PATCH /api/app/forecast/others/unfinalize", () => {
 describe("DELETE /api/app/forecast/period", () => {
     test("200 deletes the period rows and logs DELETE", async () => {
         const fg = await seedFgWithHistory("DEL");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
         const res = await app.request("/api/app/forecast/period?month=1&year=2026", {
             method: "DELETE", headers: auth(finalizeToken),
         });
@@ -1219,9 +1232,9 @@ describe("DELETE /api/app/forecast/period", () => {
         expect(parsed.success).toBe(true);
         expect(parsed.data!.forecast).toBe(1);
         expect(parsed.data!.safety_stock).toBe(1);
-        const remaining = await prisma.forecast.findMany({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        const remaining = await prisma.forecast.findMany({ where: { item_id: fg.id, item_type: "FG", month: 1, year: 2026 } });
         expect(remaining.length).toBe(0);
-        const ssRemaining = await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        const ssRemaining = await prisma.fGSafetyStock.findMany({ where: { item_id: fg.id, item_type: "FG", month: 1, year: 2026 } });
         expect(ssRemaining.length).toBe(0);
         await assertActivity("DELETE", "Forecast Delete Period:");
     });
@@ -1234,11 +1247,11 @@ describe("DELETE /api/app/forecast/period", () => {
     });
 });
 
-describe("DELETE /api/app/forecast/reset/:fg_id", () => {
+describe("DELETE /api/app/forecast/reset/:item_id", () => {
     test("200 resets a single FG for the active period and logs DELETE", async () => {
         const fg = await seedFgWithHistory("RST");
-        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
-        const res = await app.request(`/api/app/forecast/reset/${fg.slug}?month=1&year=2026`, {
+        await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        const res = await app.request(`/api/app/forecast/reset/${fg.id}?month=1&year=2026`, {
             method: "DELETE", headers: auth(adjustToken),
         });
         expect(res.status).toBe(200);
@@ -1248,12 +1261,12 @@ describe("DELETE /api/app/forecast/reset/:fg_id", () => {
         expect(parsed.data!.forecast).toBe(1);
         expect(parsed.data!.safety_stock).toBe(1);
         expect(parsed.data!.skipped_count).toBe(0);
-        const remaining = await prisma.forecast.findMany({ where: { fg_id: fg.id } });
+        const remaining = await prisma.forecast.findMany({ where: { item_id: fg.id, item_type: "FG" } });
         expect(remaining.length).toBe(0);
         await assertActivity("DELETE", "Forecast Reset FG:");
     });
 
-    test("404 when fg_slug does not exist", async () => {
+    test("404 when the item id does not exist", async () => {
         const res = await app.request(`/api/app/forecast/reset/${TEST_STAFF_ID}?month=1&year=2026`, {
             method: "DELETE", headers: auth(adjustToken),
         });
@@ -1262,7 +1275,7 @@ describe("DELETE /api/app/forecast/reset/:fg_id", () => {
 
     test("422 when month/year query missing", async () => {
         const fg = await seedFgWithHistory("RST-NOQ");
-        const res = await app.request(`/api/app/forecast/reset/${fg.slug}`, {
+        const res = await app.request(`/api/app/forecast/reset/${fg.id}`, {
             method: "DELETE", headers: auth(adjustToken),
         });
         expect(res.status).toBe(422);
@@ -1274,11 +1287,11 @@ describe("PATCH /api/app/forecast/bulk-reset", () => {
         const fg1 = await seedFgWithHistory("BULK1");
         const fg2 = await seedFgWithHistory("BULK2");
         for (const fg of [fg1, fg2]) {
-            await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+            await runForecast({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
         }
         const res = await app.request("/api/app/forecast/bulk-reset", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slugs: [fg1.slug, fg2.slug], month: 1, year: 2026 }),
+            body: JSON.stringify({ item_ids: [fg1.id, fg2.id], month: 1, year: 2026 }),
         });
         expect(res.status).toBe(200);
         const body = await res.json() as unknown;
@@ -1287,24 +1300,24 @@ describe("PATCH /api/app/forecast/bulk-reset", () => {
         expect(parsed.data!.forecast).toBe(2);
         expect(parsed.data!.safety_stock).toBe(2);
         expect(parsed.data!.skipped_count).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: { in: [fg1.id, fg2.id] } } })).toBe(0);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: { in: [fg1.id, fg2.id] } } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: { in: [fg1.id, fg2.id] } } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: { in: [fg1.id, fg2.id] } } })).toBe(0);
         await assertActivity("DELETE", "Forecast Bulk Reset:");
     });
 
-    test("422 when fg_slugs is empty", async () => {
+    test("422 when item_ids is empty", async () => {
         const res = await app.request("/api/app/forecast/bulk-reset", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slugs: [], month: 1, year: 2026 }),
+            body: JSON.stringify({ item_ids: [], month: 1, year: 2026 }),
         });
         expect(res.status).toBe(422);
     });
 
-    test("422 when fg_slugs exceeds 500", async () => {
-        const fg_slugs = Array.from({ length: 501 }, () => "forecast-fixture");
+    test("422 when item_ids exceeds 500", async () => {
+        const item_ids = Array.from({ length: 501 }, () => "forecast-fixture");
         const res = await app.request("/api/app/forecast/bulk-reset", {
             method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_slugs, month: 1, year: 2026 }),
+            body: JSON.stringify({ item_ids, month: 1, year: 2026 }),
         });
         expect(res.status).toBe(422);
     });
@@ -1314,33 +1327,33 @@ describe("PATCH /api/app/forecast/others/bulk-reset", () => {
     test("200 resets only Others rows and logs the scoped action", async () => {
         const others = await seedFgWithHistory("BULK-OTHERS");
         const regular = await seedFgWithHistory("BULK-REGULAR");
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: others.id }, data: { is_others: true } });
         await prisma.forecast.createMany({
             data: [others, regular].map((fg) => ({
-                fg_id: fg.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
+                item_id: fg.id, item_type: "FG", month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
                 forecast_for: new Date(Date.UTC(2026, 5, 1)), generated_in: new Date(),
             })),
         });
         const res = await app.request("/api/app/forecast/others/bulk-reset", {
             method: "PATCH",
             headers: json(adjustToken),
-            body: JSON.stringify({ fg_slugs: [others.slug, regular.slug], month: 6, year: 2026 }),
+            body: JSON.stringify({ item_ids: [others.id, regular.id], month: 6, year: 2026 }),
         });
         expect(res.status).toBe(200);
         const body = await res.json() as { data: unknown };
         expect(ResponseForecastResetSchema.parse(body.data)).toEqual({ forecast: 1, safety_stock: 0, skipped_count: 1 });
-        expect(await prisma.forecast.count({ where: { fg_id: others.id } })).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: regular.id } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { item_id: others.id, item_type: "FG" } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: regular.id, item_type: "FG" } })).toBe(1);
         await assertActivity("DELETE", "Forecast Others Bulk Reset:");
     });
 
     test("requires adjust permission and validates the request", async () => {
         const denied = await app.request("/api/app/forecast/others/bulk-reset", {
-            method: "PATCH", headers: json(readToken), body: JSON.stringify({ fg_slugs: ["x"], month: 6, year: 2026 }),
+            method: "PATCH", headers: json(readToken), body: JSON.stringify({ item_ids: ["x"], month: 6, year: 2026 }),
         });
         expect(denied.status).toBe(403);
         const invalid = await app.request("/api/app/forecast/others/bulk-reset", {
-            method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ fg_slugs: [], month: 6, year: 2026 }),
+            method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ item_ids: [], month: 6, year: 2026 }),
         });
         expect(invalid.status).toBe(422);
     });
@@ -1353,7 +1366,7 @@ describe("forecast generated-period validation", () => {
         expect(await response.text()).toContain("Periode forecast");
         expect(await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY)).toBeNull();
     });
-    test.each(["?start_year=2100&start_month=12&horizon=2", "/export?start_year=2100&start_month=12&horizon=2", "/missing?year=2100&month=12&horizon=2"])("rejects invalid read window %s before fetching", async (path) => {
+    test.each(["?start_year=2100&start_month=12&horizon=2", "/export?start_year=2100&start_month=12&horizon=2", "/b0000000-0000-4000-8000-000000000000?year=2100&month=12&horizon=2"])("rejects invalid read window %s before fetching", async (path) => {
         const response = await app.request(`/api/app/forecast${path}`, { headers: auth(readToken) });
         expect(response.status).toBe(422);
         expect(await response.text()).toContain("Periode forecast");
@@ -1367,20 +1380,22 @@ describe("forecast generated-period validation", () => {
     });
     test("Others propagation range returns domain 400 while General December manual edits remain valid", async () => {
         const others = await seedFgWithHistory("BOUNDARY-OTHERS");
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
-        const invalid = await app.request("/api/app/forecast/manual-update", { method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ fg_slug: others.slug, year: 2100, month: 2, final_forecast: 10 }) });
+        await prisma.item.update({ where: { id: others.id }, data: { is_others: true } });
+        const invalid = await app.request("/api/app/forecast/manual-update", { method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ item_id: others.id, year: 2100, month: 2, final_forecast: 10 }) });
         expect(invalid.status).toBe(400);
         expect(await invalid.text()).toContain("Periode forecast");
-        expect(await prisma.forecast.count({ where: { fg_id: others.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: others.id, item_type: "FG" } })).toBe(0);
         const fg = await seedFgWithHistory("BOUNDARY-GENERAL");
-        await prisma.forecast.create({ data: { fg_id: fg.id, month: 12, year: 2100, base_forecast: 10, final_forecast: 10, is_actionable: true, forecast_for: new Date("2100-12-01"), generated_in: new Date("2100-12-01") } });
-        const valid = await app.request("/api/app/forecast/manual-update", { method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ fg_slug: fg.slug, year: 2100, month: 12, final_forecast: 15 }) });
+        await prisma.forecast.create({ data: { item_id: fg.id, item_type: "FG", month: 12, year: 2100, base_forecast: 10, final_forecast: 10, is_actionable: true, forecast_for: new Date("2100-12-01"), generated_in: new Date("2100-12-01") } });
+        const valid = await app.request("/api/app/forecast/manual-update", { method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ item_id: fg.id, year: 2100, month: 12, final_forecast: 15 }) });
         expect(valid.status).toBe(200);
     });
 });
 
 test("Forecast CSV over-cap returns a domain 400", async () => {
-    await prisma.finishGood.createMany({ data: Array.from({ length: 4167 }, (_, index) => ({ code: `${FG_PREFIX}CAP-${index}`, slug: `${FG_PREFIX}cap-${index}`.toLowerCase(), name: "Export cap fixture" })) });
+    const base = await fixture.createFgItem({ suffix: "CAP-BASE" });
+    const { category_id, unit_id, size_id } = await prisma.item.findUniqueOrThrow({ where: { id: base.id }, select: { category_id: true, unit_id: true, size_id: true } });
+    await prisma.item.createMany({ data: Array.from({ length: 4167 }, (_, index) => ({ sku: `${FG_PREFIX}CAP-${index}`, type: "FG" as const, name: "Export cap fixture", category_id, unit_id, size_id, gender: "WOMEN" as const })) });
     const response = await app.request(`/api/app/forecast/export?search=${FG_PREFIX}CAP-&start_year=2026&start_month=1&horizon=12`, { headers: auth(readToken) });
     expect(response.status).toBe(400);
     expect(await response.text()).toContain("50.000 baris bulanan");
@@ -1394,8 +1409,8 @@ test("CSV export rejects unknown modes through query validation", async () => {
 
 describe("GET /api/app/forecast product filters", () => {
     test("filters by category_slug, size and gender, and the same filters scope reports", async () => {
-        const edp = await prisma.finishGoodCategory.create({ data: { slug: "fc-route-filter-edp", name: "EDP" } });
-        const edt = await prisma.finishGoodCategory.create({ data: { slug: "fc-route-filter-edt", name: "EDT" } });
+        const edp = await prisma.itemCategory.create({ data: { slug: "fc-route-filter-edp", name: "EDP" } });
+        const edt = await prisma.itemCategory.create({ data: { slug: "fc-route-filter-edt", name: "EDT" } });
         const size50 = await prisma.finishGoodSize.upsert({ where: { size: 9750 }, create: { size: 9750 }, update: {} });
         const size100 = await prisma.finishGoodSize.upsert({ where: { size: 9751 }, create: { size: 9751 }, update: {} });
         const specs = [
@@ -1405,13 +1420,13 @@ describe("GET /api/app/forecast product filters", () => {
         ];
         for (const spec of specs) {
             const fg = await seedFgWithHistory(spec.suffix);
-            await prisma.finishGood.update({ where: { id: fg.id }, data: { category_id: spec.category, size_id: spec.size, gender: spec.gender } });
+            await prisma.item.update({ where: { id: fg.id }, data: { category_id: spec.category, size_id: spec.size, gender: spec.gender } });
         }
         const codes = async (filters: string) => {
-            const res = await app.request(`/api/app/forecast?search=${FG_PREFIX}FILTER-&start_month=1&start_year=2026&horizon=1&sortBy=code&sortOrder=asc${filters}`, { headers: auth(readToken) });
+            const res = await app.request(`/api/app/forecast?search=${FG_PREFIX}FILTER-&start_month=1&start_year=2026&horizon=1&sortBy=sku&sortOrder=asc${filters}`, { headers: auth(readToken) });
             expect(res.status).toBe(200);
             const body = await res.json();
-            return (body.data.items as Array<{ fg_code: string }>).map((item) => item.fg_code.replace(FG_PREFIX, ""));
+            return (body.data.items as Array<{ sku: string }>).map((item) => item.sku.replace(FG_PREFIX, ""));
         };
         expect(await codes("")).toEqual(["FILTER-A", "FILTER-B", "FILTER-C"]);
         expect(await codes("&category_slug=fc-route-filter-edp")).toEqual(["FILTER-A", "FILTER-B"]);
@@ -1430,6 +1445,135 @@ describe("GET /api/app/forecast product filters", () => {
         expect(csv).toContain(`${FG_PREFIX}FILTER-B`);
         expect(csv).not.toContain(`${FG_PREFIX}FILTER-A`);
         expect(csv).not.toContain(`${FG_PREFIX}FILTER-C`);
+        await fixture.cleanup();
         await prisma.finishGoodSize.deleteMany({ where: { size: { in: [9750, 9751] } } });
+    });
+});
+
+// S8 (docs/modules/forecast/fg-items): the forecast routes name an FG item by `item_id` and read item rows only.
+const UNKNOWN_ITEM_ID = "b0000000-0000-4000-8000-000000000000";
+
+async function seedItemForecastRow(itemId: string, month: number, year: number, status: "DRAFT" | "FINALIZED" = "DRAFT") {
+    await prisma.forecast.create({
+        data: {
+            item_id: itemId, item_type: "FG", month, year, status, base_forecast: 10, final_forecast: 10, need_produce: 10, is_actionable: true,
+            forecast_for: new Date(Date.UTC(year, month - 1, 1)), generated_in: new Date(Date.UTC(year, month - 1, 1)),
+        },
+    });
+}
+
+async function seedOldFgForecastRow(suffix: string, month: number, year: number, status: "DRAFT" | "FINALIZED" = "DRAFT") {
+    const old = await prisma.finishGood.create({
+        data: { code: `${FG_PREFIX}${suffix}`, slug: `${FG_PREFIX}${suffix}`.toLowerCase(), name: `Forecast RT old ${suffix}`, status: "ACTIVE", updated_by: ROUTE_ACTOR_EMAIL },
+    });
+    await prisma.forecast.create({
+        data: {
+            fg_id: old.id, month, year, status, base_forecast: 99, final_forecast: 99, need_produce: 99, is_actionable: true,
+            forecast_for: new Date(Date.UTC(year, month - 1, 1)), generated_in: new Date(Date.UTC(year, month - 1, 1)),
+        },
+    });
+    return old;
+}
+
+describe("S8 FG item forecast routes", () => {
+    test("AC7 (BR5): the list and its total count the item row only, not the old FG row of the same month", async () => {
+        const item = await seedFgWithHistory("AC7-ITEM");
+        await seedItemForecastRow(item.id, 1, 2027);
+        await seedOldFgForecastRow("AC7-OLD", 1, 2027);
+        const res = await app.request(`/api/app/forecast?search=${FG_PREFIX}AC7&start_month=1&start_year=2027&horizon=1`, { headers: auth(readToken) });
+        expect(res.status).toBe(200);
+        const payload = ForecastListEnvelopeSchema.parse(await res.json());
+        expect(payload.data.total).toBe(1);
+        expect(payload.data.items.map((row) => row.item_id)).toEqual([item.id]);
+        expect(payload.data.items[0]?.sku).toBe(item.sku);
+        // The export reads the same rows: the old FG code never shows.
+        const csv = await (await app.request(`/api/app/forecast/export?search=${FG_PREFIX}AC7&start_month=1&start_year=2027&horizon=1`, { headers: auth(readToken) })).text();
+        expect(csv).toContain(item.sku);
+        expect(csv).not.toContain(`${FG_PREFIX}AC7-OLD`);
+    });
+
+    test("AC7 (BR5): an old FINALIZED row does not finalize the period of the item list", async () => {
+        const item = await seedFgWithHistory("AC7B-ITEM");
+        await seedItemForecastRow(item.id, 2, 2027);
+        await seedOldFgForecastRow("AC7B-OLD", 2, 2027, "FINALIZED");
+        const res = await app.request(`/api/app/forecast?search=${FG_PREFIX}AC7B&start_month=2&start_year=2027&horizon=1`, { headers: auth(readToken) });
+        const raw: unknown = await res.json();
+        const payload = ForecastListEnvelopeSchema.parse(raw);
+        expect(payload.data.total).toBe(1);
+        expect((raw as { data: { period_finalized: boolean } }).data.period_finalized).toBe(false);
+        expect(payload.data.items[0]?.monthly_data[0]?.status).toBe("DRAFT");
+    });
+
+    test("AC12 (BR8): the run needs forecast:run; a token without it gets 403 before any item lookup", async () => {
+        const body = JSON.stringify({ item_id: UNKNOWN_ITEM_ID, start_month: 1, start_year: 2026, horizon: 1 });
+        for (const token of [readToken, adjustToken, noPermToken]) {
+            const res = await app.request("/api/app/forecast/run", { method: "POST", headers: json(token), body });
+            expect(res.status).toBe(403);
+        }
+        // With the permission the same request passes the guard and fails on the unknown item.
+        expect((await app.request("/api/app/forecast/run", { method: "POST", headers: json(runToken), body })).status).toBe(404);
+    });
+
+    test("AC15 (BR11): the Others tab lists the FG items with is_others true; the regular tab lists the others", async () => {
+        const regular = await seedFgWithHistory("AC15-B");
+        const others = await seedFgWithHistory("AC15-A");
+        await prisma.item.update({ where: { id: others.id }, data: { is_others: true } });
+        await seedItemForecastRow(regular.id, 1, 2027);
+        await seedItemForecastRow(others.id, 1, 2027);
+        const list = async (isOthers: boolean) => {
+            const res = await app.request(`/api/app/forecast?search=${FG_PREFIX}AC15&is_others=${isOthers}&start_month=1&start_year=2027&horizon=1`, { headers: auth(readToken) });
+            expect(res.status).toBe(200);
+            return ForecastListEnvelopeSchema.parse(await res.json()).data.items.map((row) => row.item_id);
+        };
+        expect(await list(true)).toEqual([others.id]);
+        expect(await list(false)).toEqual([regular.id]);
+    });
+
+    test("AC19d (BR18): the reset path takes the item id and resets the rows of that item only", async () => {
+        const target = await seedFgWithHistory("AC19D-A");
+        const other = await seedFgWithHistory("AC19D-B");
+        for (const item of [target, other]) await seedItemForecastRow(item.id, 1, 2027);
+        const res = await app.request(`/api/app/forecast/reset/${target.id}?month=1&year=2027`, { method: "DELETE", headers: auth(adjustToken) });
+        expect(res.status).toBe(200);
+        expect(ResponseForecastResetSchema.parse(((await res.json()) as { data: unknown }).data)).toEqual({ forecast: 1, safety_stock: 0, skipped_count: 0 });
+        expect(await prisma.forecast.count({ where: { item_id: target.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: other.id } })).toBe(1);
+        await assertActivity("DELETE", `Forecast Reset FG: ${target.id}`);
+    });
+
+    test("AC19d (BR5, BR18): the reset path answers 404 for an unknown id, a trashed FG item, an RM item, and an old FG id", async () => {
+        const trashed = await seedFgWithHistory("AC19D-TRASH");
+        await seedItemForecastRow(trashed.id, 1, 2027);
+        await prisma.item.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
+        const { category_id, unit_id } = await prisma.item.findUniqueOrThrow({ where: { id: trashed.id }, select: { category_id: true, unit_id: true } });
+        const rm = await prisma.item.create({ data: { sku: `${FG_PREFIX}AC19D-RM`, type: "RM", name: "RM item", category_id, unit_id, is_others: false } });
+        const old = await seedOldFgForecastRow("AC19D-OLD", 1, 2027);
+        for (const id of [UNKNOWN_ITEM_ID, trashed.id, rm.id, old.id]) {
+            const res = await app.request(`/api/app/forecast/reset/${id}?month=1&year=2027`, { method: "DELETE", headers: auth(adjustToken) });
+            expect(res.status).toBe(404);
+        }
+        // The rows stay: the item row of the trashed FG and the old FG row.
+        expect(await prisma.forecast.count({ where: { item_id: trashed.id } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { fg_id: old.id } })).toBe(1);
+    });
+
+    test("BR5: bulk reset, delete period, finalize, and unfinalize leave the old FG rows unchanged", async () => {
+        const item = await seedFgWithHistory("BR5-ITEM");
+        await seedItemForecastRow(item.id, 3, 2027);
+        const old = await seedOldFgForecastRow("BR5-OLD", 3, 2027);
+        const call = (path: string, method: string, token: string, body?: object) =>
+            app.request(`/api/app/forecast${path}`, { method, headers: json(token), body: body ? JSON.stringify(body) : undefined });
+        expect((await call("/finalize", "PATCH", finalizeToken, { month: 3, year: 2027 })).status).toBe(200);
+        expect(await prisma.forecast.findFirstOrThrow({ where: { fg_id: old.id } })).toMatchObject({ status: "DRAFT" });
+        expect((await prisma.forecast.findFirstOrThrow({ where: { item_id: item.id } })).status).toBe("FINALIZED");
+        expect((await call("/unfinalize", "PATCH", unfinalizeToken, { month: 3, year: 2027 })).status).toBe(200);
+        // Delete period removes the item row and keeps the old row (item and old rows are both DRAFT again).
+        expect((await call("/period?month=3&year=2027", "DELETE", finalizeToken)).status).toBe(200);
+        expect(await prisma.forecast.count({ where: { item_id: item.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { fg_id: old.id } })).toBe(1);
+        // Bulk reset names the old FG id: it is not an item, so nothing resets.
+        const bulk = await call("/bulk-reset", "PATCH", adjustToken, { item_ids: [old.id], month: 3, year: 2027 });
+        expect(ResponseForecastResetSchema.parse(((await bulk.json()) as { data: unknown }).data)).toEqual({ forecast: 0, safety_stock: 0, skipped_count: 1 });
+        expect(await prisma.forecast.count({ where: { fg_id: old.id } })).toBe(1);
     });
 });

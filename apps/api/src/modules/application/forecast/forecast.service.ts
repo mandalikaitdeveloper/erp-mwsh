@@ -30,7 +30,7 @@ import {
 } from "./internal/forecast.mutation.shared.js";
 import {
     deleteForecastByPeriod,
-    resetForecastByFg,
+    resetForecastByItem,
     bulkResetForecast,
     bulkResetOthersForecast,
 } from "./internal/forecast.reset.shared.js";
@@ -130,12 +130,12 @@ export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
             Object.fromEntries(columns.map((column) => [column.label, column.value(row)])),
         ));
     }
-    const headers = ["FG_SLUG", "FG_CODE", "FG_NAME", "MONTH", "YEAR", "BASE_FORECAST", "GROSS_FORECAST", pure ? "PURE_FORECAST" : "FINAL_FORECAST", "MODEL_USED", "STATUS",
+    const headers = ["ITEM_ID", "SKU", "NAME", "MONTH", "YEAR", "BASE_FORECAST", "GROSS_FORECAST", pure ? "PURE_FORECAST" : "FINAL_FORECAST", "MODEL_USED", "STATUS",
         ...(pure ? ["CURRENT_STOCK"] : ["NEED_PRODUCE", "KETERANGAN_PRODUKSI", "CURRENT_STOCK", "RECOMMENDATION_QUANTITY"])];
     return toCsv(headers, rows.flatMap((row) => {
         const note = csvProductionNote(row);
         return row.monthly_data.map((month) => ({
-            FG_SLUG: row.fg_slug, FG_CODE: row.fg_code, FG_NAME: row.fg_name,
+            ITEM_ID: row.item_id, SKU: row.sku, NAME: row.name,
             MONTH: month.month, YEAR: month.year, BASE_FORECAST: month.base_forecast,
             GROSS_FORECAST: month.gross_forecast, FINAL_FORECAST: month.final_forecast,
             PURE_FORECAST: month.gross_forecast ?? month.base_forecast,
@@ -147,29 +147,29 @@ export const exportCsv = async (query: QueryForecastDTO): Promise<Buffer> => {
 };
 
 export const detail = async (
-    fg_slug: string,
+    item_id: string,
     month: number,
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastDTO> =>
-    getForecastDetail(prisma, fg_slug, month, year, horizon);
+    getForecastDetail(prisma, item_id, month, year, horizon);
 
 export const updateManual = async (
-    body: Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year">> &
+    body: Required<Pick<RequestForecastDTO, "item_id" | "month" | "year">> &
         Pick<RequestForecastDTO, "final_forecast" | "additional_ratio">,
     actorEmail: string,
 ): Promise<ResponseForecastMutationDTO> =>
     updateManualForecast(prisma, body, actorEmail);
 
 export const updateOthersSafetyPercentage = async (
-    body: Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>,
+    body: Required<Pick<RequestForecastDTO, "item_id" | "safety_percentage">>,
     actorEmail: string,
 ): Promise<ResponseForecastMutationDTO> =>
     updateOthersSafetyPercentageMutation(prisma, body, actorEmail);
 
 export const upsertSafetyRatio = async (
     body: Required<
-        Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">
+        Pick<RequestForecastDTO, "item_id" | "month" | "year" | "add_ss_ratio">
     >,
     actorEmail: string,
 ): Promise<ResponseForecastMutationDTO> =>
@@ -205,29 +205,29 @@ export const deleteByPeriod = async (
 ): Promise<ResponseForecastResetDTO> =>
     deleteForecastByPeriod(prisma, data, actor);
 
-export const resetByFg = async (
-    fg_slug: string,
+export const resetByItem = async (
+    item_id: string,
     month: number,
     year: number,
     actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> =>
-    resetForecastByFg(prisma, fg_slug, month, year, actor);
+    resetForecastByItem(prisma, item_id, month, year, actor);
 
 export const bulkReset = async (
-    fg_slugs: string[],
+    item_ids: string[],
     month: number,
     year: number,
     actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> =>
-    bulkResetForecast(prisma, fg_slugs, month, year, actor);
+    bulkResetForecast(prisma, item_ids, month, year, actor);
 
 export const bulkResetOthers = async (
-    fg_slugs: string[],
+    item_ids: string[],
     month: number,
     year: number,
     actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> =>
-    bulkResetOthersForecast(prisma, fg_slugs, month, year, actor);
+    bulkResetOthersForecast(prisma, item_ids, month, year, actor);
 
 export const reportRows = async (request: import("@erp/shared/forecast/forecast.schema").RequestForecastPrintReportDTO, target: "PRINT" | "CSV" = "PRINT"): Promise<import("@erp/shared/forecast/forecast.schema").ResponseForecastPrintReportDTO> => {
     const { ResponseForecastPrintReportSchema } = await import("@erp/shared/forecast/forecast.schema");
@@ -235,7 +235,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
     const query: QueryForecastDTO = { ...request.query, start_month: request.query?.start_month ?? request.query?.month, start_year: request.query?.start_year ?? request.query?.year };
     return prisma.$transaction(async tx => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-        const result = await getForecast(tx, query, undefined, { selectedSlugs: request.scope === "SELECTED" ? request.selected_ids : undefined, maxRows: EXPORT_MAX_ROWS });
+        const result = await getForecast(tx, query, undefined, { selectedIds: request.scope === "SELECTED" ? request.selected_ids : undefined, maxRows: EXPORT_MAX_ROWS });
         const now = new Date();
         const anchor = { year: query.start_year ?? now.getUTCFullYear(), month: query.start_month ?? now.getUTCMonth() + 1 };
         const periods = Array.from({ length: query.horizon ?? 4 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });

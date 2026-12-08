@@ -41,7 +41,7 @@ forecastRoute.post("/others/report/csv", requirePerm("forecast:read"), bodyLimit
 forecastRoute.post("/report/print", requirePerm("forecast:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastPrintReportSchema), reportPrintHandler);
 forecastRoute.post("/report/csv", requirePerm("forecast:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastReportSchema), reportCsvHandler);
 
-// Static paths — MUST come before /:fg_slug
+// Static paths — MUST come before /:item_id
 forecastRoute.route("/settings", settingsRoute);
 forecastRoute.route("/run", runRoute);
 forecastRoute.route("/rm", rmForecastRoute);
@@ -54,8 +54,8 @@ forecastRoute.patch(
     validate(
         "json",
         RequestForecastSchema
-            .pick({ fg_slug: true, month: true, year: true, final_forecast: true, additional_ratio: true })
-            .required({ fg_slug: true, month: true, year: true })
+            .pick({ item_id: true, month: true, year: true, final_forecast: true, additional_ratio: true })
+            .required({ item_id: true, month: true, year: true })
             .refine(
                 (body) => (body.final_forecast === undefined) !== (body.additional_ratio === undefined),
                 { message: "Isi tepat satu dari final_forecast atau additional_ratio" },
@@ -69,8 +69,8 @@ forecastRoute.patch(
     validate(
         "json",
         RequestForecastSchema
-            .pick({ fg_slug: true, month: true, year: true, add_ss_ratio: true })
-            .required({ fg_slug: true, month: true, year: true, add_ss_ratio: true }),
+            .pick({ item_id: true, month: true, year: true, add_ss_ratio: true })
+            .required({ item_id: true, month: true, year: true, add_ss_ratio: true }),
     ),
     safetyRatioHandler,
 );
@@ -80,8 +80,8 @@ forecastRoute.patch(
     validate(
         "json",
         RequestForecastSchema
-            .pick({ fg_slug: true, safety_percentage: true })
-            .required({ fg_slug: true, safety_percentage: true }),
+            .pick({ item_id: true, safety_percentage: true })
+            .required({ item_id: true, safety_percentage: true }),
     ),
     othersSafetyPercentageHandler,
 );
@@ -136,8 +136,8 @@ forecastRoute.patch(
     validate(
         "json",
         RequestForecastSchema
-            .pick({ fg_slugs: true, month: true, year: true })
-            .required({ fg_slugs: true, month: true, year: true }),
+            .pick({ item_ids: true, month: true, year: true })
+            .required({ item_ids: true, month: true, year: true }),
     ),
     othersBulkResetHandler,
 );
@@ -147,13 +147,13 @@ forecastRoute.patch(
     validate(
         "json",
         RequestForecastSchema
-            .pick({ fg_slugs: true, month: true, year: true })
-            .required({ fg_slugs: true, month: true, year: true }),
+            .pick({ item_ids: true, month: true, year: true })
+            .required({ item_ids: true, month: true, year: true }),
     ),
     bulkResetHandler,
 );
 forecastRoute.delete(
-    "/reset/:fg_slug",
+    "/reset/:item_id",
     requirePerm("forecast:adjust"),
     validate("param", ParamForecastSchema),
     validate(
@@ -168,7 +168,7 @@ forecastRoute.get("/export", requirePerm("forecast:read"), validate("query", for
 
 // Parameterized routes last
 forecastRoute.get(
-    "/:fg_slug",
+    "/:item_id",
     requirePerm("forecast:read"),
     validate("param", ParamForecastSchema),
     validate(

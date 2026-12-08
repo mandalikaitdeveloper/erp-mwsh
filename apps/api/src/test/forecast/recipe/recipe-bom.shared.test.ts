@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadBomProjection } from "../../../modules/application/forecast/recipe/recipe-bom.shared.js";
-import { getForecast } from "../../../modules/application/forecast/internal/forecast.read.shared.js";
 import { loadForecastSafetyContext } from "../../../modules/application/forecast/internal/forecast.safety-scope.shared.js";
 
 const ACTOR = "bom.shared@test.local";
@@ -201,10 +200,8 @@ describe("loadBomProjection", () => {
     const entry = projection.get(fg.id);
     expect(entry).toBeDefined();
 
-    const list = await getForecast(prisma, { start_month: 10, start_year: 2026, horizon: 4, is_others: false, search: fg.code });
-    const item = list.items.find((row) => row.fg_slug === fg.slug);
-    expect(item).toBeDefined();
-
+    // L234: the old lines compared the BOM projection with the Forecast list row of the same old FG. The list reads FG items
+    // only (S8 BR5), so an old FG never shows there. The mapper both use is covered by forecast.mapper.test.ts.
     expect(entry!.projection.forecast.map(row => row.amount)).toEqual([70, 200, 0, 50].map(value => ({ available: true, value })));
     expect(entry!.projection.forecast[0]?.amount).toEqual({ available: true, value: 70 });
     expect(entry!.projection.forecast[2]?.amount).toEqual({ available: true, value: 0 });
@@ -246,9 +243,8 @@ describe("loadBomProjection", () => {
     expect(entry!.size).toBe(2);
     expect(entry!.projection.forecast[0]?.amount).toEqual({ available: true, value: 80 });
 
-    const list = await getForecast(prisma, { start_month: 10, start_year: 2026, horizon: 4, is_others: true, search: fg.code });
+    // L234: the list comparison (gross 80 on the Forecast list) is gone for the same reason; see the test above.
     expect(entry!.projection.forecast.map(row => row.amount)).toEqual([80, 0, 0, 0].map(value => ({ available: true, value })));
-    expect(list.items[0]?.monthly_data[0]?.gross_forecast).toBe(80);
   });
 
   test("FG Forecast active: the safety line is the FC Safety of the M1 row; no row gives 0 (BR8a)", async () => {

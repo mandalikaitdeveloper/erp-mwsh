@@ -3,6 +3,8 @@ import type { PrismaClient } from "@prisma/client";
 export type ForecastReadDb = Pick<
     PrismaClient,
     | "finishGood"
+    | "item"
+    | "itemIssuance"
     | "outlet"
     | "forecast"
     | "fGSafetyStock"
@@ -14,12 +16,12 @@ export type ForecastReadDb = Pick<
 
 export type ForecastMutationDb = Pick<
     PrismaClient,
-    "finishGood" | "$transaction"
+    "item" | "$transaction"
 >;
 
 export type ForecastResetDb = Pick<
     PrismaClient,
-    "finishGood" | "$transaction"
+    "item" | "$transaction"
 >;
 
 export type ForecastSettingsDb = Pick<

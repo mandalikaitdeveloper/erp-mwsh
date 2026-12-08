@@ -9,12 +9,14 @@ import {
 import { effectiveIsOthers, resolveSafetyScope, type ForecastSafetyContext } from "../../modules/application/forecast/internal/forecast.safety-scope.shared.js";
 import type { ForecastRow, SafetyStockRow } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
 import { positiveSalesWindow, warehouseSafetyStock } from "../../lib/planning/forecast.formula.utils.js";
-import type { SelectedFG } from "../../modules/application/forecast/internal/forecast.types.shared.js";
+import type { SelectedItem } from "../../modules/application/forecast/internal/forecast.types.shared.js";
 
-function product(edar: number, acuan: number | null, safety: number): SelectedFG {
+const ITEM_ID = "11111111-1111-4111-8111-111111111111";
+
+function product(edar: number, acuan: number | null, safety: number): SelectedItem {
     return {
-        id: "fg-parameter-columns", slug: "fg-parameter-columns", code: "FG-PCT",
-        name: "Percentage fixture", category: null, size: null, unit: null,
+        id: ITEM_ID, sku: "FG-PCT",
+        name: "Percentage fixture", category: { name: "EDP" }, size: null, unit: { name: "PCS" },
         forecast_param: {
             z_value: new Prisma.Decimal(1.65), lead_time: 30,
             distribution_percentage: new Prisma.Decimal(edar),
@@ -25,7 +27,7 @@ function product(edar: number, acuan: number | null, safety: number): SelectedFG
     };
 }
 
-function response(fg: SelectedFG) {
+function response(fg: SelectedItem) {
     return buildForecastResponse(fg, [{ month: 10, year: 2026 }], [], new Map(),
         [{ month: 9, year: 2026, actual_sales: 0 }], 0);
 }
@@ -53,7 +55,7 @@ describe("Forecast FG percentage parameter response", () => {
 function forecastRow(month: number, gross: number): ForecastRow {
     return {
         id: month,
-        fg_id: "fg-parameter-columns",
+        fg_id: null, item_id: ITEM_ID, item_type: "FG",
         month,
         year: 2026,
         trend: "STABLE",
@@ -192,7 +194,7 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         { ...forecastRow(12, 900), model_used: "PERCENTAGE" },
     ];
     const fcSafety = (quantity: number): Map<string, SafetyStockRow> => new Map([["11|2026", {
-        id: 1, fg_id: "fg-parameter-columns", month: 11, year: 2026,
+        id: 1, fg_id: null, item_id: ITEM_ID, item_type: "FG", month: 11, year: 2026,
         mean_absolute_error: new Prisma.Decimal(0), safety_stock_quantity: new Prisma.Decimal(quantity),
         safety_stock_ratio: new Prisma.Decimal(0), z_value_used: new Prisma.Decimal(1.65), lead_time_used: null,
         additional_ratio: new Prisma.Decimal(0), avg_forecast: null, total_forecast: null,
@@ -389,7 +391,7 @@ describe("Safety addition decision (method-scope BR3, BR4)", () => {
         const months = [{ month: 11, year: 2026 }];
         const stored: ForecastRow[] = [{ ...forecastRow(11, 500), model_used: "PERCENTAGE" }];
         const fcSafety = new Map<string, SafetyStockRow>([["11|2026", {
-            id: 1, fg_id: "fg-parameter-columns", month: 11, year: 2026,
+            id: 1, fg_id: null, item_id: ITEM_ID, item_type: "FG", month: 11, year: 2026,
             mean_absolute_error: new Prisma.Decimal(0), safety_stock_quantity: new Prisma.Decimal(150),
             safety_stock_ratio: new Prisma.Decimal(0), z_value_used: new Prisma.Decimal(1.65), lead_time_used: null,
             additional_ratio: new Prisma.Decimal(0), avg_forecast: null, total_forecast: null,
