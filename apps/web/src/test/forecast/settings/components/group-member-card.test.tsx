@@ -55,6 +55,12 @@ describe("GroupMemberCard", () => {
         expect(screen.getByText("Parfum A EDP 100ml")).toBeTruthy();
     });
 
+    // Group alerts are hidden by user decision (2026-12-08), including the eligibility label.
+    test("does not label an ineligible FG", () => {
+        renderCard({ member: { ...member, is_forecast_eligible: false } });
+        expect(screen.queryByText("Tidak eligible")).toBeNull();
+    });
+
     test("renders editable ACUAN and EDAR inputs with full permissions", () => {
         renderCard();
         expect(screen.getByLabelText(/ACUAN Parfum A EDP 100ml/i)).toBeTruthy();
@@ -91,6 +97,20 @@ describe("GroupMemberCard", () => {
         expect(onPatch).toHaveBeenCalledWith({ safety_percentage: 30 });
     });
 
+    // Forecast Others stores safety up to 999.99; the group editor accepts the same range.
+    test.each(["EDAR", "SAFETY"])("accepts %s above 200 up to 999.99 and rejects 1000", (field) => {
+        const key = field === "EDAR" ? "distribution_percentage" : "safety_percentage";
+        const onPatch = vi.fn();
+        const onValidityChange = vi.fn();
+        renderCard({ onPatch, onValidityChange });
+        const input = screen.getByLabelText(new RegExp(`${field} Parfum A EDP 100ml`, "i"));
+        fireEvent.change(input, { target: { value: "999.99" } });
+        expect(onPatch).toHaveBeenLastCalledWith({ [key]: 999.99 });
+        expect(onValidityChange).toHaveBeenLastCalledWith(key, true);
+        fireEvent.change(input, { target: { value: "1000" } });
+        expect(onValidityChange).toHaveBeenLastCalledWith(key, false);
+    });
+
     test.each(["EDAR", "SAFETY"])("preserves blank %s as transient invalid input", (field) => {
         const onPatch = vi.fn();
         const onValidityChange = vi.fn();
@@ -105,6 +125,23 @@ describe("GroupMemberCard", () => {
             field === "EDAR" ? "distribution_percentage" : "safety_percentage",
             false,
         );
+    });
+
+    // Review F1 (2026-12-08): ACUAN follows the shared bound; blank stays valid (nullable).
+    test("marks ACUAN above 999.99 invalid without patching and keeps blank valid", () => {
+        const onPatch = vi.fn();
+        const onValidityChange = vi.fn();
+        renderCard({ onPatch, onValidityChange });
+        const input = screen.getByLabelText(/ACUAN Parfum A EDP 100ml/i) as HTMLInputElement;
+        fireEvent.change(input, { target: { value: "1000" } });
+        expect(input.value).toBe("1000");
+        expect(onPatch).not.toHaveBeenCalled();
+        expect(onValidityChange).toHaveBeenLastCalledWith("reference_distribution_percentage", false);
+        fireEvent.change(input, { target: { value: "999.99" } });
+        expect(onPatch).toHaveBeenLastCalledWith({ reference_distribution_percentage: 999.99 });
+        expect(onValidityChange).toHaveBeenLastCalledWith("reference_distribution_percentage", true);
+        fireEvent.change(input, { target: { value: "" } });
+        expect(onValidityChange).toHaveBeenLastCalledWith("reference_distribution_percentage", true);
     });
 
     test("clearing ACUAN calls onPatch with null", () => {

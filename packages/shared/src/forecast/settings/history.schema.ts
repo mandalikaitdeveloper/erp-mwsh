@@ -8,6 +8,7 @@ import {
 } from "../../enums.js";
 import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
 import { WarehouseSafetySchema } from "./settings.schema.js";
+import { ForecastMemberPercentageSchema } from "./group.schema.js";
 
 const calendarDateSchema = z
   .string()
@@ -42,9 +43,9 @@ const groupMemberSnapshotSchema = z.object({
   fg_code: z.string().min(1).max(100).nullable().optional(),
   fg_name: z.string().min(1).max(200).nullable().optional(),
   role: ForecastRoleEnumSchema.nullable(),
-  reference_distribution_percentage: z.number().min(0).max(200).nullable(),
-  distribution_percentage: z.number().min(0).max(200),
-  safety_percentage: z.number().min(0).max(200).optional().transform((value) => value ?? 0),
+  reference_distribution_percentage: ForecastMemberPercentageSchema.nullable(),
+  distribution_percentage: ForecastMemberPercentageSchema,
+  safety_percentage: ForecastMemberPercentageSchema.optional().transform((value) => value ?? 0),
 });
 
 const groupSnapshotSchema = z.object({

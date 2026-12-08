@@ -17,6 +17,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { FORECAST_ROLE, FORECAST_ROLE_LABEL, type ForecastRoleDTO } from "@erp/shared";
 import { z } from "zod";
 import {
+    FORECAST_MEMBER_PERCENTAGE_MAX,
     RequestForecastGroupMemberSchema,
     type ResponseForecastGroupMemberDTO,
 } from "@erp/shared/forecast/settings/group.schema";
@@ -28,7 +29,7 @@ interface GroupMemberCardProps {
     onPatch: (patch: GroupMemberPatch) => void;
     onRemove: (fgSlug: string) => void;
     onValidityChange?: (
-        field: "distribution_percentage" | "safety_percentage",
+        field: "reference_distribution_percentage" | "distribution_percentage" | "safety_percentage",
         valid: boolean,
     ) => void;
 }
@@ -42,21 +43,32 @@ const ROLE_STYLES: Record<string, string> = {
 
 const FIELD_LABEL = "text-[9px] font-extrabold uppercase text-muted-foreground";
 
-/** Numeric string → number, treating empty as `null` for the nullable ACUAN field. */
-function toNullableNumber(value: string): number | null {
-    return value === "" ? null : Number(value);
-}
 
 function formatNumber(value: number | null): string {
     return value === null || value === undefined ? "" : String(value);
 }
 
 export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }: GroupMemberCardProps) {
+    const [acuan, setAcuan] = useState(formatNumber(member.reference_distribution_percentage));
     const [edar, setEdar] = useState(formatNumber(member.distribution_percentage));
     const [safety, setSafety] = useState(formatNumber(member.safety_percentage));
 
+    useEffect(
+        () => setAcuan(formatNumber(member.reference_distribution_percentage)),
+        [member.reference_distribution_percentage],
+    );
     useEffect(() => setEdar(formatNumber(member.distribution_percentage)), [member.distribution_percentage]);
     useEffect(() => setSafety(formatNumber(member.safety_percentage)), [member.safety_percentage]);
+
+    // ACUAN is nullable: blank is valid and stores null.
+    const patchAcuan = (value: string) => {
+        setAcuan(value);
+        const parsed = Number(value);
+        const valid = value === "" ||
+            (Number.isFinite(parsed) && parsed >= 0 && parsed <= FORECAST_MEMBER_PERCENTAGE_MAX);
+        onValidityChange?.("reference_distribution_percentage", valid);
+        if (valid) onPatch({ reference_distribution_percentage: value === "" ? null : parsed });
+    };
 
     const patchRequiredPercentage = (
         value: string,
@@ -65,7 +77,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
         if (field === "distribution_percentage") setEdar(value);
         else setSafety(value);
         const parsed = Number(value);
-        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= 200;
+        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= FORECAST_MEMBER_PERCENTAGE_MAX;
         onValidityChange?.(field, valid);
         if (valid) onPatch({ [field]: parsed });
     };
@@ -79,9 +91,6 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                         <span className="text-[10px] font-bold text-muted-foreground">{member.fg_code}</span>
                     )}
                     <span className="truncate text-sm font-bold text-foreground">{member.fg_name}</span>
-                    {!member.is_forecast_eligible && (
-                        <span className="text-[10px] font-bold text-destructive">Tidak eligible</span>
-                    )}
                 </div>
                 <Can perm={PERMISSIONS.forecast.settingsManage}>
                     <Button
@@ -158,14 +167,10 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                             <InputGroupInput
                                 type="number"
                                 min={0}
-                                max={200}
+                                max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
-                                value={formatNumber(member.reference_distribution_percentage)}
-                                onChange={(e) =>
-                                    onPatch({
-                                        reference_distribution_percentage: toNullableNumber(e.target.value),
-                                    })
-                                }
+                                value={acuan}
+                                onChange={(e) => patchAcuan(e.target.value)}
                                 className="h-8 text-xs"
                                 aria-label={`ACUAN ${member.fg_name}`}
                             />
@@ -189,7 +194,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                             <InputGroupInput
                                 type="number"
                                 min={0}
-                                max={200}
+                                max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
                                 value={edar}
                                 onChange={(e) => patchRequiredPercentage(e.target.value, "distribution_percentage")}
@@ -216,7 +221,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                             <InputGroupInput
                                 type="number"
                                 min={0}
-                                max={200}
+                                max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
                                 value={safety}
                                 onChange={(e) => patchRequiredPercentage(e.target.value, "safety_percentage")}

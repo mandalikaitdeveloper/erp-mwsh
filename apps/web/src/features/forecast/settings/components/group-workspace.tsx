@@ -285,7 +285,6 @@ export function GroupWorkspace() {
                                 <GroupMemberEditor
                                     key={`${isCreating ? "new" : selectedId}:${editorRevision}`}
                                     members={draftMembers}
-                                    diagnostics={selectedGroup?.diagnostics}
                                     onChange={handleMemberChange}
                                     onAddMember={handleAddMember}
                                     onValidityChange={setMembersValid}

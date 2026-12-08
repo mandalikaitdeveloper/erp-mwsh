@@ -7,6 +7,12 @@ import {
 } from "../../enums.js";
 import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
+// A member percentage fits the Decimal(5,2) column of finish_good_forecast_params. Forecast
+// Others already stores safety up to this value, so the group contract accepts it too.
+export const FORECAST_MEMBER_PERCENTAGE_MAX = 999.99;
+export const ForecastMemberPercentageSchema = z.number().min(0).max(FORECAST_MEMBER_PERCENTAGE_MAX);
+export type ForecastMemberPercentageDTO = z.infer<typeof ForecastMemberPercentageSchema>;
+
 export const ResponseForecastGroupMembershipSchema = z
   .object({
     id: z.guid(),
@@ -30,9 +36,9 @@ export const RequestForecastGroupMemberSchema = z
   .object({
     fg_slug: z.string().trim().min(1).max(150),
     role: ForecastRoleEnumSchema.nullable(),
-    reference_distribution_percentage: z.number().min(0).max(200).nullable(),
-    distribution_percentage: z.number().min(0).max(200),
-    safety_percentage: z.number().min(0).max(200),
+    reference_distribution_percentage: ForecastMemberPercentageSchema.nullable(),
+    distribution_percentage: ForecastMemberPercentageSchema,
+    safety_percentage: ForecastMemberPercentageSchema,
   })
   .strict();
 export type RequestForecastGroupMemberDTO = z.input<typeof RequestForecastGroupMemberSchema>;
@@ -42,9 +48,9 @@ const ResponseForecastGroupMemberSchema = z.object({
   fg_code: z.string().nullable(),
   fg_name: z.string(),
   role: ForecastRoleEnumSchema.nullable(),
-  reference_distribution_percentage: z.number().min(0).max(200).nullable(),
-  distribution_percentage: z.number().min(0).max(200),
-  safety_percentage: z.number().min(0).max(200),
+  reference_distribution_percentage: ForecastMemberPercentageSchema.nullable(),
+  distribution_percentage: ForecastMemberPercentageSchema,
+  safety_percentage: ForecastMemberPercentageSchema,
   is_forecast_eligible: z.boolean(),
 });
 export type ResponseForecastGroupMemberDTO = z.infer<typeof ResponseForecastGroupMemberSchema>;
