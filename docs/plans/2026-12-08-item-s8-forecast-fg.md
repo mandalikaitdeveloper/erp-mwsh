@@ -72,8 +72,8 @@ holder's session. It is not a task.
 | T32 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` (codex) | T30, T31 |
 | T33 | qa | QA | hand-off | `docs/qa/2026-12-08-item-s8-forecast-fg.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (push + draft PR to `staging` + CI check), end stop to the user | T32 |
 
-T4 is the contract lock: one commit for the migration and the shared schemas (L111). T7 runs before it on the base
-code, so the baseline holds the old wire.
+T4 is the contract lock: one commit for the migration and the shared schemas (L111). Execution order of the
+first tasks: T3 → T7 (baseline on the base code) → T4 (lock; `Depends` = T5, T7). The baseline holds the old wire.
 
 Notes:
 - N1 (migration SQL, `data.md` → Migration). `finish_good_forecast_params`: `ADD COLUMN id SERIAL`, drop the PK on
@@ -116,7 +116,7 @@ Notes:
 - Doc author: `claude:opus-5.5`
 - Doc reviewer: `codex:gpt-6-luna` effort medium
 - Main executor (contract): `PENDING`
-- Parallel executors: `be = claude:sonnet; fe = claude:sonnet`
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (chosen by the user at `start-feature` step 4, 2026-12-08). No task starts before the start bundle approves the plan and records the execution mode (flow §5)
 - Per-position fields: `SA executor = claude:opus-5.5; Contract executor = PENDING; be run shape = pipeline worker; fe run shape = pipeline worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
 - Code reviewer: `codex:gpt-6-luna` effort medium
 - Review cap: 3
