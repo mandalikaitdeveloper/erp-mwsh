@@ -42,6 +42,13 @@ write one subfolder here (`module-documentation` → split rule).
   `FAVOURITE` FG (`FORECAST_ELIGIBLE_FG_STATUSES`). `NEW_LAUNCHING` FG stay outside Forecast and RM
   planning until the Prodev module plans them with their own forecast. Purchasing keeps one PO
   flow for both. Prodev: [`../prodev/`](../prodev/README.md) (implemented).
+- FG Grouping alerts (user, 2026-12-08): the FG Grouping screen hides all group alerts. It hides
+  the diagnostics panel, the warning count in the group list, and the "Tidak eligible" label. The
+  API still returns `diagnostics` and `warning_count`. Plan:
+  [`2026-12-08-forecast-group-alerts`](../../plans/2026-12-08-forecast-group-alerts.md).
+- FG Grouping member percentages (user, 2026-12-08): ACUAN, EDAR, and Safety of a group member
+  accept 0–999.99 (`FORECAST_MEMBER_PERCENTAGE_MAX`). This is the `Decimal(5,2)` column limit and
+  the limit of the Forecast Others % Safety, which writes the same column.
 - Work Order PO gap (user, 2026-11-06): the General Recommendation marks the Open PO cell of month M with
   "≠ WO" when the PO quantity of the General Work Order of month M differs from the Work Order quantity.
   The tooltip and the cell label read "PO <po> · WO <wo> · selisih <po − wo>".

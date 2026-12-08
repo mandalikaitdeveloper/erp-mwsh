@@ -50,9 +50,10 @@ describe("GroupList", () => {
         expect(screen.getByText(/5 FG/)).toBeTruthy();
     });
 
-    test("shows warning count when > 0", () => {
+    // Group warnings are hidden by user decision (2026-12-08).
+    test("does not show the warning count", () => {
         renderList();
-        expect(screen.getByText("1")).toBeTruthy();
+        expect(screen.queryByText("1")).toBeNull();
     });
 
     test("highlights selected group", () => {

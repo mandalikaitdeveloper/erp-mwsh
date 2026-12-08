@@ -17,6 +17,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { FORECAST_ROLE, FORECAST_ROLE_LABEL, type ForecastRoleDTO } from "@erp/shared";
 import { z } from "zod";
 import {
+    FORECAST_MEMBER_PERCENTAGE_MAX,
     RequestForecastGroupMemberSchema,
     type ResponseForecastGroupMemberDTO,
 } from "@erp/shared/forecast/settings/group.schema";
@@ -65,7 +66,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
         if (field === "distribution_percentage") setEdar(value);
         else setSafety(value);
         const parsed = Number(value);
-        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= 200;
+        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= FORECAST_MEMBER_PERCENTAGE_MAX;
         onValidityChange?.(field, valid);
         if (valid) onPatch({ [field]: parsed });
     };
@@ -79,9 +80,6 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                         <span className="text-[10px] font-bold text-muted-foreground">{member.fg_code}</span>
                     )}
                     <span className="truncate text-sm font-bold text-foreground">{member.fg_name}</span>
-                    {!member.is_forecast_eligible && (
-                        <span className="text-[10px] font-bold text-destructive">Tidak eligible</span>
-                    )}
                 </div>
                 <Can perm={PERMISSIONS.forecast.settingsManage}>
                     <Button
@@ -158,7 +156,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                             <InputGroupInput
                                 type="number"
                                 min={0}
-                                max={200}
+                                max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
                                 value={formatNumber(member.reference_distribution_percentage)}
                                 onChange={(e) =>
@@ -189,7 +187,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                             <InputGroupInput
                                 type="number"
                                 min={0}
-                                max={200}
+                                max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
                                 value={edar}
                                 onChange={(e) => patchRequiredPercentage(e.target.value, "distribution_percentage")}
@@ -216,7 +214,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                             <InputGroupInput
                                 type="number"
                                 min={0}
-                                max={200}
+                                max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
                                 value={safety}
                                 onChange={(e) => patchRequiredPercentage(e.target.value, "safety_percentage")}

@@ -1,7 +1,6 @@
-import { Layers, AlertTriangle, Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { Layers, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import {
     Select,
@@ -92,12 +91,6 @@ export function GroupList({
                                     <span>ACUAN {g.totals.acuan}%</span>
                                 </div>
                             </div>
-                            {g.warning_count > 0 && (
-                                <StatusPill className="border-warning/25 bg-warning/10 text-warning border px-2 py-0.5 text-[10px] font-black">
-                                    <AlertTriangle className="mr-1 size-3" />
-                                    {g.warning_count}
-                                </StatusPill>
-                            )}
                         </button>
                     ))}
                 </div>
