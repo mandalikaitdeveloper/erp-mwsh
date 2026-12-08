@@ -328,7 +328,12 @@ export const listItems = async (
         }),
         prisma.item.count({ where }),
     ]);
-    const items = rows.map((row) => ({ ...mapItem(row), suppliers: mapReadableSuppliers(row.suppliers, access) }));
+    // S8 BR12: the FG list shows the Forecast Group; the parameter rows come in the same query (D09). An RM row has no `forecast`.
+    const items = rows.map((row) => ({
+        ...mapItem(row),
+        suppliers: mapReadableSuppliers(row.suppliers, access),
+        ...(row.type === "FG" ? { forecast: mapItemForecast(row.forecast_params) } : {}),
+    }));
     return {
         items: await withRecipeLineCounts(type, items, readRecipe),
         total,

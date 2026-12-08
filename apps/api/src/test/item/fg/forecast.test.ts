@@ -235,3 +235,34 @@ describe("FG item forecast: permanent delete (L290)", () => {
         expect(await prisma.item.count({ where: { id: plain.id } })).toBe(0);
     });
 });
+
+describe("item list: forecast group (BR12, D09)", () => {
+    const listBody = async (type: "fg" | "rm", token: string) => {
+        const response = await app.request(`/api/app/item/${type}?take=100`, { headers: json(token) });
+        expect(response.status).toBe(200);
+        return (await response.json() as { data: { items: Array<{ sku: string; forecast?: { group: { id: number; name: string } | null } }> } }).data.items;
+    };
+
+    test("the FG list returns the group name of a grouped item and a null group for an ungrouped one", async () => {
+        const group = await seedGroup("L1");
+        await create(`${PREFIX}L1`, { forecast: { group: { id: group.id, version: group.version, role: "MAIN_BOTTLE" } } });
+        await create(`${PREFIX}L2`);
+        const items = await listBody("fg", tokens.editor);
+        expect(items.find((item) => item.sku === `${PREFIX}L1`)?.forecast?.group).toMatchObject({ id: group.id, name: group.name });
+        expect(items.find((item) => item.sku === `${PREFIX}L2`)?.forecast?.group).toBeNull();
+    });
+
+    test("the RM list has no forecast field", async () => {
+        const rmToken = await mint(["item:rm:read", "item:rm:write"]);
+        const response = await app.request("/api/app/item/rm", {
+            method: "POST",
+            headers: json(rmToken),
+            body: JSON.stringify({ sku: `${PREFIX}R1`, name: `${PREFIX}RM`, category: `${PREFIX}Parfum`, unit: UNIT }),
+        });
+        expect(response.status).toBe(201);
+        const items = await listBody("rm", rmToken);
+        const row = items.find((item) => item.sku === `${PREFIX}R1`);
+        expect(row).toBeDefined();
+        expect(row).not.toHaveProperty("forecast");
+    });
+});
