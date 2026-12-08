@@ -1,4 +1,4 @@
-import { SyntaxKind, type Node, type Project } from "ts-morph";
+import { Node, SyntaxKind, type Project, type SourceFile } from "ts-morph";
 import {
     type ConventionRule,
     type Violation,
@@ -19,6 +19,42 @@ const callsMatching = (node: Node, matches: (calleeName: string) => boolean): bo
 
 // A local wrapper such as `useQCMutation` calls `useMutation` inside; its callers are mutation hooks too.
 const isMutationWrapper = (name: string): boolean => /^use[A-Z]\w*Mutation$/.test(name);
+// Local `use*` functions of a file (declarations and `const useX = () => ...`), by name.
+const localHooks = (sf: SourceFile): Map<string, Node> => {
+    const map = new Map<string, Node>();
+    for (const f of sf.getFunctions()) {
+        const name = f.getName();
+        if (name?.startsWith("use")) map.set(name, f);
+    }
+    for (const d of sf.getVariableDeclarations()) {
+        const init = d.getInitializer();
+        if (d.getName().startsWith("use") && init && (Node.isArrowFunction(init) || Node.isFunctionExpression(init))) {
+            map.set(d.getName(), init);
+        }
+    }
+    return map;
+};
+
+// True when the body calls a mutation wrapper directly, or through a local helper hook of the same file.
+// An unresolvable call (an import) stays unchecked. The visited set stops recursion.
+const reachesWrapper = (node: Node, helpers: Map<string, Node>, visited: Set<Node> = new Set()): boolean => {
+    if (visited.has(node)) return false;
+    visited.add(node);
+    let found = false;
+    node.forEachDescendant((n) => {
+        if (found) return;
+        const call = n.asKind(SyntaxKind.CallExpression);
+        if (!call) return;
+        const callee = call.getExpression().getText();
+        if (isMutationWrapper(callee)) found = true;
+        else {
+            const helper = helpers.get(callee);
+            if (helper && reachesWrapper(helper, helpers, visited)) found = true;
+        }
+    });
+    return found;
+};
+
 const WRITE_HOOK_NAME = /^use(Form|Action)/;
 
 // Hooks exempt from F002: deliberate "trigger + poll progress" compound
@@ -57,9 +93,10 @@ export const createF002 = (baseline: ReadonlySet<string>): ConventionRule => ({
         const violations: Violation[] = [];
         const seen = new Set<string>();
         for (const sf of hookFiles(project)) {
+            const helpers = localHooks(sf);
             for (const fn of exportedFns(sf)) {
                 const key = hookKey(sf.getFilePath(), fn.name);
-                const wraps = callsMatching(fn.node, isMutationWrapper);
+                const wraps = reachesWrapper(fn.node, helpers);
                 const badName = wraps && !WRITE_HOOK_NAME.test(fn.name);
                 if (badName) seen.add(key);
                 if (badName && !baseline.has(key)) {
