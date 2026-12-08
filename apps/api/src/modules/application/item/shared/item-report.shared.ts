@@ -23,6 +23,12 @@ const ID_BATCH = 1_000;
 
 const COLUMN_KEYS = { FG: ITEM_FG_REPORT_COLUMN_KEYS, RM: ITEM_RM_REPORT_COLUMN_KEYS } as const;
 
+// The default file is the import file (BR11): `forecast_group` is on request only, because its header "Grup Forecast" is not an import header.
+const DEFAULT_COLUMN_KEYS = {
+    FG: ITEM_FG_REPORT_COLUMN_KEYS.filter((key) => key !== "forecast_group"),
+    RM: ITEM_RM_REPORT_COLUMN_KEYS,
+} as const;
+
 // Report key -> header, by position: the key arrays and `ITEM_CSV_COLUMNS` share one order.
 // S8: `forecast_group` is the one key whose header is not the import header (FORECAST GROUP): the report says "Grup Forecast".
 const FORECAST_GROUP_HEADER = "Grup Forecast";
@@ -115,7 +121,7 @@ export const reportItemRows = async (
         async (tx) => {
             await tx.$executeRaw`SET TRANSACTION READ ONLY`;
             const requested: readonly string[] | undefined = request.columns;
-            const keys: readonly string[] = requested ?? COLUMN_KEYS[type];
+            const keys: readonly string[] = requested ?? DEFAULT_COLUMN_KEYS[type];
             const filter = buildWhere(type, request.query ?? {}, access);
             const sortBy = request.query?.sortBy ?? "updated_at";
             const sortOrder = request.query?.sortOrder ?? "desc";

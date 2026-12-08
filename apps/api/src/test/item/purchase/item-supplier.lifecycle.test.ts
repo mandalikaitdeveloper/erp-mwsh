@@ -152,8 +152,8 @@ describe("FG item export with supplier rows (AC28 S2B, BR16)", () => {
         expect(exported.status).toBe(200);
         const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await exported.arrayBuffer());
         const lines = text.replace(/^\uFEFF/, "").split("\r\n");
-        // S8: the export holds the report keys; the optional forecast columns of the import file are not exported.
-        expect(lines[0]!.split(",")).toEqual([...ITEM_CSV_COLUMNS.FG.slice(0, ITEM_FG_REPORT_COLUMN_KEYS.length)]);
+        // S8: the default export is the import columns without the forecast columns (`forecast_group` is on request only).
+        expect(lines[0]!.split(",")).toEqual([...ITEM_CSV_COLUMNS.FG.slice(0, ITEM_FG_REPORT_COLUMN_KEYS.length - 1)]);
         expect(lines[1]!.split(",").slice(8)).toEqual([
             "TRUE",
             `${PREFIX}SUP-1`,

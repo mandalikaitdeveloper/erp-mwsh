@@ -17,11 +17,8 @@ const UNIT = `${PREFIX}UNIT`;
 const SIZE = 9922;
 const ACTOR = "item-report-actor@test.local";
 const BOM = "﻿";
-// S8: the report header row is the import header row, except the FG key `forecast_group`, which reads "Grup Forecast".
-const reportHeaders = (type: "FG" | "RM"): string[] => {
-    const headers: string[] = [...ITEM_CSV_COLUMNS[type].slice(0, type === "FG" ? ITEM_FG_REPORT_COLUMN_KEYS.length : ITEM_RM_REPORT_COLUMN_KEYS.length)];
-    return type === "FG" ? [...headers.slice(0, -1), "Grup Forecast"] : headers;
-};
+// S8: a default report is the import header row. The FG key `forecast_group` is on request only and reads "Grup Forecast".
+const reportHeaders = (type: "FG" | "RM"): string[] => [...ITEM_CSV_COLUMNS[type].slice(0, REPORT_KEY_COUNT[type] - (type === "FG" ? 1 : 0))];
 
 type Type = "FG" | "RM";
 const LOWER = { FG: "fg", RM: "rm" } as const;
@@ -101,7 +98,7 @@ afterAll(cleanup);
 describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
     const key = LOWER[type];
     // S8: the export holds the report keys of the contract. The forecast columns of the FG import file are optional and not exported.
-    const columns = ITEM_CSV_COLUMNS[type].slice(0, REPORT_KEY_COUNT[type]);
+    const columns = reportHeaders(type);
 
     test("401 without a token", async () => {
         expect((await post(type, { scope: "ALL" }, null)).status).toBe(401);
@@ -125,8 +122,7 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
         expect(response.headers.get("content-disposition")).toContain("attachment");
         const { rows } = await readCsv(response);
-        // S8: the FG report key `forecast_group` has the header "Grup Forecast", not the import header FORECAST GROUP.
-        expect(rows[0]).toEqual(reportHeaders(type));
+                expect(rows[0]).toEqual(reportHeaders(type));
         const data = rows.slice(1).filter((row) => row[0]!.startsWith(PREFIX));
         expect(rows).toHaveLength(1 + data.length);
         expect(data.map((row) => row[0])).toEqual([`${PREFIX}A`, `${PREFIX}B`, `${PREFIX}C`]);
@@ -138,7 +134,7 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         // S2B: the purchase cells are blank for an item without supplier rows; FG adds PLAN PURCHASE (FALSE here).
         expect(data[0]).toEqual(
             type === "FG"
-                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", "FALSE", "", "", "", "", "", "", ""]
+                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", "FALSE", "", "", "", "", "", ""]
                 : [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Botol`, UNIT, "ACTIVE", "2.5", "TRUE", "", "", "", "", "", ""],
         );
         expect(rows.some((row) => row[0] === `${PREFIX}OTHER`)).toBe(false);
