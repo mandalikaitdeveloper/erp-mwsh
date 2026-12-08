@@ -11,7 +11,7 @@ beforeAll(async () => {
     token = await encryptAccess({ ...claims, perms: ["forecast:read", "forecast:rm:read", "forecast:recipe:read"] });
     noPerm = await encryptAccess({ ...claims, perms: [] });
 });
-for (const base of ["forecast", "forecast/others", "forecast/rm", "forecast/recipe"]) {
+for (const base of ["forecast", "forecast/others", "forecast/rm"]) {
     test(`${base} report auth and typed response`, async () => {
         const path = `/api/app/${base}/report/print`;
         const request = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "ALL" }) };
@@ -22,6 +22,10 @@ for (const base of ["forecast", "forecast/others", "forecast/rm", "forecast/reci
         expect((await app.request(path, { ...request, body: JSON.stringify({ scope: "ALL", selected_ids: [] }), headers: { ...request.headers, Authorization: `Bearer ${token}` } })).status).toBe(422);
     });
 }
+test("the old forecast recipe base answers 404 (AC22)", async () => {
+    const response = await app.request("/api/app/forecast/recipe", { headers: { Authorization: `Bearer ${token}` } });
+    expect(response.status).toBe(404);
+});
 test("forecast report body cap precedes JSON validation", async () => {
     const response = await app.request("/api/app/forecast/report/print", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: "x".repeat(16 * 1024 * 1024 + 1) });
     expect(response.status).toBe(413);
