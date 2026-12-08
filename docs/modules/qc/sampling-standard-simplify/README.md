@@ -279,5 +279,8 @@ ranges, so the range editing of the old screen goes away (BR4, BR5: only cells a
 
 Ready: 2026-12-09, user — the Definition of Ready holds (`feature-discovery` step 7).
 
-SA hand-off: none yet. The change has screens, so `SA` writes the `ui.md` requirements
-(`feature-design` step 6 part A) before the hand-off to `ARC`.
+SA hand-off (2026-12-09): part A self-review passed: every user answer is in the docs, each
+open item is an `ASSUMPTION` row, each AC is testable, and `ui.md` has the Screen flow, the
+Elements per screen, and a full permission matrix. DESIGN review closed APPROVED at a035486f9
+(r3). Open for `ARC`: confirm that `prisma migrate deploy` runs each migration file in one
+transaction (`data.md` → Migration), and fold the product terms into `docs/product-context.md`.
