@@ -16,7 +16,7 @@ erDiagram
         string name "new, required"
         enum status "DRAFT PUBLISHED ARCHIVED"
         bool is_default "new"
-        date effective_from "now optional, history only"
+        date effective_from "history only"
     }
     QCDecisionSamplingPlan {
         string chosen_reason "new, optional"
@@ -31,7 +31,7 @@ erDiagram
 | `QCSamplingStandard` | `status` | Enum `QCSamplingStandardStatus` gains `ARCHIVED` | BR7, BR10 |
 | `QCSamplingStandard` | `is_default` | New boolean, default false | BR9 |
 | `QCSamplingStandard` | `iso_based` | New boolean. True on every version created after this change (its matrix comes from the ISO table); false on every row from before it (BR19) | BR3, BR4, BR19 |
-| `QCSamplingStandard` | `effective_from` | Becomes optional. A new version stores none. Old versions keep their date as history. The index `qc_sampling_standards_active_idx` is dropped | BR11, BR17 |
+| `QCSamplingStandard` | `effective_from` | Stays required, so the contract lock changes no column to nullable (L212). A new version stores its creation date in Asia/Jakarta. No logic reads it; the page shows it only on a legacy version. The index `qc_sampling_standards_active_idx` is dropped | BR11, BR17 |
 | `QCSamplingStandard` | `document_code`, `revision` | Stay; no longer required at publish | BR8 |
 | `QCDecisionSamplingPlan` | `chosen_reason` | New, text up to 500, optional. Set only when the decision chose a version other than the default | BR13 |
 | `QCDecisionSamplingPlan` | `was_default` | New boolean, optional. True when the version was the default at the decision; empty on every plan from before this change | BR13 |
@@ -75,8 +75,8 @@ transaction; if it does not, the file opens and commits its own transaction.
   enum value in the transaction that adds it.
 - Folder 2, in this order:
   1. Expand: add `name`, `is_default`, `iso_based`, `was_default`, `chosen_reason`, and
-     `result_version` as optional or with a default. Drop `NOT NULL` of `effective_from`. Drop
-     the old checks that the new ones replace.
+     `result_version` as optional or with a default. Drop the old checks that the new ones
+     replace.
   2. Replace `qc_sampling_standards_state_guard` with the new function before the backfill: the
      new guard lets a published row change `name` only while `name` is null (the backfill), so
      no guard is disabled. The plan task may instead drop the old guard, backfill, and create the

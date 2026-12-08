@@ -31,7 +31,7 @@ Consumers (`module-documentation` rule 2): every endpoint has an `Elements` row 
 ## Version response
 
 Added to the list row and the detail: `name`, `is_default`, `iso_based`. `is_active` is
-removed: the default replaces it (H06 → Contract changes). `effective_from` is optional. The
+removed: the default replaces it (H06 → Contract changes). `effective_from` stays; on a new version it is the creation date and no logic reads it. The
 detail adds per cell `iso_sample_size`, `iso_ac`, and `is_corrected`: the server compares the
 cell with the ISO table of the version's AQL value. On a legacy version (`iso_based` false,
 BR19) the three are empty.
@@ -94,8 +94,8 @@ The other codes of `../sampling-standard/api.md` stay.
 |---|---|---|---|
 | 2026-12-09 | `qc:sampling-standard:manage` replaced by `read`, `write`, `publish`; new `qc:incoming:sampling-choose` | yes for roles; the data migration keeps every role's actions (BR16) | this change |
 | 2026-12-09 | Create body: `name`, `aql`, `default_level` (was `idempotency_key` only) | yes; web and API ship together, no other client | this change |
-| 2026-12-09 | Version response: `name`, `is_default` added; `is_active` removed; `effective_from` optional; cell ISO fields added | yes; same reason | this change |
-| 2026-12-09 | Draft replacement body: `name` added, `effective_from` removed | yes; same reason | this change |
+| 2026-12-09 | Version response: `name`, `is_default`, `iso_based` added; `is_active` removed; cell ISO fields added | yes; same reason | this change |
+| 2026-12-09 | Draft replacement body: `name` added, `effective_from` removed (the server keeps the creation date) | yes; same reason | this change |
 | 2026-12-09 | New endpoints `iso-matrix`, `set-default`, `archive`, `restore`, `incoming/:slug/sampling-plans` | no | this change |
 | 2026-12-09 | Decision item: optional `sampling_standard_slug`, `sampling_reason` | no | this change |
 | 2026-12-09 | Incoming plan: version `name` and `is_default` added, `document_code` and `revision` kept for display | no | this change |

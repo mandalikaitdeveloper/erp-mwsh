@@ -113,7 +113,7 @@ The last wireframe row shows in edit mode only.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Load | every field of BR1, `status`, `is_default`, `version_number`, `version`, `created_by`, `created_at`, `published_by`, `published_at`, `effective_from` (old versions only, label "Tanggal berlaku (lama)") | `GET /api/app/qc/sampling-standard/:slug` | `read` | AC21 |
+| Load | every field of BR1, `status`, `is_default`, `version_number`, `version`, `created_by`, `created_at`, `published_by`, `published_at`, `effective_from` (shown only when `iso_based` is false, label "Tanggal berlaku (lama)") | `GET /api/app/qc/sampling-standard/:slug` | `read` | AC21 |
 | Matriks AQL | `iso_based`; per range `lot_min`, `lot_max`; per cell `sample_size`, `ac`, `re`, `is_corrected`, `iso_sample_size`, `iso_ac` (empty on a legacy version) | same read | `read` | AC1, AC2, AC3, AC30 |
 | Ubah | draft only | → edit mode | `write` | AC22 |
 | Info Umum (edit) | `name`, `aql`, `default_level`, `full_inspection_limit`, `document_code`, `revision`, `basis`, `notes` | – | `write` | AC6, AC7 |
