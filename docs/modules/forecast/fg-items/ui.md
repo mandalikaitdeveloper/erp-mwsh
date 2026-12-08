@@ -74,7 +74,7 @@ Table: SKU | Nama (kategori · ukuran · satuan, grup) | M1 … Mn @table
 | Column "SKU" (first data column, DS-G02) | `sku` | sort → `GET /api/app/forecast?sortBy=sku` | `forecast:read` | AC7 |
 | Column "Nama" | `name`, `category_name`, `size`, `unit_name`, `forecast_group {id, name, role}` | – | `forecast:read` | AC7 |
 | Search | – | `GET /api/app/forecast?search` (SKU or name) | `forecast:read` | AC7 |
-| Filter "Kategori" | item categories (`slug`, `name`) | `GET /api/app/forecast?category_slugs` | `forecast:read` | AC1 |
+| Filter "Kategori" | item categories (`slug`, `name`) | `GET /api/app/forecast?category_slug` | `forecast:read` | AC1 |
 | Row actions (adjust, safety ratio, reset) | – | `PATCH /api/app/forecast/manual-update` (`item_id`), `PATCH …/safety-ratio`, `DELETE /api/app/forecast/reset/:item_id` | `forecast:adjust` | AC11, AC19d |
 | Run | – | `POST /api/app/forecast/run` (`item_id?`) | `forecast:run` | AC1, AC12 |
 | Bulk reset (selection toolbar) | – | `PATCH /api/app/forecast/bulk-reset` (`item_ids`) | `forecast:adjust` | AC11 |
@@ -94,7 +94,7 @@ Table: SKU | Nama (kategori · ukuran · satuan, grup) | M1 … Mn @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Member picker "Tambah anggota" | FG item options: `item_id`, `sku`, `name`, `status` | `GET /api/app/forecast/settings/item-options?search` | `forecast:read` | AC8, AC9 |
+| Member picker "Tambah anggota" | FG item options: `item_id`, `sku`, `name`, `status`, stored percentages (seed the new member card) | `GET /api/app/forecast/settings/item-options?search` | `forecast:read` | AC8, AC9 |
 | Member card | `sku`, `name`, `role`, `reference_distribution_percentage`, `distribution_percentage`, `safety_percentage` | `PUT /api/app/forecast/settings/groups/:id` (members by `item_id`) | `forecast:settings` (or `acuan-manage`, `edar-manage` for their fields) | AC8 |
 | Group list, member count | `name`, `member_count` (FG item members only) | `GET /api/app/forecast/settings/groups` | `forecast:read` | AC10 |
 | Bootstrap preview | suggested groups from item names; Others from `is_others` | `POST …/groups/bootstrap-preview`, `…/bootstrap-confirm` | `forecast:read` / `forecast:settings` | AC15 |

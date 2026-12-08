@@ -35,8 +35,8 @@ export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: re
     const forecast = forecastPeriods ?? periods(items.flatMap((item) => item.monthly_data));
     const scalar: Partial<Record<ForecastReportColumnId, ForecastReportColumn[]>> = {
         // Column ids keep their names (wire of the export query). The values come from the item fields (BR18).
-        fg_code: [{ label: "KODE", tone: "code", value: (item) => item.sku }],
-        fg_name: [{ label: "NAMA FG", tone: "name", value: (item) => item.name }],
+        fg_code: [{ label: "SKU", tone: "code", value: (item) => item.sku }],
+        fg_name: [{ label: "NAMA", tone: "name", value: (item) => item.name }],
         fg_size: [{ label: "SIZE", tone: "name", value: (item) => item.size === null ? null : `${item.size} ml` }],
         fg_category: [{ label: "TYPE", tone: "name", value: (item) => item.category_name }],
         distribution_percentage: [{ label: "% EDAR", tone: "distribution", value: (item) => item.percentage_snapshot_available === false ? null : item.distribution_percentage }],
