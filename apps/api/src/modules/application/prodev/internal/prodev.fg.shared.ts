@@ -8,6 +8,14 @@ export const REFERENCE_FG_WHERE = {
     status: { in: ["ACTIVE", "FAVOURITE"] },
 } satisfies Prisma.FinishGoodWhereInput;
 
+/**
+ * S8 N3: a forecast parameter row keys either an old FG (`fg_id`) or an item (`item_id`). Prodev reads old rows only,
+ * so every param list adds `item_id: null`; this helper narrows the nullable `fg` relation for the type checker.
+ * An adoptable group holds old FG only: a group with an item member is not adoptable (the SQL below, BR5).
+ */
+export const withFinishGood = <T extends { fg: object | null }>(rows: T[]): Array<T & { fg: NonNullable<T["fg"]> }> =>
+    rows.flatMap((row) => (row.fg === null ? [] : [{ ...row, fg: row.fg }]));
+
 export const DEFAULT_SALES_HISTORY_MONTHS = 3;
 
 /** The number of months of sales that a Projection copies and a preview shows. */
@@ -40,6 +48,8 @@ export const adoptableGroupsQuery = (search: string | undefined): Prisma.Sql => 
     JOIN finish_good_forecast_params p ON p.forecast_group_id = g.id
     JOIN finish_goods f ON f.id = p.fg_id
     WHERE NOT EXISTS (SELECT 1 FROM prodev_projections pp WHERE pp.forecast_group_id = g.id)
+    AND NOT EXISTS (SELECT 1 FROM finish_good_forecast_params ip WHERE ip.forecast_group_id = g.id AND ip.item_id IS NOT NULL)
+    AND p.item_id IS NULL
     ${search ? Prisma.sql`AND g.name ILIKE ${`%${escapeLike(search)}%`} ESCAPE '\\'` : Prisma.empty}
     GROUP BY g.id, g.name
     HAVING COUNT(*) <= ${MAX_PRODEV_MEMBERS}

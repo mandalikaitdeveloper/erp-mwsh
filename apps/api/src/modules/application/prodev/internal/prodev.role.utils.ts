@@ -9,6 +9,8 @@ export type RoleCandidate = {
     size: { size: number } | null;
 };
 
+type LegacySuggestion = { groups: Array<{ members: Array<{ fg_slug: string; role: ForecastRole | null }> }> };
+
 export const ROLE_CANDIDATE_SELECT = {
     slug: true, code: true, name: true,
     category: { select: { slug: true, name: true } },
@@ -20,6 +22,8 @@ export const ROLE_CANDIDATE_SELECT = {
  * FG with the same normalized name are group mates for the anchor rules.
  */
 export const suggestRoles = (candidates: RoleCandidate[]): Map<string, ForecastRole | null> => {
+    // S8 T4 moved the engine DTO to `item_id`; the engine moves in T11. Prodev keeps its old FG keyed by slug until S9, so it
+    // reads the members through this view. T11 must give the engine an input this call can still key by slug, or move it here.
     const suggestion = suggestForecastGroups(candidates.map((fg) => ({
         fg_slug: fg.slug,
         fg_code: fg.code,
@@ -30,6 +34,6 @@ export const suggestRoles = (candidates: RoleCandidate[]): Map<string, ForecastR
         distribution_percentage: 0,
         reference_distribution_percentage: null,
         safety_percentage: 0,
-    })));
+    }))) as unknown as LegacySuggestion;
     return new Map(suggestion.groups.flatMap((group) => group.members.map((member) => [member.fg_slug, member.role] as const)));
 };

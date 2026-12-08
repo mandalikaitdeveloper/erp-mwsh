@@ -32,6 +32,12 @@ const createCountingDatabase = <T extends object>(database: T): { db: T; callCou
 type FgStatus = "PENDING" | "ACTIVE" | "FAVOURITE" | "DISCONTINUE" | "NEW_LAUNCHING";
 
 async function cleanup() {
+  // Item rows restrict their item (ADR 0029): delete the S8 forecast rows first, then the item and its lookups.
+  await prisma.fGSafetyStock.deleteMany({ where: { item: { sku: { startsWith: FG_PREFIX } } } });
+  await prisma.forecast.deleteMany({ where: { item: { sku: { startsWith: FG_PREFIX } } } });
+  await prisma.item.deleteMany({ where: { sku: { startsWith: FG_PREFIX } } });
+  await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: FG_PREFIX.toLowerCase() } } });
+  await prisma.unit.deleteMany({ where: { slug: { startsWith: FG_PREFIX.toLowerCase() } } });
   await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
   await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
 }
@@ -153,6 +159,36 @@ async function createSafety(fgId: string, month: number, year: number, qty: numb
 }
 
 describe("loadBomProjection", () => {
+  test("reads old rows only: forecast and safety rows of an item (item_id set, fg_id NULL) never count (AB3, BR5)", async () => {
+    const fg = await createFG("LEGACY");
+    await createForecast(fg.id, 10, 2026, { base: 100, final: 100 });
+    await createSafety(fg.id, 10, 2026, 8);
+    const category = await prisma.itemCategory.create({ data: { slug: `${FG_PREFIX.toLowerCase()}cat`, name: `${FG_PREFIX}Cat` } });
+    const unit = await prisma.unit.create({ data: { slug: `${FG_PREFIX.toLowerCase()}pcs`, name: `${FG_PREFIX}PCS` } });
+    const size = await prisma.finishGoodSize.upsert({ where: { size: 50 }, create: { size: 50 }, update: {} });
+    const item = await prisma.item.create({
+      data: { sku: `${FG_PREFIX}ITEM`, type: "FG", name: "BOM FC item", gender: "WOMEN", category_id: category.id, unit_id: unit.id, size_id: size.id },
+    });
+    await prisma.forecast.create({
+      data: {
+        item_id: item.id, item_type: "FG", month: 10, year: 2026, base_forecast: new Prisma.Decimal(999), final_forecast: new Prisma.Decimal(999),
+        forecast_for: anchorDate(10, 2026), generated_in: anchorDate(10, 2026),
+      },
+    });
+    await prisma.fGSafetyStock.create({
+      data: {
+        item_id: item.id, item_type: "FG", month: 10, year: 2026, mean_absolute_error: new Prisma.Decimal(0),
+        safety_stock_quantity: new Prisma.Decimal(77), safety_stock_ratio: new Prisma.Decimal(0), z_value_used: new Prisma.Decimal(1.65),
+      },
+    });
+
+    const projection = await loadBomProjection(prisma, [fg.id, item.id], ANCHOR);
+
+    expect([...projection.keys()]).toEqual([fg.id]);
+    expect(projection.get(fg.id)?.projection.forecast[0]?.amount).toEqual({ available: true, value: 100 });
+    expect(projection.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 8 });
+  });
+
   test("uses canonical gross Forecast with legacy allocation; a Model M1 row outside the first month of its run takes the Safety FC (BR4)", async () => {
     const fg = await createFG("GENERAL");
     await createForecast(fg.id, 10, 2026, { base: 100, final: 100 });

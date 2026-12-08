@@ -8,7 +8,7 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { normalizeForecastGroupName } from "../../../../lib/planning/settings.bootstrap.engine.js";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
-import { REFERENCE_FG_WHERE, hasAdoptableMembers, loadSalesHistoryMonths } from "../internal/prodev.fg.shared.js";
+import { REFERENCE_FG_WHERE, hasAdoptableMembers, loadSalesHistoryMonths, withFinishGood } from "../internal/prodev.fg.shared.js";
 import {
     lockFgs, lockGroup, lockOpenProjection, projectionNotFound, staleProjection, type LockedProjection,
 } from "../internal/prodev.lock.shared.js";
@@ -251,7 +251,7 @@ const assertDistinctMembers = (members: RequestMember[]): void => {
 
 const assertReferenceGroup = async (tx: Db, groupId: string): Promise<void> => {
     const eligible = await tx.finishGoodForecastParam.findFirst({
-        where: { forecast_group_id: groupId, fg: REFERENCE_FG_WHERE },
+        where: { forecast_group_id: groupId, item_id: null, fg: REFERENCE_FG_WHERE },
         select: { fg_id: true },
     });
     if (!eligible) throw new BadRequestError("Grup referensi tidak valid atau tidak punya FG ACTIVE/FAVOURITE");
@@ -367,11 +367,11 @@ type AdoptedGroup = GroupTarget & { fgs: Array<{ id: string; slug: string; code:
 const loadAdoptedGroup = async (tx: Db, groupId: string, gender: GENDER): Promise<AdoptedGroup> => {
     if (!(await lockGroup(tx, groupId))) throw new NotFoundError("Grup yang dipakai tidak ditemukan");
     const params = await tx.finishGoodForecastParam.findMany({
-        where: { forecast_group_id: groupId },
+        where: { forecast_group_id: groupId, item_id: null },
         select: { fg_id: true },
         take: MAX_PRODEV_MEMBERS + 1,
     });
-    await lockFgs(tx, [], params.map((param) => param.fg_id));
+    await lockFgs(tx, [], params.flatMap((param) => (param.fg_id === null ? [] : [param.fg_id])));
     // Read after the locks: a writer that changed a status committed first (AB18).
     const group = await tx.forecastGroup.findUniqueOrThrow({
         where: { id: groupId },
@@ -386,8 +386,9 @@ const loadAdoptedGroup = async (tx: Db, groupId: string, gender: GENDER): Promis
         },
     });
     if (group.prodev_projection) throw new ConflictError("Grup sudah dipakai Proyeksi lain");
-    const fgs = group.members.map((member) => member.fg);
-    if (!hasAdoptableMembers(fgs)) {
+    const fgs = withFinishGood(group.members).map((member) => member.fg);
+    // A member without an FG is an item row (S8): the group is not adoptable (BR5).
+    if (fgs.length !== group.members.length || !hasAdoptableMembers(fgs)) {
         throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching`);
     }
     return { id: groupId, name: group.name, gender, fgs };
@@ -747,7 +748,7 @@ export const destroy = async (
         const created = members.filter((member) => member.fg_created);
         if (!locked.group_adopted) {
             await tx.finishGoodForecastParam.updateMany({
-                where: { forecast_group_id: locked.forecast_group_id },
+                where: { forecast_group_id: locked.forecast_group_id, item_id: null },
                 data: { forecast_group_id: null, forecast_role: null },
             });
         }

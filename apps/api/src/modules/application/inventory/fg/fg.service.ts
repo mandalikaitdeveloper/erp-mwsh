@@ -212,7 +212,7 @@ export const list = async (
         db.$queryRaw<FGPageIdRow[]>`
             SELECT "fg"."id"
             FROM "finish_goods" AS "fg"
-            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
+            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id" AND "fp"."item_id" IS NULL
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
             WHERE ${fgFilterSql(query)}
             ORDER BY ${fgGroupedOrderSql(query)}
@@ -724,7 +724,7 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
         const trashedIds = trashed.map((fg) => fg.id);
         await tx.$queryRaw<Array<{ id: number }>>`
             SELECT id FROM "forecasts"
-            WHERE fg_id IN (${Prisma.join(trashedIds)})
+            WHERE fg_id IN (${Prisma.join(trashedIds)}) AND item_id IS NULL
             ORDER BY fg_id, year, month
             FOR UPDATE
         `;
@@ -734,7 +734,7 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
             SELECT id FROM finish_goods WHERE id IN (${Prisma.join(trashedIds)}) ORDER BY id FOR UPDATE
         `;
         const protectedRows = await tx.forecast.findMany({
-            where: { fg_id: { in: trashedIds }, status: "FINALIZED" },
+            where: { fg_id: { in: trashedIds }, item_id: null, status: "FINALIZED" },
             select: { fg_id: true },
             distinct: ["fg_id"],
         });
@@ -743,7 +743,7 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
             select: { entity_id: true },
             distinct: ["entity_id"],
         });
-        const protectedIds = new Set([...protectedRows.map((row) => row.fg_id), ...movedRows.map((row) => row.entity_id)]);
+        const protectedIds = new Set([...protectedRows.flatMap((row) => (row.fg_id === null ? [] : [row.fg_id])), ...movedRows.map((row) => row.entity_id)]);
         const deletable = trashedIds.filter((id) => !protectedIds.has(id));
         const purged = deletable.length > 0
             ? await tx.$queryRaw<Array<{ id: string }>>`
@@ -802,7 +802,7 @@ const resolveFGExportRows = async (
         }
         const orderedSlugs = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
             SELECT "fg"."slug" FROM "finish_goods" AS "fg"
-            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
+            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id" AND "fp"."item_id" IS NULL
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
             WHERE ${fgFilterSql(query)}
             ${selectedIds ? Prisma.sql`AND "fg"."slug" = ANY(${[...selectedIds]}::text[])` : Prisma.empty}
