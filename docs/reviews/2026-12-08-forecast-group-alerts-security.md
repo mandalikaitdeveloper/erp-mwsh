@@ -35,4 +35,4 @@ Entry points reviewed: 5, all existing routes with their existing `requirePerm`.
 
 ## Scan
 
-`bun run check:security` → `security-quality: PASS (16 changed files, 1 security scope(s))`.
+`bun run check:security` → `security-quality: PASS (16 changed files, 1 security scope(s))` at 666a69914; after the F1 fix: `security-quality: PASS (21 changed files, 1 security scope(s))`.

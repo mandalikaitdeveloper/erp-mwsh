@@ -85,7 +85,7 @@ FL1 at load average 15–33; green with `NODE_OPTIONS=--max-old-space-size=8192`
 4555 pass, settings `test:ui` 255 pass. Not run: the full API suite and the full web `test:ui`
 (they run in `branch-finish` §2).
 Security: none — checked: route permissions and field checks unchanged, bound within the
-`Decimal(5,2)` column, UI-only removal; `check:security` PASS (16 changed files, 1 security scope).
+`Decimal(5,2)` column, UI-only removal; `check:security` PASS (21 changed files, 1 security scope) after F1.
 Evidence: `docs/reviews/2026-12-08-forecast-group-alerts-security.md`.
 Review: `docs/reviews/2026-12-08-forecast-group-alerts-code-branch-r1.md` (S1 APPROVED, S2 REVISE F1) and `…-r2.md` (S2 APPROVED at c598d334f).
 Related risks: the eligibility rule is unchanged, so a `NEW_LAUNCHING` FG still cannot join a
