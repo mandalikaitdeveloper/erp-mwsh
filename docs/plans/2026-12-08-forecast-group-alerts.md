@@ -41,7 +41,7 @@ Modules: [forecast](../modules/forecast/)
 - Execution mode: 1
 - Transport: inline
 - Main executor: claude:opus-5.5
-- Code reviewer: PENDING (user decides at the end stop)
+- Code reviewer: codex:gpt-6-luna medium (user, 2026-12-08)
 - Review cap: 5
 - Finish: stop before push
 - Team mode: team
@@ -54,6 +54,31 @@ Modules: [forecast](../modules/forecast/)
 
 ## Record
 
+Bug: FG Grouping showed many alerts (`FG_NOT_ELIGIBLE`, `EDAR_TOTAL_NOT_100`, `ACUAN_TOTAL_NOT_100`);
+some groups showed "Detail grup gagal dimuat." and failed to save.
+Root cause: Forecast Others writes `safety_percentage` up to 999.99 to the same param row
+(`apps/api/src/modules/application/forecast/internal/forecast.mutation.shared.ts:488`); the group,
+FG option, and history contracts capped it at 200 (`packages/shared/src/forecast/settings/group.schema.ts:33-47`
+before the fix). The web client parses the group response with that schema. Evidence: route test
+below, RED output `too_big … maximum 200` at `data.members[0].safety_percentage`.
+The alerts are warnings only; hiding them is a user decision (2026-12-08), not a defect fix.
+Fix: shared `FORECAST_MEMBER_PERCENTAGE_MAX = 999.99` for group, FG option, and history member
+percentages; web inputs follow (`9dbf4ff9f`, `ed20ef8e6`, `666a69914`). The diagnostics panel, the
+warning badge, and the "Tidak eligible" label are removed from the screen (`ed20ef8e6`).
+Test: `settings.routes.test.ts` → "reads and updates a group whose member safety is above 200";
+`settings.schema.test.ts` → "group detail and FG option responses accept a member percentage above 200";
+web `group-member-card`, `group-workspace`, `group-list` tests. Each failed before the fix, passes after.
+Verification: shared gate exit 0 (2334 pass); `bun run --cwd apps/api test src/test/forecast/settings/`
+200 pass; web `test:ui src/test/forecast/settings` 253 pass, `test:logic src/test/forecast/settings`
+136 pass; parity strict 0 error. API and web gates: pending.
+Security: none — checked: route permissions and field checks unchanged, bound within the
+`Decimal(5,2)` column, UI-only removal; `check:security` PASS (16 changed files, 1 security scope).
+Evidence: `docs/reviews/2026-12-08-forecast-group-alerts-security.md`.
+Review: pending (codex:gpt-6-luna medium).
+Related risks: the eligibility rule is unchanged, so a `NEW_LAUNCHING` FG still cannot join a
+group (400 "Finish Good tidak eligible"); a group of an OPEN Prodev Projection still returns 409.
+The Forecast Others schema keeps its own literal 999.99.
+
 QA report: n/a — Bug tier, UI hide and bound widening.
 
-Lessons: pending
+Lessons: L504
