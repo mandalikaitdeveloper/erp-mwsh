@@ -523,7 +523,7 @@ describe("empty states of filters and tabs (DS-W05)", () => {
 
 // The report columns of the default table, in table order (BR5). The Diperbarui and Aksi columns have no key.
 const FG_REPORT_COLUMNS = [
-  "sku", "name", "category", "unit", "size", "gender", "is_others", "supplier_code", "supplier_name",
+  "sku", "name", "category", "unit", "size", "gender", "is_others", "forecast_group", "supplier_code", "supplier_name",
   "unit_price", "currency", "min_buy", "lead_time", "plan_purchase", "status",
 ];
 const LIST_QUERY = { view: "main", sortBy: "updated_at", sortOrder: "desc" };
@@ -569,7 +569,7 @@ describe("export actions (export-csv)", () => {
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
-      columns: ["sku", "name", "category", "unit", "size", "gender", "is_others", "plan_purchase", "status"],
+      columns: ["sku", "name", "category", "unit", "size", "gender", "is_others", "forecast_group", "plan_purchase", "status"],
       query: LIST_QUERY,
     });
   });
@@ -584,7 +584,7 @@ describe("print of the visible columns (BR5, AC13, AC16)", () => {
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
-      columns: ["sku", "name", "unit", "size", "gender", "is_others", "plan_purchase", "status"],
+      columns: ["sku", "name", "unit", "size", "gender", "is_others", "forecast_group", "plan_purchase", "status"],
       query: LIST_QUERY,
     });
   });

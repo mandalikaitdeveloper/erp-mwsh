@@ -55,8 +55,8 @@ the final release, after the release gate comparison.
    uses today's stock. [Certain]
 5. **Fresh start.** On `staging`, item issuance and stock hold hand-entered data. A forecast on `staging` proves the
    code, not the numbers. The release gate proves the numbers. [Certain]
-6. **The slug of an integration member comes from the item name.** Items have no slug column (`schema.prisma:4105`).
-   Two items with the same name give the same slug; the FG slug was unique (`finish_goods.slug @unique`). [Certain]
+6. **The integration member `slug` goes.** Items have no slug column (`schema.prisma:4105`). The user removed the field from the wire
+   (2026-12-08): a client that reads `member.slug` breaks and must read `code` (SKU). [Certain]
 7. **Mixed rows in one table.** Old FG rows (with `fg_id`, `item_id` empty) stay in the same tables as the new item
    rows. Every reader must filter on `item_id`, or old rows leak into item screens and totals. [Certain]
 
@@ -115,7 +115,12 @@ the final release, after the release gate comparison.
 | ID3 | History seed from FINISHED Prodev projections | No seed until S9 | Weak point 2 |
 | ID4 | Outlet Safety Stock matched to the FG code | Matched to the item SKU | User, 2026-12-07, confirmed 2026-12-08 |
 | ID5 | Old recipe screens and recipe import under Forecast | Removed; the item recipe in module `production` replaces them | User, 2026-12-08 |
-| ID6 | Integration member `slug` = stored FG slug | `slug` built from the item name with the FG slug rule | User, 2026-12-08 |
+| ID6 | Integration member `slug` = stored FG slug | No `slug` field: members carry `code` (= SKU), `name`, `role`, `status`. Breaking for integration clients | User, 2026-12-08 (later) |
+
+## Rollout
+
+- Integration API `GET /api/integration/v1/forecast-groups`: the member field `slug` is removed (BR14). Before the `staging` → `main`
+  release, every integration client must read `code` (SKU) instead of `slug`. The user owns the client notice and the deploy.
 
 ## Business rules
 
@@ -134,8 +139,8 @@ the final release, after the release gate comparison.
 | BR11 | The Others tab lists FG items with `is_others = true` | `Item.is_others` | service | planned |
 | BR12 | The FG item takes the old FG behavior for the Forecast Group and the forecast parameters. A "Forecast" step of the FG item Builder sets the group, the role, z value (default 1.65), lead time (default 30), and safety % (default 0). The FG item import sets the group, z value, lead time, and safety %. The FG item list shows a "Grup Forecast" column and filter. Setting any of these needs `forecast:read` and `forecast:settings` | User, 2026-12-07, 2026-12-08 | route, service, web | planned |
 | BR13 | The old FG master (`inventory/fg`) loses its Forecast Group and forecast parameter fields (z value, lead time, safety %): form, builder step, import columns, list columns, and group chip. The API ignores these fields. It keeps the rest until S12 | User, 2026-12-08 | route, web | planned |
-| BR14 | The integration `forecast-group` response keeps its wire shape. Members are FG items: `code` = SKU, `slug` = `normalizeSlug(item name)` (`lib/utils/normalize-slug.ts`, the base of the FG slug rule), `name`, `role`, `status` from the item. Two live FG items with the same base get `-2`, `-3`, … in SKU order, as `lib/fg-slug.ts` does (ASSUMPTION A1) | User, 2026-12-07, 2026-12-08 | service | planned |
-| BR15 | Before any change to `forecast-group`, a baseline test saves its current wire shape (S0.1). After S8 the baseline stays green, except the value source of `slug` and `code` | Decided input, BRIEF | test | planned |
+| BR14 | The integration `forecast-group` response keeps its wire shape, except the member field `slug`, which is removed (items have no slug). Members are FG items: `code` = SKU, `name`, `role`, `status` from the item | User, 2026-12-07, 2026-12-08 | service, contract | planned |
+| BR15 | Before any change to `forecast-group`, a baseline test saves its current wire shape (S0.1). After S8 the baseline stays green; its only edit is the removal of the member `slug` key (user decision 2026-12-08) | Decided input, BRIEF | test | planned |
 | BR16 | The old recipe screens, menu entry, routes, and recipe import under Forecast are removed. `fg_recipes` and `fg_recipe_items` stay untouched | User, 2026-12-08 | route, web | planned |
 | BR17 | Every forecast rule that reads the FG category reads the item category with the same slug or name rule: the Hampers tab of Sales Analytics (`slug LIKE 'hampers-%'`) and the member order of the forecast list (category name patterns, size) | Key change only (user, 2026-12-08); `sales-analytics.service.ts:105`, `forecast.read.shared.ts:60-75` | service | planned |
 | BR18 | The forecast contract identifies an FG item by `item_id` in requests and paths. Responses show `item_id`, `sku`, and the item name. The screens show "SKU" | User, 2026-12-08 | contract | planned |
@@ -166,13 +171,13 @@ the final release, after the release gate comparison.
 | AC19b | BR12 | Given an editor with the forecast keys opens the FG item Builder for a new item and leaves the Forecast step at its defaults, when the editor saves, then the item has a parameter row with z value 1.65, lead time 30, safety % 0, and no group | `/item/fg` | route test |
 | AC19c | BR17 | Given FG items A in item category `hampers-lebaran` and B in `parfum`, both with issuance, when a planner opens the Hampers tab of Sales Analytics, then only A shows | `/forecast/sales-analytics` | route test |
 | AC19d | BR18 | Given FG item A with `item_id` X, when a planner resets the forecast of A for 2027-01 with path `/forecast/reset/X`, then the rows of A are reset; a path with an unknown id returns 404 | `/forecast` | route test |
-| AC20 | BR14 | Given group G with FG items "Rose EDP 100 ml" (SKU `RS-100`) and "Lily EDP 50 ml" (SKU `LL-50`), when an integration client reads `forecast-group`, then G has 2 members: `{ slug: "rose-edp-100-ml", code: "RS-100", ... }` and `{ slug: "lily-edp-50-ml", code: "LL-50", ... }` | - | route test |
-| AC20b | BR14 | Given live FG items "Rose EDP 100 ml" with SKU `RS-100` and "Rose EDP 100 ml" with SKU `RS-100B`, when a client reads `forecast-group`, then their slugs are `rose-edp-100-ml` and `rose-edp-100-ml-2` | - | route test |
+| AC20 | BR14 | Given group G with FG items "Rose EDP 100 ml" (SKU `RS-100`) and "Lily EDP 50 ml" (SKU `LL-50`), when an integration client reads `forecast-groups`, then G has 2 members `{ code: "RS-100", name: "Rose EDP 100 ml", … }` and `{ code: "LL-50", … }`, and no member has a `slug` key | - | route test |
+| AC20b | BR14 | Dropped 2026-12-08 (the member `slug` is removed; no slug is computed) | - | – |
 | AC20c | BR5, BR14 | Given group G has one old FG member (param row with `fg_id`, no `item_id`) and FG item A as a member, when a client reads `forecast-groups`, then G has 1 member (A) and `member_count` = 1 | - | route test |
 | AC21 | BR15 | Given the baseline file saved before the change, when the suite runs after S8, then the wire shape (keys, types, null, envelope, status codes) matches it | - | baseline test |
 | AC22 | BR16 | Given a planner with `forecast:read`, when the planner opens the Forecast menu, then no recipe entry shows, and `GET /api/app/forecast/recipe` returns 404 | `/forecast` | route test + visual |
 
-QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20b, AC20c), white box BR1–BR18.
+QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20c; AC20b dropped), white box BR1–BR18.
 
 ## Abuse cases
 
@@ -223,7 +228,8 @@ QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20b, AC20c)
   later slice. Applied: BR4, BR5, AC6, AC7, `slices-todo.md` → Decision 2026-12-07.
 - Q: Integration member `slug` (items have no slug)? → A: SKU is the code; `slug` comes from the item name with the FG
   slug rule. Applied: BR14, ID6, AC20.
-- ASSUMPTION A1 (default, not asked): duplicate slug bases get `-2`, `-3`, … in SKU order, as `lib/fg-slug.ts:24-27`. Applied: BR14, AC20b.
+- ASSUMPTION A1 — withdrawn 2026-12-08 (no slug is computed).
+- Q (user, during T15): "bukankah slug sudah tidak kita gunakan di items" → A (choice): remove the member `slug` field from the integration wire (breaking). Applied: BR14, BR15, ID6, AC20; AC20b dropped; contract fix 3; Rollout note.
 
 ### Session 2026-12-08 (design choices, reopened BR12 and BR13)
 

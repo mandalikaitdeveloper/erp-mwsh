@@ -13,6 +13,7 @@ const FG_COLUMN_KEYS: Record<string, readonly ItemReportColumnKey[]> = {
   size: ["size"],
   gender: ["gender"],
   others: ["is_others"],
+  forecast_group: ["forecast_group"],
   supplier: SUPPLIER_KEYS,
   plan_purchase: ["plan_purchase"],
   status: ["status"],

@@ -17,8 +17,18 @@ import {
 const GROUP_ID = "0b6f1c1e-6a4b-4f7e-9a51-2f0f4c8e9d10";
 
 const member = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
-  slug: "rose-edp-100", code: "FG-001", name: "Rose EDP 100 ml", role: "MAIN_BOTTLE", status: "ACTIVE",
+  code: "FG-001", name: "Rose EDP 100 ml", role: "MAIN_BOTTLE", status: "ACTIVE",
   ...overrides,
+});
+
+describe("ResponseIntegrationForecastGroupMemberSchema slug", () => {
+  test("refuses a member with a slug key", () => {
+    expect(ResponseIntegrationForecastGroupMemberSchema.safeParse(member({ slug: "rose-edp-100" })).success).toBe(false);
+  });
+
+  test("accepts a member without a slug key", () => {
+    expect(ResponseIntegrationForecastGroupMemberSchema.safeParse(member()).success).toBe(true);
+  });
 });
 
 const groupSection = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -161,7 +171,7 @@ describe("ResponseIntegrationForecastGroupSectionSchema", () => {
 
   test("accepts 500 members and rejects 501", () => {
     expect(INTEGRATION_FORECAST_GROUP_MEMBERS_MAX).toBe(500);
-    const members = Array.from({ length: 501 }, (_, index) => member({ slug: `fg-${index}`, code: `FG-${index}` }));
+    const members = Array.from({ length: 501 }, (_, index) => member({ code: `FG-${index}` }));
     expect(ResponseIntegrationForecastGroupSectionSchema.safeParse(groupSection({ members: members.slice(0, 500), member_count: 900 })).success).toBe(true);
     expect(ResponseIntegrationForecastGroupSectionSchema.safeParse(groupSection({ members, member_count: 900 })).success).toBe(false);
   });
