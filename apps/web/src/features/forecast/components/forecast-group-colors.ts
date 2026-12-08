@@ -31,7 +31,7 @@ export function getForecastGroupColors(rows: ResponseForecastDTO[]): ReadonlyMap
         const { tone, boundary } = tones[index]!;
         const background = tone === "top-light" ? "bg-highlight/6" : tone === "top-strong" ? "bg-highlight/20" : tone ? groupBackgrounds[Number(tone.slice(-1))] : undefined;
         const color = cn(background, boundary && "border-t-4 border-t-highlight");
-        if (color) colors.set(row.fg_slug, color);
+        if (color) colors.set(row.item_id, color);
     });
     return colors;
 }
@@ -39,6 +39,6 @@ export function getForecastGroupColors(rows: ResponseForecastDTO[]): ReadonlyMap
 export function applyForecastRowColors(columns: ColumnDef<ResponseForecastDTO>[], colors?: ReadonlyMap<string, string>): ColumnDef<ResponseForecastDTO>[] {
     return columns.map((column, index) => ({ ...column, meta: { ...column.meta,
         headerClassName: "py-1.5",
-        getCellClassName: (row: ResponseForecastDTO) => cn("py-1.5 align-middle", colors?.get(row.fg_slug), index === 0 && isTopForecastRank(row.forecast_group_rank) && "border-l-4 border-l-highlight"),
+        getCellClassName: (row: ResponseForecastDTO) => cn("py-1.5 align-middle", colors?.get(row.item_id), index === 0 && isTopForecastRank(row.forecast_group_rank) && "border-l-4 border-l-highlight"),
     } }));
 }

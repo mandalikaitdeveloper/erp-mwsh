@@ -18,9 +18,9 @@ vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: ReactN
 import { getForecastOthersColumns } from "@/features/forecast/others/components/columns";
 
 const row = {
-    fg_slug: "oth-1",
-    fg_code: "OTH-001",
-    fg_name: "Others A",
+    item_id: "55555555-5555-4555-8555-555555555555",
+    sku: "OTH-001",
+    name: "Others A",
     safety_stock_outlet: 50,
     safety_stock_warehouse: 160,
     monthly_data: [{ month: 3, year: 2026, status: "DRAFT", base_forecast: 500, final_forecast: 500, gross_forecast: 500, safety_addition: 210 }],

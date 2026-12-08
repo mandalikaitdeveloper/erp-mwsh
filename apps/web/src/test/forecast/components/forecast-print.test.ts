@@ -8,8 +8,8 @@ vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 
 function fixture(monthly_data: ResponseForecastDTO["monthly_data"] = []): ResponseForecastDTO {
     return {
-        fg_slug: "print-test", fg_code: "FG-PRINT", fg_name: "Print <Test>",
-        fg_category: null, fg_size: null, fg_unit: null, forecast_group: null,
+        item_id: "11111111-1111-4111-8111-111111111111", sku: "FG-PRINT", name: "Print <Test>",
+        category_name: null, size: null, unit_name: null, forecast_group: null,
         z_value: 1.65, lead_time: 30, current_stock: 1500, need_produce: 0,
         total_forecast: 500, safety_stock: 12, safety_stock_outlet: 6, safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0, total_demand: 512,
         stock_surplus: 1000, stock_covered_until: { month: 3, year: 2026 },
@@ -67,12 +67,12 @@ describe("General flexible print", () => {
     });
     test("regression: Others print must include periods from later populated rows", () => {
         const capture = capturePrint();
-        printForecastOthers([fixture([]), { ...fixture([month(2, "ETS")]), fg_code: "FG-LATER" }]);
+        printForecastOthers([fixture([]), { ...fixture([month(2, "ETS")]), sku: "FG-LATER" }]);
         expect(capture.html().querySelector("thead")?.textContent).toContain("Feb 2026");
     });
     test("Others periods are chronological unique keys across sparse rows and years", () => {
         const capture = capturePrint();
-        const first = { ...fixture([{ ...month(2, "ETS"), year: 2027 }, month(12, "ETS")]), fg_name: "<script>bad</script>" };
+        const first = { ...fixture([{ ...month(2, "ETS"), year: 2027 }, month(12, "ETS")]), name: "<script>bad</script>" };
         const second = fixture([month(2, "ETS"), month(12, "ETS")]);
         printForecastOthers([first, second]);
         const doc = capture.html();
@@ -116,7 +116,7 @@ describe("General flexible print", () => {
 
     test("includes later rows' periods instead of silently dropping their forecast", () => {
         const capture = capturePrint();
-        printForecast([fixture([month(1, "ETS")]), { ...fixture([month(2, "PERCENTAGE")]), fg_code: "FG-LATER" }]);
+        printForecast([fixture([month(1, "ETS")]), { ...fixture([month(2, "PERCENTAGE")]), sku: "FG-LATER" }]);
         const doc = capture.html();
         expect(doc.body.textContent).toContain("Feb 2026");
         expect(doc.body.textContent).toContain("FG-LATER");
@@ -184,8 +184,8 @@ describe("forecast print utilities", () => {
         } as unknown as Window);
 
         const item = {
-            fg_code: "FG-001",
-            fg_name: "Citrus <Fresh>",
+            sku: "FG-001",
+            name: "Citrus <Fresh>",
             sales_history: [],
             monthly_data: [],
             safety_stock: 0,
@@ -207,7 +207,7 @@ describe("forecast print utilities", () => {
         const write = vi.fn();
         vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
         const item = {
-            fg_code: "FG-NET", fg_name: "Net", sales_history: [], safety_stock: 0,
+            sku: "FG-NET", name: "Net", sales_history: [], safety_stock: 0,
             current_stock: 800, need_produce: 200,
             monthly_data: [{ month: 1, year: 2026, base_forecast: 1000,
                 final_forecast: model_used === "PERCENTAGE" ? 200 : 1000, model_used, status: "DRAFT" }],
@@ -225,7 +225,7 @@ describe("forecast print utilities", () => {
         const write = vi.fn();
         vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
         const item = {
-            fg_code: "FG-OTHER", fg_name: "Others", rm_code: "RM-001", rm_name: "RM",
+            sku: "FG-OTHER", name: "Others", rm_code: "RM-001", rm_name: "RM",
             sales_history: [], safety_stock: 0, safety_percentage: 0, effective_safety_stock: 0,
             current_stock: 800, need_produce: 200, open_po_quantity: 0,
             monthly_data: [{ month: 1, year: 2026, base_forecast: 1000, final_forecast: 1000, status: "DRAFT" }],
@@ -261,8 +261,8 @@ describe("forecast print utilities", () => {
             document: { open: vi.fn(), write, close: vi.fn() },
         } as unknown as Window);
         const item = {
-            fg_code: "FG-OTH-1",
-            fg_name: "Box Others",
+            sku: "FG-OTH-1",
+            name: "Box Others",
             safety_percentage: 25,
             safety_stock: 12,
             current_stock: 30,
@@ -286,8 +286,8 @@ describe("forecast print utilities", () => {
             document: { open: vi.fn(), write, close: vi.fn() },
         } as unknown as Window);
         const item = {
-            fg_code: "FG-ROUND",
-            fg_name: "Parfum",
+            sku: "FG-ROUND",
+            name: "Parfum",
             sales_history: [],
             monthly_data: [{ month: 3, year: 2026, base_forecast: 12.6, final_forecast: null, status: "DRAFT" }],
             safety_stock: 12.6,

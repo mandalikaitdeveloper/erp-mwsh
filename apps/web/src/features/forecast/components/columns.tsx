@@ -77,7 +77,7 @@ export function SkuCell({
                     <TooltipContent side="top">Run Forecast FG ini</TooltipContent>
                 </Tooltip>
             </Can>}
-            <span className="font-mono text-sm font-bold text-foreground">{row.fg_code}</span>
+            <span className="font-mono text-sm font-bold text-foreground">{row.sku}</span>
         </div>
     );
 }
@@ -146,22 +146,22 @@ export function getForecastColumns({
         return applyForecastRowColors([
             {
                 id: "fg_code", enableHiding: false,
-                meta: { label: "Kode" },
+                meta: { label: "SKU" },
                 header: () => (
                     <span className="flex items-center gap-1 text-[9px] uppercase">
-                        <SortableHeader label="Kode" sortKey="code" {...sortProps} />
+                        <SortableHeader label="SKU" sortKey="sku" {...sortProps} />
                     </span>
                 ),
                 cell: ({ row }) => (
                     <span className="font-mono text-sm font-bold text-foreground">
-                        {row.original.fg_code}
+                        {row.original.sku}
                     </span>
                 ),
             },
             {
                 id: "fg_name", enableHiding: false,
-                meta: { label: "Nama FG" },
-                header: () => <span className="text-[9px] uppercase">Nama FG</span>,
+                meta: { label: "Nama" },
+                header: () => <span className="text-[9px] uppercase">Nama</span>,
                 // FG Forecast inactive hides the Forecast column, so the Model label sits under the name, as in the print.
                 cell: ({ row }) => (
                     <ForecastModelSummary showModel={showModel} months={row.original.monthly_data} labelPosition="below">
@@ -191,18 +191,18 @@ export function getForecastColumns({
     const columns: ColumnDef<ResponseForecastDTO>[] = [
         {
             id: "fg_code", enableHiding: false,
-            meta: { label: "Kode" },
+            meta: { label: "SKU" },
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
-                    <SortableHeader label="Kode" sortKey="code" {...sortProps} />
+                    <SortableHeader label="SKU" sortKey="sku" {...sortProps} />
                 </span>
             ),
             cell: ({ row }) => <SkuCell row={row.original} onRun={onRunRow} fgForecastActive={!readOnly} />,
         },
         {
             id: "fg_name", enableHiding: false,
-            meta: { label: "Nama FG" },
-            header: () => <span className="text-[9px] uppercase">Nama FG</span>,
+            meta: { label: "Nama" },
+            header: () => <span className="text-[9px] uppercase">Nama</span>,
             cell: ({ row }) => <ForecastProductLabel row={row.original} showGroup={false} />,
         },
         ...(showPercentages ? getPercentageColumns() : []),

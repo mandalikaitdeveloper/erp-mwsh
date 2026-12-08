@@ -43,7 +43,7 @@ export function BaseForecastDialog({
         }
         setError(null);
         manualUpdate.mutate(
-        { fg_slug: target.row.fg_slug, month: target.month, year: target.year, final_forecast: parsed },
+        { item_id: target.row.item_id, month: target.month, year: target.year, final_forecast: parsed },
             { onSuccess: () => onOpenChange(false) },
         );
     };
@@ -53,7 +53,7 @@ export function BaseForecastDialog({
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle className="text-sm font-bold uppercase">
-                        Base Forecast — {target?.row.fg_name}
+                        Base Forecast — {target?.row.name}
                     </DialogTitle>
                 </DialogHeader>
                 <div className="flex flex-col gap-4">

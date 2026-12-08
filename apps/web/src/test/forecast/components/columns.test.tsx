@@ -153,12 +153,12 @@ describe("Others allocated monthly values", () => {
 
 function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecastDTO {
     return {
-        fg_slug: "fg-1",
-        fg_code: "FG001",
-        fg_name: "Parfum A",
-        fg_category: "Parfum",
-        fg_size: 100,
-        fg_unit: "ML",
+        item_id: "11111111-1111-4111-8111-111111111111",
+        sku: "FG001",
+        name: "Parfum A",
+        category_name: "Parfum",
+        size: 100,
+        unit_name: "ML",
         forecast_group: null,
         z_value: 1.65,
         lead_time: 30,
@@ -251,7 +251,22 @@ describe("getForecastColumns", () => {
         onResetRow: vi.fn(),
     };
 
-    it("shows percentage parameters after Nama FG and replaces System/Manual safety", () => {
+    it("shows SKU as the first data column and Nama second, in the full and the inactive layout (AC7)", () => {
+        for (const fgForecastActive of [true, false]) {
+            const { unmount } = render(<TestTable fgForecastActive={fgForecastActive} />);
+            const headers = screen.getAllByRole("columnheader").map((header) => header.textContent?.trim());
+            expect(headers.slice(0, 2)).toEqual(["SKU", "Nama"]);
+            const firstRow = screen.getAllByRole("row")[1];
+            if (!firstRow) throw new Error("The row is missing");
+            expect(within(firstRow).getAllByRole("cell")[0]?.textContent).toContain("FG001");
+            expect(within(firstRow).getAllByRole("cell")[1]?.textContent).toContain("Parfum A");
+            expect(screen.queryByText("Nama FG")).toBeNull();
+            expect(screen.queryByText("Kode")).toBeNull();
+            unmount();
+        }
+    });
+
+    it("shows percentage parameters after Nama and replaces System/Manual safety", () => {
         const columns = getForecastColumns({ periods: [{ month: 1, year: 2026 }],
             fgForecastActive: true, showPercentages: true, ...handlers });
         expect(columns.slice(0, 5).map((column) => column.id)).toEqual([

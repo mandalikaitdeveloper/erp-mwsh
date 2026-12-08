@@ -30,11 +30,11 @@ export const PERIODS = [
 ];
 
 export const salesRow = (overrides: Partial<ResponseSalesAnalyticsDTO> = {}): ResponseSalesAnalyticsDTO => ({
-    fg_slug: "fg-aurora",
-    fg_code: "FG-001",
-    fg_name: "Aurora",
+    item_id: "33333333-3333-4333-8333-333333333333",
+    sku: "FG-001",
+    name: "Aurora",
     category_name: "Eau de Parfum",
-    fg_size: 100,
+    size: 100,
     unit_name: "ML",
     months: [
         { year: 2026, month: 4, quantity: 100, percentage: null, trend: "UP" },
@@ -61,7 +61,7 @@ export const SUMMARY: ResponseSalesAnalyticsSummaryDTO = {
     ],
 };
 
-type Search = { tab: "all" | "hampers"; sort_by: "total_quantity" | "fg_name" | "fg_code"; sort_order: "asc" | "desc"; page: number; take: number };
+type Search = { tab: "all" | "hampers"; sort_by: "total_quantity" | "name" | "sku"; sort_order: "asc" | "desc"; page: number; take: number };
 const SEARCH: Search = { tab: "all", sort_by: "total_quantity", sort_order: "desc", page: 1, take: 25 };
 
 /** The return value of `useSalesAnalyticsTableState`, with a spy per action. */
