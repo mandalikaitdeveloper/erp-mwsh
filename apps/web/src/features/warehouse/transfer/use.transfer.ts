@@ -1,3 +1,5 @@
+import { INVENTORY_FG_STOCK_KEY, INVENTORY_FG_STOCK_SUMMARY_KEY } from "@/features/inventory/fg/stock/stock.queries";
+import { INVENTORY_RM_STOCK_KEY, INVENTORY_RM_STOCK_SUMMARY_KEY } from "@/features/inventory/rm/stock/stock.queries";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useCallback, useMemo } from "react";
@@ -148,10 +150,8 @@ function useTransferAction<T extends IdempotentBody>(
         queryClient.invalidateQueries({ queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" }),
       ]);
       if (postsStock) await Promise.all([
-        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock"] : ["inventory.fg.stock"], type: "all" }),
-        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock.summary"] : ["inventory.fg.stock.summary"], type: "all" }),
-        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory", "rm", "stock", "summary"] : ["inventory", "fg", "stock", "summary"], type: "all" }),
-        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory-rm-stock"] : ["inventory-fg-stock"], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [data.entity_type === "RM" ? INVENTORY_RM_STOCK_KEY : INVENTORY_FG_STOCK_KEY], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [data.entity_type === "RM" ? INVENTORY_RM_STOCK_SUMMARY_KEY : INVENTORY_FG_STOCK_SUMMARY_KEY], type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastKeys.all, type: "all" }),
