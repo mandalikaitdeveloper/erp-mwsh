@@ -79,6 +79,30 @@ const functionOf = (decl: Node | undefined): Node | undefined => {
     return undefined;
 };
 
+// The handler a factory returns: an arrow body that is a function, or the function (inline or
+// named) of each top-level `return` of a block body. Several returns must all resolve. Anything
+// else is unresolved, so R002 reports it instead of reading the whole factory.
+const returnedHandler = (factory: Node | undefined): Node | undefined => {
+    if (!factory) return undefined;
+    const body = factory.asKind(SyntaxKind.ArrowFunction)?.getBody()
+        ?? factory.asKind(SyntaxKind.FunctionDeclaration)?.getBody()
+        ?? factory.asKind(SyntaxKind.FunctionExpression)?.getBody();
+    if (!body) return undefined;
+    const asHandler = (expr: Node | undefined): Node | undefined => {
+        if (!expr) return undefined;
+        const kind = expr.getKind();
+        if (kind === SyntaxKind.ArrowFunction || kind === SyntaxKind.FunctionExpression) return expr;
+        if (kind === SyntaxKind.Identifier) return functionOf(declarationOf(expr));
+        return undefined;
+    };
+    const block = body.asKind(SyntaxKind.Block);
+    if (!block) return asHandler(body);
+    const returns = block.getStatements().filter((st) => st.getKind() === SyntaxKind.ReturnStatement)
+        .map((st) => asHandler(st.asKindOrThrow(SyntaxKind.ReturnStatement).getExpression()));
+    if (returns.length !== 1) return undefined;
+    return returns[0];
+};
+
 // Handlers that the route builds from a controller factory: `fgHandlers.save` (a property of the
 // object a factory returns) and `executeHandler("FG")` (a factory call that returns the handler).
 // The type checker follows each one to its function. An unresolved handler is reported, so a new
@@ -94,7 +118,7 @@ const factoryHandlers = (handlers: Node[]): FactoryHandler[] => {
         const call = h.asKind(SyntaxKind.CallExpression);
         if (call) {
             const callee = call.getExpression();
-            result.push({ text: call.getText(), exemptName: callee.getText(), route: h, body: functionOf(declarationOf(callee)) });
+            result.push({ text: call.getText(), exemptName: callee.getText(), route: h, body: returnedHandler(functionOf(declarationOf(callee))) });
         }
     }
     return result;

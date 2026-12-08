@@ -139,3 +139,30 @@ test("R002: keeps the exemption for a preview factory call (previewHandler(\"FG\
 
     expect(r002.check(p)).toEqual([]);
 });
+
+test("R002: checks the handler a factory returns, not a logActivity call elsewhere in the factory", () => {
+    const p = withFiles(
+        `import { executeHandler } from "./user.controller.js";\nconst r: any = {};\nr.post("/execute", executeHandler("FG"));`,
+        `export const executeHandler = (type: string) => {
+            const audit = async (c: any) => logActivity(c, "CREATE", type);
+            return async (c: any) => ApiResponse.sendSuccess(c, { type, audit }, 202);
+        };`,
+    );
+
+    const v = r002.check(p);
+
+    expect(v.map((item) => item.message)).toEqual([expect.stringContaining("executeHandler")]);
+});
+
+test("R002: follows a factory that returns a named handler declared outside it", () => {
+    const p = withFiles(
+        `import { executeHandler } from "./user.controller.js";\nconst r: any = {};\nr.post("/execute", executeHandler("FG"));`,
+        `const execute = async (c: any) => {
+            await logActivity(c, "CREATE", "x");
+            return ApiResponse.sendSuccess(c, {}, 202);
+        };
+        export const executeHandler = (_type: string) => execute;`,
+    );
+
+    expect(r002.check(p)).toEqual([]);
+});
