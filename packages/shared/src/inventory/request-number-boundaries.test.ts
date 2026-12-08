@@ -8,10 +8,9 @@ describe("inventory/location request JSON number boundaries", () => {
   test("FG request numbers reject strings while query numbers still accept them", () => {
     const base = { code: "FG-001", name: "Test FG", size: 100 };
     expect(RequestFGSchema.safeParse({ ...base, size: "100" }).success).toBe(false);
-    expect(RequestFGSchema.safeParse({ ...base, z_value: "1.65" }).success).toBe(false);
-    expect(RequestFGSchema.safeParse({ ...base, lead_time: "30" }).success).toBe(false);
-    expect(RequestFGSchema.safeParse({ ...base, distribution_percentage: "10" }).success).toBe(false);
-    expect(RequestFGSchema.safeParse({ ...base, safety_percentage: "10" }).success).toBe(false);
+    // S8 BR13: the forecast fields left this schema; a sent value is stripped, not validated. The FG item schema
+    // (`item/item.schema.test.ts`) holds the number rules of z value, lead time, and safety.
+    expect(RequestFGSchema.safeParse({ ...base, z_value: "1.65", lead_time: "30", distribution_percentage: "10", safety_percentage: "10" }).success).toBe(true);
     expect(QueryFGSchema.parse({ page: "2" }).page).toBe(2);
   });
 

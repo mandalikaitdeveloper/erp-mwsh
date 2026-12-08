@@ -6,6 +6,7 @@ import {
   PRODUCTION_RECIPE_MAX_LINES, ProductionRecipeDescriptionSchema, ProductionRecipeLineInputSchema, ProductionRecipeQuantitySchema,
 } from "../production/recipe/recipe.schema.js";
 import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
+import { RequestForecastGroupAssignmentSchema, ResponseForecastGroupMembershipSchema } from "../forecast/settings/group.schema.js";
 import { RequestItemSuppliersSchema, ResponseItemSupplierSchema } from "./item-supplier.schema.js";
 
 export const ITEM_SKU_MAX_LENGTH = 100;
@@ -82,6 +83,44 @@ const needsPlanPurchase = (body: { plan_purchase?: boolean | undefined; supplier
   (body.suppliers?.length ?? 0) === 0 || body.plan_purchase !== false;
 const planPurchaseRefinement = { message: PLAN_PURCHASE_OFF_MESSAGE, path: ["suppliers"] };
 
+// S8 BR6, BR12: an FG item holds its Forecast Group and forecast parameters (the old FG master held them). The ranges
+// are the old FG ranges. The defaults of the create are the old FG defaults: z value 1.65, lead time 30, safety 0.
+// An RM item never holds them: `.strict()` on the RM bodies refuses the fields (AC2).
+const forecastZValue = z.number({ message: "Z value wajib berupa angka" }).positive("Z value harus lebih dari 0");
+const forecastLeadTime = z.number({ message: "Lead time wajib berupa angka" }).int("Lead time harus bilangan bulat").min(0, "Lead time tidak boleh negatif");
+const forecastSafetyPercentage = z.number({ message: "Persentase safety wajib berupa angka" })
+  .min(0, "Persentase safety tidak boleh negatif").max(200, "Persentase safety maksimal 200");
+
+export const FORECAST_Z_VALUE_DEFAULT = 1.65;
+export const FORECAST_LEAD_TIME_DEFAULT = 30;
+export const FORECAST_SAFETY_PERCENTAGE_DEFAULT = 0;
+
+export const RequestItemForecastSchema = z.object({
+  group: RequestForecastGroupAssignmentSchema.nullable(),
+  z_value: forecastZValue.default(FORECAST_Z_VALUE_DEFAULT),
+  lead_time: forecastLeadTime.default(FORECAST_LEAD_TIME_DEFAULT),
+  safety_percentage: forecastSafetyPercentage.default(FORECAST_SAFETY_PERCENTAGE_DEFAULT),
+}).strict();
+export type RequestItemForecastDTO = z.input<typeof RequestItemForecastSchema>;
+
+// Same shape as the `forecast_group_change` of the old FG master: `current` is the group the screen loaded, `next` the
+// group to set. An absent `forecast_change` on the edit means no change.
+export const RequestItemForecastChangeSchema = z.object({
+  current: z.object({
+    id: z.guid({ message: "Grup awal tidak valid" }),
+    version: z.number({ message: "Versi grup wajib berupa angka" })
+      .int("Versi grup harus bilangan bulat")
+      .positive("Versi grup harus lebih dari 0"),
+  }, { message: "Grup awal tidak valid; isi objek grup atau null" }).strict().nullable(),
+  next: RequestForecastGroupAssignmentSchema.nullable(),
+}, { message: "Perubahan grup tidak valid" }).strict().refine((value) => !value.current || !value.next
+  || value.current.id !== value.next.id
+  || value.current.version === value.next.version, {
+  message: "Versi grup yang sama harus konsisten",
+  path: ["next", "version"],
+});
+export type RequestItemForecastChangeDTO = z.input<typeof RequestItemForecastChangeSchema>;
+
 export const RequestCreateRmItemSchema = z.object({ sku: ItemSkuSchema, ...commonFields, ...rmFields, ...supplierFields }).strict();
 export type RequestCreateRmItemDTO = z.input<typeof RequestCreateRmItemSchema>;
 
@@ -110,6 +149,8 @@ export type RequestFgRecipeDTO = z.input<typeof RequestFgRecipeSchema>;
 
 export const RequestCreateFgItemSchema = z.object({
   sku: ItemSkuSchema, ...commonFields, ...fgFields, plan_purchase: z.boolean().default(false), ...supplierFields, recipe: RequestFgRecipeSchema.optional(),
+  // S8 BR12: without `forecast` the service writes the parameter row with the defaults (AC19b).
+  forecast: RequestItemForecastSchema.optional(),
 }).strict();
 export type RequestCreateFgItemDTO = z.input<typeof RequestCreateFgItemSchema>;
 
@@ -117,6 +158,11 @@ export type RequestCreateFgItemDTO = z.input<typeof RequestCreateFgItemSchema>;
 // plan_purchase has no default on the edit: an omitted field keeps the stored value.
 export const RequestUpdateFgItemSchema = z.object({
   ...commonFields, ...fgFields, plan_purchase: z.boolean().optional(), ...supplierFields, recipe: RequestFgRecipeSchema.optional(), version: itemVersion,
+  // S8 BR12: no default on the edit; an absent field keeps the stored value.
+  forecast_change: RequestItemForecastChangeSchema.optional(),
+  z_value: forecastZValue.optional(),
+  lead_time: forecastLeadTime.optional(),
+  safety_percentage: forecastSafetyPercentage.optional(),
 }).strict();
 export type RequestUpdateFgItemDTO = z.input<typeof RequestUpdateFgItemSchema>;
 
@@ -177,6 +223,14 @@ export const ResponseItemSchema = z.object({
   // Production recipe (BR36): the number of lines of the FG recipe, 0 without a recipe, null for an actor
   // without `production:recipe:read`. Optional so the lock stays additive (L212, H06); absent for RM items.
   recipe_line_count: z.number().int().min(0).nullable().optional(),
+  // S8 BR12: the Forecast Group and the forecast parameters of an FG item. Optional so the lock stays additive
+  // (L212, H06); absent for RM items.
+  forecast: z.object({
+    group: ResponseForecastGroupMembershipSchema.nullable(),
+    z_value: z.number(),
+    lead_time: z.number(),
+    safety_percentage: z.number(),
+  }).optional(),
   version: z.number().int(),
   updated_by: z.string().nullable(),
   created_at: zDate,
@@ -209,6 +263,8 @@ const queryFgItemFields = {
   gender: z.enum(GENDER).optional(),
   // BR11: FG only. The RM query refuses it.
   plan_purchase: zQueryBool.optional(),
+  // S8 BR12: FG only. A group id, or `none` for the FG items without a group.
+  forecast_group_id: z.union([z.guid(), z.literal("none")]).optional(),
 };
 
 export const QueryItemSchema = withListWindow(z.object(queryItemFields), { defaultTake: 25 });

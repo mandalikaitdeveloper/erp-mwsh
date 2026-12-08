@@ -3,8 +3,8 @@ import { QueryForecastSchema, ResponseForecastSchema, ResponseForecastListSchema
 import { buildForecastReportColumns, withSafetyAdditionColumns } from "./forecast-report.js";
 
 const item = ResponseForecastSchema.parse({
-    fg_slug: "fg", fg_code: "FG", fg_name: "Forecast", fg_category: null,
-    fg_size: null, fg_unit: null, forecast_group: null, z_value: 0, lead_time: 0,
+    item_id: "3f2c8a14-7b6d-4e0a-9c55-1d2e3f4a5b6c", sku: "FG", name: "Forecast", category_name: null,
+    size: null, unit_name: null, forecast_group: null, z_value: 0, lead_time: 0,
     current_stock: 300, need_produce: 200, total_forecast: 200, safety_stock: 10,
     total_demand: 210, stock_surplus: 0, stock_covered_until: null,
     add_ss_ratio: 0, safety_percentage: 0, distribution_percentage: 0,
@@ -84,7 +84,7 @@ test("outlet and warehouse safety stock validate whole units and stay apart from
 });
 
 test("CSV target writes FC Safety as a plain number and labels FG size in ml with its type", () => {
-    const row = ResponseForecastSchema.parse({ ...item, safety_stock_outlet: 6, fg_size: 60, fg_category: "EDP" });
+    const row = ResponseForecastSchema.parse({ ...item, safety_stock_outlet: 6, size: 60, category_name: "EDP" });
     const csv = buildForecastReportColumns([row], ["fg_size", "fg_category", "safety_stock"], undefined, "DISPLAY", "CSV");
     expect(csv.map(column => column.label)).toEqual(["SIZE", "TYPE", "SAFETY STOCK FC"]);
     expect(csv.map(column => column.value(row))).toEqual(["60 ml", "EDP", 10]);

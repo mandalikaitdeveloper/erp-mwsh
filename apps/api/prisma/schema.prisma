@@ -528,8 +528,13 @@ model FinishGood {
   @@map("finish_goods")
 }
 
+// LEGACY: fg_id. ITEM (S8): item_id and item_type. CHECKs fg_forecast_params_owner_check, fg_forecast_params_item_type_check,
+// fg_forecast_params_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model FinishGoodForecastParam {
-  fg_id                             String        @id
+  id                                Int           @id @default(autoincrement())
+  fg_id                             String?       @unique
+  item_id                           String?       @unique @db.VarChar(36)
+  item_type                         ItemType?
   z_value                           Decimal?      @default(1.65) @db.Decimal(5, 2)
   lead_time                         Int?          @default(30)
   reference_distribution_percentage Decimal?      @db.Decimal(5, 2)
@@ -540,7 +545,9 @@ model FinishGoodForecastParam {
   created_at                        DateTime      @default(now())
   updated_at                        DateTime      @updatedAt
 
-  fg             FinishGood     @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  fg             FinishGood?    @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item           Item?          @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
   forecast_group ForecastGroup? @relation(fields: [forecast_group_id], references: [id], onDelete: SetNull)
 
   @@index([forecast_group_id])
@@ -555,7 +562,11 @@ model Forecast {
   safety_percentage_snapshot                 Decimal?       @db.Decimal(5, 2)
   is_others_snapshot                         Boolean?
   id                                         Int            @id @default(autoincrement())
-  fg_id                                      String         @db.VarChar(36)
+  // LEGACY: fg_id. ITEM (S8): item_id and item_type. CHECKs forecasts_owner_check, forecasts_item_type_check,
+  // forecasts_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
+  fg_id                                      String?        @db.VarChar(36)
+  item_id                                    String?        @db.VarChar(36)
+  item_type                                  ItemType?
   month                                      Int            @db.SmallInt
   year                                       Int            @db.SmallInt
   trend                                      ForecastTrend  @default(STABLE)
@@ -576,34 +587,44 @@ model Forecast {
   created_at                                 DateTime       @default(now())
   updated_at                                 DateTime       @updatedAt
 
-  fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  fg   FinishGood? @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?       @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([fg_id, month, year])
+  @@unique([item_id, month, year])
   @@index([status, year, month])
   @@index([year, month, need_produce])
   @@map("forecasts")
 }
 
 model FGSafetyStock {
-  id                    Int      @id @default(autoincrement())
-  fg_id                 String   @db.VarChar(36)
-  month                 Int      @db.SmallInt
-  year                  Int      @db.SmallInt
-  mean_absolute_error   Decimal  @db.Decimal(18, 2)
-  safety_stock_quantity Decimal  @db.Decimal(18, 2)
-  safety_stock_ratio    Decimal  @db.Decimal(18, 2)
-  z_value_used          Decimal  @db.Decimal(5, 2)
+  id                    Int       @id @default(autoincrement())
+  // LEGACY: fg_id. ITEM (S8): item_id and item_type. CHECKs fg_safety_stocks_owner_check, fg_safety_stocks_item_type_check,
+  // fg_safety_stocks_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
+  fg_id                 String?   @db.VarChar(36)
+  item_id               String?   @db.VarChar(36)
+  item_type             ItemType?
+  month                 Int       @db.SmallInt
+  year                  Int       @db.SmallInt
+  mean_absolute_error   Decimal   @db.Decimal(18, 2)
+  safety_stock_quantity Decimal   @db.Decimal(18, 2)
+  safety_stock_ratio    Decimal   @db.Decimal(18, 2)
+  z_value_used          Decimal   @db.Decimal(5, 2)
   lead_time_used        Int?
-  additional_ratio      Decimal  @default(0) @db.Decimal(7, 2)
-  avg_forecast          Decimal? @db.Decimal(18, 2)
-  total_forecast        Decimal? @db.Decimal(18, 2)
-  need_produce          Decimal  @default(0) @db.Decimal(18, 2)
-  created_at            DateTime @default(now())
-  updated_at            DateTime @updatedAt
+  additional_ratio      Decimal   @default(0) @db.Decimal(7, 2)
+  avg_forecast          Decimal?  @db.Decimal(18, 2)
+  total_forecast        Decimal?  @db.Decimal(18, 2)
+  need_produce          Decimal   @default(0) @db.Decimal(18, 2)
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @updatedAt
 
-  fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  fg   FinishGood? @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?       @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([fg_id, month, year])
+  @@unique([item_id, month, year])
   @@map("fg_safety_stocks")
 }
 
@@ -4149,6 +4170,10 @@ model Item {
   stock_sales_import_lines  ItemStockSalesImportLine[]
   stock_transfer_items      StockTransferItem[]
   stock_opname_items        StockOpnameItem[]
+  // Prisma needs @@unique([item_id, item_type]) for a 1:1 composite relation. The DB holds one row per item through the unique on item_id, so this side is a list.
+  forecast_params           FinishGoodForecastParam[]
+  forecasts                 Forecast[]
+  fg_safety_stocks          FGSafetyStock[]
 
   @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])

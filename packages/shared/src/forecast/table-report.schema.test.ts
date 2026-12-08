@@ -5,8 +5,8 @@ import { RequestFGRecipeTableReportSchema, ResponseFGRecipeTableReportSchema } f
 
 const period = { year: 2026, month: 10 };
 const cases = [
-    { name: "FG", request: RequestForecastReportSchema, response: ResponseForecastReportSchema, id: "fg-one", query: {}, key: "fg_name", metadata: { periods: [period], history_periods: [] } },
-    { name: "Others", request: RequestForecastOthersReportSchema, response: ResponseForecastOthersReportSchema, id: "fg-one", query: {}, key: "fg_name", metadata: { periods: [period], history_periods: [] } },
+    { name: "FG", request: RequestForecastReportSchema, response: ResponseForecastReportSchema, id: "3f2c8a14-7b6d-4e0a-9c55-1d2e3f4a5b6c", query: {}, key: "fg_name", metadata: { periods: [period], history_periods: [] } },
+    { name: "Others", request: RequestForecastOthersReportSchema, response: ResponseForecastOthersReportSchema, id: "3f2c8a14-7b6d-4e0a-9c55-1d2e3f4a5b6c", query: {}, key: "fg_name", metadata: { periods: [period], history_periods: [] } },
     { name: "RM", request: RequestForecastRmReportSchema, response: ResponseForecastRmReportSchema, id: "rm-one", query: {}, key: "rm_name", metadata: { periods: [period], history_periods: [], po_periods: [] } },
     { name: "Recipe", request: RequestFGRecipeTableReportSchema, response: ResponseFGRecipeTableReportSchema, id: "fg-one", query: {}, key: "fg_name", metadata: {} },
 ];

@@ -7,7 +7,7 @@ import {
   RequestReportFgItemSchema, RequestReportRmItemSchema, RequestUpdateFgItemSchema, RequestUpdateRmItemSchema, ResponseItemSchema, ResponseReportFgItemSchema, ResponseReportRmItemSchema,
   BulkPlanPurchaseItemSchema, ResponseBulkPlanPurchaseItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema,
   ITEM_FG_REPORT_COLUMN_KEYS, ITEM_RM_REPORT_COLUMN_KEYS, ITEM_REQUIRED_REPORT_COLUMN_KEYS,
-  QueryTrashFgItemSchema,
+  QueryTrashFgItemSchema, RequestItemForecastChangeSchema,
 } from "./item.schema.ts";
 
 const fg = { sku: "A10M-GOR", name: "Gorgeous", category: "Perfume", unit: "Pcs", size: 30, gender: "UNISEX" };
@@ -601,5 +601,132 @@ describe("FG item request recipe (F2: BR27, BR50, BR51, BR55)", () => {
     expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, recipe: { items: [existingLine], version: 1 } }).success).toBe(false);
     expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, recipe: { items: [existingLine], description: "x".repeat(501) } }).success).toBe(false);
     expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, recipe: { items: [existingLine], description: null } }).success).toBe(true);
+  });
+});
+
+describe("FG item forecast parameters (S8: BR6, BR12)", () => {
+  const GROUP_ID = "3f2c8a14-7b6d-4e0a-9c55-1d2e3f4a5b6c";
+  const forecast = { group: { id: GROUP_ID, version: 2, role: "MAIN_BOTTLE" as const }, z_value: 1.65, lead_time: 30, safety_percentage: 0 };
+
+  test("create without `forecast` stays valid; with it, the group may be null", () => {
+    expect(RequestCreateFgItemSchema.safeParse(fg).success).toBe(true);
+    expect(RequestCreateFgItemSchema.parse({ ...fg, forecast }).forecast).toEqual(forecast);
+    expect(RequestCreateFgItemSchema.parse({ ...fg, forecast: { ...forecast, group: null } }).forecast?.group).toBeNull();
+    expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, forecast }).success).toBe(true);
+  });
+  test("create defaults z value 1.65, lead time 30, and safety 0 inside `forecast`", () => {
+    expect(RequestCreateFgItemSchema.parse({ ...fg, forecast: { group: null } }).forecast).toEqual({ group: null, z_value: 1.65, lead_time: 30, safety_percentage: 0 });
+  });
+  test("create ranges follow the old FG: z value above 0, lead time whole and not negative, safety 0 to 200", () => {
+    const parse = (patch: object) => RequestCreateFgItemSchema.safeParse({ ...fg, forecast: { ...forecast, ...patch } }).success;
+    expect(parse({ z_value: 0 })).toBe(false);
+    expect(parse({ z_value: -1 })).toBe(false);
+    expect(parse({ z_value: 0.01 })).toBe(true);
+    expect(parse({ lead_time: -1 })).toBe(false);
+    expect(parse({ lead_time: 1.5 })).toBe(false);
+    expect(parse({ lead_time: 0 })).toBe(true);
+    expect(parse({ safety_percentage: -0.01 })).toBe(false);
+    expect(parse({ safety_percentage: 200.01 })).toBe(false);
+    expect(parse({ safety_percentage: 200 })).toBe(true);
+    expect(parse({ z_value: "1.65" })).toBe(false);
+  });
+  test("create refuses a group id that is not a uuid, an unknown field, and a flat forecast field", () => {
+    expect(RequestCreateFgItemSchema.safeParse({ ...fg, forecast: { ...forecast, group: { ...forecast.group, id: "g1" } } }).success).toBe(false);
+    expect(RequestCreateFgItemSchema.safeParse({ ...fg, forecast: { ...forecast, distribution_percentage: 10 } }).success).toBe(false);
+    expect(RequestCreateFgItemSchema.safeParse({ ...fg, z_value: 1.65 }).success).toBe(false);
+  });
+  test("update takes `forecast_change` and optional parameters; absent stays absent", () => {
+    const base = { name: "N", category: "C", unit: "U", size: 30, gender: "UNISEX", version: 1 };
+    expect(RequestUpdateFgItemSchema.parse(base)).not.toHaveProperty("forecast_change");
+    expect(RequestUpdateFgItemSchema.parse(base)).not.toHaveProperty("z_value");
+    const change = { current: { id: GROUP_ID, version: 2 }, next: { id: GROUP_ID, version: 2, role: "MAIN_BOTTLE" } };
+    expect(RequestUpdateFgItemSchema.parse({ ...base, forecast_change: change, z_value: 2, lead_time: 10, safety_percentage: 5 })).toMatchObject({ forecast_change: change, z_value: 2, lead_time: 10, safety_percentage: 5 });
+    expect(RequestUpdateFgItemSchema.safeParse({ ...base, forecast_change: { current: null, next: null } }).success).toBe(true);
+    expect(RequestUpdateFgItemBodySchema.safeParse({ ...base, forecast_change: change }).success).toBe(true);
+  });
+  test("update refuses a change with a stale same-group version, a bad shape, and out-of-range parameters", () => {
+    const base = { name: "N", category: "C", unit: "U", size: 30, gender: "UNISEX", version: 1 };
+    const sameGroup = { current: { id: GROUP_ID, version: 2 }, next: { id: GROUP_ID, version: 3, role: null } };
+    expect(RequestUpdateFgItemSchema.safeParse({ ...base, forecast_change: sameGroup }).success).toBe(false);
+    expect(RequestUpdateFgItemSchema.safeParse({ ...base, forecast_change: { current: null } }).success).toBe(false);
+    expect(RequestUpdateFgItemSchema.safeParse({ ...base, forecast_change: { current: { id: GROUP_ID, version: 2, role: null }, next: null } }).success).toBe(false);
+    expect(RequestUpdateFgItemSchema.safeParse({ ...base, z_value: 0 }).success).toBe(false);
+    expect(RequestUpdateFgItemSchema.safeParse({ ...base, lead_time: -1 }).success).toBe(false);
+    expect(RequestUpdateFgItemSchema.safeParse({ ...base, safety_percentage: 201 }).success).toBe(false);
+  });
+  test("an RM item refuses every forecast field (AC2)", () => {
+    expect(RequestCreateRmItemSchema.safeParse({ ...rm, forecast }).success).toBe(false);
+    expect(RequestUpdateRmItemSchema.safeParse({ name: "N", category: "C", unit: "U", version: 1, forecast_change: { current: null, next: null } }).success).toBe(false);
+    expect(RequestUpdateRmItemSchema.safeParse({ name: "N", category: "C", unit: "U", version: 1, z_value: 1.65 }).success).toBe(false);
+  });
+  test("the response carries an optional `forecast` with the group name and role (L212)", () => {
+    const base = {
+      id: "11111111-1111-4111-8111-111111111111", sku: "GOR-30", type: "FG", name: "N", category: { id: 1, slug: "perfume", name: "Perfume" }, unit: "Pcs",
+      status: "ACTIVE", description: null, size: 30, gender: "UNISEX", min_stock: null, is_others: false, version: 1, updated_by: null,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null,
+    };
+    expect(ResponseItemSchema.parse(base)).not.toHaveProperty("forecast");
+    const withGroup = { group: { id: GROUP_ID, name: "EDP", role: "MAIN_BOTTLE" as const }, z_value: 1.65, lead_time: 30, safety_percentage: 0 };
+    expect(ResponseItemSchema.parse({ ...base, forecast: withGroup }).forecast).toEqual(withGroup);
+    expect(ResponseItemSchema.parse({ ...base, forecast: { ...withGroup, group: null } }).forecast?.group).toBeNull();
+    expect(ResponseItemSchema.safeParse({ ...base, forecast: { ...withGroup, group: { id: GROUP_ID, name: "EDP" } } }).success).toBe(false);
+    expect(ResponseItemSchema.safeParse({ ...base, forecast: { ...withGroup, z_value: "1.65" } }).success).toBe(false);
+  });
+  test("the FG list query filters by `forecast_group_id` (uuid or none); the RM query refuses it", () => {
+    expect(QueryFgItemSchema.parse({ forecast_group_id: GROUP_ID }).forecast_group_id).toBe(GROUP_ID);
+    expect(QueryFgItemSchema.parse({ forecast_group_id: "none" }).forecast_group_id).toBe("none");
+    expect(QueryFgItemSchema.safeParse({ forecast_group_id: "g1" }).success).toBe(false);
+    expect(QueryRmItemSchema.safeParse({ forecast_group_id: GROUP_ID }).success).toBe(false);
+  });
+});
+
+// The change object moved here from the old FG grouping schema (S8 BR12, BR13). The cases are the old ones.
+describe("RequestItemForecastChangeSchema", () => {
+  const current = { id: "11111111-1111-4111-8111-111111111111", version: 2 };
+  const next = { ...current, role: "MAIN_BOTTLE" };
+
+  test.each([
+    { current: null, next: null },
+    { current: null, next },
+    { current, next: null },
+    { current, next },
+    { current, next: { ...next, id: "22222222-2222-4222-8222-222222222222", version: 3 } },
+    { current, next: { ...next, role: "VIAL" } },
+    { current, next: { ...next, role: null } },
+  ])("accepts explicit current/next boundaries: %j", (value) => {
+    expect(RequestItemForecastChangeSchema.safeParse(value).success).toBe(true);
+  });
+
+  test.each([
+    {}, { current }, { next }, null,
+    { current, next, extra: true },
+    { current: { ...current, extra: true }, next },
+    { current, next: { ...next, extra: true } },
+    { current: { ...current, id: "invalid" }, next },
+    { current: { ...current, version: "2" }, next },
+    { current: { ...current, version: 0 }, next },
+    { current: { ...current, version: 1.5 }, next },
+    { current, next: { ...next, version: "2" } },
+    { current, next: { ...next, role: "INVALID" } },
+    { current, next: { ...next, mirror_source_fg_slug: "fg-source" } },
+    { current, next: { ...next, version: 3 } },
+  ])("rejects malformed or inconsistent change: %j", (value) => {
+    expect(RequestItemForecastChangeSchema.safeParse(value).success).toBe(false);
+  });
+
+  test("reports same-group version mismatch at next.version", () => {
+    const result = RequestItemForecastChangeSchema.safeParse({ current, next: { ...next, version: 3 } });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues[0]?.path).toEqual(["next", "version"]);
+  });
+
+  test.each([{}, { current, next, extra: true }, { current: { ...current, extra: true }, next },
+    { current, next: { ...next, version: 0 } }, { current, next: { ...next, role: "INVALID" } },
+    { current, next: { ...next, mirror_source_fg_slug: 1 } }])("uses Indonesian messages: %j", (value) => {
+    const result = RequestItemForecastChangeSchema.safeParse(value);
+    expect(result.success).toBe(false);
+    if (!result.success) for (const issue of result.error.issues) {
+      expect(issue.message).not.toMatch(/Invalid|Too small|Too big|Unrecognized|expected|received/);
+    }
   });
 });

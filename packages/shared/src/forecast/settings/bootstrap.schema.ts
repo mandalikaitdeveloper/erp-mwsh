@@ -24,8 +24,8 @@ export type RequestForecastBootstrapConfirmDTO = z.input<
 >;
 
 const ResponseForecastBootstrapMemberSchema = RequestForecastGroupMemberSchema.extend({
-  fg_code: z.string().nullable(),
-  fg_name: z.string(),
+  sku: z.string().min(1),
+  name: z.string(),
 });
 
 const ResponseForecastBootstrapCandidateSchema = z.object({

@@ -34,10 +34,11 @@ export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: re
     const history = periods(items.flatMap((item) => item.sales_history));
     const forecast = forecastPeriods ?? periods(items.flatMap((item) => item.monthly_data));
     const scalar: Partial<Record<ForecastReportColumnId, ForecastReportColumn[]>> = {
-        fg_code: [{ label: "KODE", tone: "code", value: (item) => item.fg_code }],
-        fg_name: [{ label: "NAMA FG", tone: "name", value: (item) => item.fg_name }],
-        fg_size: [{ label: "SIZE", tone: "name", value: (item) => item.fg_size === null ? null : `${item.fg_size} ml` }],
-        fg_category: [{ label: "TYPE", tone: "name", value: (item) => item.fg_category }],
+        // Column ids keep their names (wire of the export query). The values come from the item fields (BR18).
+        fg_code: [{ label: "KODE", tone: "code", value: (item) => item.sku }],
+        fg_name: [{ label: "NAMA FG", tone: "name", value: (item) => item.name }],
+        fg_size: [{ label: "SIZE", tone: "name", value: (item) => item.size === null ? null : `${item.size} ml` }],
+        fg_category: [{ label: "TYPE", tone: "name", value: (item) => item.category_name }],
         distribution_percentage: [{ label: "% EDAR", tone: "distribution", value: (item) => item.percentage_snapshot_available === false ? null : item.distribution_percentage }],
         reference_distribution_percentage: [{ label: "% ACUAN", tone: "reference", value: (item) => item.percentage_snapshot_available === false ? null : item.reference_distribution_percentage }],
         safety_percentage: [{ label: "% SAFETY", tone: "safety-percentage", value: (item) => item.percentage_snapshot_available === false ? null : item.safety_percentage }],

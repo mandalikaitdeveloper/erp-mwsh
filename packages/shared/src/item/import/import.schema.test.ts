@@ -9,6 +9,7 @@ describe("item CSV columns (BR11, S2B BR1)", () => {
     expect(ITEM_CSV_COLUMNS.FG).toEqual([
       "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS",
       "PLAN PURCHASE", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
+      "FORECAST GROUP", "Z VALUE", "FORECAST LEAD TIME", "SAFETY",
     ]);
     expect(ITEM_CSV_COLUMNS.RM).toEqual([
       "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS",
@@ -260,5 +261,48 @@ describe("reversible CSV text marker (BR11, AB4)", () => {
     expect(ItemImportFgRowSchema.parse(fg)).toMatchObject({ NAME: "=SUM(A1)", CATEGORY: "@c" });
     const rm = { SKU: "R1", NAME: marked, CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "" };
     expect(ItemImportRmRowSchema.parse(rm)).toMatchObject({ NAME: "=SUM(A1)" });
+  });
+});
+
+describe("FG item import forecast columns (S8 BR12)", () => {
+  const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", OTHERS: "" };
+  const rm = { SKU: "R1", NAME: "N", CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "" };
+
+  test("a file without the four columns imports as before", () => {
+    const parsed = ItemImportFgRowSchema.parse(fg);
+    for (const column of ["FORECAST GROUP", "Z VALUE", "FORECAST LEAD TIME", "SAFETY"] as const) expect(parsed[column]).toBeUndefined();
+  });
+  test("blank cells give no value", () => {
+    const parsed = ItemImportFgRowSchema.parse({ ...fg, "FORECAST GROUP": "", "Z VALUE": "", "FORECAST LEAD TIME": "", SAFETY: "  " });
+    expect(parsed["FORECAST GROUP"]).toBeUndefined();
+    expect(parsed["Z VALUE"]).toBeUndefined();
+    expect(parsed["FORECAST LEAD TIME"]).toBeUndefined();
+    expect(parsed.SAFETY).toBeUndefined();
+  });
+  test("filled cells parse: group name, z value, whole lead time, safety", () => {
+    const parsed = ItemImportFgRowSchema.parse({ ...fg, "FORECAST GROUP": " EDP 100 ", "Z VALUE": "1.96", "FORECAST LEAD TIME": "45", SAFETY: "12.5" });
+    expect(parsed).toMatchObject({ "FORECAST GROUP": "EDP 100", "Z VALUE": 1.96, "FORECAST LEAD TIME": 45, SAFETY: 12.5 });
+  });
+  test("the forecast LEAD TIME is its own column; LEAD TIME stays the supplier lead time", () => {
+    const parsed = ItemImportFgRowSchema.parse({ ...fg, SUPPLIER: "KJ-01", PRICE: "10", "LEAD TIME": "7", "FORECAST LEAD TIME": "30" });
+    expect(parsed).toMatchObject({ "LEAD TIME": 7, "FORECAST LEAD TIME": 30 });
+  });
+  test("ranges follow the old FG: z value above 0, lead time whole from 0, safety 0 to 200", () => {
+    const refused = (patch: Record<string, string>) => !ItemImportFgRowSchema.safeParse({ ...fg, ...patch }).success;
+    expect(refused({ "Z VALUE": "0" })).toBe(true);
+    expect(refused({ "Z VALUE": "abc" })).toBe(true);
+    expect(refused({ "Z VALUE": "1,65" })).toBe(true);
+    expect(refused({ "FORECAST LEAD TIME": "-1" })).toBe(true);
+    expect(refused({ "FORECAST LEAD TIME": "1.5" })).toBe(true);
+    expect(refused({ "FORECAST LEAD TIME": "0" })).toBe(false);
+    expect(refused({ SAFETY: "-0.01" })).toBe(true);
+    expect(refused({ SAFETY: "200.01" })).toBe(true);
+    expect(refused({ SAFETY: "200" })).toBe(false);
+    expect(refused({ "FORECAST GROUP": "x".repeat(101) })).toBe(true);
+  });
+  test("an RM row refuses the four columns (strict)", () => {
+    for (const column of ["FORECAST GROUP", "Z VALUE", "FORECAST LEAD TIME", "SAFETY"]) {
+      expect(ItemImportRmRowSchema.safeParse({ ...rm, [column]: "1" }).success).toBe(false);
+    }
   });
 });

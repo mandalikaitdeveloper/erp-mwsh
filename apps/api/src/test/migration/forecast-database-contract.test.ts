@@ -11,6 +11,11 @@ const CODE_TRGM_MIGRATION = new URL(
   import.meta.url,
 );
 
+const ITEM_KEY_MIGRATION = new URL(
+  "../../../prisma/migrations/20261208120000_forecast_item_key/migration.sql",
+  import.meta.url,
+);
+
 const schemaName = `test_forecast_contract_${process.pid}_${Date.now()}`;
 const client = new Client({ connectionString: env.DATABASE_URL });
 
@@ -50,6 +55,15 @@ beforeAll(async () => {
       "year" INTEGER NOT NULL,
       "additional_ratio" DECIMAL(5,2) NOT NULL DEFAULT 0
     );
+    CREATE TYPE "ItemType" AS ENUM ('FG', 'RM');
+    CREATE TABLE "items" (
+      "id" TEXT PRIMARY KEY,
+      "type" "ItemType" NOT NULL,
+      UNIQUE ("id", "type")
+    );
+    CREATE TABLE "finish_good_forecast_params" (
+      "fg_id" TEXT PRIMARY KEY
+    );
     CREATE TABLE "forecast_settings" (
       "id" INTEGER PRIMARY KEY,
       "use_lead_time" BOOLEAN NOT NULL DEFAULT false,
@@ -61,6 +75,7 @@ beforeAll(async () => {
   // and must not be re-run per-test.
   await client.query(await Bun.file(HARDEN_MIGRATION).text());
   await client.query(await Bun.file(CODE_TRGM_MIGRATION).text());
+  await client.query(await Bun.file(ITEM_KEY_MIGRATION).text());
 });
 
 afterAll(async () => {
@@ -86,6 +101,23 @@ describe("Migration: forecast database contract (CHECK + GIN)", () => {
     expect(constraints).toContain("fg_safety_stocks_month_check");
     expect(constraints).toContain("fg_safety_stocks_year_check");
     expect(constraints).toContain("fg_safety_stocks_additional_ratio_check");
+  });
+
+  it("registers the item key CHECKs of the S8 migration", async () => {
+    const constraints = (
+      await client.query<ConstraintRow>(
+        `SELECT c.conname FROM pg_constraint c
+         JOIN pg_namespace n ON n.oid = c.connamespace
+         WHERE n.nspname = $1 AND c.contype = 'c'`,
+        [schemaName],
+      )
+    ).rows.map((r) => r.conname);
+
+    for (const prefix of ["forecasts", "fg_safety_stocks", "fg_forecast_params"]) {
+      expect(constraints).toContain(`${prefix}_owner_check`);
+      expect(constraints).toContain(`${prefix}_item_pair_check`);
+      expect(constraints).toContain(`${prefix}_item_type_check`);
+    }
   });
 
   it("enforces forecast_settings.id = 1", async () => {

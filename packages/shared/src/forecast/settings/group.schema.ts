@@ -28,7 +28,7 @@ export type RequestForecastGroupAssignmentDTO = z.input<typeof RequestForecastGr
 
 export const RequestForecastGroupMemberSchema = z
   .object({
-    fg_slug: z.string().trim().min(1).max(150),
+    item_id: z.guid({ message: "Item FG tidak valid" }),
     role: ForecastRoleEnumSchema.nullable(),
     reference_distribution_percentage: z.number().min(0).max(200).nullable(),
     distribution_percentage: z.number().min(0).max(200),
@@ -38,9 +38,9 @@ export const RequestForecastGroupMemberSchema = z
 export type RequestForecastGroupMemberDTO = z.input<typeof RequestForecastGroupMemberSchema>;
 
 const ResponseForecastGroupMemberSchema = z.object({
-  fg_slug: z.string().min(1).max(150),
-  fg_code: z.string().nullable(),
-  fg_name: z.string(),
+  item_id: z.guid(),
+  sku: z.string().min(1),
+  name: z.string(),
   role: ForecastRoleEnumSchema.nullable(),
   reference_distribution_percentage: z.number().min(0).max(200).nullable(),
   distribution_percentage: z.number().min(0).max(200),
@@ -60,7 +60,7 @@ export type RequestForecastGroupDTO = z.input<typeof RequestForecastGroupSchema>
 export const ResponseForecastDiagnosticSchema = z.object({
   code: ForecastDiagnosticCodeEnumSchema,
   severity: ForecastDiagnosticSeverityEnumSchema,
-  fg_slug: z.string().min(1).max(150).optional(),
+  item_id: z.guid().optional(),
   field: z.string().min(1).optional(),
   details: z.string(),
 });
