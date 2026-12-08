@@ -3,12 +3,12 @@
 Status: implemented on branch `feature/live-stock` (records 2026-12-01; designed by ARC 2026-12-01). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md) (approved 2026-12-01). This file is the delta of the parent
 [item stock api.md](../item-stock/api.md). An endpoint, rule, or error that this file does not name keeps the parent.
 
-After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/warehouse/item-stock/`) and the
-route files in `apps/api/src/modules/application/warehouse/item-stock/`. Base path `/api/app/warehouse/item-stock`;
+After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/warehouse/stock/`; was `.../item-stock/`) and the
+route files in `apps/api/src/modules/application/warehouse/stock/` (was `.../item-stock/`). Base path `/api/app/warehouse/stock` (was `/api/app/warehouse/item-stock`; changed on 2026-12-08 by the stock module refactor, [plan](../../../plans/2026-12-08-stock-module-refactor.md); read `item-stock` in a path of this file as `stock`, and the tab `/:slug/item-stock` as `/:slug/stock`);
 `{T}` is `fg` or `rm`; `read` and `write` are the keys of the type (parent api.md → Keys).
 
 Contract compatibility (H06): breaking. The month fields leave the Daftar, the tab, the adjust, and the reports, and
-Ringkasan changes shape. The only consumer is `apps/web/src/features/warehouse/item-stock/`, changed in the same branch
+Ringkasan changes shape. The only consumer is `apps/web/src/features/warehouse/item-stock/` (now `features/warehouse/stock/`), changed in the same branch
 after the contract lock (flow §6.2). No integration client reads these routes.
 
 ## Endpoints

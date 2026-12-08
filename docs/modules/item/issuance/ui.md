@@ -1,5 +1,7 @@
 # Item issuance — UI
 
+> **Update 2026-12-08 ([stock module refactor plan](../../../plans/2026-12-08-stock-module-refactor.md), BR33, AC47):** the list routes of the FG and RM issuance screens read their URL search with the one lenient parser of every list route. An unknown URL key or a bad value (for example `?page=abc&foo=1`) falls back to its default, the valid keys stay, and the page renders; it no longer shows the route error page. No element, label, or message changes.
+
 Two screen sets with the flow of the current issuance screens (BR10): one for FG items, one for RM items. They are one component set with a type parameter. Labels below name the FG text first, the RM text second. Requirements: [README.md](README.md).
 
 > **Update 2026-11-30 ([ui-revisions](../ui-revisions/ui.md)):** "Catat" is a side panel over the list and the rekap (`?panel=catat&catat_item_id&catat_year&catat_month`); the `/catat` page is gone. The toolbar shows "CSV" (import format) and "Print PDF" (visible columns, no "Pilih Kolom"). "Unduh Template" downloads the server CSV with every eligible SKU. Where this file says otherwise, the ui-revisions file wins.

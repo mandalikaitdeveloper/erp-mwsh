@@ -1,5 +1,7 @@
 # Item stock live balance — Flows
 
+Changed on 2026-12-08 by the stock module refactor ([plan](../../../plans/2026-12-08-stock-module-refactor.md)): read a path with `item-stock` in this file as `stock` (`.../warehouse/stock/`, `/api/app/warehouse/stock/...`). No flow changes. `lib/item-stock-ledger.ts` keeps its name.
+
 Status: implemented on branch `feature/live-stock` (records 2026-12-01; designed by ARC 2026-12-01). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md) (approved 2026-12-01). This file is the delta of the parent
 [item stock flow.md](../item-stock/flow.md). A flow, lock, or rule that this file does not name keeps the parent.
 

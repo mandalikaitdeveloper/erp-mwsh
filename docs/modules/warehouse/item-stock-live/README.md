@@ -1,8 +1,8 @@
 # Item stock live balance
 
 Status: implemented on branch `feature/live-stock` (records 2026-12-01; QA pending). Ready on 2026-12-01 (SA). Designed on 2026-12-01 (ARC): [ui](ui.md), [data](data.md), [api](api.md), [flow](flow.md), [ADR 0023](../../../architecture/0023-live-stock-quantity-model.md). DESIGN review APPROVED on 2026-12-01 (round 3, `879cc6adc`). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md), approved by the user in the start bundle on 2026-12-01.
-Owner modules: backend `apps/api/src/modules/application/warehouse/item-stock/` and `apps/api/src/lib/item-stock-ledger.ts`, contract `packages/shared/src/warehouse/item-stock/`, frontend `apps/web/src/features/warehouse/item-stock/`.
-Base path: `/api/app/warehouse/item-stock` (unchanged).
+Owner modules: backend `apps/api/src/modules/application/warehouse/stock/` (planned; was `.../warehouse/item-stock/`) and `apps/api/src/lib/item-stock-ledger.ts`, contract `packages/shared/src/warehouse/stock/` (planned; was `.../warehouse/item-stock/`), frontend `apps/web/src/features/warehouse/stock/` (planned; was `.../warehouse/item-stock/`).
+Base path: `/api/app/warehouse/stock` (planned; was `/api/app/warehouse/item-stock`, "unchanged" by this change). Changed on 2026-12-08 by the stock module refactor ([plan](../../../plans/2026-12-08-stock-module-refactor.md)): read `item-stock` in a path of this folder as `stock`.
 Plans: none yet. Branch `feature/live-stock`. GitHub milestone #56.
 Parent: [item stock](../item-stock/README.md). This change replaces the month model of item stock (item stock BR1, BR6, BR7, BR14, BR20, BR44). `feature-design` writes the delta into the parent docs.
 Neighbors: [stock opname](../stock-opname/README.md), [transfer](../transfer/README.md), ADR 0009 (in-transit Warehouse).

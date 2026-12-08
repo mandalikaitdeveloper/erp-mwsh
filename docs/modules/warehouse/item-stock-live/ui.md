@@ -1,6 +1,6 @@
 # Item stock live balance — UI
 
-Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Parent screens: [item stock ui.md](../item-stock/ui.md). Feature code: `apps/web/src/features/warehouse/item-stock/`. Routes: `apps/web/src/app/(application)/warehouse/item-stock/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-stock-live.md`, planned.
+Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Parent screens: [item stock ui.md](../item-stock/ui.md). Feature code: `apps/web/src/features/warehouse/stock/` (planned; was `.../item-stock/`). Routes: `apps/web/src/app/(application)/warehouse/stock/` (planned; was `.../item-stock/`). Changed on 2026-12-08 by the stock module refactor ([plan](../../../plans/2026-12-08-stock-module-refactor.md)): read `/warehouse/item-stock/` in a route of this file as `/warehouse/stock/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-stock-live.md`, planned.
 
 This file is the delta of this change. Every item is `planned` (plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md), approved 2026-12-01). A screen or text that this file does not name keeps the parent `ui.md`. `feature-design` part B copies the final state into the parent `ui.md` in the records task.
 

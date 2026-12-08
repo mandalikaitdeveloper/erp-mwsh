@@ -269,3 +269,23 @@ Ready: 2026-11-27, user. A1–A7 accepted as defaults. Next: SA (`ui.md` require
 ## Open questions
 
 - Executor roster: Main executor `claude:haiku` (the agent advised `claude:opus` or `claude:sonnet`), FE executor `PENDING` — owner: user, blocks: execution.
+
+## Code paths after the SOP architecture refactor (2026-12-08, planned)
+
+Plan: [2026-12-08-stock-module-refactor](../../plans/2026-12-08-stock-module-refactor.md) (BR13, BR14, BR15, AC21–AC24). Decision: the user, 2026-12-08 (answer 2 of the Ready record). No behavior, wire, or table changes. Gate N1 refuses a `shared/` folder, and a new `internal/` folder, under `apps/api/src/modules`. Docs in `docs/modules/` that cite a `shared/` file (with a line number) cite history: use this map to find the file.
+
+| Before (`apps/api/src/modules/application/`) | Used by | After |
+|---|---|---|
+| `item/shared/item.shared.ts` (681 lines) | fg, rm, import, issuance/import | `item/item.service.ts` |
+| `item/shared/item-supplier.shared.ts` | fg, rm, import | `item/item-supplier.service.ts`; `supplierAccess` takes the request user, not the Hono `Context` (rule A04) |
+| `item/shared/item-log`, `item-others`, `item-status`, `item-trash`, `item-report` (`.shared.ts`) | fg, rm (and issuance/import for report) | `item/item-<topic>.service.ts` |
+| `item/shared/item-recipe-usage.shared.ts` | import, `item.shared` | `item/item-recipe-usage.service.ts` |
+| `item/shared/item-plan-purchase.shared.ts` | fg only | `item/fg/` (`fg-plan-purchase.service.ts`) |
+| `inventory/shared/fg-group`, `pair-rm`, `prodev-member` (`.shared.ts`) | `inventory/fg` and its children | `inventory/fg/` |
+| `inventory/shared/rm-write`, `supplier-resolve`, `rm-trash` (`.shared.ts`) | `inventory/rm`, `inventory/fg/builder` | `inventory/rm/` |
+| `inventory/shared/pair-invariant.shared.ts` | fg and rm | `inventory/inventory-pair.service.ts` |
+| `inventory/shared/write-body-limit.shared.ts` | rm and builder routes | `inventory/rm/rm-write-body-limit.utils.ts` |
+| `warehouse/item-stock/shared/document-attachment.shared.ts` | condition, disposal, outlet-return | `warehouse/stock/stock-document-attachment.service.ts` |
+| `warehouse/item-stock/shared/document-date.shared.ts` | condition, disposal, outlet, outlet-sales | `warehouse/stock/stock-document-date.utils.ts` |
+
+The frontend folder `apps/web/src/features/warehouse/item-stock/shared/` goes too: its helpers move to the root of `features/warehouse/stock/`, and a helper that one sub-feature uses (for example `item-line-form.schema.ts`, used by disposal only) moves into that sub-feature. Docs that cite `rm-write.shared.ts`, `fg-group.shared.ts`, or `item-supplier.shared.ts` ([purchase](purchase/README.md), [purchase-csv](purchase-csv/README.md), [prodev](../prodev/README.md), [issuance flow](issuance/flow.md)) keep their text as history.

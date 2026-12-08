@@ -1,5 +1,7 @@
 # Item stock — API
 
+Changed on 2026-12-08 for the stock module refactor (ARC; plan [2026-12-08-stock-module-refactor](../../../plans/2026-12-08-stock-module-refactor.md), BR1–BR3, BR16, BR19; status `planned`): every path under `/api/app/warehouse/item-stock` becomes `/api/app/warehouse/stock`, and the Detail Gudang tab `GET /api/app/warehouse/:slug/item-stock` becomes `GET /api/app/warehouse/:slug/stock`. Methods, keys, bodies, status codes, and error codes do not change. The old paths answer 404 (no alias). See "Paths after the stock module refactor" at the end of this file. The rows below keep the old path text as history: read `item-stock` in a path as `stock`.
+
 Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a implemented (QA pending; plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7d implemented on branch `feature/item-stock-opening-import` (QA pending; plan [S7d](../../../plans/2026-12-02-item-stock-opening-import.md)). S7b implemented on branch `feature/item-stock-fg-reject` (QA pending; plan [S7b](../../../plans/2026-12-02-item-stock-fg-reject.md)). S7c is out.
 
 Changed on 2026-12-02 for S7d by [ADR 0024](../../../architecture/0024-csv-import-excel-sheets.md) (Accepted; merged into main in #672, into staging by the back-merge of #672) (ARC, user decision of the same day): the import preview decodes the file, detects the delimiter from the first CSV record, accepts the MIME type `application/vnd.ms-excel`, and refuses an `.xlsx` file renamed to `.csv` (`XLSX_NOT_SUPPORTED`). Only the S7d import uses these rules in this branch. See "Behavior rules → CSV rules of ADR 0024 (S7d only)"; each changed row says "changed for S7d: ADR 0024 rules (2026-12-02)".
@@ -13,7 +15,7 @@ After the contract lock, the source of truth is `@erp/shared`
 `apps/api/src/modules/application/warehouse/item-stock/`. This file lists endpoints, permissions, and error
 cases. It does not copy Zod fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 
-Base path: `/api/app/warehouse/item-stock`. `{T}` is `fg` or `rm`. Each type has its own keys, so each type
+Base path: `/api/app/warehouse/stock` (planned; was `/api/app/warehouse/item-stock`). `{T}` is `fg` or `rm`. Each type has its own keys, so each type
 has its own routes (as the item issuance routes). The routes of one type never accept an item of the other type:
 the service answers 404 `STOCK_ITEM_NOT_FOUND` (AB15). Item routes name an item by its `id` (an item has no slug).
 A Warehouse is named by its `slug` in the body and the query, and by `id` in the stored rows.
@@ -73,6 +75,7 @@ that no existing Warehouse has the slug `item-stock`.
 The old routes stay: `GET /api/app/warehouse/:slug/stock`, the `inventory/*/stock` routes, and their keys
 (BR30). The Detail Gudang tab moves to the new path `GET /:slug/item-stock`, so the old route, its contract,
 and its tests do not change (AC23). The old route has no web consumer after S7a; the last slice removes it.
+(Changed on 2026-12-08, stock module refactor: the old route `GET /api/app/warehouse/:slug/stock`, its backend module, its contract, and its tests are removed now, not in the last slice. The tab takes the path `GET /api/app/warehouse/:slug/stock` and keeps the key `warehouse:stock:read`. The `inventory/*/stock` routes and their keys stay.)
 
 ## Request rules
 
@@ -698,3 +701,21 @@ No grant migration: no role gets the key by default (ADR 0028 D8 pattern).
 - `warehouse/item-stock/outlet-sales/` (new): preview form fields, preview, execute, status, list query and row, detail, lines query and row, cancel request.
 - `warehouse/item-stock/outlet/`: the card row gains `sales_import` (additive).
 - `rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`: the key.
+
+## Paths after the stock module refactor (2026-12-08, planned)
+
+Plan: [2026-12-08-stock-module-refactor](../../../plans/2026-12-08-stock-module-refactor.md) (BR1–BR3, BR11, BR16, BR19, AC1–AC10, AB1–AB7). The module moves from `warehouse/item-stock` to `warehouse/stock`. Nothing else in the contract changes.
+
+| Before | After | Key (unchanged) |
+|---|---|---|
+| `/api/app/warehouse/item-stock/{fg,rm}` (list, summary, locations, adjust, report, `/:itemId/card`) | `/api/app/warehouse/stock/{fg,rm}/...` | `warehouse:item-stock:{fg,rm}:*` |
+| `/api/app/warehouse/item-stock/fg/condition`, `/fg/disposal`, `/fg/outlet-return`, `/{fg,rm}/import/*` | `/api/app/warehouse/stock/fg/condition`, `.../fg/disposal`, `.../fg/outlet-return`, `.../{fg,rm}/import/*` | the same keys |
+| `/api/app/warehouse/item-stock/outlet/*`, `/outlet/sales-import/*` | `/api/app/warehouse/stock/outlet/*`, `.../outlet/sales-import/*` | `outlet:item-stock:*` |
+| `GET /api/app/warehouse/:slug/item-stock` (Detail Gudang tab) | `GET /api/app/warehouse/:slug/stock` | `warehouse:stock:read` + Warehouse scope |
+| `GET /api/app/warehouse/:slug/stock` (old tab, removed) | answered by the new tab | – |
+
+- Mount: `warehouse.route.ts` mounts the module at `/stock` before the `/:slug` routes (Hono runs handlers in registration order). The tab route `/:slug/stock` registers once. `RESERVED_WAREHOUSE_SLUGS` holds `stock` and keeps `item-stock` (BR16). The development database has no Warehouse with either slug (orchestrator check, 2026-12-08). The check on a production clone is a Rollout note for the user.
+- Old paths: `/api/app/warehouse/item-stock/...` and `GET /api/app/warehouse/:slug/item-stock` answer 404 `NOT_FOUND`. No alias, no redirect (user, Q1).
+- Stored identifiers do not change (BR12): the queue names `ITEM_STOCK_IMPORT` and `ITEM_STOCK_SALES_IMPORT`, the Redis key prefixes `item-stock-import:*`, the rate-limit namespaces `warehouse-item-stock-*`, the hash namespace `item-stock-outlet-return-attachment`, and the S3 key prefix `item-stock/outlet-return`.
+- Clients: the web app is the only client. The integration API (`/api/integration/v1`) has no such path, and no client outside this repository calls these paths (user, Q4). The Postman collection of this repository shows the new paths.
+- Backend files (design): the content of `item-stock/stock/` moves to the module root (`stock.service.ts`, `stock.controller.ts`, `stock.schema.ts`, `stock-read.shared.ts`, `stock-report.shared.ts`, `stock-write.shared.ts`). The former `stock/stock.route.ts` becomes `stock-list.route.ts`. The former `item-stock.route.ts` becomes the module aggregator `stock.route.ts`. `shared/document-attachment.shared.ts` becomes `stock-document-attachment.service.ts` and `shared/document-date.shared.ts` becomes `stock-document-date.utils.ts`, both at the module root.
