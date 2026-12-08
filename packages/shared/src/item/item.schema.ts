@@ -237,6 +237,9 @@ export const ResponseItemSchema = z.object({
   created_at: zDate,
   updated_at: zDate,
   deleted_at: zDate.nullable(),
+}).refine((item) => item.type !== "RM" || item.forecast === undefined, {
+  path: ["forecast"],
+  message: "Item RM tidak memiliki parameter forecast",
 });
 export type ResponseItemDTO = z.infer<typeof ResponseItemSchema>;
 

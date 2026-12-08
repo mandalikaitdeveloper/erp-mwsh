@@ -677,6 +677,17 @@ describe("FG item forecast parameters (S8: BR6, BR12)", () => {
     expect(ResponseItemSchema.safeParse({ ...base, forecast: { ...withGroup, group: { id: GROUP_ID, name: "EDP" } } }).success).toBe(false);
     expect(ResponseItemSchema.safeParse({ ...base, forecast: { ...withGroup, z_value: "1.65" } }).success).toBe(false);
   });
+  test("the response refuses `forecast` on an RM item and keeps it on an FG item", () => {
+    const base = {
+      id: "11111111-1111-4111-8111-111111111111", sku: "RM-1", type: "RM", name: "N", category: { id: 1, slug: "bahan", name: "Bahan" }, unit: "Kg",
+      status: "ACTIVE", description: null, size: null, gender: null, min_stock: null, is_others: false, version: 1, updated_by: null,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null,
+    };
+    const withGroup = { group: null, z_value: 1.65, lead_time: 30, safety_percentage: 0 };
+    expect(ResponseItemSchema.safeParse(base).success).toBe(true);
+    expect(ResponseItemSchema.safeParse({ ...base, forecast: withGroup }).success).toBe(false);
+    expect(ResponseItemSchema.safeParse({ ...base, type: "FG", forecast: withGroup }).success).toBe(true);
+  });
   test("the FG list query filters by `forecast_group_id` (uuid or none); the RM query refuses it", () => {
     expect(QueryFgItemSchema.parse({ forecast_group_id: GROUP_ID }).forecast_group_id).toBe(GROUP_ID);
     expect(QueryFgItemSchema.parse({ forecast_group_id: "none" }).forecast_group_id).toBe("none");
