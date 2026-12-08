@@ -1,0 +1,72 @@
+{
+  "_comment": "S0.1 wire baseline of GET /api/integration/v1/forecast-groups (BR15, AC21). Taken from a real response on the base code 5efb5c4f8 before S8. Frozen: edit by hand only, and only with an approved contract change. Keys, types, and null only; never values. An array shows as 'array'.",
+  "page_200": {
+    "status": 200,
+    "body": {
+      "data": {
+        "items": "array",
+        "page": "number",
+        "take": "number",
+        "total": "number"
+      },
+      "status": "string"
+    },
+    "group_section": {
+      "id": "string",
+      "kind": "string",
+      "member_count": "number",
+      "members": "array",
+      "name": "string"
+    },
+    "ungrouped_section": {
+      "id": "null",
+      "kind": "string",
+      "member_count": "number",
+      "members": "array",
+      "name": "null"
+    },
+    "member_with_role": {
+      "code": "string",
+      "name": "string",
+      "role": "string",
+      "slug": "string",
+      "status": "string"
+    },
+    "member_without_role": {
+      "code": "string",
+      "name": "string",
+      "role": "null",
+      "slug": "string",
+      "status": "string"
+    }
+  },
+  "unauthorized_401": {
+    "status": 401,
+    "body": {
+      "code": "string",
+      "error": "string",
+      "message": "string",
+      "requestId": "string",
+      "success": "boolean"
+    }
+  },
+  "invalid_take_422": {
+    "status": 422,
+    "body": {
+      "code": "string",
+      "details": "array",
+      "error": "string",
+      "message": "string",
+      "requestId": "string",
+      "success": "boolean"
+    },
+    "detail": {
+      "code": "string",
+      "inclusive": "boolean",
+      "maximum": "number",
+      "message": "string",
+      "origin": "string",
+      "path": "array"
+    }
+  }
+}
