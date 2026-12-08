@@ -14,7 +14,17 @@ const member = (fgSlug: string, fgCode?: string, fgName?: string, edar = 10) => 
     safety_percentage: 5,
 });
 
-const snapshot = (members: ReturnType<typeof member>[]): ForecastConfigSnapshotDTO => ({
+const itemMember = (itemId: string, sku: string, name: string, edar = 10) => ({
+    item_id: itemId,
+    sku,
+    name,
+    role: "SINGLE" as const,
+    reference_distribution_percentage: 10,
+    distribution_percentage: edar,
+    safety_percentage: 5,
+});
+
+const snapshot = (members: (ReturnType<typeof member> | ReturnType<typeof itemMember>)[]): ForecastConfigSnapshotDTO => ({
     kind: "GROUP",
     name: "G1",
     version: 1,
@@ -33,6 +43,31 @@ describe("SnapshotDiff", () => {
         expect(screen.getByText("15%")).toBeTruthy();
         expect(screen.getByText("25%")).toBeTruthy();
         expect(screen.getAllByText(/Nama Sama · EDAR/)).toHaveLength(2);
+    });
+
+    test("labels a new snapshot member by SKU and name and matches it by item_id (AC8)", () => {
+        const idA = "11111111-1111-4111-8111-111111111111";
+        const idB = "22222222-2222-4222-8222-222222222222";
+        render(<SnapshotDiff before={snapshot([
+            itemMember(idA, "SKU-A", "Nama Sama", 10),
+            itemMember(idB, "SKU-B", "Nama Sama", 20),
+        ])} after={snapshot([
+            itemMember(idA, "SKU-A", "Nama Sama", 15),
+            itemMember(idB, "SKU-B", "Nama Sama", 25),
+        ])} />);
+        expect(screen.getByText("SKU-A - Nama Sama · EDAR")).toBeTruthy();
+        expect(screen.getByText("SKU-B - Nama Sama · EDAR")).toBeTruthy();
+        expect(screen.getByText("15%")).toBeTruthy();
+        expect(screen.getByText("25%")).toBeTruthy();
+        expect(screen.queryByText(idA)).toBeNull();
+    });
+
+    test("shows an old snapshot by its FG code and a new one by its SKU (AC10)", () => {
+        const { unmount } = render(<SnapshotDiff before={null} after={snapshot([member("parfum-100", "FG100", "Parfum 100ml")])} />);
+        expect(screen.getByText("FG100 - Parfum 100ml · EDAR")).toBeTruthy();
+        unmount();
+        render(<SnapshotDiff before={null} after={snapshot([itemMember("11111111-1111-4111-8111-111111111111", "SKU-100", "Parfum 100ml")])} />);
+        expect(screen.getByText("SKU-100 - Parfum 100ml · EDAR")).toBeTruthy();
     });
 
     test("keeps two legacy members distinguishable without using raw slug as the primary label", () => {

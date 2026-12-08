@@ -25,7 +25,9 @@ function formatRole(role: SnapshotMember["role"]): string {
     return role ? FORECAST_ROLE_LABEL[role] : MISSING;
 }
 
+/** A snapshot from S8 on names the FG item (`sku`); an older one keeps the stored FG code and name. */
 function memberLabel(member: SnapshotMember, legacyIndex?: number): string {
+    if ("sku" in member) return `${member.sku} - ${member.name}`;
     const code = member.fg_code?.trim();
     const name = member.fg_name?.trim();
     if (code && name) return `${code} - ${name}`;
@@ -37,7 +39,7 @@ function memberLabel(member: SnapshotMember, legacyIndex?: number): string {
 /** Expand one member into per-field rows so role, ACUAN, EDAR, and SAFETY changes are visible. */
 function memberRows(prefix: string, member: SnapshotMember, legacyIndex?: number): SnapshotValueRow[] {
     const label = `${prefix}${memberLabel(member, legacyIndex)}`;
-    const key = `${prefix}${member.fg_slug}`;
+    const key = `${prefix}${"item_id" in member ? member.item_id : member.fg_slug}`;
     return [
         { key: `${key}:role`, label: `${label} · Peran`, value: formatRole(member.role) },
         { key: `${key}:acuan`, label: `${label} · ACUAN`, value: formatPercent(member.reference_distribution_percentage) },
