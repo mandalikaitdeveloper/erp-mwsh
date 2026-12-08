@@ -362,6 +362,17 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(true);
   });
 
+  test("bootstrap candidate caps the member list at 500 for preview and confirm", () => {
+    const member = { item_id: ITEM_ID, role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 };
+    const candidate = (count: number) => ({ name: "EDP 100", members: Array.from({ length: count }, () => member) });
+    expect(RequestForecastBootstrapCandidateSchema.safeParse(candidate(500)).success).toBe(true);
+    expect(RequestForecastBootstrapCandidateSchema.safeParse(candidate(501)).success).toBe(false);
+    expect(RequestForecastBootstrapConfirmSchema.safeParse({ groups: [candidate(500)] }).success).toBe(true);
+    expect(RequestForecastBootstrapConfirmSchema.safeParse({ groups: [candidate(501)] }).success).toBe(false);
+    const over = RequestForecastBootstrapCandidateSchema.safeParse(candidate(501));
+    expect(over.error?.issues[0]?.message).toBe("Maksimal 500 anggota per grup forecast");
+  });
+
   test("group response member shows item_id, sku, and name; diagnostics carry item_id", () => {
     const group = {
       id: ITEM_ID,

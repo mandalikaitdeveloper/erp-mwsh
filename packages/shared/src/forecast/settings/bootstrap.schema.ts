@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  FORECAST_GROUP_MEMBERS_MAX,
   RequestForecastGroupMemberSchema,
   ResponseForecastGroupSchema,
   ResponseForecastDiagnosticSchema,
@@ -8,7 +9,9 @@ import {
 export const RequestForecastBootstrapCandidateSchema = z
   .object({
     name: z.string().trim().min(1).max(100),
-    members: z.array(RequestForecastGroupMemberSchema),
+    members: z
+      .array(RequestForecastGroupMemberSchema)
+      .max(FORECAST_GROUP_MEMBERS_MAX, `Maksimal ${FORECAST_GROUP_MEMBERS_MAX} anggota per grup forecast`),
   })
   .strict();
 export type RequestForecastBootstrapCandidateDTO = z.input<
