@@ -464,3 +464,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L501 | 2026-12-07 | frontend | Start a URL-search list with startQuery in the loader; never await or return the list query. | loader, await, pendingComponent, RoutePending, search, skeleton, startQuery, FD05 | active |
 | L502 | 2026-12-07 | process | Before marking an existing screen state compliant, check every condition of the rule on that screen. | discovery, inventory, exists, error-state, retry, BR, compliant, audit | active |
 | L503 | 2026-12-07 | review | When an Orca reviewer reports an unfinished audit, send a follow-up to the same dispatch before relaunching. | orca, codex, reviewer, limitations, unfinished, partial, follow-up, effort | active |
+| L504 | 2026-12-08 | backend | When two contracts write or read the same column, give them one shared bound constant. | bound, max, percentage, decimal, zod, parse, contract, column | active |
