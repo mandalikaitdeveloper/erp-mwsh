@@ -5,13 +5,15 @@ import * as forecast from "@/features/forecast/forecast.service";
 import * as others from "@/features/forecast/forecast.service";
 import * as rm from "@/features/forecast/rm/rm.service";
 import * as recipe from "@/features/forecast/recipe/recipe.service";
+// S8 BR18: the selected ids of the FG and Others reports are item ids (UUIDs).
+const ITEM_ONE = "11111111-1111-4111-8111-111111111111";
 beforeEach(() => vi.resetAllMocks());
 describe("/forecast report transport", () => {
     const query = {};
     it("POSTs canonical selected CSV and parses print metadata", async () => {
         const blob = new Blob(["csv"]);
         vi.mocked(apiFetchBlob).mockResolvedValue(blob);
-        const body = { scope: "SELECTED" as const, selected_ids: ["fg-one"], query };
+        const body = { scope: "SELECTED" as const, selected_ids: [ITEM_ONE], query };
         expect(await forecast.exportReportCsv(body)).toBe(blob);
         expect(apiFetchBlob).toHaveBeenCalledWith("/forecast/report/csv", { method: "POST", json: body });
         const response = { title: "Report", columns: [{ key: "fg_name", label: "Name" }], rows: [{ fg_name: "Example" }], total: 1, ...{ periods: [], history_periods: [] } };
@@ -22,7 +24,7 @@ describe("/forecast report transport", () => {
     });
     it("rejects invalid selection and ALL mixed with selected IDs before transport", async () => {
         await expect(forecast.exportReportCsv({ scope: "SELECTED", selected_ids: [], query })).rejects.toThrow();
-        const mixed = { scope: "ALL" as const, selected_ids: ["fg-one"], query };
+        const mixed = { scope: "ALL" as const, selected_ids: [ITEM_ONE], query };
         await expect(forecast.exportReportCsv(mixed)).rejects.toThrow();
         expect(apiFetchBlob).not.toHaveBeenCalled();
     });
@@ -32,7 +34,7 @@ describe("/forecast/others report transport", () => {
     it("POSTs canonical selected CSV and parses print metadata", async () => {
         const blob = new Blob(["csv"]);
         vi.mocked(apiFetchBlob).mockResolvedValue(blob);
-        const body = { scope: "SELECTED" as const, selected_ids: ["fg-one"], query };
+        const body = { scope: "SELECTED" as const, selected_ids: [ITEM_ONE], query };
         expect(await others.exportOthersReportCsv(body)).toBe(blob);
         expect(apiFetchBlob).toHaveBeenCalledWith("/forecast/others/report/csv", { method: "POST", json: body });
         const response = { title: "Report", columns: [{ key: "fg_name", label: "Name" }], rows: [{ fg_name: "Example" }], total: 1, ...{ periods: [], history_periods: [] } };
@@ -43,7 +45,7 @@ describe("/forecast/others report transport", () => {
     });
     it("rejects invalid selection and ALL mixed with selected IDs before transport", async () => {
         await expect(others.exportOthersReportCsv({ scope: "SELECTED", selected_ids: [], query })).rejects.toThrow();
-        const mixed = { scope: "ALL" as const, selected_ids: ["fg-one"], query };
+        const mixed = { scope: "ALL" as const, selected_ids: [ITEM_ONE], query };
         await expect(others.exportOthersReportCsv(mixed)).rejects.toThrow();
         expect(apiFetchBlob).not.toHaveBeenCalled();
     });
@@ -74,7 +76,7 @@ describe("/forecast/recipe report transport", () => {
     it("POSTs canonical selected CSV and parses print metadata", async () => {
         const blob = new Blob(["csv"]);
         vi.mocked(apiFetchBlob).mockResolvedValue(blob);
-        const body = { scope: "SELECTED" as const, selected_ids: ["fg-one"], query };
+        const body = { scope: "SELECTED" as const, selected_ids: [ITEM_ONE], query };
         expect(await recipe.exportReportCsv(body)).toBe(blob);
         expect(apiFetchBlob).toHaveBeenCalledWith("/forecast/recipe/report/csv", { method: "POST", json: body });
         const response = { title: "Report", columns: [{ key: "fg_name", label: "Name" }], rows: [{ fg_name: "Example" }], total: 1, ...{} };
@@ -85,7 +87,7 @@ describe("/forecast/recipe report transport", () => {
     });
     it("rejects invalid selection and ALL mixed with selected IDs before transport", async () => {
         await expect(recipe.exportReportCsv({ scope: "SELECTED", selected_ids: [], query })).rejects.toThrow();
-        const mixed = { scope: "ALL" as const, selected_ids: ["fg-one"], query };
+        const mixed = { scope: "ALL" as const, selected_ids: [ITEM_ONE], query };
         await expect(recipe.exportReportCsv(mixed)).rejects.toThrow();
         expect(apiFetchBlob).not.toHaveBeenCalled();
     });

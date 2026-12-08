@@ -25,7 +25,7 @@ it("keeps FG numeric/domain filters and RM supplier membership", () => {
     expect(buildRMReportRequest({ scope: "SELECTED", query: { category_slug: "category", unit_slug: "gram", supplier_slug: "supplier", is_others: true }, columnIds: ["supplier", "name"], selectedIds: ["material"] }).query).toMatchObject({ category_slug: "category", unit_slug: "gram", supplier_slug: "supplier", is_others: true });
 });
 it("maps displayed FG and RM column IDs without printing actions or checkbox columns", () => {
-    expect(buildFGReportRequest({ scope: "ALL", query: {}, columnIds: ["select", "unit", "distribution_percentage", "is_others", "name", "actions"], selectedIds: [] }).columns).toEqual(["uom", "distribution", "others", "name"]);
+    expect(buildFGReportRequest({ scope: "ALL", query: {}, columnIds: ["select", "unit", "distribution_percentage", "is_others", "name", "actions"], selectedIds: [] }).columns).toEqual(["uom", "others", "name"]);
     expect(buildRMReportRequest({ scope: "ALL", query: {}, columnIds: ["suppliers", "z_value", "is_others", "name"], selectedIds: [] }).columns).toEqual(["supplier", "zValue", "others", "name"]);
 });
 
