@@ -195,3 +195,4 @@ Notes:
 | self-review QA | T32 | claude:opus-5.5 (QA position) | cd278f0f0 | `docs/qa/README.md` checklist | 0 | 61 BB rows (after QA final r1) cover AC1–AC22 (with AC19b–AC19d, AC20c; AC20b dropped), 18 WB rows cover BR1–BR18, every finding has a status, no secret in the evidence |
 | qa-final r1 | T32 | codex:gpt-6-luna medium (cli) | 5ff9d723d | QA final review | 0 | REVISE: F1, F2, F3 part 1 accepted and fixed; F3 part 2 rejected (template L384) (`docs/reviews/2026-12-08-item-s8-forecast-fg-qa-final-r1.md`) |
 | qa-final r2 | T32 | codex:gpt-6-luna medium (cli) | 06d93a145 | delta review | 0 | REVISE: F1 (BB28 split by escaped pipes) and F2 (ledger count) accepted and fixed |
+| qa-final r3 | T32 | codex:gpt-6-luna medium (cli) | 9079b33ae | delta review | 0 | REVISE: F1 (BB55 pipes) accepted and fixed; all BB rows 8 cells PASS (scripted check) |
