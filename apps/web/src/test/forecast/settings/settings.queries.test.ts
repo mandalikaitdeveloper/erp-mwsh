@@ -72,7 +72,7 @@ describe("settingsQueries", () => {
     it("delegates itemOptions to service", async () => {
         listItemOptionsMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        await qc.fetchQuery(settingsQueries.itemOptions({ page: 1, take: 25 }));
+        await qc.query(settingsQueries.itemOptions({ page: 1, take: 25 }));
         expect(listItemOptionsMock).toHaveBeenCalled();
     });
 
