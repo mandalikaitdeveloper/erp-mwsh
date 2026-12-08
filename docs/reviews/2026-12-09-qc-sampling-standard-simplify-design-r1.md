@@ -130,3 +130,29 @@ Coverage: Commit 57cf2ed0e diperiksa pada awal dan akhir; working tree tetap ber
 - API10 Third-party APIs: n/a, rancangan tidak menambah panggilan API eksternal saat runtime.
 
 Limitations: Tidak menjalankan test, gate, browser, atau transaksi database sesuai instruksi. Skenario lock merupakan analisis terhadap protokol tertulis, bukan hasil reproduksi. Teks ISO berlisensi lengkap dan seluruh 630 sel belum diaudit independen; pemeriksaan menggunakan template serta referensi publik. Halaman eksternal SAP Wizard tidak dapat diakses; aturan DS lokal tersedia.
+
+## Dispositions (author, 2026-12-09)
+
+Every finding was checked against the docs and the cited code. All are accepted. Fixes are in
+commit a44ca1abb.
+
+| ID | Disposition | Fix |
+|---|---|---|
+| F1 | Accepted. `sampling-standard.service.ts:306-309` locks the draft row before its update; a table lock taken only by publish forms the cycle | `flow.md` → Locks: every standard write takes the table lock first; two-row writes lock in `id` order |
+| F2 | Accepted. A row `FOR SHARE` on the old default does not make the new default visible | The decision takes the table lock in `SHARE` mode, then reads the default in a new statement (`flow.md` → Locks steps 4–5); AB12 added |
+| F3 | Accepted. Rule change asked to the user (L022): no replay of a pre-change event | BR20, AC32; `result_version` on events (`data.md`); `IDEMPOTENCY_REPLAY_UNAVAILABLE` (`api.md`); new Incoming plan fields optional (`api.md`) |
+| F4 | Accepted | `data.md` → Migration: enum folder, then expand, guard replacement, backfill, validate, in one transaction |
+| F5 | Accepted. Rule change asked to the user: legacy versions stay valid without an ISO comparison | BR19, AC30; `iso_based` (`data.md`, `api.md`, `ui.md`) |
+| F6 | Accepted | State guard refuses `ARCHIVED` when the old row is the default; the deferred default check covers `ARCHIVED` rows too (`data.md`); AB7 widened |
+| F7 | Accepted | `qc_sampling_standards_iso_check` and the ISO range part of the publish guard for `iso_based` rows (`data.md`); AB11 |
+| F8 | Accepted | `ui.md` → "Keputusan Kualitas: comparison": per-version comparison and refresh |
+| F9 | Accepted | Server-searched combobox; `search` on the list (`api.md`, `ui.md`) |
+| F10 | Accepted. Rule change asked to the user: only lots with a plan carry a version | BR12, AC29; decision item rule (`api.md`, `flow.md`) |
+| F11 | Accepted. Rule change asked to the user: the default at the decision | BR13, AC17, AC31; `was_default` (`data.md`, `api.md`, `ui.md`) |
+| F12 | Accepted | `flow.md` → Post-replay codes |
+| F13 | Accepted | `ui.md` Riwayat row uses `chosen_reason` |
+| F14 | Accepted | README → Scope lists BR1–BR6, BR9, BR14, BR15 of the baseline; BR7 wording |
+
+Candidate lessons: a design that adds a table lock to one writer must apply it to every writer
+of that table (F1); a status change on a row that a trigger reads `FOR KEY SHARE` needs
+`FOR SHARE` (F2, L457 extended).
