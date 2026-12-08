@@ -1,6 +1,6 @@
 # QC — sampling standard simplified (slice S1)
 
-Status: planned (plan: written by `feature-plan` after the Ready stop)
+Status: planned (plan: [`docs/plans/2026-12-09-qc-sampling-standard-simplify.md`](../../../plans/2026-12-09-qc-sampling-standard-simplify.md))
 Owner modules: backend `apps/api/src/modules/application/qc/sampling-standard/`, `qc/internal/`, `qc/incoming/`; contract `packages/shared/src/qc/sampling-standard/`, `packages/shared/src/qc/incoming/`, `packages/shared/src/rbac/`; frontend `apps/web/src/features/qc/sampling-standard/`, `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc`
 Changes: [`../sampling-standard/`](../sampling-standard/README.md) (the rules that this file replaces are listed in Scope)

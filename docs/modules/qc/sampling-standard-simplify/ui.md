@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/qc/sampling
 `apps/web/src/features/qc/incoming/` (delta). Routes: `apps/web/src/app/(application)/qc/sampling-standard/`
 (existing). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-qc-sampling-standard-simplify.md`.
 
-Status of every item in this file: planned (plan: written by `feature-plan`).
+Status of every item in this file: planned (plan: [`docs/plans/2026-12-09-qc-sampling-standard-simplify.md`](../../../plans/2026-12-09-qc-sampling-standard-simplify.md)).
 
 Pattern source: SAP Fiori for Web v1.154 through `frontend-design`. The ERP keeps Poppins, its
 palette, and shadcn/ui. This file replaces the screens of `../sampling-standard/ui.md` that it

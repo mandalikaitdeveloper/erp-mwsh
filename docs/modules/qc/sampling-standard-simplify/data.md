@@ -1,6 +1,6 @@
 # QC sampling standard simplified — Data
 
-Status of every item in this file: planned (plan: written by `feature-plan`).
+Status of every item in this file: planned (plan: [`docs/plans/2026-12-09-qc-sampling-standard-simplify.md`](../../../plans/2026-12-09-qc-sampling-standard-simplify.md)).
 
 The models stay those of `../sampling-standard/data.md`. This file names the changed columns,
 the new rules, and the migration. `schema.prisma` and the migration are the source after the

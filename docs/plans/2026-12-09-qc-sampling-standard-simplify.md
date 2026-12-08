@@ -161,7 +161,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-09)
 - Transport: `orca` (Orca 1.4.284, session terminal `term_9ae6273b`)
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5 (this session; SA and ARC = kujangga)
