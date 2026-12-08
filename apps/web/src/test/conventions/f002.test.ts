@@ -66,3 +66,41 @@ test("F002: the real baseline holds the 22 QC wrapper hooks and is registered", 
     expect(F002_BASELINE.size).toBe(22);
     expect(rules).toContain(f002);
 });
+
+test("F002: flags an exported hook that reaches a mutation wrapper through a local helper hook", () => {
+    const v = createF002(new Set()).check(
+        hooks(`function useInner() { return useQCMutation({}); }
+               export function useIssueCreate() { return useInner(); }`),
+    );
+    expect(v).toHaveLength(1);
+    expect(v[0]!.message).toContain("useIssueCreate");
+});
+
+test("F002: follows two levels of local helpers and survives a recursive helper", () => {
+    const v = createF002(new Set()).check(
+        hooks(`const useLeaf = () => useQCMutation({});
+               const useMid = () => useLeaf();
+               function useLoop(): unknown { return useLoop(); }
+               export const useIssueCreate = () => { useLoop(); return useMid(); };
+               export const useFormOk = () => useMid();`),
+    );
+    expect(v).toHaveLength(1);
+    expect(v[0]!.message).toContain("useIssueCreate");
+});
+
+test("F002: leaves a call to an unresolvable hook unchecked", () => {
+    const v = createF002(new Set()).check(
+        hooks(`import { useElsewhere } from "./elsewhere";
+               export const useIssueCreate = () => useElsewhere();`),
+    );
+    expect(v).toEqual([]);
+});
+
+test("F002: a helper hook that mixes useQuery with a wrapper through a helper is flagged by the mixing check", () => {
+    const v = createF002(new Set()).check(
+        hooks(`const useInner = () => useQCMutation({});
+               export const useFormMixed = () => { useQuery({}); return useInner(); };`),
+    );
+    expect(v).toHaveLength(1);
+    expect(v[0]!.message).toContain("useQuery");
+});
