@@ -192,5 +192,6 @@ Notes:
 | qa screens | T30 | claude:haiku subagent | 2a8132bcb → 3d87c6ee8 (server hot-reloaded) | Orca browser split pane, 10 cases; orchestrator checked screenshots and read S10 from the DOM | 0 | 10 PASS; QA finding Q2 (old FG dialog texts) |
 | build | fe fix 5 | claude:sonnet | d513e5ecc → cd278f0f0 | `test:ui src/test/inventory/fg`; web gate; verify-greps | 0 | 132 pass; Q2 fixed |
 | code-review branch r3 | – | codex:gpt-6-luna medium (cli) | cd278f0f0 | delta d513e5ecc..cd278f0f0 | 0 | APPROVED (`docs/reviews/2026-12-08-item-s8-forecast-fg-code-branch-r3.md`) |
-| self-review QA | T32 | claude:opus-5.5 (QA position) | cd278f0f0 | `docs/qa/README.md` checklist | 0 | 63 BB rows cover AC1–AC22 (with AC19b–AC19d, AC20c; AC20b dropped), 18 WB rows cover BR1–BR18, every finding has a status, no secret in the evidence |
+| self-review QA | T32 | claude:opus-5.5 (QA position) | cd278f0f0 | `docs/qa/README.md` checklist | 0 | 61 BB rows (after QA final r1) cover AC1–AC22 (with AC19b–AC19d, AC20c; AC20b dropped), 18 WB rows cover BR1–BR18, every finding has a status, no secret in the evidence |
 | qa-final r1 | T32 | codex:gpt-6-luna medium (cli) | 5ff9d723d | QA final review | 0 | REVISE: F1, F2, F3 part 1 accepted and fixed; F3 part 2 rejected (template L384) (`docs/reviews/2026-12-08-item-s8-forecast-fg-qa-final-r1.md`) |
+| qa-final r2 | T32 | codex:gpt-6-luna medium (cli) | 06d93a145 | delta review | 0 | REVISE: F1 (BB28 split by escaped pipes) and F2 (ledger count) accepted and fixed |
