@@ -230,6 +230,7 @@ QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20b, AC20c)
 - Q: Where does the FG item set the group, role, and parameters? → A: A new "Forecast" step in the FG item Builder; list column and filter; import columns FORECAST GROUP, Z VALUE, LEAD TIME, SAFETY. Applied: BR12, AC19b.
 - Q: Contract key for an FG item (items have no slug)? → A: `item_id` in requests and paths; `item_id`, `sku`, name in responses. Applied: BR18, AC19d.
 - Q: Old FG master forecast parameters? → A: Removed with the group fields; the data stays. Applied: BR13, AC19.
+- Decision (ARC, during T4, 2026-12-08): the FG item import already has `LEAD TIME` for the supplier row (S2B). The forecast column is `FORECAST LEAD TIME`, so existing import files keep working. Applied: `api.md`, `ui.md`.
 - Finding (no question, key change only): Sales Analytics Hampers and the forecast list order read the FG category; they read the item category with the same rule. Applied: BR17, AC19c.
 
 ## Ready

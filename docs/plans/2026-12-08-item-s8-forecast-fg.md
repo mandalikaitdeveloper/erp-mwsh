@@ -88,7 +88,7 @@ Notes:
   `forecast/rm/**`, `prodev/**`, `inventory/fg/fg.service.ts`, `inventory/fg/sheet/sheet.utils.ts`,
   `inventory/rm/rm.service.ts`; part B (moved readers, T9–T16) the files of `flow.md` → Readers and writers,
   `item/**`, `inventory/fg/**`, `inventory/shared/fg-group.shared.ts`, `forecast/recipe/**`; part C (web, T20–T25)
-  `features/forecast/**`, `features/item/**`, `features/inventory/fg/**`. Any error outside these lists fails T4.
+  `features/forecast/**`, `features/item/**`, `features/inventory/fg/**`. Any error outside these lists fails T4. As built (T4, `da1ec83ff`): 943 errors in 130 files; two files outside the lists, assigned here: `apps/api/prisma/seed-data/forecast-groups.ts` (group member `fg_slug`) → T11 (be; ARC grants the write), and `apps/web/src/features/inventory/forecast-parameter-payload.ts` with `apps/web/src/test/inventory/forecast-parameter-payload.test.ts` (old FG fields; the RM forms keep using it) → T24 (fe). The FG item import forecast column is `FORECAST LEAD TIME` (`LEAD TIME` is the S2B supplier column).
 - N3 (legacy helpers, `flow.md` → Legacy helpers). `loadOpeningFgStock` (`forecast.stock.shared.ts:6-28`),
   `FG_SELECT` and `FORECAST_ELIGIBLE_FG_STATUSES` (`forecast.types.shared.ts:3`) stay with their behavior for
   `recipe-bom.shared.ts` and RM planning. Their queries on the forecast tables add `item_id: null` (old rows only).
@@ -103,8 +103,8 @@ Notes:
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
 | contract | ARC (contract executor) | `feature/item-s8-forecast-fg` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/forecast-item-key.migration.test.ts`, `apps/api/src/test/migration/forecast-database-contract.test.ts`, `packages/shared/src/forecast/`, `packages/shared/src/item/`, `packages/shared/src/inventory/fg/` (team mode: ARC keeps these after the lock) | `apps/web/`, `apps/api/src/modules/` |
-| be | BE (be executor) | `feature/item-s8-forecast-fg-be` | `apps/api/src/modules/application/{forecast,item,inventory,prodev}/`, `apps/api/src/modules/integration/forecast-group/`, `apps/api/src/lib/planning/settings.bootstrap.engine.ts`, `apps/api/src/worker.ts`, `apps/api/src/config/queue.ts`, `apps/api/src/test/{forecast,item,inventory,prodev,integration,reports,arch}/` (T7 in the feature worktree before T4) | `apps/web/`, `packages/`, `apps/api/prisma/` |
-| fe | FE (fe executor) | `feature/item-s8-forecast-fg-fe` | `apps/web/src/features/{forecast,item,inventory/fg}/`, `apps/web/src/features/outlet/upload/use.upload.ts`, `apps/web/src/app/(application)/{forecast,item}/`, `apps/web/src/components/layout/{sidebar.config,navigation-target}.ts`, `apps/web/src/test/{forecast,item,inventory/fg,reports,outlet/safety-stock}/`, `apps/web/src/routeTree.gen.ts` | `apps/api/`, `packages/` |
+| be | BE (be executor) | `feature/item-s8-forecast-fg-be` | `apps/api/src/modules/application/{forecast,item,inventory,prodev}/`, `apps/api/src/modules/integration/forecast-group/`, `apps/api/src/lib/planning/settings.bootstrap.engine.ts`, `apps/api/prisma/seed-data/forecast-groups.ts` (N2 grant), `apps/api/src/worker.ts`, `apps/api/src/config/queue.ts`, `apps/api/src/test/{forecast,item,inventory,prodev,integration,reports,arch}/` (T7 in the feature worktree before T4) | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE (fe executor) | `feature/item-s8-forecast-fg-fe` | `apps/web/src/features/{forecast,item,inventory/fg}/`, `apps/web/src/features/outlet/upload/use.upload.ts`, `apps/web/src/features/inventory/forecast-parameter-payload.ts` (N2), `apps/web/src/app/(application)/{forecast,item}/`, `apps/web/src/components/layout/{sidebar.config,navigation-target}.ts`, `apps/web/src/test/{forecast,item,inventory/fg,reports,outlet/safety-stock}/`, `apps/web/src/test/inventory/forecast-parameter-payload.test.ts`, `apps/web/src/routeTree.gen.ts` | `apps/api/`, `packages/` |
 | docs | ARC (orchestrator session) | `feature/item-s8-forecast-fg`, after the tracks merge | `docs/modules/forecast/`, `docs/architecture/`, `docs/prd/README.md`, Postman collection, `docs/integration/openapi.v1.json`, the plan's ledger | `apps/*/src/`, `packages/` |
 | qa | QA | `feature/item-s8-forecast-fg`, after the records commit | `docs/qa/2026-12-08-item-s8-forecast-fg.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -125,7 +125,7 @@ Notes:
 - Team mode: team
 - Positions: `SA=mikaeladityan.99@gmail.com; ARC=mikaeladityan.99@gmail.com; BE=mikaeladityan.99@gmail.com; FE=mikaeladityan.99@gmail.com; QA=mikaeladityan.99@gmail.com`
 - QA report: `docs/qa/2026-12-08-item-s8-forecast-fg.md` (black box AC1–AC22 with AC19b–AC19d, AC20b, AC20c; white box BR1–BR18)
-- Contract SHA: `PENDING`
+- Contract SHA: `da1ec83ff`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
@@ -148,3 +148,4 @@ Notes:
 | plan-review r1 | – | codex:gpt-6-luna medium | 71b85942a | Orca run_eaab10d133cc ctx_78b0a478482b | 0 | REVISE: F1 rejected with evidence, F2 clarified in bbf0eabc9 (`docs/reviews/2026-12-08-item-s8-forecast-fg-plan-r1.md`) |
 | plan-review r2 | – | codex:gpt-6-luna medium | bbf0eabc9 | Orca run_eaab10d133cc ctx_2c2c926ae477 | 0 | APPROVED (`docs/reviews/2026-12-08-item-s8-forecast-fg-plan-r2.md`) |
 | build | T7 | claude:sonnet | 5efb5c4f8 → 5b1e1fa08 | `bun run --cwd apps/api test src/test/integration/forecast-group.baseline.test.ts` (orchestrator rerun) | 0 | 3 pass, 17 expects; RED by renaming member `slug` → `slug_x`; API typecheck green with NODE_OPTIONS (L067). Spec deviation: one `sed -i` on the test file (result checked). Also the sonnet-on-orca smoke test: PASS |
+| build | T4 | claude:sonnet | 58c554986 → da1ec83ff | phase A schema; orchestrator `prisma migrate diff` → `20261208120000_forecast_item_key` (drift removed: 4 hand-written partial indexes + backup table + fg_id type change); phase B; orchestrator reruns: `bun run --cwd packages/shared gate`, `bun run test:migration src/test/migration/forecast-item-key.migration.test.ts`, psql counts | 0 | shared 3108 pass; migration 786 pass; rehearsal on dev clone: forecasts 3472 (all fg_id, item_id NULL), params 374, safety 2437 unchanged; typecheck 943 errors in 130 N2 files + 2 assigned (N2 as built). Question answered: `FORECAST LEAD TIME` |

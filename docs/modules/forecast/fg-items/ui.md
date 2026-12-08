@@ -17,7 +17,7 @@ Status: planned ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md)). This
 | `/forecast/settings` → FG Grouping | A forecast admin assigns FG items to groups (monthly) | object page section (unchanged) | – | Simpan (unchanged) | Member picker lists FG items; member card shows SKU and name |
 | `/item/fg` Builder | An editor creates or edits an FG item (weekly) | side panel wizard (unchanged, DS-F04) | side panel | Simpan in the last step (unchanged) | New step "Forecast" after "Detail", hidden without `forecast:read` and `forecast:settings` |
 | `/item/fg` list | An editor finds FG items | list report (unchanged) | – | + Tambah (unchanged) | New column "Grup Forecast" and filter "Grup Forecast" |
-| `/item/fg/import` | An editor imports FG items | wizard (unchanged) | – | unchanged | New optional columns `FORECAST GROUP`, `Z VALUE`, `LEAD TIME`, `SAFETY` |
+| `/item/fg/import` | An editor imports FG items | wizard (unchanged) | – | unchanged | New optional columns `FORECAST GROUP`, `Z VALUE`, `FORECAST LEAD TIME`, `SAFETY` |
 | `/inventory/fg` (old FG master) | – | unchanged | – | unchanged | Forecast group and parameter fields, columns, chip, builder step, and import columns removed (BR13) |
 | Sidebar | – | – | – | – | Entry "Resep (BOM) (Lama)" removed; routes `/forecast/recipe`, `/forecast/recipe/import`, `/forecast/recipe/materials/$rm_slug` removed (BR16) |
 
@@ -133,7 +133,7 @@ Kembali | Lanjut @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Template and preview | optional columns `FORECAST GROUP` (group name), `Z VALUE`, `LEAD TIME`, `SAFETY` | `POST /api/app/item/fg/import/preview`, `POST /api/app/item/fg/import/execute` | `item:fg:write`; a filled forecast cell also needs `forecast:read` + `forecast:settings` | AC18 |
+| Template and preview | optional columns `FORECAST GROUP` (group name), `Z VALUE`, `FORECAST LEAD TIME`, `SAFETY` | `POST /api/app/item/fg/import/preview`, `POST /api/app/item/fg/import/execute` | `item:fg:write`; a filled forecast cell also needs `forecast:read` + `forecast:settings` | AC18 |
 | Row error | "Grup forecast tidak ditemukan." / "Tidak punya izin mengubah forecast." | – | – | AC18 |
 
 ### Old FG master `/inventory/fg`
