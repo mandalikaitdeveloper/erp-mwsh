@@ -1,14 +1,12 @@
 import { useId, useState } from "react";
 import { FORECAST_ROLE_LABEL, ForecastRoleEnumSchema } from "@erp/shared";
-import { useGroup, useGroups } from "@/features/forecast/settings/use.settings";
-import { useDebounce } from "@/shared/hooks";
+import { useGroup } from "@/features/forecast/settings/use.settings";
 import { Button } from "@/components/ui/button";
-import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ForecastFormValues } from "../fg/builder/builder-forecast";
+import { ItemForecastGroupPicker } from "./item-forecast-group-picker";
 
-const GROUP_TAKE = 25;
 const labelClass = "block text-[10px] font-extrabold uppercase text-muted-foreground";
 const NO_GROUP = "none";
 
@@ -35,14 +33,10 @@ interface ItemForecastGroupFieldProps {
  */
 export function ItemForecastGroupField({ value, onChange, error, roleError, storedName, locked = false, onReloaded }: ItemForecastGroupFieldProps) {
   const id = useId();
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
   const [reloadError, setReloadError] = useState<string>();
-  const debouncedSearch = useDebounce(search, 300);
-  const groups = useGroups({ search: debouncedSearch || undefined, page, take: GROUP_TAKE });
+  const [pickedName, setPickedName] = useState<{ id: string; name: string }>();
   const detail = useGroup(value?.id);
-  const options = groups.data?.items ?? [];
-  const selectedName = options.find((group) => group.id === value?.id)?.name ?? detail.data?.name ?? storedName ?? "Grup terpilih";
+  const selectedName = (pickedName?.id === value?.id ? pickedName?.name : undefined) ?? detail.data?.name ?? storedName ?? "Grup terpilih";
 
   const reload = async () => {
     setReloadError(undefined);
@@ -58,48 +52,28 @@ export function ItemForecastGroupField({ value, onChange, error, roleError, stor
     <fieldset disabled={locked} className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <Label className={labelClass} htmlFor={`${id}-group`}>Grup Forecast</Label>
-        <SelectFilter
+        <ItemForecastGroupPicker
           id={`${id}-group`}
-          aria-label="Grup Forecast"
-          aria-invalid={Boolean(error)}
-          variant="outline"
-          value={value?.id ?? NO_GROUP}
+          ariaLabel="Grup Forecast"
+          invalid={Boolean(error)}
           placeholder="Pilih grup forecast"
-          canSearching
-          isLoading={groups.isLoading}
-          searchMaxLength={100}
-          onSearchChange={(next) => { if (next !== search) { setSearch(next); setPage(1); } }}
-          options={[
-            { value: NO_GROUP, label: "Tanpa grup" },
-            ...(value && !options.some((group) => group.id === value.id) ? [{ value: value.id, label: selectedName }] : []),
-            ...options.map((group) => ({ value: group.id, label: `${group.name} (${group.member_count} FG)` })),
-          ]}
-          footer={Boolean(groups.data && groups.data.total > GROUP_TAKE) && (
-            <div className="flex items-center justify-between gap-2 border-t border-border p-2">
-              <Button type="button" variant="outline" size="sm" disabled={page === 1 || groups.isFetching} onClick={() => setPage((p) => p - 1)}>Sebelumnya</Button>
-              <span className="text-xs text-muted-foreground">Halaman {page}</span>
-              <Button type="button" variant="outline" size="sm" disabled={page * GROUP_TAKE >= (groups.data?.total ?? 0) || groups.isFetching} onClick={() => setPage((p) => p + 1)}>Berikutnya</Button>
-            </div>
-          )}
-          onChange={(key) => {
+          value={value?.id ?? NO_GROUP}
+          leadingOptions={[{ value: NO_GROUP, label: "Tanpa grup" }]}
+          selectedLabel={value ? selectedName : undefined}
+          onChange={(key, group) => {
             if (key === NO_GROUP) {
               onChange(null);
               return;
             }
-            const group = options.find((candidate) => candidate.id === key);
-            if (group) onChange({ id: group.id, version: group.version, role: null }, group.name);
+            if (group) {
+              setPickedName({ id: group.id, name: group.name });
+              onChange({ id: group.id, version: group.version, role: null }, group.name);
+            }
           }}
         />
         {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         <p className="text-xs text-muted-foreground">Opsional. Item tanpa grup tetap punya parameter forecast.</p>
         {locked && <p role="status" className="text-xs text-muted-foreground">Memuat grup item...</p>}
-        {groups.isError && (
-          <div role="alert" className="text-xs text-destructive">
-            Gagal memuat daftar grup.{" "}
-            <Button type="button" variant="outline" size="sm" onClick={() => void groups.refetch()}>Coba lagi</Button>
-          </div>
-        )}
-        {!groups.isLoading && !groups.isError && options.length === 0 && <p className="text-xs text-muted-foreground">Tidak ada grup yang cocok.</p>}
       </div>
       <div className="flex flex-col gap-1.5">
         <Label className={labelClass} htmlFor={`${id}-role`}>Peran</Label>

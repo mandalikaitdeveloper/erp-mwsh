@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemFilterRow } from "@/features/item/components/item-filter-row";
 import type { ItemListType } from "@/features/item/components/item-labels";
@@ -14,6 +14,7 @@ import { CATEGORIES, READABLE_SUPPLIERS, queryStub } from "../fixtures";
 
 const GROUP_A = "0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8";
 const GROUP_B = "1c2d3e4f-5061-4b72-9c83-a4b5c6d7e8f9";
+const GROUP_FAR = "2d3e4f50-6172-4c83-8d94-b5c6d7e8f9a0";
 
 const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
@@ -53,8 +54,8 @@ function nextSearchOf(prev: Record<string, unknown>): Record<string, unknown> {
 
 async function pick(comboboxName: string, optionName: string) {
   const dialog = screen.getByRole("dialog");
-  fireEvent.keyDown(within(dialog).getByRole("combobox", { name: comboboxName }), { key: "ArrowDown" });
-  fireEvent.click(await screen.findByRole("option", { name: optionName }));
+  fireEvent.click(within(dialog).getByRole("combobox", { name: comboboxName }));
+  fireEvent.click(await screen.findByRole("option", { name: new RegExp(`^${optionName}`) }));
 }
 
 beforeAll(() => {
@@ -115,11 +116,38 @@ describe("filter Grup Forecast of the FG list (BR12, AC16)", () => {
     expect(nextSearchOf({})).toMatchObject({ forecast_group_id: "none" });
   });
 
-  it("reads at most 100 groups for the options", () => {
+  it("finds a group beyond the first page by search and writes it", async () => {
+    state.groups.mockImplementation((params: { search?: string }) => ({
+      data: params.search === "Zebra"
+        ? { items: [{ id: GROUP_FAR, name: "Zebra", version: 2, member_count: 3 }], total: 1, page: 1, take: 25, query: {} }
+        : { items: [{ id: GROUP_A, name: "Gorgeous", version: 4, member_count: 2 }], total: 60, page: 1, take: 25, query: {} },
+      isLoading: false, isError: false, isFetching: false,
+    }));
     render(<FilterHarness type="fg" />);
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
 
-    expect(state.groups).toHaveBeenCalledWith(expect.objectContaining({ take: 100 }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Grup Forecast" }));
+    expect(screen.queryByRole("option", { name: /^Zebra/ })).toBeNull();
+    fireEvent.change(await screen.findByPlaceholderText("Cari..."), { target: { value: "Zebra" } });
+    await waitFor(() => expect(state.groups).toHaveBeenCalledWith(expect.objectContaining({ search: "Zebra", page: 1 })));
+    fireEvent.click(await screen.findByRole("option", { name: /^Zebra/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+
+    expect(nextSearchOf({})).toMatchObject({ forecast_group_id: GROUP_FAR });
+  });
+
+  it("pages the group options with Berikutnya", async () => {
+    state.groups.mockImplementation((params: { page?: number }) => ({
+      data: { items: [{ id: GROUP_A, name: "Gorgeous", version: 4, member_count: 2 }], total: 60, page: params.page ?? 1, take: 25, query: {} },
+      isLoading: false, isError: false, isFetching: false,
+    }));
+    render(<FilterHarness type="fg" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Grup Forecast" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Berikutnya" }));
+
+    expect(state.groups).toHaveBeenCalledWith(expect.objectContaining({ page: 2, take: 25 }));
   });
 
   it("is not on the RM list", () => {
