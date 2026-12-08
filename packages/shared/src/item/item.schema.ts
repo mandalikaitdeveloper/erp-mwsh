@@ -18,6 +18,7 @@ export const ITEM_SORT_KEYS = ["sku", "name", "category", "status", "updated_at"
 export const ITEM_FG_REPORT_COLUMN_KEYS = [
   "sku", "name", "category", "unit", "status", "size", "gender", "is_others",
   "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
+  "forecast_group",
 ] as const;
 export const ITEM_RM_REPORT_COLUMN_KEYS = [
   "sku", "name", "category", "unit", "status", "min_stock", "is_others",

@@ -547,7 +547,7 @@ model FinishGoodForecastParam {
 
   fg             FinishGood?    @relation(fields: [fg_id], references: [id], onDelete: Cascade)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
-  item           Item?          @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  item           Item?          @relation(fields: [item_id, item_type], references: [id, type], onDelete: Cascade, onUpdate: Restrict)
   forecast_group ForecastGroup? @relation(fields: [forecast_group_id], references: [id], onDelete: SetNull)
 
   @@index([forecast_group_id])
