@@ -11,6 +11,7 @@ import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/bounda
 // Others already stores safety up to this value, so the group contract accepts it too.
 export const FORECAST_MEMBER_PERCENTAGE_MAX = 999.99;
 export const ForecastMemberPercentageSchema = z.number().min(0).max(FORECAST_MEMBER_PERCENTAGE_MAX);
+export type ForecastMemberPercentageDTO = z.infer<typeof ForecastMemberPercentageSchema>;
 
 export const ResponseForecastGroupMembershipSchema = z
   .object({
