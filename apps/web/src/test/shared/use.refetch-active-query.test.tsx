@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 // Each service keeps its real exports; only list/detail are replaced.
-vi.mock("@/features/forecast/recipe/recipe.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
+vi.mock("@/features/item/fg/fg.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/inventory/fg/stock/reject/reject.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/inventory/fg/fg.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/inventory/rm/rm.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
@@ -16,7 +16,7 @@ vi.mock("@/features/suppliers/fragrance/fragrance.service", async (importOrigina
 vi.mock("@/features/suppliers/supplier.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/warehouse/warehouse.service", async (importOriginal) => ({ ...(await importOriginal<object>()), list: vi.fn(), detail: vi.fn() }));
 
-import * as recipeService from "@/features/forecast/recipe/recipe.service";
+import * as itemFgService from "@/features/item/fg/fg.service";
 import * as rejectService from "@/features/inventory/fg/stock/reject/reject.service";
 import * as fgService from "@/features/inventory/fg/fg.service";
 import * as rmService from "@/features/inventory/rm/rm.service";
@@ -26,7 +26,7 @@ import * as outletService from "@/features/outlet/outlet.service";
 import * as fragranceService from "@/features/suppliers/fragrance/fragrance.service";
 import * as supplierService from "@/features/suppliers/supplier.service";
 import * as warehouseService from "@/features/warehouse/warehouse.service";
-import { useRecipe } from "@/features/forecast/recipe/use.recipe";
+import { useFgItems } from "@/features/item/fg/use.fg";
 import { useRejectFG } from "@/features/inventory/fg/stock/reject/use.reject";
 import { useInventoryFG } from "@/features/inventory/fg/use.fg";
 import { useInventoryRM } from "@/features/inventory/rm/use.rm";
@@ -55,7 +55,7 @@ function errorQueries(qc: QueryClient) {
 }
 
 const cases: Array<[string, Service, () => HookResult]> = [
-    ["useRecipe", recipeService, () => useRecipe({ page: 1 })],
+    ["useFgItems", itemFgService, () => useFgItems({ page: 1, take: 25 })],
     ["useRejectFG", rejectService, () => useRejectFG({ page: 1, take: 25 } as never)],
     ["useInventoryFG", fgService, () => useInventoryFG({ page: 1, take: 25 } as never)],
     ["useInventoryRM", rmService, () => useInventoryRM({ page: 1, take: 25 } as never)],
