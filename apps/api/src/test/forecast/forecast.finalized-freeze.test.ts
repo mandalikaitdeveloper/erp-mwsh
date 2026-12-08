@@ -315,7 +315,7 @@ describe("frozen month rejects new rows", () => {
                 { item_id: newcomer.id, start_month: 3, start_year: 2026, horizon: 2, model_used: "SIMPLE_MOVING_AVERAGE" },
                 ACTOR,
             );
-            await Bun.sleep(300);
+            await waitForAdvisoryWaiter();
             await holder.query("COMMIT");
             await pending;
         } finally {
@@ -331,6 +331,20 @@ describe("frozen month rejects new rows", () => {
         })).not.toBeNull();
     });
 });
+
+// L381/T07: observe the waiter in pg_locks instead of sleeping. The run is proven blocked on the advisory lock before the holder commits.
+async function waitForAdvisoryWaiter(timeoutMs = 5_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const rows = await prisma.$queryRaw<Array<{ waiting: number }>>`
+            SELECT count(*)::int AS waiting FROM pg_locks l
+            WHERE l.locktype = 'advisory' AND NOT l.granted
+              AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+        if ((rows[0]?.waiting ?? 0) > 0) return;
+        await Bun.sleep(10);
+    }
+    throw new Error("No advisory lock waiter observed.");
+}
 
 describe("finalized period view is frozen", () => {
     test.each([false, true])("captured tab %s excludes the FG from the live opposite tab", async (isOthers) => {
