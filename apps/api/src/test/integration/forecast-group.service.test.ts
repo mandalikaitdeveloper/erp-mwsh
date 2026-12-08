@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
-import { FG_STATUS } from "@erp/shared/enums";
 import {
     INTEGRATION_FORECAST_GROUP_MEMBERS_MAX, ResponseIntegrationForecastGroupPageSchema,
     type QueryIntegrationForecastGroupPageDTO,
@@ -14,6 +13,7 @@ import {
 // 2026-11-19 Asia/Jakarta: the latest closed month is 2026-10 (AC11, AC12).
 const NOW = new Date("2026-11-19T05:00:00Z");
 const MIB_3 = 3 * 1024 * 1024;
+const ITEM_STATUS = ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] as const;
 
 const query = (search: string, extra: Partial<QueryIntegrationForecastGroupPageDTO> = {}): QueryIntegrationForecastGroupPageDTO =>
     ({ page: 1, take: 25, search, ...extra });
@@ -148,15 +148,15 @@ describe("members and counts (BR6, BR9)", () => {
         expect(result.items.find((item) => item.id === empty.id)).toMatchObject({ member_count: 0, members: [] });
     });
 
-    test("sends every FG status value and the page parses with the shared response schema", async () => {
+    test("sends every item status value and the page parses with the shared response schema", async () => {
         await cleanupForecastGroupFixtures();
         const group = await createGroup(`${P} stat Alpha`);
-        await createFgs(FG_STATUS.map((status, i) => ({ code: `${P}-stat-${i}`, groupId: group.id, status, role: i % 2 === 0 ? "VIAL" : null })));
+        await createFgs(ITEM_STATUS.map((status, i) => ({ code: `${P}-stat-${i}`, groupId: group.id, status, role: i % 2 === 0 ? "VIAL" : null })));
 
         const result = await forecastGroupService.page(query(P), NOW);
 
         expect(ResponseIntegrationForecastGroupPageSchema.safeParse(result).success).toBe(true);
-        expect(result.items[0]!.members.map((m) => m.status).sort()).toEqual([...FG_STATUS].sort());
+        expect(result.items[0]!.members.map((m) => m.status).sort()).toEqual([...ITEM_STATUS].sort());
     });
 
     test("orders members MAIN_BOTTLE, VIAL, ATOMIZER, SINGLE, then no role, then code (AC13)", async () => {
@@ -352,14 +352,13 @@ describe("member caps (BR14, N5)", () => {
 
     test("heavy 4-byte members stop at 3 MiB of serialized members, later sections shrink to none (AC21)", async () => {
         await cleanupForecastGroupFixtures();
-        // Unique ASCII code of 100 characters (finish_goods.code is VARCHAR(100)); the emoji name keeps 400 bytes.
+        // Unique ASCII SKU of 100 characters (items.sku is VARCHAR(100)); the emoji name keeps 400 bytes and ends in a unique ASCII tail.
         const code = (index: number) => `${P}-h-${String(index).padStart(5, "0")}`.padEnd(100, "a");
         const groups = await Promise.all(Array.from({ length: 10 }, (_, i) => createGroup(`${P} heavy ${String(i).padStart(2, "0")}`)));
         await createFgs(groups.flatMap((group, g) => Array.from({ length: 500 }, (_, m) => {
             const index = g * 500 + m;
             return {
-                code: code(index), name: "😀".repeat(100), groupId: group.id,
-                slug: `${P}-h-${String(index).padStart(5, "0")}-${"a".repeat(150)}`.slice(0, 150),
+                code: code(index), name: `${"😀".repeat(200)} ${P}-h-${String(index).padStart(5, "0")}`, groupId: group.id,
             };
         })));
 

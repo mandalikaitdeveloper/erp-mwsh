@@ -7,7 +7,7 @@ import prisma from "../../config/prisma.js";
 import { flushRedis } from "../setup.js";
 import { cleanupIntegrationClients, createIntegrationClientWithKey } from "./integration.fixture.js";
 import {
-    addIssuance, cleanupForecastGroupFixtures, createChannel, createFgs, createGroup, FG_FIXTURE_PREFIX as P,
+    addIssuance, cleanupForecastGroupFixtures, createChannel, createFgs, createGroup, createOldFgMember, FG_FIXTURE_PREFIX as P,
 } from "./forecast-group.fixture.js";
 
 const BASE = "/api/integration/v1/forecast-groups";
@@ -16,7 +16,7 @@ let auth: { Authorization: string } = { Authorization: "" };
 let catalogOnly: { Authorization: string } = { Authorization: "" };
 let warehouseOnly: { Authorization: string } = { Authorization: "" };
 
-type Member = { slug: string; code: string; name: string; role: string | null; status: string };
+type Member = { code: string; name: string; role: string | null; status: string };
 type Section = { kind: string; id: string | null; name: string | null; member_count: number; members: Member[] };
 type PageBody = { status: string; data: { items: Section[]; total: number; page: number; take: number } };
 
@@ -209,10 +209,43 @@ describe("response shape (AB5, AC7)", () => {
 
         for (const section of body.data.items) {
             expect(Object.keys(section).sort()).toEqual(["id", "kind", "member_count", "members", "name"]);
-            for (const member of section.members) expect(Object.keys(member).sort()).toEqual(["code", "name", "role", "slug", "status"]);
+            for (const member of section.members) expect(Object.keys(member).sort()).toEqual(["code", "name", "role", "status"]);
         }
         expect(Object.keys(body.data).sort()).toEqual(["items", "page", "take", "total"]);
         expect(text).not.toMatch(/issu|qty|percent|version|deleted_at|updated_by|created_by|warning|eligib/i);
+    });
+});
+
+describe("members are FG items (BR5, BR14, AC20, AC20c)", () => {
+    const members = async (groupName: string): Promise<{ count: number; members: Member[] }> => {
+        const { body } = await page(`search=${encodeURIComponent(groupName)}`);
+        const section = body.data.items.find((item) => item.name === groupName)!;
+        return { count: section.member_count, members: section.members };
+    };
+
+    test("code is the SKU, name comes from the item, and no slug is sent (AC20)", async () => {
+        const group = await createGroup(`${P} ac20`);
+        await createFgs([
+            { code: "itfg-rs-100", name: "Rose EDP 100 ml", groupId: group.id, role: "MAIN_BOTTLE" },
+            { code: "itfg-ll-50", name: "Lily EDP 50 ml", groupId: group.id, role: "VIAL" },
+        ]);
+
+        const result = await members(`${P} ac20`);
+
+        expect(result.count).toBe(2);
+        expect(result.members.map((m) => [m.code, m.name])).toEqual([["itfg-rs-100", "Rose EDP 100 ml"], ["itfg-ll-50", "Lily EDP 50 ml"]]);
+        for (const member of result.members) expect(Object.keys(member).sort()).toEqual(["code", "name", "role", "status"]);
+    });
+
+    test("an old FG member (fg_id, no item_id) is never read: not listed, not counted (AC20c)", async () => {
+        const group = await createGroup(`${P} ac20c`);
+        await createFgs([{ code: "itfg-ac20c-a", name: "Item A", groupId: group.id }]);
+        await createOldFgMember("itfg-ac20c-old", group.id);
+
+        const result = await members(`${P} ac20c`);
+
+        expect(result.count).toBe(1);
+        expect(result.members.map((m) => m.code)).toEqual(["itfg-ac20c-a"]);
     });
 });
 
