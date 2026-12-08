@@ -241,6 +241,24 @@ test("flags a worker that ignores a safeParse result", async () => {
     ]);
 });
 
+test("flags a queue processor that reads job.data without a schema parse", async () => {
+    const root = await fixture({
+        "apps/api/src/queues/example.processor.ts":
+            "export const exampleProcessor = async (job: Job) => { logger.info(\"x\", { data: job.data }); };\n",
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/queues/example.processor.ts"])).toEqual([
+        expect.objectContaining({ rule: "BSEC005", line: 1 }),
+    ]);
+});
+
+test("passes a queue processor that parses job.data", async () => {
+    const root = await fixture({
+        "apps/api/src/queues/activity-log.processor.ts":
+            "export const p = async (job: Job) => { const data = CleanJobPayloadSchema.parse(job.data); return data.days; };\n",
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/queues/activity-log.processor.ts"])).toEqual([]);
+});
+
 test("flags frontend token storage, raw HTML, and secret-like VITE variables", async () => {
     const root = await fixture({
         "apps/web/src/features/user/user.tsx": [

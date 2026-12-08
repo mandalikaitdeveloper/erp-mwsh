@@ -72,3 +72,70 @@ test("R002: exempt handlers (refreshHandler) are not flagged", () => {
     );
     expect(r002.check(p)).toEqual([]);
 });
+
+const FACTORY_ROUTE = `import { createHandlers, executeHandler } from "./user.controller.js";
+const r: any = {};
+const fgHandlers = createHandlers("FG");
+r.post("/save", fgHandlers.save);
+r.post("/execute", executeHandler("FG"));`;
+
+test("R002: flags a handler from a factory object (fgHandlers.save) without logActivity", () => {
+    const p = withFiles(
+        FACTORY_ROUTE,
+        `export const createHandlers = (type: string) => ({
+            save: async (c: any) => ApiResponse.sendSuccess(c, { type }, 200),
+        });
+        export const executeHandler = (type: string) => async (c: any) => {
+            await logActivity(c, "CREATE", type);
+            return ApiResponse.sendSuccess(c, {}, 202);
+        };`,
+    );
+
+    const v = r002.check(p);
+
+    expect(v.map((item) => item.message)).toEqual([expect.stringContaining("fgHandlers.save")]);
+});
+
+test("R002: flags a handler factory call (executeHandler(\"FG\")) without logActivity", () => {
+    const p = withFiles(
+        FACTORY_ROUTE,
+        `export const createHandlers = (type: string) => ({
+            save: async (c: any) => {
+                await logActivity(c, "CREATE", type);
+                return ApiResponse.sendSuccess(c, {}, 200);
+            },
+        });
+        export const executeHandler = (type: string) => async (c: any) => ApiResponse.sendSuccess(c, { type }, 202);`,
+    );
+
+    const v = r002.check(p);
+
+    expect(v.map((item) => item.message)).toEqual([expect.stringContaining("executeHandler")]);
+});
+
+test("R002: passes factory handlers that call logActivity", () => {
+    const p = withFiles(
+        FACTORY_ROUTE,
+        `export const createHandlers = (type: string) => ({
+            save: async (c: any) => {
+                await logActivity(c, "CREATE", type);
+                return ApiResponse.sendSuccess(c, {}, 200);
+            },
+        });
+        export const executeHandler = (type: string) => async (c: any) => {
+            await logActivity(c, "CREATE", type);
+            return ApiResponse.sendSuccess(c, {}, 202);
+        };`,
+    );
+
+    expect(r002.check(p)).toEqual([]);
+});
+
+test("R002: keeps the exemption for a preview factory call (previewHandler(\"FG\"))", () => {
+    const p = withFiles(
+        `import { previewHandler } from "./user.controller.js";\nconst r: any = {};\nr.post("/preview", previewHandler("FG"));`,
+        `export const previewHandler = (type: string) => async (c: any) => ApiResponse.sendSuccess(c, { type }, 200);`,
+    );
+
+    expect(r002.check(p)).toEqual([]);
+});

@@ -2,7 +2,6 @@ import { Worker } from 'bullmq';
 import type { Processor } from 'bullmq';
 import { logger } from './lib/logger.js';
 import { bullConnection, QUEUES } from './config/queue.js';
-import { exampleProcessor } from './queues/example.processor.js';
 import { exchangeRateProcessor, bootstrapExchangeRate } from './queues/exchange-rate.processor.js';
 import { redisClient } from './config/redis.js';
 import { activityLogProcessor, bootstrapActivityLogCleanup } from './queues/activity-log.processor.js';
@@ -68,7 +67,6 @@ function registerQueue(name: string, processor: Processor) {
   attachWorkerLogging(name, worker);
 }
 
-registerQueue(QUEUES.EXAMPLE, exampleProcessor);
 registerQueue(QUEUES.FX_RATE, exchangeRateProcessor);
 bootstrapExchangeRate().catch((error: unknown) =>
   logger.error('Exchange rate bootstrap failed', {

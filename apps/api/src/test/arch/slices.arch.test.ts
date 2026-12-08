@@ -1,39 +1,22 @@
 import { test, expect } from "bun:test";
+import { compareWithBaseline, findCrossFeatureImports, type SourceFile } from "./cross-feature-imports.js";
+import { S1_BASELINE } from "./s1-baseline.js";
 
-// S1: a service must not import another top-level feature's files. A top-level
-// feature = first path segment under modules/application/. Promoted from
-// report-only to a hard assertion after the codebase was confirmed clean
-// (zero cross-feature service imports). Cross-feature sharing belongs in lib.
-test("S1: services do not import across top-level features", async () => {
-    const featureOf = (path: string): string | null => {
-        const m = path.match(/src\/modules\/application\/([^/]+)\//);
-        return m ? m[1]! : null;
-    };
-
-    const crossImports: string[] = [];
-    const glob = new Bun.Glob("src/modules/application/**/*.service.ts");
-    for await (const path of glob.scan(".")) {
-        const ownFeature = featureOf(path);
-        if (!ownFeature) continue;
-        const content = await Bun.file(path).text();
-        const importRe = /from\s+["'](\.[^"']+)["']/g;
-        for (const match of content.matchAll(importRe)) {
-            const spec = match[1]!;
-            // Resolve only the feature segment if the import reaches into
-            // modules/application/<otherFeature>/...
-            const reaches = spec.match(/modules\/application\/([^/]+)\//);
-            if (reaches && reaches[1] !== ownFeature) {
-                crossImports.push(`${path} -> ${spec}`);
-            }
-        }
+// S1 (A02): a file of one top-level feature must not import a file of another top-level feature.
+// A top-level feature = first path segment under modules/application/. Cross-feature sharing belongs
+// in src/lib/** or @erp/shared. Known hits live in s1-baseline.ts; a stale row fails, so the list only shrinks.
+test("S1: modules do not import across top-level features", async () => {
+    const files: SourceFile[] = [];
+    for await (const path of new Bun.Glob("src/modules/application/**/*.ts").scan(".")) {
+        files.push({ path, content: await Bun.file(path).text() });
     }
 
-    if (crossImports.length > 0) {
-        console.log(
-            `[S1] ${crossImports.length} cross-feature service import(s):\n  ` +
-                crossImports.join("\n  "),
-        );
-    }
-    // Cross-feature service imports are forbidden — share via src/lib/** instead.
-    expect(crossImports).toEqual([]);
+    const { unlisted, stale } = compareWithBaseline(findCrossFeatureImports(files), S1_BASELINE);
+
+    expect(unlisted.map((hit) => `[S1] new cross-feature import: ${hit.file} -> ${hit.target}`)).toEqual([]);
+    expect(stale.map((row) => `[S1] stale s1-baseline.ts row (import moved; delete the row): ${row.file} -> ${row.target}`)).toEqual([]);
+});
+
+test("S1 baseline rows give a reason", () => {
+    for (const row of S1_BASELINE) expect(row.reason.length).toBeGreaterThan(20);
 });

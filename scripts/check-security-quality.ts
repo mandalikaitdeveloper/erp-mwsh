@@ -129,7 +129,7 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
         );
     }
 
-    if (file.endsWith(".worker.ts") && /\bjob\.data\b/.test(source)) {
+    if ((file.endsWith(".worker.ts") || file.endsWith(".processor.ts")) && /\bjob\.data\b/.test(source)) {
         const parseCall = /\.(parse|safeParse)\s*\(\s*job\.data\s*\)/.exec(source);
         const safeParseAssignment = /\b(?:const|let)\s+(\w+)\s*=\s*[^;\n]*\.safeParse\s*\(\s*job\.data\s*\)/.exec(source);
         const safeParseResultUsed = safeParseAssignment?.[1] !== undefined &&
@@ -140,7 +140,7 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
                 file,
                 source,
                 parseCall?.index ?? source.indexOf("job.data"),
-                "Queue workers must validate job.data with the worker payload schema and use the validated result.",
+                "Queue workers and processors must validate job.data with the worker payload schema and use the validated result.",
             ));
         }
     }
