@@ -46,7 +46,7 @@ erDiagram
 
 | Prisma model (table) | Change | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `FinishGoodForecastParam` (`finish_good_forecast_params`) | New `id` (autoincrement) becomes the PK; `fg_id` becomes nullable and unique; new `item_id`, `item_type` | `@@unique([fg_id])`, `@@unique([item_id])`; composite FK `(item_id, item_type)` → `items (id, type)` `onDelete: Restrict`; CHECK `num_nonnulls(fg_id, item_id) = 1`; CHECK `item_type IS NULL OR item_type = 'FG'`; CHECK `(item_id IS NULL) = (item_type IS NULL)` | existing group and role indexes kept | planned |
+| `FinishGoodForecastParam` (`finish_good_forecast_params`) | New `id` (autoincrement) becomes the PK; `fg_id` becomes nullable and unique; new `item_id`, `item_type` | `@@unique([fg_id])`, `@@unique([item_id])`; composite FK `(item_id, item_type)` → `items (id, type)` `onDelete: Cascade` (changed during T13, 2026-12-08: the parameter row is item configuration, like the old FG `Cascade`; a Restrict FK blocked every item delete once each FG item got a parameter row); CHECK `num_nonnulls(fg_id, item_id) = 1`; CHECK `item_type IS NULL OR item_type = 'FG'`; CHECK `(item_id IS NULL) = (item_type IS NULL)` | existing group and role indexes kept | planned |
 | `Forecast` (`forecasts`) | `fg_id` becomes nullable; new `item_id`, `item_type` | `@@unique([fg_id, month, year])` kept; new `@@unique([item_id, month, year])`; same composite FK and three CHECKs; existing month, year, ratio CHECKs kept | new `@@index([item_id])` is covered by the unique; existing indexes kept | planned |
 | `FGSafetyStock` (`fg_safety_stocks`) | `fg_id` becomes nullable; new `item_id`, `item_type` | `@@unique([fg_id, month, year])` kept; new `@@unique([item_id, month, year])`; same composite FK and three CHECKs | – | planned |
 | `ForecastGroup` (`forecast_groups`) | none; `members` now holds old and item rows | unchanged | unchanged | unchanged |
@@ -84,7 +84,7 @@ Production rule: `migrate deploy` only; never reset.
 | Model | Strategy | Archive / retention | Reason |
 |---|---|---|---|
 | `FinishGoodForecastParam`, `Forecast`, `FGSafetyStock` | unchanged (hard delete by reset and history clear, scoped to item rows) | old FG rows stay until S12 fills `item_id` and drops `fg_id` | BR4, ADR 0029 |
-| `items` referenced by the new FK | `Restrict` | items use soft delete (`deleted_at`); a permanent item delete with forecast rows is refused | Restrict keeps the forecast history |
+| `items` referenced by the new FKs | `Restrict` from `forecasts` and `fg_safety_stocks`; `Cascade` from `finish_good_forecast_params` | items use soft delete (`deleted_at`); a permanent item delete with forecast or safety rows is refused (409 `ITEM_HAS_FORECAST`); its parameter row goes with the item | Restrict keeps the forecast history; the parameter row is configuration |
 
 ## Data rules
 
