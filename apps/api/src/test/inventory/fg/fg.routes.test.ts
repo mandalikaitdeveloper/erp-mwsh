@@ -119,34 +119,16 @@ describe("GET /api/app/inventory/fg", () => {
         expect(body.data.page).toBe(1);
     });
 
-    test("forecast_param present with inventory:fg-forecast:read", async () => {
+    test("list items carry no forecast_param or forecast_group, with or without the forecast read key (BR13)", async () => {
         await createFG();
-        const res = await app.request("/api/app/inventory/fg", { headers: auth(superToken) });
-        const body = (await res.json()) as {
-            data: { items: Array<{ code: string; forecast_param: unknown }> };
-        };
-        const item = body.data.items.find((i) => i.code === "RT-FG-001");
-        expect(item?.forecast_param).not.toBeNull();
-    });
-
-    test("forecast_param null without inventory:fg-forecast:read", async () => {
-        await createFG();
-        const res = await app.request("/api/app/inventory/fg", { headers: auth(noFcstToken) });
-        const body = (await res.json()) as {
-            data: { items: Array<{ code: string; forecast_param: unknown }> };
-        };
-        const item = body.data.items.find((i) => i.code === "RT-FG-001");
-        expect(item?.forecast_param).toBeNull();
-    });
-
-    test("forecast_param present for is_system user even without inventory:fg-forecast:read", async () => {
-        await createFG();
-        const res = await app.request("/api/app/inventory/fg", { headers: auth(isSystemNoFcstToken) });
-        const body = (await res.json()) as {
-            data: { items: Array<{ code: string; forecast_param: unknown }> };
-        };
-        const item = body.data.items.find((i) => i.code === "RT-FG-001");
-        expect(item?.forecast_param).not.toBeNull();
+        for (const t of [superToken, noFcstToken, isSystemNoFcstToken]) {
+            const res = await app.request("/api/app/inventory/fg", { headers: auth(t) });
+            const body = (await res.json()) as { data: { items: Array<Record<string, unknown>> } };
+            const item = body.data.items.find((i) => i.code === "RT-FG-001");
+            expect(item).toBeDefined();
+            expect(item).not.toHaveProperty("forecast_param");
+            expect(item).not.toHaveProperty("forecast_group");
+        }
     });
 
     test("trash=true returns only soft-deleted", async () => {
@@ -170,20 +152,6 @@ describe("POST /api/app/inventory/fg", () => {
         const body = (await res.json()) as { data: { code: string; slug: string } };
         expect(body.data.code).toBe("RT-FG-001");
         expect(body.data.slug).toBe("route-test-fg");
-    });
-
-    test("inventory writer cannot create EDAR and SAFETY without forecast write", async () => {
-        const res = await app.request("/api/app/inventory/fg", {
-            method: "POST",
-            headers: json(inventoryWriterToken),
-            body: JSON.stringify({
-                ...BASE_BODY,
-                distribution_percentage: 125,
-                safety_percentage: 150,
-            }),
-        });
-        expect(res.status).toBe(403);
-        expect(await prisma.finishGood.count({ where: { code: BASE_BODY.code } })).toBe(0);
     });
 
     test("400 on duplicate code", async () => {
@@ -244,44 +212,15 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
         expect(body.data.name).toBe("Updated Name");
     });
 
-    test("inventory writer cannot update EDAR and SAFETY without forecast write", async () => {
-        await createFG({ distribution_percentage: 25, safety_percentage: 30 });
-        const res = await app.request("/api/app/inventory/fg/route-test-fg", {
-            method: "PATCH",
-            headers: json(inventoryWriterToken),
-            body: JSON.stringify({
-                distribution_percentage: 125,
-                safety_percentage: 150,
-            }),
-        });
-        expect(res.status).toBe(403);
-
-        const updated = await prisma.finishGood.findUniqueOrThrow({
-            where: { code: BASE_BODY.code },
-            include: { forecast_param: true },
-        });
-        expect(updated.forecast_param?.distribution_percentage.toNumber()).toBe(25);
-        expect(updated.forecast_param?.safety_percentage.toNumber()).toBe(30);
-    });
-
-    test("403 without inventory write preserves EDAR and SAFETY", async () => {
-        await createFG({ distribution_percentage: 25, safety_percentage: 30 });
+    test("403 without inventory write changes nothing", async () => {
+        await createFG();
         const res = await app.request("/api/app/inventory/fg/route-test-fg", {
             method: "PATCH",
             headers: json(noPermToken),
-            body: JSON.stringify({
-                distribution_percentage: 125,
-                safety_percentage: 150,
-            }),
+            body: JSON.stringify({ name: "Blocked Name" }),
         });
         expect(res.status).toBe(403);
-
-        const unchanged = await prisma.finishGood.findUniqueOrThrow({
-            where: { code: BASE_BODY.code },
-            include: { forecast_param: true },
-        });
-        expect(unchanged.forecast_param?.distribution_percentage.toNumber()).toBe(25);
-        expect(unchanged.forecast_param?.safety_percentage.toNumber()).toBe(30);
+        expect((await prisma.finishGood.findUniqueOrThrow({ where: { code: BASE_BODY.code } })).name).not.toBe("Blocked Name");
     });
 
     test("404 on unknown slug", async () => {
@@ -644,7 +583,6 @@ describe("GET /api/app/inventory/fg/export", () => {
         });
         expect(exportSpy).toHaveBeenCalledWith(
             expect.objectContaining({ visibleColumns: "code,name" }),
-            expect.any(Object),
         );
     });
 });

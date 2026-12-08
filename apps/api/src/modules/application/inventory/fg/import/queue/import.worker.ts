@@ -145,11 +145,7 @@ export async function processFGImportJob(
         category_id:             r.category ? categoryMap.get(r.category)! : null,
         size_id:                 sizeMap.get(r.size)!,
         unit_id:                 r.uom ? unitMap.get(r.uom)! : null,
-        safety_percentage:       r.safety_percentage,
-        distribution_percentage: r.distribution_percentage,
         is_others:               r.is_others,
-        z_value:                 r.z_value,
-        lead_time:               r.lead_time,
         updated_by:              "SYSTEM_IMPORT",
     }));
 

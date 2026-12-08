@@ -45,10 +45,10 @@ describe("FG Import Service (Task 5)", () => {
         spyOn(fgImportQueue, "getJob").mockRestore();
     });
 
-    test("preview parses buffer, caches result, and returns preview DTO", async () => {
+    test("preview parses buffer, caches result, ignores forecast columns, and returns preview DTO", async () => {
         const mockRows = [
-            ["SLUG", "CODE", "NAME", "GENDER", "SIZE", "DISTRIBUTION", "SAFETY"],
-            ["", "CODE-1", "FG 1", "UNISEX", "40", "125", "150"],
+            ["SLUG", "CODE", "NAME", "GENDER", "SIZE", "DISTRIBUTION", "SAFETY", "Z VALUE", "LEAD TIME"],
+            ["", "CODE-1", "FG 1", "UNISEX", "40", "125", "150", "2.33", "45"],
         ];
         spyOn(csv, "ParseCSV").mockReturnValueOnce(mockRows);
         spyOn(ImportCacheService, "save").mockResolvedValueOnce();
@@ -59,22 +59,10 @@ describe("FG Import Service (Task 5)", () => {
         expect(res.valid).toBe(1);
         expect(res.rows[0]!.code).toBe("CODE-1");
         expect(res.rows[0]!.slug).toBeNull();
-        expect(res.rows[0]!.distribution_percentage).toBe(125);
-        expect(res.rows[0]!.safety_percentage).toBe(150);
-    });
-
-    test("preview defaults missing EDAR and SAFETY columns to zero", async () => {
-        const mockRows = [
-            ["SLUG", "CODE", "NAME", "GENDER", "SIZE"],
-            ["", "CODE-DEFAULT", "FG Default", "UNISEX", "40"],
-        ];
-        spyOn(csv, "ParseCSV").mockReturnValueOnce(mockRows);
-        spyOn(ImportCacheService, "save").mockResolvedValueOnce();
-
-        const res = await preview(Buffer.from("dummy"), "owner@test.local");
-
-        expect(res.rows[0]!.distribution_percentage).toBe(0);
-        expect(res.rows[0]!.safety_percentage).toBe(0);
+        // BR13: forecast columns in a file are ignored; the preview row has no forecast key.
+        for (const key of ["distribution_percentage", "safety_percentage", "z_value", "lead_time"]) {
+            expect(res.rows[0]).not.toHaveProperty(key);
+        }
     });
 
     test("getPreview throws NotFoundError when cache is missing", async () => {

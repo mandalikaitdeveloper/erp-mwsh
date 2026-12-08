@@ -23,18 +23,19 @@ async function cleanup() {
 beforeAll(cleanup);
 afterEach(cleanup);
 
-for (const kind of ["fg", "rm"] as const) {
+// FG forecast parameters left the old FG master (S8 BR13); only the RM gates remain here.
+for (const kind of ["rm"] as const) {
     const base = `/api/app/inventory/${kind}`;
     const write = `inventory:${kind}:write`;
     const forecastWrite = `inventory:${kind}-forecast:write`;
-    const body = kind === "fg" ? { code: `${prefix}FG`, name: `${prefix}FG`, size: 100 } : { name: `${prefix}RM`, unit: "PCS" };
-    const fields = kind === "fg" ? [{ z_value: null }, { lead_time: 0 }, { distribution_percentage: 0 }, { safety_percentage: null }] : [{ z_value: null }, { z_value: 0 }];
+    const body = { name: `${prefix}RM`, unit: "PCS" };
+    const fields = [{ z_value: null }, { z_value: 0 }];
 
     test(`${kind} create requires forecast write for explicit parameters, including null and zero`, async () => {
         for (const field of fields) {
             expect((await request(base, "POST", [write, `inventory:${kind}-forecast:read`], { ...body, ...field })).status).toBe(403);
         }
-        expect(kind === "fg" ? await prisma.finishGood.count({ where: { code: body.code } }) : await prisma.rawMaterial.count({ where: { name: body.name } })).toBe(0);
+        expect(await prisma.rawMaterial.count({ where: { name: body.name } })).toBe(0);
     });
 
     test(`${kind} master-only create and edit preserve forecast values`, async () => {
@@ -43,16 +44,14 @@ for (const kind of ["fg", "rm"] as const) {
         const data: { data: { slug: string } } = await created.json();
         const path = `${base}/${data.data.slug}`;
         for (const field of fields) {
-            expect((await request(path, kind === "fg" ? "PATCH" : "PUT", [write], { name: `${prefix}blocked`, ...field })).status).toBe(403);
+            expect((await request(path, "PUT", [write], { name: `${prefix}blocked`, ...field })).status).toBe(403);
         }
-        expect((await request(path, kind === "fg" ? "PATCH" : "PUT", [write], { description: "ordinary master edit", ...(kind === "rm" ? { name: `${prefix}edited` } : {}) })).status).toBe(200);
-        const row = kind === "fg"
-            ? await prisma.finishGood.findUniqueOrThrow({ where: { slug: data.data.slug }, include: { forecast_param: true } })
-            : await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: data.data.slug }, include: { forecast_param: true } });
+        expect((await request(path, "PUT", [write], { description: "ordinary master edit", name: `${prefix}edited` })).status).toBe(200);
+        const row = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: data.data.slug }, include: { forecast_param: true } });
         expect(row.forecast_param?.z_value?.toNumber()).toBe(2.33);
         expect(row.name).not.toBe(`${prefix}blocked`);
-        expect((await request(path, kind === "fg" ? "PATCH" : "PUT", [forecastWrite], { z_value: 3 })).status).toBe(403);
-        expect((await request(path, kind === "fg" ? "PATCH" : "PUT", [write, forecastWrite], { z_value: 3 })).status).toBe(200);
+        expect((await request(path, "PUT", [forecastWrite], { z_value: 3 })).status).toBe(403);
+        expect((await request(path, "PUT", [write, forecastWrite], { z_value: 3 })).status).toBe(200);
     });
 
     test(`${kind} omitted parameters allow defaults and system claims bypass both write gates`, async () => {
@@ -62,13 +61,22 @@ for (const kind of ["fg", "rm"] as const) {
     });
 }
 
-test("FG builder blocks parameter payload without forecast write before creating records", async () => {
-    expect((await request("/api/app/inventory/fg/builder", "POST", ["inventory:fg:write"], { fg: { code: `${prefix}BUILDER`, name: `${prefix}BUILDER`, size: 100, lead_time: 0 } })).status).toBe(403);
-    expect(await prisma.finishGood.count({ where: { code: `${prefix}BUILDER` } })).toBe(0);
+test("FG builder needs no forecast key and ignores a parameter payload (BR13)", async () => {
+    const res = await request("/api/app/inventory/fg/builder", "POST", ["inventory:fg:write"], { fg: { code: `${prefix}BUILDER`, name: `${prefix}BUILDER`, size: 100, lead_time: 0 } });
+    expect(res.status).toBe(201);
+    expect(await prisma.finishGoodForecastParam.count({ where: { fg: { code: `${prefix}BUILDER` }, item_id: null } })).toBe(0);
 });
 
-test("FG import execution requires forecast write because every import writes planning parameters", async () => {
-    expect((await request("/api/app/inventory/fg/import/execute", "POST", ["inventory:fg:write"], { import_id: crypto.randomUUID(), mode: "update" })).status).toBe(403);
+test("FG create and edit need no forecast key and ignore a parameter payload (BR13)", async () => {
+    const created = await request("/api/app/inventory/fg", "POST", ["inventory:fg:write"], { code: `${prefix}FG`, name: `${prefix}FG`, size: 100, z_value: 2.33, lead_time: 0 });
+    expect(created.status).toBe(201);
+    const data: { data: { slug: string } } = await created.json();
+    expect((await request(`/api/app/inventory/fg/${data.data.slug}`, "PATCH", ["inventory:fg:write"], { description: "edit", safety_percentage: 9 })).status).toBe(200);
+    expect(await prisma.finishGoodForecastParam.count({ where: { fg: { code: `${prefix}FG` }, item_id: null } })).toBe(0);
+});
+
+test("FG import execution needs only the FG write key because the import writes no planning parameter (BR13)", async () => {
+    expect((await request("/api/app/inventory/fg/import/execute", "POST", ["inventory:fg:write"], { import_id: crypto.randomUUID(), mode: "update" })).status).not.toBe(403);
 });
 
 test("builder NEW RM Z-value requires the RM forecast write permission", async () => {

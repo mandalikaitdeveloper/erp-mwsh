@@ -34,16 +34,12 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
     const colIdx = {
         slug:         headers.indexOf("SLUG"),
         code:         headers.indexOf("CODE"),
-        safety:       headers.indexOf("SAFETY"),
         name:         headers.indexOf("NAME"),
         category:     headers.indexOf("CATEGORY"),
         gender:       headers.indexOf("GENDER"),
         size:         headers.indexOf("SIZE"),
         uom:          headers.indexOf("UOM"),
-        distribution: headers.indexOf("DISTRIBUTION"),
         others:       headers.indexOf("OTHERS"),
-        zValue:       headers.indexOf("Z VALUE"),
-        leadTime:     headers.indexOf("LEAD TIME"),
     };
 
     const dataRows = rawRows.slice(1);
@@ -55,16 +51,12 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         const rowObj = {
             SLUG:         colIdx.slug >= 0 ? r[colIdx.slug] : undefined,
             CODE:         colIdx.code >= 0 ? (r[colIdx.code] ?? "").replace(/^'/, "") : "",
-            SAFETY:       colIdx.safety >= 0 ? r[colIdx.safety] : undefined,
             NAME:         colIdx.name >= 0 ? r[colIdx.name] : "",
             CATEGORY:     colIdx.category >= 0 ? r[colIdx.category] : undefined,
             GENDER:       colIdx.gender >= 0 ? r[colIdx.gender] : undefined,
             SIZE:         colIdx.size >= 0 ? r[colIdx.size] : undefined,
             UOM:          colIdx.uom >= 0 ? r[colIdx.uom] : undefined,
-            DISTRIBUTION: colIdx.distribution >= 0 ? r[colIdx.distribution] : undefined,
             OTHERS:       colIdx.others >= 0 ? r[colIdx.others] : undefined,
-            "Z VALUE":    colIdx.zValue >= 0 ? r[colIdx.zValue] : undefined,
-            "LEAD TIME":  colIdx.leadTime >= 0 ? r[colIdx.leadTime] : undefined,
         };
 
         const parsed = FGImportRowSchema.safeParse(rowObj);
@@ -79,11 +71,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 size: 0,
                 category: null,
                 uom: null,
-                distribution_percentage: 0,
-                safety_percentage: 0,
                 is_others: undefined,
-                z_value: null,
-                lead_time: null,
                 slug: rowObj.SLUG?.trim() || null,
                 errors,
                 warnings: [],
@@ -97,11 +85,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 size: data.SIZE!,
                 category: data.CATEGORY ?? null,
                 uom: data.UOM ?? null,
-                distribution_percentage: data.DISTRIBUTION ?? 0,
-                safety_percentage: data.SAFETY ?? 0,
                 is_others: data.OTHERS,
-                z_value: data["Z VALUE"] ?? null,
-                lead_time: data["LEAD TIME"] ?? null,
                 slug: data.SLUG?.trim() || null,
                 errors: [],
                 warnings: [],
