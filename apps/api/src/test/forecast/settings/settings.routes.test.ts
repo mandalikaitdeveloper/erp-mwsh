@@ -819,6 +819,26 @@ describe("forecast settings global routes", () => {
     });
 });
 
+describe("forecast settings group member cap (F2, S22)", () => {
+    test("returns 422 on create and update when members exceed the cap", async () => {
+        const members = Array.from({ length: 501 }, () => ({
+            item_id: VALID_ID,
+            role: "MAIN_BOTTLE" as const,
+            reference_distribution_percentage: 100,
+            distribution_percentage: 100,
+            safety_percentage: 0,
+        }));
+        const created = await app.request(`${BASE}/groups`, {
+            method: "POST", headers: json(settingsToken), body: JSON.stringify({ name: `${PREFIX}CAP`, members }),
+        });
+        expect(created.status).toBe(422);
+        const updated = await app.request(`${BASE}/groups/${VALID_ID}`, {
+            method: "PUT", headers: json(settingsToken), body: JSON.stringify({ name: `${PREFIX}CAP`, version: 1, members }),
+        });
+        expect(updated.status).toBe(422);
+    });
+});
+
 describe("forecast settings group CRUD and field permissions", () => {
     test("creates, lists, reads, updates, and deletes a group with canonical responses", async () => {
         const fg = await createFg("CRUD", { acuan: 100 });

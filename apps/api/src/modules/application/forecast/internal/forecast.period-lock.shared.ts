@@ -35,24 +35,6 @@ export const lockForecastMonthsShared = async (
     }
 };
 
-/** Months (as `year|month`) with at least one FINALIZED row captured for the given tab scope. */
-export const findFrozenMonths = async (
-    tx: Pick<Prisma.TransactionClient, "$queryRaw">,
-    periods: ForecastPeriod[],
-    isOthers: boolean,
-): Promise<Set<string>> => {
-    if (periods.length === 0) return new Set();
-    const rows = await tx.$queryRaw<Array<{ year: number; month: number }>>`
-        SELECT DISTINCT year, month FROM "forecasts"
-        WHERE status = 'FINALIZED' AND is_others_snapshot = ${isOthers}
-          AND (${Prisma.join(
-              periods.map((period) => Prisma.sql`(year = ${period.year} AND month = ${period.month})`),
-              " OR ",
-          )})
-    `;
-    return new Set(rows.map((row) => `${row.year}|${row.month}`));
-};
-
 /**
  * Months (as `year|month`) with at least one FINALIZED item row for the tab scope (S8 BR5). A FINALIZED row with
  * only `fg_id` never freezes a month of an item run.

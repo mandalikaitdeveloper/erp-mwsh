@@ -730,6 +730,20 @@ describe("POST /api/app/forecast/run", () => {
         expect(ResponseForecastRunStatusSchema.safeParse(statusBody.data).success).toBe(true);
     });
 
+    test("202 writes one CREATE activity row with the item id and the start month (S02)", async () => {
+        const fg = await seedFgWithHistory("RUNLOG");
+        const res = await app.request("/api/app/forecast/run", {
+            method: "POST", headers: json(runToken),
+            body: JSON.stringify({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 2 }),
+        });
+        expect(res.status).toBe(202);
+        const rows = await prisma.loggingActivity.findMany({
+            where: { email: ROUTE_ACTOR_EMAIL, activity: "CREATE", description: { contains: fg.id } },
+        });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.description).toContain("3/2026");
+    });
+
     test("202 defers engine validation failures to the worker", async () => {
         const fg = await seedFgWithHistory("RUN0");
         const res = await app.request("/api/app/forecast/run", {
