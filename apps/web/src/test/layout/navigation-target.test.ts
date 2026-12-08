@@ -64,11 +64,6 @@ describe("navigation destinations", () => {
             .toMatchObject({ group: undefined, page: 1, sortOrder: "asc" });
     });
 
-    it("preserves valid recipe horizons but rejects invalid context", () => {
-        expect(navigationTarget({ url: "/forecast/recipe" }, "/forecast", { horizon: 12 })?.search).toEqual({ horizon: 12 });
-        expect(navigationTarget({ url: "/forecast/recipe" }, "/forecast/others", { horizon: 13 })?.search).toEqual({});
-        expect(navigationTarget({ url: "/forecast/recipe" }, "/me", { horizon: 12 })?.search).toBeUndefined();
-    });
 
     it.each([undefined, "https://example.com", "//example.com", "javascript:alert(1)"])("rejects a missing or external destination %s", url => {
         expect(navigationTarget({ url }, "/", {})).toBeNull();

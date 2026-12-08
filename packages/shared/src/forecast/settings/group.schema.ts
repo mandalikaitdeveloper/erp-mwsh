@@ -7,6 +7,9 @@ import {
 } from "../../enums.js";
 import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
+// Same size as the integration page cap (INTEGRATION_FORECAST_GROUP_MEMBERS_MAX); the request side owns this one.
+export const FORECAST_GROUP_MEMBERS_MAX = 500;
+
 export const ResponseForecastGroupMembershipSchema = z
   .object({
     id: z.guid(),
@@ -28,7 +31,7 @@ export type RequestForecastGroupAssignmentDTO = z.input<typeof RequestForecastGr
 
 export const RequestForecastGroupMemberSchema = z
   .object({
-    fg_slug: z.string().trim().min(1).max(150),
+    item_id: z.guid({ message: "Item FG tidak valid" }),
     role: ForecastRoleEnumSchema.nullable(),
     reference_distribution_percentage: z.number().min(0).max(200).nullable(),
     distribution_percentage: z.number().min(0).max(200),
@@ -38,9 +41,9 @@ export const RequestForecastGroupMemberSchema = z
 export type RequestForecastGroupMemberDTO = z.input<typeof RequestForecastGroupMemberSchema>;
 
 const ResponseForecastGroupMemberSchema = z.object({
-  fg_slug: z.string().min(1).max(150),
-  fg_code: z.string().nullable(),
-  fg_name: z.string(),
+  item_id: z.guid(),
+  sku: z.string().min(1),
+  name: z.string(),
   role: ForecastRoleEnumSchema.nullable(),
   reference_distribution_percentage: z.number().min(0).max(200).nullable(),
   distribution_percentage: z.number().min(0).max(200),
@@ -52,7 +55,8 @@ export type ResponseForecastGroupMemberDTO = z.infer<typeof ResponseForecastGrou
 export const RequestForecastGroupSchema = z.object({
   name: z.string().trim().min(1).max(100),
   version: z.number().int().positive().optional(),
-  members: z.array(RequestForecastGroupMemberSchema),
+  members: z.array(RequestForecastGroupMemberSchema)
+    .max(FORECAST_GROUP_MEMBERS_MAX, `Maksimal ${FORECAST_GROUP_MEMBERS_MAX} anggota per grup forecast`),
   reason: z.string().trim().max(500).optional(),
 });
 export type RequestForecastGroupDTO = z.input<typeof RequestForecastGroupSchema>;
@@ -60,7 +64,7 @@ export type RequestForecastGroupDTO = z.input<typeof RequestForecastGroupSchema>
 export const ResponseForecastDiagnosticSchema = z.object({
   code: ForecastDiagnosticCodeEnumSchema,
   severity: ForecastDiagnosticSeverityEnumSchema,
-  fg_slug: z.string().min(1).max(150).optional(),
+  item_id: z.guid().optional(),
   field: z.string().min(1).optional(),
   details: z.string(),
 });

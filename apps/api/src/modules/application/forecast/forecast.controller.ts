@@ -23,14 +23,14 @@ export const exportCsvHandler = async (c: Context) => {
 };
 
 export const detailHandler = async (c: Context) => {
-    const { fg_slug } = getValidated<ParamForecastDTO>(c, "param");
+    const { item_id } = getValidated<ParamForecastDTO>(c, "param");
     const q = getValidated<
         Required<Pick<QueryForecastDTO, "month" | "year">> & Pick<QueryForecastDTO, "horizon">
     >(c, "query");
     const month = Number(q.month);
     const year = Number(q.year);
     const result = await forecastService.detail(
-        fg_slug,
+        item_id,
         month,
         year,
         q.horizon !== undefined ? Number(q.horizon) : undefined,
@@ -40,7 +40,7 @@ export const detailHandler = async (c: Context) => {
 
 export const manualUpdateHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year">> &
+        Required<Pick<RequestForecastDTO, "item_id" | "month" | "year">> &
             Pick<RequestForecastDTO, "final_forecast" | "additional_ratio">
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
@@ -48,35 +48,35 @@ export const manualUpdateHandler = async (c: Context) => {
     await logActivity(
         c,
         "UPDATE",
-        `Forecast Manual Update: FG ${body.fg_slug} untuk ${body.month}/${body.year}`,
+        `Forecast Manual Update: FG ${body.item_id} untuk ${body.month}/${body.year}`,
     );
     return sendSuccess(c, result, 200);
 };
 
 export const safetyRatioHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">>
+        Required<Pick<RequestForecastDTO, "item_id" | "month" | "year" | "add_ss_ratio">>
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await forecastService.upsertSafetyRatio(body, actorEmail);
     await logActivity(
         c,
         "UPDATE",
-        `Forecast %SAFETY: FG ${body.fg_slug} -> ${body.add_ss_ratio}%`,
+        `Forecast %SAFETY: FG ${body.item_id} -> ${body.add_ss_ratio}%`,
     );
     return sendSuccess(c, result, 200);
 };
 
 export const othersSafetyPercentageHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>
+        Required<Pick<RequestForecastDTO, "item_id" | "safety_percentage">>
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await forecastService.updateOthersSafetyPercentage(body, actorEmail);
     await logActivity(
         c,
         "UPDATE",
-        `Forecast Others % Safety: FG ${body.fg_slug} -> ${body.safety_percentage}%`,
+        `Forecast Others % Safety: FG ${body.item_id} -> ${body.safety_percentage}%`,
     );
     return sendSuccess(c, result, 200);
 };
@@ -138,42 +138,42 @@ export const deleteByPeriodHandler = async (c: Context) => {
 };
 
 export const resetHandler = async (c: Context) => {
-    const { fg_slug } = getValidated<ParamForecastDTO>(c, "param");
+    const { item_id } = getValidated<ParamForecastDTO>(c, "param");
     const { month, year } = getValidated<Required<Pick<QueryForecastDTO, "month" | "year">>>(c, "query");
     const actor = auditIdentityOf(c.get("user") as RequestUser);
-    const result = await forecastService.resetByFg(
-        fg_slug,
+    const result = await forecastService.resetByItem(
+        item_id,
         Number(month),
         Number(year),
         actor,
     );
-    await logActivity(c, "DELETE", `Forecast Reset FG: ${fg_slug} untuk ${month}/${year}`);
+    await logActivity(c, "DELETE", `Forecast Reset FG: ${item_id} untuk ${month}/${year}`);
     return sendSuccess(c, result, 200);
 };
 
 export const bulkResetHandler = async (c: Context) => {
-    const body = getValidated<Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>>(c, "json");
+    const body = getValidated<Required<Pick<RequestForecastDTO, "item_ids" | "month" | "year">>>(c, "json");
     const actor = auditIdentityOf(c.get("user") as RequestUser);
     const result = await forecastService.bulkReset(
-        body.fg_slugs,
+        body.item_ids,
         Number(body.month),
         Number(body.year),
         actor,
     );
-    await logActivity(c, "DELETE", `Forecast Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
+    await logActivity(c, "DELETE", `Forecast Bulk Reset: ${body.item_ids.length} FG untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };
 
 export const othersBulkResetHandler = async (c: Context) => {
-    const body = getValidated<Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>>(c, "json");
+    const body = getValidated<Required<Pick<RequestForecastDTO, "item_ids" | "month" | "year">>>(c, "json");
     const actor = auditIdentityOf(c.get("user") as RequestUser);
     const result = await forecastService.bulkResetOthers(
-        body.fg_slugs,
+        body.item_ids,
         Number(body.month),
         Number(body.year),
         actor,
     );
-    await logActivity(c, "DELETE", `Forecast Others Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
+    await logActivity(c, "DELETE", `Forecast Others Bulk Reset: ${body.item_ids.length} FG untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };
 

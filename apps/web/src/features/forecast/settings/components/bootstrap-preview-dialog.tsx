@@ -74,7 +74,7 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
     );
 
     const patchMember = useCallback(
-        (groupIndex: number, memberIndex: number, patch: Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "fg_slug">>) => {
+        (groupIndex: number, memberIndex: number, patch: Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "item_id">>) => {
             setDirty(true);
             setCandidates((prev) =>
                 prev?.map((group, i) =>
@@ -94,10 +94,10 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
 
     const removeMember = useCallback((groupIndex: number, memberIndex: number) => {
         setDirty(true);
-        const removedSlug = candidates?.[groupIndex]?.members[memberIndex]?.fg_slug;
-        if (removedSlug) {
+        const removedItemId = candidates?.[groupIndex]?.members[memberIndex]?.item_id;
+        if (removedItemId) {
             setInvalidMembers((current) =>
-                new Set([...current].filter((key) => !key.startsWith(`${groupIndex}:${removedSlug}:`))),
+                new Set([...current].filter((key) => !key.startsWith(`${groupIndex}:${removedItemId}:`))),
             );
         }
         setCandidates((prev) =>
@@ -136,7 +136,7 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
     const requestCandidates: RequestForecastBootstrapCandidateDTO[] | undefined = candidates?.map((group) => ({
         name: group.name,
         members: group.members.map((member) => ({
-            fg_slug: member.fg_slug,
+            item_id: member.item_id,
             role: member.role,
             reference_distribution_percentage: member.reference_distribution_percentage,
             distribution_percentage: member.distribution_percentage,
@@ -243,13 +243,13 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                                             <div className="space-y-2">
                                                 {group.members.map((member, mi) => (
                                                     <BootstrapMemberRow
-                                                        key={member.fg_slug}
+                                                        key={member.item_id}
                                                         member={member}
                                                         onPatch={(patch) =>
                                                             patchMember(gi, mi, patch)
                                                         }
                                                         onRemove={() => removeMember(gi, mi)}
-                                                        onValidityChange={(field, valid) => handleMemberValidity(`${gi}:${member.fg_slug}:${field}`, valid)}
+                                                        onValidityChange={(field, valid) => handleMemberValidity(`${gi}:${member.item_id}:${field}`, valid)}
                                                     />
                                                 ))}
                                             </div>

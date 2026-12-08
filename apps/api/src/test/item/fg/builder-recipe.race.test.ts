@@ -5,7 +5,7 @@ import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../lib/locks.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import {
     bearer,
-    cleanup,
+    cleanup as recipeFixtureCleanup,
     ITEM_UNIT_NAME,
     lineOf,
     mint,
@@ -35,6 +35,13 @@ beforeAll(async () => {
     builder = await mint(FULL_PERMS, BUILDER_EMAIL);
     sheet = await mint(WRITE_PERMS);
 });
+
+// S8 BR6: the forecast parameter row of an FG item holds a Restrict key. The recipe fixture cleanup (outside this folder)
+// deletes the items, so the rows go first.
+const cleanup = async (): Promise<void> => {
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await recipeFixtureCleanup();
+};
 
 beforeEach(cleanup);
 afterAll(cleanup);

@@ -1,13 +1,17 @@
-import type { ResponseForecastBootstrapDTO } from "@erp/shared/forecast/settings/bootstrap.schema";
-import type {
-    ResponseForecastDiagnosticDTO,
-    ResponseForecastGroupMemberDTO,
-} from "@erp/shared/forecast/settings/group.schema";
+import type { ResponseForecastDiagnosticDTO, ResponseForecastGroupMemberDTO } from "@erp/shared/forecast/settings/group.schema";
 
-type ForecastBootstrapMetadata = {
-    fg_slug: string;
-    fg_code: string | null;
-    fg_name: string;
+type ForecastRole = ResponseForecastGroupMemberDTO["role"];
+
+/**
+ * One row for the suggestion. `key` names the row (the item id of an FG item; the FG slug for Prodev and the seed, which
+ * stay on the old FG until S9). `code` is the SKU or the old FG code. `is_others` is `items.is_others` (BR10): when it is
+ * given, it decides the Others rule; when it is absent, the category slug decides (old FG rows have no such flag).
+ */
+export type ForecastBootstrapMetadata = {
+    key: string;
+    code: string | null;
+    name: string;
+    is_others?: boolean;
     category_slug: string | null;
     category_name: string;
     size: number;
@@ -16,9 +20,21 @@ type ForecastBootstrapMetadata = {
     safety_percentage: number;
 };
 
-type ForecastBootstrapCandidate =
-    ResponseForecastBootstrapDTO["groups"][number];
-type ForecastRole = ResponseForecastGroupMemberDTO["role"];
+export type ForecastBootstrapMember = {
+    key: string;
+    code: string | null;
+    name: string;
+    role: ForecastRole;
+    reference_distribution_percentage: number | null;
+    distribution_percentage: number;
+    safety_percentage: number;
+};
+export type ForecastBootstrapDiagnostic = Omit<ResponseForecastDiagnosticDTO, "item_id"> & { key?: string };
+export type ForecastBootstrapSuggestion = {
+    groups: Array<{ name: string; members: ForecastBootstrapMember[] }>;
+    diagnostics: ForecastBootstrapDiagnostic[];
+};
+type ForecastBootstrapCandidate = ForecastBootstrapSuggestion["groups"][number];
 
 export const OTHERS_CATEGORY_SLUGS = [
     "display",
@@ -68,10 +84,8 @@ const sortByCode = (
     left: ForecastBootstrapMetadata,
     right: ForecastBootstrapMetadata,
 ): number => {
-    const codeComparison = (left.fg_code ?? "").localeCompare(
-        right.fg_code ?? "",
-    );
-    return codeComparison || left.fg_slug.localeCompare(right.fg_slug);
+    const codeComparison = (left.code ?? "").localeCompare(right.code ?? "");
+    return codeComparison || left.key.localeCompare(right.key);
 };
 
 export function normalizeForecastGroupName(name: string): string {
@@ -87,10 +101,10 @@ const ambiguityDiagnostic = (
     item: ForecastBootstrapMetadata,
     field: string | undefined,
     details: string,
-): ResponseForecastDiagnosticDTO => ({
+): ForecastBootstrapDiagnostic => ({
     code: "AMBIGUOUS_SUGGESTION",
     severity: "WARNING",
-    fg_slug: item.fg_slug,
+    key: item.key,
     ...(field ? { field } : {}),
     details,
 });
@@ -98,7 +112,7 @@ const ambiguityDiagnostic = (
 type CodeBottle = { role: "MAIN_BOTTLE" | "VIAL"; family: string };
 
 const codeBottle = (item: ForecastBootstrapMetadata): CodeBottle | null => {
-    const code = (item.fg_code ?? "").trim();
+    const code = (item.code ?? "").trim();
     const main = MAIN_BOTTLE_CODE.exec(code);
     if (main) return { role: "MAIN_BOTTLE", family: main[2]!.toUpperCase() };
     const vial = VIAL_CODE.exec(code);
@@ -113,7 +127,7 @@ const hasMatchingAnchor = (
 ): boolean =>
     groupMembers.some(
         (member) =>
-            member.fg_slug !== item.fg_slug &&
+            member.key !== item.key &&
             categoryFamily(member.category_slug) ===
                 categoryFamily(item.category_slug) &&
             ANCHOR_SIZES.has(member.size) &&
@@ -125,12 +139,14 @@ const resolveRole = (
     groupMembers: ForecastBootstrapMetadata[],
 ): {
     role: ForecastRole;
-    diagnostic?: ResponseForecastDiagnosticDTO;
+    diagnostic?: ForecastBootstrapDiagnostic;
 } => {
     const normalizedCategory = normalizeCategorySlug(item.category_slug);
     const family = categoryFamily(normalizedCategory);
 
-    if (isOthersCategorySlug(normalizedCategory) === true) {
+    // BR10: an FG item is Others by its own flag. A row with no flag (old FG) is Others by its category slug.
+    const isOthers = item.is_others ?? isOthersCategorySlug(normalizedCategory) === true;
+    if (isOthers) {
         return { role: "SINGLE" };
     }
 
@@ -187,15 +203,15 @@ const buildMemberSuggestion = (
     item: ForecastBootstrapMetadata,
     groupMembers: ForecastBootstrapMetadata[],
 ): {
-    member: ForecastBootstrapCandidate["members"][number];
-    diagnostic?: ResponseForecastDiagnosticDTO;
+    member: ForecastBootstrapMember;
+    diagnostic?: ForecastBootstrapDiagnostic;
 } => {
     const resolved = resolveRole(item, groupMembers);
     return {
         member: {
-            fg_slug: item.fg_slug,
-            fg_code: item.fg_code,
-            fg_name: item.fg_name,
+            key: item.key,
+            code: item.code,
+            name: item.name,
             role: resolved.role,
             reference_distribution_percentage:
                 item.reference_distribution_percentage ??
@@ -209,17 +225,17 @@ const buildMemberSuggestion = (
 
 export function suggestForecastGroups(
     items: ForecastBootstrapMetadata[],
-): ResponseForecastBootstrapDTO {
+): ForecastBootstrapSuggestion {
     const groupsByName = new Map<string, ForecastBootstrapMetadata[]>();
 
     for (const item of items) {
-        const name = normalizeForecastGroupName(item.fg_name);
+        const name = normalizeForecastGroupName(item.name);
         const members = groupsByName.get(name) ?? [];
         members.push(item);
         groupsByName.set(name, members);
     }
 
-    const diagnostics: ResponseForecastDiagnosticDTO[] = [];
+    const diagnostics: ForecastBootstrapDiagnostic[] = [];
     const groups = Array.from(groupsByName.entries(), ([name, members]) => {
         const sortedMembers = [...members].sort(sortByCode);
         const candidate: ForecastBootstrapCandidate = {

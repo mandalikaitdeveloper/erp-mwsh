@@ -146,21 +146,14 @@ describe("POST /inventory/fg/builder", () => {
         expect(JSON.stringify(body)).toContain("unit");
     });
 
-    test("hides forecast parameters from callers without inventory:fg-forecast:read", async () => {
-        const res = await post({ fg: baseFG, create_paired_rm: false }, fgWriteOnly);
-        expect(res.status).toBe(201);
-
-        const body = (await res.json()) as { data: { fg: { forecast_param: unknown } } };
-        expect(body.data.fg.forecast_param).toBeNull();
-    });
-
-    test("returns forecast parameters to callers holding inventory:fg-forecast:read", async () => {
-        const token = await mint(["inventory:fg:write", "inventory:fg-forecast:read"]);
-        const res = await post({ fg: baseFG, create_paired_rm: false }, token);
-        expect(res.status).toBe(201);
-
-        const body = (await res.json()) as { data: { fg: { forecast_param: unknown } } };
-        expect(body.data.fg.forecast_param).not.toBeNull();
+    test("returns no forecast parameter to any caller (BR13)", async () => {
+        for (const perms of [fgWriteOnly, await mint(["inventory:fg:write", "inventory:fg-forecast:read"])]) {
+            await prisma.finishGood.deleteMany({ where: { code: baseFG.code } });
+            const res = await post({ fg: baseFG, create_paired_rm: false }, perms);
+            expect(res.status).toBe(201);
+            const body = (await res.json()) as { data: { fg: Record<string, unknown> } };
+            expect(body.data.fg).not.toHaveProperty("forecast_param");
+        }
     });
 
     test("AC3: 422 VALIDATION_ERROR on a paired RM supplier row without currency, and nothing is written", async () => {

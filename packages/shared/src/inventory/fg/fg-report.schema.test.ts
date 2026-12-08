@@ -39,6 +39,10 @@ test("FG report columns match existing import and export headers", () => {
   expect(actualKeys).toEqual([...Object.keys(FG_IMPORT_HEADERS), "status", "updatedBy"]);
 });
 
+test("FG report has no forecast list columns (S8 BR13)", () => {
+  for (const key of ["safety", "distribution", "zValue", "leadTime"]) expect(FG_REPORT_COLUMN_KEYS as readonly string[]).not.toContain(key);
+});
+
 test("FG report reuses its exact filter and sort validators", () => {
   expect(RequestFGReportSchema.safeParse({ scope: "ALL", query: {"category_slug": " bath ", "size": 1, "category_id": 1, "size_id": 1, "unit_id": 1, "gender": "MEN", "status": "ACTIVE", "is_others": false, "trash": true, "search": "x", "sortBy": "code", "sortOrder": "asc"} }).success).toBe(true);
   for (const query of [{"size": "1"}, {"size": 0}, {"size": -1}, {"size": 1.5}, {"category_id": "1"}, {"category_id": 0}, {"category_id": -1}, {"category_id": 1.5}, {"size_id": "1"}, {"size_id": 0}, {"size_id": -1}, {"size_id": 1.5}, {"unit_id": "1"}, {"unit_id": 0}, {"unit_id": -1}, {"unit_id": 1.5}, {"is_others": "false"}, {"category_slug": ""}, {"gender": "invalid"}, {"status": "invalid"}]) {

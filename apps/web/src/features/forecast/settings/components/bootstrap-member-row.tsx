@@ -18,7 +18,7 @@ import { RequestForecastGroupMemberSchema } from "@erp/shared/forecast/settings/
 import type { ResponseForecastBootstrapDTO } from "@erp/shared/forecast/settings/bootstrap.schema";
 
 type BootstrapMember = ResponseForecastBootstrapDTO["groups"][number]["members"][number];
-type BootstrapMemberPatch = Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "fg_slug">>;
+type BootstrapMemberPatch = Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "item_id">>;
 
 interface BootstrapMemberRowProps {
     member: BootstrapMember;
@@ -37,7 +37,7 @@ function formatValue(value: unknown): string {
 }
 
 function memberLabel(member: BootstrapMember): string {
-    return member.fg_name || member.fg_slug;
+    return member.name;
 }
 
 export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange }: BootstrapMemberRowProps) {
@@ -73,9 +73,7 @@ export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange
         <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
             <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                    {member.fg_code && (
-                        <div className="text-[10px] font-bold text-muted-foreground">{member.fg_code}</div>
-                    )}
+                    <div className="text-[10px] font-bold text-muted-foreground">{member.sku}</div>
                     <div className="truncate text-xs font-bold text-foreground">{memberLabel(member)}</div>
                 </div>
                 <Button

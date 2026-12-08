@@ -39,7 +39,6 @@ const BASE_FG = {
 
 async function cleanupFG() {
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: "TEST-" } } });
-    await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-GROUP-" } } });
     await prisma.finishGoodCategory.deleteMany({
         where: { name: { in: ["Test Category 999", "Brand New Category 999"] } },
     });
@@ -52,12 +51,8 @@ beforeEach(cleanupFG);
 afterEach(cleanupFG);
 
 describe("fgService.create", () => {
-    test("creates FG with forecast_param", async () => {
-        const result = await fgService.create({
-            ...BASE_FG,
-            distribution_percentage: 125,
-            safety_percentage: 150,
-        }, ACTOR);
+    test("creates FG and writes no forecast_param row (BR13)", async () => {
+        const result = await fgService.create(BASE_FG, ACTOR);
 
         expect(result.code).toBe("TEST-FG-001");
         expect(result.slug).toBe("test-fg-one");
@@ -65,24 +60,7 @@ describe("fgService.create", () => {
         expect(result.category).toBe("Test Category 999");
         expect(result.unit).toBe("PCS");
         expect(result.updated_by).toBe(ACTOR);
-        expect(result.forecast_param).not.toBeNull();
-        expect(result.forecast_param?.z_value).toBe(1.65);
-        expect(result.forecast_param?.lead_time).toBe(30);
-        expect(result.forecast_param?.distribution_percentage).toBe(125);
-        expect(result.forecast_param?.safety_percentage).toBe(150);
-    });
-
-    test("z_value/lead_time explicitly null → stored as null, response falls back to defaults", async () => {
-        const result = await fgService.create({ ...BASE_FG, z_value: null, lead_time: null }, ACTOR);
-        expect(result.forecast_param?.z_value).toBe(1.65);
-        expect(result.forecast_param?.lead_time).toBe(30);
-
-        const fg = await prisma.finishGood.findFirst({
-            where: { slug: result.slug },
-            include: { forecast_param: true },
-        });
-        expect(fg?.forecast_param?.z_value).toBeNull();
-        expect(fg?.forecast_param?.lead_time).toBeNull();
+        expect(await prisma.finishGoodForecastParam.count({ where: { fg: { slug: result.slug }, item_id: null } })).toBe(0);
     });
 
     test("auto-generates slug from name (normalizeSlug)", async () => {
@@ -186,78 +164,6 @@ describe("fgService.update", () => {
         expect(stored).toEqual({ code: "TEST-FG-001", slug: "test-fg-one" });
     });
 
-    test("updates forecast_param when forecast fields provided", async () => {
-        await fgService.create(BASE_FG, ACTOR);
-        const result = await fgService.update("test-fg-one", { z_value: 2.05, lead_time: 21 }, ACTOR);
-        expect(result.forecast_param?.z_value).toBe(2.05);
-        expect(result.forecast_param?.lead_time).toBe(21);
-    });
-
-    test("updates EDAR and SAFETY independently and preserves omitted fields", async () => {
-        await fgService.create({
-            ...BASE_FG,
-            distribution_percentage: 125,
-            safety_percentage: 150,
-        }, ACTOR);
-
-        const edarUpdate = await fgService.update(
-            "test-fg-one",
-            { distribution_percentage: 175 },
-            ACTOR,
-        );
-        expect(edarUpdate.forecast_param?.distribution_percentage).toBe(175);
-        expect(edarUpdate.forecast_param?.safety_percentage).toBe(150);
-
-        const safetyUpdate = await fgService.update(
-            "test-fg-one",
-            { safety_percentage: 180 },
-            ACTOR,
-        );
-        expect(safetyUpdate.forecast_param?.distribution_percentage).toBe(175);
-        expect(safetyUpdate.forecast_param?.safety_percentage).toBe(180);
-    });
-
-    test("explicit null resets only the supplied percentage to zero", async () => {
-        await fgService.create({
-            ...BASE_FG,
-            distribution_percentage: 125,
-            safety_percentage: 150,
-        }, ACTOR);
-
-        const result = await fgService.update(
-            "test-fg-one",
-            { distribution_percentage: null },
-            ACTOR,
-        );
-
-        expect(result.forecast_param?.distribution_percentage).toBe(0);
-        expect(result.forecast_param?.safety_percentage).toBe(150);
-    });
-
-    test("explicit null on SAFETY resets only safety to zero", async () => {
-        await fgService.create({
-            ...BASE_FG,
-            distribution_percentage: 125,
-            safety_percentage: 150,
-        }, ACTOR);
-
-        const result = await fgService.update(
-            "test-fg-one",
-            { safety_percentage: null },
-            ACTOR,
-        );
-
-        expect(result.forecast_param?.distribution_percentage).toBe(125);
-        expect(result.forecast_param?.safety_percentage).toBe(0);
-    });
-
-    test("explicit null on z_value/lead_time resets to default (not coerced to 0)", async () => {
-        await fgService.create({ ...BASE_FG, z_value: 2.05, lead_time: 21 }, ACTOR);
-        const result = await fgService.update("test-fg-one", { z_value: null, lead_time: null }, ACTOR);
-        expect(result.forecast_param?.z_value).toBe(1.65);
-        expect(result.forecast_param?.lead_time).toBe(30);
-    });
-
     test("throws 404 on unknown slug", async () => {
         await expect(fgService.update("does-not-exist", { name: "x" }, ACTOR))
             .rejects.toMatchObject({ statusCode: 404 });
@@ -319,68 +225,14 @@ describe("fgService.list is_others filter", () => {
 });
 
 describe("fgService.list search", () => {
-    test("keeps groups contiguous by role and puts ungrouped rows last", async () => {
-        const alpha = await prisma.forecastGroup.create({
-            data: { name: "Alpha", name_key: "TEST-GROUP-FG-ALPHA" },
-        });
-        const beta = await prisma.forecastGroup.create({
-            data: { name: "Beta", name_key: "TEST-GROUP-FG-BETA" },
-        });
-        const inputs = [
-            ["TEST-FG-GRP-Z-ANCHOR", "Group Z Anchor"],
-            ["TEST-FG-GRP-A-MIRROR", "Group A Mirror"],
-            ["TEST-FG-GRP-B-ATOM", "Group B Atom"],
-            ["TEST-FG-GRP-C-INDEPENDENT", "Group C Independent"],
-            ["TEST-FG-GRP-D-NULL", "Group D Null"],
-            ["TEST-FG-GRP-E-BETA", "Group E Beta"],
-            ["TEST-FG-GRP-0-UNGROUPED", "Group 0 Ungrouped"],
-        ] as const;
-        const rows = [];
-        for (const [code, name] of inputs) {
-            rows.push(await fgService.create({ ...BASE_FG, code, name }, ACTOR));
-        }
-        const stored = await prisma.finishGood.findMany({
-            where: { slug: { in: rows.map((row) => row.slug) } },
-            select: { id: true, code: true },
-        });
-        const idByCode = new Map(stored.map((row) => [row.code, row.id]));
-        const roles = ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE", null] as const;
-        for (const [index, role] of roles.entries()) {
-            await prisma.finishGoodForecastParam.update({
-                where: { fg_id: idByCode.get(inputs[index]![0])! },
-                data: { forecast_group_id: alpha.id, forecast_role: role },
-            });
-        }
-        await prisma.finishGoodForecastParam.update({
-            where: { fg_id: idByCode.get(inputs[5]![0])! },
-            data: { forecast_group_id: beta.id, forecast_role: "MAIN_BOTTLE" },
-        });
-
-        const first = await fgService.list({
-            search: "TEST-FG-GRP-",
-            sortBy: "code",
-            sortOrder: "asc",
-            page: 1,
-            take: 4,
-        });
-        const second = await fgService.list({
-            search: "TEST-FG-GRP-",
-            sortBy: "code",
-            sortOrder: "asc",
-            page: 2,
-            take: 4,
-        });
-        const items = [...first.items, ...second.items];
-
-        expect(items.map((item) => item.code)).toEqual(inputs.map(([code]) => code));
-        expect(items[0]?.forecast_group).toEqual({
-            id: alpha.id,
-            name: "Alpha",
-            role: "MAIN_BOTTLE",
-        });
-        expect(items.at(-1)?.forecast_group).toBeNull();
-        expect(first.total).toBe(7);
-        expect(new Set(items.map((item) => item.slug)).size).toBe(7);
+    test("orders by the chosen column then slug, without Forecast Group grouping (BR13)", async () => {
+        const codes = ["TEST-FG-ORD-C", "TEST-FG-ORD-A", "TEST-FG-ORD-B"];
+        for (const code of codes) await fgService.create({ ...BASE_FG, code, name: `Order ${code}` }, ACTOR);
+        const asc = await fgService.list({ search: "TEST-FG-ORD-", sortBy: "code", sortOrder: "asc", page: 1, take: 10 });
+        expect(asc.items.map((item) => item.code)).toEqual(["TEST-FG-ORD-A", "TEST-FG-ORD-B", "TEST-FG-ORD-C"]);
+        const desc = await fgService.list({ search: "TEST-FG-ORD-", sortBy: "code", sortOrder: "desc", page: 1, take: 10 });
+        expect(desc.items.map((item) => item.code)).toEqual(["TEST-FG-ORD-C", "TEST-FG-ORD-B", "TEST-FG-ORD-A"]);
+        expect(asc.items[0]).not.toHaveProperty("forecast_group");
     });
 
     test("uses three database calls for one or many rows", async () => {
@@ -614,15 +466,6 @@ const mockFGForExport = {
     size:        { id: 1, size: 60 },
     category:    { id: 1, name: "T-Shirt", slug: "t-shirt" },
     unit:        { id: 1, name: "PCS" },
-    forecast_param: {
-        fg_id:                    "aaaaaaaa-0000-0000-0000-000000000001",
-        z_value:                  mockDecimal(1.65),
-        lead_time:                14,
-        distribution_percentage:  mockDecimal(30),
-        safety_percentage:        mockDecimal(15),
-        created_at:               new Date(),
-        updated_at:               new Date(),
-    },
 };
 
 const baseExportQuery = {
@@ -654,8 +497,8 @@ describe("exportCsv", () => {
         if (origFindMany) prisma.finishGood.findMany = origFindMany;
     });
 
-    it("returns Buffer with all 14 headers by default", async () => {
-        const buf = await fgService.exportCsv(baseExportQuery, { includeForecast: true });
+    it("returns Buffer with all 10 headers by default (no forecast column, BR13)", async () => {
+        const buf = await fgService.exportCsv(baseExportQuery);
         expect(buf).toBeInstanceOf(Buffer);
         const headers = parseCsvHeaders(buf);
         expect(headers).toContain("SLUG");
@@ -663,18 +506,17 @@ describe("exportCsv", () => {
         expect(headers).toContain("NAME");
         expect(headers).toContain("STATUS");
         expect(headers).toContain("UPDATED BY");
-        expect(headers.length).toBe(14);
+        expect(headers.length).toBe(10);
 
         // Header order: SLUG first
         const csv = buf.toString("utf-8");
         const headerLine = csv.split("\n")[0]!;
-        expect(headerLine).toContain("SLUG,CODE,SAFETY,NAME,CATEGORY,GENDER,SIZE,UOM,DISTRIBUTION");
+        expect(headerLine).toContain("SLUG,CODE,NAME,CATEGORY,GENDER,SIZE,UOM,OTHERS,STATUS,UPDATED BY");
     });
 
     it("visibleColumns=code,name — only 2 columns", async () => {
         const buf = await fgService.exportCsv(
             { ...baseExportQuery, visibleColumns: "code,name" },
-            { includeForecast: true },
         );
         const headers = parseCsvHeaders(buf);
         expect(headers).toHaveLength(2);
@@ -684,8 +526,7 @@ describe("exportCsv", () => {
 
     it("visibleColumns can include display-only status column", async () => {
         const buf = await fgService.exportCsv(
-            { ...baseExportQuery, visibleColumns: "code,status" },
-            { includeForecast: true },
+            { ...baseExportQuery, visibleColumns: "code,status" }
         );
         const headers = parseCsvHeaders(buf);
         expect(headers).toContain("STATUS");
@@ -694,8 +535,7 @@ describe("exportCsv", () => {
 
     it("invalid visibleColumns keys are silently filtered out", async () => {
         const buf = await fgService.exportCsv(
-            { ...baseExportQuery, visibleColumns: "code,INVALID_KEY,name" },
-            { includeForecast: true },
+            { ...baseExportQuery, visibleColumns: "code,INVALID_KEY,name" }
         );
         const headers = parseCsvHeaders(buf);
         expect(headers).toHaveLength(2);
@@ -703,36 +543,23 @@ describe("exportCsv", () => {
         expect(headers).toContain("NAME");
     });
 
-    it("includeForecast: false — 4 forecast columns absent", async () => {
-        const buf = await fgService.exportCsv(baseExportQuery, { includeForecast: false });
+    it("has no forecast column even when a forecast key is requested (BR13)", async () => {
+        const buf = await fgService.exportCsv({ ...baseExportQuery, visibleColumns: "code,distribution,safety,zValue,leadTime" });
         const headers = parseCsvHeaders(buf);
-        expect(headers).not.toContain("DISTRIBUTION");
-        expect(headers).not.toContain("SAFETY");
-        expect(headers).not.toContain("Z VALUE");
-        expect(headers).not.toContain("LEAD TIME");
-    });
-
-    it("includeForecast: true — all 4 forecast columns present", async () => {
-        const buf = await fgService.exportCsv(baseExportQuery, { includeForecast: true });
-        const headers = parseCsvHeaders(buf);
-        expect(headers).toContain("DISTRIBUTION");
-        expect(headers).toContain("SAFETY");
-        expect(headers).toContain("Z VALUE");
-        expect(headers).toContain("LEAD TIME");
+        expect(headers).toEqual(["CODE"]);
     });
 
     it("throws BadRequestError 400 when count > EXPORT_MAX_ROWS", async () => {
         prisma.finishGood.count = (() => Promise.resolve(50_001)) as any;
         await expect(
-            fgService.exportCsv(baseExportQuery, { includeForecast: true }),
+            fgService.exportCsv(baseExportQuery),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     it("exports OTHERS column reflecting is_others", async () => {
         prisma.finishGood.findMany = (() => Promise.resolve([{ ...mockFGForExport, is_others: true }])) as any;
         const buf = await fgService.exportCsv(
-            { ...baseExportQuery, visibleColumns: "slug,code,others" },
-            { includeForecast: true },
+            { ...baseExportQuery, visibleColumns: "slug,code,others" }
         );
         const headers = parseCsvHeaders(buf);
         expect(headers).toContain("OTHERS");
@@ -748,9 +575,8 @@ describe("exportCsv", () => {
             {
                 ...baseExportQuery,
                 // only import-compatible keys — exclude display-only (status, updatedBy)
-                visibleColumns: "slug,code,safety,name,category,gender,size,uom,distribution,zValue,leadTime",
-            },
-            { includeForecast: true },
+                visibleColumns: "slug,code,name,category,gender,size,uom",
+            }
         );
         const text = buf.toString("utf8").replace(/^﻿/, "");
         const lines = text.split(/\r?\n/).filter((l: string) => l.trim());
@@ -782,9 +608,9 @@ describe("exportRows", () => {
         if (origFindMany) prisma.finishGood.findMany = origFindMany;
     });
 
-    it("returns all 14 columns by default, same shape as exportCsv", async () => {
-        const data = await fgService.exportRows(baseExportQuery, { includeForecast: true });
-        expect(data.columns).toHaveLength(14);
+    it("returns all 10 columns by default, same shape as exportCsv", async () => {
+        const data = await fgService.exportRows(baseExportQuery);
+        expect(data.columns).toHaveLength(10);
         expect(data.columns.map((c) => c.key)).toContain("slug");
         expect(data.columns[0]).toEqual({ key: "slug", label: "SLUG" });
         expect(data.rows).toHaveLength(1);
@@ -794,26 +620,24 @@ describe("exportRows", () => {
     it("visibleColumns=code,name — only 2 columns, same subset as exportCsv", async () => {
         const data = await fgService.exportRows(
             { ...baseExportQuery, visibleColumns: "code,name" },
-            { includeForecast: true },
         );
         expect(data.columns.map((c) => c.key)).toEqual(["code", "name"]);
         expect(Object.keys(data.rows[0]!).sort()).toEqual(["code", "name"]);
     });
 
-    it("includeForecast: false — forecast columns absent from both columns and rows", async () => {
-        const data = await fgService.exportRows(baseExportQuery, { includeForecast: false });
+    it("has no forecast column or row key (BR13)", async () => {
+        const data = await fgService.exportRows(baseExportQuery);
         const keys = data.columns.map((c) => c.key);
-        expect(keys).not.toContain("distribution");
-        expect(keys).not.toContain("safety");
-        expect(keys).not.toContain("zValue");
-        expect(keys).not.toContain("leadTime");
-        expect(data.rows[0]).not.toHaveProperty("distribution");
+        for (const key of ["distribution", "safety", "zValue", "leadTime"]) {
+            expect(keys).not.toContain(key);
+            expect(data.rows[0]).not.toHaveProperty(key);
+        }
     });
 
     it("throws BadRequestError 400 when count > EXPORT_MAX_ROWS", async () => {
         prisma.finishGood.count = (() => Promise.resolve(50_001)) as any;
         await expect(
-            fgService.exportRows(baseExportQuery, { includeForecast: true }),
+            fgService.exportRows(baseExportQuery),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 });

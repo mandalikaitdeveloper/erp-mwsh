@@ -1,67 +1,53 @@
 import type { RequestFGReportDTO } from "./fg.schema.js";
-import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
+import { ValidationError } from "../../../../lib/errors.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as fgService from "./fg.service.js";
 import type { RequestFGDTO, QueryFGDTO, QueryFGDeleteDTO, ParamFGDTO, ResponseFGDTO, ResponseFGDeleteDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO } from "./fg.schema.js";
 import { assertPairPerms, pairLogDetail, withoutControlChars } from "./paired-rm/paired-rm.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { FGStatus } from "@prisma/client";
-import { ForbiddenError } from "../../../../lib/errors.js";
-import { assertForecastParameterWrite } from "../../../../lib/forecast-permission.js";
-
-const stripForecast = (item: ResponseFGDTO, can: boolean): ResponseFGDTO => ({
-    ...item,
-    forecast_param: can ? item.forecast_param : null,
-});
 
 export const listHandler = async (c: Context) => {
     const query = getValidated<QueryFGDTO>(c, "query");
-    const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.list(query);
-    return sendSuccess(c, { ...data, items: data.items.map(item => stripForecast(item, can)) }, 200);
+    return sendSuccess(c, data, 200);
 };
 
 export const detailHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
-    const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.detail(slug);
-    return sendSuccess(c, stripForecast(data, can), 200);
+    return sendSuccess(c, data, 200);
 };
 
 export const createHandler = async (c: Context) => {
     const body = getValidated<RequestFGDTO>(c, "json");
-    assertForecastParameterWrite(c, [body.z_value, body.lead_time, body.distribution_percentage, body.safety_percentage], PERMISSIONS.inventory.fgForecastWrite);
-    if (body.forecast_group && (!hasPerm(c, PERMISSIONS.forecast.read) || !hasPerm(c, PERMISSIONS.forecast.settingsManage))) {
-        throw new ForbiddenError("Akses ditolak: grouping membutuhkan permission forecast:read dan forecast:settings");
-    }
     // README PC1: a pair at create needs the keys of the pair route, checked after validation.
     if (body.paired_rm) assertPairPerms(c, body.paired_rm);
     const actorEmail = (c.get("user") as RequestUser).email;
-    const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const { fg: data, pair } = await fgService.createWithOutcome(body, actorEmail, { canReadRm: hasPerm(c, PERMISSIONS.inventory.rmRead) });
     // FG README F3: the create log names the paired FG stock setting.
     await logActivity(c, "CREATE", `Created FG ${withoutControlChars(data.code)}, count_fg_stock_in_rm_planning=${data.count_fg_stock_in_rm_planning}${pair ? `; paired ${pairLogDetail(pair)}` : ""}`);
-    return sendSuccess(c, stripForecast(data, can), 201);
+    return sendSuccess(c, data, 201);
 };
 
 export const updateHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
-    const body = getValidated<Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO }>(c, "json");
-    assertForecastParameterWrite(c, [body.z_value, body.lead_time, body.distribution_percentage, body.safety_percentage], PERMISSIONS.inventory.fgForecastWrite);
-    if (body.forecast_group_change !== undefined && (!hasPerm(c, PERMISSIONS.forecast.read) || !hasPerm(c, PERMISSIONS.forecast.settingsManage))) {
-        throw new ForbiddenError("Akses ditolak: grouping membutuhkan permission forecast:read dan forecast:settings");
+    const body = getValidated<Partial<RequestFGDTO>>(c, "json");
+    // Create only (README PC3). The body schema is not strict, so forecast fields are stripped (BR13); this key is refused.
+    if (body.paired_rm !== undefined) {
+        const message = "paired_rm hanya berlaku saat membuat FG";
+        throw new ValidationError(message, [{ path: ["paired_rm"], message }]);
     }
     const actorEmail = (c.get("user") as RequestUser).email;
-    const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const { fg: data, countFgStockInRmPlanningChange: change } = await fgService.updateWithSettingChange(slug, body, actorEmail);
     // FG README F3: old → new only when the setting changes.
     const setting = change ? `, count_fg_stock_in_rm_planning ${change.from} -> ${change.to}` : "";
     await logActivity(c, "UPDATE", `Updated FG ${slug}${setting}`);
-    return sendSuccess(c, stripForecast(data, can), 200);
+    return sendSuccess(c, data, 200);
 };
 
 export const changeStatusHandler = async (c: Context) => {
@@ -142,30 +128,26 @@ export const cleanHandler = async (c: Context) => {
 
 export const exportCsvHandler = async (c: Context) => {
     const query = getValidated<QueryFGDTO>(c, "query");
-    const includeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
-    const buffer = await fgService.exportCsv(query, { includeForecast });
+    const buffer = await fgService.exportCsv(query);
     return csvResponse(buffer, `fg-export-${Date.now()}.csv`);
 };
 
 export const exportRowsHandler = async (c: Context) => {
     const query = getValidated<QueryFGDTO>(c, "query");
-    const includeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
-    const data = await fgService.exportRows(query, { includeForecast });
+    const data = await fgService.exportRows(query);
     return sendSuccess(c, data, 200);
 };
 
 export const reportPrintHandler = async (c: Context) => {
     const request = getValidated<RequestFGReportDTO>(c, "json");
-    const includeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
-    const data = await fgService.reportRows(request, { includeForecast });
+    const data = await fgService.reportRows(request);
     await logActivity(c, "CREATE", `Report fg: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
     return sendSuccess(c, data, 200);
 };
 
 export const reportCsvHandler = async (c: Context) => {
     const request = getValidated<RequestFGReportDTO>(c, "json");
-    const includeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
-    const data = await fgService.reportCsv(request, { includeForecast });
+    const data = await fgService.reportCsv(request);
     await logActivity(c, "CREATE", `Report fg: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
     return csvResponse(data, "fg-report.csv");
 };

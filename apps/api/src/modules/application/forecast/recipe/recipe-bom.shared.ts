@@ -133,6 +133,7 @@ export const loadBomProjection = async (
     db.forecast.findMany({
       where: {
         fg_id: { in: eligibleIds },
+        item_id: null,
         OR: windowPeriods.map((month) => ({ year: month.year, month: month.month })),
       },
     }),
@@ -147,15 +148,17 @@ export const loadBomProjection = async (
     }),
     mode.source === "FORECAST"
       ? db.fGSafetyStock.findMany({
-          where: { fg_id: { in: eligibleIds }, month: period.start_month, year: period.start_year },
+          where: { fg_id: { in: eligibleIds }, item_id: null, month: period.start_month, year: period.start_year },
           select: { fg_id: true, safety_stock_quantity: true, safety_stock_ratio: true, additional_ratio: true },
         })
       : Promise.resolve([]),
   ]);
-  const fcSafetyByFg = new Map(safetyRows.map((row) => [row.fg_id, row]));
+  // N3: legacy readers see old rows only (`item_id` NULL), so `fg_id` is set on every row below.
+  const fcSafetyByFg = new Map(safetyRows.flatMap((row) => (row.fg_id === null ? [] : [[row.fg_id, row] as const])));
 
   const forecastsByFg = new Map<string, ForecastRow[]>();
   for (const forecast of forecasts) {
+    if (forecast.fg_id === null) continue;
     const rows = forecastsByFg.get(forecast.fg_id) ?? [];
     rows.push(forecast);
     forecastsByFg.set(forecast.fg_id, rows);

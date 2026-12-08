@@ -20,7 +20,7 @@ import {
     useGroupTableState,
 } from "@/features/forecast/settings/use.settings";
 import type { ResponseForecastGroupMemberDTO } from "@erp/shared/forecast/settings/group.schema";
-import type { ResponseForecastFgOptionDTO } from "@erp/shared/forecast/settings/fg-option.schema";
+import type { ResponseForecastItemOptionDTO } from "@erp/shared/forecast/settings/item-option.schema";
 
 export function GroupWorkspace() {
     const { queryParams, search: groupSearch, setSearch, setPage, setPageSize } = useGroupTableState();
@@ -88,7 +88,7 @@ export function GroupWorkspace() {
         const reason = values.reason.trim() || undefined;
         const submittedDraft = JSON.stringify({ values, members: draftMembers });
         const members = draftMembers.map((m) => ({
-            fg_slug: m.fg_slug,
+            item_id: m.item_id,
             role: m.role,
             reference_distribution_percentage: m.reference_distribution_percentage,
             distribution_percentage: m.distribution_percentage,
@@ -166,21 +166,20 @@ export function GroupWorkspace() {
         setDraftMembers(members);
     }, []);
 
-    const handleAddMember = useCallback((fg: ResponseForecastFgOptionDTO) => {
+    const handleAddMember = useCallback((item: ResponseForecastItemOptionDTO) => {
         setDraftMembers((prev) => {
-            if (prev.some((m) => m.fg_slug === fg.fg_slug)) return prev;
-            // Seed with the FG's persisted percentages so saving the group never
-            // silently overwrites Inventory-managed ACUAN/EDAR/SAFETY values.
+            if (prev.some((m) => m.item_id === item.item_id)) return prev;
+            // A new member starts with the stored percentages of the item option.
             return [
                 ...prev,
                 {
-                    fg_slug: fg.fg_slug,
-                    fg_code: fg.fg_code,
-                    fg_name: fg.fg_name,
+                    item_id: item.item_id,
+                    sku: item.sku,
+                    name: item.name,
                     role: null,
-                    reference_distribution_percentage: fg.reference_distribution_percentage,
-                    distribution_percentage: fg.distribution_percentage,
-                    safety_percentage: fg.safety_percentage,
+                    reference_distribution_percentage: item.reference_distribution_percentage,
+                    distribution_percentage: item.distribution_percentage,
+                    safety_percentage: item.safety_percentage,
                     is_forecast_eligible: true,
                 },
             ];

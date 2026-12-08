@@ -51,6 +51,8 @@ async function cleanup(): Promise<void> {
     // Lines and recipes go before their items (Restrict FKs, L144).
     await prisma.productionRecipeLine.deleteMany({ where: { recipe: { item: { sku: { startsWith: PREFIX } } } } });
     await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX.toLowerCase() } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
@@ -230,7 +232,7 @@ describe("D09 list query count", () => {
         expect(large.calls).toBe(small.calls);
         expect(small.calls).toBeGreaterThan(0);
         // One statement for the rows, one for the count, one per relation of the include
-        // (category, unit, size, unit conversion, suppliers, supplier): fixed, never one per row.
-        expect(small.calls).toBeLessThanOrEqual(8);
+        // (category, unit, size, unit conversion, suppliers, supplier; S8: forecast parameter row and its group): fixed, never one per row.
+        expect(small.calls).toBeLessThanOrEqual(10);
     });
 });

@@ -13,7 +13,6 @@ import { ApiClientError, apiErrorCode } from "@/lib/api";
 import type { FGStatusEnumDTO } from "@erp/shared";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { invalidateRawMaterialListQueries } from "@/lib/rm-cache";
-import { invalidateFGForecast } from "./fg-forecast-cache";
 import { updateFGListRows } from "./fg-list-cache";
 import { INVENTORY_FG_KEY, inventoryFgQueries } from "./fg.queries";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
@@ -36,7 +35,6 @@ import {
     type RequestFGPairedRmDTO,
 } from "@erp/shared/inventory/fg/fg.schema";
 import { FG_STATUS_LABEL } from "./fg.labels";
-import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -82,8 +80,7 @@ export function useFormInventoryFG() {
     const create = useMutation<ResponseFGDTO, ApiClientError, RequestFGDTO>({
         mutationKey: ["inventory.fg", "create"],
         mutationFn: (body) => fgService.create(body),
-        onSuccess: (_data, body) => {
-            if (body.forecast_group) invalidateFGForecast(qc);
+        onSuccess: () => {
             setNotif({ title: "Tambah FG", message: "Produk berhasil ditambahkan" });
             invalidate();
         },
@@ -92,12 +89,11 @@ export function useFormInventoryFG() {
     const update = useMutation<
         ResponseFGDTO,
         ApiClientError,
-        { slug: string; body: Partial<Omit<RequestFGDTO, "forecast_group" | "paired_rm">> & { forecast_group_change?: RequestFGGroupingChangeDTO } }
+        { slug: string; body: Partial<Omit<RequestFGDTO, "paired_rm">> }
     >({
         mutationKey: ["inventory.fg", "update"],
         mutationFn: ({ slug, body }) => fgService.update(slug, body),
-        onSuccess: (_data, { body }) => {
-            if (body.forecast_group_change !== undefined) invalidateFGForecast(qc);
+        onSuccess: () => {
             setNotif({ title: "Ubah FG", message: "Produk berhasil diperbarui" });
             invalidate();
         },
@@ -413,10 +409,6 @@ export interface FGReportOptions {
 
 function reportFGColumnId(id: string): string {
     switch (id) {
-        case "safety_percentage": return "safety";
-        case "distribution_percentage": return "distribution";
-        case "z_value": return "zValue";
-        case "lead_time": return "leadTime";
         case "unit": return "uom";
         case "is_others": return "others";
         default: return id;

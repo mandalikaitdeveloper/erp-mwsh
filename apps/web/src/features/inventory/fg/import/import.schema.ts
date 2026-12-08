@@ -6,19 +6,16 @@ export type ImportMode = "skip" | "update";
 
 // CSV header SSOT — mirrors FG_IMPORT_HEADERS order in the BE import schema.
 // Column A = SLUG (identity, round-trips from FG export). Display-only STATUS /
-// UPDATED BY columns are ignored by the importer and not listed here.
+// UPDATED BY columns are ignored by the importer and not listed here. The forecast columns moved
+// to the FG item import (S8 BR13).
 export const FG_IMPORT_HEADERS = [
   "SLUG",
   "CODE",
-  "SAFETY",
   "NAME",
   "CATEGORY",
   "GENDER",
   "SIZE",
   "UOM",
-  "DISTRIBUTION",
-  "Z VALUE",
-  "LEAD TIME",
 ] as const;
 
 export type FGImportPreviewRow = {
@@ -28,10 +25,6 @@ export type FGImportPreviewRow = {
   size: number;
   category: string | null;
   uom: string | null;
-  distribution_percentage: number;
-  safety_percentage: number;
-  z_value: number | null;
-  lead_time: number | null;
   slug: string | null; // identity round-trip — from export, do not edit manually
   errors: string[]; // Zod failures — row skipped by the worker if non-empty
   warnings: string[]; // non-fatal (create/update/CODE change/restore) — row still processed

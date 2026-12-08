@@ -9,7 +9,7 @@ import type {
     RequestForecastGroupDTO,
 } from "./settings.schema.js";
 import type {
-    QueryForecastFgOptionDTO,
+    QueryForecastItemOptionDTO,
     QueryForecastHistoryDTO,
     QueryForecastPercentageDTO,
     RequestForecastBootstrapConfirmDTO,
@@ -87,9 +87,9 @@ export const deleteGroupHandler = async (c: Context) => {
     return sendSuccess(c, result, 200);
 };
 
-export const listFgOptionsHandler = async (c: Context) => {
-    const query = getValidated<QueryForecastFgOptionDTO>(c, "query");
-    return sendSuccess(c, await settingsService.listFgOptions(query), 200);
+export const listItemOptionsHandler = async (c: Context) => {
+    const query = getValidated<QueryForecastItemOptionDTO>(c, "query");
+    return sendSuccess(c, await settingsService.listItemOptions(query), 200);
 };
 
 export const previewHandler = async (c: Context) => {

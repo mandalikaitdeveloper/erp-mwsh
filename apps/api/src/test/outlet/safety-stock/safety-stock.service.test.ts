@@ -9,6 +9,8 @@ import { jakartaToday } from "../../../modules/application/outlet/safety-stock/s
 
 const prefix = "OSS-";
 const categorySlug = "oss-category";
+const itemRefSlug = "oss-item";
+const ITEM_SIZE = 9931;
 let root = "";
 let categoryId = 0;
 const previousRoot = process.env.OUTLET_JSON_STORAGE_DIR;
@@ -45,12 +47,29 @@ beforeAll(async () => {
         { code: `${prefix}FG-2`, slug: "oss-fg-2", name: "FG Dua", status: "DISCONTINUE" },
         { code: `${prefix}FG-3`, slug: "oss-fg-3", name: "FG Tiga", status: "ACTIVE", is_others: true, deleted_at: new Date() },
     ] });
+    // S8 BR9: the Forecast reads FG items. The outlet sales code `OSS-FG-1` is the item SKU.
+    const [itemCategory, itemUnit, itemSize] = await Promise.all([
+        prisma.itemCategory.upsert({ where: { slug: itemRefSlug }, update: {}, create: { slug: itemRefSlug, name: "OSS ITEM" } }),
+        prisma.unit.upsert({ where: { slug: itemRefSlug }, update: {}, create: { slug: itemRefSlug, name: "OSS ITEM UNIT" } }),
+        prisma.finishGoodSize.upsert({ where: { size: ITEM_SIZE }, update: {}, create: { size: ITEM_SIZE } }),
+    ]);
+    const item = await prisma.item.create({
+        data: { sku: `${prefix}FG-1`, type: "FG", name: "FG Satu", category_id: itemCategory.id, unit_id: itemUnit.id, size_id: itemSize.id, gender: "WOMEN", updated_by: prefix },
+    });
+    await prisma.finishGoodForecastParam.create({ data: { item_id: item.id, item_type: "FG" } });
 });
 
 afterAll(async () => {
     if (previousRoot === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
     else process.env.OUTLET_JSON_STORAGE_DIR = previousRoot;
     await prisma.outlet.deleteMany({ where: { code: { startsWith: prefix } } });
+    await prisma.forecast.deleteMany({ where: { item: { sku: { startsWith: prefix } } } });
+    await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: prefix } } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: prefix } } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: prefix } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: itemRefSlug } });
+    await prisma.unit.deleteMany({ where: { slug: itemRefSlug } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: ITEM_SIZE } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: prefix } } });
     await prisma.finishGoodCategory.deleteMany({ where: { slug: categorySlug } });
     await rm(root, { recursive: true, force: true });
@@ -156,17 +175,17 @@ test("detail drops a summary-only sort key from its echo and falls back to produ
 
 /** The M1 forecast row (December 2026) of `${prefix}FG-1`. Method scope BR3 gives Toko only to an FG whose M1 row is PERCENTAGE. */
 async function seedM1Row(model: "PERCENTAGE" | "LINEAR_REGRESSION") {
-    const fg = await prisma.finishGood.findUniqueOrThrow({ where: { code: `${prefix}FG-1` } });
+    const item = await prisma.item.findUniqueOrThrow({ where: { sku: `${prefix}FG-1` } });
     const forecastFor = new Date(Date.UTC(2026, 11, 1));
     await prisma.forecast.create({
         data: {
-            fg_id: fg.id, month: 12, year: 2026, model_used: model, status: "DRAFT",
+            item_id: item.id, item_type: "FG", month: 12, year: 2026, model_used: model, status: "DRAFT",
             base_forecast: 1000, final_forecast: 1000, is_actionable: true, forecast_for: forecastFor, generated_in: forecastFor,
         },
     });
 }
 
-const clearM1Row = () => prisma.forecast.deleteMany({ where: { fg: { code: `${prefix}FG-1` } } });
+const clearM1Row = () => prisma.forecast.deleteMany({ where: { item: { sku: `${prefix}FG-1` } } });
 
 test("Forecast FG reads M−1 Outlet SS consistently in list, selected report and CSV", async () => {
     const { get, reportRows, reportCsv } = await import("../../../modules/application/forecast/forecast.service.js");
@@ -175,10 +194,10 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
     try {
         const forecastQuery = QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" });
         const list = await get(forecastQuery);
-        const fg = list.items.find(row => row.fg_code === `${prefix}FG-1`)!;
+        const fg = list.items.find(row => row.sku === `${prefix}FG-1`)!;
         // Start Des reads the Nov file: weeks [11, 9, 15, 10] → SD 2.63 × Z80 = 2.21 → ROUND 2; outlet B stays 0.
         expect(fg.safety_stock_outlet).toBe(2);
-        const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.fg_slug],
+        const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.item_id],
             columns: ["fg_code", "safety_stock", "safety_stock_outlet"],
             query: { start_month: 12, start_year: 2026, search: `${prefix}FG-1` } };
         // Toko is inside Forecast M1: it has its own report column and never adds to FC Safety.
@@ -186,7 +205,7 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
         const report = await reportRows(request);
         expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: fg.safety_stock, safety_stock_outlet: 2 }]);
         const csv = (await reportCsv(request)).toString("utf8");
-        expect(csv).toContain("KODE,SIZE,TYPE,SAFETY STOCK FC,SS TOKO (PER BULAN)");
+        expect(csv).toContain("SKU,SIZE,TYPE,SAFETY STOCK FC,SS TOKO (PER BULAN)");
         expect(csv).toContain(`,${fg.safety_stock},2\r\n`);
         expect(csv).not.toContain("(FC ");
     } finally {
@@ -218,12 +237,12 @@ test("AC16: the Lainnya sales window changes Gudang but Safety Stock Toko stays 
         // Issuance Nov 500, Oct 1,000, Sep 600: window 1 → 500 × 20 ÷ 100 = 100; windows 3 and 12 → 2,100 × 20 ÷ 300 = 140.
         const channel = await prisma.issuanceChannel.create({ data: { code: `${prefix}CH`, name: "Outlet safety AC16", created_by: prefix } });
         channelId = channel.id;
-        const fg = await prisma.finishGood.findUniqueOrThrow({ where: { code: `${prefix}FG-1` } });
-        await prisma.fGIssuance.createMany({ data: [[9, 600], [10, 1000], [11, 500]].map(([month, qty]) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month: month!, qty: qty!, created_by: prefix })) });
+        const item = await prisma.item.findUniqueOrThrow({ where: { sku: `${prefix}FG-1` } });
+        await prisma.itemIssuance.createMany({ data: [[9, 600], [10, 1000], [11, 500]].map(([month, qty]) => ({ item_id: item.id, item_type: "FG" as const, channel_id: channel.id, year: 2026, month: month!, qty: qty!, created_by: prefix })) });
         await seedM1Row("PERCENTAGE");
         const read = async () => {
             const list = await get(QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" }));
-            const row = list.items.find(item => item.fg_code === `${prefix}FG-1`)!;
+            const row = list.items.find(item => item.sku === `${prefix}FG-1`)!;
             return { toko: row.safety_stock_outlet, gudang: row.safety_stock_warehouse };
         };
         // Weekly totals [11, 9, 15, 10] of November give Toko 2 (the first Forecast FG test); no window changes them.
@@ -234,7 +253,7 @@ test("AC16: the Lainnya sales window changes Gudang but Safety Stock Toko stays 
     } finally {
         await clearM1Row();
         if (channelId !== undefined) {
-            await prisma.fGIssuance.deleteMany({ where: { channel_id: channelId } });
+            await prisma.itemIssuance.deleteMany({ where: { channel_id: channelId } });
             await prisma.issuanceChannel.deleteMany({ where: { id: channelId } });
         }
         await rm(join(root, "sales/2026-10.json"), { force: true });
@@ -249,7 +268,7 @@ test("Forecast FG reads no Outlet SS when its M1 row is LINEAR_REGRESSION (BR3, 
     await seedM1Row("LINEAR_REGRESSION");
     try {
         const list = await get(QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" }));
-        const fg = list.items.find(row => row.fg_code === `${prefix}FG-1`)!;
+        const fg = list.items.find(row => row.sku === `${prefix}FG-1`)!;
         // The Nov file still gives outlet SS 2, so 0 proves the model gate and not missing sales.
         expect(fg.safety_stock_outlet).toBe(0);
     } finally {

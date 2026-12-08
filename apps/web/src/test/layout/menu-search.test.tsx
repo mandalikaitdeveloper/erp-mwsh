@@ -314,12 +314,4 @@ describe("menu search dialog", () => {
         expect(mocks.navigate).toHaveBeenCalledOnce();
         expect(mocks.navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/forecast/rm", search: { group: "FP_IMPORT", start_month: 10, start_year: 2026, page: 1 } });
     });
-
-    it("passes the recipe horizon from Forecast", async () => {
-        state.location = { pathname: "/forecast", search: { horizon: 12 } };
-        render(<SearchFixture />);
-        await openSearch();
-        fireEvent.click(screen.getByRole("option", { name: "Resep (BOM) (Lama) PPIC › Forecast FG" }));
-        expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/forecast/recipe", search: { horizon: 12 } });
-    });
 });

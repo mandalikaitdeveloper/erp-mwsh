@@ -4,14 +4,11 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Route as OthersRoute } from "@/app/(application)/forecast/others";
 import { Route as DiscontinueRoute } from "@/app/(application)/forecast/discontinue";
 import { Route as SalesAnalyticsRoute } from "@/app/(application)/forecast/sales-analytics";
-import { Route as RecipeRoute } from "@/app/(application)/forecast/recipe/index";
 import { forecastOthersQueries } from "@/features/forecast/others/others.queries";
 import { discontinueQueries } from "@/features/forecast/discontinue/discontinue.queries";
 import { toFgQuery, toMaterialQuery } from "@/features/forecast/discontinue/discontinue-state";
 import { salesAnalyticsQueries } from "@/features/forecast/sales-analytics/sales-analytics.queries";
 import { toListQuery } from "@/features/forecast/sales-analytics/sales-analytics-state";
-import { recipeQueries } from "@/features/forecast/recipe/recipe.queries";
-import { recipeTableQuery } from "@/features/forecast/recipe/recipe-search";
 import { loaderOutcome, recordingQueryClient } from "@/test/lib/loader-probe";
 
 // A list loader starts the list request and returns at once (BR1). The recording client never resolves
@@ -72,18 +69,6 @@ describe("Forecast list loaders (BR1: a search change keeps the page)", () => {
         expect(client.queries.map((q) => q.queryKey)).toEqual([
             salesAnalyticsQueries.list(query).queryKey,
             salesAnalyticsQueries.summary(query).queryKey,
-        ]);
-    });
-
-    test("Recipe starts the with-recipe and the missing-recipe lists without a wait", async () => {
-        const client = recordingQueryClient();
-        const search = validate(RecipeRoute, { recipes_search: "alpha" });
-
-        expect(await loaderOutcome(() => run(RecipeRoute, client, search))).toBe("resolved");
-
-        expect(client.queries.map((q) => q.queryKey)).toEqual([
-            recipeQueries.list(recipeTableQuery(search as never, "recipes")).queryKey,
-            recipeQueries.list(recipeTableQuery(search as never, "missing")).queryKey,
         ]);
     });
 });

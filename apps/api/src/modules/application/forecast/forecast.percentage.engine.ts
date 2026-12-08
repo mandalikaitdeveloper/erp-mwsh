@@ -21,7 +21,7 @@ export type PercentageSkipReason =
     | "NO_POOL_SOURCE";
 
 export type PercentageMember = {
-    fg_id: string;
+    item_id: string;
     /** Stored group role. `null` means the role is not configured yet. */
     role: PercentageRole | null;
     /** Percentage points, e.g. 60 for 60%. */
@@ -52,7 +52,7 @@ export type PercentageEngineInput = {
 };
 
 export type PercentageForecastRow = {
-    fg_id: string;
+    item_id: string;
     month: number;
     year: number;
     base_forecast: number;
@@ -63,7 +63,7 @@ export type PercentageForecastRow = {
 };
 
 export type PercentageSafetyRow = {
-    fg_id: string;
+    item_id: string;
     month: number;
     year: number;
     avg_forecast: number;
@@ -74,7 +74,7 @@ export type PercentageSafetyRow = {
 export type PercentageEngineResult = {
     rows: PercentageForecastRow[];
     safety: PercentageSafetyRow[];
-    skipped: Array<{ fg_id: string; reason: PercentageSkipReason }>;
+    skipped: Array<{ item_id: string; reason: PercentageSkipReason }>;
 };
 
 const effectiveRole = (
@@ -119,7 +119,7 @@ export function runPercentageEngine(
     if (horizon === 0) {
         for (const group of groups) {
             for (const member of group.members) {
-                skipped.push({ fg_id: member.fg_id, reason: "GROWTH_NOT_CONFIGURED" });
+                skipped.push({ item_id: member.item_id, reason: "GROWTH_NOT_CONFIGURED" });
             }
         }
         return { rows, safety: safetyRows, skipped };
@@ -144,24 +144,24 @@ export function runPercentageEngine(
         for (const entry of members) {
             const { member, role } = entry;
             if (role === null) {
-                skipped.push({ fg_id: member.fg_id, reason: "NO_FORECAST_ROLE" });
+                skipped.push({ item_id: member.item_id, reason: "NO_FORECAST_ROLE" });
                 continue;
             }
             if (role === "SINGLE" && member.avg <= 0) {
-                skipped.push({ fg_id: member.fg_id, reason: "NO_SALES_HISTORY" });
+                skipped.push({ item_id: member.item_id, reason: "NO_SALES_HISTORY" });
                 continue;
             }
             if ((role === "MAIN_BOTTLE" || role === "VIAL") && startingValue(role, member, poolMbStart, poolVStart) <= 0) {
-                skipped.push({ fg_id: member.fg_id, reason: "NO_SALES_HISTORY" });
+                skipped.push({ item_id: member.item_id, reason: "NO_SALES_HISTORY" });
                 continue;
             }
             if (role === "ATOMIZER") {
                 if (!hasMain) {
-                    skipped.push({ fg_id: member.fg_id, reason: "NO_POOL_SOURCE" });
+                    skipped.push({ item_id: member.item_id, reason: "NO_POOL_SOURCE" });
                     continue;
                 }
                 if (poolMbStart <= 0) {
-                    skipped.push({ fg_id: member.fg_id, reason: "NO_SALES_HISTORY" });
+                    skipped.push({ item_id: member.item_id, reason: "NO_SALES_HISTORY" });
                     continue;
                 }
             }
@@ -169,10 +169,10 @@ export function runPercentageEngine(
         }
 
         // Gross series per active member, chained on gross pools only.
-        const grossByFg = new Map<string, number[]>();
+        const grossByItem = new Map<string, number[]>();
         let poolMb = poolMbStart;
         let poolV = poolVStart;
-        const singleValue = new Map(active.filter((e) => e.role === "SINGLE").map((e) => [e.member.fg_id, e.member.avg]));
+        const singleValue = new Map(active.filter((e) => e.role === "SINGLE").map((e) => [e.member.item_id, e.member.avg]));
         for (let i = 0; i < horizon; i++) {
             const factor = 1 + Number(growth[i]) / 100;
             poolMb *= factor;
@@ -191,21 +191,21 @@ export function runPercentageEngine(
                         gross = poolMb;
                         break;
                     case "SINGLE": {
-                        const next = (singleValue.get(member.fg_id) ?? member.avg) * factor;
-                        singleValue.set(member.fg_id, next);
+                        const next = (singleValue.get(member.item_id) ?? member.avg) * factor;
+                        singleValue.set(member.item_id, next);
                         gross = next;
                         break;
                     }
                 }
-                const series = grossByFg.get(member.fg_id) ?? [];
+                const series = grossByItem.get(member.item_id) ?? [];
                 series.push(gross);
-                grossByFg.set(member.fg_id, series);
+                grossByItem.set(member.item_id, series);
             }
         }
 
         for (const entry of active) {
             const { member } = entry;
-            const series = grossByFg.get(member.fg_id) ?? [];
+            const series = grossByItem.get(member.item_id) ?? [];
             const allocation = allocateStock(
                 series,
                 member.opening_stock,
@@ -218,7 +218,7 @@ export function runPercentageEngine(
                 const previous = i === 0 ? member.avg : series[i - 1]!;
                 const isActionable = i === 0;
                 rows.push({
-                    fg_id: member.fg_id,
+                    item_id: member.item_id,
                     month: period.month,
                     year: period.year,
                     base_forecast: gross,
@@ -235,7 +235,7 @@ export function runPercentageEngine(
                 const totalForecast = tail.reduce((sum, value) => sum + value, 0);
                 const avgForecast = totalForecast / tail.length;
                 safetyRows.push({
-                    fg_id: member.fg_id,
+                    item_id: member.item_id,
                     month: period.month,
                     year: period.year,
                     avg_forecast: avgForecast,

@@ -7,6 +7,7 @@ import {
   ResponseSalesAnalyticsChannelListSchema,
   ResponseSalesAnalyticsListSchema,
   ResponseSalesAnalyticsReportSchema,
+  ResponseSalesAnalyticsSchema,
   ResponseSalesAnalyticsSummarySchema,
   SALES_ANALYTICS_MAX_CHANNEL_CODES,
   SALES_ANALYTICS_REPORT_COLUMN_KEYS,
@@ -16,6 +17,7 @@ import {
 } from "./sales-analytics.schema.ts";
 import * as barrel from "./index.ts";
 
+const ITEM_ID = "3f2c8a14-7b6d-4e0a-9c55-1d2e3f4a5b6c";
 const ok = (schema: { safeParse: (value: unknown) => { success: boolean } }, value: unknown) => schema.safeParse(value).success;
 const period = (startYear: number, startMonth: number, endYear: number, endMonth: number) => ({
   start_year: String(startYear),
@@ -28,7 +30,7 @@ describe("constants", () => {
   test("tabs, trends, and sort keys", () => {
     expect(SALES_ANALYTICS_TABS).toEqual(["all", "hampers"]);
     expect(SALES_ANALYTICS_TRENDS).toEqual(["UP", "DOWN", "STABLE"]);
-    expect(SALES_ANALYTICS_SORT_KEYS).toEqual(["total_quantity", "fg_name", "fg_code"]);
+    expect(SALES_ANALYTICS_SORT_KEYS).toEqual(["total_quantity", "name", "sku"]);
   });
 
   test("barrel re-exports the schema file", () => {
@@ -54,7 +56,7 @@ describe("list query", () => {
       ...period(2026, 1, 2026, 10),
       channel_codes: "SHOPEE, TOKOPEDIA",
       search: "  rose ",
-      sort_by: "fg_name",
+      sort_by: "name",
       sort_order: "asc",
       page: "2",
       take: "100",
@@ -67,7 +69,7 @@ describe("list query", () => {
       end_month: 10,
       channel_codes: ["SHOPEE", "TOKOPEDIA"],
       search: "rose",
-      sort_by: "fg_name",
+      sort_by: "name",
       sort_order: "asc",
       page: 2,
       take: 100,
@@ -115,7 +117,9 @@ describe("list query", () => {
   test("tab and sort_by stay inside their whitelist", () => {
     expect(ok(QuerySalesAnalyticsSchema, { tab: "other" })).toBe(false);
     expect(ok(QuerySalesAnalyticsSchema, { sort_by: "updated_at" })).toBe(false);
-    expect(ok(QuerySalesAnalyticsSchema, { sort_by: "fg_code" })).toBe(true);
+    expect(ok(QuerySalesAnalyticsSchema, { sort_by: "sku" })).toBe(true);
+    expect(ok(QuerySalesAnalyticsSchema, { sort_by: "fg_code" })).toBe(false);
+    expect(ok(QuerySalesAnalyticsSchema, { sort_by: "fg_name" })).toBe(false);
     expect(ok(QuerySalesAnalyticsSchema, { sort_order: "up" })).toBe(false);
   });
 
@@ -177,7 +181,7 @@ describe("summary query", () => {
   });
 
   test("rejects search, sort, and paging keys", () => {
-    for (const key of [{ search: "x" }, { page: "1" }, { take: "10" }, { sort_by: "fg_name" }, { sort_order: "asc" }]) {
+    for (const key of [{ search: "x" }, { page: "1" }, { take: "10" }, { sort_by: "name" }, { sort_order: "asc" }]) {
       expect(ok(QuerySalesAnalyticsSummarySchema, key)).toBe(false);
     }
   });
@@ -191,7 +195,7 @@ describe("summary query", () => {
 
 describe("report query (JSON numbers)", () => {
   test("has no page or take and takes JSON numbers", () => {
-    const query = { tab: "all", start_year: 2026, start_month: 1, end_year: 2026, end_month: 3, channel_codes: "A,B", sort_by: "fg_code", sort_order: "asc" };
+    const query = { tab: "all", start_year: 2026, start_month: 1, end_year: 2026, end_month: 3, channel_codes: "A,B", sort_by: "sku", sort_order: "asc" };
     expect(ok(QuerySalesAnalyticsReportSchema, query)).toBe(true);
     expect(ok(QuerySalesAnalyticsReportSchema, { page: 1 })).toBe(false);
     expect(ok(QuerySalesAnalyticsReportSchema, { take: 10 })).toBe(false);
@@ -211,17 +215,18 @@ describe("report request", () => {
     expect(ok(RequestSalesAnalyticsReportSchema, { scope: "ALL" })).toBe(true);
     expect(ok(RequestSalesAnalyticsReportSchema, {
       scope: "ALL",
-      query: { tab: "hampers", sort_by: "fg_name" },
+      query: { tab: "hampers", sort_by: "name" },
       columns: ["fg_code", "qty_2026_01", "mom_2026_01", "total_quantity"],
     })).toBe(true);
-    expect(ok(RequestSalesAnalyticsReportSchema, { scope: "ALL", selected_ids: ["a"] })).toBe(false);
+    expect(ok(RequestSalesAnalyticsReportSchema, { scope: "ALL", selected_ids: [ITEM_ID] })).toBe(false);
   });
 
-  test("scope SELECTED needs unique fg slugs", () => {
-    expect(ok(RequestSalesAnalyticsReportSchema, { scope: "SELECTED", selected_ids: ["rose-50"] })).toBe(true);
+  test("scope SELECTED needs unique FG item ids (uuid)", () => {
+    expect(ok(RequestSalesAnalyticsReportSchema, { scope: "SELECTED", selected_ids: [ITEM_ID] })).toBe(true);
+    expect(ok(RequestSalesAnalyticsReportSchema, { scope: "SELECTED", selected_ids: ["rose-50"] })).toBe(false);
     expect(ok(RequestSalesAnalyticsReportSchema, { scope: "SELECTED" })).toBe(false);
     expect(ok(RequestSalesAnalyticsReportSchema, { scope: "SELECTED", selected_ids: [] })).toBe(false);
-    expect(ok(RequestSalesAnalyticsReportSchema, { scope: "SELECTED", selected_ids: ["a", "a"] })).toBe(false);
+    expect(ok(RequestSalesAnalyticsReportSchema, { scope: "SELECTED", selected_ids: [ITEM_ID, ITEM_ID] })).toBe(false);
   });
 
   test("columns stay inside the whitelist", () => {
@@ -243,15 +248,22 @@ describe("report request", () => {
 describe("list, summary, and channel responses", () => {
   const month = { year: 2026, month: 1, quantity: 10, percentage: null, trend: "STABLE" };
   const item = {
-    fg_slug: "rose-50",
-    fg_code: "FG001",
-    fg_name: "Rose 50",
+    item_id: ITEM_ID,
+    sku: "FG001",
+    name: "Rose 50",
     category_name: null,
-    fg_size: null,
+    size: null,
     unit_name: null,
     months: [month],
     total_quantity: 10,
   };
+
+  test("row names the FG item by item_id, sku, name, category_name, size, unit_name", () => {
+    expect(ok(ResponseSalesAnalyticsSchema, item)).toBe(true);
+    expect(ok(ResponseSalesAnalyticsSchema, { ...item, item_id: "rose-50" })).toBe(false);
+    const { item_id: _item_id, sku: _sku, name: _name, size: _size, ...rest } = item;
+    expect(ok(ResponseSalesAnalyticsSchema, { ...rest, fg_slug: "rose-50", fg_code: "FG001", fg_name: "Rose 50", fg_size: null })).toBe(false);
+  });
 
   test("list response is the paginated shape plus periods", () => {
     const list = { items: [item], total: 1, page: 1, take: 25, query: { tab: "all", sort_by: "total_quantity", sort_order: "desc" }, periods: [{ year: 2026, month: 1 }] };

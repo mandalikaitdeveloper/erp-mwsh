@@ -10,6 +10,8 @@ const apiFetchBlobMock = vi.mocked(apiFetchBlob);
 
 afterEach(() => vi.resetAllMocks());
 
+const ITEM_AURORA = "33333333-3333-4333-8333-333333333333";
+
 describe("forecast sales analytics service transport", () => {
     it("lists the FG with the tab, period, channels, search, sort, and paging as query params", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 2, take: 50, query: {}, periods: [] });
@@ -22,7 +24,7 @@ describe("forecast sales analytics service transport", () => {
             end_month: 3,
             channel_codes: "SHOPEE,TOKPED",
             search: "aurora",
-            sort_by: "fg_name",
+            sort_by: "name",
             sort_order: "asc",
             page: 2,
             take: 50,
@@ -40,7 +42,7 @@ describe("forecast sales analytics service transport", () => {
                         end_month: 3,
                         channel_codes: "SHOPEE,TOKPED",
                         search: "aurora",
-                        sort_by: "fg_name",
+                        sort_by: "name",
                         sort_order: "asc",
                         page: 2,
                         take: 50,
@@ -103,14 +105,14 @@ describe("forecast sales analytics report transport", () => {
         ]);
     });
 
-    it("posts the SELECTED request with the FG slugs to the print endpoint and parses the response", async () => {
+    it("posts the SELECTED request with the item ids to the print endpoint and parses the response", async () => {
         apiFetchMock.mockResolvedValueOnce(REPORT_RESPONSE);
 
-        const result = await salesAnalyticsService.report({ scope: "SELECTED", query: REPORT_QUERY, selected_ids: ["fg-aurora"] });
+        const result = await salesAnalyticsService.report({ scope: "SELECTED", query: REPORT_QUERY, selected_ids: [ITEM_AURORA] });
 
         expect(result.total_row).toEqual({ fg_code: "TOTAL ALL FG", qty_2026_05: 12400 });
         expect(apiFetchMock.mock.calls).toEqual([
-            ["/forecast/sales-analytics/report/print", { method: "POST", json: { scope: "SELECTED", query: REPORT_QUERY, selected_ids: ["fg-aurora"] } }],
+            ["/forecast/sales-analytics/report/print", { method: "POST", json: { scope: "SELECTED", query: REPORT_QUERY, selected_ids: [ITEM_AURORA] } }],
         ]);
     });
 

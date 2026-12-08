@@ -21,7 +21,7 @@ import {
     type ResponseForecastGroupMemberDTO,
 } from "@erp/shared/forecast/settings/group.schema";
 
-type GroupMemberPatch = Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "fg_slug">>;
+type GroupMemberPatch = Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "item_id">>;
 
 interface GroupMemberCardProps {
     member: ResponseForecastGroupMemberDTO;
@@ -72,13 +72,11 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
 
     return (
         <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3">
-            {/* Header: code + name + remove */}
+            {/* Header: SKU + name + remove */}
             <div className="flex items-start gap-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    {member.fg_code && (
-                        <span className="text-[10px] font-bold text-muted-foreground">{member.fg_code}</span>
-                    )}
-                    <span className="truncate text-sm font-bold text-foreground">{member.fg_name}</span>
+                    <span className="text-[10px] font-bold text-muted-foreground">{member.sku}</span>
+                    <span className="truncate text-sm font-bold text-foreground">{member.name}</span>
                     {!member.is_forecast_eligible && (
                         <span className="text-[10px] font-bold text-destructive">Tidak eligible</span>
                     )}
@@ -88,9 +86,9 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                         type="button"
                         variant="ghost"
                         size="icon"
-                        onClick={() => onRemove(member.fg_slug)}
+                        onClick={() => onRemove(member.item_id)}
                         className="size-8 shrink-0 rounded-md hover:bg-destructive/10 hover:text-destructive"
-                        aria-label={`Hapus ${member.fg_name}`}
+                        aria-label={`Hapus ${member.name}`}
                     >
                         <X className="size-4" />
                     </Button>
@@ -167,7 +165,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                                     })
                                 }
                                 className="h-8 text-xs"
-                                aria-label={`ACUAN ${member.fg_name}`}
+                                aria-label={`ACUAN ${member.name}`}
                             />
                             <InputGroupAddon align="inline-end">%</InputGroupAddon>
                         </InputGroup>
@@ -194,7 +192,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                                 value={edar}
                                 onChange={(e) => patchRequiredPercentage(e.target.value, "distribution_percentage")}
                                 className="h-8 text-xs"
-                                aria-label={`EDAR ${member.fg_name}`}
+                                aria-label={`EDAR ${member.name}`}
                             />
                             <InputGroupAddon align="inline-end">%</InputGroupAddon>
                         </InputGroup>
@@ -221,7 +219,7 @@ export function GroupMemberCard({ member, onPatch, onRemove, onValidityChange }:
                                 value={safety}
                                 onChange={(e) => patchRequiredPercentage(e.target.value, "safety_percentage")}
                                 className="h-8 text-xs"
-                                aria-label={`SAFETY ${member.fg_name}`}
+                                aria-label={`SAFETY ${member.name}`}
                             />
                             <InputGroupAddon align="inline-end">%</InputGroupAddon>
                         </InputGroup>

@@ -7,6 +7,7 @@ import { parseRecipeQuantity } from "@/features/production/recipe/recipe-form";
 import { previewInItemUnit, selectedUnitOption } from "@/features/production/recipe/recipe-unit";
 import type { RecipeLineLabel } from "@/features/production/recipe/components/recipe-sheet-lines";
 import type { ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
+import { FORECAST_ROLE_LABEL } from "@erp/shared";
 import { ITEM_GENDER_LABEL, ITEM_STATUS_LABEL } from "@/features/item/components/item-labels";
 import { useItemSupplierOptions } from "@/features/item/use-item-supplier-options";
 import type { SupplierOption } from "@/features/suppliers/components/supplier-picker";
@@ -15,7 +16,7 @@ import { ItemUnitConversionSummary } from "@/features/item/components/item-unit-
 import type { FgBuilderFormValues } from "../builder.schema";
 import type { FgBuilderRecipeValues } from "../builder-recipe";
 
-type EditableStep = "identitas" | "detail" | "resep" | "pembelian";
+type EditableStep = "identitas" | "detail" | "forecast" | "resep" | "pembelian";
 
 /** What the section "Resep" needs beyond the form values (BR54). Absent without `production:recipe:write` (BR49). */
 export interface FgBuilderRecipeReview {
@@ -33,8 +34,14 @@ export interface FgBuilderRecipeReview {
   storedLineIds: readonly (number | undefined)[];
 }
 
+/** The name of the picked group, for the section "Forecast". The section shows only for an editor with the forecast keys (BR12). */
+export interface FgBuilderForecastReview {
+  groupName: string | undefined;
+}
+
 interface FgBuilderStepReviewProps {
   values: FgBuilderFormValues;
+  forecast?: FgBuilderForecastReview;
   recipe?: FgBuilderRecipeReview;
   /** The stored rows of the item, so the names of the rows show when the supplier list does not hold them. */
   loadedSuppliers?: readonly ResponseItemSupplierDTO[];
@@ -45,7 +52,7 @@ interface FgBuilderStepReviewProps {
 }
 
 /** Step Tinjau: a read-only summary per section, each with Ubah back to its step. Tambah or Simpan saves it. */
-export function FgBuilderStepReview({ values, recipe, loadedSuppliers, supplierKeys, onEdit }: FgBuilderStepReviewProps) {
+export function FgBuilderStepReview({ values, forecast, recipe, loadedSuppliers, supplierKeys, onEdit }: FgBuilderStepReviewProps) {
   const supplierOptions = useItemSupplierOptions(loadedSuppliers);
   const identitas: Array<[string, string]> = [
     ["SKU", values.sku],
@@ -72,6 +79,9 @@ export function FgBuilderStepReview({ values, recipe, loadedSuppliers, supplierK
         </div>
       </ReviewSection>
       <ReviewSection title="Detail" rows={detail} onEdit={() => onEdit("detail")} />
+      {forecast && values.forecast && (
+        <ReviewSection title="Forecast" rows={forecastRows(values.forecast, forecast.groupName)} onEdit={() => onEdit("forecast")} />
+      )}
       {recipe && (
         <ReviewSection title="Resep" rows={[]} onEdit={() => onEdit("resep")}>
           <RecipeLines values={values} recipe={recipe} />
@@ -86,6 +96,17 @@ export function FgBuilderStepReview({ values, recipe, loadedSuppliers, supplierK
       </ReviewSection>
     </section>
   );
+}
+
+function forecastRows(values: NonNullable<FgBuilderFormValues["forecast"]>, groupName: string | undefined): Array<[string, string]> {
+  const group = values.group;
+  return [
+    ["Grup Forecast", group ? (groupName ?? "Grup terpilih") : "Tanpa grup"],
+    ["Peran", group?.role ? FORECAST_ROLE_LABEL[group.role] : "—"],
+    ["Z value", values.z_value],
+    ["Lead time (hari)", values.lead_time],
+    ["Safety %", values.safety_percentage],
+  ];
 }
 
 interface RecipeLinesProps {

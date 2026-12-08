@@ -3,31 +3,29 @@ import { GENDER } from "../../../enums.js";
 import { sanitizeNumber } from "../../../lib/sanitize-number.js";
 import { FG_CODE_SCHEMA } from "../fg.schema.js";
 
+// S8 BR13: the import has no SAFETY, DISTRIBUTION, Z VALUE, or LEAD TIME column. The FG item import holds the forecast columns.
 export const FG_IMPORT_HEADERS = {
   slug: "SLUG",
   code: "CODE",
-  safety: "SAFETY",
   name: "NAME",
   category: "CATEGORY",
   gender: "GENDER",
   size: "SIZE",
   uom: "UOM",
-  distribution: "DISTRIBUTION",
   others: "OTHERS",
-  zValue: "Z VALUE",
-  leadTime: "LEAD TIME",
 } as const;
 
+// The Google Sheet mirror keeps its header layout (not part of BR13): SAFETY and DISTRIBUTION stay as literals.
 export const FG_SHEET_HEADERS = [
   FG_IMPORT_HEADERS.slug,
   FG_IMPORT_HEADERS.code,
-  FG_IMPORT_HEADERS.safety,
+  "SAFETY",
   FG_IMPORT_HEADERS.name,
   FG_IMPORT_HEADERS.category,
   FG_IMPORT_HEADERS.gender,
   FG_IMPORT_HEADERS.size,
   FG_IMPORT_HEADERS.uom,
-  FG_IMPORT_HEADERS.distribution,
+  "DISTRIBUTION",
   FG_IMPORT_HEADERS.others,
 ] as const;
 
@@ -53,23 +51,7 @@ export const FGImportRowSchema = z.object({
     z.number().int().min(1, "SIZE minimal 1"),
   ),
   [FG_IMPORT_HEADERS.uom]: z.string().max(50).optional(),
-  [FG_IMPORT_HEADERS.distribution]: z.preprocess(
-    sanitizeNumber,
-    z.number().min(0).max(200).optional().default(0),
-  ),
-  [FG_IMPORT_HEADERS.safety]: z.preprocess(
-    sanitizeNumber,
-    z.number().min(0).max(200).optional().default(0),
-  ),
   [FG_IMPORT_HEADERS.others]: importOthers,
-  [FG_IMPORT_HEADERS.zValue]: z.preprocess(
-    sanitizeNumber,
-    z.number().min(0).optional(),
-  ),
-  [FG_IMPORT_HEADERS.leadTime]: z.preprocess(
-    sanitizeNumber,
-    z.number().int().min(1).optional(),
-  ),
 });
 export type FGImportRowDTO = z.input<typeof FGImportRowSchema>;
 
@@ -99,11 +81,7 @@ export type FGImportPreviewRow = {
   size: number;
   category: string | null;
   uom: string | null;
-  distribution_percentage: number;
-  safety_percentage: number;
   is_others: boolean | undefined;
-  z_value: number | null;
-  lead_time: number | null;
   slug: string | null;
   errors: string[];
   warnings: string[];

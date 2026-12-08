@@ -43,7 +43,7 @@ export function CreateFGDialog(props: FormDialogProps) {
     <FGFormDialog
       {...props}
       title="Tambah Produk Baru"
-      description="Isi informasi produk, atur perencanaan, lalu pilih grouping bila diperlukan."
+      description="Isi informasi produk, lalu pasangkan RM bila diperlukan."
       icon={<Package className="h-5 w-5" />}
     />
   );
@@ -58,7 +58,7 @@ export function EditFGDialog({ id, ...props }: EditProps) {
     <FGFormDialog
       {...props}
       title={id ? `Edit Produk #${id.toUpperCase()}` : "Edit Produk"}
-      description="Perbarui informasi produk, parameter perencanaan, dan grouping."
+      description="Perbarui informasi produk dan pengaturan Rekomendasi RM."
       icon={<Pencil className="h-5 w-5" />}
     />
   );

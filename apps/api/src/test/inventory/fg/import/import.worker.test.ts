@@ -44,11 +44,7 @@ function row(overrides: Partial<FGImportPreviewRow> = {}): FGImportPreviewRow {
         size: overrides.size ?? 40,
         category: overrides.category ?? "IWK-Cat",
         uom: overrides.uom ?? "PCS",
-        distribution_percentage: overrides.distribution_percentage ?? 50,
-        safety_percentage: overrides.safety_percentage ?? 10,
         is_others: overrides.is_others ?? undefined,
-        z_value: overrides.z_value ?? 1.65,
-        lead_time: overrides.lead_time ?? 14,
         errors: [],
         warnings: [],
         ...overrides,
@@ -133,8 +129,9 @@ describe("FG Import Worker (Task 4 & 7)", () => {
             where: { code: uniqueCode },
             include: { forecast_param: true },
         });
-        expect(created?.forecast_param?.distribution_percentage.toNumber()).toBe(50);
-        expect(created?.forecast_param?.safety_percentage.toNumber()).toBe(10);
+        expect(created).not.toBeNull();
+        // BR13: the import writes no forecast parameter row.
+        expect(created?.forecast_param).toBeNull();
     });
 
     test("creates each new category, size, and unit once and links every FG (D09)", async () => {
@@ -203,52 +200,29 @@ describe("FG Import Worker (Task 4 & 7)", () => {
         expect(new Set(created.map((fg) => fg.slug)).size).toBe(3);
     });
 
-    test("mode=update overwrites EDAR and SAFETY", async () => {
+    test("mode=update leaves an existing parameter row unchanged (BR13)", async () => {
         const fg = await createTestFG({ code: "IWK-PERCENTAGE" });
         await prisma.finishGoodForecastParam.create({
             data: {
                 fg_id: fg.id,
+                z_value: 1.9,
+                lead_time: 20,
                 distribution_percentage: 25,
                 safety_percentage: 30,
             },
         });
-        seedCache([row({
-            code: fg.code,
-            distribution_percentage: 125,
-            safety_percentage: 150,
-        })]);
+        seedCache([row({ code: fg.code, name: "IWK Renamed" })]);
 
         await processFGImportJob(fakeJob({ mode: "update" }));
 
-        const updated = await prisma.finishGoodForecastParam.findUniqueOrThrow({
+        expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).name).toBe("IWK Renamed");
+        const unchanged = await prisma.finishGoodForecastParam.findUniqueOrThrow({
             where: { fg_id: fg.id },
         });
-        expect(updated.distribution_percentage.toNumber()).toBe(125);
-        expect(updated.safety_percentage.toNumber()).toBe(150);
-    });
-
-    test("mode=update applies parsed zero defaults for missing percentages", async () => {
-        const fg = await createTestFG({ code: "IWK-PERCENTAGE-ZERO" });
-        await prisma.finishGoodForecastParam.create({
-            data: {
-                fg_id: fg.id,
-                distribution_percentage: 25,
-                safety_percentage: 30,
-            },
-        });
-        seedCache([row({
-            code: fg.code,
-            distribution_percentage: 0,
-            safety_percentage: 0,
-        })]);
-
-        await processFGImportJob(fakeJob({ mode: "update" }));
-
-        const updated = await prisma.finishGoodForecastParam.findUniqueOrThrow({
-            where: { fg_id: fg.id },
-        });
-        expect(updated.distribution_percentage.toNumber()).toBe(0);
-        expect(updated.safety_percentage.toNumber()).toBe(0);
+        expect(unchanged.z_value?.toNumber()).toBe(1.9);
+        expect(unchanged.lead_time).toBe(20);
+        expect(unchanged.distribution_percentage.toNumber()).toBe(25);
+        expect(unchanged.safety_percentage.toNumber()).toBe(30);
     });
 
     test("counter akurat: mix create + update + slug row", async () => {
@@ -324,19 +298,14 @@ describe("FG Import Worker (Task 4 & 7)", () => {
         expect(after?.slug).toBe("rose01");
     });
 
-    test("row missing Z VALUE/LEAD TIME (null) does not violate NOT NULL constraint on create", async () => {
+    test("a created FG has no parameter row (BR13)", async () => {
         const uniqueCode = `IWK-NULLFC-${crypto.randomUUID()}`;
-        seedCache([row({ code: uniqueCode, z_value: null, lead_time: null })]);
+        seedCache([row({ code: uniqueCode })]);
 
         const result = await processFGImportJob(fakeJob({ mode: "update" }));
         expect(result.created).toBe(1);
 
-        const fg = await prisma.finishGood.findFirst({
-            where: { code: uniqueCode },
-            include: { forecast_param: true },
-        });
-        expect(fg?.forecast_param?.z_value).toBeNull();
-        expect(fg?.forecast_param?.lead_time).toBeNull();
+        expect(await prisma.finishGoodForecastParam.count({ where: { fg: { code: uniqueCode } } })).toBe(0);
     });
 });
 

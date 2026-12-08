@@ -99,7 +99,7 @@ describe("import execute (P12, P13, AB17)", () => {
         const other = (await prisma.unit.create({ data: { slug: "pinvi-other", name: OTHER_UNIT } })).id;
         const row = (code: string, slug: string | null, unit_id: number): BulkFGRow => ({
             slug, code, name: `FG ${code}`, gender: "UNISEX", category_id: null, size_id: pair.size_id, unit_id,
-            safety_percentage: 100, distribution_percentage: 100, is_others: undefined, z_value: null, lead_time: null, updated_by: ACTOR,
+            is_others: undefined, updated_by: ACTOR,
         });
 
         const result = await prisma.$transaction((tx) => bulkUpsertFG(tx, [row(pair.fg.code, pair.fg.slug, other), row("PINVI-E2", null, other)], "update"));

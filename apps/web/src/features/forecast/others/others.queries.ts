@@ -20,7 +20,7 @@ export function normalizeForecastOthersQuery(
         is_others: true,
         page: params.page ?? 1,
         take: params.take ?? 25,
-        sortBy: params.sortBy ?? "code",
+        sortBy: params.sortBy ?? "sku",
         sortOrder: params.sortOrder ?? "asc",
         horizon: params.horizon ?? 4,
         start_month: params.start_month ?? current.month,

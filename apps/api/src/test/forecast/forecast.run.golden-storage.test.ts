@@ -2,6 +2,7 @@
 // with 2 decimals. Each case with `stored` values in the golden JSON runs through the exported
 // processRunChunk on the test database; the written rows must equal the hand-computed text.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
 import prisma from "../../config/prisma.js";
 import fixture from "../golden/model-safety-stock.json" with { type: "json" };
 import { resolveModelSafetyStock } from "../../lib/planning/forecast.formula.utils.js";
@@ -36,17 +37,14 @@ const storedCases = (fixture.cases as unknown as StoredCase[]).filter(
     (golden) => golden.stored && !golden.retired && golden.subject === "resolveModelSafetyStock",
 );
 
-async function cleanup() {
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-}
+const items = itemForecastFixture({ prefix: PREFIX });
+const cleanup = items.cleanup;
 
 beforeEach(cleanup);
 afterEach(cleanup);
 
-const row = (fgId: string, period: { month: number; year: number }, base: number, isActionable: boolean, stock: number): BatchRow => ({
-    fg_id: fgId,
+const row = (itemId: string, period: { month: number; year: number }, base: number, isActionable: boolean, stock: number): BatchRow => ({
+    item_id: itemId,
     month: period.month,
     year: period.year,
     base_forecast: base,
@@ -60,21 +58,14 @@ const row = (fgId: string, period: { month: number; year: number }, base: number
 });
 
 async function storeCase(golden: StoredCase) {
-    const fg = await prisma.finishGood.create({
-        data: {
-            code: `${PREFIX}${golden.id}`,
-            slug: `${PREFIX}${golden.id}`.toLowerCase().replace(/\./g, "-"),
-            name: `Golden ${golden.id}`,
-            updated_by: ACTOR,
-        },
-    });
+    const fg = await items.createFgItem({ suffix: golden.id.replace(/\./g, "-"), withParam: false });
     const safety = resolveModelSafetyStock(golden.inputs);
     const extra = golden.storage_inputs;
     const stock = extra?.opening_stock ?? 0;
     const rows = [row(fg.id, M1, golden.inputs.firstForecast, true, stock)];
     if (extra) rows.push(row(fg.id, M2, extra.m2_base_forecast, false, stock));
     const seed: SafetyStockSeed = {
-        fg_id: fg.id,
+        item_id: fg.id,
         mae: safety.mae,
         ss_qty: safety.safetyStockQuantity,
         ss_ratio: safety.safetyStockRatio,
@@ -89,9 +80,9 @@ async function storeCase(golden: StoredCase) {
     await prisma.$transaction((tx) =>
         processRunChunk({
             tx,
-            chunkFgIds: [fg.id],
+            chunkItemIds: [fg.id],
             isTargetedRun: true,
-            rowsByFg: new Map([[fg.id, rows]]),
+            rowsByItem: new Map([[fg.id, rows]]),
             safetyStockSeeds: new Map([[fg.id, seed]]),
             existingAdditionalRatios: manual,
             monthsRange: extra ? [M1, M2] : [M1],
@@ -104,12 +95,12 @@ async function storeCase(golden: StoredCase) {
     return fg.id;
 }
 
-async function readStored(fgId: string): Promise<Record<string, string>> {
+async function readStored(itemId: string): Promise<Record<string, string>> {
     const safety = await prisma.fGSafetyStock.findUniqueOrThrow({
-        where: { fg_id_month_year: { fg_id: fgId, month: M1.month, year: M1.year } },
+        where: { item_id_month_year: { item_id: itemId, month: M1.month, year: M1.year } },
     });
     const forecasts = await prisma.forecast.findMany({
-        where: { fg_id: fgId },
+        where: { item_id: itemId },
         orderBy: [{ year: "asc" }, { month: "asc" }],
     });
     return {
@@ -129,9 +120,9 @@ describe("golden storage: the FG run keeps 2 decimals (BR8)", () => {
     test.each(storedCases.map((golden) => [golden.id, golden] as const))(
         "%s stores its hand-computed 2-decimal values",
         async (_id, golden) => {
-            const fgId = await storeCase(golden);
+            const itemId = await storeCase(golden);
 
-            const stored = await readStored(fgId);
+            const stored = await readStored(itemId);
 
             for (const [column, text] of Object.entries(golden.stored ?? {})) {
                 expect({ column, value: stored[column] }).toEqual({ column, value: text });

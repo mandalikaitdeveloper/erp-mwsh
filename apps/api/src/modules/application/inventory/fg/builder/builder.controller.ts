@@ -13,7 +13,6 @@ import { assertForecastParameterWrite } from "../../../../../lib/forecast-permis
 // is enforced here after validation. Backend stays authoritative — the FE
 // <Can> gating is UX only.
 const assertConditionalPerms = (c: Context, body: RequestFGBuilderDTO): void => {
-    assertForecastParameterWrite(c, [body.fg.z_value, body.fg.lead_time, body.fg.distribution_percentage, body.fg.safety_percentage], PERMISSIONS.inventory.fgForecastWrite);
     const items = body.recipe?.items ?? [];
     for (const item of items) {
         if (item.mode === "NEW") assertForecastParameterWrite(c, [item.rm.z_value], PERMISSIONS.inventory.rmForecastWrite);
@@ -26,7 +25,6 @@ const assertConditionalPerms = (c: Context, body: RequestFGBuilderDTO): void => 
     ];
 
     const need: string[] = [];
-    if (body.fg.forecast_group) need.push(PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage);
     if (body.create_paired_rm || hasNewRM) need.push(PERMISSIONS.inventory.rmWrite);
     if (hasExistingRM) need.push(PERMISSIONS.inventory.rmRead);
     if (body.create_paired_rm || items.length > 0) need.push(PERMISSIONS.forecastRecipe.write);
@@ -62,11 +60,5 @@ export const createHandler = async (c: Context) => {
         `count_fg_stock_in_rm_planning=${data.fg.count_fg_stock_in_rm_planning})`,
     );
 
-    // Mirror fg.controller: planning parameters are only returned to callers
-    // holding the FG forecast read permission.
-    const payload = hasPerm(c, PERMISSIONS.inventory.fgForecastRead)
-        ? data
-        : { ...data, fg: { ...data.fg, forecast_param: null } };
-
-    return sendSuccess(c, payload, 201);
+    return sendSuccess(c, data, 201);
 };

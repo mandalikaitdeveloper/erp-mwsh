@@ -11,9 +11,12 @@ import {
   ResponseForecastMutationSchema,
   ResponseForecastCountSchema,
   ResponseForecastResetSchema,
+  RequestForecastReportSchema,
+  RequestForecastPrintReportSchema,
+  RequestForecastOthersReportSchema,
 } from "./forecast.schema.ts";
 
-const FG_SLUG = "parfum-a";
+const ITEM_ID = "3f2c8a14-7b6d-4e0a-9c55-1d2e3f4a5b6c";
 
 describe("Forecast report column query", () => {
   test("preserves ordered report columns", () => {
@@ -52,12 +55,12 @@ describe("Forecast response percentage parameters", () => {
 
 describe("Forecast response stock allocation fields", () => {
   const baseResponse = {
-    fg_slug: FG_SLUG,
-    fg_code: null,
-    fg_name: "FG",
-    fg_category: null,
-    fg_size: null,
-    fg_unit: null,
+    item_id: ITEM_ID,
+    sku: "FG-001",
+    name: "FG",
+    category_name: null,
+    size: null,
+    unit_name: null,
     forecast_group: null,
     z_value: 1.65,
     lead_time: 30,
@@ -112,7 +115,7 @@ describe("Forecast response stock allocation fields", () => {
 
 describe("ResponseForecastSchema — forecast group rank", () => {
   const row = {
-    fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null, fg_unit: null,
+    item_id: ITEM_ID, sku: "FG-001", name: "FG", category_name: null, size: null, unit_name: null,
     forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0,
     total_forecast: 0, safety_stock: 0, total_demand: 0, stock_surplus: 0, stock_covered_until: null,
     add_ss_ratio: 0, safety_percentage: 0, distribution_percentage: 0,
@@ -137,7 +140,7 @@ describe("ResponseForecastSchema — forecast group rank", () => {
 describe("RequestForecastSchema — base contract", () => {
   test("accepts base fields", () => {
     const parsed = RequestForecastSchema.parse({
-      fg_slug: FG_SLUG,
+      item_id: ITEM_ID,
       start_month: 1,
       start_year: 2026,
       horizon: 6,
@@ -223,18 +226,18 @@ describe("RequestForecastSchema — ETS/THETA", () => {
 describe("RequestForecastSchema — ratio bounds", () => {
   test("rejects additional_ratio below -100", () => {
     expect(() =>
-      RequestForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, additional_ratio: -101 }),
+      RequestForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, additional_ratio: -101 }),
     ).toThrow();
   });
   test("rejects additional_ratio above 999.99", () => {
     expect(() =>
-      RequestForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, additional_ratio: 1000 }),
+      RequestForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, additional_ratio: 1000 }),
     ).toThrow();
   });
   test("accepts additional_ratio boundary values", () => {
-    const r1 = RequestForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, additional_ratio: -100 });
+    const r1 = RequestForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, additional_ratio: -100 });
     expect(r1.additional_ratio).toBe(-100);
-    const r2 = RequestForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, additional_ratio: 999.99 });
+    const r2 = RequestForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, additional_ratio: 999.99 });
     expect(r2.additional_ratio).toBe(999.99);
   });
 });
@@ -250,18 +253,18 @@ describe("RequestForecastSchema — decimal quantity bounds", () => {
 describe("RequestForecastSchema — add_ss_ratio bounds", () => {
   test("rejects add_ss_ratio below -100", () => {
     expect(() =>
-      RequestForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, add_ss_ratio: -101 }),
+      RequestForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, add_ss_ratio: -101 }),
     ).toThrow();
   });
   test("rejects add_ss_ratio above 999.99", () => {
     expect(() =>
-      RequestForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, add_ss_ratio: 1000 }),
+      RequestForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, add_ss_ratio: 1000 }),
     ).toThrow();
   });
   test("accepts add_ss_ratio boundary values", () => {
-    const r1 = RequestForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, add_ss_ratio: -100 });
+    const r1 = RequestForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, add_ss_ratio: -100 });
     expect(r1.add_ss_ratio).toBe(-100);
-    const r2 = RequestForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, add_ss_ratio: 999.99 });
+    const r2 = RequestForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, add_ss_ratio: 999.99 });
     expect(r2.add_ss_ratio).toBe(999.99);
   });
 });
@@ -302,12 +305,12 @@ describe("QueryForecastSchema — search normalization", () => {
 describe("ResponseForecastSchema — nested contracts", () => {
   test("requires and preserves FG category, size, and UOM metadata", () => {
     const response = {
-      fg_slug: FG_SLUG,
-      fg_code: "FG-001",
-      fg_name: "Rose 100",
-      fg_category: "PARFUM",
-      fg_size: 100,
-      fg_unit: "ML",
+      item_id: ITEM_ID,
+      sku: "FG-001",
+      name: "Rose 100",
+      category_name: "PARFUM",
+      size: 100,
+      unit_name: "ML",
       forecast_group: null,
       z_value: 1.65,
       lead_time: 30,
@@ -331,19 +334,21 @@ describe("ResponseForecastSchema — nested contracts", () => {
     expect(ResponseForecastSchema.parse(response)).toEqual({ ...response, safety_stock_outlet: 0, safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0 });
     expect(ResponseForecastSchema.safeParse({ ...response, safety_percentage: undefined }).success).toBe(false);
     expect(ResponseForecastSchema.safeParse({ ...response, safety_percentage: -1 }).success).toBe(false);
-    expect(ResponseForecastSchema.safeParse({ ...response, fg_category: undefined }).success).toBe(false);
-    expect(ResponseForecastSchema.safeParse({ ...response, fg_size: undefined }).success).toBe(false);
-    expect(ResponseForecastSchema.safeParse({ ...response, fg_unit: undefined }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...response, category_name: undefined }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...response, size: undefined }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...response, unit_name: undefined }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...response, item_id: "parfum-a" }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...response, sku: undefined }).success).toBe(false);
   });
 
   test("requires nullable forecast group membership", () => {
     const base = {
-      fg_slug: FG_SLUG,
-      fg_code: "FG-001",
-      fg_name: "Rose 100",
-      fg_category: "PARFUM",
-      fg_size: 100,
-      fg_unit: "ML",
+      item_id: ITEM_ID,
+      sku: "FG-001",
+      name: "Rose 100",
+      category_name: "PARFUM",
+      size: 100,
+      unit_name: "ML",
       z_value: 1.65,
       lead_time: 30,
       current_stock: 0,
@@ -377,12 +382,12 @@ describe("ResponseForecastSchema — nested contracts", () => {
 
   test("sales_history accepts 1-13 entries, rejects 0 or 14", () => {
     const base = {
-      fg_slug: FG_SLUG,
-      fg_code: null,
-      fg_name: "FG",
-      fg_category: null,
-      fg_size: null,
-      fg_unit: null,
+      item_id: ITEM_ID,
+      sku: "FG-001",
+      name: "FG",
+      category_name: null,
+      size: null,
+      unit_name: null,
       forecast_group: null,
       z_value: 1.65,
       lead_time: 30,
@@ -441,14 +446,14 @@ describe("ResponseForecastSchema — nested contracts", () => {
       actual_sales: null,
       mape: null,
     };
-    expect(() => ResponseForecastSchema.parse({ fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null, fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, stock_surplus: 0, stock_covered_until: null, add_ss_ratio: 0, safety_percentage: 0, distribution_percentage: 0, reference_distribution_percentage: null, mape: null, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
+    expect(() => ResponseForecastSchema.parse({ item_id: ITEM_ID, sku: "FG-001", name: "FG", category_name: null, size: null, unit_name: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, stock_surplus: 0, stock_covered_until: null, add_ss_ratio: 0, safety_percentage: 0, distribution_percentage: 0, reference_distribution_percentage: null, mape: null, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
     const invalidModel = ResponseForecastSchema.safeParse({
-      fg_slug: FG_SLUG,
-      fg_code: null,
-      fg_name: "FG",
-      fg_category: null,
-      fg_size: null,
-      fg_unit: null,
+      item_id: ITEM_ID,
+      sku: "FG-001",
+      name: "FG",
+      category_name: null,
+      size: null,
+      unit_name: null,
       forecast_group: null,
       z_value: 1.65,
       lead_time: 30,
@@ -481,8 +486,8 @@ describe("ResponseForecastSchema — nested contracts", () => {
 
   test("monthly_data.model_used accepts the PERCENTAGE result marker", () => {
     const parsed = ResponseForecastSchema.safeParse({
-      fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null,
-      fg_unit: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0,
+      item_id: ITEM_ID, sku: "FG-001", name: "FG", category_name: null, size: null,
+      unit_name: null, forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0,
       need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, stock_surplus: 0, stock_covered_until: null, add_ss_ratio: 0,
       safety_percentage: 0, distribution_percentage: 0, reference_distribution_percentage: null, mape: null,
       sales_history: [
@@ -526,26 +531,30 @@ describe("Response mutation/run/count/reset contracts", () => {
       processed_fg_count: 1,
       processed_record_count: 2,
       skipped_fg_count: 0,
-      skipped_fgs: [],
+      skipped_items: [],
     };
-    expect(ResponseForecastRunSchema.parse(full).skipped_fgs).toEqual([]);
+    expect(ResponseForecastRunSchema.parse(full).skipped_items).toEqual([]);
     expect(() => ResponseForecastRunSchema.parse({ message: "x" })).toThrow();
   });
   test("ResponseForecastRunSchema keeps skipped_details additive and typed", () => {
     expect(ResponseForecastRunSchema.parse({
       message: "done", processed_fg_count: 0, processed_record_count: 0,
-      skipped_fg_count: 0, skipped_fgs: [],
+      skipped_fg_count: 0, skipped_items: [],
     }).skipped_details).toBeUndefined();
     const parsed = ResponseForecastRunSchema.parse({
       message: "done", processed_fg_count: 0, processed_record_count: 0,
-      skipped_fg_count: 1, skipped_fgs: ["FG-A"],
-      skipped_details: [{ fg: "FG-A", reason: "GROWTH_NOT_CONFIGURED" }],
+      skipped_fg_count: 1, skipped_items: ["FG-A"],
+      skipped_details: [{ sku: "FG-A", reason: "GROWTH_NOT_CONFIGURED" }],
     });
-    expect(parsed.skipped_details?.[0]).toEqual({ fg: "FG-A", reason: "GROWTH_NOT_CONFIGURED" });
+    expect(parsed.skipped_details?.[0]).toEqual({ sku: "FG-A", reason: "GROWTH_NOT_CONFIGURED" });
+    expect(ResponseForecastRunSchema.safeParse({
+      message: "done", processed_fg_count: 0, processed_record_count: 0,
+      skipped_fg_count: 1, skipped_items: ["FG-A"],
+      skipped_details: [{ sku: "FG-A", reason: "NOT_A_REASON" }],
+    }).success).toBe(false);
     expect(ResponseForecastRunSchema.safeParse({
       message: "done", processed_fg_count: 0, processed_record_count: 0,
       skipped_fg_count: 1, skipped_fgs: ["FG-A"],
-      skipped_details: [{ fg: "FG-A", reason: "NOT_A_REASON" }],
     }).success).toBe(false);
   });
 });
@@ -556,7 +565,7 @@ describe("Forecast async run contracts", () => {
     processed_fg_count: 1,
     processed_record_count: 2,
     skipped_fg_count: 0,
-    skipped_fgs: [],
+    skipped_items: [],
   };
 
   test("validates enqueue response", () => {
@@ -619,85 +628,88 @@ describe("Forecast async run contracts", () => {
 
 describe("RequestForecastSchema — route derivative (bulk reset)", () => {
   const bulkResetSchema = RequestForecastSchema.pick({
-    fg_slugs: true,
+    item_ids: true,
     month: true,
     year: true,
-  }).required({ fg_slugs: true, month: true, year: true });
+  }).required({ item_ids: true, month: true, year: true });
 
-  test("accepts a valid fg_slugs array with month/year", () => {
+  test("accepts a valid item_ids array with month/year", () => {
     const parsed = bulkResetSchema.parse({
-      fg_slugs: [FG_SLUG, "parfum-b"],
+      item_ids: [ITEM_ID, "5a1b9c2d-0e3f-4a6b-8c7d-9e0f1a2b3c4d"],
       month: 1,
       year: 2026,
     });
-    expect(parsed.fg_slugs.length).toBe(2);
+    expect(parsed.item_ids.length).toBe(2);
     expect(parsed.month).toBe(1);
   });
 
-  test("rejects an empty fg_slugs array", () => {
-    expect(() => bulkResetSchema.parse({ fg_slugs: [], month: 1, year: 2026 })).toThrow();
+  test("rejects an empty item_ids array", () => {
+    expect(() => bulkResetSchema.parse({ item_ids: [], month: 1, year: 2026 })).toThrow();
   });
 
-  test("rejects more than 500 fg_slugs", () => {
-    const fg_slugs = Array.from({ length: 501 }, () => FG_SLUG);
-    expect(() => bulkResetSchema.parse({ fg_slugs, month: 1, year: 2026 })).toThrow();
+  test("accepts 500 item_ids and rejects 501", () => {
+    const item_ids = Array.from({ length: 500 }, () => ITEM_ID);
+    expect(bulkResetSchema.parse({ item_ids, month: 1, year: 2026 }).item_ids).toHaveLength(500);
+    expect(() => bulkResetSchema.parse({ item_ids: [...item_ids, ITEM_ID], month: 1, year: 2026 })).toThrow();
   });
 
-  test("rejects a non-uuid entry", () => {
-    expect(() => bulkResetSchema.parse({ fg_slugs: [""], month: 1, year: 2026 })).toThrow();
+  test("rejects a non-uuid entry and the old fg_slugs key", () => {
+    expect(() => bulkResetSchema.parse({ item_ids: [""], month: 1, year: 2026 })).toThrow();
+    expect(() => bulkResetSchema.parse({ item_ids: ["parfum-a"], month: 1, year: 2026 })).toThrow();
+    expect(() => bulkResetSchema.parse({ fg_slugs: ["parfum-a"], month: 1, year: 2026 })).toThrow();
   });
 
   test("rejects month out of range", () => {
-    expect(() => bulkResetSchema.parse({ fg_slugs: [FG_SLUG], month: 13, year: 2026 })).toThrow();
+    expect(() => bulkResetSchema.parse({ item_ids: [ITEM_ID], month: 13, year: 2026 })).toThrow();
   });
 });
 
 describe("RequestForecastSchema — route derivative (manual)", () => {
   const manualForecastSchema = RequestForecastSchema.pick({
-    fg_slug: true,
+    item_id: true,
     month: true,
     year: true,
     final_forecast: true,
     additional_ratio: true,
   })
-    .required({ fg_slug: true, month: true, year: true })
+    .required({ item_id: true, month: true, year: true })
     .refine((body) => (body.final_forecast === undefined) !== (body.additional_ratio === undefined), {
       message: "Isi tepat satu dari final_forecast atau additional_ratio",
     });
 
   test("accepts valid final_forecast only", () => {
-    expect(manualForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, final_forecast: 10 }).final_forecast).toBe(10);
+    expect(manualForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, final_forecast: 10 }).final_forecast).toBe(10);
   });
   test("accepts valid additional_ratio only", () => {
-    expect(manualForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, additional_ratio: 5 }).additional_ratio).toBe(5);
+    expect(manualForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, additional_ratio: 5 }).additional_ratio).toBe(5);
   });
   test("rejects empty payload", () => {
     expect(() => manualForecastSchema.parse({})).toThrow();
   });
   test("rejects both fields", () => {
-    expect(() => manualForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, final_forecast: 10, additional_ratio: 5 })).toThrow();
+    expect(() => manualForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, final_forecast: 10, additional_ratio: 5 })).toThrow();
   });
   test("enforces additional_ratio inclusive bounds", () => {
-    expect(manualForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, additional_ratio: -100 }).additional_ratio).toBe(-100);
-    expect(() => manualForecastSchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, additional_ratio: 1000 })).toThrow();
+    expect(manualForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, additional_ratio: -100 }).additional_ratio).toBe(-100);
+    expect(() => manualForecastSchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, additional_ratio: 1000 })).toThrow();
   });
 });
 
 describe("RequestForecastSchema — route derivative (safety)", () => {
   const safetySchema = RequestForecastSchema.pick({
-    fg_slug: true,
+    item_id: true,
     month: true,
     year: true,
     add_ss_ratio: true,
   })
-    .required({ fg_slug: true, month: true, year: true, add_ss_ratio: true });
+    .required({ item_id: true, month: true, year: true, add_ss_ratio: true });
 
   test("accepts valid add_ss_ratio", () => {
-    expect(safetySchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, add_ss_ratio: 2 }).add_ss_ratio).toBe(2);
+    expect(safetySchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, add_ss_ratio: 2 }).add_ss_ratio).toBe(2);
   });
   test("enforces add_ss_ratio inclusive bounds", () => {
-    expect(safetySchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, add_ss_ratio: 999.99 }).add_ss_ratio).toBe(999.99);
-    expect(() => safetySchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, add_ss_ratio: -101 })).toThrow();
+    expect(safetySchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, add_ss_ratio: 999.99 }).add_ss_ratio).toBe(999.99);
+    expect(() => safetySchema.parse({ item_id: ITEM_ID, month: 1, year: 2026, add_ss_ratio: -101 })).toThrow();
   });
 });
 
@@ -720,4 +732,31 @@ test("forecast list query accepts product filters and rejects malformed ones", (
   expect(QueryForecastSchema.safeParse({ size: "12.5" }).success).toBe(false);
   expect(QueryForecastSchema.safeParse({ gender: "KIDS" }).success).toBe(false);
   expect(QueryForecastSchema.safeParse({ category_slug: "" }).success).toBe(false);
+});
+
+describe("Forecast item key contract (BR18)", () => {
+  test("ParamForecastSchema names the FG item by item_id", () => {
+    expect(ParamForecastSchema.parse({ item_id: ITEM_ID })).toEqual({ item_id: ITEM_ID });
+    expect(ParamForecastSchema.safeParse({ item_id: "parfum-a" }).success).toBe(false);
+    expect(ParamForecastSchema.safeParse({ fg_slug: "parfum-a" }).success).toBe(false);
+  });
+
+  test("single-item requests use item_id and a run may target one item", () => {
+    expect(RequestForecastSchema.parse({ item_id: ITEM_ID }).item_id).toBe(ITEM_ID);
+    expect(RequestForecastSchema.safeParse({ item_id: "parfum-a" }).success).toBe(false);
+    expect(RequestForecastSchema.parse({ fg_slug: "parfum-a", month: 1 })).not.toHaveProperty("fg_slug");
+  });
+
+  test("sortBy accepts sku and rejects the old code value", () => {
+    expect(QueryForecastSchema.parse({ sortBy: "sku" }).sortBy).toBe("sku");
+    expect(QueryForecastSchema.parse({ sortBy: "need_produce" }).sortBy).toBe("need_produce");
+    expect(QueryForecastSchema.safeParse({ sortBy: "code" }).success).toBe(false);
+  });
+
+  test("table reports select FG items by uuid", () => {
+    for (const schema of [RequestForecastReportSchema, RequestForecastPrintReportSchema, RequestForecastOthersReportSchema]) {
+      expect(schema.safeParse({ scope: "SELECTED", selected_ids: [ITEM_ID] }).success).toBe(true);
+      expect(schema.safeParse({ scope: "SELECTED", selected_ids: ["parfum-a"] }).success).toBe(false);
+    }
+  });
 });

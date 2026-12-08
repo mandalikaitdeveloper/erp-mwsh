@@ -48,6 +48,8 @@ async function cleanup(): Promise<void> {
     // Lines and recipes go before their items (Restrict FKs, L144).
     await prisma.productionRecipeLine.deleteMany({ where: { recipe: { item: { sku: { startsWith: PREFIX } } } } });
     await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     // Conversions go after their items and before their units (Restrict FKs).
     await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });

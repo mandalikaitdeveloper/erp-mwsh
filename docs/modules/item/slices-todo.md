@@ -128,7 +128,8 @@ User decision (2026-12-07, at the S3b discovery). It binds S3b and every later i
 
 1. Each slice changes the existing module, routes, menu, and screens from FG and RM to items, in place, on `staging`. No new parallel module. No "(Lama)" screen. The "new module beside the old one" pattern was a miscommunication.
 2. Production is safe: it gets the change only at the final `staging` → `main` release (D5).
-3. Old history rows keyed by FG or RM ids (for example RM forecasts, sign-offs, Work Orders, planning notes) move to archive tables in the migration of their slice. Nothing is deleted. No map from old ids to items (fresh start). No UI for the archive.
+3. Replaced 2026-12-08 (user, at the S8 discovery): Old history rows keyed by FG or RM ids (for example RM forecasts, sign-offs, Work Orders, planning notes) move to archive tables in the migration of their slice. Nothing is deleted. No map from old ids to items (fresh start). No UI for the archive.
+   **New rule (2026-12-08):** no archive table and no new table. Each table keyed by an FG or RM id keeps its rows and gets an `item_id` key in the slice migration. Old rows keep `fg_id` or `rm_id` with an empty `item_id`, and every reader uses rows with an `item_id` only. The migration script (item 6) fills `item_id` by SKU; S12 drops the old key. User: "Pindah saja fg id ke items id … itu juga berlaku nanti ke semua model". The FG and RM master tables stay untouched until S12 ([S8 README](../forecast/fg-items/README.md) BR4, BR5).
 4. Each such migration is data-preserving and gets a rehearsal on a database clone (production is never reset).
 5. Already-built item modules stay as they are: `item`, the `production` recipe, and item issuance.
 6. A migration script, built in its own job after the module moves below, moves FG and RM data (and the archive rows) to items with the map FG code or RM barcode = SKU. It is not part of a slice migration. It always runs on a production clone before the `staging` → `main` release (item 8); on production it runs by hand.
@@ -430,6 +431,8 @@ Items of the first draft (status 2026-12-07):
 - [ ] Still open in item stock: RETURN to GOOD through production rework, condition checks through the QC Warehouse, opname of REJECT and RETURN, REJECT and RETURN on RM items, GOOD back from an outlet, and opname at outlets ([item stock README → Follow-ups](../warehouse/item-stock/README.md) 4–7, 9, 10). POS and e-commerce on outlet item stock: S10 and S11.
 
 ### S8 — Forecast FG core (migrate)
+
+Rewritten at its discovery (2026-12-08): [forecast fg-items README](../forecast/fg-items/README.md) holds the scope, BR1–BR18, and the intended differences ID1–ID6. Discontinue moves in S9; the BOM projection on the item recipe moves in S3b; the old `forecast/recipe` screens and import are removed in S8. The checklist below is history.
 
 In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 

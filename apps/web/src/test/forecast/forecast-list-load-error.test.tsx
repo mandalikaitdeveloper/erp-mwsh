@@ -95,23 +95,16 @@ vi.mock("@/features/master/rm-category/rm-category.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 500 }),
 }));
 
-// Recipe: only the list query is replaced; the table state and the report hook stay real.
-vi.mock("@/features/forecast/recipe/use.recipe", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/features/forecast/recipe/use.recipe")>()),
-    useRecipeQuery: () => ({ data: [], meta: undefined, recipes: undefined, isLoading: false, isError: true, isFetching: false, refetch: state.refetch }),
-}));
 vi.mock("@/features/master/fg-category/use.fg-category-picker", () => ({
     useFGCategorySelector: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }),
 }));
 vi.mock("@/features/master/size/use.size-picker", () => ({
     useSizeSelector: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }),
 }));
-vi.mock("@/features/forecast/recipe/recipe.service", () => ({ list: vi.fn(), detail: vi.fn(), exportReportCsv: vi.fn(), report: vi.fn(), upsert: vi.fn(), destroy: vi.fn() }));
 
 import { ForecastList } from "@/features/forecast/components";
 import { ForecastOthersList } from "@/features/forecast/others/components";
 import { ForecastRmList } from "@/features/forecast/rm/components";
-import { RecipeList } from "@/features/forecast/recipe/components";
 
 function renderScreen(screen_: ReactNode) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -135,18 +128,6 @@ describe("Forecast list tables: load error with retry (BR3)", () => {
         expect(screen.getByText(`Gagal memuat data ${object}. Silakan coba lagi.`)).toBeTruthy();
         expect(state.pageTitle).toHaveBeenCalledWith(title);
         expect(screen.getByLabelText(searchLabel)).toBeTruthy();
-
-        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
-
-        expect(state.refetch).toHaveBeenCalledTimes(1);
-    });
-
-    test("Recipe table shows the shared error and retries through refetch", () => {
-        renderScreen(<RecipeList />);
-
-        expect(screen.getByText("Gagal memuat data resep. Silakan coba lagi.")).toBeTruthy();
-        expect(screen.getByRole("heading", { name: "Resep (BOM)" })).toBeTruthy();
-        expect(screen.getByLabelText("Cari Resep")).toBeTruthy();
 
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
 

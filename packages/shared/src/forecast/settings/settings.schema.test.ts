@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import {
   FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
+  FORECAST_GROUP_MEMBERS_MAX,
   ForecastConfigSnapshotSchema,
   ForecastMethodEnumSchema,
   ForecastRoleEnumSchema,
   QueryForecastHistorySchema,
   QueryForecastPercentageSchema,
-  QueryForecastFgOptionSchema,
+  QueryForecastItemOptionSchema,
   QueryForecastGroupSchema,
   ParamForecastGroupSchema,
   RequestForecastBootstrapConfirmSchema,
@@ -19,8 +20,9 @@ import {
   RequestForecastHistoryClearSchema,
   ResponseForecastBootstrapConfirmSchema,
   ResponseForecastDiagnosticSchema,
-  ResponseForecastFgOptionSchema,
+  ResponseForecastItemOptionSchema,
   ResponseForecastGroupMembershipSchema,
+  ResponseForecastGroupSchema,
   ResponseForecastGroupSummarySchema,
   ResponseForecastPercentageSchema,
   ResponseForecastBootstrapSchema,
@@ -29,6 +31,8 @@ import {
   WarehouseSafetySchema,
   WarehouseSafetyScopeSchema,
 } from "./index.ts";
+
+const ITEM_ID = "3f2c8a14-7b6d-4e0a-9c55-1d2e3f4a5b6c";
 
 // The settings request requires both scopes (AB3); the fixtures below use the deploy defaults.
 const warehouse_safety = WAREHOUSE_SAFETY_DEFAULTS;
@@ -119,7 +123,7 @@ describe("Forecast Settings contracts", () => {
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
       members: [{
-        fg_slug: "fg-100",
+        item_id: ITEM_ID,
         role: null,
         reference_distribution_percentage: null,
         distribution_percentage: 0,
@@ -129,7 +133,7 @@ describe("Forecast Settings contracts", () => {
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
       members: [{
-        fg_slug: "fg-100",
+        item_id: ITEM_ID,
         role: "MAIN_BOTTLE",
         reference_distribution_percentage: 200.01,
         distribution_percentage: 0,
@@ -161,7 +165,7 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(false);
 
     const member = {
-      fg_slug: "fg-100",
+      item_id: ITEM_ID,
       role: null,
       reference_distribution_percentage: null,
       distribution_percentage: 0,
@@ -198,7 +202,7 @@ describe("Forecast Settings contracts", () => {
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
       members: [{
-        fg_slug: "fg-100",
+        item_id: ITEM_ID,
         role: "MAIN_BOTTLE",
         reference_distribution_percentage: value,
         distribution_percentage: value,
@@ -211,7 +215,7 @@ describe("Forecast Settings contracts", () => {
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
       members: [{
-        fg_slug: "fg-100",
+        item_id: ITEM_ID,
         role: "MAIN_BOTTLE",
         reference_distribution_percentage: value,
         distribution_percentage: value,
@@ -301,24 +305,126 @@ describe("Forecast Settings contracts", () => {
     expect(QueryForecastGroupSchema.safeParse({ take: "0" }).success).toBe(false);
   });
 
-  test("normalizes fg-option search and enforces pagination and year bounds", () => {
-    expect(QueryForecastFgOptionSchema.parse({ search: "  " }).search).toBeUndefined();
-    expect(QueryForecastFgOptionSchema.parse({}).page).toBe(1);
-    expect(QueryForecastFgOptionSchema.parse({}).take).toBe(25);
-    expect(QueryForecastFgOptionSchema.safeParse({ take: 101 }).success).toBe(false);
+  test("normalizes item-option search and enforces pagination and year bounds", () => {
+    expect(QueryForecastItemOptionSchema.parse({ search: "  " }).search).toBeUndefined();
+    expect(QueryForecastItemOptionSchema.parse({}).page).toBe(1);
+    expect(QueryForecastItemOptionSchema.parse({}).take).toBe(25);
+    expect(QueryForecastItemOptionSchema.safeParse({ take: 101 }).success).toBe(false);
     expect(QueryForecastPercentageSchema.safeParse({ year: 1999 }).success).toBe(false);
     expect(QueryForecastPercentageSchema.parse({ year: 2026 }).year).toBe(2026);
-    expect(
-      ResponseForecastFgOptionSchema.safeParse({
-        fg_slug: "fg-100",
-        fg_code: null,
-        fg_name: "EDP 100",
-        status: "FAVOURITE",
-        reference_distribution_percentage: 75,
-        distribution_percentage: 80,
-        safety_percentage: 25,
-      }).success,
-    ).toBe(true);
+  });
+
+  test("item option names an FG item by item_id, sku, name, and status", () => {
+    const option = {
+      item_id: ITEM_ID, sku: "FG-100", name: "EDP 100", status: "ACTIVE" as const,
+      reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0,
+    };
+    expect(ResponseForecastItemOptionSchema.parse(option)).toEqual(option);
+    const withValues = { ...option, reference_distribution_percentage: 12.5, distribution_percentage: 200, safety_percentage: 30 };
+    expect(ResponseForecastItemOptionSchema.parse(withValues)).toEqual(withValues);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, distribution_percentage: 201 }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, safety_percentage: -1 }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, reference_distribution_percentage: 201 }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, distribution_percentage: undefined }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, safety_percentage: undefined }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, reference_distribution_percentage: undefined }).success).toBe(false);
+    for (const status of ["NEW_LAUNCHING", "DISCONTINUE"]) {
+      expect(ResponseForecastItemOptionSchema.safeParse({ ...option, status }).success).toBe(true);
+    }
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, status: "FAVOURITE" }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, item_id: "fg-100" }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, sku: undefined }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ item_id: "fg-100", fg_code: null, fg_name: "EDP 100", status: "ACTIVE" }).success).toBe(false);
+  });
+
+  test("group member request names the item by item_id and drops fg_slug", () => {
+    const member = { item_id: ITEM_ID, role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 };
+    expect(RequestForecastGroupSchema.safeParse({ name: "EDP 100", members: [member] }).success).toBe(true);
+    expect(RequestForecastGroupSchema.safeParse({ name: "EDP 100", members: [{ ...member, item_id: "fg-100" }] }).success).toBe(false);
+    const { item_id: _item_id, ...withoutItem } = member;
+    expect(RequestForecastGroupSchema.safeParse({ name: "EDP 100", members: [{ ...withoutItem, fg_slug: "fg-100" }] }).success).toBe(false);
+  });
+
+  test("group member request caps the member list at 500 and keeps the response uncapped", () => {
+    const member = { item_id: ITEM_ID, role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 };
+    const withMembers = (count: number) => ({ name: "EDP 100", members: Array.from({ length: count }, () => member) });
+    expect(FORECAST_GROUP_MEMBERS_MAX).toBe(500);
+    expect(RequestForecastGroupSchema.safeParse(withMembers(500)).success).toBe(true);
+    const over = RequestForecastGroupSchema.safeParse(withMembers(501));
+    expect(over.success).toBe(false);
+    expect(over.error?.issues[0]?.message).toBe("Maksimal 500 anggota per grup forecast");
+    const responseMember = { item_id: ITEM_ID, sku: "FG-100", name: "EDP 100", role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0, is_forecast_eligible: true };
+    const stamp = new Date("2026-12-01T00:00:00.000Z");
+    expect(ResponseForecastGroupSchema.safeParse({
+      id: ITEM_ID, name: "EDP 100", version: 1, diagnostics: [], totals: { edar: 0, acuan: 0 },
+      created_at: stamp, updated_at: stamp,
+      members: Array.from({ length: 501 }, () => responseMember),
+    }).success).toBe(true);
+  });
+
+  test("bootstrap candidate caps the member list at 500 for preview and confirm", () => {
+    const member = { item_id: ITEM_ID, role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 };
+    const candidate = (count: number) => ({ name: "EDP 100", members: Array.from({ length: count }, () => member) });
+    expect(RequestForecastBootstrapCandidateSchema.safeParse(candidate(500)).success).toBe(true);
+    expect(RequestForecastBootstrapCandidateSchema.safeParse(candidate(501)).success).toBe(false);
+    expect(RequestForecastBootstrapConfirmSchema.safeParse({ groups: [candidate(500)] }).success).toBe(true);
+    expect(RequestForecastBootstrapConfirmSchema.safeParse({ groups: [candidate(501)] }).success).toBe(false);
+    const over = RequestForecastBootstrapCandidateSchema.safeParse(candidate(501));
+    expect(over.error?.issues[0]?.message).toBe("Maksimal 500 anggota per grup forecast");
+  });
+
+  test("group response member shows item_id, sku, and name; diagnostics carry item_id", () => {
+    const group = {
+      id: ITEM_ID,
+      name: "EDP 100",
+      version: 1,
+      members: [{
+        item_id: ITEM_ID,
+        sku: "FG-100",
+        name: "EDP 100 ML",
+        role: "MAIN_BOTTLE",
+        reference_distribution_percentage: 100,
+        distribution_percentage: 100,
+        safety_percentage: 10,
+        is_forecast_eligible: true,
+      }],
+      diagnostics: [{ code: "NO_ANCHOR", severity: "WARNING", item_id: ITEM_ID, details: "x" }],
+      totals: { edar: 100, acuan: 100 },
+      created_at: "2026-12-08T00:00:00.000Z",
+      updated_at: "2026-12-08T00:00:00.000Z",
+    };
+    expect(ResponseForecastGroupSchema.safeParse(group).success).toBe(true);
+    expect(ResponseForecastGroupSchema.safeParse({ ...group, members: [{ ...group.members[0], item_id: "fg-100" }] }).success).toBe(false);
+    expect(ResponseForecastDiagnosticSchema.safeParse({ ...group.diagnostics[0], item_id: "fg-100" }).success).toBe(false);
+  });
+
+  test("bootstrap candidate members carry item identity", () => {
+    const member = { item_id: ITEM_ID, role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 };
+    expect(ResponseForecastBootstrapSchema.safeParse({
+      groups: [{ name: "EDP", members: [{ ...member, sku: "FG-100", name: "EDP 100" }] }],
+      diagnostics: [],
+    }).success).toBe(true);
+    expect(ResponseForecastBootstrapSchema.safeParse({
+      groups: [{ name: "EDP", members: [{ ...member, fg_code: "FG-100", fg_name: "EDP 100" }] }],
+      diagnostics: [],
+    }).success).toBe(false);
+  });
+
+  test("history member snapshots parse the new item shape and the old fg shape", () => {
+    const base = { role: "MAIN_BOTTLE" as const, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 };
+    const members = [
+      { ...base, item_id: ITEM_ID, sku: "FG-100", name: "EDP 100" },
+      { ...base, fg_slug: "fg-100", fg_code: "FG100", fg_name: "EDP 100" },
+      { ...base, fg_slug: "fg-100" },
+    ];
+    const parsed = ForecastConfigSnapshotSchema.parse({ kind: "GROUP", name: "EDP 100", version: 1, members });
+    if (parsed.kind !== "GROUP") throw new Error("expected GROUP");
+    expect(parsed.members).toHaveLength(3);
+    expect(parsed.members[0]).toMatchObject({ item_id: ITEM_ID, sku: "FG-100", name: "EDP 100" });
+    expect(parsed.members[1]).toMatchObject({ fg_slug: "fg-100", fg_code: "FG100", fg_name: "EDP 100" });
+    expect(ForecastConfigSnapshotSchema.safeParse({ kind: "BOOTSTRAP", groups: [{ name: "EDP", members }] }).success).toBe(true);
+    expect(ForecastConfigSnapshotSchema.safeParse({ kind: "GROUP", name: "EDP", version: 1, members: [{ ...base }] }).success).toBe(false);
+    expect(ForecastConfigSnapshotSchema.safeParse({ kind: "GROUP", name: "EDP", version: 1, members: [{ ...base, item_id: "fg-100" }] }).success).toBe(false);
   });
 
   test("history query rejects ambiguous search and invalid date ordering", () => {
@@ -361,7 +467,7 @@ describe("Forecast Settings contracts", () => {
 
   test("bootstrap candidate carries no persisted id/version/timestamps", () => {
     const member = {
-      fg_slug: "fg-100",
+      item_id: ITEM_ID,
       role: "MAIN_BOTTLE" as const,
       reference_distribution_percentage: null,
       distribution_percentage: 0,
@@ -370,7 +476,7 @@ describe("Forecast Settings contracts", () => {
     const candidate = { name: "HAMPERS EDP", members: [] };
     const previewCandidate = {
       ...candidate,
-      members: [{ ...member, fg_code: "FG-100", fg_name: "Parfum EDP 100" }],
+      members: [{ ...member, sku: "FG-100", name: "Parfum EDP 100" }],
     };
     expect(RequestForecastBootstrapCandidateSchema.safeParse(candidate).success).toBe(true);
     expect(RequestForecastBootstrapCandidateSchema.safeParse(previewCandidate).success).toBe(false);

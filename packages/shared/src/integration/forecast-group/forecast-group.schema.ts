@@ -29,7 +29,6 @@ export const QueryIntegrationForecastGroupPageSchema = withListWindow(z.strictOb
 export type QueryIntegrationForecastGroupPageDTO = z.infer<typeof QueryIntegrationForecastGroupPageSchema>;
 
 export const ResponseIntegrationForecastGroupMemberSchema = z.object({
-  slug: z.string(),
   code: z.string(),
   name: z.string(),
   role: z.enum(FORECAST_ROLE).nullable(),

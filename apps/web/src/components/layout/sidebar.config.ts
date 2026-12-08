@@ -223,7 +223,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: [
           PERMISSIONS.forecast.read,
           PERMISSIONS.forecastRm.read,
-          PERMISSIONS.forecastRecipe.read,
         ],
         items: [
           {
@@ -251,12 +250,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           //   icon: TrendingUpDown,
           //   perm: PERMISSIONS.forecastRm.read,
           // },
-          {
-            title: "Resep (BOM) (Lama)",
-            url: "/forecast/recipe",
-            icon: FlaskConical,
-            perm: PERMISSIONS.forecastRecipe.read,
-          },
         ],
       },
 

@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/features/item/components/item-unit-conversion-field", async () => (await import("../../fixtures")).itemUnitConversionFieldStub);
+vi.mock("@/features/forecast/settings/use.settings", async () => (await import("../../fixtures")).forecastSettingsStub);
 vi.mock("@tanstack/react-router", () => ({
   useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
   useNavigate: () => vi.fn(),
