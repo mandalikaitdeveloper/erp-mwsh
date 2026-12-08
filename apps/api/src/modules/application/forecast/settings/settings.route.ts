@@ -24,7 +24,7 @@ import {
     getGlobalSettingsHandler,
     getGroupHandler,
     getPercentagesHandler,
-    listFgOptionsHandler,
+    listItemOptionsHandler,
     listGroupsHandler,
     listHistoryHandler,
     previewHandler,
@@ -98,10 +98,10 @@ settingsRoute.delete(
 );
 
 settingsRoute.get(
-    "/fg-options",
+    "/item-options",
     requirePerm("forecast:read"),
     validate("query", QueryForecastItemOptionSchema),
-    listFgOptionsHandler,
+    listItemOptionsHandler,
 );
 settingsRoute.get(
     "/percentages",

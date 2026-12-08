@@ -10,9 +10,9 @@ const mkFg = (
     overrides: Partial<Parameters<typeof suggestForecastGroups>[0][number]>,
 ) =>
     ({
-        fg_slug: overrides.fg_slug ?? "fg-1",
-        fg_code: overrides.fg_code ?? "FG-001",
-        fg_name: overrides.fg_name ?? "HAMPERS Rose 100",
+        key: overrides.key ?? "fg-1",
+        code: overrides.code ?? "FG-001",
+        name: overrides.name ?? "HAMPERS Rose 100",
         category_slug: overrides.category_slug ?? "parfum",
         category_name: overrides.category_name ?? "Parfum",
         size: overrides.size ?? 100,
@@ -35,19 +35,19 @@ describe("suggestForecastGroups", () => {
     test("groups only by normalized base name", () => {
         const result = suggestForecastGroups([
             mkFg({
-                fg_slug: "fg-parfum",
-                fg_name: "HAMPERS Rose 100",
+                key: "fg-parfum",
+                name: "HAMPERS Rose 100",
                 category_slug: "hampers-parfum",
             }),
             mkFg({
-                fg_slug: "fg-edp",
-                fg_name: "Rose 110",
+                key: "fg-edp",
+                name: "Rose 110",
                 category_slug: "edp",
                 size: 110,
             }),
             mkFg({
-                fg_slug: "fg-atomizer",
-                fg_name: "Rose",
+                key: "fg-atomizer",
+                name: "Rose",
                 category_slug: "atomizer",
                 size: 15,
             }),
@@ -61,32 +61,32 @@ describe("suggestForecastGroups", () => {
     test("classifies others, atomizer, anchors, and independent fallback", () => {
         const result = suggestForecastGroups([
             mkFg({
-                fg_slug: "fg-others",
-                fg_name: "Display Stand",
+                key: "fg-others",
+                name: "Display Stand",
                 category_slug: "premium-display",
                 size: 50,
             }),
             mkFg({
-                fg_slug: "fg-atom",
-                fg_name: "Atomizer Gold",
+                key: "fg-atom",
+                name: "Atomizer Gold",
                 category_slug: "atomizer",
                 size: 15,
             }),
             mkFg({
-                fg_slug: "fg-edp",
-                fg_name: "Rose 110",
+                key: "fg-edp",
+                name: "Rose 110",
                 category_slug: "EDP",
                 size: 110,
             }),
             mkFg({
-                fg_slug: "fg-parfum",
-                fg_name: "Musk 120",
+                key: "fg-parfum",
+                name: "Musk 120",
                 category_slug: "perfume",
                 size: 120,
             }),
             mkFg({
-                fg_slug: "fg-independent",
-                fg_name: "Tester",
+                key: "fg-independent",
+                name: "Tester",
                 category_slug: "unknown",
                 size: 9,
             }),
@@ -95,7 +95,7 @@ describe("suggestForecastGroups", () => {
         const member = (slug: string) =>
             result.groups
                 .flatMap((group) => group.members)
-                .find((item) => item.fg_slug === slug);
+                .find((item) => item.key === slug);
         expect(
             result.groups.find((group) => group.name === "DISPLAY STAND")
         ).toBeDefined();
@@ -106,7 +106,7 @@ describe("suggestForecastGroups", () => {
         expect(member("fg-independent")?.role).toBe("SINGLE");
         expect(
             result.diagnostics.some(
-                (item) => item.fg_slug === "fg-independent",
+                (item) => item.key === "fg-independent",
             ),
         ).toBe(true);
     });
@@ -114,27 +114,27 @@ describe("suggestForecastGroups", () => {
     test("suggests Main Bottle and Vial roles while preserving ACUAN values", () => {
         const groups = suggestForecastGroups([
             mkFg({
-                fg_slug: "fg-anchor",
-                fg_code: "FG-100",
-                fg_name: "HAMPERS Rose 100",
+                key: "fg-anchor",
+                code: "FG-100",
+                name: "HAMPERS Rose 100",
                 category_slug: "hampers-parfum",
                 size: 100,
                 distribution_percentage: 120,
                 reference_distribution_percentage: null,
             }),
             mkFg({
-                fg_slug: "fg-vial-110",
-                fg_code: "FG-110",
-                fg_name: "Rose 110",
+                key: "fg-vial-110",
+                code: "FG-110",
+                name: "Rose 110",
                 category_slug: "parfum",
                 size: 110,
                 distribution_percentage: 80,
                 reference_distribution_percentage: 125,
             }),
             mkFg({
-                fg_slug: "fg-vial-2",
-                fg_code: "FG-002",
-                fg_name: "Rose 2",
+                key: "fg-vial-2",
+                code: "FG-002",
+                name: "Rose 2",
                 category_slug: "parfum",
                 size: 2,
                 distribution_percentage: 70,
@@ -143,28 +143,28 @@ describe("suggestForecastGroups", () => {
         ]);
 
         const rose = groups.groups.find((group) => group.name === "ROSE")!;
-        expect(rose.members.map((member) => member.fg_slug)).toEqual([
+        expect(rose.members.map((member) => member.key)).toEqual([
             "fg-vial-2",
             "fg-anchor",
             "fg-vial-110",
         ]);
         expect(
-            rose.members.find((member) => member.fg_slug === "fg-anchor")?.role,
+            rose.members.find((member) => member.key === "fg-anchor")?.role,
         ).toBe("MAIN_BOTTLE");
         expect(
-            rose.members.find((member) => member.fg_slug === "fg-vial-110")
+            rose.members.find((member) => member.key === "fg-vial-110")
                 ?.role,
         ).toBe("VIAL");
         expect(
-            rose.members.find((member) => member.fg_slug === "fg-vial-2")
+            rose.members.find((member) => member.key === "fg-vial-2")
                 ?.role,
         ).toBe("VIAL");
         expect(
-            rose.members.find((member) => member.fg_slug === "fg-anchor")
+            rose.members.find((member) => member.key === "fg-anchor")
                 ?.reference_distribution_percentage,
         ).toBe(120);
         expect(
-            rose.members.find((member) => member.fg_slug === "fg-vial-110")
+            rose.members.find((member) => member.key === "fg-vial-110")
                 ?.reference_distribution_percentage,
         ).toBe(125);
     });
@@ -172,20 +172,20 @@ describe("suggestForecastGroups", () => {
     test("keeps 0, 125, and 200 percentage points without clamping", () => {
         const result = suggestForecastGroups([
             mkFg({
-                fg_slug: "fg-zero",
-                fg_name: "Zero",
+                key: "fg-zero",
+                name: "Zero",
                 distribution_percentage: 0,
                 reference_distribution_percentage: 0,
             }),
             mkFg({
-                fg_slug: "fg-125",
-                fg_name: "One Two Five",
+                key: "fg-125",
+                name: "One Two Five",
                 distribution_percentage: 125,
                 reference_distribution_percentage: null,
             }),
             mkFg({
-                fg_slug: "fg-200",
-                fg_name: "Two Hundred",
+                key: "fg-200",
+                name: "Two Hundred",
                 distribution_percentage: 200,
                 reference_distribution_percentage: 200,
             }),
@@ -193,15 +193,15 @@ describe("suggestForecastGroups", () => {
         const members = result.groups.flatMap((group) => group.members);
 
         expect(
-            members.find((member) => member.fg_slug === "fg-zero")
+            members.find((member) => member.key === "fg-zero")
                 ?.reference_distribution_percentage,
         ).toBe(0);
         expect(
-            members.find((member) => member.fg_slug === "fg-125")
+            members.find((member) => member.key === "fg-125")
                 ?.reference_distribution_percentage,
         ).toBe(125);
         expect(
-            members.find((member) => member.fg_slug === "fg-200")
+            members.find((member) => member.key === "fg-200")
                 ?.distribution_percentage,
         ).toBe(200);
     });
@@ -214,7 +214,7 @@ describe("suggestForecastGroups — role from FG code", () => {
     ) =>
         suggestForecastGroups(items.map((item) => mkFg(item)))
             .groups.flatMap((group) => group.members)
-            .find((member) => member.fg_slug === slug);
+            .find((member) => member.key === slug);
 
     test.each(["PP120E-ROS", "PW110E-ROS", "PU120E-ROS"])(
         "%s is MAIN_BOTTLE whatever its category says",
@@ -222,9 +222,9 @@ describe("suggestForecastGroups — role from FG code", () => {
             const member = roleOf(
                 [
                     {
-                        fg_slug: "fg-main",
-                        fg_code: code,
-                        fg_name: "Rose",
+                        key: "fg-main",
+                        code: code,
+                        name: "Rose",
                         category_slug: "ext",
                         size: 110,
                     },
@@ -238,9 +238,9 @@ describe("suggestForecastGroups — role from FG code", () => {
     test("a V code is always a VIAL, even when it has no Main Bottle", () => {
         const result = suggestForecastGroups([
             mkFg({
-                fg_slug: "fg-vial",
-                fg_code: "V2E-LONE",
-                fg_name: "Lone",
+                key: "fg-vial",
+                code: "V2E-LONE",
+                name: "Lone",
                 category_slug: "ext",
                 size: 2,
             }),
@@ -248,19 +248,19 @@ describe("suggestForecastGroups — role from FG code", () => {
         const member = result.groups[0]!.members[0]!;
         expect(member.role).toBe("VIAL");
         expect(
-            result.diagnostics.some((item) => item.fg_slug === "fg-vial"),
+            result.diagnostics.some((item) => item.key === "fg-vial"),
         ).toBe(false);
     });
 
     test("a vial code resolves to the Vial role next to its family Main Bottle", () => {
         const result = suggestForecastGroups([
-            mkFg({ fg_slug: "main-e", fg_code: "PW110E-ROS", fg_name: "Rose", category_slug: "ext", size: 110 }),
-            mkFg({ fg_slug: "main-p", fg_code: "PW110P-ROS", fg_name: "Rose", category_slug: "perfume-intense", size: 110 }),
-            mkFg({ fg_slug: "vial-e", fg_code: "V2E-ROS", fg_name: "Rose", category_slug: "ext", size: 2 }),
-            mkFg({ fg_slug: "vial-p", fg_code: "V2P-ROS", fg_name: "Rose", category_slug: "perfume-intense", size: 2 }),
+            mkFg({ key: "main-e", code: "PW110E-ROS", name: "Rose", category_slug: "ext", size: 110 }),
+            mkFg({ key: "main-p", code: "PW110P-ROS", name: "Rose", category_slug: "perfume-intense", size: 110 }),
+            mkFg({ key: "vial-e", code: "V2E-ROS", name: "Rose", category_slug: "ext", size: 2 }),
+            mkFg({ key: "vial-p", code: "V2P-ROS", name: "Rose", category_slug: "perfume-intense", size: 2 }),
         ]);
         const members = result.groups[0]!.members;
-        const find = (slug: string) => members.find((m) => m.fg_slug === slug)!;
+        const find = (slug: string) => members.find((m) => m.key === slug)!;
         expect(find("main-e").role).toBe("MAIN_BOTTLE");
         expect(find("main-p").role).toBe("MAIN_BOTTLE");
         expect(find("vial-e").role).toBe("VIAL");
@@ -270,10 +270,10 @@ describe("suggestForecastGroups — role from FG code", () => {
     test("the family letter in the code wins over a mismatching category", () => {
         // Real seed data: V2P-MRF is filed under EXT.
         const result = suggestForecastGroups([
-            mkFg({ fg_slug: "main-p", fg_code: "PW110P-MRF", fg_name: "Mr", category_slug: "perfume-intense", size: 110 }),
-            mkFg({ fg_slug: "vial-p", fg_code: "V2P-MRF", fg_name: "Mr", category_slug: "ext", size: 2 }),
+            mkFg({ key: "main-p", code: "PW110P-MRF", name: "Mr", category_slug: "perfume-intense", size: 110 }),
+            mkFg({ key: "vial-p", code: "V2P-MRF", name: "Mr", category_slug: "ext", size: 2 }),
         ]);
-        const vial = result.groups[0]!.members.find((m) => m.fg_slug === "vial-p")!;
+        const vial = result.groups[0]!.members.find((m) => m.key === "vial-p")!;
         expect(vial.role).toBe("VIAL");
     });
 
@@ -284,7 +284,7 @@ describe("suggestForecastGroups — role from FG code", () => {
         ["perfume-intense", 120],
     ])("falls back to category %s when the code has no PP/PW/PU/V prefix", (category, size) => {
         const member = roleOf(
-            [{ fg_slug: "fg-x", fg_code: "ZZ-1", fg_name: "Solo", category_slug: category, size }],
+            [{ key: "fg-x", code: "ZZ-1", name: "Solo", category_slug: category, size }],
             "fg-x",
         );
         expect(member?.role).toBe("MAIN_BOTTLE");
@@ -292,12 +292,12 @@ describe("suggestForecastGroups — role from FG code", () => {
 
     test("display and atomizer codes keep their own roles", () => {
         const result = suggestForecastGroups([
-            mkFg({ fg_slug: "disp", fg_code: "DW110E-ROS", fg_name: "Rose", category_slug: "display-ext", size: 110 }),
-            mkFg({ fg_slug: "atom", fg_code: "A10M-ROS", fg_name: "Rose", category_slug: "atomizer", size: 10 }),
+            mkFg({ key: "disp", code: "DW110E-ROS", name: "Rose", category_slug: "display-ext", size: 110 }),
+            mkFg({ key: "atom", code: "A10M-ROS", name: "Rose", category_slug: "atomizer", size: 10 }),
         ]);
         const members = result.groups[0]!.members;
-        expect(members.find((m) => m.fg_slug === "disp")?.role).toBe("SINGLE");
-        expect(members.find((m) => m.fg_slug === "atom")?.role).toBe("ATOMIZER");
+        expect(members.find((m) => m.key === "disp")?.role).toBe("SINGLE");
+        expect(members.find((m) => m.key === "atom")?.role).toBe("ATOMIZER");
     });
 });
 
@@ -312,9 +312,9 @@ describe("suggestForecastGroups — real seed data (fg.json)", () => {
     const roles = new Map(
         suggestForecastGroups(
             seed.map((item) => ({
-                fg_slug: item.slug,
-                fg_code: item.code,
-                fg_name: item.name,
+                key: item.slug,
+                code: item.code,
+                name: item.name,
                 category_slug: normalizeSlug(item.category),
                 category_name: item.category,
                 size: item.size ?? 0,
@@ -322,7 +322,7 @@ describe("suggestForecastGroups — real seed data (fg.json)", () => {
                 reference_distribution_percentage: item.forecast_param.reference_distribution_percentage,
                 safety_percentage: item.forecast_param.safety_percentage,
             })),
-        ).groups.flatMap((group) => group.members.map((m) => [m.fg_slug, m.role] as const)),
+        ).groups.flatMap((group) => group.members.map((m) => [m.key, m.role] as const)),
     );
     const roleByCode = (code: string) =>
         roles.get(seed.find((item) => item.code === code)!.slug);

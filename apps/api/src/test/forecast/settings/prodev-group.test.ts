@@ -51,11 +51,12 @@ describe("BR12: the group of an OPEN Projection is hidden and refused", () => {
   test("another group cannot take a member of the OPEN group", async () => {
     const { member } = await seedOpenProjection();
 
+    // Prodev keeps its old FG until S9: an old FG id is no FG item, so Settings refuses it with 422 (AC9) and the row stays.
     await expect(settingsService.createGroup(
-      { name: "PRDV Grp Other", members: [{ fg_slug: member.slug, role: "SINGLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 0 }] },
+      { name: "PRDV Grp Other", members: [{ item_id: member.id, role: "SINGLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 0 }] },
       PERMISSIONS,
       ACTOR,
-    )).rejects.toMatchObject({ statusCode: expect.any(Number) });
+    )).rejects.toMatchObject({ statusCode: 422 });
     expect((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: member.id } })).forecast_group_id).not.toBeNull();
   });
 

@@ -5,9 +5,9 @@ type GroupInput = Parameters<typeof diagnoseForecastGroup>[0];
 type MemberInput = GroupInput["members"][number];
 
 const member = (overrides: Partial<MemberInput>): MemberInput => ({
-    fg_slug: overrides.fg_slug ?? "fg-anchor",
-    fg_code: overrides.fg_code ?? "FG-100",
-    fg_name: overrides.fg_name ?? "Rose 100",
+    item_id: overrides.item_id ?? "fg-anchor",
+    sku: overrides.sku ?? "FG-100",
+    name: overrides.name ?? "Rose 100",
     category_slug:
         overrides.category_slug === undefined ? "parfum" : overrides.category_slug,
     role: overrides.role === undefined ? "MAIN_BOTTLE" : overrides.role,
@@ -26,18 +26,18 @@ const group = (members: MemberInput[]): GroupInput => ({
 describe("settings diagnostics", () => {
     test("preserves whole-group ACUAN while EDAR splits by role", () => {
         const diagnostics = diagnoseForecastGroup(group([
-            member({ fg_slug: "main", reference_distribution_percentage: 60 }),
-            member({ fg_slug: "vial", role: "VIAL", reference_distribution_percentage: 40 }),
+            member({ item_id: "main", reference_distribution_percentage: 60 }),
+            member({ item_id: "vial", role: "VIAL", reference_distribution_percentage: 40 }),
         ]));
         expect(diagnostics).toEqual([]);
     });
 
     test("ACUAN still includes Single, Atomizer and ineligible members", () => {
         const diagnostics = diagnoseForecastGroup(group([
-            member({ fg_slug: "main", reference_distribution_percentage: 40 }),
-            member({ fg_slug: "single", role: "SINGLE", reference_distribution_percentage: 20 }),
-            member({ fg_slug: "atomizer", role: "ATOMIZER", reference_distribution_percentage: 20 }),
-            member({ fg_slug: "pending", reference_distribution_percentage: 20, is_forecast_eligible: false }),
+            member({ item_id: "main", reference_distribution_percentage: 40 }),
+            member({ item_id: "single", role: "SINGLE", reference_distribution_percentage: 20 }),
+            member({ item_id: "atomizer", role: "ATOMIZER", reference_distribution_percentage: 20 }),
+            member({ item_id: "pending", reference_distribution_percentage: 20, is_forecast_eligible: false }),
         ]));
         expect(diagnostics.filter((item) => item.code === "ACUAN_TOTAL_NOT_100")).toEqual([]);
         expect(diagnostics.filter((item) => item.code === "FG_NOT_ELIGIBLE")).toHaveLength(1);
@@ -51,13 +51,13 @@ describe("settings diagnostics", () => {
         const diagnostics = diagnoseForecastGroup(
             group([
                 member({
-                    fg_slug: "fg-role",
+                    item_id: "fg-role",
                     role: null,
                     distribution_percentage: 40,
                     reference_distribution_percentage: 40,
                 }),
                 member({
-                    fg_slug: "fg-source",
+                    item_id: "fg-source",
                     role: "VIAL",
                     distribution_percentage: 60,
                     reference_distribution_percentage: 60,
@@ -79,12 +79,12 @@ describe("settings diagnostics", () => {
         const diagnostics = diagnoseForecastGroup(
             group([
                 member({
-                    fg_slug: "fg-a",
+                    item_id: "fg-a",
                     distribution_percentage: 0,
                     reference_distribution_percentage: 0,
                 }),
                 member({
-                    fg_slug: "fg-b",
+                    item_id: "fg-b",
                     role: "SINGLE",
                     distribution_percentage: 125,
                     reference_distribution_percentage: 200,
@@ -103,9 +103,9 @@ describe("settings diagnostics", () => {
     test("does not warn for exact two-decimal totals affected by floating point math", () => {
         const diagnostics = diagnoseForecastGroup(
             group([
-                member({ fg_slug: "fg-a", distribution_percentage: 43.7, reference_distribution_percentage: 43.7 }),
-                member({ fg_slug: "fg-b", distribution_percentage: 28.1, reference_distribution_percentage: 28.1 }),
-                member({ fg_slug: "fg-c", distribution_percentage: 28.2, reference_distribution_percentage: 28.2 }),
+                member({ item_id: "fg-a", distribution_percentage: 43.7, reference_distribution_percentage: 43.7 }),
+                member({ item_id: "fg-b", distribution_percentage: 28.1, reference_distribution_percentage: 28.1 }),
+                member({ item_id: "fg-c", distribution_percentage: 28.2, reference_distribution_percentage: 28.2 }),
             ]),
         );
 
@@ -116,8 +116,8 @@ describe("settings diagnostics", () => {
     test("a Vial without a mirror source is not a warning", () => {
         const diagnostics = diagnoseForecastGroup(
             group([
-                member({ fg_slug: "fg-anchor" }),
-                member({ fg_slug: "fg-vial", role: "VIAL", distribution_percentage: 100, reference_distribution_percentage: 0 }),
+                member({ item_id: "fg-anchor" }),
+                member({ item_id: "fg-vial", role: "VIAL", distribution_percentage: 100, reference_distribution_percentage: 0 }),
             ]),
         );
 
@@ -133,18 +133,18 @@ describe("settings diagnostics", () => {
         test("Main Bottle and Vial each totalling 100% is valid, not 200%", () => {
             expect(
                 codes([
-                    member({ fg_slug: "mb-e", distribution_percentage: 60 }),
-                    member({ fg_slug: "mb-p", distribution_percentage: 40 }),
-                    member({ fg_slug: "v-e", role: "VIAL", distribution_percentage: 70 }),
-                    member({ fg_slug: "v-p", role: "VIAL", distribution_percentage: 30 }),
+                    member({ item_id: "mb-e", distribution_percentage: 60 }),
+                    member({ item_id: "mb-p", distribution_percentage: 40 }),
+                    member({ item_id: "v-e", role: "VIAL", distribution_percentage: 70 }),
+                    member({ item_id: "v-p", role: "VIAL", distribution_percentage: 30 }),
                 ]),
             ).toEqual([]);
         });
 
         test("flags an over-allocated Main Bottle set and names the role", () => {
             const result = codes([
-                member({ fg_slug: "mb-e", distribution_percentage: 100 }),
-                member({ fg_slug: "mb-p", distribution_percentage: 50 }),
+                member({ item_id: "mb-e", distribution_percentage: 100 }),
+                member({ item_id: "mb-p", distribution_percentage: 50 }),
             ]);
             expect(result).toHaveLength(1);
             expect(result[0]!.details).toContain("Main Bottle");
@@ -152,8 +152,8 @@ describe("settings diagnostics", () => {
 
         test("flags only the role that is off", () => {
             const result = codes([
-                member({ fg_slug: "mb", distribution_percentage: 100 }),
-                member({ fg_slug: "v", role: "VIAL", distribution_percentage: 80 }),
+                member({ item_id: "mb", distribution_percentage: 100 }),
+                member({ item_id: "v", role: "VIAL", distribution_percentage: 80 }),
             ]);
             expect(result).toHaveLength(1);
             expect(result[0]!.details).toContain("Vial");
@@ -162,8 +162,8 @@ describe("settings diagnostics", () => {
         test("ignores a PENDING member, so a leftover EDAR on it cannot over-allocate", () => {
             expect(
                 codes([
-                    member({ fg_slug: "mb-active", distribution_percentage: 100 }),
-                    member({ fg_slug: "mb-pending", distribution_percentage: 50, is_forecast_eligible: false }),
+                    member({ item_id: "mb-active", distribution_percentage: 100 }),
+                    member({ item_id: "mb-pending", distribution_percentage: 50, is_forecast_eligible: false }),
                 ]),
             ).toEqual([]);
         });
@@ -171,8 +171,8 @@ describe("settings diagnostics", () => {
         test("does not flag a role that has no eligible member", () => {
             expect(
                 codes([
-                    member({ fg_slug: "mb", distribution_percentage: 100 }),
-                    member({ fg_slug: "v", role: "VIAL", distribution_percentage: 0, is_forecast_eligible: false }),
+                    member({ item_id: "mb", distribution_percentage: 100 }),
+                    member({ item_id: "v", role: "VIAL", distribution_percentage: 0, is_forecast_eligible: false }),
                 ]),
             ).toEqual([]);
         });
@@ -180,9 +180,9 @@ describe("settings diagnostics", () => {
         test("Atomizer and Single EDAR never count toward the total", () => {
             expect(
                 codes([
-                    member({ fg_slug: "mb", distribution_percentage: 100 }),
-                    member({ fg_slug: "atom", role: "ATOMIZER", distribution_percentage: 100 }),
-                    member({ fg_slug: "solo", role: "SINGLE", distribution_percentage: 100 }),
+                    member({ item_id: "mb", distribution_percentage: 100 }),
+                    member({ item_id: "atom", role: "ATOMIZER", distribution_percentage: 100 }),
+                    member({ item_id: "solo", role: "SINGLE", distribution_percentage: 100 }),
                 ]),
             ).toEqual([]);
         });
