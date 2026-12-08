@@ -299,7 +299,8 @@ export const getForecast = async (
         if (report.selectedSlugs && scopedCount !== report.selectedSlugs.length) throw new ConflictError("Pilihan data berubah. Refresh dan pilih ulang.");
         if (scopedCount > report.maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
     }
-    const salesJoin = groupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1));
+    // The list orders groups by Main Bottle sales M−1; the Top 6 rank keeps the sales of every member.
+    const salesJoin = groupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1), true);
 
     let fgIds: string[];
     let total: number;
