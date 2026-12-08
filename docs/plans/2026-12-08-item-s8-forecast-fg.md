@@ -182,3 +182,4 @@ Notes:
 | code-review be r1 | – | codex:gpt-6-luna medium (cli) | 0f67d1517 | 7 be slices + contract c1–c3 | 0 | b1, b3 APPROVED; findings accepted and fixed (be fix 2 8b0abadbb, df412fc13, 33c6becde; contract fix 5 2e983148a; ADR/N1 docs); b2t F2 rejected (`docs/reviews/2026-12-08-item-s8-forecast-fg-code-be-r1.md`) |
 | build | be fix 2 | claude:sonnet | 0f67d1517 → 33c6becde | api gate; `test src/test/forecast src/test/prodev src/test/reports`; parity | 0 | 2308 pass; RED per finding. Deviation: `sed -i` twice on its own new test file |
 | contract-fix 5 | – | claude:sonnet | 22b5d452d → 2e983148a | shared gate; parity | 0 | bootstrap members .max(500); RM response refuses `forecast`; 3115 pass |
+| code-review be r2 | – | codex:gpt-6-luna medium (cli) | 83a23496a | delta review | 0 | APPROVED (`docs/reviews/2026-12-08-item-s8-forecast-fg-code-be-r2.md`). be track settled and approved; merged into the branch |
