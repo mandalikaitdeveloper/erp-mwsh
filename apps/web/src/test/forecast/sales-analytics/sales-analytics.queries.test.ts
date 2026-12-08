@@ -36,7 +36,7 @@ describe("forecast sales analytics query factory", () => {
         const key = salesAnalyticsQueries.list(base).queryKey;
 
         expect(salesAnalyticsQueries.list({ ...base, search: "aurora" }).queryKey).not.toEqual(key);
-        expect(salesAnalyticsQueries.list({ ...base, sort_by: "fg_name" }).queryKey).not.toEqual(key);
+        expect(salesAnalyticsQueries.list({ ...base, sort_by: "name" }).queryKey).not.toEqual(key);
         expect(salesAnalyticsQueries.list({ ...base, page: 2 }).queryKey).not.toEqual(key);
         expect(salesAnalyticsQueries.list({ ...base, take: 50 }).queryKey).not.toEqual(key);
     });
@@ -45,7 +45,7 @@ describe("forecast sales analytics query factory", () => {
         const key = salesAnalyticsQueries.summary(base).queryKey;
 
         expect(salesAnalyticsQueries.summary({ ...base, search: "aurora" }).queryKey).toEqual(key);
-        expect(salesAnalyticsQueries.summary({ ...base, sort_by: "fg_name", sort_order: "asc" }).queryKey).toEqual(key);
+        expect(salesAnalyticsQueries.summary({ ...base, sort_by: "name", sort_order: "asc" }).queryKey).toEqual(key);
         expect(salesAnalyticsQueries.summary({ ...base, page: 3, take: 100 }).queryKey).toEqual(key);
         expect(JSON.stringify(key)).not.toMatch(/search|sort_|page|take/);
     });

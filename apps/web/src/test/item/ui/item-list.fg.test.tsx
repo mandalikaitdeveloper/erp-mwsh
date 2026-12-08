@@ -840,3 +840,42 @@ describe("Supplier filter and search (BR12, AC22)", () => {
 function showFgRows(rows: ReturnType<typeof itemRow>[]) {
   vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf(rows)) as unknown as ReturnType<typeof useFgItems>);
 }
+
+const FORECAST_GROUP_ID = "0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8";
+
+describe("Grup Forecast column and filter (BR12, AC16)", () => {
+  it("shows the group name of an item and a dash for an item without a group", () => {
+    showFgRows([
+      itemRow({ forecast: { group: { id: FORECAST_GROUP_ID, name: "Gorgeous", role: "MAIN_BOTTLE" }, z_value: 1.65, lead_time: 30, safety_percentage: 0 } }),
+      itemRow({ id: BTL_ID, sku: "GOR-50", forecast: { group: null, z_value: 1.65, lead_time: 30, safety_percentage: 0 } }),
+      itemRow({ id: "00000000-0000-4000-8000-000000000204", sku: "GOR-70" }),
+    ]);
+    renderFg();
+
+    expect(cellUnder("GOR-30", "Grup Forecast").textContent).toBe("Gorgeous");
+    expect(cellUnder("GOR-50", "Grup Forecast").textContent).toBe("—");
+    expect(cellUnder("GOR-70", "Grup Forecast").textContent).toBe("—");
+  });
+
+  it("sends the group filter of the URL to the list and counts it on the Filter button", () => {
+    state.search = { forecast_group_id: FORECAST_GROUP_ID };
+    renderFg();
+
+    expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ forecast_group_id: FORECAST_GROUP_ID, page: 1 }));
+    expect(screen.getByRole("button", { name: "Filter 1" })).toBeTruthy();
+  });
+
+  it("reads none from the URL as the items without a group", () => {
+    state.search = { forecast_group_id: "none" };
+    renderFg();
+
+    expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ forecast_group_id: "none" }));
+  });
+
+  it("drops a group filter that is neither a UUID nor none", () => {
+    state.search = { forecast_group_id: "abc" };
+    renderFg();
+
+    expect(useFgItems).toHaveBeenCalledWith(expect.not.objectContaining({ forecast_group_id: "abc" }));
+  });
+});

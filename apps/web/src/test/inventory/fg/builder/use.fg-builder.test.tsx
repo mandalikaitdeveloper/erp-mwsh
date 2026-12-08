@@ -5,9 +5,9 @@ import { visibleSteps } from "@/features/inventory/fg/builder/use.fg-builder";
 const none = { has_recipe: false, create_paired_rm: false, items: [] };
 
 describe("visibleSteps", () => {
-  test("authorized forecast step appears before review after materials", () => {
-    expect(visibleSteps({ ...none, can_forecast: true, create_paired_rm: true }))
-      .toEqual(["product", "recipe", "materials", "forecast", "review"]);
+  test("the builder has no forecast step, whatever the forecast keys are (BR13)", () => {
+    expect(visibleSteps({ ...none, create_paired_rm: true }))
+      .toEqual(["product", "recipe", "materials", "review"]);
   });
   test("plain FG shows only product and review", () => {
     expect(visibleSteps(none)).toEqual(["product", "review"]);

@@ -6,7 +6,7 @@ vi.mock("@/features/forecast/settings/settings.service", () => ({
     getGlobalSettings: vi.fn(),
     listGroups: vi.fn(),
     getGroup: vi.fn(),
-    listFgOptions: vi.fn(),
+    listItemOptions: vi.fn(),
     getPercentages: vi.fn(),
     listHistory: vi.fn(),
 }));
@@ -17,7 +17,7 @@ import { settingsQueries, settingsKeys } from "@/features/forecast/settings/sett
 const getGlobalMock = settingsService.getGlobalSettings as unknown as Mock;
 const listGroupsMock = settingsService.listGroups as unknown as Mock;
 const getGroupMock = settingsService.getGroup as unknown as Mock;
-const listFgOptionsMock = settingsService.listFgOptions as unknown as Mock;
+const listItemOptionsMock = settingsService.listItemOptions as unknown as Mock;
 const getPercentagesMock = settingsService.getPercentages as unknown as Mock;
 const listHistoryMock = settingsService.listHistory as unknown as Mock;
 
@@ -26,7 +26,7 @@ describe("settingsKeys", () => {
         expect(settingsKeys.global()).toEqual(["forecast", "settings", "global"]);
         expect(settingsKeys.groups({ page: 1, take: 25 })).toEqual(["forecast", "settings", "groups", { page: 1, take: 25 }]);
         expect(settingsKeys.group("gid")).toEqual(["forecast", "settings", "group", "gid"]);
-        expect(settingsKeys.fgOptions({ page: 1, take: 25 })).toEqual(["forecast", "settings", "fgOptions", { page: 1, take: 25 }]);
+        expect(settingsKeys.itemOptions({ page: 1, take: 25 })).toEqual(["forecast", "settings", "itemOptions", { page: 1, take: 25 }]);
         expect(settingsKeys.percentages({ year: 2026 })).toEqual(["forecast", "settings", "percentages", { year: 2026 }]);
         expect(settingsKeys.history({ page: 1, take: 25 })).toEqual(["forecast", "settings", "history", { page: 1, take: 25 }]);
     });
@@ -69,11 +69,11 @@ describe("settingsQueries", () => {
         expect(getGroupMock).toHaveBeenCalledWith("gid");
     });
 
-    it("delegates fgOptions to service", async () => {
-        listFgOptionsMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+    it("delegates itemOptions to service", async () => {
+        listItemOptionsMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        await qc.fetchQuery(settingsQueries.fgOptions({ page: 1, take: 25 }));
-        expect(listFgOptionsMock).toHaveBeenCalled();
+        await qc.query(settingsQueries.itemOptions({ page: 1, take: 25 }));
+        expect(listItemOptionsMock).toHaveBeenCalled();
     });
 
     it("delegates percentages to service", async () => {

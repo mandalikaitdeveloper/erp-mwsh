@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { applyForecastRowColors, getForecastGroupColors } from "@/features/forecast/components/forecast-group-colors";
 
-function row(fg_slug: string, rank: number | null, group: string | null): ResponseForecastDTO {
+function row(item_id: string, rank: number | null, group: string | null): ResponseForecastDTO {
     // reason: These pure helpers read only the fields provided here.
-    return { fg_slug, forecast_group_rank: rank, forecast_group: group ? { id: group, name: group, role: "MAIN_BOTTLE" } : null } as ResponseForecastDTO;
+    return { item_id, forecast_group_rank: rank, forecast_group: group ? { id: group, name: group, role: "MAIN_BOTTLE" } : null } as ResponseForecastDTO;
 }
 
 describe("forecast group colors", () => {

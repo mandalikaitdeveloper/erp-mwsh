@@ -3,7 +3,6 @@ import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
 import type { FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO, ResponseFGBulkStatusDTO } from "@erp/shared/inventory/fg/fg.schema";
-import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import type { ResponseFGDeleteDTO } from "@erp/shared/inventory/fg/fg.schema";
 import { ResponseFGCleanSchema, type ResponseFGCleanDTO } from "@erp/shared/inventory/fg/fg.schema";
 import type { RequestFGPairedRmDTO } from "@erp/shared/inventory/fg/fg.schema";
@@ -50,7 +49,7 @@ export const create = (body: RequestFGDTO): Promise<ResponseFGDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
 // Update is a PATCH on the slug; the BE applies `RequestFGSchema.partial()`.
-export const update = (slug: string, body: Partial<Omit<RequestFGDTO, "forecast_group" | "paired_rm">> & { forecast_group_change?: RequestFGGroupingChangeDTO }): Promise<ResponseFGDTO> =>
+export const update = (slug: string, body: Partial<Omit<RequestFGDTO, "paired_rm">>): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "PATCH", json: body });
 
 // Lifecycle uses the shared FG status enum. The BE takes the target

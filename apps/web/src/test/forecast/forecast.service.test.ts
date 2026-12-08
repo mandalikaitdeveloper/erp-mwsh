@@ -11,6 +11,8 @@ import type {
 } from "@erp/shared/forecast/forecast.schema";
 
 const apiFetchMock = vi.mocked(apiFetch);
+const ITEM_A = "11111111-1111-4111-8111-111111111111";
+const ITEM_B = "22222222-2222-4222-8222-222222222222";
 
 afterEach(() => {
     apiFetchMock.mockReset();
@@ -77,7 +79,7 @@ describe("forecastService.list", () => {
 
 describe("forecastService.list — shared schema boundary", () => {
     it("rejects list items that violate the shared response schema", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [{ fg_slug: "invalid" }], total: 1, page: 1, take: 25, query: {} } as never);
+        apiFetchMock.mockResolvedValueOnce({ items: [{ item_id: "invalid" }], total: 1, page: 1, take: 25, query: {} } as never);
         await expect(forecastService.list({ page: 1, take: 25 })).rejects.toThrow();
     });
 
@@ -124,7 +126,7 @@ describe("forecastService mutations", () => {
         apiFetchMock.mockResolvedValueOnce({ message: "updated" } as never);
 
         await forecastService.manualUpdate({
-            fg_slug: "parfum-a",
+            item_id: ITEM_A,
             month: 1,
             year: 2026,
             additional_ratio: 5,
@@ -133,7 +135,7 @@ describe("forecastService mutations", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/manual-update", {
             method: "PATCH",
             json: {
-                fg_slug: "parfum-a",
+                item_id: ITEM_A,
                 month: 1,
                 year: 2026,
                 additional_ratio: 5,
@@ -145,7 +147,7 @@ describe("forecastService mutations", () => {
         apiFetchMock.mockResolvedValueOnce({ message: "updated" } as never);
 
         await forecastService.manualUpdate({
-            fg_slug: "parfum-a",
+            item_id: ITEM_A,
             month: 1,
             year: 2026,
             final_forecast: 150,
@@ -154,7 +156,7 @@ describe("forecastService mutations", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/manual-update", {
             method: "PATCH",
             json: {
-                fg_slug: "parfum-a",
+                item_id: ITEM_A,
                 month: 1,
                 year: 2026,
                 final_forecast: 150,
@@ -169,7 +171,7 @@ describe("forecastService mutations", () => {
         apiFetchMock.mockResolvedValueOnce(response as never);
 
         const result = await forecastService.upsertSafetyRatio({
-            fg_slug: "parfum-a",
+            item_id: ITEM_A,
             month: 1,
             year: 2026,
             add_ss_ratio: 7,
@@ -178,7 +180,7 @@ describe("forecastService mutations", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/safety-ratio", {
             method: "PATCH",
             json: {
-                fg_slug: "parfum-a",
+                item_id: ITEM_A,
                 month: 1,
                 year: 2026,
                 add_ss_ratio: 7,
@@ -240,7 +242,7 @@ describe("forecastService mutations", () => {
         });
     });
 
-    it("encodes the FG slug and sends validated reset search params", async () => {
+    it("puts the item id in the path and sends validated reset search params", async () => {
         const response = {
             forecast: 2,
             safety_stock: 1,
@@ -248,12 +250,12 @@ describe("forecastService mutations", () => {
         } satisfies ResponseForecastResetDTO;
         apiFetchMock.mockResolvedValueOnce(response as never);
 
-        const result = await forecastService.resetByFg("parfum/a", {
+        const result = await forecastService.resetByFg(ITEM_A, {
             month: 1,
             year: 2026,
         });
 
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/reset/parfum%2Fa", {
+        expect(apiFetchMock).toHaveBeenCalledWith(`/forecast/reset/${ITEM_A}`, {
             method: "DELETE",
             searchParams: {
                 search: undefined,
@@ -279,7 +281,7 @@ describe("forecastService mutations", () => {
             skipped_count: 1,
         } satisfies ResponseForecastResetDTO;
         const body = {
-            fg_slugs: ["parfum-a", "parfum-b"],
+            item_ids: [ITEM_A, ITEM_B],
             month: 1,
             year: 2026,
         };

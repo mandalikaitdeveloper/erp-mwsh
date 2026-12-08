@@ -7,9 +7,13 @@ import { buildRmPlanningTableReportRequest } from "@/features/forecast/rm/use.pl
 import { renderForecastTableReport } from "@/features/forecast/components/forecast-print";
 import { renderRmPlanningTableReport } from "@/features/forecast/rm/planning-report";
 
+// S8 BR18: the selected ids of the FG and Others reports are item ids (UUIDs).
+const ITEM_ONE = "11111111-1111-4111-8111-111111111111";
+const ITEM_TWO = "22222222-2222-4222-8222-222222222222";
+
 describe("Forecast FG/Others report snapshots", () => {
     it("keeps PURE/DISPLAY, period filters and picker order while ALL omits selection and paging", () => {
-        const options = { scope: "ALL" as const, query: { page: 3, take: 25, search: "Item", horizon: 4, start_year: 2026, start_month: 10, export_columns: "legacy", is_others: true }, columnIds: ["select", "forecast-values", "fg_name", "actions"], selectedIds: ["one", "two"], exportMode: "PURE" as const };
+        const options = { scope: "ALL" as const, query: { page: 3, take: 25, search: "Item", horizon: 4, start_year: 2026, start_month: 10, export_columns: "legacy", is_others: true }, columnIds: ["select", "forecast-values", "fg_name", "actions"], selectedIds: [ITEM_ONE, ITEM_TWO], exportMode: "PURE" as const };
         const body = buildForecastTableReportRequest(options);
         expect(body).not.toHaveProperty("selected_ids");
         expect(body.query).not.toHaveProperty("page");
@@ -17,7 +21,7 @@ describe("Forecast FG/Others report snapshots", () => {
         expect(body.query).not.toHaveProperty("export_columns");
         expect(body.query).toMatchObject({ search: "Item", horizon: 4, start_year: 2026, start_month: 10, is_others: true, export_mode: "PURE" });
         expect(body.columns).toEqual(["forecast-values", "fg_name"]);
-        expect(buildForecastTableReportRequest({ ...options, scope: "SELECTED" })).toHaveProperty("selected_ids", ["one", "two"]);
+        expect(buildForecastTableReportRequest({ ...options, scope: "SELECTED" })).toHaveProperty("selected_ids", [ITEM_ONE, ITEM_TWO]);
     });
 
     it("sends the Sales History months that the screen shows, and omits the field when the screen gives none", () => {
@@ -63,24 +67,24 @@ it("renders RM dynamic PO/history and recommendations without treating flat rows
 
 it("preserves FG/Others/RM selection across pages and sorting, clears all pages, and resets membership filters", () => {
     for (const dataset of ["forecast.fg", "forecast.others", "forecast.rm.FFO"]) {
-        const query = { page: 1, take: 25, sortBy: "code" as const, sortOrder: "asc" as "asc" | "desc", search: "same", start_month: 10, start_year: 2026 };
+        const query = { page: 1, take: 25, sortBy: "sku" as const, sortOrder: "asc" as "asc" | "desc", search: "same", start_month: 10, start_year: 2026 };
         const initialProps = { actor: "actor-a", dataset, query };
         const { result, rerender, unmount } = renderHook(useTableReportSelection, { initialProps });
-        act(() => result.current.onRowSelectionChange({ first: true, unchecked: false }));
+        act(() => result.current.onRowSelectionChange({ [ITEM_ONE]: true, unchecked: false }));
         rerender({ ...initialProps, query: { ...query, page: 2, take: 50, sortOrder: "desc" } });
-        act(() => result.current.onRowSelectionChange(previous => ({ ...previous, second: true })));
-        expect(result.current.selectedIds).toEqual(["first", "second"]);
+        act(() => result.current.onRowSelectionChange(previous => ({ ...previous, [ITEM_TWO]: true })));
+        expect(result.current.selectedIds).toEqual([ITEM_ONE, ITEM_TWO]);
         const body = buildForecastTableReportRequest({ scope: "SELECTED", query, columnIds: ["fg_name"], selectedIds: result.current.selectedIds });
-        expect(body).toHaveProperty("selected_ids", ["first", "second"]);
+        expect(body).toHaveProperty("selected_ids", [ITEM_ONE, ITEM_TWO]);
         act(() => result.current.clearSelection());
         expect(result.current.selectedCount).toBe(0);
-        act(() => result.current.onRowSelectionChange({ first: true }));
+        act(() => result.current.onRowSelectionChange({ [ITEM_ONE]: true }));
         rerender({ ...initialProps, query: { ...query, search: "changed" } });
         expect(result.current.selectedCount).toBe(0);
-        act(() => result.current.onRowSelectionChange({ first: true }));
+        act(() => result.current.onRowSelectionChange({ [ITEM_ONE]: true }));
         rerender({ ...initialProps, actor: "actor-b" });
         expect(result.current.selectedCount).toBe(0);
-        act(() => result.current.onRowSelectionChange({ first: true }));
+        act(() => result.current.onRowSelectionChange({ [ITEM_ONE]: true }));
         rerender({ ...initialProps, dataset: `${dataset}.changed` });
         expect(result.current.selectedCount).toBe(0);
         unmount();

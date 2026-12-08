@@ -86,12 +86,12 @@ const month = {
 };
 
 const row: ResponseForecastDTO = {
-    fg_slug: "fg-1",
-    fg_code: "FG001",
-    fg_name: "Parfum A",
-    fg_category: "Parfum",
-    fg_size: 100,
-    fg_unit: "ML",
+    item_id: "11111111-1111-4111-8111-111111111111",
+    sku: "FG001",
+    name: "Parfum A",
+    category_name: "Parfum",
+    size: 100,
+    unit_name: "ML",
     forecast_group: null,
     z_value: 1.65,
     lead_time: 30,
@@ -155,7 +155,7 @@ describe("AddRatioPopover", () => {
 
     test("renders calculated final and opens preview on click", async () => {
         render(
-            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={month}>
+            <AddRatioPopover item_id="11111111-1111-4111-8111-111111111111" item_name="Parfum A" month={month}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -166,7 +166,7 @@ describe("AddRatioPopover", () => {
 
     test("uses the canonical Shadcn ratio field and preview layout", async () => {
         render(
-            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={month}>
+            <AddRatioPopover item_id="11111111-1111-4111-8111-111111111111" item_name="Parfum A" month={month}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -184,7 +184,7 @@ describe("AddRatioPopover", () => {
     test("submits additional_ratio within bounds", async () => {
         manualMutate.mockImplementation((_body, opts) => opts?.onSuccess?.());
         render(
-            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={month}>
+            <AddRatioPopover item_id="11111111-1111-4111-8111-111111111111" item_name="Parfum A" month={month}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -195,7 +195,7 @@ describe("AddRatioPopover", () => {
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
         await waitFor(() =>
             expect(manualMutate).toHaveBeenCalledWith(
-                expect.objectContaining({ fg_slug: "fg-1", month: 1, year: 2026, additional_ratio: 10 }),
+                expect.objectContaining({ item_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, additional_ratio: 10 }),
                 expect.anything(),
             ),
         );
@@ -203,7 +203,7 @@ describe("AddRatioPopover", () => {
 
     test("persisted Percentage blocks manual submission even when mounted directly", async () => {
         render(
-            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={{ ...month, model_used: "PERCENTAGE" }}>
+            <AddRatioPopover item_id="11111111-1111-4111-8111-111111111111" item_name="Parfum A" month={{ ...month, model_used: "PERCENTAGE" }}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -220,7 +220,7 @@ describe("AddRatioPopover", () => {
 
     test("read-only when finalized", async () => {
         render(
-            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={{ ...month, status: "FINALIZED" }}>
+            <AddRatioPopover item_id="11111111-1111-4111-8111-111111111111" item_name="Parfum A" month={{ ...month, status: "FINALIZED" }}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -261,7 +261,7 @@ describe("SafetyRatioDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
         await waitFor(() =>
             expect(safetyMutate).toHaveBeenCalledWith(
-                expect.objectContaining({ fg_slug: "fg-1", month: 1, year: 2026, add_ss_ratio: 8 }),
+                expect.objectContaining({ item_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, add_ss_ratio: 8 }),
                 expect.anything(),
             ),
         );
@@ -502,9 +502,9 @@ describe("ResetConfirmDialog", () => {
 
     test("opens confirm dialog and submits reset with active month/year", async () => {
         resetMutate.mockImplementation((_body, opts) => opts?.onSuccess?.());
-        render(<ResetConfirmDialog open onOpenChange={() => {}} fg_slug="fg-1" fg_name="Parfum A" month={1} year={2026} />, { wrapper });
+        render(<ResetConfirmDialog open onOpenChange={() => {}} item_id="11111111-1111-4111-8111-111111111111" item_name="Parfum A" month={1} year={2026} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: /reset forecast/i }));
-        expect(resetMutate).toHaveBeenCalledWith({ fg_slug: "fg-1", month: 1, year: 2026 }, expect.anything());
+        expect(resetMutate).toHaveBeenCalledWith({ item_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026 }, expect.anything());
     });
 });
 
@@ -514,13 +514,13 @@ describe("BulkResetConfirmDialog", () => {
         permissionState.permissions = new Set(["forecast:adjust"]);
     });
 
-    test("renders selected FG codes and confirms with all fg_slugs", async () => {
+    test("renders selected SKUs and confirms with all item_ids", async () => {
         bulkResetMutate.mockImplementation((_body, opts) => opts?.onSuccess?.());
         const onSuccess = vi.fn();
         render(
             <BulkResetConfirmDialog
                 open onOpenChange={() => {}}
-                rows={[{ fg_slug: "fg-1", fg_code: "FG001" }, { fg_slug: "fg-2", fg_code: "FG002" }]}
+                rows={[{ item_id: "11111111-1111-4111-8111-111111111111", sku: "FG001" }, { item_id: "22222222-2222-4222-8222-222222222222", sku: "FG002" }]}
                 month={1} year={2026}
                 onSuccess={onSuccess}
             />,
@@ -530,7 +530,7 @@ describe("BulkResetConfirmDialog", () => {
         expect(screen.getByText("FG002")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /reset 2 fg/i }));
         expect(bulkResetMutate).toHaveBeenCalledWith(
-            { fg_slugs: ["fg-1", "fg-2"], month: 1, year: 2026 },
+            { item_ids: ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"], month: 1, year: 2026 },
             expect.anything(),
         );
         expect(onSuccess).toHaveBeenCalled();

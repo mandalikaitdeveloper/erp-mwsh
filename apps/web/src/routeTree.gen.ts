@@ -17,7 +17,6 @@ import { Route as applicationActivityLogIndexRouteImport } from './app/(applicat
 import { Route as applicationForecastIndexRouteImport } from './app/(application)/forecast/index'
 import { Route as applicationForecastDiscontinueRouteImport } from './app/(application)/forecast/discontinue'
 import { Route as applicationForecastOthersRouteImport } from './app/(application)/forecast/others'
-import { Route as applicationForecastRecipeRouteImport } from './app/(application)/forecast/recipe'
 import { Route as applicationForecastRmRouteImport } from './app/(application)/forecast/rm'
 import { Route as applicationForecastSalesAnalyticsRouteImport } from './app/(application)/forecast/sales-analytics'
 import { Route as applicationForecastSettingsRouteImport } from './app/(application)/forecast/settings'
@@ -32,8 +31,6 @@ import { Route as applicationSettingsIndexRouteImport } from './app/(application
 import { Route as applicationSuppliersIndexRouteImport } from './app/(application)/suppliers/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as applicationWarehouseIndexRouteImport } from './app/(application)/warehouse/index'
-import { Route as applicationForecastRecipeIndexRouteImport } from './app/(application)/forecast/recipe/index'
-import { Route as applicationForecastRecipeImportRouteImport } from './app/(application)/forecast/recipe/import'
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
 import { Route as applicationInventoryIssuanceIndexRouteImport } from './app/(application)/inventory/issuance/index'
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
@@ -68,7 +65,6 @@ import { Route as applicationWarehouseSlugIndexRouteImport } from './app/(applic
 import { Route as applicationWarehouseStockOpnameIndexRouteImport } from './app/(application)/warehouse/stock-opname/index'
 import { Route as applicationWarehouseTransferIndexRouteImport } from './app/(application)/warehouse/transfer/index'
 import { Route as applicationWarehouseTransferNewRouteImport } from './app/(application)/warehouse/transfer/new'
-import { Route as applicationForecastRecipeMaterialsRm_slugRouteImport } from './app/(application)/forecast/recipe/materials/$rm_slug'
 import { Route as applicationInventoryFgBuilderIndexRouteImport } from './app/(application)/inventory/fg/builder/index'
 import { Route as applicationInventoryFgImportIndexRouteImport } from './app/(application)/inventory/fg/import/index'
 import { Route as applicationInventoryFgStockIndexRouteImport } from './app/(application)/inventory/fg/stock/index'
@@ -187,12 +183,6 @@ const applicationForecastOthersRoute =
     path: '/forecast/others',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationForecastRecipeRoute =
-  applicationForecastRecipeRouteImport.update({
-    id: '/forecast/recipe',
-    path: '/forecast/recipe',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationForecastRmRoute = applicationForecastRmRouteImport.update({
   id: '/forecast/rm',
   path: '/forecast/rm',
@@ -270,18 +260,6 @@ const applicationWarehouseIndexRoute =
     id: '/warehouse/',
     path: '/warehouse/',
     getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationForecastRecipeIndexRoute =
-  applicationForecastRecipeIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => applicationForecastRecipeRoute,
-  } as any)
-const applicationForecastRecipeImportRoute =
-  applicationForecastRecipeImportRouteImport.update({
-    id: '/import',
-    path: '/import',
-    getParentRoute: () => applicationForecastRecipeRoute,
   } as any)
 const applicationInventoryFgIndexRoute =
   applicationInventoryFgIndexRouteImport.update({
@@ -483,12 +461,6 @@ const applicationWarehouseTransferNewRoute =
     id: '/warehouse/transfer/new',
     path: '/warehouse/transfer/new',
     getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationForecastRecipeMaterialsRm_slugRoute =
-  applicationForecastRecipeMaterialsRm_slugRouteImport.update({
-    id: '/materials/$rm_slug',
-    path: '/materials/$rm_slug',
-    getParentRoute: () => applicationForecastRecipeRoute,
   } as any)
 const applicationInventoryFgBuilderIndexRoute =
   applicationInventoryFgBuilderIndexRouteImport.update({
@@ -936,7 +908,6 @@ export interface FileRoutesByFullPath {
   '/purchase/tracking': typeof applicationPurchaseTrackingRouteRouteWithChildren
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/forecast/others': typeof applicationForecastOthersRoute
-  '/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/sales-analytics': typeof applicationForecastSalesAnalyticsRoute
   '/forecast/settings': typeof applicationForecastSettingsRoute
@@ -952,7 +923,6 @@ export interface FileRoutesByFullPath {
   '/suppliers/': typeof applicationSuppliersIndexRoute
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
-  '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
   '/me/sso/authorize': typeof applicationMeSsoAuthorizeRoute
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/outlet/item-stock/$itemId': typeof applicationOutletItemStockItemIdRoute
@@ -960,7 +930,6 @@ export interface FileRoutesByFullPath {
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/production/recipe/import': typeof applicationProductionRecipeImportRoute
   '/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
-  '/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm/': typeof applicationInventoryRmIndexRoute
@@ -988,7 +957,6 @@ export interface FileRoutesByFullPath {
   '/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
   '/warehouse/stock-opname/': typeof applicationWarehouseStockOpnameIndexRoute
   '/warehouse/transfer/': typeof applicationWarehouseTransferIndexRoute
-  '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/item/issuance/fg/import': typeof applicationItemIssuanceFgImportRoute
   '/item/issuance/fg/rekap': typeof applicationItemIssuanceFgRekapRoute
   '/item/issuance/rm/import': typeof applicationItemIssuanceRmImportRoute
@@ -1084,7 +1052,6 @@ export interface FileRoutesByTo {
   '/suppliers': typeof applicationSuppliersIndexRoute
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
-  '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
   '/me/sso/authorize': typeof applicationMeSsoAuthorizeRoute
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/outlet/item-stock/$itemId': typeof applicationOutletItemStockItemIdRoute
@@ -1092,7 +1059,6 @@ export interface FileRoutesByTo {
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/production/recipe/import': typeof applicationProductionRecipeImportRoute
   '/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
-  '/forecast/recipe': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm': typeof applicationInventoryRmIndexRoute
@@ -1120,7 +1086,6 @@ export interface FileRoutesByTo {
   '/warehouse/$slug': typeof applicationWarehouseSlugIndexRoute
   '/warehouse/stock-opname': typeof applicationWarehouseStockOpnameIndexRoute
   '/warehouse/transfer': typeof applicationWarehouseTransferIndexRoute
-  '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/item/issuance/fg/import': typeof applicationItemIssuanceFgImportRoute
   '/item/issuance/fg/rekap': typeof applicationItemIssuanceFgRekapRoute
   '/item/issuance/rm/import': typeof applicationItemIssuanceRmImportRoute
@@ -1204,7 +1169,6 @@ export interface FileRoutesById {
   '/(application)/purchase/tracking': typeof applicationPurchaseTrackingRouteRouteWithChildren
   '/(application)/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/(application)/forecast/others': typeof applicationForecastOthersRoute
-  '/(application)/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
   '/(application)/forecast/rm': typeof applicationForecastRmRoute
   '/(application)/forecast/sales-analytics': typeof applicationForecastSalesAnalyticsRoute
   '/(application)/forecast/settings': typeof applicationForecastSettingsRoute
@@ -1220,7 +1184,6 @@ export interface FileRoutesById {
   '/(application)/suppliers/': typeof applicationSuppliersIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
-  '/(application)/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
   '/(application)/me/sso/authorize': typeof applicationMeSsoAuthorizeRoute
   '/(application)/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/(application)/outlet/item-stock/$itemId': typeof applicationOutletItemStockItemIdRoute
@@ -1228,7 +1191,6 @@ export interface FileRoutesById {
   '/(application)/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/(application)/production/recipe/import': typeof applicationProductionRecipeImportRoute
   '/(application)/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
-  '/(application)/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/(application)/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/(application)/inventory/rm/': typeof applicationInventoryRmIndexRoute
@@ -1256,7 +1218,6 @@ export interface FileRoutesById {
   '/(application)/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
   '/(application)/warehouse/stock-opname/': typeof applicationWarehouseStockOpnameIndexRoute
   '/(application)/warehouse/transfer/': typeof applicationWarehouseTransferIndexRoute
-  '/(application)/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/(application)/item/issuance/fg/import': typeof applicationItemIssuanceFgImportRoute
   '/(application)/item/issuance/fg/rekap': typeof applicationItemIssuanceFgRekapRoute
   '/(application)/item/issuance/rm/import': typeof applicationItemIssuanceRmImportRoute
@@ -1340,7 +1301,6 @@ export interface FileRouteTypes {
     | '/purchase/tracking'
     | '/forecast/discontinue'
     | '/forecast/others'
-    | '/forecast/recipe'
     | '/forecast/rm'
     | '/forecast/sales-analytics'
     | '/forecast/settings'
@@ -1356,7 +1316,6 @@ export interface FileRouteTypes {
     | '/suppliers/'
     | '/user/'
     | '/warehouse/'
-    | '/forecast/recipe/import'
     | '/me/sso/authorize'
     | '/outlet/bardat/upload'
     | '/outlet/item-stock/$itemId'
@@ -1364,7 +1323,6 @@ export interface FileRouteTypes {
     | '/outlet/sales/upload'
     | '/production/recipe/import'
     | '/warehouse/transfer/new'
-    | '/forecast/recipe/'
     | '/inventory/fg/'
     | '/inventory/issuance/'
     | '/inventory/rm/'
@@ -1392,7 +1350,6 @@ export interface FileRouteTypes {
     | '/warehouse/$slug/'
     | '/warehouse/stock-opname/'
     | '/warehouse/transfer/'
-    | '/forecast/recipe/materials/$rm_slug'
     | '/item/issuance/fg/import'
     | '/item/issuance/fg/rekap'
     | '/item/issuance/rm/import'
@@ -1488,7 +1445,6 @@ export interface FileRouteTypes {
     | '/suppliers'
     | '/user'
     | '/warehouse'
-    | '/forecast/recipe/import'
     | '/me/sso/authorize'
     | '/outlet/bardat/upload'
     | '/outlet/item-stock/$itemId'
@@ -1496,7 +1452,6 @@ export interface FileRouteTypes {
     | '/outlet/sales/upload'
     | '/production/recipe/import'
     | '/warehouse/transfer/new'
-    | '/forecast/recipe'
     | '/inventory/fg'
     | '/inventory/issuance'
     | '/inventory/rm'
@@ -1524,7 +1479,6 @@ export interface FileRouteTypes {
     | '/warehouse/$slug'
     | '/warehouse/stock-opname'
     | '/warehouse/transfer'
-    | '/forecast/recipe/materials/$rm_slug'
     | '/item/issuance/fg/import'
     | '/item/issuance/fg/rekap'
     | '/item/issuance/rm/import'
@@ -1607,7 +1561,6 @@ export interface FileRouteTypes {
     | '/(application)/purchase/tracking'
     | '/(application)/forecast/discontinue'
     | '/(application)/forecast/others'
-    | '/(application)/forecast/recipe'
     | '/(application)/forecast/rm'
     | '/(application)/forecast/sales-analytics'
     | '/(application)/forecast/settings'
@@ -1623,7 +1576,6 @@ export interface FileRouteTypes {
     | '/(application)/suppliers/'
     | '/(application)/user/'
     | '/(application)/warehouse/'
-    | '/(application)/forecast/recipe/import'
     | '/(application)/me/sso/authorize'
     | '/(application)/outlet/bardat/upload'
     | '/(application)/outlet/item-stock/$itemId'
@@ -1631,7 +1583,6 @@ export interface FileRouteTypes {
     | '/(application)/outlet/sales/upload'
     | '/(application)/production/recipe/import'
     | '/(application)/warehouse/transfer/new'
-    | '/(application)/forecast/recipe/'
     | '/(application)/inventory/fg/'
     | '/(application)/inventory/issuance/'
     | '/(application)/inventory/rm/'
@@ -1659,7 +1610,6 @@ export interface FileRouteTypes {
     | '/(application)/warehouse/$slug/'
     | '/(application)/warehouse/stock-opname/'
     | '/(application)/warehouse/transfer/'
-    | '/(application)/forecast/recipe/materials/$rm_slug'
     | '/(application)/item/issuance/fg/import'
     | '/(application)/item/issuance/fg/rekap'
     | '/(application)/item/issuance/rm/import'
@@ -1798,13 +1748,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationForecastOthersRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/forecast/recipe': {
-      id: '/(application)/forecast/recipe'
-      path: '/forecast/recipe'
-      fullPath: '/forecast/recipe'
-      preLoaderRoute: typeof applicationForecastRecipeRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
     '/(application)/forecast/rm': {
       id: '/(application)/forecast/rm'
       path: '/forecast/rm'
@@ -1902,20 +1845,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/warehouse/'
       preLoaderRoute: typeof applicationWarehouseIndexRouteImport
       parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/forecast/recipe/': {
-      id: '/(application)/forecast/recipe/'
-      path: '/'
-      fullPath: '/forecast/recipe/'
-      preLoaderRoute: typeof applicationForecastRecipeIndexRouteImport
-      parentRoute: typeof applicationForecastRecipeRoute
-    }
-    '/(application)/forecast/recipe/import': {
-      id: '/(application)/forecast/recipe/import'
-      path: '/import'
-      fullPath: '/forecast/recipe/import'
-      preLoaderRoute: typeof applicationForecastRecipeImportRouteImport
-      parentRoute: typeof applicationForecastRecipeRoute
     }
     '/(application)/inventory/fg/': {
       id: '/(application)/inventory/fg/'
@@ -2154,13 +2083,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/warehouse/transfer/new'
       preLoaderRoute: typeof applicationWarehouseTransferNewRouteImport
       parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/forecast/recipe/materials/$rm_slug': {
-      id: '/(application)/forecast/recipe/materials/$rm_slug'
-      path: '/materials/$rm_slug'
-      fullPath: '/forecast/recipe/materials/$rm_slug'
-      preLoaderRoute: typeof applicationForecastRecipeMaterialsRm_slugRouteImport
-      parentRoute: typeof applicationForecastRecipeRoute
     }
     '/(application)/inventory/fg/builder/': {
       id: '/(application)/inventory/fg/builder/'
@@ -2694,32 +2616,12 @@ const applicationPurchaseTrackingRouteRouteWithChildren =
     applicationPurchaseTrackingRouteRouteChildren,
   )
 
-interface applicationForecastRecipeRouteChildren {
-  applicationForecastRecipeImportRoute: typeof applicationForecastRecipeImportRoute
-  applicationForecastRecipeIndexRoute: typeof applicationForecastRecipeIndexRoute
-  applicationForecastRecipeMaterialsRm_slugRoute: typeof applicationForecastRecipeMaterialsRm_slugRoute
-}
-
-const applicationForecastRecipeRouteChildren: applicationForecastRecipeRouteChildren =
-  {
-    applicationForecastRecipeImportRoute: applicationForecastRecipeImportRoute,
-    applicationForecastRecipeIndexRoute: applicationForecastRecipeIndexRoute,
-    applicationForecastRecipeMaterialsRm_slugRoute:
-      applicationForecastRecipeMaterialsRm_slugRoute,
-  }
-
-const applicationForecastRecipeRouteWithChildren =
-  applicationForecastRecipeRoute._addFileChildren(
-    applicationForecastRecipeRouteChildren,
-  )
-
 interface applicationRouteRouteChildren {
   applicationSystemSettingsRoute: typeof applicationSystemSettingsRoute
   applicationIndexRoute: typeof applicationIndexRoute
   applicationPurchaseTrackingRouteRoute: typeof applicationPurchaseTrackingRouteRouteWithChildren
   applicationForecastDiscontinueRoute: typeof applicationForecastDiscontinueRoute
   applicationForecastOthersRoute: typeof applicationForecastOthersRoute
-  applicationForecastRecipeRoute: typeof applicationForecastRecipeRouteWithChildren
   applicationForecastRmRoute: typeof applicationForecastRmRoute
   applicationForecastSalesAnalyticsRoute: typeof applicationForecastSalesAnalyticsRoute
   applicationForecastSettingsRoute: typeof applicationForecastSettingsRoute
@@ -2849,7 +2751,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationPurchaseTrackingRouteRouteWithChildren,
   applicationForecastDiscontinueRoute: applicationForecastDiscontinueRoute,
   applicationForecastOthersRoute: applicationForecastOthersRoute,
-  applicationForecastRecipeRoute: applicationForecastRecipeRouteWithChildren,
   applicationForecastRmRoute: applicationForecastRmRoute,
   applicationForecastSalesAnalyticsRoute:
     applicationForecastSalesAnalyticsRoute,

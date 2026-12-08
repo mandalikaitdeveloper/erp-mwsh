@@ -236,8 +236,8 @@ describe("stepForError", () => {
 
 // F2 BR49: the step "Resep" follows Detail and shows only with production:recipe:write.
 describe("the builder steps (BR49, AC108)", () => {
-  it("lists Identitas, Detail, Resep, Pembelian, Tinjau in that order", () => {
-    expect(FG_BUILDER_STEPS).toEqual(["identitas", "detail", "resep", "pembelian", "tinjau"]);
+  it("lists Identitas, Detail, Forecast, Resep, Pembelian, Tinjau in that order (BR12: Forecast follows Detail)", () => {
+    expect(FG_BUILDER_STEPS).toEqual(["identitas", "detail", "forecast", "resep", "pembelian", "tinjau"]);
   });
 
   it("drops the step Resep without the recipe key", () => {

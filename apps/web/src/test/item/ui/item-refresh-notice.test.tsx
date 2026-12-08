@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
 
 // The list and the FG panel read the search. The mock returns it after the FG route's validateSearch.
 vi.mock("@/features/item/components/item-unit-conversion-field", async () => (await import("../fixtures")).itemUnitConversionFieldStub);
+vi.mock("@/features/forecast/settings/use.settings", async () => (await import("../fixtures")).forecastSettingsStub);
 vi.mock("@tanstack/react-router", () => ({
   useSearch: () => validateFgListSearch(state.search),
   useNavigate: () => state.navigate,

@@ -87,3 +87,12 @@ export const itemUnitConversionFieldStub = {
   ItemUnitField: EnhancedCreatableCombobox,
   ItemUnitConversionSummary: () => createElement("span", null, "Tanpa konversi"),
 };
+
+/**
+ * The forecast settings hooks of the FG Builder (S8). Tests that do not use the step "Forecast" read no group, so they
+ * need no query client. A test of the step mocks the module itself.
+ */
+export const forecastSettingsStub = {
+  useGroup: () => ({ data: undefined, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
+  useGroups: () => ({ data: undefined, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
+};

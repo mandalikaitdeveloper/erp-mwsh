@@ -11,7 +11,6 @@ import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
 import { formatFGSize } from "../../format";
 import { restoreDescription } from "../../fg-trash-text";
-import { ForecastGroupLabel } from "./forecast-group-label";
 import { FGRowActions, type FGRowActionsProps } from "./row-actions";
 
 interface Props extends Omit<FGRowActionsProps, "product"> {
@@ -21,73 +20,9 @@ interface Props extends Omit<FGRowActionsProps, "product"> {
     onRestore?: (slug: string) => Promise<unknown>;
     isRestoring?: boolean;
     isTrashMode?: boolean;
-    canViewForecast?: boolean;
-    /** Show "Belum Dikelompokkan" for an FG without a group (FG Forecast active + Percentage). */
-    showUngroupedLabel?: boolean;
 }
 
-const formatPct = (v: number | null | undefined): string =>
-    v == null ? "—" : `${v}%`;
-
-const formatLeadTime = (v: number | null | undefined): string =>
-    v == null ? "—" : `${v} hari`;
-
 const numericCell = () => "text-right tabular-nums";
-
-const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
-    {
-        id: "safety_percentage",
-        accessorKey: "forecast_param.safety_percentage",
-        meta: { label: "Safety (%)", getCellClassName: numericCell },
-        header: () => (
-            <span className="ml-auto text-right">Safety (%)</span>
-        ),
-        cell: ({ row }) => (
-            <span className="font-mono text-xs text-foreground">
-                {formatPct(row.original.forecast_param?.safety_percentage)}
-            </span>
-        ),
-    },
-    {
-        id: "distribution_percentage",
-        accessorKey: "forecast_param.distribution_percentage",
-        meta: { label: "Distribusi (%)", getCellClassName: numericCell },
-        header: () => (
-            <span className="ml-auto text-right">Distribusi (%)</span>
-        ),
-        cell: ({ row }) => (
-            <span className="font-mono text-xs text-foreground">
-                {formatPct(row.original.forecast_param?.distribution_percentage)}
-            </span>
-        ),
-    },
-    {
-        id: "z_value",
-        accessorKey: "forecast_param.z_value",
-        meta: { label: "Nilai Z", getCellClassName: numericCell },
-        header: () => (
-            <span className="ml-auto text-right">Nilai Z</span>
-        ),
-        cell: ({ row }) => (
-            <span className="font-mono text-xs text-foreground">
-                {row.original.forecast_param?.z_value ?? "—"}
-            </span>
-        ),
-    },
-    {
-        id: "lead_time",
-        accessorKey: "forecast_param.lead_time",
-        meta: { label: "Lead Time", getCellClassName: numericCell },
-        header: () => (
-            <span className="ml-auto text-right">Lead Time</span>
-        ),
-        cell: ({ row }) => (
-            <span className="font-mono text-xs text-foreground">
-                {formatLeadTime(row.original.forecast_param?.lead_time)}
-            </span>
-        ),
-    },
-];
 
 const STATUS_META: Record<
     FGStatusEnumDTO,
@@ -127,8 +62,6 @@ export const FGColumns = ({
     isRestoring,
     isResyncing,
     isTrashMode,
-    canViewForecast,
-    showUngroupedLabel = false,
 }: Props): ColumnDef<ResponseFGDTO>[] => [
     {
         id: "code",
@@ -172,9 +105,6 @@ export const FGColumns = ({
                 <span className="text-xs text-muted-foreground">
                     {row.original.category ?? "—"}
                 </span>
-                {(row.original.forecast_group || showUngroupedLabel) && (
-                    <ForecastGroupLabel group={row.original.forecast_group} />
-                )}
             </div>
         ),
     },
@@ -226,7 +156,6 @@ export const FGColumns = ({
                 </span>
             ),
     },
-    ...(canViewForecast ? forecastColumns : []),
     {
         id: "status",
         meta: { label: "STATUS" },

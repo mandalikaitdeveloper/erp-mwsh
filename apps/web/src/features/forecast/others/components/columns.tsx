@@ -48,17 +48,17 @@ export function getForecastOthersColumns({
         {
             id: "fg_code",
             enableHiding: false,
-            meta: { label: "Kode" },
-            header: () => <SortableHeader label="Kode" sortKey="code" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort ?? (() => {})} />,
+            meta: { label: "SKU" },
+            header: () => <SortableHeader label="SKU" sortKey="sku" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort ?? (() => {})} />,
             cell: ({ row }) => (
-                <span className="font-mono text-sm font-bold text-foreground">{row.original.fg_code ?? "-"}</span>
+                <span className="font-mono text-sm font-bold text-foreground">{row.original.sku}</span>
             ),
         },
         {
             id: "fg_name",
             enableHiding: false,
-            meta: { label: "Nama FG" },
-            header: () => <span className="text-[9px] uppercase">Nama FG</span>,
+            meta: { label: "Nama" },
+            header: () => <span className="text-[9px] uppercase">Nama</span>,
             cell: ({ row }) => <ForecastProductLabel row={row.original} showGroup={false} />,
         },
         {
@@ -124,7 +124,7 @@ export function getForecastOthersColumns({
                     <Button
                         variant="outline"
                         size="sm"
-                        aria-label={`Reset forecast ${row.original.fg_name}`}
+                        aria-label={`Reset forecast ${row.original.name}`}
                         className="h-7 border-destructive/25 px-2 py-0 text-[10px] font-bold text-destructive hover:bg-destructive/10"
                         onClick={() => onResetRow(row.original)}
                     >

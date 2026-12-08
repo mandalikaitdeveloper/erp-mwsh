@@ -27,8 +27,8 @@ import type {
     ResponseForecastBootstrapConfirmDTO,
 } from "@erp/shared/forecast/settings/bootstrap.schema";
 import type {
-    QueryForecastFgOptionDTO,
-} from "@erp/shared/forecast/settings/fg-option.schema";
+    QueryForecastItemOptionDTO,
+} from "@erp/shared/forecast/settings/item-option.schema";
 import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
 import type { RequestForecastHorizonDTO, RequestForecastSettingDTO, ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import type { ResponseForecastCountDTO } from "@erp/shared/forecast/forecast.schema";
@@ -176,10 +176,10 @@ export function useGroup(id: string | undefined) {
     });
 }
 
-export function useFgOptions(params: QueryForecastFgOptionDTO) {
+export function useItemOptions(params: QueryForecastItemOptionDTO) {
     return useQuery({
-        ...settingsQueries.fgOptions(params),
-        queryFn: params.search ? settingsQueries.fgOptions(params).queryFn : skipToken,
+        ...settingsQueries.itemOptions(params),
+        queryFn: params.search ? settingsQueries.itemOptions(params).queryFn : skipToken,
     });
 }
 
@@ -594,8 +594,8 @@ export function useGroupsQuery(params: QueryForecastGroupDTO) {
     };
 }
 
-export function useFgOptionsQuery(params: QueryForecastFgOptionDTO) {
-    const query = useFgOptions(params);
+export function useItemOptionsQuery(params: QueryForecastItemOptionDTO) {
+    const query = useItemOptions(params);
     return {
         data: query.data?.items ?? [],
         meta: query.data,

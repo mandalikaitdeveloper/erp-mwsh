@@ -16,11 +16,11 @@ vi.mock("@/features/forecast/forecast.service", () => ({
 
 import { RunForecastDialog } from "@/features/forecast/components/run-dialog";
 
-function renderDialog(onOpenChange = vi.fn(), fg_slug?: string) {
+function renderDialog(onOpenChange = vi.fn(), item_id?: string) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(
         <QueryClientProvider client={qc}>
-            <RunForecastDialog open onOpenChange={onOpenChange} fg_slug={fg_slug} fg_name="FG Test" />
+            <RunForecastDialog open onOpenChange={onOpenChange} item_id={item_id} item_name="FG Test" />
         </QueryClientProvider>,
     );
     return { onOpenChange, qc, ...view };
@@ -28,13 +28,13 @@ function renderDialog(onOpenChange = vi.fn(), fg_slug?: string) {
 
 type RunView = { horizon: number; start_month: number; start_year: number };
 
-function renderWithRunView(options: { horizon?: number; fg_slug?: string } = {}) {
+function renderWithRunView(options: { horizon?: number; item_id?: string } = {}) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const onOpenChange = vi.fn();
     const onRunCompleted = vi.fn<(view: RunView) => void>();
     const ui = (open: boolean, horizon = options.horizon) => (
         <QueryClientProvider client={qc}>
-            <RunForecastDialog open={open} onOpenChange={onOpenChange} fg_slug={options.fg_slug} fg_name="FG Test" horizon={horizon} onRunCompleted={onRunCompleted} />
+            <RunForecastDialog open={open} onOpenChange={onOpenChange} item_id={options.item_id} item_name="FG Test" horizon={horizon} onRunCompleted={onRunCompleted} />
         </QueryClientProvider>
     );
     const view = render(ui(true));
@@ -43,12 +43,12 @@ function renderWithRunView(options: { horizon?: number; fg_slug?: string } = {})
 
 const currentPeriod = () => ({ start_month: new Date().getMonth() + 1, start_year: new Date().getFullYear() });
 
-function completedStatus(jobId: string, skipped_details: { fg: string; reason: "NO_SALES_HISTORY" }[] = []) {
+function completedStatus(jobId: string, skipped_details: { sku: string; reason: "NO_SALES_HISTORY" }[] = []) {
     return {
         jobId,
         state: "completed",
         progress: { processed_fg_count: 4, processed_record_count: 80 },
-        result: { message: "4 FG berhasil diproses", processed_fg_count: 4, processed_record_count: 80, skipped_fg_count: skipped_details.length, skipped_fgs: [], skipped_details },
+        result: { message: "4 FG berhasil diproses", processed_fg_count: 4, processed_record_count: 80, skipped_fg_count: skipped_details.length, skipped_items: [], skipped_details },
     };
 }
 
@@ -134,7 +134,7 @@ describe("RunForecastDialog", () => {
                 processed_fg_count: 4,
                 processed_record_count: 80,
                 skipped_fg_count: 0,
-                skipped_fgs: [],
+                skipped_items: [],
             },
         });
         const { onOpenChange } = renderDialog();
@@ -179,7 +179,7 @@ describe("RunForecastDialog", () => {
 
     test("a completed global run with skip details reports before the user closes the dialog (BR21)", async () => {
         runMock.mockResolvedValue({ jobId: "job-s", state: "queued" });
-        getRunStatusMock.mockResolvedValue(completedStatus("job-s", [{ fg: "FG-1", reason: "NO_SALES_HISTORY" }]));
+        getRunStatusMock.mockResolvedValue(completedStatus("job-s", [{ sku: "FG-1", reason: "NO_SALES_HISTORY" }]));
         const { onRunCompleted, onOpenChange } = renderWithRunView({ horizon: 5 });
         fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
         await waitFor(() => expect(onRunCompleted.mock.calls).toEqual([[{ horizon: 5, ...currentPeriod() }]]));
@@ -189,7 +189,7 @@ describe("RunForecastDialog", () => {
     test("a per-FG run and a failed global run do not change the table (AC19)", async () => {
         runMock.mockResolvedValue({ jobId: "job-fg", state: "queued" });
         getRunStatusMock.mockResolvedValue(completedStatus("job-fg"));
-        const perFg = renderWithRunView({ horizon: 3, fg_slug: "fg-a" });
+        const perFg = renderWithRunView({ horizon: 3, item_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" });
         fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
         await waitFor(() => expect(screen.getByText(/4 FG berhasil diproses/i)).toBeTruthy());
         expect(perFg.onRunCompleted).not.toHaveBeenCalled();
@@ -251,13 +251,13 @@ describe("RunForecastDialog", () => {
         settingsMock.mockReturnValue({ data: { forecast_method: "PERCENTAGE", fg_forecast_active: true }, isPending: false, isError: false });
         runMock.mockResolvedValue({ jobId: "percentage", state: "queued" });
         getRunStatusMock.mockResolvedValue({ jobId: "percentage", state: "queued", progress: { processed_fg_count: 0, processed_record_count: 0 } });
-        renderDialog(vi.fn(), "fg-test");
+        renderDialog(vi.fn(), "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
         expect(screen.queryByText(/^Model$/)).toBeNull();
         expect(screen.getByText(/seluruh anggota grup/i)).toBeTruthy();
         expect(screen.getByText(/draft.*diganti/i)).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
         await waitFor(() => expect(runMock).toHaveBeenCalled());
-        expect(runMock.mock.calls[0][0]).toMatchObject({ fg_slug: "fg-test", horizon: 12 });
+        expect(runMock.mock.calls[0][0]).toMatchObject({ item_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", horizon: 12 });
         expect(runMock.mock.calls[0][0]).not.toHaveProperty("model_used");
     });
 
@@ -299,7 +299,7 @@ describe("RunForecastDialog", () => {
         runMock.mockResolvedValue({ jobId: "skip", state: "queued" });
         getRunStatusMock.mockResolvedValue({
             jobId: "skip", state: "completed", progress: { processed_fg_count: 0, processed_record_count: 0 },
-            result: { message: "FG dilewati", processed_fg_count: 0, processed_record_count: 0, skipped_fg_count: 1, skipped_fgs: ["FG Test"], skipped_details: [{ fg: "FG Test", reason: "GROWTH_NOT_CONFIGURED" }] },
+            result: { message: "FG dilewati", processed_fg_count: 0, processed_record_count: 0, skipped_fg_count: 1, skipped_items: ["SKU-TEST"], skipped_details: [{ sku: "SKU-TEST", reason: "GROWTH_NOT_CONFIGURED" }] },
         });
         const { onOpenChange } = renderDialog();
         fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));

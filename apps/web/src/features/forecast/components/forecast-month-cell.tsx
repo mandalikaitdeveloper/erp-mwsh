@@ -86,7 +86,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
     const interactiveCell = (
         <button
             type="button"
-            aria-label={`Ubah forecast ${row.fg_name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
+            aria-label={`Ubah forecast ${row.name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
             className={cellClassName}
         >
             {cellContent}
@@ -95,7 +95,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
     const readOnlyCell = (
         <div
             tabIndex={0}
-            aria-label={`Forecast ${row.fg_name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
+            aria-label={`Forecast ${row.name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
             className={cn(
                 cellClassName,
                 !safetyHighlighted && "hover:bg-card",
@@ -208,7 +208,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
                     {readOnly ? (
                         <TooltipTrigger asChild>{readOnlyCell}</TooltipTrigger>
                     ) : (
-                        <AddRatioPopover fg_slug={row.fg_slug} fg_name={row.fg_name} month={found}>
+                        <AddRatioPopover item_id={row.item_id} item_name={row.name} month={found}>
                             <TooltipTrigger asChild>{interactiveCell}</TooltipTrigger>
                         </AddRatioPopover>
                     )}

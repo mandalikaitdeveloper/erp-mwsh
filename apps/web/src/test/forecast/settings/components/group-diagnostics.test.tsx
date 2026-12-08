@@ -6,8 +6,8 @@ import type { ResponseForecastDiagnosticDTO } from "@erp/shared/forecast/setting
 
 const diagnostics: ResponseForecastDiagnosticDTO[] = [
     { code: "NO_ANCHOR", severity: "WARNING", details: "Grup tidak memiliki Main Bottle" },
-    { code: "EDAR_TOTAL_NOT_100", severity: "WARNING", fg_slug: "fg-1", details: "Total EDAR tidak 100%" },
-    { code: "MISSING_ROLE", severity: "WARNING", fg_slug: "fg-2", details: "Role belum ditentukan" },
+    { code: "EDAR_TOTAL_NOT_100", severity: "WARNING", item_id: "11111111-1111-4111-8111-111111111111", details: "Total EDAR tidak 100%" },
+    { code: "MISSING_ROLE", severity: "WARNING", item_id: "22222222-2222-4222-8222-222222222222", details: "Role belum ditentukan" },
 ];
 
 describe("GroupDiagnostics", () => {
@@ -29,9 +29,18 @@ describe("GroupDiagnostics", () => {
         expect(screen.getByText("EDAR_TOTAL_NOT_100")).toBeTruthy();
     });
 
-    test("shows fg_slug when present", () => {
+    test("shows the SKU of the member and never the raw item id", () => {
+        render(<GroupDiagnostics diagnostics={diagnostics} members={[
+            { item_id: "11111111-1111-4111-8111-111111111111", sku: "FG001" },
+            { item_id: "22222222-2222-4222-8222-222222222222", sku: "FG002" },
+        ]} />);
+        expect(screen.getByText("FG001")).toBeTruthy();
+        expect(screen.getByText("FG002")).toBeTruthy();
+        expect(screen.queryByText("11111111-1111-4111-8111-111111111111")).toBeNull();
+    });
+
+    test("shows no identity for a diagnostic whose member is unknown", () => {
         render(<GroupDiagnostics diagnostics={diagnostics} />);
-        expect(screen.getByText("fg-1")).toBeTruthy();
-        expect(screen.getByText("fg-2")).toBeTruthy();
+        expect(screen.queryByText("11111111-1111-4111-8111-111111111111")).toBeNull();
     });
 });

@@ -59,11 +59,11 @@ export function useForecastOthersTableState() {
     }, [patch]);
     const { value: searchInput, setValue: setSearch } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
-    const sortBy = search.sortBy ?? "code";
+    const sortBy = search.sortBy ?? "sku";
     const sortOrder = search.sortOrder ?? "asc";
     const onSort = useCallback(
         (key: string) => {
-            const nextSortBy = (["code", "need_produce"] as const).find((option) => option === key);
+            const nextSortBy = (["sku", "need_produce"] as const).find((option) => option === key);
             if (!nextSortBy) return;
             const nextSortOrder = sortBy === key && sortOrder === "asc" ? "desc" : "asc";
             patch({ sortBy: nextSortBy, sortOrder: nextSortOrder, page: 1 });
@@ -143,7 +143,7 @@ export function useFormForecastOthersManualUpdate() {
     return useMutation<
         ResponseForecastMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year">> &
+        Required<Pick<RequestForecastDTO, "item_id" | "month" | "year">> &
             (
                 | {
                       final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
@@ -171,7 +171,7 @@ export function useActionBulkResetForecastOthers() {
     return useMutation<
         ResponseForecastResetDTO,
         ApiClientError,
-        Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>
+        Required<Pick<RequestForecastDTO, "item_ids" | "month" | "year">>
     >({
         mutationFn: forecastService.bulkResetOthers,
         onSuccess: (data) => {

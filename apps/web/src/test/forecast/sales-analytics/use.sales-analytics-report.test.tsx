@@ -40,7 +40,7 @@ const QUERY = {
     end_year: 2026,
     end_month: 5,
     channel_codes: "SHOPEE,TOKPED",
-    sort_by: "fg_name" as const,
+    sort_by: "name" as const,
     sort_order: "asc" as const,
     page: 3,
     take: 50,
@@ -58,6 +58,9 @@ function makeWrapper() {
 }
 
 afterEach(() => vi.resetAllMocks());
+
+const ITEM_A = "11111111-1111-4111-8111-111111111111";
+const ITEM_B = "22222222-2222-4222-8222-222222222222";
 
 describe("toReportColumnKeys", () => {
     it("maps the visible table columns to the report column keys", () => {
@@ -99,17 +102,17 @@ describe("buildSalesAnalyticsReportRequest", () => {
                 end_year: 2026,
                 end_month: 5,
                 channel_codes: "SHOPEE,TOKPED",
-                sort_by: "fg_name",
+                sort_by: "name",
                 sort_order: "asc",
             },
             columns: ["fg_code", "fg_name", "category_name", "fg_size", "unit_name", "total_quantity"],
         });
     });
 
-    it("sends the selected FG slugs once for SELECTED", () => {
-        const request = buildSalesAnalyticsReportRequest({ scope: "SELECTED", query: QUERY, selectedIds: ["fg-a", "fg-b", "fg-a"] });
+    it("sends the selected item ids once for SELECTED", () => {
+        const request = buildSalesAnalyticsReportRequest({ scope: "SELECTED", query: QUERY, selectedIds: [ITEM_A, ITEM_B, ITEM_A] });
 
-        expect(request.scope === "SELECTED" ? request.selected_ids : []).toEqual(["fg-a", "fg-b"]);
+        expect(request.scope === "SELECTED" ? request.selected_ids : []).toEqual([ITEM_A, ITEM_B]);
     });
 
     it("leaves the columns out when no column list is known", () => {
@@ -151,7 +154,7 @@ describe("useActionSalesAnalyticsReport", () => {
 
         // The mutation also passes its own context as a second argument; the request is the first.
         expect(vi.mocked(salesAnalyticsService.exportReportCsv).mock.calls.map(([body]) => body)).toEqual([
-            { scope: "ALL", query: { tab: "hampers", search: "aurora", start_year: 2026, start_month: 4, end_year: 2026, end_month: 5, channel_codes: "SHOPEE,TOKPED", sort_by: "fg_name", sort_order: "asc" }, columns: ["total_quantity"] },
+            { scope: "ALL", query: { tab: "hampers", search: "aurora", start_year: 2026, start_month: 4, end_year: 2026, end_month: 5, channel_codes: "SHOPEE,TOKPED", sort_by: "name", sort_order: "asc" }, columns: ["total_quantity"] },
         ]);
         expect(tableReportMocks.downloadTableReportCsv.mock.calls).toEqual([[blob, "sales-analytics.csv"]]);
     });
@@ -174,14 +177,14 @@ describe("useActionSalesAnalyticsReport", () => {
         const preparedBy = { fullName: "Mika Aditya", position: "STAFF", division: "" };
 
         await act(async () => {
-            await result.current.printPdf({ scope: "SELECTED", query: QUERY, selectedIds: ["fg-aurora"], preparedBy });
+            await result.current.printPdf({ scope: "SELECTED", query: QUERY, selectedIds: [ITEM_A], preparedBy });
         });
 
         expect(vi.mocked(salesAnalyticsService.report).mock.calls.map(([body]) => body)).toEqual([
             {
                 scope: "SELECTED",
-                query: { tab: "hampers", search: "aurora", start_year: 2026, start_month: 4, end_year: 2026, end_month: 5, channel_codes: "SHOPEE,TOKPED", sort_by: "fg_name", sort_order: "asc" },
-                selected_ids: ["fg-aurora"],
+                query: { tab: "hampers", search: "aurora", start_year: 2026, start_month: 4, end_year: 2026, end_month: 5, channel_codes: "SHOPEE,TOKPED", sort_by: "name", sort_order: "asc" },
+                selected_ids: [ITEM_A],
             },
         ]);
         expect(hostMocks.printTableReportInHost.mock.calls).toEqual([[expect.any(Function), preparedBy, renderSalesAnalyticsReport]]);

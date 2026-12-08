@@ -20,13 +20,13 @@ import type {
     ResponseForecastGroupSummaryDTO,
 } from "@erp/shared/forecast/settings/group.schema";
 import {
-    QueryForecastFgOptionSchema,
-    ResponseForecastFgOptionSchema,
-} from "@erp/shared/forecast/settings/fg-option.schema";
+    QueryForecastItemOptionSchema,
+    ResponseForecastItemOptionSchema,
+} from "@erp/shared/forecast/settings/item-option.schema";
 import type {
-    QueryForecastFgOptionDTO,
-    ResponseForecastFgOptionDTO,
-} from "@erp/shared/forecast/settings/fg-option.schema";
+    QueryForecastItemOptionDTO,
+    ResponseForecastItemOptionDTO,
+} from "@erp/shared/forecast/settings/item-option.schema";
 import {
     ResponseForecastBootstrapConfirmSchema,
     ResponseForecastBootstrapSchema,
@@ -162,16 +162,16 @@ export const deleteGroup = async (id: string): Promise<ResponseForecastMutationD
 
 /* ─── FG OPTIONS ────────────────────────────────────────────────────────────── */
 
-export const listFgOptions = async (
-    params: z.input<typeof QueryForecastFgOptionSchema> = {},
-): Promise<PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>> => {
-    const parsed = QueryForecastFgOptionSchema.parse(params);
-    const data = await apiFetch<PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>>(
-        `${BASE}/fg-options`,
+export const listItemOptions = async (
+    params: z.input<typeof QueryForecastItemOptionSchema> = {},
+): Promise<PaginatedResponse<ResponseForecastItemOptionDTO, QueryForecastItemOptionDTO>> => {
+    const parsed = QueryForecastItemOptionSchema.parse(params);
+    const data = await apiFetch<PaginatedResponse<ResponseForecastItemOptionDTO, QueryForecastItemOptionDTO>>(
+        `${BASE}/item-options`,
         { searchParams: parsed as SearchParams },
     );
-    return parsePage(data, ResponseForecastFgOptionSchema, (query) =>
-        parseResponseQuery(query, QueryForecastFgOptionSchema));
+    return parsePage(data, ResponseForecastItemOptionSchema, (query) =>
+        parseResponseQuery(query, QueryForecastItemOptionSchema));
 };
 
 /* ─── BOOTSTRAP ─────────────────────────────────────────────────────────────── */
