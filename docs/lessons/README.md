@@ -556,3 +556,4 @@ Lesson ids on staging differ from main for these lessons:
 | L516 | 2026-12-08 | process | When a design renames an endpoint, list every old response field and keep or drop each one. | endpoint, rename, response, fields, design, contract | active |
 | L517 | 2026-12-08 | docs | Before you commit a generated QA table, check every row has the header cell count. | qa, report, table, pipe, markdown, generated | active |
 | L518 | 2026-12-08 | backend | When two contracts write or read the same column, give them one shared bound constant. | bound, max, percentage, decimal, zod, parse, contract, column | active |
+| L519 | 2026-12-09 | review | Create a review checkout in the session scratchpad, not in a shared /tmp path. | review, worktree, checkout, tmp, codex, BLOCKED, scratchpad | active |
