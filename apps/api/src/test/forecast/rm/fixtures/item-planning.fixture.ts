@@ -46,6 +46,8 @@ export function itemPlanningFixture(prefix: string) {
     const upper = prefix.toUpperCase();
     const slugOf = (value: string): string => `${prefix}${value}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     let previousSetting: PinnedSetting | null = null;
+    // True once `pinSetting` has looked at the row: `previousSetting` null then means "no row existed" (T06).
+    let settingSaved = false;
 
     const unitCache = new Map<string, number>();
 
@@ -260,16 +262,23 @@ export function itemPlanningFixture(prefix: string) {
             warehouse_safety_others_sales_window_months: 1,
             warehouse_safety_others_application_months: 12,
         };
-        previousSetting ??= await prisma.forecastSetting.findUnique({
-            where: { id: 1 },
-            select: Object.fromEntries(Object.keys(columns).map((key) => [key, true])),
-        }) as PinnedSetting | null;
+        if (!settingSaved) {
+            previousSetting = await prisma.forecastSetting.findUnique({
+                where: { id: 1 },
+                select: Object.fromEntries(Object.keys(columns).map((key) => [key, true])),
+            }) as PinnedSetting | null;
+            settingSaved = true;
+        }
         await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...columns }, update: columns });
     }
 
     async function restoreSetting(): Promise<void> {
+        if (!settingSaved) return;
+        // No row before the test: delete the row the fixture created instead of leaving the pinned values.
         if (previousSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: previousSetting });
+        else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
         previousSetting = null;
+        settingSaved = false;
     }
 
     async function cleanup(): Promise<void> {

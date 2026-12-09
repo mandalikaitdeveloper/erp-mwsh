@@ -82,7 +82,12 @@ describe("getForecastRm on items (BR1, BR3, BR19)", () => {
         const result = await list();
 
         expect(result.items.map((row) => row.sku)).toEqual([`${PREFIX}R1`]);
-        expect(result.total).toBeGreaterThanOrEqual(1);
+        // The search keeps other suites' rows out of the count; the old RM would make it 2.
+        expect((await list({ search: PREFIX })).total).toBe(1);
+        // The old RM matches a search on its own barcode, but it is not listed and not counted.
+        const searched = await getForecastRm(prisma, listQuery({ search: `${PREFIX}X` }));
+        expect(searched.total).toBe(0);
+        expect(searched.items).toEqual([]);
     });
 
     test("AC8: flagged C need 50 and recommendation 40; stock is one live value (AC10, AC11)", async () => {

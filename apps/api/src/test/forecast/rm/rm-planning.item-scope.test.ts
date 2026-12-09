@@ -17,6 +17,19 @@ const FRAGRANCE_SLUG = "fragrance-oil";
 let createdFragranceCategory = false;
 const SUPPLIER_PREFIX = "RMISS";
 const SPECIAL_SKUS = ["FO-ALK", "KTP-GOR", "KTL-HOL", "KA-0.6MM"];
+// Ids of the fixed-SKU items this file created; cleanup deletes only these rows (T04, T06). The fixture create fails on an
+// existing SKU, so a fixed-SKU item that was there before the file is never touched.
+const createdSpecialIds: string[] = [];
+const createSpecialRm = async (sku: string): Promise<{ id: string; sku: string }> => {
+    const item = await fixture.createRm({ sku });
+    createdSpecialIds.push(item.id);
+    return item;
+};
+const createSpecialFg = async (input: Parameters<typeof fixture.createFg>[0]): Promise<{ id: string; sku: string }> => {
+    const item = await fixture.createFg(input);
+    createdSpecialIds.push(item.id);
+    return item;
+};
 
 async function cleanupExtras(): Promise<void> {
     await prisma.itemSupplier.deleteMany({ where: { supplier: { code: { startsWith: SUPPLIER_PREFIX } } } });
@@ -26,10 +39,9 @@ async function cleanupExtras(): Promise<void> {
 async function cleanupAll(): Promise<void> {
     await cleanupExtras();
     // Fixed SKUs (outside the prefix) go first: their recipes and rows cascade or are removed by item.
-    await prisma.forecast.deleteMany({ where: { item: { sku: { in: SPECIAL_SKUS } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { in: SPECIAL_SKUS } } } });
-    const special = await prisma.item.findMany({ where: { sku: { in: SPECIAL_SKUS } }, select: { id: true } });
-    const specialIds = special.map((row) => row.id);
+    const specialIds = createdSpecialIds.splice(0);
+    await prisma.forecast.deleteMany({ where: { item_id: { in: specialIds } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item_id: { in: specialIds } } });
     await prisma.productionRecipe.deleteMany({ where: { OR: [{ item_id: { in: specialIds } }, { lines: { some: { component_item_id: { in: specialIds } } } }] } });
     await prisma.itemStockBalance.deleteMany({ where: { item_id: { in: specialIds } } });
     await prisma.item.deleteMany({ where: { id: { in: specialIds } } });
@@ -112,7 +124,7 @@ describe("fetchPlannedItems (BR1, BR17)", () => {
     });
 
     test("AC22: FO-ALK is never planned, even when an ACTIVE FG recipe uses it", async () => {
-        const fo = await fixture.createRm({ sku: "FO-ALK" });
+        const fo = await createSpecialRm("FO-ALK");
         const r1 = await fixture.createRm({ sku: `${PREFIX}R1` });
         const a = await fixture.createFg({ sku: `${PREFIX}A` });
         await fixture.setRecipe(a.id, [{ componentId: fo.id, quantity: 1 }, { componentId: r1.id, quantity: 1 }]);
@@ -153,9 +165,9 @@ describe("resolveItemPlanningGroups (BR10, BR11)", () => {
     });
 
     test("AC14: TESTER = flagged FG with prefix KT and RM with prefix KA-; TESTER wins over the supplier group", async () => {
-        const ktp = await fixture.createFg({ sku: "KTP-GOR", planPurchase: true });
-        const ktl = await fixture.createFg({ sku: "KTL-HOL" });
-        const ka = await fixture.createRm({ sku: "KA-0.6MM" });
+        const ktp = await createSpecialFg({ sku: "KTP-GOR", planPurchase: true });
+        const ktl = await createSpecialFg({ sku: "KTL-HOL" });
+        const ka = await createSpecialRm("KA-0.6MM");
         await addSupplier(ka.id, "KA", { source: "LOCAL" });
 
         const groups = await resolveItemPlanningGroups(prisma, [

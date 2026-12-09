@@ -29,6 +29,24 @@ async function createOthers(suffix: string, forecast: number) {
     return item;
 }
 
+/**
+ * FO-ALK is a fixed SKU (the exclusion list names it), so a unique fixture SKU cannot test it. Take the item as an Others RM,
+ * run the body, then restore the item it found, or delete the one it created. The recipes this test made go with the FG
+ * item (`fixture.cleanup`); the line that points at FO-ALK is removed here first (T06).
+ */
+async function withFoAlk(name: string | null, body: (itemId: string) => Promise<void>): Promise<void> {
+    const found = await prisma.item.findUnique({ where: { sku: "FO-ALK" }, select: { id: true, name: true, is_others: true } });
+    const fo = found ?? await fixture.createRm({ sku: "FO-ALK" });
+    await prisma.item.update({ where: { id: fo.id }, data: { is_others: true, ...(name ? { name } : {}) } });
+    try {
+        await body(fo.id);
+    } finally {
+        await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } }, lines: { some: { component_item_id: fo.id } } } });
+        if (found) await prisma.item.update({ where: { id: fo.id }, data: { is_others: found.is_others, name: found.name } });
+        else await prisma.item.delete({ where: { id: fo.id } });
+    }
+}
+
 const listQuery = { is_others: true, search: PREFIX, start_month: ANCHOR.month, start_year: ANCHOR.year };
 const skus = (items: Array<{ sku: string }>) => items.map((item) => item.sku);
 
@@ -60,13 +78,10 @@ describe("Others visibility and exclusion while FG Forecast is active (BR11, BR1
         const hidden = await createOthers("HID", 20);
         await prisma.rMPlanningVisibility.create({ data: { item_id: hidden.id, item_type: "RM", month: ANCHOR.month, year: ANCHOR.year, hidden_by: "rm-issuance-order@test.local" } });
         // FO-ALK is an Others RM item in an ACTIVE recipe; only the excluded SKU keeps it out. The name carries the prefix for the search.
-        const foAlk = await prisma.item.findUnique({ where: { sku: "FO-ALK" }, select: { id: true } });
-        const fo = foAlk ?? await fixture.createRm({ sku: "FO-ALK" });
-        await prisma.item.update({ where: { id: fo.id }, data: { is_others: true, name: `${PREFIX}FO ALK` } });
-        const fg = await fixture.createFg({ sku: `${PREFIX}FG-FOALK` });
-        await fixture.setRecipe(fg.id, [{ componentId: fo.id, quantity: 1 }]);
-        await fixture.setForecast(fg.id, ANCHOR.month, ANCHOR.year, { base: 50 });
-        try {
+        await withFoAlk(`${PREFIX}FO ALK`, async (foId) => {
+            const fg = await fixture.createFg({ sku: `${PREFIX}FG-FOALK` });
+            await fixture.setRecipe(fg.id, [{ componentId: foId, quantity: 1 }]);
+            await fixture.setForecast(fg.id, ANCHOR.month, ANCHOR.year, { base: 50 });
             const base = { ...listQuery, visibility: "VISIBLE" as const };
             for (const sortBy of ["sku", "need_produce"] as const) {
                 const list = await getForecastRm(prisma, { ...base, sortBy, sortOrder: "asc", page: 1, take: 100 });
@@ -75,23 +90,15 @@ describe("Others visibility and exclusion while FG Forecast is active (BR11, BR1
                 const report = await getForecastRm(prisma, { ...base, sortBy, sortOrder: "asc" }, { maxRows: 1000 });
                 expect(skus(report.items)).toEqual([visible.sku]);
             }
-        } finally {
-            if (!foAlk) {
-                await prisma.productionRecipe.deleteMany({ where: { lines: { some: { component_item_id: fo.id } } } });
-                await prisma.item.delete({ where: { id: fo.id } });
-            }
-        }
+        });
     });
 
     test("FO-ALK is not in the Others list or report", async () => {
         const visible = await createOthers("VIS", 10);
-        const foAlk = await prisma.item.findUnique({ where: { sku: "FO-ALK" }, select: { id: true } });
-        const fo = foAlk ?? await fixture.createRm({ sku: "FO-ALK" });
-        await prisma.item.update({ where: { id: fo.id }, data: { is_others: true } });
-        const fg = await fixture.createFg({ sku: `${PREFIX}FG-FOALK2` });
-        await fixture.setRecipe(fg.id, [{ componentId: fo.id, quantity: 1 }]);
-        await fixture.setForecast(fg.id, ANCHOR.month, ANCHOR.year, { base: 50 });
-        try {
+        await withFoAlk(null, async (foId) => {
+            const fg = await fixture.createFg({ sku: `${PREFIX}FG-FOALK2` });
+            await fixture.setRecipe(fg.id, [{ componentId: foId, quantity: 1 }]);
+            await fixture.setForecast(fg.id, ANCHOR.month, ANCHOR.year, { base: 50 });
             const query = { is_others: true, start_month: ANCHOR.month, start_year: ANCHOR.year };
             const list = await getForecastRm(prisma, { ...query, page: 1, take: 100 });
             expect(skus(list.items)).not.toContain("FO-ALK");
@@ -99,11 +106,6 @@ describe("Others visibility and exclusion while FG Forecast is active (BR11, BR1
             const report = await getForecastRm(prisma, query, { maxRows: 1000 });
             expect(skus(report.items)).not.toContain("FO-ALK");
             expect(skus(report.items)).toContain(visible.sku);
-        } finally {
-            if (!foAlk) {
-                await prisma.productionRecipe.deleteMany({ where: { lines: { some: { component_item_id: fo.id } } } });
-                await prisma.item.delete({ where: { id: fo.id } });
-            }
-        }
+        });
     });
 });
