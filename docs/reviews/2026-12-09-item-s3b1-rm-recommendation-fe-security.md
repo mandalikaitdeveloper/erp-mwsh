@@ -82,3 +82,5 @@ Entry points reviewed: 7. Routes are unchanged (`rm.tsx`, `rm-tmp.tsx`, `setting
 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | conventions, arch, tsc, logic: 599 files, 6148 tests passed |
 | `bun run check:parity` | 0 | 0 error, 0 warn |
 | `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` | 1 | 3 hits (N1); 0 after the N1 fix |
+
+Re-review: fix dispatch fe-r1. The Recommendation Work Order dialog now calls the item endpoints (`POST /forecast/rm/workorder/:item_id/approve`, `PUT` and `DELETE` `.../correction`) through `rm.service.ts`. Buttons stay gated by the Purchase bucket keys (`<Can>`, UX only); the backend `requirePerm` decides. No token, storage, redirect, or HTML change. Gate 0, `test:ui src/test/forecast` 0, `verify-greps --include-ui` 0 hits, `check:parity` 0.

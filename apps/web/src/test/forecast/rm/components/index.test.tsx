@@ -179,7 +179,7 @@ describe("ForecastRmList", () => {
         expect(toolbar.getByRole("button", { name: "Setujui 1 WO" })).toBeTruthy();
         expect(within(table).getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
         fireEvent.click(within(table).getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        const dialog = screen.getByRole("dialog", { name: "Review Work Order Kain Katun" });
+        const dialog = screen.getByRole("dialog", { name: "Tinjau Work Order Kain Katun" });
         expect(within(dialog).getByRole("button", { name: "Setujui WO" })).toBeTruthy();
     });
     test("bulk horizon picker preserves table selection and uses its explicit material targets", async () => {
@@ -370,7 +370,7 @@ describe("ForecastRmList", () => {
         const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
         await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        expect(screen.getByRole("dialog", { name: /Review Work Order Kain Katun/ })).toBeTruthy();
+        expect(screen.getByRole("dialog", { name: /Tinjau Work Order Kain Katun/ })).toBeTruthy();
         planningMocks.search = { group: "FFO", start_month: 2, start_year: 2026 };
         view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

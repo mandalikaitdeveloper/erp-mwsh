@@ -57,3 +57,14 @@ export function recommendationBulkCandidate(
     if (row.work_order_id == null || row.work_order_version == null) return null;
     return { key: row.item_id, workOrderId: row.work_order_id, version: row.work_order_version, category };
 }
+
+/**
+ * Columns of the group print. It always shows physical stock right after Net Stock and leaves out the Purchasing
+ * correction. It keeps `sku` and `name`: the item identity is the first thing a reader looks for.
+ */
+export function recommendationPrintColumns<T extends string>(columnIds: readonly T[]): (T | "current_stock")[] {
+    const columns: (T | "current_stock")[] = columnIds.filter((id) => id !== "current_stock" && id !== "recommendation_correction");
+    const netStockIndex = columns.indexOf("net_stock" as T);
+    columns.splice(netStockIndex >= 0 ? netStockIndex + 1 : columns.length, 0, "current_stock");
+    return columns;
+}

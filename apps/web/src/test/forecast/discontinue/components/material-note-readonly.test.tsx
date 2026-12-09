@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { PERMISSIONS } from "@/shared/permissions";
 import { makeTable, materialRow, PERIOD, withUser } from "./discontinue.fixtures";
 
@@ -50,6 +50,9 @@ describe("Discontinue material Catatan column (BR21, AC26b)", () => {
 
         render(withUser([PERMISSIONS.forecastRm.read], <MaterialTab table={makeTable({ tab: "material", fgQuery: null, materialQuery: MATERIAL_QUERY })} />));
 
+        const column = screen.getAllByRole("columnheader").findIndex((header) => header.textContent?.includes("CATATAN"));
+        expect(column).toBeGreaterThanOrEqual(0);
+        expect(within(screen.getAllByRole("row")[1]!).getAllByRole("cell")[column]!.textContent).toBe("—");
         expect(screen.queryByRole("button", { name: "Riwayat catatan" })).toBeNull();
     });
 });

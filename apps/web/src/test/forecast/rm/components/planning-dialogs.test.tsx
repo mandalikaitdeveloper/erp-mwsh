@@ -16,6 +16,14 @@ describe("RM planning dialogs", () => {
     fireEvent.click(screen.getByText("Simpan horizon"));
     await waitFor(() => expect(save).toHaveBeenCalledWith(3));
   });
+  test("uses item wording for the scope and the validation message", async () => {
+    render(<BulkHorizonDialog itemIds={["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"]} startPeriod={{ month: 1, year: 2026 }} open onOpenChange={vi.fn()} onSubmit={vi.fn()} />);
+    expect(screen.getByText(/2 item dipilih/)).toBeTruthy();
+    expect(screen.getByText("Berlaku untuk 2 item yang dipilih.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Horizon (bulan)"), { target: { value: "13" } });
+    fireEvent.click(screen.getByText("Simpan horizon"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Pilih 1–500 item unik dan horizon bulat 1–12 bulan.");
+  });
   test("shows reset for zero override and hides it when no override exists", () => {
     const props = { period: { month: 1, year: 2026 }, open: true, onOpenChange: vi.fn(), onSubmit: vi.fn(), onReset: vi.fn() };
     const view = render(<NeedOverrideDialog row={row} {...props} />);

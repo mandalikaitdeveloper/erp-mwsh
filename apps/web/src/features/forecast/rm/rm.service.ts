@@ -43,6 +43,21 @@ import {
     type QueryRmWorkOrderResetDTO,
 } from "@erp/shared/forecast/rm/work-order.schema";
 
+import {
+    RequestPurchaseRmCandidateApproveSchema,
+    RequestPurchaseRmCandidateCorrectionDeleteSchema,
+    RequestPurchaseRmCandidateCorrectionSchema,
+    ResponsePurchaseRmCandidateCorrectionDeleteSchema,
+    ResponsePurchaseRmCandidateCorrectionSchema,
+    ResponsePurchaseRmCandidateWorkOrderSchema,
+    type RequestPurchaseRmCandidateApproveDTO,
+    type RequestPurchaseRmCandidateCorrectionDeleteDTO,
+    type RequestPurchaseRmCandidateCorrectionDTO,
+    type ResponsePurchaseRmCandidateCorrectionDeleteDTO,
+    type ResponsePurchaseRmCandidateCorrectionDTO,
+    type ResponsePurchaseRmCandidateWorkOrderDTO,
+} from "@erp/shared/purchase/po/candidates/candidates.schema";
+
 const BASE = "/forecast/rm";
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
@@ -171,6 +186,34 @@ export const resetWorkOrder = (
         method: "DELETE",
         searchParams: QueryRmWorkOrderResetSchema.parse(params),
     }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
+
+/** Approves a DRAFT Work Order of an item from the Recommendation table (BR21). */
+export const approveItemWorkOrder = (
+    item_id: string,
+    body: RequestPurchaseRmCandidateApproveDTO,
+): Promise<ResponsePurchaseRmCandidateWorkOrderDTO> =>
+    apiFetch<ResponsePurchaseRmCandidateWorkOrderDTO>(`${BASE}/workorder/${encodeURIComponent(item_id)}/approve`, {
+        method: "POST",
+        json: RequestPurchaseRmCandidateApproveSchema.parse(body),
+    }).then((response) => ResponsePurchaseRmCandidateWorkOrderSchema.parse(response));
+
+export const saveItemCorrection = (
+    item_id: string,
+    body: RequestPurchaseRmCandidateCorrectionDTO,
+): Promise<ResponsePurchaseRmCandidateCorrectionDTO> =>
+    apiFetch<ResponsePurchaseRmCandidateCorrectionDTO>(`${BASE}/workorder/${encodeURIComponent(item_id)}/correction`, {
+        method: "PUT",
+        json: RequestPurchaseRmCandidateCorrectionSchema.parse(body),
+    }).then((response) => ResponsePurchaseRmCandidateCorrectionSchema.parse(response));
+
+export const deleteItemCorrection = (
+    item_id: string,
+    body: RequestPurchaseRmCandidateCorrectionDeleteDTO,
+): Promise<ResponsePurchaseRmCandidateCorrectionDeleteDTO> =>
+    apiFetch<ResponsePurchaseRmCandidateCorrectionDeleteDTO>(`${BASE}/workorder/${encodeURIComponent(item_id)}/correction`, {
+        method: "DELETE",
+        json: RequestPurchaseRmCandidateCorrectionDeleteSchema.parse(body),
+    }).then((response) => ResponsePurchaseRmCandidateCorrectionDeleteSchema.parse(response));
 
 export const getWorkOrderHistory = (
     item_id: string,

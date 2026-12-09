@@ -6,9 +6,9 @@ import { getDefaultStore } from "jotai";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 
-// AC21 (S3b-1 T19): the real hook runs; a 409 from the item note endpoint shows the reload message.
+// AC21 (S3b-1 T19): the hook module is mocked (FQ03). The hook owns the reload toast (use.rm-note.test.tsx); on a 409 the dialog sends the item version, adds no message, and stays open.
 const save = vi.hoisted(() => vi.fn());
-vi.mock("@/features/forecast/rm/note/rm-note.service", () => ({ save, history: vi.fn() }));
+vi.mock("@/features/forecast/rm/note/use.rm-note", () => ({ useFormRmNote: () => ({ mutateAsync: save, isPending: false }) }));
 
 import { RmNoteDialog } from "@/features/forecast/rm/note/components/rm-note-dialog";
 
@@ -22,7 +22,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("RmNoteDialog conflict", () => {
-    test("AC21: saves with the item_id and shows the reload message on a 409; the dialog stays open", async () => {
+    test("AC21: saves the note with its version and stays open on a 409 without a second message", async () => {
         save.mockRejectedValueOnce(new ApiClientError(409, "Versi catatan berubah"));
         const onOpenChange = vi.fn();
         render(
@@ -34,8 +34,9 @@ describe("RmNoteDialog conflict", () => {
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Teks saya" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toBe("Catatan sudah diubah pengguna lain. Data dimuat ulang."));
-        expect(save).toHaveBeenCalledWith(ITEM_ID, { month: 1, year: 2027, text: "Teks saya", version: 1 });
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+        expect(getDefaultStore().get(errorAtom).message).toBe("");
+        expect(save).toHaveBeenCalledWith({ month: 1, year: 2027, text: "Teks saya", version: 1 });
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 });

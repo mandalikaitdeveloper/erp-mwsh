@@ -87,13 +87,15 @@ describe("RM planning report", () => {
    planning: { source: "RM_ENGINE", safety_stock: 45, total_need: 99, monthly: [{ month: 12, year: 2026, effective_need: 99 }] },
    sales_history: [], open_po_monthly: [],
   } as unknown as ResponseForecastRmDTO;
+  const withSku = renderRmPlanningReport([row], { group: "FFO", start_month: 12, start_year: 2026, horizon: 1 }, ["sku", "name"]);
+  expect(withSku).toContain(">Oil</td>"); expect(withSku).toContain("<strong>RM-001</strong>");
   const master = renderRmPlanningReport([row], { start_month: 12, start_year: 2026, horizon: 1 }, ["name", "forecast-values", "safety_stock"]);
   expect(master).toContain("<h1>Master RM</h1>");
   expect(master).toContain(">7</td>"); expect(master).toContain(">45</td>"); expect(master).not.toContain(">99</td>");
   for (const [group, title] of [["FFO", "Rekomendasi FFO"], ["FP_IMPORT", "Rekomendasi FP Import"], ["FP_LOCAL", "Rekomendasi FP Local"], ["TESTER", "Rekomendasi Kertas Tester"]] as const) {
    const html = renderRmPlanningReport([row], { group, start_month: 12, start_year: 2026, horizon: 1 }, ["name", "forecast-values"]);
    expect(html).toContain(`<h1>${title}</h1>`); expect(html).toContain(">99</td>");
-   expect(html).toContain("<strong>RM-001</strong>");
+   expect(html).toContain(">Nama</th>"); expect(html).not.toContain("Material / SKU"); expect(html).not.toContain("RM-001");
    expect(html).toContain('class="print-exact rm-report"'); expect(html).toContain("size:A4 landscape");
    expect(html).toContain("Dibuat Oleh:"); expect(html).toContain("Diketahui Oleh:"); expect(html).toContain("Disetujui Oleh:");
   }

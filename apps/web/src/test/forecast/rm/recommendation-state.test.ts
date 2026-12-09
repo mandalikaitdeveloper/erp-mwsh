@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { formatRmQuantity, planningNeedCells, workOrderReviewState } from "@/features/forecast/rm/recommendation-state";
+import { formatRmQuantity, planningNeedCells, recommendationPrintColumns, workOrderReviewState } from "@/features/forecast/rm/recommendation-state";
 
 describe("recommendation monthly presentation state", () => {
     it("preserves fractional material quantities on screen", () => {
@@ -54,5 +54,15 @@ describe("workOrderReviewState", () => {
     });
     test("APPROVED wins over a leftover correction", () => {
         expect(workOrderReviewState({ work_order_status: "APPROVED", recommendation_correction: correction })).toBe("approved");
+    });
+});
+
+describe("recommendationPrintColumns", () => {
+    it("keeps sku and name, drops the correction, and moves current_stock after net_stock", () => {
+        expect(recommendationPrintColumns(["sku", "name", "current_stock", "recommendation_correction", "net_stock", "recommendation"]))
+            .toEqual(["sku", "name", "net_stock", "current_stock", "recommendation"]);
+    });
+    it("appends current_stock when net_stock is absent", () => {
+        expect(recommendationPrintColumns(["sku", "name"])).toEqual(["sku", "name", "current_stock"]);
     });
 });

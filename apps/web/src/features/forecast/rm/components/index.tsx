@@ -17,6 +17,7 @@ import { useActionUnfinalizeForecastRm, useForecastRmQuery, useForecastRmTableSt
 import { UnfinalizeForecastDialog } from "@/features/forecast/components/unfinalize-dialog";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { BufferChip } from "./buffer-chip";
+import { recommendationPrintColumns } from "../recommendation-state";
 import { RunForecastRmDialog } from "./run-dialog";
 import { FinalizeForecastRmDialog } from "./finalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
@@ -196,15 +197,12 @@ export function ForecastRmList() {
         query: { ...table.queryParams, sales_history_view: salesHistoryMonths }, columnIds: reportColumnIds, selectedItemIds: [],
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
-    // The PDF always shows physical stock after Net Stock and leaves out the Purchasing correction.
-    const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock" && id !== "recommendation_correction" && id !== "sku");
-    const netStockIndex = recommendationPrintColumns.indexOf("net_stock");
-    recommendationPrintColumns.splice(netStockIndex >= 0 ? netStockIndex + 1 : recommendationPrintColumns.length, 0, "current_stock");
+    const printColumns = recommendationPrintColumns(reportColumnIds);
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
     const unitLocked = isUnitLocked(useRmSignOff(table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null).data?.stage);
     const printReportOptions = {
         ...reportOptions,
-        columnIds: table.group ? recommendationPrintColumns : reportColumnIds,
+        columnIds: table.group ? printColumns : reportColumnIds,
         // The Recommendation print reads a fresh sign-off of the group and the read month (BR17).
         signOffUnit: table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null,
     };
@@ -315,7 +313,7 @@ export function ForecastRmList() {
                 </CardContent>
             </Card>
 
-            {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} item_id={runRow?.item_id} name={runRow?.name} />}
+            {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} item_id={runRow?.item_id} sku={runRow?.sku} name={runRow?.name} />}
             <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
             <UnfinalizeForecastDialog
                 open={unfinalizeOpen} onOpenChange={setUnfinalizeOpen}

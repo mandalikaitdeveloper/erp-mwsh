@@ -26,10 +26,11 @@ type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     item_id?: string;
+    sku?: string;
     name?: string;
 };
 
-export function RunForecastRmDialog({ open, onOpenChange, item_id, name }: Props) {
+export function RunForecastRmDialog({ open, onOpenChange, item_id, sku, name }: Props) {
     const runForecast = useActionRunForecastRm();
     const runStatus = useForecastRmRunStatus(runForecast.jobId);
     const status = runStatus.data;
@@ -95,10 +96,10 @@ export function RunForecastRmDialog({ open, onOpenChange, item_id, name }: Props
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">
-                            {item_id ? `Run Forecast RM — ${name}` : "Run Forecast RM"}
+                            {item_id ? `Run Forecast RM — ${[sku, name].filter(Boolean).join(" · ")}` : "Run Forecast RM"}
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            {item_id ? "Jalankan forecasting engine untuk RM ini." : "Jalankan forecasting engine untuk semua RM eligible."}
+                            {item_id ? "Jalankan forecasting engine untuk item ini." : "Jalankan forecasting engine untuk semua RM eligible."}
                         </p>
                     </div>
                 </DialogHeader>

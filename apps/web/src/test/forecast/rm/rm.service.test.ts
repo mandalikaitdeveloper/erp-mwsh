@@ -4,6 +4,7 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn(), apiFetchBlob: vi.fn() }));
 
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import * as forecastRmService from "@/features/forecast/rm/rm.service";
+import { recommendationPrintColumns } from "@/features/forecast/rm/recommendation-state";
 import { buildRmPlanningTableReportRequest } from "@/features/forecast/rm/use.planning-report";
 
 const ITEM = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
@@ -23,6 +24,44 @@ describe("forecastRmService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/unfinalize", { method: "PATCH", json: { month: 9, year: 2026 } });
         apiFetchMock.mockResolvedValueOnce({ count: -1 });
         await expect(forecastRmService.unfinalize({ month: 9, year: 2026 })).rejects.toThrow();
+    });
+
+    test("approveItemWorkOrder posts the item endpoint with the parsed body", async () => {
+        const result = { id: 7, version: 4, status: "APPROVED", quantity: 120, approved_by: "a@b.c", approved_at: null };
+        apiFetchMock.mockResolvedValueOnce(result);
+        await forecastRmService.approveItemWorkOrder(ITEM, { work_order_id: 7, expected_version: 3, month: 8, year: 2026 });
+        expect(apiFetchMock.mock.calls).toEqual([
+            [`/forecast/rm/workorder/${ITEM}/approve`, { method: "POST", json: { work_order_id: 7, expected_version: 3, month: 8, year: 2026 } }],
+        ]);
+    });
+
+    test("approveItemWorkOrder refuses an invalid body before any request", async () => {
+        await expect(async () => forecastRmService.approveItemWorkOrder(ITEM, { work_order_id: 0, expected_version: 3, month: 8, year: 2026 })).rejects.toThrow();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+
+    test("saveItemCorrection puts and deleteItemCorrection deletes on the item correction path", async () => {
+        apiFetchMock.mockResolvedValueOnce({ quantity: 90, reason: null, version: 3, updated_by: null, updated_at: null });
+        await forecastRmService.saveItemCorrection(ITEM, { month: 8, year: 2026, quantity: 90, reason: null, expected_version: 2 });
+        apiFetchMock.mockResolvedValueOnce({ message: "ok" });
+        await forecastRmService.deleteItemCorrection(ITEM, { month: 8, year: 2026, expected_version: 3 });
+        expect(apiFetchMock.mock.calls).toEqual([
+            [`/forecast/rm/workorder/${ITEM}/correction`, { method: "PUT", json: { month: 8, year: 2026, quantity: 90, reason: null, expected_version: 2 } }],
+            [`/forecast/rm/workorder/${ITEM}/correction`, { method: "DELETE", json: { month: 8, year: 2026, expected_version: 3 } }],
+        ]);
+    });
+
+    test("report adds model_used after name for the master print only, and keeps sku and name for the group print", async () => {
+        apiFetchMock.mockResolvedValue({} as never);
+        const send = (query: object, columns: ("sku" | "name")[]) =>
+            forecastRmService.report({ scope: "ALL", query, columns }).catch(() => undefined);
+        await send({}, ["sku", "name"]);
+        await send({ is_others: true }, ["sku", "name"]);
+        await send({}, ["sku"]);
+        const columns = apiFetchMock.mock.calls.map((call) => (call[1] as { json: { columns: string[] } }).json.columns);
+        expect(columns).toEqual([["sku", "name", "model_used"], ["sku", "name"], ["sku"]]);
+        const groupRequest = buildRmPlanningTableReportRequest({ query: { group: "FFO" }, columnIds: recommendationPrintColumns(["sku", "name", "net_stock"]), selectedItemIds: [] });
+        expect(groupRequest.columns).toEqual(expect.arrayContaining(["sku", "name"]));
     });
 
     test("exportCsv() calls the forecast export endpoint with query filters", async () => {

@@ -81,7 +81,7 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
     const poPeriods = deriveOpenPoPeriods(rows.map((row) => row.open_po_monthly ?? []), anchor, query.po_months ?? 3);
     const columns = visibleRmPlanningColumns(columnIds).filter((id) => recommendation || isMasterRmColumn(id)).flatMap<RmReportColumn>((id) => {
         const dynamic = id === "forecast-values" ? periods : id === "sales-history" ? history : id === "open_po_monthly" ? poPeriods : null;
-        return dynamic ? dynamic.map((period) => ({ key: `${id}:${period.year}:${period.month}`, id, period, label: `${id === "sales-history" ? "ACT" : id === "open_po_monthly" ? "PO" : recommendation ? "NEED" : "FC"} ${formatForecastPeriod(period.month, period.year)}` })) : [{ key: id, id, period: undefined, label: id === "name" && recommendation ? "Material / SKU" : id === "need_produce" && !recommendation ? "Need Purchase" : labels[id] }];
+        return dynamic ? dynamic.map((period) => ({ key: `${id}:${period.year}:${period.month}`, id, period, label: `${id === "sales-history" ? "ACT" : id === "open_po_monthly" ? "PO" : recommendation ? "NEED" : "FC"} ${formatForecastPeriod(period.month, period.year)}` })) : [{ key: id, id, period: undefined, label: id === "need_produce" && !recommendation ? "Need Purchase" : labels[id] }];
     });
     const reportRows = rows.map((row) => {
         const values: Record<string, string | number | null | undefined> = {};
@@ -116,7 +116,6 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
             return { value: need > 0 ? `Pembelian ${formatPrintQuantity(need)}` : need < 0 ? `Sisa ${formatPrintQuantity(Math.abs(need))}` : "0",
                 className: `num rm-need ${need > 0 ? "rm-need-positive" : need < 0 ? "rm-need-negative" : "rm-need-zero"}` };
         }
-        if (column.id === "name" && recommendation) return { className: "name", parts: [{ value: row.sku, bold: true }, { value: ` ${row.name}` }] };
         if (column.id === "sku") return { className: "code", parts: [{ value: raw ?? "—", bold: true }] };
         if (recommendation && column.id === "forecast-values" && column.period) {
             const period = column.period;
