@@ -3,28 +3,33 @@ import { useForm, type FieldPath } from "react-hook-form";
 import { ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { CheckboxForm } from "@/components/ui/form/checkbox";
-import { InputForm } from "@/components/ui/form/input";
 import {
   RequestQCIncomingSchema,
   validateQCIncomingRequest,
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { apiErrorCode } from "@/lib/api";
-import { samplingPlanReason } from "../../components/qc-labels";
-import { samplingLimits } from "./incoming-sampling-plan";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { useSamplingStandardPublishedSearch } from "@/features/qc/sampling-standard/use.sampling-standard";
+import { PERMISSIONS } from "@/shared/permissions";
 import { decisionReloadMessage, decisionUncertainMessage, isDecisionPlanFieldError } from "../incoming-errors";
-import { cn, formatNumber } from "@/lib/utils";
-import type { useIncomingDecide } from "../use.incoming";
-import { buildDecisionItems, decisionGoodAfterReject, holdAfterDecision, updateDecisionReject, type DecisionRow } from "../incoming-forms";
+import { useIncomingSamplingPlans, type useIncomingDecide } from "../use.incoming";
+import {
+  buildDecisionItems, decisionGoodAfterReject, type DecisionPlanChoice, type DecisionRow, type DecisionValues,
+} from "../incoming-forms";
+import {
+  decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameVersionPlans, type VersionReads,
+} from "../incoming-decision-plans";
+import { DecisionStandardField, LotStandardField } from "./incoming-decision-standard";
+import { DecisionLotFieldset } from "./incoming-decision-lot";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 
-type Values = { rows: DecisionRow[] };
+type Values = DecisionValues;
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type LotRow = { item: Item; lot: Item["lots"][number] };
 
@@ -36,12 +41,16 @@ const DecisionCheckSchema = RequestQCIncomingSchema
 const ROW_FIELDS = ["good_qty", "reject_qty", "reason", "notes"] as const;
 const isRowField = (value: string | undefined): value is (typeof ROW_FIELDS)[number] => ROW_FIELDS.some((field) => field === value);
 
-const pathMapper = (wireRows: readonly number[]) => (path: string): FieldPath<Values> | null => {
+const pathMapper = (wireRows: readonly number[], rows: readonly DecisionRow[]) => (path: string): FieldPath<Values> | null => {
   const match = /^decision_items\.(\d+)(?:\.(\w+))?$/.exec(path);
   const row = match ? wireRows[Number(match[1])] : undefined;
   if (!match || row === undefined) return null;
   // "GOOD + REJECT must be positive" is reported on the item; show it under GOOD.
   const field = match[2] ?? "good_qty";
+  // A version reason belongs to the lot's own choice, or else to the dialog choice (AC16).
+  if (field === "sampling_reason" || field === "sampling_standard_slug") {
+    return rows[row]?.standard == null ? "standard_reason" : `rows.${row}.standard_reason`;
+  }
   return isRowField(field) ? `rows.${row}.${field}` : null;
 };
 
@@ -51,8 +60,12 @@ const decidableLots = (incoming: ResponseQCIncomingDTO): LotRow[] =>
 
 const blankRow = ({ lot }: LotRow): DecisionRow => ({
   lot_slug: lot.slug, expected_lot_version: lot.version, sampling_plan_key: lot.sampling_plan?.plan_key,
+  standard: null, standard_reason: "",
   include: false, good_touched: false, good_qty: lot.hold_qty, reject_qty: 0, reason: "", notes: "",
 });
+const blankValues = (lots: readonly LotRow[]): Values => ({ rows: lots.map(blankRow), standard: "", standard_reason: "" });
+// A version choice in progress or failed: target "" is the dialog choice, else the lot slug.
+type ChoiceRun = { target: string; standard: string };
 
 export type DecisionRecovery = {
   command: ReturnType<typeof useIncomingDecide>;
@@ -73,11 +86,20 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   onPlanChanged, onAccept, reload }: DecisionRecovery & {
   open: boolean; onOpenChange: (open: boolean) => void; incoming: ResponseQCIncomingDTO;
 }) {
+  const { has } = usePermissions();
+  // The combobox lists versions through qc:sampling-standard:read (ui.md → Elements).
+  const canChoose = has(PERMISSIONS.qc.incomingSamplingChoose) && has(PERMISSIONS.qc.samplingStandardRead);
   const [lots, setLots] = useState(() => decidableLots(incoming));
+  // The confirmed plans of each chosen version, and the choice read in progress or failed (ui.md → plan refresh).
+  const [reads, setReads] = useState<VersionReads>({});
+  const [pending, setPending] = useState<ChoiceRun | null>(null);
+  const [readFailed, setReadFailed] = useState<ChoiceRun | null>(null);
+  const [lotPickers, setLotPickers] = useState<ReadonlySet<string>>(new Set());
   const [changed, setChanged] = useState<Set<string>>(new Set());
   const [confirmClose, setConfirmClose] = useState(false);
   const [needsReview, setNeedsReview] = useState(false);
   const wasOpen = useRef(false);
+  const choiceRun = useRef(0);
   const alert = useRef<HTMLDivElement>(null);
   const live = decidableLots(incoming);
   const confirmed = new Map(lots.map(({ lot }) => [lot.slug, lot]));
@@ -86,14 +108,32 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
     return !shown || shown.version !== lot.version || shown.hold_qty !== lot.hold_qty
       || shown.sampling_plan?.plan_key !== lot.sampling_plan?.plan_key;
   };
-  const uncertain = Boolean(command.attempt?.replay);
-  const plansDiffer = live.length !== lots.length || live.some(differs);
-  const warning = !uncertain && (planChanged || needsReview || plansDiffer);
-  const form = useForm<Values>({ defaultValues: { rows: lots.map(blankRow) } });
+  const form = useForm<Values>({ defaultValues: blankValues(lots) });
   const startRequest = useQCDialogSession(open);
   const { errors, isSubmitting } = form.formState;
   const watched = form.watch("rows");
+  const dialogStandard = form.watch("standard");
+  const defaultStandard = decisionDefaultStandard(lots.map(({ lot }) => lot.sampling_plan));
+  const noStandard = lots.some(({ lot }) => lot.sampling_plan?.state === "NOT_APPLICABLE" && lot.sampling_plan.reason === "NO_ACTIVE_STANDARD");
+  // One read per chosen version: each reload compares it with the confirmed plans (ui.md → comparison).
+  const inUse = [...new Set([dialogStandard, ...watched.map(row => row.standard ?? "")])].filter(standard => standard !== "");
+  const versions = useIncomingSamplingPlans(incoming.slug, inUse);
+  const versionRead = (standard: string) => versions.reads[inUse.indexOf(standard)];
+  const versionGone = (standard: string) => isSamplingVersionGone(versionRead(standard)?.error);
+  const versionDiffers = inUse.some(standard => {
+    const latest = versionRead(standard)?.data;
+    const shown = reads[standard];
+    return versionGone(standard) || (latest !== undefined && shown !== undefined && !sameVersionPlans(shown, latest));
+  });
+  const baseList = useSamplingStandardPublishedSearch("", open && canChoose && defaultStandard !== null);
+  const uncertain = Boolean(command.attempt?.replay);
+  const plansDiffer = live.length !== lots.length || live.some(differs) || versionDiffers;
+  const warning = !uncertain && (planChanged || needsReview || plansDiffer);
+  const plansReady = reloadReady && !versions.reads.some(read => read.isFetching);
   const busy = isSubmitting || command.isSaving;
+  // DS-M04: the lines wait for the plans of a choice; "Simpan" waits for them and for the version list (ui.md → States).
+  const waiting = pending !== null || (canChoose && defaultStandard !== null && baseList.isError);
+  const choiceOf = (row: DecisionRow, standard = dialogStandard) => row.standard ?? standard;
 
   useEffect(() => {
     const opening = open && !wasOpen.current;
@@ -108,25 +148,96 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
       setLots(initial);
       setChanged(new Set());
       setNeedsReview(false);
-      form.reset({ rows: initial.map(blankRow) });
+      choiceRun.current += 1;
+      setReads({});
+      setPending(null);
+      setReadFailed(null);
+      setLotPickers(new Set());
+      form.reset(blankValues(initial));
     } else if (!uncertain && plansDiffer) {
       setNeedsReview(true);
     }
   }, [open, form, incoming, command.attempt, command.discard, planChanged, plansDiffer, uncertain]);
 
+  function applyChoice({ target, standard }: ChoiceRun) {
+    if (target === "") {
+      form.setValue("standard", standard);
+      form.clearErrors("standard_reason");
+      return;
+    }
+    const index = form.getValues("rows").findIndex(row => row.lot_slug === target);
+    if (index < 0) return;
+    form.setValue(`rows.${index}.standard`, standard);
+    form.clearErrors(`rows.${index}.standard_reason`);
+  }
+
+  // A choice change reads the plans of that version first; the new plans become the confirmed plans (ui.md → plan refresh).
+  async function choose(run: ChoiceRun) {
+    setReadFailed(null);
+    if (run.standard === "" || reads[run.standard]) {
+      applyChoice(run);
+      return;
+    }
+    const current = ++choiceRun.current;
+    setPending(run);
+    try {
+      const plans = await versions.read(run.standard);
+      if (current !== choiceRun.current) return;
+      setReads(previous => ({ ...previous, [run.standard]: plans }));
+      applyChoice(run);
+    } catch {
+      if (current === choiceRun.current) setReadFailed(run);
+    } finally {
+      if (current === choiceRun.current) setPending(null);
+    }
+  }
+
+  function resetLotChoice(lotSlug: string, index: number) {
+    form.setValue(`rows.${index}.standard`, null);
+    form.setValue(`rows.${index}.standard_reason`, "");
+    form.clearErrors(`rows.${index}.standard_reason`);
+    setLotPickers(previous => new Set([...previous].filter(slug => slug !== lotSlug)));
+    if (readFailed?.target === lotSlug) setReadFailed(null);
+  }
+
+  function reloadPlans() {
+    return Promise.all([reload(), ...versions.reads.map(read => read.refetch())]).then(([fresh]) => fresh);
+  }
+
   function acceptPlans() {
     if (!command.discard()) return;
-    const previous = new Map(form.getValues("rows").map(row => [row.lot_slug, row]));
-    setChanged(new Set(live.filter(differs).map(({ lot }) => lot.slug)));
-    setLots(live);
-    setNeedsReview(false);
-    form.reset({ rows: live.map(entry => {
+    const values = form.getValues();
+    const previous = new Map(values.rows.map(row => [row.lot_slug, row]));
+    // A chosen version that left PUBLISHED falls back to the default, and its lots lose their reason (AC18).
+    const gone = new Set(inUse.filter(versionGone));
+    const nextReads: Record<string, VersionReads[string]> = {};
+    for (const standard of inUse) {
+      const latest = versionRead(standard)?.data ?? reads[standard];
+      if (!gone.has(standard) && latest) nextReads[standard] = latest;
+    }
+    const dialogNext = gone.has(values.standard) ? "" : values.standard;
+    const rows = live.map(entry => {
       const row = previous.get(entry.lot.slug);
       const fresh = blankRow(entry);
       if (!row) return fresh;
+      const fellBack = row.standard != null && gone.has(row.standard);
       return { ...row, expected_lot_version: fresh.expected_lot_version, sampling_plan_key: fresh.sampling_plan_key,
+        standard: fellBack ? (dialogNext === "" ? null : "") : row.standard ?? null,
+        standard_reason: fellBack ? "" : row.standard_reason ?? "",
         good_qty: row.good_touched ? row.good_qty : decisionGoodAfterReject(entry.lot.hold_qty, row.reject_qty) };
-    }) });
+    });
+    const shownKey = (lot: LotRow["lot"] | undefined, row: DecisionRow | undefined, standard: string, plans: VersionReads) =>
+      lot && row ? decisionLotPlan(lot.sampling_plan, choiceOf(row, standard), plans, lot.slug).plan?.plan_key : undefined;
+    setChanged(new Set(live.filter((entry, index) => {
+      const before = previous.get(entry.lot.slug);
+      const fellBack = before !== undefined && gone.has(choiceOf(before, values.standard)) && entry.lot.sampling_plan?.state === "APPLICABLE";
+      return differs(entry) || fellBack
+        || shownKey(confirmed.get(entry.lot.slug), before, values.standard, reads) !== shownKey(entry.lot, rows[index], dialogNext, nextReads);
+    }).map(({ lot }) => lot.slug)));
+    setLots(live);
+    setReads(nextReads);
+    setNeedsReview(false);
+    form.reset({ rows, standard: dialogNext, standard_reason: dialogNext === values.standard ? values.standard_reason : "" });
     onAccept();
   }
 
@@ -136,19 +247,30 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
     const { error } = refusal;
     if (apiErrorCode(error) === "SAMPLING_PLAN_CHANGED") {
       onPlanChanged();
+      // AC18, AC19: the chosen versions are read again, so the dialog can compare them with the confirmed plans.
+      versions.reads.forEach(read => void read.refetch());
     } else if (isDecisionPlanFieldError(error)) {
       form.setError("root", { type: "server", message: decisionReloadMessage });
     } else {
-      const indexes = refusal.attempt.payload.decision_items.map(item => form.getValues("rows").findIndex(row => row.lot_slug === item.lot_slug));
-      showQCApiError(error, form.setError, pathMapper(indexes));
+      const rows = form.getValues("rows");
+      const indexes = refusal.attempt.payload.decision_items.map(item => rows.findIndex(row => row.lot_slug === item.lot_slug));
+      showQCApiError(error, form.setError, pathMapper(indexes, rows));
       if (error.status === 409) void reload();
     }
-  }, [open, refusal, command.acknowledge, onPlanChanged, form, reload]);
+  }, [open, refusal, command.acknowledge, onPlanChanged, form, reload, versions.reads]);
 
   const submit = form.handleSubmit(async values => {
     if (warning) { alert.current?.focus(); return; }
-    if (uncertain || busy) return;
-    const { items, wireRows } = buildDecisionItems(values.rows);
+    if (uncertain || busy || waiting) return;
+    // L461: send the plan, the version, and the reason that each line showed.
+    const planOf = (row: DecisionRow): DecisionPlanChoice => {
+      const standard = choiceOf(row, values.standard);
+      const { plan, chosen } = decisionLotPlan(confirmed.get(row.lot_slug)?.sampling_plan, standard, reads, row.lot_slug);
+      if (!chosen) return { sampling_plan_key: plan?.plan_key };
+      return { sampling_plan_key: plan?.plan_key, sampling_standard_slug: standard,
+        sampling_reason: row.standard == null ? values.standard_reason : row.standard_reason };
+    };
+    const { items, wireRows } = buildDecisionItems(values.rows, planOf);
     if (items.some(item => !item.sampling_plan_key)) {
       form.setError("root", { type: "validate", message: decisionReloadMessage });
       return;
@@ -158,7 +280,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
       return;
     }
     form.clearErrors("root");
-    const mapPath = pathMapper(wireRows);
+    const mapPath = pathMapper(wireRows, values.rows);
     const checked = DecisionCheckSchema.safeParse({ decision_items: items });
     if (!checked.success) {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
@@ -181,6 +303,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   }
 
   if (!open) return null;
+  const choiceProps = { control: form.control, disabled: uncertain || busy || pending !== null };
   return (
     <><Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
@@ -192,68 +315,38 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {warning && <Alert variant="warning" tabIndex={-1} ref={alert}>
+            {planChanged && <AlertTitle>Rencana sampling berubah</AlertTitle>}
             <AlertDescription>Lot atau rencana sampling berubah sejak dialog dibuka. Periksa data terbaru sebelum menyimpan.
-              <Button type="button" size="sm" variant="outline" onClick={reloadReady ? acceptPlans : () => void reload()}>
-                {reloadReady ? "Tampilkan Rencana Terbaru" : "Muat Ulang"}
+              <Button type="button" size="sm" variant="outline" onClick={plansReady ? acceptPlans : () => void reloadPlans()}>
+                {plansReady ? "Tampilkan Rencana Terbaru" : "Muat Ulang"}
               </Button>
             </AlertDescription>
           </Alert>}
+          <DecisionStandardField {...choiceProps} canChoose={canChoose} defaultStandard={defaultStandard} noStandard={noStandard}
+            value={dialogStandard} selectedName={reads[dialogStandard]?.standard.name} readFailed={readFailed?.target === ""}
+            onRetry={() => readFailed && void choose(readFailed)} onChange={standard => void choose({ target: "", standard })} />
           {lots.length === 0 && <p className="text-xs text-muted-foreground">Tidak ada lot terhitung dengan saldo HOLD.</p>}
           {lots.map(({ item, lot }) => {
             // Rows keep their lot slug; a reload after 409 can change the lot list.
             const index = watched.findIndex((entry) => entry.lot_slug === lot.slug);
             const row = watched[index];
             if (!row) return null;
-            const plan = lot.sampling_plan;
-            const left = row.include ? holdAfterDecision(lot.hold_qty, row.good_qty, row.reject_qty) : lot.hold_qty;
+            const { plan } = decisionLotPlan(lot.sampling_plan, choiceOf(row), reads, lot.slug);
+            const hasPlan = lot.sampling_plan?.state === "APPLICABLE";
+            const loading = hasPlan && pending !== null && (pending.target === lot.slug || (pending.target === "" && row.standard == null));
+            const own = row.standard ?? null;
             return (
-              <fieldset disabled={uncertain || busy} key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
-                <legend className="px-1 text-sm font-bold text-foreground">
-                  {item.rm.name} · <span className="font-mono">{lot.lot_code}</span>
-                </legend>
-                <p className="text-xs text-muted-foreground">
-                  HOLD {qty(lot.hold_qty, item.rm.uom)} · Sisa HOLD sesudah keputusan{" "}
-                  <span className={cn("font-mono font-bold tabular-nums", left < 0 ? "text-destructive" : "text-foreground")}>{qty(left, item.rm.uom)}</span>
-                </p>
-                {plan && <p className="text-sm">{plan.state === "APPLICABLE"
-                  ? `Sampel ${formatNumber(plan.sample_size)} pcs · ${samplingLimits(plan)}`
-                  : `Rencana sampling tidak berlaku: ${samplingPlanReason(plan)}`}</p>}
-                {changed.has(lot.slug) && <p className="text-xs font-semibold">Rencana berubah</p>}
-                <CheckboxForm name={`rows.${index}.include`} control={form.control} label="Putuskan lot ini" />
-                {row.include && (
-                  <div className="grid grid-cols-1 gap-2">
-                    <InputForm
-                      name={`rows.${index}.good_qty`}
-                      control={form.control}
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      blankNumberValue={null}
-                      label="GOOD"
-                      onChange={() => form.setValue(`rows.${index}.good_touched`, true)}
-                    />
-                    <InputForm
-                      name={`rows.${index}.reject_qty`}
-                      control={form.control}
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      blankNumberValue={null}
-                      label="REJECT"
-                      onChange={(event) => {
-                        const reject = event.target.value === "" ? null : Number(event.target.value);
-                        const currentRow = form.getValues(`rows.${index}`);
-                        const next = updateDecisionReject({ ...currentRow, reject_qty: reject }, lot.hold_qty, reject);
-                        if (!currentRow.good_touched) form.setValue(`rows.${index}.good_qty`, next.good_qty);
-                      }}
-                    />
-                    {(row.reject_qty ?? 0) > 0 && (
-                      <InputForm name={`rows.${index}.reason`} control={form.control} label="Alasan reject" maxLength={500} />
-                    )}
-                    <InputForm name={`rows.${index}.notes`} control={form.control} label="Catatan (opsional)" maxLength={2000} />
-                  </div>
-                )}
-              </fieldset>
+              <DecisionLotFieldset key={lot.slug} form={form} item={item} lot={lot} index={index} row={row} plan={plan} loading={loading}
+                changed={changed.has(lot.slug)} disabled={uncertain || busy}
+                standard={canChoose && hasPlan && defaultStandard && (
+                  <LotStandardField {...choiceProps} index={index} lotSlug={lot.slug} lotCode={lot.lot_code} own={own}
+                    open={lotPickers.has(lot.slug)} defaultStandard={defaultStandard} value={dialogStandard}
+                    selectedName={reads[own ?? dialogStandard]?.standard.name} readFailed={readFailed?.target === lot.slug}
+                    onRetry={() => readFailed && void choose(readFailed)}
+                    onOpen={() => setLotPickers(previous => new Set(previous).add(lot.slug))}
+                    onReset={() => resetLotChoice(lot.slug, index)}
+                    onChange={standard => void choose({ target: lot.slug, standard })} />
+                )} />
             );
           })}
           {errors.root?.message === decisionReloadMessage ? <MutationOutcomeNotice title={decisionReloadMessage} /> : <QCFormError message={errors.root?.message} />}
@@ -262,7 +355,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
               {uncertain ? "Tutup" : "Batal"}
             </Button>
             {uncertain ? command.canResend && <Button type="button" size="sm" disabled={busy} onClick={() => void resend()}>Kirim Ulang</Button>
-              : <Button type="submit" variant="success" size="sm" disabled={busy || (!warning && lots.length === 0)}>
+              : <Button type="submit" variant="success" size="sm" disabled={busy || waiting || (!warning && lots.length === 0)}>
                 {busy ? "Menyimpan..." : "Simpan"}
               </Button>}
           </div>

@@ -535,6 +535,40 @@ describe("Incoming detail navigation and handover", () => {
             (stored ? " · Sampel 315 pcs · Ac 21 / Re 22 · Versi 1" : ""));
     });
 
+    // sampling-standard-simplify BR13: the stored plan keeps the version name, the default mark, and the reason.
+    const storedPlan = (standard: { name?: string }, extra: { was_default?: boolean | null; chosen_reason?: string | null }) => ({
+        state: "APPLICABLE", standard: { slug: "std-2", version_number: 2, document_code: "", revision: "", ...standard },
+        level: "II", lot_min: 501, lot_max: 1200, lot_qty: 1000, is_provisional: false,
+        cell_sample_size: 80, cell_ac: 2, sample_size: 80, ac: 2, re: 3, full_inspection: null, ...extra,
+    } as const);
+    function decisionLine(sampling_plan: ReturnType<typeof storedPlan>) {
+        incoming = withLot(true);
+        const lot = incoming.items![0]!.lots[0]!;
+        incoming.items![0]!.rm.uom = "PCS";
+        lot.decisions = [{
+            slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null, reversed: false,
+            occurred_on: "2026-12-05", created_at: new Date("2026-12-05T02:00:00Z"), created_by: "qc@example.com", sampling_plan,
+        }];
+        renderDetail("Riwayat");
+        return screen.getByText(/^Keputusan .*GOOD/);
+    }
+    const head = "Keputusan 05 Des 2026: GOOD 9 PCS · REJECT 0 PCS · qc@example.com · Sampel 80 pcs · Ac 2 / Re 3 · ";
+    it("T18 AC11 AC17 Riwayat keeps the chosen version name, its reason, and the actor, without the Default mark", () => {
+        const line = decisionLine(storedPlan({ name: "Kritis AQL 1,0" }, { was_default: false, chosen_reason: "Botol kaca, supplier baru" }));
+        expect(line.textContent).toBe(head + "Kritis AQL 1,0 · Alasan standar: Botol kaca, supplier baru");
+        expect(within(line).queryByText("Default")).toBeNull();
+    });
+    it("T18 AC31 Riwayat keeps the Default mark of a version that was the default at the decision", () => {
+        const line = decisionLine(storedPlan({ name: "Umum AQL 4,0" }, { was_default: true, chosen_reason: null }));
+        expect(line.textContent).toBe(head + "Umum AQL 4,0 Default");
+        expect(within(line).getByText("Default")).toBeTruthy();
+    });
+    it("T18 AC31 a decision stored before the change shows no Default mark", () => {
+        const line = decisionLine(storedPlan({ name: "Versi 1" }, {}));
+        expect(line.textContent).toBe(head + "Versi 1");
+        expect(within(line).queryByText("Default")).toBeNull();
+    });
+
     it("distinguishes unfinished counts, recorded discrepancies and outstanding loans in one receipt", () => {
         incoming = withLot(true);
         const item = incoming.items![0]!;

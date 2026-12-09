@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useStore } from "jotai";
@@ -123,12 +123,22 @@ export function useIncomingDecide(slug: string, onRefreshResult?: (fresh: boolea
   return outcome;
 }
 
-// The plans of one chosen version for "Keputusan Kualitas" (BR12, BR14). No request without a version or a session.
-export function useIncomingSamplingPlans(slug: string, standard: string | undefined) {
+// The plans of the chosen versions for "Keputusan Kualitas" (BR12, BR14), one read per version. No request without a
+// version or a session. read() takes a fresh read for a choice change; the reads stay mounted, so a reload of the detail
+// compares each chosen version with a new read (ui.md → comparison). A mounted read does not repeat read().
+export function useIncomingSamplingPlans(slug: string, standards: readonly string[]) {
   const store = useStore();
   const scope = useAuthScope();
-  const options = incomingQueries.samplingPlans(slug, standard ?? "", scope, () => authScopeFromStore(store));
-  return useQuery({ ...options, queryFn: standard && scope ? options.queryFn : skipToken });
+  const client = useQueryClient();
+  const options = (standard: string) => incomingQueries.samplingPlans(slug, standard, scope, () => authScopeFromStore(store));
+  const reads = useQueries({
+    queries: standards.map(standard => {
+      const query = options(standard);
+      return { ...query, queryFn: standard && scope ? query.queryFn : skipToken, refetchOnMount: false };
+    }),
+  });
+  const read = (standard: string) => client.fetchQuery({ ...options(standard), staleTime: 0 });
+  return { reads, read };
 }
 
 // A count correction passes a dialog-open sessionId; reason-dialog corrections pass none.

@@ -150,25 +150,55 @@ describe("incoming READ hooks", () => {
     it("T16 useIncomingSamplingPlans without a chosen version stays idle, also on a manual refetch", async () => {
         const { wrapper } = signedIn();
 
-        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", undefined), { wrapper });
+        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", [""]), { wrapper });
         await act(async () => {
-            await result.current.refetch();
+            await result.current.reads[0]!.refetch();
         });
 
-        expect(result.current.fetchStatus).toBe("idle");
+        expect(result.current.reads[0]!.fetchStatus).toBe("idle");
         expect(incomingService.samplingPlans).not.toHaveBeenCalled();
     });
 
     it("T16 useIncomingSamplingPlans reads the plans of the chosen version in the session scope (AC14)", async () => {
         const { wrapper, store } = signedIn();
 
-        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", "kritis"), { wrapper });
-        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", ["kritis"]), { wrapper });
+        await waitFor(() => expect(result.current.reads[0]!.isSuccess).toBe(true));
 
         expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual([["inc-1", "kritis", expect.any(Function)]]);
         expect(vi.mocked(incomingService.samplingPlans).mock.calls[0]?.[2]()).toBe(true);
         act(() => store.set(currentUserAtom, testUser([], { id: "other" })));
         expect(vi.mocked(incomingService.samplingPlans).mock.calls[0]?.[2]()).toBe(false);
+    });
+
+    const plansOf = (slug: string) => ({ standard: { slug, version_number: 2, name: slug, is_default: false }, lots: [] });
+    it("T18 useIncomingSamplingPlans keeps one read per chosen version (ui.md → comparison)", async () => {
+        const { wrapper } = signedIn();
+        vi.mocked(incomingService.samplingPlans).mockImplementation(async (_slug, standard) => plansOf(standard));
+
+        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", ["kritis", "ketat"]), { wrapper });
+        await waitFor(() => expect(result.current.reads.every(read => read.isSuccess)).toBe(true));
+
+        expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual([
+            ["inc-1", "kritis", expect.any(Function)], ["inc-1", "ketat", expect.any(Function)],
+        ]);
+        expect(result.current.reads.map(read => read.data?.standard.slug)).toEqual(["kritis", "ketat"]);
+    });
+
+    it("T18 read() takes a fresh read for a choice change, and the read it mounts sends no second request", async () => {
+        const { wrapper } = signedIn();
+        const first = plansOf("kritis");
+        const fresh = { ...plansOf("kritis"), standard: { ...plansOf("kritis").standard, version_number: 3 } };
+        vi.mocked(incomingService.samplingPlans).mockResolvedValueOnce(first).mockResolvedValueOnce(fresh);
+
+        const { result, rerender } = renderHook(({ standards }) => useIncomingSamplingPlans("inc-1", standards),
+            { wrapper, initialProps: { standards: [] as string[] } });
+        await act(async () => { expect(await result.current.read("kritis")).toEqual(first); });
+        rerender({ standards: ["kritis"] });
+        await act(async () => { expect(await result.current.read("kritis")).toEqual(fresh); });
+
+        expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual(Array(2).fill(["inc-1", "kritis", expect.any(Function)]));
+        await waitFor(() => expect(result.current.reads[0]!.data).toEqual(fresh));
     });
 });
 

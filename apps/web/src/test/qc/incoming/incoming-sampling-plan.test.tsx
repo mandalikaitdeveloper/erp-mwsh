@@ -32,6 +32,7 @@ const limit = "Inspeksi penuh: lot tidak melebihi batas inspeksi penuh.";
 const cellSize = "Inspeksi penuh: lot tidak lebih besar dari n sel.";
 const cap = "Ac dibatasi di bawah jumlah sampel.";
 const steps = "Langkah Hitung";
+const standardRead = "qc:sampling-standard:read";
 let client: QueryClient;
 const loadVersion = vi.fn(() => null);
 
@@ -44,7 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); client.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-async function showLots(plans: QCSamplingPlanDTO[], unit = "PCS") {
+async function showLots(plans: QCSamplingPlanDTO[], unit = "PCS", grants: string[] = []) {
     const lots = plans.map((plan, i) => {
         const amount = plan.state === "APPLICABLE" ? plan.lot_qty : 100;
         return {
@@ -60,7 +61,7 @@ async function showLots(plans: QCSamplingPlanDTO[], unit = "PCS") {
         sj_qty: 100, allocated_qty: 100, received_qty: 100, accepted_qty: 100, difference_qty: 0, lots };
     const answer = ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [item] });
     vi.spyOn(incomingService, "detail").mockResolvedValue(answer);
-    const store = signInWith(["qc:incoming:read", "purchase:po:local:read"]);
+    const store = signInWith(["qc:incoming:read", "purchase:po:local:read", ...grants]);
     const root = createRootRoute();
     const detail = createRoute({ getParentRoute: () => root, path: "/qc/incoming/$slug",
         component: () => <IncomingDetailPage slug={answer.slug} /> });
@@ -72,8 +73,8 @@ async function showLots(plans: QCSamplingPlanDTO[], unit = "PCS") {
     await screen.findByText("LOT-0");
     return history;
 }
-async function openSteps(plan: QCSamplingPlanApplicableDTO = live) {
-    await showLots([plan]);
+async function openSteps(plan: QCSamplingPlanApplicableDTO = live, grants: string[] = []) {
+    await showLots([plan], "PCS", grants);
     fireEvent.click(screen.getByRole("button", { name: steps }));
     return within(screen.getByRole("dialog", { name: steps }));
 }
@@ -147,7 +148,7 @@ it.each([
     expect(popover.getByText(range)).toBeDefined();
 });
 it("T23.5 opens the returned standard slug from Lihat Standar", async () => {
-    const history = await showLots([live]);
+    const history = await showLots([live], "PCS", [standardRead]);
     fireEvent.click(screen.getByRole("button", { name: steps }));
     fireEvent.click(screen.getByRole("link", { name: "Lihat Standar" }));
     await screen.findByText("Halaman standar");
@@ -170,7 +171,7 @@ it.each([
     expect(Boolean(popover.queryByText(cap))).toBe(capped);
 });
 it("T23.8 opens steps on five lots with exactly one detail read", async () => {
-    await showLots(Array.from({ length: 5 }, () => live));
+    await showLots(Array.from({ length: 5 }, () => live), "PCS", [standardRead]);
     const buttons = screen.getAllByRole("button", { name: steps });
     expect(buttons).toHaveLength(5);
     for (const button of buttons) {
@@ -184,6 +185,25 @@ it("T23.8 opens steps on five lots with exactly one detail read", async () => {
     expect(loadVersion.mock.calls).toEqual([]);
     expect(vi.mocked(fetch).mock.calls).toEqual([]);
 });
+// sampling-standard-simplify AC13, AC23: the plan of the default version carries its name, also for a reader of the
+// Incoming without qc:sampling-standard:read. That reader gets no link to the version page it cannot open.
+const umum: QCSamplingPlanApplicableDTO = {
+    ...live, level: "II", lot_min: 501, lot_max: 1200, lot_qty: 1000, cell_sample_size: 80, cell_ac: 7, sample_size: 80, ac: 7, re: 8,
+    standard: { slug: "umum-aql-4", version_number: 3, document_code: "", revision: "", name: "Umum AQL 4,0", is_default: true },
+};
+it("T18 AC13 AC23 shows the version name in the lot cell and the steps without a link for a reader without the standard key", async () => {
+    const popover = await openSteps(umum);
+    const cell = within(screen.getByRole("cell", { name: /80 pcs · Ac 7 \/ Re 8/ }));
+    expect(cell.getByText("80 pcs · Ac 7 / Re 8")).toBeDefined();
+    expect(cell.getByText("Umum AQL 4,0")).toBeDefined();
+    expect(popover.getByText("Umum AQL 4,0")).toBeDefined();
+    expect(popover.queryByRole("link", { name: "Lihat Standar" })).toBeNull();
+});
+it("T18 AC23 offers Lihat Standar with qc:sampling-standard:read", async () => {
+    const popover = await openSteps(umum, [standardRead]);
+    expect(popover.getByRole("link", { name: "Lihat Standar" })).toBeDefined();
+});
+
 it("T23.8 exposes the plan cell and steps to a reader with only the read grants", async () => {
     const popover = await openSteps();
     expect(screen.getByRole("cell", { name: /315 pcs · Ac 21 \/ Re 22/ })).toBeDefined();
