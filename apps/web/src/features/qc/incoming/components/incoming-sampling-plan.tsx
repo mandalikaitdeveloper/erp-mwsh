@@ -3,8 +3,8 @@ import type { QCSamplingPlanDTO } from "@erp/shared/qc/incoming/incoming.schema"
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatNumber } from "@/lib/utils";
-import { FULL_INSPECTION_REASON, samplingPlanReason } from "../../components/qc-labels";
-import { QCStatusBadge } from "../../components/qc-ui";
+import { FULL_INSPECTION_REASON, samplingPlanReason } from "@/features/qc/components/qc-labels";
+import { QCStatusBadge } from "@/features/qc/components/qc-ui";
 
 type ApplicablePlan = Extract<QCSamplingPlanDTO, { state: "APPLICABLE" }>;
 

@@ -609,3 +609,23 @@ describe("rmIssuanceService held-lock races (BR3, BR2)", () => {
         expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id, locked_at: { not: null } } })).toBe(0);
     });
 });
+
+describe("RM issuance totals with fractional quantities (D07)", () => {
+    test("sums fractional channel quantities as decimals in the list, the rekap, and the report", async () => {
+        const rm = await createEligibleRM("Decimal");
+        const [first, second] = [await createChannel("DecA"), await createChannel("DecB")];
+        const cur = period(0);
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: first.id, ...cur, qty: "0.10", created_by: ACTOR } });
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: second.id, ...cur, qty: "0.20", created_by: ACTOR } });
+
+        const list = await rmIssuanceService.list({});
+        const rekap = await rmIssuanceService.rekap({ year: cur.year, month: cur.month });
+        const report = await rmIssuanceService.report({ scope: "ALL", query: {} });
+
+        const listed = list.items.find((item) => item.rm_slug === rm.slug);
+        expect(listed?.total_qty).toBe(0.3);
+        expect(listed?.period_qtys).toEqual([{ ...cur, qty: 0.3 }]);
+        expect(rekap.items.find((item) => item.rm_slug === rm.slug)?.total_qty).toBe(0.3);
+        expect(report.rows.find((row) => row.rm_barcode === rm.barcode)?.total_qty).toBe(0.3);
+    });
+});

@@ -6,7 +6,7 @@ import type {
   ResponseItemIssuanceImportPreviewDTO, ResponseItemIssuanceImportPreviewRowDTO,
 } from "@erp/shared/item/issuance/import/import.schema";
 import { formatQuantity } from "@/lib/utils";
-import { periodLabel } from "../../components/issuance-labels";
+import { periodLabel } from "@/features/item/issuance/components/issuance-labels";
 import { ISSUANCE_IMPORT_RESULT_LABEL } from "../import-view";
 
 // A file can hold 50,000 entries: the table shows the rows in steps, so the page stays fast.

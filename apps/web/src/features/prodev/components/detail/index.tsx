@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { BOM_STEP, FIRST_STEP } from "../../projection-form.schema";
-import type { ProdevDetailTab } from "../../prodev.labels";
-import { useProdevProjection } from "../../use.projection";
+import { BOM_STEP, FIRST_STEP } from "@/features/prodev/projection-form.schema";
+import type { ProdevDetailTab } from "@/features/prodev/prodev.labels";
+import { useProdevProjection } from "@/features/prodev/use.projection";
 import { ProjectionModal } from "../projection-modal";
 import { DetailActions } from "./detail-actions";
 import { ProdevDetailShell } from "./detail-shell";

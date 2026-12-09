@@ -7,7 +7,7 @@ import {
     formatCorrectionValue,
     liveCorrectionState,
     type CorrectionFormScope,
-} from "../../po-corrections";
+} from "@/features/purchase/po/po-corrections";
 import { PoCorrectionOutcomeBadge } from "../po-correction-outcomes";
 import { usePoCorrections } from "./po-correction-context";
 

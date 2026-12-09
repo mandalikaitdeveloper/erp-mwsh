@@ -32,8 +32,8 @@ import {
     useStockOpnamePjOptions,
     type StockOpnamePlanCreateSlot,
     type StockOpnamePlanUpdateSlot,
-} from "../../use.stock-opname";
-import { StockOpnamePlanFormSchema, toUpdateStockOpnameRequest, type StockOpnamePlanFormValues } from "../../stock-opname.schema";
+} from "@/features/warehouse/stock-opname/use.stock-opname";
+import { StockOpnamePlanFormSchema, toUpdateStockOpnameRequest, type StockOpnamePlanFormValues } from "@/features/warehouse/stock-opname/stock-opname.schema";
 
 interface Props {
     open: boolean;

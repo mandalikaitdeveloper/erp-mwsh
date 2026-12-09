@@ -7,9 +7,9 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { StockReasonSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 import type { ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { useHandoverApproveQC, useHandoverApproveRM, useHandoverReject } from "../use.handover";
-import { applyQCIssues, showQCApiError } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { applyQCIssues, showQCApiError } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCDialogHeader, QCForm, QCFormError, qty } from "@/features/qc/components/qc-ui";
 
 type Values = { reason: string };
 const reasonPath = (path: string): "reason" | null => (path === "reason" ? "reason" : null);

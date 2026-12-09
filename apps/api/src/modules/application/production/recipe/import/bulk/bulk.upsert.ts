@@ -22,7 +22,7 @@ import {
     type UnitRefusal,
 } from "../../../../../../lib/recipe-write.js";
 import { appendLineLimitMessage, cycleThrough, isOverAppendLimit, isOverLineLimit, lineLimitMessage } from "../import-classify.shared.js";
-import { markedGroupIds } from "../import-marker.service.js";
+import { markedGroupIds } from "../../../../../../lib/recipe-import-marker.js";
 import type { ProductionRecipeImportJobPayloadDTO, ProductionRecipeImportSnapshotGroupDTO } from "../import.schema.js";
 
 // Writes of one import chunk (docs/modules/production/recipe/flow.md → Import, step 3). One transaction per chunk:

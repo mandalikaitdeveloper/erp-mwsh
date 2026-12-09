@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as countModule from "../../../modules/application/warehouse/stock-opname/count/count.service.js";
 import * as decisionService from "../../../modules/application/warehouse/stock-opname/decision/decision.service.js";
-import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
+import { adjust } from "../../../modules/application/warehouse/stock/stock.service.js";
 import type { RequestStockTransferDTO, ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { holdLock, holdWarehouseLock, lockWaiters, waitUntil } from "../../fixtures/race.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { rawTransfers, transfers } from "../../fixtures/transfer-api.js";
 import { MAKER, TRF_PREFIX, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { cleanupItemStock, newItem, newWarehouse, postStock } from "../item-stock/stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, postStock } from "../stock/stock.fixture.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, startItemOpname, type Person } from "./fixtures.js";
 
 // S7c2 item opname races (ADR 0025 → Consequences; stock-opname flow.md → Lock order (ITEM); item-stock flow.md → Lock order (S7c2 row);

@@ -5,7 +5,7 @@ import { GENDER } from "@erp/shared/enums";
 import { RequestCreateFgItemSchema, RequestFgRecipeNewItemSchema } from "@erp/shared/item/item.schema";
 import { PRODUCTION_RECIPE_DESCRIPTION_MAX_LENGTH, PRODUCTION_RECIPE_MAX_LINES } from "@erp/shared/production/recipe/recipe.schema";
 import { RecipeQuantityTextSchema } from "@/features/production/recipe/recipe-form";
-import { ItemSuppliersFormSchema } from "../../item-supplier-form";
+import { ItemSuppliersFormSchema } from "@/features/item/item-supplier-form";
 import { ForecastFormSchema } from "./builder-forecast";
 
 const FG_SIZE_MESSAGE = "Ukuran wajib diisi dengan angka bulat lebih dari 0";

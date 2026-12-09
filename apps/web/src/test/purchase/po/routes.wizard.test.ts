@@ -26,7 +26,7 @@ const validate = (route: typeof NewRoute | typeof EditRoute, search: unknown) =>
 describe("manual draft route /purchase/po/new", () => {
     it("reads the category and the step from the URL", () => {
         expect(validate(NewRoute, { category: "LOCAL", step: "material" })).toEqual({ category: "LOCAL", step: "material" });
-        expect(() => validate(NewRoute, { category: "NOPE" })).toThrow();
+        expect(validate(NewRoute, { category: "NOPE", step: "material" })).toEqual({ step: "material" });
     });
 
     it("lets a user with the draft capability of the category in", () => {

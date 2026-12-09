@@ -7,7 +7,7 @@ import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseChargeCategoryDTO } from "@erp/shared/master/charge-category/charge-category.schema";
-import { CHARGE_BILLED_BY_LABELS, CHARGE_TREATMENT_LABELS } from "../../charge-category.labels";
+import { CHARGE_BILLED_BY_LABELS, CHARGE_TREATMENT_LABELS } from "@/features/master/charge-category/charge-category.labels";
 
 interface Props {
     sortBy?: string;

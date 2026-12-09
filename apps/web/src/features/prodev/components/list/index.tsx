@@ -9,7 +9,7 @@ import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
-import { useProdevProjectionQuery, useProdevTableState } from "../../use.projection";
+import { useProdevProjectionQuery, useProdevTableState } from "@/features/prodev/use.projection";
 import { ProdevProjectionColumns } from "./columns";
 
 const STATUS_FILTERS = [

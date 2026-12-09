@@ -13,7 +13,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
-import { todayInJakarta } from "../../qc-form";
+import { todayInJakarta } from "@/features/qc/qc-form";
 import { samplingStandardFormValues } from "../sampling-standard-form";
 import { SamplingStandardFormSchema, toSamplingStandardRequest, type SamplingStandardFormValues } from "../sampling-standard.schema";
 import { SamplingStandardMatrixEdit } from "./sampling-standard-matrix-edit";

@@ -7,10 +7,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { ParseDate, cn } from "@/lib/utils";
 import type { FGStatusEnumDTO } from "@erp/shared";
-import type { ResponseFGDTO } from "../../fg.schema";
-import { FG_STATUS_LABEL } from "../../fg.labels";
-import { formatFGSize } from "../../format";
-import { restoreDescription } from "../../fg-trash-text";
+import type { ResponseFGDTO } from "@/features/inventory/fg/fg.schema";
+import { FG_STATUS_LABEL } from "@/features/inventory/fg/fg.labels";
+import { formatFGSize } from "@/features/inventory/fg/format";
+import { restoreDescription } from "@/features/inventory/fg/fg-trash-text";
 import { FGRowActions, type FGRowActionsProps } from "./row-actions";
 
 interface Props extends Omit<FGRowActionsProps, "product"> {

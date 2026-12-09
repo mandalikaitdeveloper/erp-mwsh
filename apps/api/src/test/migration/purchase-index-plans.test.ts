@@ -94,27 +94,6 @@ function uses(plan: Plan, original: string): boolean {
   return nodes(plan).some((node) => node["Index Name"] === cloned && node["Actual Loops"] > 0);
 }
 
-// Read the actual raw-SQL templates, not a shortened facsimile of their joins,
-// receipt aggregation, missing quantities, category scope, sort or limit.
-// ponytail: these templates have simple interpolations; fail closed on source
-// changes, use an AST reader if nested interpolations are introduced.
-async function serviceSql(file: string, start: string, end: string,
-  bindings: Record<string, string>): Promise<string> {
-  const source = await Bun.file(new URL(`../../modules/application/purchase/po/${file}`, import.meta.url)).text();
-  const from = source.indexOf(start);
-  const to = source.indexOf(end, from + start.length);
-  if (from < 0 || to < 0) throw new Error(`Service SQL anchors changed: ${file}`);
-  return source.slice(from + start.length, to).replace(/\$\{([^}]+)\}/g, (_, key: string) => {
-    const value = bindings[key];
-    if (value === undefined) throw new Error(`Unrecognized SQL binding: ${key}`);
-    return value;
-  });
-}
-
-async function openLinesCte(_search: boolean, _filters: Record<string, string> = {}): Promise<string> {
-  throw new Error("PO Open SQL was retired");
-}
-
 // Execute the actual list query-building/hydration statements with a real Prisma
 // client. AST slicing avoids importing application DB/Redis; no SQL translation,
 // module mocks or edits to production exports. Financial response mapping is outside this test.
@@ -296,76 +275,6 @@ describe("Purchase hardening: measured normal-planner access", () => {
       expect(indexes.some((index) => uses(plan, index))).toBe(true);
     });
   }
-
-  test.skip("actual selective open-lines data/count SQL avoids large full scans", async () => {
-    const cte = await openLinesCte(true);
-    for (const [label, start] of [["data", "prisma.$queryRaw<OpenLineRow[]>(Prisma.sql`"],
-      ["count", "prisma.$queryRaw<CountRow[]>(Prisma.sql`"]] as const) {
-      const sql = await serviceSql("open-lines/open-lines.service.ts", start, "`)", {
-        cte, sortColumn: "po_date", sortDirection: "DESC", take: "25", skip: "0",
-      });
-      // Template-literal escape decoding (the service writes ESCAPE '\\').
-      const decoded = sql.replaceAll("'\\\\'", "'\\'");
-      const plan = await explain(`actual open-lines ${label} indexed search`, decoded, [pattern]);
-      expect(plan["Actual Rows"]).toBe(label === "data" ? MATCHES : 1);
-      const result = await db.query<{ total?: string; open_qty?: string }>(decoded, [pattern]);
-      if (label === "count") expect(Number(result.rows[0]?.total)).toBe(MATCHES);
-      else expect(result.rows.map((row) => Number(row.open_qty))).toEqual([7, 7, 7, 7]);
-      expect(nodes(plan).filter((node) => node["Relation Name"] !== "suppliers"
-        && node["Node Type"] === "Seq Scan" && node["Actual Loops"] > 0)).toEqual([]);
-      for (const index of ["raw_materials_name_trgm_idx", "raw_materials_barcode_trgm_idx",
-        "purchase_orders_po_number_trgm_idx", "purchase_receipt_items_po_item_id_idx"]) {
-        expect(uses(plan, index)).toBe(true);
-      }
-    }
-  });
-
-  test.skip("open-lines preserves independent search branches, deduplication, literal wildcards and scope", async () => {
-    await db.query("SAVEPOINT search_semantics");
-    try {
-      const cte = (await openLinesCte(true)).replaceAll("'\\\\'", "'\\'");
-      const matching = async (value: string): Promise<string[]> => (await db.query<{ rm_slug: string }>(
-        `${cte} SELECT rm_slug FROM eligible_lines ORDER BY rm_slug`, [value],
-      )).rows.map((row) => row.rm_slug);
-      // One name-only, one barcode-only, one PO-only and one overlapping match.
-      await db.query(`
-        UPDATE raw_materials SET barcode='plain-5000' WHERE id='rm-5000';
-        UPDATE raw_materials SET name='Plain material' WHERE id IN ('rm-10000','rm-15000');
-        UPDATE raw_materials SET barcode='plain-15000' WHERE id='rm-15000';
-        UPDATE purchase_orders SET po_number='PLAIN-'||id WHERE id IN ('po-5000','po-10000');
-      `);
-      expect(await matching("%QZXNEEDLE%")).toEqual(["rm-10000", "rm-15000", "rm-20000", "rm-5000"]);
-      const unsearched = await openLinesCte(false);
-      expect(Number((await db.query<{ total: string }>(`${unsearched} SELECT count(*) AS total FROM eligible_lines`)).rows[0]?.total)).toBe(ROWS);
-      await db.query("UPDATE raw_materials SET name=$1 WHERE id='rm-1'", ["literal%_\\needle"]);
-      await db.query("UPDATE raw_materials SET name=$1 WHERE id='rm-2'", ["literalXYneedle"]);
-      // Same escaped parameter produced by the unchanged escapeLike helper.
-      expect(await matching("%literal\\%\\_\\\\needle%")).toEqual(["rm-1"]);
-      const filtered = (await openLinesCte(true, { supplierSlug: "'supplier-2'", poMonth: "1", poYear: "2026" })).replaceAll("'\\\\'", "'\\'");
-      expect((await db.query(`${filtered} SELECT * FROM eligible_lines`, [pattern])).rows).toEqual([]);
-      await db.query(`
-        UPDATE raw_materials SET deleted_at=timestamp '2026-09-01' WHERE id='rm-5000';
-        UPDATE purchase_orders SET status='DRAFT' WHERE id='po-10000';
-        UPDATE purchase_order_items SET cancelled_qty=7 WHERE id='item-15000';
-      `);
-      expect(await matching(pattern)).toEqual(["rm-20000"]);
-      await db.query("UPDATE suppliers SET is_fragrance=TRUE WHERE id=1");
-      expect(await matching(pattern)).toEqual([]);
-    } finally { await db.query("ROLLBACK TO SAVEPOINT search_semantics"); }
-  });
-
-  test.skip("actual open-by-rm SQL uses RM composite prefix and receipt lookup", async () => {
-    const sql = await serviceSql("open-by-rm/open-by-rm.service.ts", "prisma.$queryRaw<OpenPoLineRow[]>(Prisma.sql`", "`);", {
-      "rm.id": "$1", canFragrance: "FALSE", canImport: "FALSE", canLocal: "TRUE", MAX_OPEN_PO_LINES: "500",
-    });
-    const plan = await explain("actual open-by-rm", sql, ["rm-5000"]);
-    expect(plan["Actual Rows"]).toBe(1);
-    expect(uses(plan, "purchase_order_items_rm_id_po_id_idx")).toBe(true);
-    expect(uses(plan, "purchase_receipt_items_po_item_id_idx")).toBe(true);
-    const result = await db.query<{ open_qty: string; total_open_qty: string }>(sql, ["rm-5000"]);
-    expect(Number(result.rows[0]?.open_qty)).toBe(7);
-    expect(Number(result.rows[0]?.total_open_qty)).toBe(7);
-  });
 
   test("actual Prisma PO list selective search has no large scans", async () => {
     captured.length = 0;

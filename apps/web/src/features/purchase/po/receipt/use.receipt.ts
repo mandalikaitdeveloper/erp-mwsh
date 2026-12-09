@@ -6,7 +6,7 @@ import type {
     ResponsePurchaseReceiptDTO,
 } from "@erp/shared/purchase/receipt/receipt.schema";
 import { purchasePoKeys } from "../po.queries";
-import { forecastRmKeys } from "../../../forecast/rm/rm.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import * as receiptService from "./receipt.service";
 
 const invalidateReceiptAndForecast = async (queryClient: ReturnType<typeof useQueryClient>): Promise<void> => {

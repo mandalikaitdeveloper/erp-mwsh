@@ -24,7 +24,7 @@ const READERS = [
     "src/modules/application/forecast/recipe/recipe-bom.item.shared.ts",
     "src/modules/application/forecast/internal/forecast.stock.shared.ts",
     "src/lib/planning/recipe-bom.utils.ts",
-    "src/modules/application/item/shared/item-trash.shared.ts",
+    "src/modules/application/item/item-trash.service.ts",
 ];
 
 // Legacy hosts (flow.md → Legacy helpers): these files declare a legacy export beside its item version. A host may declare its

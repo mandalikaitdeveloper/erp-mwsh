@@ -5,7 +5,7 @@ import type { QueryQCSamplingStandardDTO, ResponseQCSamplingStandardListDTO, Res
 import { DataTable } from "@/components/ui/table/data";
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
 import { formatQuantity } from "@/lib/utils";
-import { formatAuditTime, formatBusinessDate, QCStatusBadge } from "../../components/qc-ui";
+import { formatAuditTime, formatBusinessDate, QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { standardStatus } from "../sampling-standard.labels";
 
 /** The version link carries the list search, so "Standar Sampling" on the version page returns to this page (QA Q11). */

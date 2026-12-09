@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { createItem } from "../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../modules/application/item/item.service.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
 // S3b-1 T13 (BR2, data.md → Delete strategy): a permanent delete of an RM item checks the planning history tables of the

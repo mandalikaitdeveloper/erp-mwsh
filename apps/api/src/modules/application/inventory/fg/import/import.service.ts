@@ -5,7 +5,7 @@ import { ParseCSV } from "../../../../../lib/csv.js";
 import { BadRequestError, NotFoundError, ConflictError } from "../../../../../lib/errors.js";
 import { enqueueFGImport, fgImportQueue } from "./queue/import.queue.js";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
-import { PAIR_UNIT_LOCKED_UNIT_MESSAGE } from "../../shared/pair-invariant.shared.js";
+import { PAIR_UNIT_LOCKED_UNIT_MESSAGE } from "../../inventory-pair.service.js";
 import {
     FGImportRowSchema,
     type FGImportPreviewRow,

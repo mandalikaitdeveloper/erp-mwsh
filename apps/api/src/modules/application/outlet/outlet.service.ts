@@ -97,7 +97,10 @@ const resolveSupplyWarehouses = async (
     return slugs.map((s) => bySlug.get(s)!.id);
 };
 
-const OUTLET_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "type"]);
+// D05: the keys are the shared enum of the query; each key names its column.
+const OUTLET_SORT_COLUMN: Record<NonNullable<QueryOutletDTO["sortBy"]>, keyof Prisma.OutletOrderByWithRelationInput> = {
+    code: "code", name: "name", type: "type", created_at: "created_at", updated_at: "updated_at",
+};
 
 export const list = async (
     query: QueryOutletDTO,
@@ -115,11 +118,11 @@ export const list = async (
         }),
     };
 
-    const sortKey = OUTLET_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortKey = OUTLET_SORT_COLUMN[query.sortBy ?? "updated_at"];
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
 
     const [items, total] = await Promise.all([
-        prisma.outlet.findMany({ where, skip, take, orderBy: { [sortKey]: sortDir }, include: supplyInclude }),
+        prisma.outlet.findMany({ where, skip, take, orderBy: [{ [sortKey]: sortDir }, { slug: "asc" }], include: supplyInclude }),
         prisma.outlet.count({ where }),
     ]);
 

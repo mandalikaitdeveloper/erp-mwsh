@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requirePermission } from "@/features/auth/require-permission";
-import { OutletTransferDetail } from "@/features/warehouse/item-stock/outlet/components/outlet-transfer-detail";
+import { OutletTransferDetail } from "@/features/warehouse/stock/outlet/components/outlet-transfer-detail";
 import { TransferRouteError } from "@/features/warehouse/transfer/components/transfer-route-error";
 import { transferQueries } from "@/features/warehouse/transfer/transfer.queries";
 import { PERMISSIONS } from "@/shared/permissions";

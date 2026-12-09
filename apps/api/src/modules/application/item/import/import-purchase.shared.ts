@@ -1,7 +1,7 @@
 import { ITEM_MAX_SUPPLIERS, ITEM_MAX_SUPPLIERS_MESSAGE } from "@erp/shared/item/item-supplier.schema";
-import type { ItemTypeValue } from "../shared/item.shared.js";
-import { COMPONENT_USED_IN_RECIPE_MESSAGE } from "../shared/item-recipe-usage.shared.js";
-import type { SupplierReadAccess } from "../shared/item-supplier.shared.js";
+import type { ItemTypeValue } from "../item.service.js";
+import { COMPONENT_USED_IN_RECIPE_MESSAGE } from "../item-recipe-usage.service.js";
+import type { SupplierReadAccess } from "../item-supplier.service.js";
 import type { ItemImportRecord } from "./import.schema.js";
 
 // S2B purchase checks of one import row, in this order: BR3, BR8, BR7, BR6. The first failing rule

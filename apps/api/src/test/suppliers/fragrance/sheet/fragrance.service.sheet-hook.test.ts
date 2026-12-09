@@ -2,7 +2,7 @@ import { describe, test, expect, beforeEach, afterAll, spyOn } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as fragranceService from "../../../../modules/application/suppliers/fragrance/fragrance.service.js";
 import * as fragSheetQueue from "../../../../modules/application/suppliers/fragrance/sheet/sheet.queue.js";
-import * as supplierSheetQueue from "../../../../modules/application/suppliers/sheet/sheet.queue.js";
+import * as supplierSheetQueue from "../../../../queues/supplier-sheet.queue.js";
 
 const fragEnqueueSpy    = spyOn(fragSheetQueue, "enqueueSupplierFragranceSheetSync");
 const nonFragEnqueueSpy = spyOn(supplierSheetQueue, "enqueueSupplierSheetSync");

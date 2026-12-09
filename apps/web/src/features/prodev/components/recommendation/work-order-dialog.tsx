@@ -10,15 +10,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
-import { formatLaunchPeriod } from "../../prodev.labels";
+import { formatLaunchPeriod } from "@/features/prodev/prodev.labels";
 import {
     toWorkOrderRequest,
     WorkOrderFormSchema,
     type WorkOrderFormValues,
     type WorkOrderPeriod,
-} from "../../recommendation-form.schema";
-import { toastMessage } from "../../prodev.errors";
-import { useFormProdevWorkOrder } from "../../use.projection";
+} from "@/features/prodev/recommendation-form.schema";
+import { toastMessage } from "@/features/prodev/prodev.errors";
+import { useFormProdevWorkOrder } from "@/features/prodev/use.projection";
 
 interface Props {
     id: string;

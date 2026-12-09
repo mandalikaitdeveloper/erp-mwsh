@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
 import type { Option } from "@/components/ui/form/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { ProjectionFormBomLine, ProjectionFormValues } from "../../projection-form.schema";
-import { useProdevRmOptions } from "../../use.option";
+import type { ProjectionFormBomLine, ProjectionFormValues } from "@/features/prodev/projection-form.schema";
+import { useProdevRmOptions } from "@/features/prodev/use.option";
 import { RowCheckbox, RowSelect } from "./row-fields";
 
 const DIRTY = { shouldDirty: true } as const;

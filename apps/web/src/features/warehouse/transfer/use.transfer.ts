@@ -1,3 +1,5 @@
+import { INVENTORY_FG_STOCK_KEY, INVENTORY_FG_STOCK_SUMMARY_KEY } from "@/features/inventory/fg/stock/stock.queries";
+import { INVENTORY_RM_STOCK_KEY, INVENTORY_RM_STOCK_SUMMARY_KEY } from "@/features/inventory/rm/stock/stock.queries";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useCallback, useMemo } from "react";
@@ -26,9 +28,9 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import * as transferService from "./transfer.service";
 import { transferQueries, warehouseTransferKeys } from "./transfer.queries";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
-import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
-import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
-import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/outlet/outlet.queries";
+import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/stock/stock.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/stock/tab/tab.queries";
+import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/outlet/outlet.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -148,10 +150,8 @@ function useTransferAction<T extends IdempotentBody>(
         queryClient.invalidateQueries({ queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" }),
       ]);
       if (postsStock) await Promise.all([
-        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock"] : ["inventory.fg.stock"], type: "all" }),
-        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock.summary"] : ["inventory.fg.stock.summary"], type: "all" }),
-        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory", "rm", "stock", "summary"] : ["inventory", "fg", "stock", "summary"], type: "all" }),
-        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory-rm-stock"] : ["inventory-fg-stock"], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [data.entity_type === "RM" ? INVENTORY_RM_STOCK_KEY : INVENTORY_FG_STOCK_KEY], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [data.entity_type === "RM" ? INVENTORY_RM_STOCK_SUMMARY_KEY : INVENTORY_FG_STOCK_SUMMARY_KEY], type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastKeys.all, type: "all" }),

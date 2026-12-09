@@ -2,9 +2,9 @@ import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router"
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { requirePermission } from "@/features/auth/require-permission";
 import { startQuery } from "@/lib/loader-prefetch";
-import { OutletStockScreen } from "@/features/warehouse/item-stock/outlet/components/outlet-stock-screen";
-import { outletItemStockQueries } from "@/features/warehouse/item-stock/outlet/outlet.queries";
-import { applyOutletSearchPatch, toOutletListQuery, validateOutletItemStockSearch } from "@/features/warehouse/item-stock/outlet/outlet-state";
+import { OutletStockScreen } from "@/features/warehouse/stock/outlet/components/outlet-stock-screen";
+import { outletItemStockQueries } from "@/features/warehouse/stock/outlet/outlet.queries";
+import { applyOutletSearchPatch, toOutletListQuery, validateOutletItemStockSearch } from "@/features/warehouse/stock/outlet/outlet-state";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/outlet/item-stock/")({

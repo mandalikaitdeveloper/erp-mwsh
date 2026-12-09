@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
 import { ConflictError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
+import { loadPurchaseOrderCoverageStatus } from "../../../../lib/purchase-coverage/coverage.js";
 import { assertPurchaseOrderPermission, type PurchaseOrderSupplierCategory } from "./purchase-order.shared.js";
 
 // Internal primitive of the Purchase module for the REJECT follow-up (receipt flow N4, A02). The QC decision creates

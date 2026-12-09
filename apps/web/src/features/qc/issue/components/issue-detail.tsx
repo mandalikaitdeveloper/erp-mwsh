@@ -12,11 +12,11 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { QueryQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { useIssueDetail, useIssueReverse, useIssueReverseReturn, useIssueReverseSettlement } from "../use.issue";
 import { loanOverdue } from "../issue-forms";
-import { AttachmentList, AttachmentUploadDialog } from "../../attachment/components";
-import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
-import { QCReasonDialog } from "../../components/qc-reason-dialog";
-import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
-import { todayInJakarta } from "../../qc-form";
+import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
+import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "@/features/qc/components/qc-labels";
+import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
+import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline, formatAuditTime, formatBusinessDate, qty } from "@/features/qc/components/qc-ui";
+import { todayInJakarta } from "@/features/qc/qc-form";
 import { IssueReturnDialog } from "./issue-return-dialog";
 import { IssueSettlementDialog } from "./issue-settlement-dialog";
 

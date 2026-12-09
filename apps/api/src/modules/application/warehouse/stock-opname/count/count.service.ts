@@ -11,7 +11,7 @@ import {
     monthText, opnameNotFound, periodFits, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
     toItemLineResponse, warehouseInvalid, type ItemLineRow, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
-import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../item-stock/stock/stock-read.shared.js";
+import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../stock/stock-read.shared.js";
 import { COUNT_CSV_MAX_BYTES, buildCountTemplate, parseCountCsv, parseCountedQty, parseItemCountCsv, type ParsedCountRow } from "./count-csv.utils.js";
 import type {
     QueryStockOpnameCorrectionDTO, QueryStockOpnameItemOptionDTO, RequestAddStockOpnameItemDTO, RequestSaveStockOpnameCountsDTO,

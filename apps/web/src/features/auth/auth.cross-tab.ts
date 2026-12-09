@@ -12,6 +12,9 @@ import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import { endSessionForAccountChange } from "./auth.refresh-lock";
 import { clearSessionAtom, isAuthenticatedAtom, ownAccountIdAtom } from "./auth.store";
+import { AUTH_ME_KEY } from "./auth.queries";
+import { ME_KEY } from "@/features/me/me.queries";
+import { ME_ADDRESS_KEY } from "@/features/me/address/address.queries";
 
 export type AuthSignal = { type: "logout" } | { type: "login"; accountId: string };
 
@@ -25,8 +28,8 @@ const channels = new WeakMap<object, BroadcastChannel>();
 
 /** Drops the caches that belong to one person. The login and logout flows and the receiving tab use it. */
 export const removePersonalCaches = (qc: QueryClient): void => {
-  qc.removeQueries({ queryKey: ["me"] });
-  qc.removeQueries({ queryKey: ["me.address"] });
+  qc.removeQueries({ queryKey: [ME_KEY] });
+  qc.removeQueries({ queryKey: [ME_ADDRESS_KEY] });
   qc.removeQueries({ queryKey: [ACT_AS_KEY] });
   qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
   // F4: the warehouse lists and the menu badge count depend on the account's permissions and scope.
@@ -60,7 +63,7 @@ const handleSignal = (store: SessionStore, qc: QueryClient, signal: AuthSignal):
   if (!store.get(isAuthenticatedAtom) || ownAccountId === null) return;
   if (signal.type === "login" && signal.accountId === ownAccountId) return;
   // The sender already revoked the cookie, so this tab calls no logout on the server and posts nothing.
-  qc.removeQueries({ queryKey: ["auth.me"] });
+  qc.removeQueries({ queryKey: [AUTH_ME_KEY] });
   removePersonalCaches(qc);
   if (signal.type === "logout") {
     store.set(clearSessionAtom);

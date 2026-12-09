@@ -5,7 +5,7 @@ import { SortableHeader } from "@/components/ui/table/sortable";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ParseDate, cn } from "@/lib/utils";
-import type { ResponseFragranceDTO } from "../../fragrance.schema";
+import type { ResponseFragranceDTO } from "@/features/suppliers/fragrance/fragrance.schema";
 
 interface Props {
     sortBy?: string;

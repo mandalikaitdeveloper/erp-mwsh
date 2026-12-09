@@ -33,9 +33,9 @@ describe("warehouse sidebar group", () => {
   });
 
   it("does not activate Daftar Gudang on the item stock screens (N16)", () => {
-    expect(isPathActive("/warehouse/item-stock/fg", "/warehouse")).toBe(false);
-    expect(isPathActive("/warehouse/item-stock/rm", "/warehouse")).toBe(false);
-    expect(isPathActive("/warehouse/item-stock/fg", "/warehouse/item-stock/fg")).toBe(true);
+    expect(isPathActive("/warehouse/stock/fg", "/warehouse")).toBe(false);
+    expect(isPathActive("/warehouse/stock/rm", "/warehouse")).toBe(false);
+    expect(isPathActive("/warehouse/stock/fg", "/warehouse/stock/fg")).toBe(true);
   });
 });
 

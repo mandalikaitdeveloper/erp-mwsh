@@ -3,12 +3,12 @@
 Status: implemented on branch `feature/live-stock` (records 2026-12-01; designed by ARC 2026-12-01). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md) (approved 2026-12-01). This file is the delta of the parent
 [item stock api.md](../item-stock/api.md). An endpoint, rule, or error that this file does not name keeps the parent.
 
-After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/warehouse/item-stock/`) and the
-route files in `apps/api/src/modules/application/warehouse/item-stock/`. Base path `/api/app/warehouse/item-stock`;
+After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/warehouse/stock/`; was `.../item-stock/`) and the
+route files in `apps/api/src/modules/application/warehouse/stock/` (was `.../item-stock/`). Base path `/api/app/warehouse/stock` (was `/api/app/warehouse/item-stock`; changed on 2026-12-08 by the stock module refactor, [plan](../../../plans/2026-12-08-stock-module-refactor.md); the path text of this file follows the new paths);
 `{T}` is `fg` or `rm`; `read` and `write` are the keys of the type (parent api.md → Keys).
 
 Contract compatibility (H06): breaking. The month fields leave the Daftar, the tab, the adjust, and the reports, and
-Ringkasan changes shape. The only consumer is `apps/web/src/features/warehouse/item-stock/`, changed in the same branch
+Ringkasan changes shape. The only consumer is `apps/web/src/features/warehouse/stock/` (now `features/warehouse/stock/`), changed in the same branch
 after the contract lock (flow §6.2). No integration client reads these routes.
 
 ## Endpoints
@@ -21,7 +21,7 @@ after the contract lock (flow §6.2). No integration client reads these routes.
 | POST | `/{T}/adjust` | The body loses `period_month`; the movement time is the posting time (README BR4). The response movement has `created_at` in place of `period_month` | `write` | 201, 200 (replay) | 400, 401, 403, 404, 409, 413, 422, 429 | planned (changed) |
 | POST | `/{T}/report/csv`, `/{T}/report/print` | The report `query` loses `period_month` (README BR13) | `read` | 200 | as the parent | planned (changed) |
 | POST | `/{T}/summary/report/csv`, `/{T}/summary/report/print` | The columns of the movement report (README BR13) | `read` | 200 | as the parent | planned (changed) |
-| GET | `/api/app/warehouse/:slug/item-stock` | Tab "Stok" of the live balance. The query loses `period_month`; the response loses `period_month`. The rows keep `item_id` for the Kartu Stok link | `warehouse:stock:read` + Warehouse scope | 200 | 401, 403, 404, 422, 429 | planned (changed) |
+| GET | `/api/app/warehouse/:slug/stock` | Tab "Stok" of the live balance. The query loses `period_month`; the response loses `period_month`. The rows keep `item_id` for the Kartu Stok link | `warehouse:stock:read` + Warehouse scope | 200 | 401, 403, 404, 422, 429 | planned (changed) |
 | GET | `/{T}/locations` | unchanged | `read` | 200 | as the parent | exists |
 
 Route order: `/{T}/:itemId/card` is the only path with a parameter in `stock.route.ts`. It goes after every static path

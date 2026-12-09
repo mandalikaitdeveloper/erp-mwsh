@@ -21,7 +21,7 @@ apps/api/
    ├─ app.ts, rpc.ts           # app-and-state.md
    ├─ config/                  # env.ts, prisma.ts, redis.ts, queue.ts
    ├─ middleware/              # auth, active, permission, system, rate.limit, error.handler, request, request.logger, sanitizer, origin, integration-*
-   ├─ lib/                     # business-agnostic helpers (A08)
+   ├─ lib/                     # helpers that import no module (A08)
    ├─ queues/                  # shared processors: activity-log, exchange-rate, example
    ├─ types/index.ts           # RequestUser, PaginatedResponse re-export, IntegrationClientContext
    ├─ modules/{auth,application,integration}/

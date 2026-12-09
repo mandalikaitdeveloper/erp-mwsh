@@ -121,7 +121,7 @@ export function useAllChannels() {
 
 export function useIssuanceTableState() {
     const navigate = useNavigate({ from: LIST_ROUTE_PATH });
-    const search = useSearch({ from: LIST_ROUTE_ID }) as QueryFGIssuanceDTO;
+    const search = useSearch({ from: LIST_ROUTE_ID });
     const patch = useCallback(
         (next: Partial<QueryFGIssuanceDTO>) =>
             navigate({

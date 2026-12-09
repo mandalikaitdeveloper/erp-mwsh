@@ -1,8 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { emptyProjectionFormValues, projectionToFormValues } from "../../projection-form.schema";
-import { useProdevBom, useProdevProjection } from "../../use.projection";
+import { emptyProjectionFormValues, projectionToFormValues } from "@/features/prodev/projection-form.schema";
+import { useProdevBom, useProdevProjection } from "@/features/prodev/use.projection";
 import { ProjectionFormDialog } from "./form-dialog";
 
 interface Props {

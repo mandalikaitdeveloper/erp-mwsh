@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { formatCurrencyAmount, formatExchangeRate, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import { formatBusinessDate } from "@/features/qc/components/qc-ui";
 import { CHARGE_TREATMENT_LABELS } from "@/features/master/charge-category/charge-category.labels";
-import { incompleteKeyMessage } from "../../po-incomplete";
+import { incompleteKeyMessage } from "@/features/purchase/po/po-incomplete";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { WIZARD_STEPS, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 

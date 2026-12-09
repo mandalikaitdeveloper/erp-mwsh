@@ -931,8 +931,8 @@ describe("Gudang › Stok Item menu entries (N16, BR33, FS01)", () => {
         const gudang = groupNamed(SIDEBAR_GROUPS, "Data master")?.items.find((item) => item.title === "Gudang");
         const fg = gudang?.items?.find((item) => item.title === "Stok Finish Goods");
         const rm = gudang?.items?.find((item) => item.title === "Stok Raw Material");
-        expect(fg).toEqual(expect.objectContaining({ url: "/warehouse/item-stock/fg", perm: PERMISSIONS.warehouse.itemStockFgRead }));
-        expect(rm).toEqual(expect.objectContaining({ url: "/warehouse/item-stock/rm", perm: PERMISSIONS.warehouse.itemStockRmRead }));
+        expect(fg).toEqual(expect.objectContaining({ url: "/warehouse/stock/fg", perm: PERMISSIONS.warehouse.itemStockFgRead }));
+        expect(rm).toEqual(expect.objectContaining({ url: "/warehouse/stock/rm", perm: PERMISSIONS.warehouse.itemStockRmRead }));
     });
 
     it("shows each Stok Item entry only to a holder of its own read key", () => {

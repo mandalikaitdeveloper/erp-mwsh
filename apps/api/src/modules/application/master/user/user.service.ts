@@ -59,7 +59,7 @@ export async function listMasterUsers(
             email: true,
             user: { select: { first_name: true, last_name: true } },
         },
-        orderBy: { user: { first_name: "asc" } },
+        orderBy: [{ user: { first_name: "asc" } }, { email: "asc" }],
         skip,
         take,
     });

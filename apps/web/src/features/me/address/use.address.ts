@@ -8,6 +8,7 @@ import type {
     RequestAddressDTO,
     ResponseAddressItemDTO,
 } from "@erp/shared/me/address/address.schema";
+import { ME_ADDRESS_KEY } from "./address.queries";
 
 export function useMeAddress() {
     return useQuery(meAddressQueries.list());
@@ -22,7 +23,7 @@ export function useFormMeAddress() {
         mutationFn: (body) => meAddressService.create(body),
         onSuccess: () => {
             setNotif({ title: "Tambah Alamat", message: "Berhasil menambahkan alamat baru" });
-            queryClient.invalidateQueries({ queryKey: ["me.address"] });
+            queryClient.invalidateQueries({ queryKey: [ME_ADDRESS_KEY] });
         },
     });
 
@@ -34,7 +35,7 @@ export function useFormMeAddress() {
         mutationFn: ({ id, body }) => meAddressService.update(id, body),
         onSuccess: () => {
             setNotif({ title: "Update Alamat", message: "Berhasil memperbarui alamat" });
-            queryClient.invalidateQueries({ queryKey: ["me.address"] });
+            queryClient.invalidateQueries({ queryKey: [ME_ADDRESS_KEY] });
         },
     });
 
@@ -42,7 +43,7 @@ export function useFormMeAddress() {
         mutationFn: (id) => meAddressService.remove(id),
         onSuccess: () => {
             setNotif({ title: "Hapus Alamat", message: "Berhasil menghapus alamat" });
-            queryClient.invalidateQueries({ queryKey: ["me.address"] });
+            queryClient.invalidateQueries({ queryKey: [ME_ADDRESS_KEY] });
         },
         onError: (err) => setErr({ message: err.message }),
     });
@@ -51,7 +52,7 @@ export function useFormMeAddress() {
         mutationFn: (id) => meAddressService.setDefault(id),
         onSuccess: () => {
             setNotif({ title: "Alamat Utama", message: "Berhasil mengatur alamat utama" });
-            queryClient.invalidateQueries({ queryKey: ["me.address"] });
+            queryClient.invalidateQueries({ queryKey: [ME_ADDRESS_KEY] });
         },
         onError: (err) => setErr({ message: err.message }),
     });

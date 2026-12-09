@@ -129,7 +129,7 @@ export const list = async (
     const [rows, total] = await Promise.all([
         prisma.stockConditionDocument.findMany({
             where, include: documentInclude, skip, take,
-            orderBy: [{ [query.sortBy]: query.sortOrder }, { created_at: query.sortOrder }],
+            orderBy: [{ [query.sortBy]: query.sortOrder }, { created_at: query.sortOrder }, { document_number: query.sortOrder }],
         }),
         prisma.stockConditionDocument.count({ where }),
     ]);

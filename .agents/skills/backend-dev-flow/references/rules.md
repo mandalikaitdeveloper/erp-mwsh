@@ -38,7 +38,9 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | B1 `src/lib/**` does not import `src/modules/**` | arch | A08 |
 | C1, C2 no import cycles in modules / lib | arch | A03 |
 | N1 approved file suffix; N2, N2b canonical layer files only in modules, no repository layer | arch | A01, A05 |
-| S1 no cross-feature service import | arch | A02 |
+| S1 no cross-feature import in a non-test file, unless the pair is in `s1-allowed-edges.ts` (a stale edge fails); `s1-baseline.ts` shrinks to empty (ADR 0030) | arch | A02 |
+| `module-folders.arch.test.ts` no `shared/` folder and no `internal/` folder without a baseline entry that names its decision doc (a stale entry fails); baselines of the existing folders | arch | A01 |
+| `prisma-client.arch.test.ts` `new PrismaClient` only in `src/config/prisma.ts` | arch | A06 |
 | P1 pure calculation files import no DB, Redis, queue, HTTP, UI, service, or shared module, and read no clock | arch | A09 |
 | Q1–Q4 queue files use `bullConnection`; no ioredis in queue, worker, processor files | arch | J07 |
 | SEC-QC-03 legacy receipt writer only inside its service | arch | A02 |
@@ -46,7 +48,7 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | BSEC002 controller reads `c.req.json()` | sec | H02 |
 | BSEC003 `$queryRawUnsafe`/`$executeRawUnsafe` or untagged raw SQL | sec | D04 |
 | BSEC004 credential or token field in a schema | sec | H04 |
-| BSEC005 worker does not validate `job.data` | sec | J06 |
+| BSEC005 worker or processor does not validate `job.data` (reads `*.worker.ts` and `*.processor.ts`) | sec | J06 |
 | enum-parity, module-parity | parity | D06, H07 |
 
 Read the detail file for the reasons, examples, and the correct pattern.
@@ -60,7 +62,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | G03 | MUST NOT use `console.*` in production source; log with `logger` (`src/lib/logger.ts`, winston) | review |
 | G04 | MUST NOT force a type with `as unknown as X` in `src/modules/**`; put an unavoidable cast in a `src/lib/` helper with a reason comment (`csvResponse` is the pattern) | review |
 | G05 | MUST NOT silence the type checker: no `@ts-ignore`, no `@ts-expect-error` without a reason, never relax `strict`, `noUncheckedIndexedAccess`, or `useUnknownInCatchVariables` | tsc + review |
-| G06 | MUST NOT leave a floating promise. `await` it, or write `void` with a comment when the callee catches its own errors (best-effort enqueue, L284) | machine (R012) + review |
+| G06 | MUST NOT leave a floating promise. `await` it. Write `void` only when the callee catches its own errors (`runBestEffort`) or a `.catch(h)` follows, with zero or more `.finally(f)`. A comment is optional. R012 checks the `void` form; review checks every other unawaited call (L284) | conv (R012) + review |
 | G07 | SHOULD NOT use the non-null assertion `!` to hide a missing value; narrow, or throw `NotFoundError` | review |
 | G08 | MUST import local files with the `.js` extension (`module: nodenext`) and type-only symbols with `import type` | tsc + review |
 | G09 | MUST NOT use boolean parameters for behavior switches; use a string-literal union or an options object | review |
@@ -85,14 +87,14 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| A01 | MUST follow the module layout: `<feature>.{schema,service,controller,route}.ts`, approved suffixes only, route file `export default` | arch (N1, N2) + conv (R006) |
-| A02 | MUST NOT import another top-level feature from a service; share through `src/lib/` or `@erp/shared` | arch (S1) + review |
+| A01 | MUST follow the module layout: `<feature>.{schema,service,controller,route}.ts`, approved suffixes only, route file `export default`. No `shared/` folder under `src/modules`: shared code goes to its owner as `<topic>.service.ts` or `<topic>.utils.ts`. Gate N1 fails a new `internal/` folder: one that is not in the `internal/` baseline of `module-folders.arch.test.ts`. The existing `internal/` folders stay in that baseline. A new baseline entry is a design change: it needs a recorded decision in the owner module docs, and the entry names that doc. The gate also fails an entry without a folder. The five lane E edges of ADR 0030 are the recorded decision for the `internal/` folders that keep an edge (`forecast/internal`, `forecast/rm/internal`, `purchase/internal`, `qc/incoming/internal`). The other existing folders stay in the baseline | arch (N1, N2, `module-folders.arch.test.ts` with baselines) + conv (R006) + review (the recorded decision of a new entry) |
+| A02 | MUST NOT import another top-level feature from a service unless the pair is a declared provider edge of ADR 0030 (`s1-allowed-edges.ts`, lane E). A shared helper goes to `src/lib/`, `src/queues/`, or `@erp/shared` (lane L) | arch (S1, `s1-allowed-edges.ts`) + review |
 | A03 | MUST keep imports acyclic in `src/modules/**` and `src/lib/**` | arch (C1, C2) |
 | A04 | MUST keep layers: route → controller → service → schema; in a feature module only the service imports `config/prisma` (`src/lib/` primitives, workers, and bulk upserts may); a service never imports `hono` | arch (L1–L3, D1) + review |
 | A05 | MUST keep data access in the service (functional exports, no repository layer); a function that may join a caller's transaction takes `db: Prisma.TransactionClient = prisma` | arch (N2b) + conv (R011) + review |
-| A06 | MUST create singletons only in `src/config/` (`prisma`, `redisClient`, `bullConnection`, `env`) and mount routes only in the parent route; no DI container, no second `PrismaClient` | review |
+| A06 | MUST create singletons only in `src/config/` (`prisma`, `redisClient`, `bullConnection`, `env`) and mount routes only in the parent route; no DI container. One `PrismaClient` for data and one `advisoryLockPrisma` for advisory-lock transactions, both created in `src/config/prisma.ts`; `new PrismaClient` appears in no other non-test file | arch (`prisma-client.arch.test.ts`) + review |
 | A07 | MUST NOT create a class or interface with one implementation, or a static-class service; external IO stays in a small `src/lib/` module that tests can `spyOn` | review |
-| A08 | MUST keep `src/lib/**` business-agnostic: it never imports `src/modules/**` | arch (B1) |
+| A08 | MUST keep `src/lib/**` free of module imports: it never imports `src/modules/**` (B1). It may hold domain code that two or more top-level features need, when the caller passes the database client | arch (B1) + review |
 | A09 | MUST keep the pure calculation files (`*.calc.utils.ts` and the P1 list) free of I/O imports and clock reads; pass dates and values as arguments | arch (P1) |
 
 ## E — Errors (detail: `rules/architecture.md`)
@@ -117,7 +119,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | D06 | MUST keep the Prisma schema valid and the client generated, and keep Prisma enums equal to `@erp/shared/enums` | verify (`prisma validate`, `parity`) |
 | D07 | MUST store money and rates as `Decimal` (`@db.Decimal(p,s)`), fractional quantities as `Decimal` (whole-unit FG stock is `Int`), calendar dates as `@db.Date`, and never do float arithmetic or float rounding on them: round with `Prisma.Decimal` (`round2`, `roundUnitPrice`). Exception: percentages, ratios, and whole-unit FG counts of approved planning formulas (forecast formulas, recipe BOM, outlet safety stock, `ss_ratio`, edar and acuan, sales analytics, prodev recommendation) may round in float (ADR 0016). Compare a `Decimal` with the safe-integer bound before you call `toNumber()` (L373) | machine (R013: `Math.*` rounding and `Number#toFixed` in `src/modules/application/` except `forecast/` and `prodev/`; ADR 0017) + review (the excluded folders, `src/lib/`, and float arithmetic without a rounding call such as `Number(decimal) * rate`) |
 | D08 | MUST update counters and stock atomically (`{ increment }`/`{ decrement }` with a `where` guard, or a single SQL statement), never read-modify-write | test + review |
-| D09 | MUST NOT run a query inside a loop over rows (N+1); batch with `include`, `in`, `Prisma.join`, or `unnest`. Never loop a per-row database helper in a bulk writer (L145) | review |
+| D09 | MUST NOT run a query inside a loop over rows (N+1); batch with `include`, `in`, `Prisma.join`, or `unnest`. Never loop a per-row database helper in a bulk writer (L145). A loop over a bounded set (distinct sign-off units) still batches with `in` lists. A bounded probe for a free slug or code is not "a loop over rows"; P2002 handles the write race | review |
 | D10 | MUST paginate lists with `GetPagination(page, take)`, a hard `take` maximum in the Query schema, the list window `withListWindow` (`page × take` ≤ 10,000, ADR 0013), a stable tie-break order, and `PaginatedResponse<T, Q>` | review + test (`list-window.gate.test.ts`) |
 | D11 | MUST choose the delete strategy per table: never (posted records), hard, soft (`deleted_at` + trash, restore, clean trash), or status (suspend). A NEW soft-delete table MUST also have a partial index on active rows (`WHERE deleted_at IS NULL`) and a retention job: archive unreferenced rows to `<table>_archive` after 90 days, hard-delete archive rows after 365 days | review + test |
 | D12 | MUST write a state transition as one conditional write (`updateMany` with the expected status or `version`, then check `count`) or as a locked check-then-act (D14); wrong state → 409; stale `expected_version` → 409 `STALE_VERSION` | test (T07) + review |

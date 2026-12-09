@@ -367,20 +367,29 @@ export const findEligibleRmsForRun = async (
         WHERE deleted_at IS NULL AND is_others = false
         ORDER BY id ASC
     `;
+    // D09: the ids are read in one batch. A batch that fails on a corrupt value is halved until the corrupt RM stands
+    // alone, so a clean run costs one read, not one read per RM. The corrupt RM is skipped, as before.
     const rms: SelectedRM[] = [];
     const skippedRmIds: string[] = [];
-    for (const { id } of ids) {
+    const readBatch = async (batch: string[]): Promise<void> => {
         try {
-            const [row] = await db.rawMaterial.findMany({
-                where: { ...activeWhere, id },
-                select: RM_SELECT,
-            });
-            if (row) rms.push(row);
+            rms.push(...await db.rawMaterial.findMany({ where: { ...activeWhere, id: { in: batch } }, select: RM_SELECT }));
         } catch (err) {
             if (!isInvalidByteSequenceError(err)) throw err;
-            skippedRmIds.push(id);
+            const [only] = batch;
+            if (batch.length === 1 && only !== undefined) {
+                skippedRmIds.push(only);
+                return;
+            }
+            const middle = Math.ceil(batch.length / 2);
+            await readBatch(batch.slice(0, middle));
+            await readBatch(batch.slice(middle));
         }
-    }
+    };
+    const orderedIds = ids.map((row) => row.id);
+    if (orderedIds.length > 0) await readBatch(orderedIds);
+    const position = new Map(orderedIds.map((id, index) => [id, index]));
+    rms.sort((left, right) => (position.get(left.id) ?? 0) - (position.get(right.id) ?? 0));
     return { rms, skippedRmIds };
 };
 

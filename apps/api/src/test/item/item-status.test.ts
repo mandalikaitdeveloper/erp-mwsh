@@ -3,8 +3,8 @@ import { ResponseBulkStatusItemSchema } from "@erp/shared/item/item.schema";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { createItem } from "../../modules/application/item/shared/item.shared.js";
-import { bulkChangeItemStatus } from "../../modules/application/item/shared/item-status.shared.js";
+import { createItem } from "../../modules/application/item/item.service.js";
+import { bulkChangeItemStatus } from "../../modules/application/item/item-status.service.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
 // T9: bulk status of FG and RM items (BR7, BR14, BR17, AC8, D14, N3).

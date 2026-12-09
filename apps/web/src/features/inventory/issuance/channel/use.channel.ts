@@ -11,6 +11,7 @@ import type {
     RequestIssuanceChannelDTO,
     ResponseIssuanceChannelDTO,
 } from "@erp/shared/inventory/issuance/channel/channel.schema";
+import { INVENTORY_FG_ISSUANCE_CHANNEL_KEY } from "./channel.queries";
 
 const ROUTE_ID = "/(application)/inventory/issuance/channels/";
 const ROUTE_PATH = "/inventory/issuance/channels/";
@@ -23,7 +24,7 @@ export function useFormIssuanceChannel() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["inventory.fg.issuance.channel"], type: "all" });
+        qc.invalidateQueries({ queryKey: [INVENTORY_FG_ISSUANCE_CHANNEL_KEY], type: "all" });
 
     const create = useMutation<ResponseIssuanceChannelDTO, ApiClientError, RequestIssuanceChannelDTO>({
         mutationKey: ["inventory.fg.issuance.channel", "create"],
@@ -55,7 +56,7 @@ export function useActionIssuanceChannel() {
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
     const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["inventory.fg.issuance.channel"], type: "all" });
+        qc.invalidateQueries({ queryKey: [INVENTORY_FG_ISSUANCE_CHANNEL_KEY], type: "all" });
 
     const deleteChannel = useMutation<{ deleted: true }, ApiClientError, number>({
         mutationFn: (id) => channelService.deleteChannel(id),

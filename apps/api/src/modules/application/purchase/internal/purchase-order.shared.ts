@@ -9,8 +9,9 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, BadRequestError } from "../../../../lib/errors.js";
-import { derivePurchaseOrderStatusFromCoverage } from "./purchase.coverage.utils.js";
-import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
+import { derivePurchaseOrderStatusFromCoverage } from "../../../../lib/purchase-coverage/coverage.utils.js";
+import { loadPurchaseOrderCoverageStatus } from "../../../../lib/purchase-coverage/coverage.js";
+import { RATE_STALE_MS } from "../../../../lib/exchange-rate.js";
 import { randomUUID } from "node:crypto";
 
 export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
@@ -830,7 +831,6 @@ export const toUnitPriceNumber = (value: Prisma.Decimal): number => Number(value
 export const toDate = (value: Date | null): Date | null =>
     value ? new Date(value.toISOString()) : null;
 
-const RATE_STALE_MS = 26 * 60 * 60 * 1000; // mirrors exchange-rate.service STALE_THRESHOLD_MS
 // The rate date is a business date: the Asia/Jakarta calendar day of the snapshot (a bootstrap
 // fetch before 07:00 WIB would otherwise land on the previous UTC day).
 const JAKARTA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });

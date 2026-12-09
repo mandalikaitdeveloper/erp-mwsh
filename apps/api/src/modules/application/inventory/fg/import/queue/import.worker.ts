@@ -8,7 +8,7 @@ import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js"
 import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
 import { bulkUpsertFG, chunkArray, type BulkFGRow } from "../bulk/bulk.upsert.js";
 import { enqueueFGSheetResyncAll } from "../../sheet/sheet.queue.js";
-import { enqueueRawMaterialTrashSync } from "../../../shared/rm-trash.shared.js";
+import { enqueueRawMaterialTrashSync } from "../../../rm/rm-trash.service.js";
 import { FGImportJobPayloadSchema, type FGImportJobPayload, type FGImportJobResult, type FGImportPreviewRow } from "../import.schema.js";
 
 const PREFIX = "fg:import";

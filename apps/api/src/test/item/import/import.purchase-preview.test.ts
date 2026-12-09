@@ -7,7 +7,7 @@ import { redisClient } from "../../../config/redis.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { readItemImportStatus } from "../../../modules/application/item/import/import-status.shared.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 

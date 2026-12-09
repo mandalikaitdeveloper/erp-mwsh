@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { z } from "zod";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -8,7 +9,7 @@ import { TransferRouteError } from "@/features/warehouse/transfer/components/tra
 
 export const Route = createFileRoute("/(application)/warehouse/transfer/new")({
   beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.warehouse.transferWrite),
-  validateSearch: (search): { source?: string } => z.object({ source: z.string().optional() }).parse(search),
+  validateSearch: (search): { source?: string } => parseListSearch(z.object({ source: z.string().optional() }), search),
   loader: ({ context }) => context.queryClient.query({ ...transferQueries.warehouses({ purpose: "source" }), staleTime: "static" }),
   errorComponent: TransferRouteError,
   component: NewTransferPage,

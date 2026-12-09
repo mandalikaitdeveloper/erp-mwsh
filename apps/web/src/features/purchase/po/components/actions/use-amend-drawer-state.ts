@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponseExchangeRateDTO } from "@/features/master/exchange-rate/exchange-rate.schema";
-import { calculateAmendTotals, rebalanceAmendTerms, rescaleAmendTerms, summarizeAmendTerms, type AmendTermRow } from "../../po-amend-calc";
-import type { ChargeMasterLookup } from "../../po-charge-preview";
-import { previewChargeAmounts } from "../../po-charge-scope";
+import { calculateAmendTotals, rebalanceAmendTerms, rescaleAmendTerms, summarizeAmendTerms, type AmendTermRow } from "@/features/purchase/po/po-amend-calc";
+import type { ChargeMasterLookup } from "@/features/purchase/po/po-charge-preview";
+import { previewChargeAmounts } from "@/features/purchase/po/po-charge-scope";
 import { amendQtyError, amendStateFromDetail, chargesFromState, previewAmendCharges, type AmendChargeRow, type AmendLine, type AmendState } from "./amend-form";
 
 const pad = (value: number): string => String(value).padStart(2, "0");

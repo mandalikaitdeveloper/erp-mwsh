@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { INVENTORY_FG_STOCK_KEY, INVENTORY_FG_STOCK_SUMMARY_KEY } from "@/features/inventory/fg/stock/stock.queries";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -85,16 +86,17 @@ describe("useFormRejectFG", () => {
 
         const expectedKeys = [
             ["inventory.fg.stock.reject"],
-            ["inventory.fg.stock"],
-            ["inventory.fg.stock.summary"],
-            ["inventory", "fg", "stock", "summary"],
-            ["inventory-fg-stock"],
+            [INVENTORY_FG_STOCK_KEY],
+            [INVENTORY_FG_STOCK_SUMMARY_KEY],
             ["outlet-stock"],
             ["forecast"],
             ["forecast-others"],
         ];
         for (const queryKey of expectedKeys) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
+        }
+        for (const queryKey of [["inventory", "fg", "stock", "summary"], ["inventory-fg-stock"]]) {
+            expect(invalidate).not.toHaveBeenCalledWith({ queryKey, type: "all" });
         }
     });
 });
@@ -118,16 +120,17 @@ describe("useActionRejectFG", () => {
         expect(rejectService.reverse).toHaveBeenCalledWith("rej-1", body);
         const expectedKeys = [
             ["inventory.fg.stock.reject"],
-            ["inventory.fg.stock"],
-            ["inventory.fg.stock.summary"],
-            ["inventory", "fg", "stock", "summary"],
-            ["inventory-fg-stock"],
+            [INVENTORY_FG_STOCK_KEY],
+            [INVENTORY_FG_STOCK_SUMMARY_KEY],
             ["outlet-stock"],
             ["forecast"],
             ["forecast-others"],
         ];
         for (const queryKey of expectedKeys) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
+        }
+        for (const queryKey of [["inventory", "fg", "stock", "summary"], ["inventory-fg-stock"]]) {
+            expect(invalidate).not.toHaveBeenCalledWith({ queryKey, type: "all" });
         }
     });
 

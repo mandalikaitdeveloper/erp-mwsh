@@ -3,7 +3,7 @@ import type { PurchaseOrderCategoryDTO, QCIncomingStatusDTO } from "@erp/shared/
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { MS_PER_DAY, derivePurchaseOrderCategory, jakartaDay } from "../internal/purchase-order.shared.js";
-import { arrivalRoomQty, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
+import { arrivalRoomQty, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_CHANGE_OPERATION,

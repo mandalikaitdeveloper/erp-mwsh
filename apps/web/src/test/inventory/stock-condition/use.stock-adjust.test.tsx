@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { INVENTORY_FG_STOCK_KEY, INVENTORY_FG_STOCK_SUMMARY_KEY } from "@/features/inventory/fg/stock/stock.queries";
+import { INVENTORY_RM_STOCK_KEY, INVENTORY_RM_STOCK_SUMMARY_KEY } from "@/features/inventory/rm/stock/stock.queries";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -202,16 +204,17 @@ describe("useFormRMStockAdjust idempotency key lifecycle", () => {
         });
 
         const expectedKeys = [
-            ["inventory.rm.stock"],
-            ["inventory.rm.stock.summary"],
-            ["inventory", "rm", "stock", "summary"],
-            ["inventory-rm-stock"],
+            [INVENTORY_RM_STOCK_KEY],
+            [INVENTORY_RM_STOCK_SUMMARY_KEY],
             ["outlet-stock"],
             ["forecast"],
             ["forecast-others"],
         ];
         for (const queryKey of expectedKeys) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
+        }
+        for (const queryKey of [["inventory", "rm", "stock", "summary"], ["inventory-rm-stock"]]) {
+            expect(invalidate).not.toHaveBeenCalledWith({ queryKey, type: "all" });
         }
     });
 });
@@ -264,16 +267,17 @@ describe("useFormFGStockAdjust idempotency key lifecycle", () => {
         });
 
         const expectedKeys = [
-            ["inventory.fg.stock"],
-            ["inventory.fg.stock.summary"],
-            ["inventory", "fg", "stock", "summary"],
-            ["inventory-fg-stock"],
+            [INVENTORY_FG_STOCK_KEY],
+            [INVENTORY_FG_STOCK_SUMMARY_KEY],
             ["outlet-stock"],
             ["forecast"],
             ["forecast-others"],
         ];
         for (const queryKey of expectedKeys) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
+        }
+        for (const queryKey of [["inventory", "fg", "stock", "summary"], ["inventory-fg-stock"]]) {
+            expect(invalidate).not.toHaveBeenCalledWith({ queryKey, type: "all" });
         }
     });
 });

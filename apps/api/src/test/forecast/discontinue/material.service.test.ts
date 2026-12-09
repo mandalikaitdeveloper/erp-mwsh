@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { ResponseDiscontinueMaterialSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { listMaterials } from "../../../modules/application/forecast/discontinue/material/material.service.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import {
   ACTOR, PERIOD, PREFIX, cleanupDiscontinue, createFg, createOpenPo, createPrismaCallCounter, createRm, createSupplier, setAnchor, setRecipe, setStock,
 } from "./discontinue.fixtures.js";

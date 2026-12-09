@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { AmendCharges } from "@/features/purchase/po/components/actions/amend-charges";
 import type { AmendChargeRow, AmendFormValues, AmendState } from "@/features/purchase/po/components/actions/amend-form";
@@ -53,5 +54,32 @@ describe("AmendCharges discount rows (po-discount AC15, ui.md)", () => {
         unmount();
         render(<Harness charges={[discount]} rowAmounts={[discountRow]} />);
         expect(screen.queryByText(line)).toBeNull();
+    });
+});
+
+function StatefulHarness({ initial }: { initial: AmendState["charges"] }) {
+    const [charges, setCharges] = useState(initial);
+    const form = useForm<AmendFormValues>({ defaultValues: { charges } as Partial<AmendFormValues> });
+    return <FormProvider {...form}>
+        <AmendCharges charges={charges} currencyChanged={false} picker={picker} fieldErrors={{}} onChange={setCharges}
+            currency="IDR" rowAmounts={charges.map(() => vatRow)} sectionError={null} inactiveCategoryNotice={false} />
+    </FormProvider>;
+}
+
+describe("AmendCharges row identity (FT08)", () => {
+    test("keeps the DOM of a surviving row when an earlier row is removed", () => {
+        render(<StatefulHarness initial={[discount, vat]} />);
+        const survivor = screen.getByLabelText("Hapus biaya 2");
+        fireEvent.click(screen.getByLabelText("Hapus biaya 1"));
+        expect(screen.queryByLabelText("Hapus biaya 2")).toBeNull();
+        expect(screen.getByLabelText("Hapus biaya 1")).toBe(survivor);
+    });
+
+    test("keeps the DOM of the first row when a row is added after it", () => {
+        render(<StatefulHarness initial={[discount]} />);
+        const first = screen.getByLabelText("Hapus biaya 1");
+        fireEvent.click(screen.getByRole("button", { name: /Tambah biaya/ }));
+        expect(screen.getByLabelText("Hapus biaya 1")).toBe(first);
+        expect(screen.getByLabelText("Hapus biaya 2")).toBeDefined();
     });
 });

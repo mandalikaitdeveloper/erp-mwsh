@@ -1,6 +1,6 @@
 import { formatProductSize } from "@/lib/utils/product-size";
-import { FGFormSection } from "../../components/form/fg-form-section";
-import { RmRecommendationFields } from "../../components/form/rm-recommendation-fields";
+import { FGFormSection } from "@/features/inventory/fg/components/form/fg-form-section";
+import { RmRecommendationFields } from "@/features/inventory/fg/components/form/rm-recommendation-fields";
 import { useFormContext } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";

@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { ResponseProductionRecipeSchema } from "@erp/shared/production/recipe/recipe.schema";
 import app from "../../../app.js";
-import { createItem, updateItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem, updateItem } from "../../../modules/application/item/item.service.js";
 import { update as updateUnitConversion } from "../../../modules/application/master/unit-conversion/unit-conversion.service.js";
 import {
     PREFIX,

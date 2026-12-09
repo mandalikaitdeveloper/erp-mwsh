@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { takeDomainLock, PRODUCTION_RECIPE_GRAPH } from "../../../lib/locks.js";
-import { updateItem } from "../../../modules/application/item/shared/item.shared.js";
+import { updateItem } from "../../../modules/application/item/item.service.js";
 import * as conversionService from "../../../modules/application/master/unit-conversion/unit-conversion.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import {

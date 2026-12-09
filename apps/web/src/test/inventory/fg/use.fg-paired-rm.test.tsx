@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { INVENTORY_FG_KEY } from "@/features/inventory/fg/fg.queries";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -39,9 +40,10 @@ describe("useActionFGPairRm", () => {
         await act(() => result.current.mutateAsync({ slug: "fg-a", body: { mode: "NEW" } }));
 
         expect(vi.mocked(fgService.pairRm).mock.calls).toEqual([["fg-a", { mode: "NEW" }]]);
-        for (const queryKey of [["inventory.fg"], ["master.fg"], ["inventory.rm"], ["inventory", "issuance", "rm"], ["forecast.recipes"], ["forecast.recipe.bom"]]) {
+        for (const queryKey of [[INVENTORY_FG_KEY], ["inventory.rm"], ["inventory", "issuance", "rm"], ["forecast.recipes"], ["forecast.recipe.bom"]]) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
         }
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["master.fg"], type: "all" });
         expect(store.get(notificationAtom)).toMatchObject({ message: expect.stringContaining("Kertas") });
     });
 });

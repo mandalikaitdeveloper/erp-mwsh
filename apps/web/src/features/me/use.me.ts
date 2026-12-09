@@ -10,6 +10,7 @@ import type {
     ResponseMeProfileDTO,
     ResponsePhotoDTO,
 } from "@erp/shared/me/me.schema";
+import { ME_KEY } from "./me.queries";
 
 export function useMe() {
     return useQuery(meQueries.profile());
@@ -25,7 +26,7 @@ export function useFormMe() {
             mutationFn: (body) => meService.updateProfile(body),
             onSuccess: () => {
                 setNotif({ title: "Update Profil", message: "Berhasil memperbarui profil" });
-                queryClient.invalidateQueries({ queryKey: ["me"] });
+                queryClient.invalidateQueries({ queryKey: [ME_KEY] });
             },
         },
     );
@@ -41,7 +42,7 @@ export function useFormMe() {
         mutationFn: (file) => meService.uploadPhoto(file),
         onSuccess: () => {
             setNotif({ title: "Upload Foto", message: "Berhasil mengunggah foto profil" });
-            queryClient.invalidateQueries({ queryKey: ["me"] });
+            queryClient.invalidateQueries({ queryKey: [ME_KEY] });
         },
         onError: (err) => setErr({ message: err.message }),
     });
@@ -50,7 +51,7 @@ export function useFormMe() {
         mutationFn: () => meService.deletePhoto(),
         onSuccess: () => {
             setNotif({ title: "Hapus Foto", message: "Berhasil menghapus foto profil" });
-            queryClient.invalidateQueries({ queryKey: ["me"] });
+            queryClient.invalidateQueries({ queryKey: [ME_KEY] });
         },
         onError: (err) => setErr({ message: err.message }),
     });

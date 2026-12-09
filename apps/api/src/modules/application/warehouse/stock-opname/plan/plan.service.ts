@@ -5,7 +5,7 @@ import { nextStockDocumentNumber } from "../../../../../lib/stock-document-numbe
 import { stockRequestHash } from "../../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
-import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../item-stock/stock/stock-read.shared.js";
+import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../stock/stock-read.shared.js";
 import { warehouseScopeWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import {
     ACTIVE_STATUSES, accountName, domainInvalid, idempotencyConflict, isResultHidden, itemResultJoinSql, jakartaToday, loadDetail,

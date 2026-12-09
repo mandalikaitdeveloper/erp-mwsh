@@ -11,9 +11,9 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { RequestQCHandoverSchema, validateQCHandoverRequest, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { useHandoverReceive, useQCSurrenderOptions } from "../use.handover";
 import { handoverReceiptCheck } from "../handover-forms";
-import { applyQCIssues, showQCApiError } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { applyQCIssues, showQCApiError } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCDialogHeader, QCForm, QCFormError, qty } from "@/features/qc/components/qc-ui";
 
 // matches holds the receipt check that the officer confirmed (handoverReceiptCheck), or "" when not confirmed.
 type Values = { surrendered_by_user_slug: string; matches: string };

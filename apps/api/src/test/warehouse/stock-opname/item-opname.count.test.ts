@@ -7,7 +7,7 @@ import {
     ResponseStockOpnameItemOptionSchema, ResponseStockOpnameItemSchema, ResponseStockOpnameSchema,
     type QueryStockOpnameCorrectionDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "../item-stock/stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "../stock/stock.fixture.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, createPlanRow, systemActor, type Person } from "./fixtures.js";
 
 // Counts, add item, and corrections of an ITEM opname (BR13, BR59; AC15, AC34, AC115). Real Postgres; stock enters through the

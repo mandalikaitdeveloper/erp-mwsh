@@ -6,7 +6,7 @@ import * as countService from "../../../modules/application/warehouse/stock-opna
 import * as planService from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameItemSchema, ResponseStockOpnameSchema, type QueryStockOpnameItemDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { cleanupItemStock, newItem, newScaleWarehouses, newWarehouse, postStock, seedScaleItems, trashItem } from "../item-stock/stock.fixture.js";
+import { cleanupItemStock, newItem, newScaleWarehouses, newWarehouse, postStock, seedScaleItems, trashItem } from "../stock/stock.fixture.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, lockWaiters, systemActor, trackResultRows, waitUntil, type Person } from "./fixtures.js";
 
 // "Mulai hitung" of an ITEM opname (BR13, BR58, BR64; AC15, AC34, AC114, AC121, AC123). The snapshot lists the active items of

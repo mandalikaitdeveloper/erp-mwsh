@@ -28,7 +28,7 @@ import { RMIssuanceColumns } from "./table/columns";
 import { BulkSaveDialog } from "./form/bulk-save-dialog";
 import { LockDialog } from "./form/lock-dialog";
 import { RMIssuanceDisabled } from "@/features/auth/components/rm-issuance-disabled";
-import { defaultFormPeriod, defaultListRange } from "../../issuance-period";
+import { defaultFormPeriod, defaultListRange } from "@/features/inventory/issuance/issuance-period";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import type { ResponseRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 

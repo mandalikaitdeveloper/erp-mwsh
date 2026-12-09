@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useDebounce } from "@/shared/hooks";
-import { useDivisionTree } from "../../division/use.division";
+import { useDivisionTree } from "@/features/rbac/division/use.division";
 import { collectActiveDivisionIds, filterCopyRoleOptions } from "../copy-role";
 import { useRoles } from "../use.role";
 

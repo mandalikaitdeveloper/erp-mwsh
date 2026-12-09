@@ -9,7 +9,7 @@ import {
     rekapItemIssuance,
     saveItemIssuance,
 } from "../../../modules/application/item/issuance/issuance.service.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../forecast/rm/forecast-setting.snapshot.js";
 import { hold, lockWaiters, setFgForecastActive, waitUntil } from "./issuance-mode.fixture.js";
 

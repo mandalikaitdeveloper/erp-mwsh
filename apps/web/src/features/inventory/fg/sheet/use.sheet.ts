@@ -4,6 +4,7 @@ import { atom, useAtomValue, useSetAtom } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import * as sheetService from "./sheet.service";
+import { fgSheetQueries } from "./sheet.queries";
 import type {
     ResponseResyncOneDTO,
     ResponseResyncFailedDTO,
@@ -71,8 +72,7 @@ export function useFGResyncAll(open = false) {
     const [polling, setPolling] = useState(false);
 
     const status = useQuery<ResponseResyncAllStatusDTO, ApiClientError>({
-        queryKey: ["inventory.fg.sheet", "resyncAllStatus"],
-        queryFn: () => sheetService.getResyncAllStatus(),
+        ...fgSheetQueries.resyncAllStatus(),
         enabled: open || polling,
         retry: false,
         staleTime: 0,

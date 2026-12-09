@@ -7,9 +7,9 @@ import type {
     QueryStockOpnameDTO,
     ResponseStockOpnameListItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { STOCK_OPNAME_STATUS_LABELS, STOCK_OPNAME_STATUS_STYLES } from "../../stock-opname.labels";
-import { formatOpnameDate } from "../../stock-opname.format";
-import { formatYearMonthLabel } from "../../stock-opname.schema";
+import { STOCK_OPNAME_STATUS_LABELS, STOCK_OPNAME_STATUS_STYLES } from "@/features/warehouse/stock-opname/stock-opname.labels";
+import { formatOpnameDate } from "@/features/warehouse/stock-opname/stock-opname.format";
+import { formatYearMonthLabel } from "@/features/warehouse/stock-opname/stock-opname.schema";
 
 interface ColumnOptions {
     sortBy: QueryStockOpnameDTO["sortBy"];

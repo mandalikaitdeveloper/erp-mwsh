@@ -58,9 +58,9 @@ const groupIssuancesByRm = (issuances: IssuanceWithChannel[]): Map<string, Issua
 };
 
 const mapRekapItem = (rm: RMWithUnit, issuances: IssuanceWithChannel[]): ResponseRMIssuanceRekapDTO => {
-    let total_qty = 0;
+    // RM qty is Decimal(18,2): sum as decimals, convert once (D07).
+    const total_qty = issuances.reduce((total, issuance) => total.plus(issuance.qty), new Prisma.Decimal(0)).toNumber();
     const channels = issuances.map((issuance) => {
-        total_qty += Number(issuance.qty);
         return {
             channel_code: issuance.channel.code,
             channel_name: issuance.channel.name,
@@ -75,25 +75,27 @@ const mapRekapItem = (rm: RMWithUnit, issuances: IssuanceWithChannel[]): Respons
 };
 
 const mapResponse = (rm: RMWithUnit, issuances: IssuanceWithChannel[]): ResponseRMIssuanceDTO => {
-    const periodMap = new Map<string, number>();
+    // RM qty is Decimal(18,2): sum as decimals, convert once per value (D07).
+    const periodMap = new Map<string, Prisma.Decimal>();
     const channelMap = new Map<string, string>();
-    let total_qty = 0;
+    let total = new Prisma.Decimal(0);
 
     for (const issuance of issuances) {
         const key = `${issuance.year}-${issuance.month}`;
-        periodMap.set(key, (periodMap.get(key) ?? 0) + Number(issuance.qty));
+        periodMap.set(key, (periodMap.get(key) ?? new Prisma.Decimal(0)).plus(issuance.qty));
         if (!channelMap.has(issuance.channel.code)) {
             channelMap.set(issuance.channel.code, issuance.channel.name);
         }
-        total_qty += Number(issuance.qty);
+        total = total.plus(issuance.qty);
     }
+    const total_qty = total.toNumber();
 
     return {
         ...mapCommonResponse(rm, issuances),
         period_qtys: Array.from(periodMap.entries())
             .map(([k, qty]) => {
                 const [y, m] = k.split("-").map(Number);
-                return { year: y!, month: m!, qty };
+                return { year: y!, month: m!, qty: qty.toNumber() };
             })
             .sort((a, b) => b.year - a.year || b.month - a.month),
         channels: Array.from(channelMap.entries()).map(([code, name]) => ({ code, name })),
@@ -105,8 +107,6 @@ const mapResponse = (rm: RMWithUnit, issuances: IssuanceWithChannel[]): Response
     };
 };
 
-const REKAP_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty"]);
-const LIST_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty", "updated_at"]);
 export const EXPORT_MAX_ROWS = 50_000;
 // Every non-deleted RM is eligible in both modes; `is_others` has no effect (BR1).
 const ELIGIBLE_WHERE = Prisma.sql`rm.deleted_at IS NULL`;
@@ -126,14 +126,15 @@ const rmSearchClause = (search: string): Prisma.Sql => {
     return Prisma.sql`AND (rm.name ILIKE ${pattern} ESCAPE '\\' OR rm.barcode ILIKE ${pattern} ESCAPE '\\')`;
 };
 
-const LIST_ORDER_EXPR: Record<string, Prisma.Sql> = {
+// D05: the keys are the shared enums of the list and rekap queries.
+const LIST_ORDER_EXPR: Record<NonNullable<QueryRMIssuanceDTO["sortBy"]>, Prisma.Sql> = {
     rm_barcode: Prisma.sql`rm.barcode`,
     rm_name: Prisma.sql`rm.name`,
     total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
     updated_at: Prisma.sql`MAX(iss.updated_at)`,
 };
 
-const REKAP_ORDER_EXPR: Record<string, Prisma.Sql> = {
+const REKAP_ORDER_EXPR: Record<NonNullable<QueryRMIssuanceRekapDTO["sortBy"]>, Prisma.Sql> = {
     rm_barcode: Prisma.sql`rm.barcode`,
     rm_name: Prisma.sql`rm.name`,
     total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
@@ -153,8 +154,7 @@ type ReadOptions = { paginate?: boolean; selected?: readonly string[]; countOnly
 const paginateListRmIds = async (query: QueryRMIssuanceDTO, options: ReadOptions = {}): Promise<PagedRmIds> => {
     const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 10));
-    const sortKey = LIST_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
-    const orderExpr = LIST_ORDER_EXPR[sortKey]!;
+    const orderExpr = LIST_ORDER_EXPR[query.sortBy ?? "total_qty"];
     const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
     const searchClause = query.search ? rmSearchClause(query.search) : Prisma.empty;
@@ -203,8 +203,7 @@ const paginateListRmIds = async (query: QueryRMIssuanceDTO, options: ReadOptions
 
 const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO, options: ReadOptions = {}): Promise<PagedRmIds> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
-    const sortKey = REKAP_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
-    const orderExpr = REKAP_ORDER_EXPR[sortKey]!;
+    const orderExpr = REKAP_ORDER_EXPR[query.sortBy ?? "total_qty"];
     const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
     const searchClause = query.search ? rmSearchClause(query.search) : Prisma.empty;
@@ -542,7 +541,7 @@ export const report = async (request: RequestRMIssuanceReportDTO): Promise<Respo
         const cells: Record<string, ReportCellDTO> = { rm_barcode: item.rm_barcode, rm_name: item.rm_name, rm_unit: item.rm_unit, total_qty: item.total_qty, locked: item.locked_at !== null, updated_at: item.updated_at.toISOString() };
         periods.forEach(period => { cells[`period_${period.year}_${period.month}`] = item.period_qtys.find(value => value.year === period.year && value.month === period.month)?.qty ?? null; });
         const rows = grouped.get(result.productIdBySlug.get(item.rm_slug) ?? "") ?? [];
-        channels.forEach(channel => { cells[`channel_${channel.code}`] = rows.filter(row => row.channel.code === channel.code).reduce((total, row) => total + Number(row.qty), 0); });
+        channels.forEach(channel => { cells[`channel_${channel.code}`] = rows.filter(row => row.channel.code === channel.code).reduce((total, row) => total.plus(row.qty), new Prisma.Decimal(0)).toNumber(); });
         return Object.fromEntries(keys.map(key => [key, cells[key] ?? null]));
     }), total: result.items.length });
 }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });

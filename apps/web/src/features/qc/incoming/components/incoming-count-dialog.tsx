@@ -13,9 +13,9 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCount, useIncomingMutationSession } from "../use.incoming";
 import { canMatchSJ, countPathMapper, countReference, isCountableLot, type CountRow } from "../incoming-forms";
-import { applyQCIssues, keepRows, optionalText, showQCApiError, syncRows } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, QCQty, qty } from "../../components/qc-ui";
+import { applyQCIssues, keepRows, optionalText, showQCApiError, syncRows } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCDialogHeader, QCForm, QCFormError, QCQty, qty } from "@/features/qc/components/qc-ui";
 
 type PhysicalCountRow = Omit<CountRow, "short_qty" | "over_qty"> & { actual_qty: number | null };
 type Values = { rows: PhysicalCountRow[] };

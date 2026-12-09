@@ -1,8 +1,8 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatNumber } from "@/lib/utils";
-import { formatLaunchPeriod } from "../../prodev.labels";
-import { mergeMonths } from "../../prodev.months";
-import { useProdevSales } from "../../use.projection";
+import { formatLaunchPeriod } from "@/features/prodev/prodev.labels";
+import { mergeMonths } from "@/features/prodev/prodev.months";
+import { useProdevSales } from "@/features/prodev/use.projection";
 import { TabState } from "./tab-state";
 
 interface Props {

@@ -5,7 +5,7 @@ import { hasKey } from "../../../../../lib/utils/has-key.js";
 import { approverKeysFor } from "../../../forecast/internal/sign-off/sign-off.approver.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import {
-  computeUnitStage, findLegacyWorkOrderIds, unitHasPoAllocation, unitKeyOf, unitsOfWorkOrders, type UnitStage,
+  computeUnitStages, findLegacyWorkOrderIds, findWorkOrderIdsWithPoAllocation, unitKeyOf, unitsOfWorkOrders, type UnitStage, type UnitState,
 } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
 import { MAX_CANDIDATES, findOpenWorkOrderIds } from "./candidates.open-work-orders.shared.js";
@@ -45,7 +45,7 @@ const canAct = (actor: RequestUser, unit: SignOffUnit): boolean =>
 
 /**
  * Classifies the open Work Orders of a bucket: the visible ids, and one entry per unit that has an open Work Order.
- * Batched: one ref read, one group read, one legacy query, and one content read per unit (D09).
+ * Batched: the number of queries does not depend on the number of units (D09).
  */
 export const classifyOpenWorkOrders = async (
   db: Prisma.TransactionClient,
@@ -62,8 +62,8 @@ export const classifyOpenWorkOrders = async (
   const legacy = await findLegacyWorkOrderIds(db, refs.map((ref) => ref.id));
   const distinct = new Map<string, SignOffUnit>();
   for (const unit of unitOfRef) if (unit) distinct.set(unitKeyOf(unit), unit);
-  const states = new Map(await Promise.all([...distinct].map(async ([key, unit]) => [key, { unit, state: await computeUnitStage(db, unit) }] as const)));
-  const stageByKey = new Map<string, UnitStage>([...states].map(([key, entry]) => [key, entry.state.stage]));
+  const states = await computeUnitStages(db, [...distinct.values()]);
+  const stageByKey = new Map<string, UnitStage>([...states].map(([key, state]) => [key, state.stage]));
 
   const visible = new Set<number>();
   const releasedIds = new Set<number>();
@@ -74,14 +74,22 @@ export const classifyOpenWorkOrders = async (
     if (legacy.has(ref.id) || stage === "DIRILIS") releasedIds.add(ref.id);
   });
 
-  const projectionIds = [...states.values()].flatMap(({ unit }) => (unit.scope === "PRODEV" ? [unit.projectionId] : []));
+  const projectionIds = [...distinct.values()].flatMap((unit) => (unit.scope === "PRODEV" ? [unit.projectionId] : []));
   const labels = await loadProdevProjectionLabels(db, projectionIds);
   const prodevNames = new Map([...labels].map(([id, label]) => [id, label.name]));
 
-  const units = await Promise.all([...states].map(async ([, { unit, state }]): Promise<ResponseApproversUnitDTO> => {
+  // One read of the approved Work Orders and one of the PO allocations for all units (D09).
+  const actionable = [...states.values()].filter((state) => state.stage !== "DRAFT");
+  const approved = new Set(
+    (await db.rMWorkOrder.findMany({ where: { id: { in: actionable.flatMap((state) => state.workOrderIds) }, status: "APPROVED" }, select: { id: true } })).map((row) => row.id),
+  );
+  const allocated = await findWorkOrderIdsWithPoAllocation(db, [...states.values()].filter((state) => state.stage === "DIRILIS").flatMap((state) => state.workOrderIds));
+
+  const units = [...distinct].map(([key, unit]): ResponseApproversUnitDTO => {
+    const state = states.get(key) as UnitState;
     const base = { kind: unit.scope, key: naturalKeyOf(unit), label: labelOf(unit, prodevNames), wo_count: state.workOrderIds.length };
     if (state.stage === "DRAFT") return { ...base, stage: "DRAFT" };
-    const approvedCount = state.workOrderIds.length === 0 ? 0 : await db.rMWorkOrder.count({ where: { id: { in: state.workOrderIds }, status: "APPROVED" } });
+    const approvedCount = state.workOrderIds.filter((id) => approved.has(id)).length;
     const allApproved = state.workOrderIds.length > 0 && approvedCount === state.workOrderIds.length;
     const mayAct = canAct(actor, unit);
     return {
@@ -90,9 +98,9 @@ export const classifyOpenWorkOrders = async (
       approved_count: approvedCount,
       all_approved: allApproved,
       can_sign: mayAct && state.stage === "DIAJUKAN" && allApproved,
-      can_revoke: mayAct && state.stage === "DIRILIS" && !(await unitHasPoAllocation(db, state.workOrderIds)),
+      can_revoke: mayAct && state.stage === "DIRILIS" && !state.workOrderIds.some((id) => allocated.has(id)),
     };
-  }));
+  });
   units.sort((left, right) => KIND_ORDER[left.kind] - KIND_ORDER[right.kind] || left.label.localeCompare(right.label));
   return { visibleIds: openIds.filter((id) => visible.has(id)), releasedIds, units };
 };

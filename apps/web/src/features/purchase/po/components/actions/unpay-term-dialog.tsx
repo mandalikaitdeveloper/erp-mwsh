@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { formatCurrencyAmount } from "@/lib/utils";
-import { useActionPurchaseOrderPayTerm } from "../../use.po";
+import { useActionPurchaseOrderPayTerm } from "@/features/purchase/po/use.po";
 import { useConflictReload } from "./use-conflict-reload";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import {

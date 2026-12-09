@@ -12,7 +12,7 @@ import {
     type BulkApproveReviewRow,
     type BulkApproveSkippedRow,
 } from "../candidates.bulk";
-import { PURCHASE_ORDER_CATEGORY_LABELS } from "../../po.labels";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 
 type BulkApproveDialogProps = {
     /** Eligible WO of the selection, live: the dialog checks them again before submit (AB8). */

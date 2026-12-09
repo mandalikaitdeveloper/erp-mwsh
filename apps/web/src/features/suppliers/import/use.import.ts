@@ -5,6 +5,7 @@ import type { ApiClientError } from "@/lib/api";
 import { supplierImportQueries } from "./import.queries";
 import * as supplierImportService from "./import.service";
 import type { ResponseSupplierImport, ResponseEnqueueSupplierImport, ImportMode } from "./import.schema";
+import { SUPPLIER_KEY } from "../supplier.queries";
 
 export function useSupplierImportActions() {
     const setNotif = useSetAtom(notificationAtom);
@@ -29,7 +30,7 @@ export function useSupplierImportActions() {
     return {
         preview,
         execute,
-        invalidateSuppliers: () => qc.invalidateQueries({ queryKey: ["suppliers"], type: "all" }),
+        invalidateSuppliers: () => qc.invalidateQueries({ queryKey: [SUPPLIER_KEY], type: "all" }),
     };
 }
 

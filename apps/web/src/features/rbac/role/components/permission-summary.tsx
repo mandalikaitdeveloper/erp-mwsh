@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getPermissionScopes } from "../../permission/permission-scopes";
-import { usePermissionCatalog } from "../../permission/use.permission";
+import { getPermissionScopes } from "@/features/rbac/permission/permission-scopes";
+import { usePermissionCatalog } from "@/features/rbac/permission/use.permission";
 
 export function PermissionSummary({ permissions }: { permissions: readonly string[] }) {
     const { all, isLoading } = usePermissionCatalog();
