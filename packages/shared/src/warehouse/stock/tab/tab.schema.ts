@@ -5,7 +5,7 @@ import { zPaginated } from "../../../lib/paginated.js";
 
 // Detail Gudang tab "Stok" for item stock (docs/modules/warehouse/item-stock/api.md → Tab).
 // Route: GET /api/app/warehouse/:slug/item-stock. It lists the items of both types of one Warehouse from
-// the live balance (item-stock-live api.md). The old tab (`warehouse/stock/stock.schema.ts`) stays unchanged (BR30, AC23).
+// the live balance (item-stock-live api.md). The legacy tab contract is removed (stock-module-refactor BR10).
 
 // D05: the service maps each key to a column; no other sort value reaches SQL.
 // `group` is the default row order of the Forecast FG list (S7c1 decision k).
