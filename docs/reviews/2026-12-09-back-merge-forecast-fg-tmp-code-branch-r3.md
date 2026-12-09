@@ -45,3 +45,7 @@ Limitations: Tidak meninjau ulang seluruh slice sesuai batas ronde 3. Tidak menj
 
 - s2, s3: APPROVED. s4, s5: APPROVED in r1.
 - s1 F1 (BOM boost in `recipe-bom.shared.ts`): open at the cap. The author keeps the code and reports the dispute to the user (prompt-review rule 5). Reason: the BRIEF also says the Sementara pages must survive the `staging` → `main` release, and main PR #843 ships the boost in Recommendation Sementara; removing it here drops that behavior from `main` at the release. The two BRIEF lines conflict; the user decides. If the user chooses the strict reading, remove the `boosted` branch and the `avg_forecast` select in `recipe-bom.shared.ts` and the matching case in `recipe-bom.shared.test.ts`.
+
+## User decision
+
+- 2026-12-09: the user keeps the BOM boost (s1 F1 closed as "keep"). The CODE gate closes with this decision.

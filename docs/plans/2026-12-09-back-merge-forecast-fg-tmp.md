@@ -63,4 +63,4 @@ QA report: n/a — back-merge of reviewed main PRs; live browser QA only after t
 
 Lessons: main L504 → staging L518 (renumber only); L519 (review checkout in the scratchpad); L003 repeat (no new lesson)
 
-Open at the review cap: CODE r3 s1 F1 (BOM boost in `recipe-bom.shared.ts`), kept by the author; the user decides (`docs/reviews/2026-12-09-back-merge-forecast-fg-tmp-code-branch-r3.md`).
+Open at the review cap: CODE r3 s1 F1 (BOM boost in `recipe-bom.shared.ts`), kept by the author; user decision 2026-12-09: keep (`docs/reviews/2026-12-09-back-merge-forecast-fg-tmp-code-branch-r3.md`). Live browser QA: not run (user: no).
