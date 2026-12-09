@@ -37,6 +37,8 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 | GET | `/workorders`, `/workorder/:item_id/history` | item Work Orders only; allocation info keeps `rm_slug` only on old rows (none for items until S4) | `forecast:rm:read` | 200 | 401, 403, 404 | planned |
 | PUT | `/workorder` | body `item_id` replaces `rm_slug`; GENERAL Work Order of an item (BR13) | `forecast:rm:workorder-write` | 200 | 401, 403, 404, 409, 422 | planned |
 | DELETE | `/workorder/:item_id` | renamed from `/workorder/:rm_slug` | `forecast:rm:workorder-write` | 200 | 401, 403, 404, 409 | planned |
+| POST | `/workorder/:item_id/approve` | new (user, 2026-12-09, CODE review fe r1): approves the GENERAL Work Order of an item from the Recommendation, the same rules as the Purchase candidate approve (wo-signature BR12, BR25); body `RequestPurchaseRmCandidateApproveSchema`, response `ResponsePurchaseRmCandidateWorkOrderSchema` (reused, no new schema) | any of `purchase:po:{fragrance,local,import}:candidate-approve`; the service requires the key of the item's purchase bucket (BR10 group without the TESTER override); `forbidActAs` | 200 | 401, 403, 404, 409, 422 | planned |
+| PUT, DELETE | `/workorder/:item_id/correction` | new (same decision): saves or clears the recommendation correction of an item (wo-signature BR29); bodies `RequestPurchaseRmCandidateCorrectionSchema` / `RequestPurchaseRmCandidateCorrectionDeleteSchema`, responses reused | any of `purchase:po:{fragrance,local,import}:candidate-correction`; the service requires the key of the item's bucket | 200 | 401, 403, 404, 409, 422 | planned |
 | PUT | `/planning/override` | body `item_id` | `forecast:rm:adjust` | 200 | 401, 403, 404, 409, 422 | planned |
 | DELETE | `/planning/override/:item_id` | renamed | `forecast:rm:adjust` | 200 | 401, 403, 404 | planned |
 | PATCH | `/planning/visibility` | `item_ids` | `forecast:rm:adjust` | 200 | 401, 403, 404, 422 | planned |
@@ -89,5 +91,6 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-09 | RM Recommendation: `rm_slug` → `item_id`, RM identity → item identity, stock fields per BR8, anchor fields removed | yes, web app only, same PR | planned |
+| 2026-12-09 | `/workorder/:item_id/approve`, `/workorder/:item_id/correction` added (reused Purchase candidate schemas) | no (additive) | planned |
 | 2026-12-09 | `/anchor-groups/*` removed | yes, web app only, same PR | planned |
 | 2026-12-09 | `KERTAS_TESTER_SKU_PREFIXES`, `EXCLUDED_FORECAST_SKUS` in `@erp/shared` | no (additive) | planned |

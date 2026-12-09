@@ -161,7 +161,7 @@ items until S4; Prodev supply = 0 until S9; RM_ENGINE mode stops between S3b-1 a
 | BR10 | Planning group of an item: from its preferred `item_suppliers` row (fragrance supplier → FFO, IMPORT → FP Import, LOCAL → FP Local); without one, item category slug `fragrance-oil` → FFO, else FP Import | Old rule, key change only (`rm-planning.scope.shared.ts:89-93,291-292`) | service | planned |
 | BR11 | TESTER (Kertas Tester): FG items with SKU prefix `KT` and "Rencanakan Pembelian", and RM items with SKU prefix `KA-`. TESTER wins over the supplier group. The prefixes live in one named constant in `@erp/shared` | User, 2026-12-07, 2026-12-09 | service, contract | planned |
 | BR12 | The anchor group feature is removed: the Settings section, routes, preview, and every read. Its tables and rows stay untouched. The recommendation stays in the item unit with the rounding of a regular RM | User, 2026-12-01, 2026-12-07 | route, service, web | planned |
-| BR13 | Work Orders of items: one GENERAL Work Order per item and month. Save, reset, approve, correction, and history keep their behavior on items. Each change writes an item-keyed change row | ADR 0029; wo-signature | service, DB | planned |
+| BR13 | Work Orders of items: one GENERAL Work Order per item and month. Save, reset, approve, correction, and history keep their behavior on items. Approve and correction of an item run through item endpoints under `/forecast/rm`, with the Purchase candidate keys of the item's bucket, because the Purchase candidate endpoints stay on RM until S4. Each change writes an item-keyed change row | ADR 0029; wo-signature | service, DB | planned |
 | BR14 | Sign-off units stay (month, year, planning group). The fingerprint hashes `item_id` for item Work Orders; Prodev and Discontinue keep `rm_id` until S9. The migration ends no sign-off; an old active RM_GROUP sign-off reads STALE | User, 2026-12-09 | service | planned |
 | BR15 | Until S4, item Work Orders do not show in Kandidat WO and cannot be allocated to a PO | User, 2026-12-09 | service | planned |
 | BR16 | Notes (with revisions), visibility, need overrides, and corrections keep their rules on items (rm-notes BR1–BR9 and the existing planning rules). Discontinue keeps reading old RM notes until S9 | User, 2026-12-09 | service | planned |
@@ -200,6 +200,7 @@ Numbers assume need horizon 1, Open PO 0, and no override, unless the row says o
 | AC15 | BR4, BR7, BR11 | Given `KA-0.6MM` unit KG with conversion 1 KG = 232 PCS KTP, flagged `KTP-GOR` with recipe line `KA-0.6MM` = 1 PCS KTP, `KTP-GOR` forecast 2027-01 = 464 and stock 232, when the planner opens Kertas Tester for 2027-01, then `KA-0.6MM` need = 1 KG and `KTP-GOR` recommendation = 232 | `/forecast/rm?group=TESTER` | service test |
 | AC16 | BR12 | Given a planner with `forecast:rm:anchor-groups`, when the planner opens Forecast Settings, then no anchor group section shows, and `GET /api/app/forecast/rm/anchor-groups` returns 404 | `/forecast/settings` | route test + visual |
 | AC17 | BR13 | Given R1 has a GENERAL Work Order for 2027-01, when a planner saves a second GENERAL Work Order for R1 in 2027-01, then the existing row changes (no second row) and one change row with R1's `item_id` is written | `/forecast/rm` | service test |
+| AC17b | BR13 | Given R1 (bucket FP Local) has a DRAFT Work Order in a DIAJUKAN unit, when a user with `purchase:po:local:candidate-approve` approves it from the Recommendation, then it is APPROVED with the approver; a user with only `purchase:po:import:candidate-approve` gets 403 | `/forecast/rm?group=FP_LOCAL` | route test |
 | AC18 | BR14 | Given an active maker sign-off of FP Local 2026-12 stored before the migration, when the planner opens FP Local 2026-12 after the migration, then its status is STALE and the stage is DRAFT | `/forecast/rm?group=FP_LOCAL` | service test |
 | AC19 | BR14 | Given a Prodev unit with a Work Order of old RM X and a valid sign-off, when S3b is deployed, then the Prodev sign-off stays VALID | - | service test |
 | AC20 | BR15 | Given an APPROVED item Work Order in a DIRILIS unit, when a buyer opens Kandidat WO, then the Work Order does not show | `/purchase/po/candidates` | service test |
@@ -217,7 +218,7 @@ Numbers assume need horizon 1, Open PO 0, and no override, unless the row says o
 | AC31 | BR27 | Given a FINALIZED `rm_forecasts` item row of R1 for 2027-01, when the RM run runs for 2027-01, then the row does not change | - | service test |
 | AC32 | BR3, BR22 | Given an old `rm_forecasts` row of RM X and an item row of R1 for 2027-01, when the planner opens Master RM in RM_ENGINE mode, then only R1 shows and totals count only R1 | `/forecast/rm` | service test |
 
-QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC26b), white box BR1–BR21; S3b-2 black box AC27–AC32, white box BR22–BR27.
+QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC17b, AC26b), white box BR1–BR21; S3b-2 black box AC27–AC32, white box BR22–BR27.
 
 ## Abuse cases
 
@@ -273,6 +274,7 @@ QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC26b), white b
 
 ### Session 2026-12-09 (build)
 
+- Finding (CODE review fe r1, slice 3 F1): the Review Work Order dialog called the Purchase candidate approve and correction endpoints, which stay on RM until S4. Q: approve and correction of item Work Orders? → A: item endpoints under `/forecast/rm` with the same keys. Applied: BR13, AC17b, `api.md`.
 - Finding (T19): Forecast Discontinue reuses `RmNoteCell`, and the note endpoints now take `item_id`, so a Discontinue note edit would fail until S9. Q: Discontinue notes until S9? → A: read-only until S9 (text only, no edit or history). Applied: BR21, AC26b, `staging` gaps.
 
 ## Ready
