@@ -46,8 +46,8 @@ export function NeedOverrideDialog({ row, period, open, onOpenChange, onSubmit, 
         <div className="shrink-0 rounded-md bg-primary/10 p-2.5"><PencilLine className="size-5 text-primary" /></div>
         <div className="min-w-0 space-y-1">
           <DialogTitle className="text-base font-bold text-foreground">Ubah Kebutuhan RM</DialogTitle>
-          <DialogDescription className="text-sm">{row.rm_name} · {formatForecastPeriod(period.month, period.year)}</DialogDescription>
-          <p className="text-[9px] text-muted-foreground">{row.rm_code ?? "Tanpa kode"}</p>
+          <DialogDescription className="text-sm">{row.name} · {formatForecastPeriod(period.month, period.year)}</DialogDescription>
+          <p className="text-[9px] text-muted-foreground">{row.sku}</p>
         </div>
       </DialogHeader>
       <div className="grid grid-cols-2 gap-3 rounded-md border border-border bg-muted/50 p-4">

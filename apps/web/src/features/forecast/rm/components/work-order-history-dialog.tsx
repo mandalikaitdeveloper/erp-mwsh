@@ -142,10 +142,10 @@ export function WorkOrderHistoryDialog({
 
     useEffect(() => {
         setPage(1);
-    }, [row?.rm_slug, month, year]);
+    }, [row?.item_id, month, year]);
 
     const historyQuery = useForecastRmWorkOrderHistory(
-        row?.rm_slug ?? "",
+        row?.item_id ?? "",
         { month, year, page, take: TAKE },
         Boolean(row),
     );
@@ -165,7 +165,7 @@ export function WorkOrderHistoryDialog({
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">
-                            Riwayat Work Order — {row.rm_name}
+                            Riwayat Work Order — {row.name}
                         </DialogTitle>
                         <DialogDescription className="text-xs text-muted-foreground">
                             Periode {formatForecastPeriod(month, year)} · {total} Catatan

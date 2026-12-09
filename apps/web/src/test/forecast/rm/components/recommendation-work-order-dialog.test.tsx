@@ -24,7 +24,7 @@ const wrapper = ({ children }: { children: ReactNode }) =>
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
 
 const row = {
-    rm_slug: "rm-a", rm_name: "RM A", uom: "KG",
+    item_id: "rm-a", name: "RM A", uom: "KG",
     work_order_status: "DRAFT", work_order_quantity: 120, work_order_id: 7, work_order_version: 3,
     recommendation_correction: { quantity: 100, reason: "Buffer", version: 2, updated_by: null, updated_at: null },
     planning: { purchase_category: "IMPORT" },

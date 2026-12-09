@@ -24,7 +24,7 @@ vi.mock("@/features/auth/use.permissions", () => {
     return { usePermissions: () => ({ has, hasAny: (keys: string[]) => keys.some(has), hasAll: (keys: string[]) => keys.every(has) }) };
 });
 const rowData: ResponseForecastRmDTO = {
-    rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
+    item_id: "kain-katun", sku: "RM-001", name: "Kain Katun", item_type: "RM",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
     total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, safety_percentage: 0, mape: 12.3456,
     sales_history: [
@@ -135,7 +135,7 @@ test("shows the recommendation with 2 decimals, like the Work Order default, and
     expect(screen.getByTestId("recommendation").textContent).toBe("0,25Perlu beli");
     expect(screen.getByTestId("recommendation").textContent).toContain("Perlu beli");
     fireEvent.click(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" }));
-    expect(onEditNeed).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }), expect.objectContaining({ month: 1, year: 2026 }));
+    expect(onEditNeed).toHaveBeenCalledWith(expect.objectContaining({ item_id: "kain-katun" }), expect.objectContaining({ month: 1, year: 2026 }));
 });
 
 test("locked needs and read-only users cannot edit", () => {
@@ -170,7 +170,7 @@ describe("Work Order quantity, correction, and status columns", () => {
         expect(screen.getByTestId("recommendation_correction").textContent).toBe("250Buffer");
         expect(screen.getByTestId("work_order_review").textContent).toContain("Koreksi");
         // The correction moved out of the Material cell.
-        expect(within(screen.getByTestId("rm_name")).queryByRole("status")).toBeNull();
+        expect(within(screen.getByTestId("sku")).queryByRole("status")).toBeNull();
     });
 
     test.each([
@@ -181,7 +181,7 @@ describe("Work Order quantity, correction, and status columns", () => {
     ])("$label: status text and row color", ({ label, workOrder, correction: rowCorrection, strip }) => {
         render(<Table workOrder={workOrder} correction={rowCorrection} />);
         expect(within(screen.getByTestId("work_order_review")).getByText(label)).toBeTruthy();
-        const first = screen.getByTestId("rm_name").className;
+        const first = screen.getByTestId("sku").className;
         const other = screen.getByTestId("moq").className;
         if (strip) {
             expect(first).toContain(`shadow-[inset_4px_0_0_var(--color-${strip})]`);
@@ -196,11 +196,11 @@ describe("Work Order quantity, correction, and status columns", () => {
     test("the strip follows the first visible data column after reorder, hiding, and the select column", () => {
         const approved = { status: "APPROVED" as const, quantity: 10 };
         const strip = "shadow-[inset_4px_0_0_var(--color-success)]";
-        const view = render(<Table workOrder={approved} columnOrder={["moq", "rm_name"]} withSelect />);
+        const view = render(<Table workOrder={approved} columnOrder={["moq", "sku"]} withSelect />);
         expect(screen.getByTestId("moq").className).toContain(strip);
-        expect(screen.getByTestId("rm_name").className).not.toContain(strip);
+        expect(screen.getByTestId("sku").className).not.toContain(strip);
         expect(screen.getByTestId("select").className).not.toContain(strip);
-        view.rerender(<Table workOrder={approved} columnVisibility={{ rm_name: false }} withSelect />);
+        view.rerender(<Table workOrder={approved} columnVisibility={{ sku: false, name: false }} withSelect />);
         expect(screen.getByTestId("moq").className).toContain(strip);
     });
 
@@ -209,7 +209,7 @@ describe("Work Order quantity, correction, and status columns", () => {
         permission.keys = new Set(["purchase:po:local:candidate-correction"]);
         render(<Table workOrder={{ status: "DRAFT", quantity: 10 }} />);
         fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        expect(onReviewWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }));
+        expect(onReviewWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ item_id: "kain-katun" }));
     });
 
     test("a row without a Work Order offers the correction review and shows a correction as Koreksi", () => {
@@ -218,7 +218,7 @@ describe("Work Order quantity, correction, and status columns", () => {
         const view = render(<Table workOrder={null} />);
         expect(within(screen.getByTestId("work_order_review")).getByText("Belum ada")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        expect(onReviewWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }));
+        expect(onReviewWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ item_id: "kain-katun" }));
         view.rerender(<Table workOrder={null} correction={correction} />);
         expect(within(screen.getByTestId("work_order_review")).getByText("Koreksi")).toBeTruthy();
         expect(screen.getByTestId("moq").className).toContain("bg-destructive/5");
@@ -245,97 +245,11 @@ describe("Work Order quantity, correction, and status columns", () => {
     });
 });
 
-const ANCHOR_COLUMN_IDS = ["anchor_group", "anchor_yield"];
-// Removed from the TESTER tab by the user decision 2026-11-12.
-const REMOVED_ANCHOR_COLUMN_IDS = ["anchor_role", "anchor_sheets", "anchor_packs", "anchor_paired_fg_stock", "anchor_minimum_order", "anchor_coverage_months"];
+// BR12 (S3b-1): the anchor group feature is gone. The tests of the anchor columns, the Base column, and the
+// member Final tooltip are removed (L234); this block proves the TESTER tab has the plain columns of every tab.
+const REMOVED_ANCHOR_COLUMN_IDS = ["anchor_group", "anchor_yield", "recommendation_base", "anchor_role", "anchor_sheets", "anchor_packs", "anchor_paired_fg_stock", "anchor_minimum_order", "anchor_coverage_months"];
 
-test("TESTER-only columns: the TESTER tab shows Grup and Yield only, the FFO tab shows neither", () => {
-    const testerRow: ResponseForecastRmDTO = {
-        ...rowData,
-        planning: {
-            source: "FG_BOM",
-            group: "TESTER",
-            supplier_priority_valid: true,
-            work_order_id: null,
-            hidden_at: null,
-            effective_horizon: 1,
-            monthly: [{ month: 1, year: 2026, source_need: 100, override_need: null, effective_need: 100, locked: false }],
-            safety_stock: 10,
-            total_need: 100,
-            total_need_two_months: 100,
-            recommendation_quantity: 784.74,
-            anchor: {
-                role: "MEMBER",
-                group_id: 1,
-                group_name: "Kertas Absorb 0.6MM",
-                sheets: 500,
-                packs: 5,
-                paired_fg_stock: 1200,
-                coverage_months: 2.5,
-                anchor_overridden: false,
-                minimum_order_packs: 20,
-                minimum_order_stock_quantity: 714.29,
-                yield_per_anchor_unit: 144,
-            },
-        },
-    };
-    const options = {
-        periods: [{ month: 1, year: 2026 }],
-        fgForecastActive: true,
-        onEditSafetyRatio: vi.fn(),
-        onRunRow: vi.fn(),
-        onResetRow: vi.fn(),
-        onWorkOrder: vi.fn(),
-        onEditHorizon: vi.fn(),
-        onEditNeed: vi.fn(),
-    };
-
-    const ffoIds = getRmRecommendationColumns({ ...options, group: "FFO" }).map((c) => c.id);
-    for (const id of [...ANCHOR_COLUMN_IDS, ...REMOVED_ANCHOR_COLUMN_IDS]) expect(ffoIds).not.toContain(id);
-
-    const testerColumns = getRmRecommendationColumns({ ...options, group: "TESTER" });
-    const testerIds = testerColumns.map((c) => c.id);
-    for (const id of ANCHOR_COLUMN_IDS) expect(testerIds).toContain(id);
-    for (const id of REMOVED_ANCHOR_COLUMN_IDS) expect(testerIds).not.toContain(id);
-
-    function TesterTable() {
-        const table = useReactTable({ data: [testerRow], columns: testerColumns, getCoreRowModel: getCoreRowModel() });
-        return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
-    }
-
-    render(<TesterTable />);
-    expect(screen.getByRole("columnheader", { name: "Grup" })).toBeTruthy();
-    expect(screen.getByTestId("anchor_group").textContent).toBe("Kertas Absorb 0.6MM");
-    // A member shows its group yield (pcs per anchor unit).
-    expect(screen.getByRole("columnheader", { name: "Yield (pcs/unit)" })).toBeTruthy();
-    expect(screen.getByTestId("anchor_yield").textContent).toBe("144");
-    for (const name of ["Peran", "Lembar", "Pack", "Stok FG pasangan", "Minimum beli", "Coverage (bln)"]) {
-        expect(screen.queryByRole("columnheader", { name })).toBeNull();
-    }
-    // Audit #15: the recommendation shows 2 decimals, the same value the Work Order dialog proposes.
-    expect(screen.getByTestId("recommendation").textContent).toContain("784,74");
-    // Audit #12/#15: a member labels its stock as FG stock.
-    expect(screen.getByTestId("net_stock").textContent).toContain("Stok FG");
-});
-
-describe("anchor-group BR19: Rekomendasi Base and Final Rekomendasi in the TESTER tab", () => {
-    const planning = (anchor: NonNullable<NonNullable<ResponseForecastRmDTO["planning"]>["anchor"]>, recommendation: number): ResponseForecastRmDTO["planning"] => ({
-        source: "FG_BOM", group: "TESTER", supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1,
-        monthly: [{ month: 1, year: 2026, source_need: 100, override_need: null, effective_need: 100, locked: false }],
-        safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: recommendation, anchor,
-    });
-    const anchorBase = {
-        group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0, paired_fg_stock: null, coverage_months: null,
-        anchor_overridden: false, minimum_order_packs: null, minimum_order_stock_quantity: null,
-    };
-    const member: ResponseForecastRmDTO = {
-        ...rowData, rm_slug: "ktp", rm_name: "KTP", recommendation_quantity: 86_768,
-        planning: planning({ ...anchorBase, role: "MEMBER", yield_per_anchor_unit: 232, base_recommendation_quantity: 86_565, recommendation_sheets: 374 }, 86_768),
-    };
-    const anchor: ResponseForecastRmDTO = {
-        ...rowData, rm_slug: "ka", rm_name: "KA", recommendation_quantity: 746.25,
-        planning: planning({ ...anchorBase, role: "ANCHOR", yield_per_anchor_unit: null, base_recommendation_quantity: null, recommendation_sheets: null }, 746.25),
-    };
+describe("Kertas Tester tab columns (BR12, AC14, AC16)", () => {
     const options = {
         periods: [{ month: 1, year: 2026 }], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(),
         onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(),
@@ -343,61 +257,24 @@ describe("anchor-group BR19: Rekomendasi Base and Final Rekomendasi in the TESTE
     function GroupTable({ group, rows }: { group: string; rows: ResponseForecastRmDTO[] }) {
         const columns = getRmRecommendationColumns({ ...options, group });
         const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() });
-        return <table><thead>{table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id} data-testid={`row-${r.original.rm_slug}`}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+        return <table><thead>{table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead>
+            <tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
     }
 
-    test("labels the columns, shows the Base of a member, and a dash on the anchor row", () => {
-        render(<GroupTable group="TESTER" rows={[anchor, member]} />);
-        const ids = getRmRecommendationColumns({ ...options, group: "TESTER" }).map((column) => column.id);
-        expect(ids.indexOf("recommendation_base")).toBe(ids.indexOf("recommendation") - 1);
-        expect(screen.getByRole("columnheader", { name: /Rekomendasi Base/ })).toBeTruthy();
-        expect(screen.getByRole("columnheader", { name: /Final Rekomendasi/ })).toBeTruthy();
-        const memberRow = within(screen.getByTestId("row-ktp"));
-        expect(memberRow.getByTestId("recommendation_base").textContent).toBe("86.565");
-        expect(memberRow.getByTestId("recommendation").textContent).toContain("86.768");
-        const anchorRow = within(screen.getByTestId("row-ka"));
-        expect(anchorRow.getByTestId("recommendation_base").textContent).toBe("—");
-        expect(anchorRow.getByTestId("recommendation").textContent).toContain("746,25");
-        expect(anchorRow.getByTestId("recommendation").querySelector('[data-slot="tooltip-trigger"]')).toBeNull();
+    test("TESTER has the same columns as FFO and no anchor, pack, yield, or Base column", () => {
+        const testerIds = getRmRecommendationColumns({ ...options, group: "TESTER" }).map((column) => column.id);
+        expect(testerIds).toEqual(getRmRecommendationColumns({ ...options, group: "FFO" }).map((column) => column.id));
+        for (const id of REMOVED_ANCHOR_COLUMN_IDS) expect(testerIds).not.toContain(id);
     });
 
-    test("a hover on the member Final shows the calculation from server values", async () => {
-        // Radix positions the tooltip with ResizeObserver, which jsdom lacks.
-        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-        render(<GroupTable group="TESTER" rows={[member]} />);
-        const trigger = within(screen.getByTestId("recommendation")).getByRole("button", { name: /Rincian Final Rekomendasi KTP/ });
-        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
-        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
-
-        const tooltip = await screen.findByRole("tooltip");
-        expect(within(tooltip).getByText("Rekomendasi Base 86.565 ÷ Yield 232")).toBeTruthy();
-        expect(within(tooltip).getByText("Dibulatkan ke atas: 374 lembar")).toBeTruthy();
-        expect(within(tooltip).getByText("374 × 232 = 86.768")).toBeTruthy();
-        vi.unstubAllGlobals();
-    });
-
-    test("CODE branch r1 F1: a decimal yield shows its stored precision and the 2-decimal rounding", async () => {
-        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-        const decimal: ResponseForecastRmDTO = {
-            ...member, recommendation_quantity: 1.24,
-            planning: planning({ ...anchorBase, role: "MEMBER", yield_per_anchor_unit: 1.234567, base_recommendation_quantity: 1, recommendation_sheets: 1 }, 1.24),
-        };
-        render(<GroupTable group="TESTER" rows={[decimal]} />);
-        const trigger = within(screen.getByTestId("recommendation")).getByRole("button", { name: /Rincian Final Rekomendasi KTP/ });
-        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
-        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
-
-        const tooltip = await screen.findByRole("tooltip");
-        expect(within(tooltip).getByText("Rekomendasi Base 1 ÷ Yield 1,234567")).toBeTruthy();
-        expect(within(tooltip).getByText("1 × 1,234567, dibulatkan ke atas ke 2 desimal = 1,24")).toBeTruthy();
-        vi.unstubAllGlobals();
-    });
-
-    test("other tabs keep the label Rekomendasi and have no Base column", () => {
-        render(<GroupTable group="FFO" rows={[rowData]} />);
-        expect(getRmRecommendationColumns({ ...options, group: "FFO" }).map((column) => column.id)).not.toContain("recommendation_base");
-        expect(screen.queryByRole("columnheader", { name: /Final Rekomendasi/ })).toBeNull();
+    test("TESTER labels the column Rekomendasi and shows the plain quantity of a KT FG item", () => {
+        const ktRow: ResponseForecastRmDTO = { ...rowData, item_id: "kt", sku: "KTP-GOR", name: "Tester GOR", item_type: "FG", recommendation_quantity: 86_768 };
+        const planning: ResponseForecastRmDTO["planning"] = { source: "FG_BOM", group: "TESTER", supplier_priority_valid: true, purchase_category: null, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 100, override_need: null, effective_need: 100, locked: false }], safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: 86_768 };
+        render(<GroupTable group="TESTER" rows={[{ ...ktRow, planning }]} />);
         expect(screen.getByRole("columnheader", { name: /^Rekomendasi/ })).toBeTruthy();
+        expect(screen.queryByRole("columnheader", { name: /Final Rekomendasi|Rekomendasi Base/ })).toBeNull();
+        expect(screen.getByTestId("recommendation").textContent).toContain("86.768");
+        expect(within(screen.getByTestId("recommendation")).queryByRole("button")).toBeNull();
     });
 });
 
@@ -434,7 +311,7 @@ describe("Open PO cell, Work Order PO gap marker", () => {
     });
 });
 
-test("rm-stock BR9: Net Stock shows \"Belum SO bulan ini\" with the last balance only without available paired FG stock", () => {
+test("BR8: Net Stock shows one live Stok value, with no Belum SO mark and no earlier balance", () => {
     const options = {
         periods: [{ month: 11, year: 2026 }],
         fgForecastActive: true,
@@ -448,24 +325,17 @@ test("rm-stock BR9: Net Stock shows \"Belum SO bulan ini\" with the last balance
     function StockTable({ row }: { row: ResponseForecastRmDTO }) {
         const columns = getRmRecommendationColumns({ ...options, group: "FFO" });
         const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
-        return <table><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+        return <table><thead>{table.getHeaderGroups().map(g => <tr key={g.id}>{g.headers.map(h => <th key={h.id} colSpan={h.colSpan}>{h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}</th>)}</tr>)}</thead>
+            <tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
     }
 
-    const { rerender } = render(<StockTable row={{ ...rowData, current_stock: 0, stock_last_balance: { period_month: "2026-10", qty: 3119 } }} />);
-    const cell = screen.getByTestId("net_stock");
-    expect(within(cell).getByText("Belum SO bulan ini")).toBeTruthy();
-    expect(within(cell).getByText("Saldo terakhir Okt 2026: 3.119")).toBeTruthy();
-
-    rerender(<StockTable row={{ ...rowData, current_stock: 746, paired_fg_stock: { fg_code: "BUK-L", rm_stock: 0, fg_stock: 746 }, stock_last_balance: { period_month: "2026-10", qty: 500 } }} />);
-    expect(within(screen.getByTestId("net_stock")).queryByText("Belum SO bulan ini")).toBeNull();
-    expect(within(screen.getByTestId("net_stock")).queryByText("Saldo terakhir Okt 2026: 500")).toBeNull();
-
-    rerender(<StockTable row={{ ...rowData, current_stock: 0, paired_fg_stock: { fg_code: "BUK-L", rm_stock: 0, fg_stock: 0 }, stock_last_balance: { period_month: "2026-10", qty: 500 } }} />);
-    expect(within(screen.getByTestId("net_stock")).getByText("Belum SO bulan ini")).toBeTruthy();
-    expect(within(screen.getByTestId("net_stock")).getByText("Saldo terakhir Okt 2026: 500")).toBeTruthy();
-
-    rerender(<StockTable row={{ ...rowData, stock_last_balance: null }} />);
-    expect(within(screen.getByTestId("net_stock")).queryByText("Belum SO bulan ini")).toBeNull();
+    render(<StockTable row={{ ...rowData, current_stock: 73 }} />);
+    const cell = within(screen.getByTestId("net_stock"));
+    expect(cell.getByText("Stok: 73")).toBeTruthy();
+    expect(cell.queryByText(/Belum SO/)).toBeNull();
+    expect(cell.queryByText(/Saldo terakhir/)).toBeNull();
+    expect(screen.queryByTestId("in_qc")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /Di QC/ })).toBeNull();
 });
 
 test("shows the Recommendation model only for an RM engine source", () => {

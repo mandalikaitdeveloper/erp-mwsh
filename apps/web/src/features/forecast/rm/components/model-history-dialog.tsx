@@ -19,7 +19,7 @@ import { useForecastRmModelHistory } from "../use.rm";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ResponseRmModelHistoryItemDTO } from "@erp/shared/forecast/rm/rm-model-history.schema";
 
-export type ModelHistoryTarget = Pick<ResponseForecastRmDTO, "rm_slug" | "rm_code" | "rm_name">;
+export type ModelHistoryTarget = Pick<ResponseForecastRmDTO, "item_id" | "sku" | "name">;
 
 const NONE = "–";
 const SKELETON_ROWS = 3;
@@ -70,18 +70,18 @@ type ModelHistoryDialogProps = {
 };
 
 export function ModelHistoryDialog({ row, onOpenChange }: ModelHistoryDialogProps) {
-    const query = useForecastRmModelHistory(row?.rm_slug ?? "", row !== null);
+    const query = useForecastRmModelHistory(row?.item_id ?? "", row !== null);
     if (!row) return null;
 
     const items = query.data?.items ?? [];
     const notFound = query.error instanceof ApiClientError && query.error.status === 404;
-    const code = row.rm_code ? ` (${row.rm_code})` : "";
+    const code = ` (${row.sku})`;
 
     return (
         <Dialog open onOpenChange={onOpenChange}>
             <DialogContent className="max-w-5xl">
                 <DialogHeader>
-                    <DialogTitle>Riwayat Model · {row.rm_name}{code}</DialogTitle>
+                    <DialogTitle>Riwayat Model · {row.name}{code}</DialogTitle>
                     <DialogDescription>Model yang dipakai Forecast RM per periode, dipilih Auto atau manual.</DialogDescription>
                 </DialogHeader>
                 {query.isError ? (

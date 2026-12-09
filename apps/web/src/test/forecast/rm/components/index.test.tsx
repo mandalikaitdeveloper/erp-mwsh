@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { simulateTabOrderFocus } from "../../keyboard";
 
+const { KAIN_ID, OTHER_ID } = vi.hoisted(() => ({ KAIN_ID: "11111111-1111-4111-8111-111111111111", OTHER_ID: "22222222-2222-4222-8222-222222222222" }));
 const planningMocks = vi.hoisted(() => ({
     exportCsv: vi.fn(), printPdf: vi.fn(), visibility: vi.fn(),
     horizon: vi.fn().mockResolvedValue(undefined),
@@ -58,7 +59,7 @@ vi.mock("@/features/forecast/settings/settings.service", () => ({
 vi.mock("@/features/forecast/rm/rm.service", () => ({
     list: vi.fn().mockResolvedValue({
         items: [{
-            rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
+            item_id: KAIN_ID, sku: "RM-001", name: "Kain Katun", item_type: "RM",
             z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
             total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0,
             sales_history: [
@@ -145,11 +146,11 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Hide RM" }));
         const dialog = screen.getByRole("dialog");
         expect(within(dialog).queryByText(/WO periode ini/)).toBeNull();
-        expect(within(dialog).getByRole("searchbox", { name: "Cari material berdasarkan nama atau barcode" })).toBeTruthy();
+        expect(within(dialog).getByRole("searchbox", { name: "Cari material berdasarkan SKU atau nama" })).toBeTruthy();
         await waitFor(() => expect(within(dialog).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(false));
         fireEvent.click(within(dialog).getByRole("button", { name: "Pilih semua" }));
         fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut" }));
-        expect(planningMocks.visibility).toHaveBeenCalledWith({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
+        expect(planningMocks.visibility).toHaveBeenCalledWith({ item_ids: [KAIN_ID], month: 1, year: 2026, hidden: true });
     });
     test("retains selected Hide RM action alongside bulk picker", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
@@ -160,13 +161,13 @@ describe("ForecastRmList", () => {
         expect(within(selectedTools).getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
         expect(screen.getAllByRole("button", { name: "Batal pilih" })).toHaveLength(1);
         fireEvent.click(screen.getByRole("button", { name: "Hide RM (1)" }));
-        expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
+        expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ item_ids: [KAIN_ID], month: 1, year: 2026, hidden: true });
     });
     // wo-single-approval AC24, AC25 (2026-11-13): bulk approval returns to the toolbar; row review stays.
     test("offers Work Order approval from the selection toolbar and from row review", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
-        localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["rm_name", "moq", "bulk_approve", "recipe_safety_stock_avg"]));
-        localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({ left: ["rm_name", "moq", "bulk_approve"], right: [] }));
+        localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["sku", "moq", "bulk_approve", "recipe_safety_stock_avg"]));
+        localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({ left: ["sku", "moq", "bulk_approve"], right: [] }));
         renderList();
         await screen.findByText("RM-001");
         const table = screen.getByRole("table");
@@ -192,7 +193,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lanjut" }));
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "3 bulan" }));
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Simpan horizon" }));
-        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ rm_slugs: ["kain-katun"], total_need_horizon: 3 }));
+        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ item_ids: [KAIN_ID], total_need_horizon: 3 }));
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(screen.getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
     });
@@ -201,7 +202,7 @@ describe("ForecastRmList", () => {
         const page = await rmService.list({});
         const row = page.items[0]!;
         vi.mocked(rmService.list).mockResolvedValueOnce({ ...page, total: 2, take: 1 });
-        vi.mocked(planningService.report).mockResolvedValue([row, { ...row, rm_slug: "another-page", rm_name: "Other Page", rm_code: "RM-002" }]);
+        vi.mocked(planningService.report).mockResolvedValue([row, { ...row, item_id: OTHER_ID, name: "Other Page", sku: "RM-002" }]);
         renderList(); await screen.findByText("RM-001");
         expect(screen.queryByText("RM-002")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Bulk horizon" }));
@@ -212,7 +213,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(within(picker).getByRole("button", { name: "Lanjut" }));
         fireEvent.click(screen.getByRole("button", { name: "3 bulan" }));
         fireEvent.click(screen.getByRole("button", { name: "Simpan horizon" }));
-        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ rm_slugs: ["kain-katun", "another-page"], total_need_horizon: 3 }));
+        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ item_ids: [KAIN_ID, OTHER_ID], total_need_horizon: 3 }));
         expect(planningService.report).toHaveBeenCalledWith(expect.objectContaining({ group: "FP_IMPORT" }));
         expect(planningService.report).toHaveBeenCalledWith(expect.not.objectContaining({ page: expect.anything(), take: expect.anything() }));
     });
@@ -258,8 +259,8 @@ describe("ForecastRmList", () => {
         // No legend line between the filter panel and the table.
         expect(screen.queryByText(/Needs Buy: latar abu/)).toBeNull();
         const headers = screen.getAllByRole("columnheader").map(header => header.textContent);
-        for (const label of ["Material", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Qty WO", "Koreksi", "Status WO"]) expect(headers.some(header => header?.includes(label))).toBe(true);
-        const positions = ["Material", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Qty WO", "Koreksi", "Status WO"].map(label => headers.findIndex(header => header?.startsWith(label)));
+        for (const label of ["SKU", "Nama", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Qty WO", "Koreksi", "Status WO"]) expect(headers.some(header => header?.includes(label))).toBe(true);
+        const positions = ["SKU", "Nama", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Qty WO", "Koreksi", "Status WO"].map(label => headers.findIndex(header => header?.startsWith(label)));
         expect(positions.every(position => position >= 0)).toBe(true);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
         // Qty WO, Koreksi, and Status WO sit under one "Work Order" group header.
@@ -273,7 +274,7 @@ describe("ForecastRmList", () => {
         expect(screen.getByLabelText<HTMLInputElement>("Horizon (bulan)").value).toBe("2");
         fireEvent.change(screen.getByLabelText("Horizon (bulan)"), { target: { value: "3" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan horizon" }));
-        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ rm_slugs: ["kain-katun"], total_need_horizon: 3 }));
+        await waitFor(() => expect(planningMocks.horizon).toHaveBeenCalledWith({ item_ids: [KAIN_ID], total_need_horizon: 3 }));
     });
     test("recommendation needs tile opens override and zero Open PO opens existing detail", async () => {
         planningMocks.search = { group: "FP_LOCAL", start_month: 1, start_year: 2026 };
@@ -294,7 +295,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(csv);
         const options = planningMocks.exportCsv.mock.calls[0]?.[0];
         expect(options.query.group).toBe("FFO");
-        expect(options.columnIds.slice(0, 3)).toEqual(["rm_name", "moq", "recipe_safety_stock_avg"]);
+        expect(options.columnIds.slice(0, 4)).toEqual(["sku", "name", "moq", "recipe_safety_stock_avg"]);
         expect(options.columnIds).not.toContain("safety_stock_outlet");
         expect(options.columnIds).not.toContain("total_safety_stock");
         expect(options.columnIds).not.toContain("mape");
@@ -320,7 +321,7 @@ describe("ForecastRmList", () => {
     });
 
     test("reports selected rows with persisted visible column order and preparer", async () => {
-        localStorage.setItem("forecast-rm-table-v2-order", JSON.stringify(["rm_name", "rm_code", "total_need"]));
+        localStorage.setItem("forecast-rm-table-v2-order", JSON.stringify(["name", "sku", "total_need"]));
         localStorage.setItem("forecast-rm-table-v2-visibility", JSON.stringify({ total_need: false }));
         renderList();
         await screen.findByText("RM-001");
@@ -329,8 +330,8 @@ describe("ForecastRmList", () => {
         await waitFor(() => expect(csv.hasAttribute("disabled")).toBe(false));
         fireEvent.click(csv);
         const options = planningMocks.exportCsv.mock.calls[0]?.[0];
-        expect(options.selectedSlugs).toEqual([]);
-        expect(options.columnIds.slice(0, 2)).toEqual(["rm_name", "rm_code"]);
+        expect(options.selectedItemIds).toEqual([]);
+        expect(options.columnIds.slice(0, 2)).toEqual(["name", "sku"]);
         expect(options.columnIds).not.toContain("total_need");
         expect(options.preparedBy.fullName).toBe("Test Planner");
     });

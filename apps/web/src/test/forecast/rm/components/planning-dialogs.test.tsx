@@ -6,11 +6,11 @@ import { NeedOverrideDialog } from "@/features/forecast/rm/components/need-overr
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
-const row = { rm_name: "Test RM", planning: { monthly: [{ month: 1, year: 2026, source_need: 20, effective_need: 0, override_need: 0, locked: false }] } } as ResponseForecastRmDTO;
+const row = { name: "Test RM", planning: { monthly: [{ month: 1, year: 2026, source_need: 20, effective_need: 0, override_need: 0, locked: false }] } } as ResponseForecastRmDTO;
 describe("RM planning dialogs", () => {
   test("horizon quick choice preserves single-material scope and shows year rollover", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
-    render(<BulkHorizonDialog rmSlugs={["rm-a"]} materialName="Test RM" startPeriod={{ month: 12, year: 2026 }} open onOpenChange={vi.fn()} onSubmit={save} />);
+    render(<BulkHorizonDialog rmSlugs={["11111111-1111-4111-8111-111111111111"]} materialName="Test RM" startPeriod={{ month: 12, year: 2026 }} open onOpenChange={vi.fn()} onSubmit={save} />);
     fireEvent.click(screen.getByRole("button", { name: "3 bulan" }));
     expect(screen.getByText("Des 2026 – Feb 2027")).toBeTruthy();
     fireEvent.click(screen.getByText("Simpan horizon"));
@@ -35,7 +35,7 @@ describe("RM planning dialogs", () => {
   });
   test("keeps horizon dialog open and reports mutation failure", async () => {
     const close = vi.fn();
-    render(<BulkHorizonDialog rmSlugs={["rm-a"]} open onOpenChange={close} onSubmit={vi.fn().mockRejectedValue(new Error("Periode terkunci"))} />);
+    render(<BulkHorizonDialog rmSlugs={["11111111-1111-4111-8111-111111111111"]} open onOpenChange={close} onSubmit={vi.fn().mockRejectedValue(new Error("Periode terkunci"))} />);
     fireEvent.click(screen.getByText("Simpan horizon"));
     expect((await screen.findByRole("alert")).textContent).toContain("Periode terkunci"); expect(close).not.toHaveBeenCalled();
   });

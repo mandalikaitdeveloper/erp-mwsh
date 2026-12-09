@@ -3,11 +3,11 @@ import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
 // apps/web/src/features/forecast/rm/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
-import { Search, Play, Download, Printer, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { Info, Search, Play, Download, Printer, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { TableLoadError } from "@/components/table-load-error";
@@ -84,7 +84,7 @@ export function ForecastRmTmpList() {
     const [horizonRow, setHorizonRow] = useState<ResponseForecastRmDTO | null>(null);
     const [needTarget, setNeedTarget] = useState<{ row: ResponseForecastRmDTO; period: { month: number; year: number } } | null>(null);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
-    const [reviewSlug, setReviewSlug] = useState<string | null>(null);
+    const [reviewItemId, setReviewItemId] = useState<string | null>(null);
     const { data: forecasts, meta, isLoading, isError, refetch } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
@@ -102,13 +102,13 @@ export function ForecastRmTmpList() {
         historyRow, setHistoryRow,
         modelHistoryRow, setModelHistoryRow,
     } = useForecastRmDialogs();
-    const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: `forecast.rm.${table.group ?? "ALL"}`, query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => !["selected_rm_slugs", "export_columns", "export_mode"].includes(key))) });
+    const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: `forecast.rm.${table.group ?? "ALL"}`, query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => !["selected_item_ids", "export_columns", "export_mode"].includes(key))) });
     const { rowSelection, onRowSelectionChange: setRowSelection } = reportSelection;
     const [bulkAction, setBulkAction] = useState<RmBulkAction | null>(null);
     const [bulkRows, setBulkRows] = useState<ResponseForecastRmDTO[] | null>(null);
     const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
     const selectedIds = reportSelection.selectedIds;
-    const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.rm_slug));
+    const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.item_id));
 
     const selection = selectPlanningRows(forecasts ?? [], rowSelection);
     const selectionKey = planningSelectionKey(table.queryParams, fgForecastActive);
@@ -117,15 +117,15 @@ export function ForecastRmTmpList() {
         setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null);
-        setHistoryRow(null); setReviewSlug(null);
+        setHistoryRow(null); setReviewItemId(null);
     }, [selectionKey]);
     // Bulk WO approval of the selected rows of this page (wo-single-approval AC24); the key drops results of an old view.
     const approvalViewKey = JSON.stringify([user?.id, selectionKey]);
     const bulkApprove = useRecommendationBulkApprove(table.group ? selectedRows : [], approvalViewKey, { month: table.start_month, year: table.start_year });
     const changeVisibility = (hidden: boolean) => {
-        const slugs = hidden ? selection.hideSlugs : selection.unhideSlugs;
-        if (!canAdjust || !slugs.length || slugs.length > 500 || visibilityMutation.isPending) return;
-        visibilityMutation.mutate({ rm_slugs: slugs, month: table.start_month, year: table.start_year, hidden }, { onSuccess: () => setRowSelection({}) });
+        const itemIds = hidden ? selection.hideItemIds : selection.unhideItemIds;
+        if (!canAdjust || !itemIds.length || itemIds.length > 500 || visibilityMutation.isPending) return;
+        visibilityMutation.mutate({ item_ids: itemIds, month: table.start_month, year: table.start_year, hidden }, { onSuccess: () => setRowSelection({}) });
     };
     const chooseBulkMaterials = (rows: ResponseForecastRmDTO[], action: RmBulkAction) => {
         if (!canAdjust || !rows.length || rows.length > 500) return;
@@ -134,7 +134,7 @@ export function ForecastRmTmpList() {
         else if (action === "reset") { setBulkRows(rows); setBulkResetOpen(true); }
         else {
             setBulkRows(null);
-            if (!visibilityMutation.isPending) visibilityMutation.mutate({ rm_slugs: rows.map(row => row.rm_slug), month: table.start_month, year: table.start_year, hidden: action === "hide" });
+            if (!visibilityMutation.isPending) visibilityMutation.mutate({ item_ids: rows.map(row => row.item_id), month: table.start_month, year: table.start_year, hidden: action === "hide" });
         }
     };
 
@@ -175,9 +175,9 @@ export function ForecastRmTmpList() {
             safetyWindowMonths,
             salesHistoryMonths,
             openPoPeriods,
-            onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.rm_slug, rm_name: row.rm_name, month: period.month, year: period.year }),
+            onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.item_id, rm_name: row.name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug), showProdevReservation, approvalFailures: bulkApprove.failures }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewItemId(row.item_id), showProdevReservation, approvalFailures: bulkApprove.failures }) : getForecastRmColumns(options);
         },
         [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures],
     );
@@ -185,11 +185,11 @@ export function ForecastRmTmpList() {
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
     const reportOptions = {
         // CSV and print show the Sales History months that the screen shows (the Forecast FG display filter).
-        query: { ...table.queryParams, sales_history_view: salesHistoryMonths }, columnIds: reportColumnIds, selectedSlugs: [],
+        query: { ...table.queryParams, sales_history_view: salesHistoryMonths }, columnIds: reportColumnIds, selectedItemIds: [],
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
     // The PDF always shows physical stock after Net Stock and leaves out the Purchasing correction.
-    const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock" && id !== "recommendation_correction");
+    const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock" && id !== "recommendation_correction" && id !== "sku");
     const netStockIndex = recommendationPrintColumns.indexOf("net_stock");
     recommendationPrintColumns.splice(netStockIndex >= 0 ? netStockIndex + 1 : recommendationPrintColumns.length, 0, "current_stock");
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
@@ -206,9 +206,6 @@ export function ForecastRmTmpList() {
                 <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">{table.group ? `Rekomendasi ${table.group === "FP_IMPORT" ? "FP Import" : table.group === "FP_LOCAL" ? "FP Local" : table.group === "TESTER" ? "Kertas Tester" : "FFO"} (Sementara)` : "Master RM (Sementara)"}</h1>
-                        {table.group === "TESTER" && forecasts?.some(row => row.planning?.anchor?.anchor_overridden) && (
-                            <Badge variant="outline" className="border-warning/40 bg-warning/10 text-xs text-warning">Anchor di-override</Badge>
-                        )}
                         {!fgForecastActive && <BufferChip />}
                     </div>
                     <p className="text-sm text-muted-foreground">{table.group ? (fgForecastActive ? "Kebutuhan bahan dari Forecast FG Sementara (tanpa Safety Stock Toko dan Gudang, %Safety +100 Top 6) dan resep, Safety Stock, stok, serta Open PO." : "Forecast bahan baku dari Sales, Safety Stock, stok, serta Open PO.") : "Forecast bahan baku dari Sales, Safety Stock, dan stok."}</p>
@@ -227,6 +224,13 @@ export function ForecastRmTmpList() {
                             </Can>}
                         </div>
             </div>
+
+            {!fgForecastActive && (
+                <Alert>
+                    <Info aria-hidden />
+                    <AlertDescription>Mode RM Issuance untuk item belum tersedia.</AlertDescription>
+                </Alert>
+            )}
 
             <Card className="min-w-0 rounded-md border-border shadow-none">
                 <CardHeader className="gap-4 p-4 pb-0 md:p-6 md:pb-0">
@@ -254,9 +258,9 @@ export function ForecastRmTmpList() {
                     </div>
                 </CardHeader>
                 <CardContent className="min-w-0 space-y-4 px-4 md:px-6">
-                    <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked} isPending={visibilityMutation.isPending || horizonMutation.isPending}
+                    <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.itemIds.length} hideCount={selection.hideItemIds.length} unhideCount={selection.unhideItemIds.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked} isPending={visibilityMutation.isPending || horizonMutation.isPending}
                         approvalAction={table.group ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined}
-                        reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} />}
+                        reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} />}
                     />
                     {isLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
@@ -281,7 +285,7 @@ export function ForecastRmTmpList() {
                                 total={meta?.total ?? 0}
                                 onPageChange={table.setPage}
                                 onPageSizeChange={table.setPageSize}
-                                getRowId={(row: ResponseForecastRmDTO) => row.rm_slug}
+                                getRowId={(row: ResponseForecastRmDTO) => row.item_id}
                                 enableMultiSelect
                                 rowSelection={rowSelection}
                                 onRowSelectionChange={setRowSelection}
@@ -292,13 +296,13 @@ export function ForecastRmTmpList() {
                 </CardContent>
             </Card>
 
-            {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} rm_slug={runRow?.rm_slug} rm_name={runRow?.rm_name} />}
+            {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} item_id={runRow?.item_id} name={runRow?.name} />}
             <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
-            <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
+            <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.item_id ?? ""} rm_name={resetRow?.name ?? ""} month={table.start_month} year={table.start_year} />
             {bulkAction && bulkAction !== "reset"
                 ? <BulkHorizonMaterialDialog action={bulkAction} query={table.queryParams} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />
                 : <BulkMaterialDialog action={bulkAction} rows={forecasts ?? []} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />}
-            {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={open => { setBulkResetOpen(open); if (!open) setBulkRows(null); }} rows={(bulkRows ?? selectedRows).map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => { if (!bulkRows) setRowSelection({}); setBulkRows(null); }} />}
+            {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={open => { setBulkResetOpen(open); if (!open) setBulkRows(null); }} rows={(bulkRows ?? selectedRows).map((r) => ({ item_id: r.item_id, sku: r.sku }))} month={table.start_month} year={table.start_year} onSuccess={() => { if (!bulkRows) setRowSelection({}); setBulkRows(null); }} />}
             <WorkOrderDialog
                 row={workOrderRow}
                 month={table.start_month}
@@ -308,10 +312,10 @@ export function ForecastRmTmpList() {
                 locked={unitLocked}
             />
             <RecommendationWorkOrderDialog
-                row={forecasts?.find((row) => row.rm_slug === reviewSlug) ?? null}
+                row={forecasts?.find((row) => row.item_id === reviewItemId) ?? null}
                 month={table.start_month}
                 year={table.start_year}
-                onOpenChange={(open) => !open && setReviewSlug(null)}
+                onOpenChange={(open) => !open && setReviewItemId(null)}
             />
             {!fgForecastActive && !table.group && <ModelHistoryDialog row={modelHistoryRow} onOpenChange={(open) => !open && setModelHistoryRow(null)} />}
             <WorkOrderHistoryDialog
@@ -320,8 +324,8 @@ export function ForecastRmTmpList() {
                 year={table.start_year}
                 onOpenChange={(open) => !open && setHistoryRow(null)}
             />
-            <BulkHorizonDialog rmSlugs={horizonRow ? [horizonRow.rm_slug] : bulkRows ? bulkRows.map(row => row.rm_slug) : selection.slugs} materialName={horizonRow?.rm_name} startPeriod={{ month: table.start_month, year: table.start_year }} initialHorizon={horizonRow?.planning?.effective_horizon ?? table.horizon} open={horizonOpen} onOpenChange={(open) => { setHorizonOpen(open); if (!open) { setHorizonRow(null); setBulkRows(null); } }} onSubmit={async (horizon) => { await horizonMutation.mutateAsync({ rm_slugs: horizonRow ? [horizonRow.rm_slug] : bulkRows ? bulkRows.map(row => row.rm_slug) : selection.slugs, total_need_horizon: horizon }); }} />
-            {needTarget && <NeedOverrideDialog row={needTarget.row} period={needTarget.period} open onOpenChange={(open) => { if (!open) setNeedTarget(null); }} onSubmit={async (quantity) => { await overrideMutation.mutateAsync({ rm_slug: needTarget.row.rm_slug, ...needTarget.period, quantity }); }} onReset={async () => { await resetMutation.mutateAsync({ rm_slug: needTarget.row.rm_slug, ...needTarget.period }); }} />}
+            <BulkHorizonDialog rmSlugs={horizonRow ? [horizonRow.item_id] : bulkRows ? bulkRows.map(row => row.item_id) : selection.itemIds} materialName={horizonRow?.name} startPeriod={{ month: table.start_month, year: table.start_year }} initialHorizon={horizonRow?.planning?.effective_horizon ?? table.horizon} open={horizonOpen} onOpenChange={(open) => { setHorizonOpen(open); if (!open) { setHorizonRow(null); setBulkRows(null); } }} onSubmit={async (horizon) => { await horizonMutation.mutateAsync({ item_ids: horizonRow ? [horizonRow.item_id] : bulkRows ? bulkRows.map(row => row.item_id) : selection.itemIds, total_need_horizon: horizon }); }} />
+            {needTarget && <NeedOverrideDialog row={needTarget.row} period={needTarget.period} open onOpenChange={(open) => { if (!open) setNeedTarget(null); }} onSubmit={async (quantity) => { await overrideMutation.mutateAsync({ item_id: needTarget.row.item_id, ...needTarget.period, quantity }); }} onReset={async () => { await resetMutation.mutateAsync({ item_id: needTarget.row.item_id, ...needTarget.period }); }} />}
             <OpenPoDialog target={openPoTarget} onOpenChange={(open) => !open && setOpenPoTarget(null)} />
         </div>
     );

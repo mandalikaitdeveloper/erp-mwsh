@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { PERMISSIONS } from "@/shared/permissions";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 
-const schema = RequestRmPlanningSchema.pick({ rm_slugs: true, total_need_horizon: true }).required();
+const schema = RequestRmPlanningSchema.pick({ item_ids: true, total_need_horizon: true }).required();
 export function BulkHorizonDialog({ rmSlugs, initialHorizon = 2, materialName, startPeriod, open, onOpenChange, onSubmit }: {
   rmSlugs: string[]; open: boolean; onOpenChange: (open: boolean) => void;
   onSubmit: (horizon: number) => Promise<void>; initialHorizon?: number;
@@ -34,7 +34,7 @@ export function BulkHorizonDialog({ rmSlugs, initialHorizon = 2, materialName, s
   const save = async () => {
     if (!canAdjust || pending) return;
     const raw = form.getValues("horizon").trim();
-    const parsed = schema.safeParse({ rm_slugs: rmSlugs, total_need_horizon: raw === "" ? undefined : Number(raw) });
+    const parsed = schema.safeParse({ item_ids: rmSlugs, total_need_horizon: raw === "" ? undefined : Number(raw) });
     if (!/^\d+$/.test(raw) || !parsed.success) { setError("Pilih 1–500 RM unik dan horizon bulat 1–12 bulan."); return; }
     setPending(true); setError("");
     try { await onSubmit(parsed.data.total_need_horizon); onOpenChange(false); }

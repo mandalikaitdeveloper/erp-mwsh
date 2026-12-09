@@ -13,7 +13,7 @@ type Props = {
 
 export function ResetConfirmDialog({ open, onOpenChange, rm_slug, rm_name, month, year }: Props) {
     const reset = useActionResetForecastRm();
-    const onConfirm = () => reset.mutate({ rm_slug, month, year }, { onSuccess: () => onOpenChange(false) });
+    const onConfirm = () => reset.mutate({ item_id: rm_slug, month, year }, { onSuccess: () => onOpenChange(false) });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

@@ -35,7 +35,7 @@ vi.mock("@/features/forecast/settings/settings.service", () => ({
     }),
 }));
 const rmRow = (patch: Partial<ResponseForecastRmDTO> = {}): ResponseForecastRmDTO => ({
-    rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
+    item_id: "kain-katun", sku: "RM-001", name: "Kain Katun", item_type: "RM",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
     total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, safety_percentage: 0, mape: null,
     sales_history: [{ month: 1, year: 2026, actual_sales: 100 }],
@@ -130,7 +130,7 @@ describe("ForecastRmList Cadangan Prodev", () => {
         vi.mocked(rmService.list).mockResolvedValue({ items: rows, total: rows.length, page: 1, take: 25, query: {} } as never);
 
     test("shows the column when one row has a reservation above 0", async () => {
-        answer([rmRow({ prodev_reservation: 12 }), rmRow({ rm_slug: "botol", rm_code: "RM-002", rm_name: "Botol" })]);
+        answer([rmRow({ prodev_reservation: 12 }), rmRow({ item_id: "botol", sku: "RM-002", name: "Botol" })]);
         renderList();
 
         await screen.findByText("RM-002");
@@ -141,7 +141,7 @@ describe("ForecastRmList Cadangan Prodev", () => {
     });
 
     test("shows no column and no text when no row has a reservation", async () => {
-        answer([rmRow(), rmRow({ rm_slug: "botol", rm_code: "RM-002", rm_name: "Botol", prodev_reservation: 0 })]);
+        answer([rmRow(), rmRow({ item_id: "botol", sku: "RM-002", name: "Botol", item_type: "RM", prodev_reservation: 0 })]);
         renderList();
 
         await screen.findByText("RM-002");

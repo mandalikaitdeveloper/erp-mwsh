@@ -20,7 +20,7 @@ const denied = vi.hoisted(() => new Set<string>());
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (key: string) => !denied.has(key) }) }));
 
 const rowData: ResponseForecastRmDTO = {
-    rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
+    item_id: "kain-katun", sku: "RM-001", name: "Kain Katun", item_type: "RM",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
     total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, safety_percentage: 0, mape: 12.3456,
     sales_history: [
@@ -134,7 +134,7 @@ describe("getForecastRmColumns", () => {
 
             expect(history.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
             fireEvent.click(history);
-            expect(onModelHistory).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }));
+            expect(onModelHistory).toHaveBeenCalledWith(expect.objectContaining({ item_id: "kain-katun" }));
         });
 
         test("is hidden while FG Forecast is active", () => {
@@ -237,14 +237,18 @@ describe("getForecastRmColumns", () => {
         expect(histIdx).toBeGreaterThan(moqIdx);
     });
 
-    test("names the RM column header 'Nama RM', not the FG source's 'Nama FG'", () => {
+    test("names the identity columns 'SKU' and 'Nama' with the item type chip, not 'Kode' or 'Nama RM' (AC1)", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
                 <TestTable />
             </QueryClientProvider>,
         );
-        expect(screen.getByText("Nama RM")).toBeTruthy();
-        expect(screen.queryByText("Nama FG")).toBeNull();
+        const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
+        expect(headers[0]).toBe("SKU");
+        expect(headers[1]).toBe("Nama");
+        expect(screen.queryByText("Nama RM")).toBeNull();
+        expect(screen.queryByText("Kode")).toBeNull();
+        expect(screen.getByText("RM")).toBeTruthy();
     });
 
     test("renders the BOM safety avg column only when FG Forecast is inactive", () => {

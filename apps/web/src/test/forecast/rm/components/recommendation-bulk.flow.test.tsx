@@ -26,7 +26,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 const apiFetchMock = vi.mocked(candidatesService.approveCandidateWorkOrderBulk);
 
 const base: ResponseForecastRmDTO = {
-    rm_slug: "rm-1", rm_code: "RM-1", rm_name: "RM 1",
+    item_id: "rm-1", sku: "RM-1", name: "RM 1", item_type: "RM",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
     total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, safety_percentage: 0, mape: 12,
     sales_history: [], monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 55, effective_safety_stock: 10,
@@ -36,7 +36,7 @@ const base: ResponseForecastRmDTO = {
     recommendation_correction: null,
 };
 const rowOf = (id: number, patch: Partial<ResponseForecastRmDTO> = {}, category: PurchaseOrderCategoryDTO = "LOCAL"): ResponseForecastRmDTO => ({
-    ...base, rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id}`, work_order_id: id, work_order_version: 1,
+    ...base, item_id: `rm-${id}`, sku: `RM-${id}`, name: `RM ${id}`, item_type: "RM", work_order_id: id, work_order_version: 1,
     planning: {
         source: "FG_BOM", group: null, supplier_priority_valid: true, purchase_category: category, work_order_id: id,
         hidden_at: null, effective_horizon: 1, monthly: [], safety_stock: 10,
@@ -49,7 +49,7 @@ function Screen({ rows, viewKey = "2026-8", initialSelection = {} }: {
     rows: ResponseForecastRmDTO[]; viewKey?: string; initialSelection?: RowSelectionState;
 }) {
     const [selection, setSelection] = useState(initialSelection);
-    const selected = rows.filter((row) => selection[row.rm_slug]);
+    const selected = rows.filter((row) => selection[row.item_id]);
     const approval = useRecommendationBulkApprove(selected, viewKey, { month: 8, year: 2026 });
     const columns = getRmRecommendationColumns({
         periods: [], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(),
@@ -60,7 +60,7 @@ function Screen({ rows, viewKey = "2026-8", initialSelection = {} }: {
             isPending={approval.isPending} onApprove={approval.approve} />
         <DataTable columns={columns} data={rows} page={1} pageSize={25} total={rows.length}
             onPageChange={vi.fn()} onPageSizeChange={vi.fn()} persistState={false}
-            getRowId={(row) => row.rm_slug} enableMultiSelect rowSelection={selection} onRowSelectionChange={setSelection} />
+            getRowId={(row) => row.item_id} enableMultiSelect rowSelection={selection} onRowSelectionChange={setSelection} />
     </>;
 }
 
@@ -142,7 +142,7 @@ describe("Recommendation bulk approve through the shared row selection", () => {
 
     test("previews at most 100 WO from the shared selection and explains the limit", () => {
         const rows = Array.from({ length: 101 }, (_, index) => rowOf(index + 1));
-        mount(rows, Object.fromEntries(rows.map((row) => [row.rm_slug, true])));
+        mount(rows, Object.fromEntries(rows.map((row) => [row.item_id, true])));
         fireEvent.click(screen.getByRole("button", { name: "Tinjau persetujuan WO" }));
         const reviewList = within(dialog()).getByRole("list", { name: "WO yang akan disetujui" });
         expect(within(reviewList).getAllByRole("listitem")).toHaveLength(100);

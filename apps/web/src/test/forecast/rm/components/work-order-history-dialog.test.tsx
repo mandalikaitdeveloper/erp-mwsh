@@ -12,9 +12,10 @@ import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.
 const apiFetchMock = vi.mocked(apiFetch);
 
 const mockRow: ResponseForecastRmDTO = {
-    rm_slug: "rm-test",
-    rm_code: "RM-001",
-    rm_name: "RM Test Material",
+    item_id: "rm-test",
+    sku: "RM-001",
+    name: "RM Test Material",
+    item_type: "RM",
     z_value: 1.65,
     lead_time: 14,
     moq: 100,

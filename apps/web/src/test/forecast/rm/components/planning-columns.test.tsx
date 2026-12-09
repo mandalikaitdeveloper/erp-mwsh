@@ -7,9 +7,10 @@ import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.
 import { getPlanningColumns } from "@/features/forecast/rm/components/planning-columns";
 
 const row: ResponseForecastRmDTO = {
-    rm_slug: "rm-open",
-    rm_code: "RM-OPEN",
-    rm_name: "RM Open",
+    item_id: "rm-open",
+    sku: "RM-OPEN",
+    name: "RM Open",
+    item_type: "RM",
     z_value: 1.65,
     lead_time: 14,
     moq: 0,
@@ -93,7 +94,7 @@ describe("getPlanningColumns Open PO grid", () => {
         const positive = screen.getByLabelText("Open PO RM Open Jul 2026: 15");
         expect(positive.tagName).toBe("BUTTON");
         fireEvent.click(positive);
-        expect(onOpenPoCell).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "rm-open" }), { month: 7, year: 2026 });
+        expect(onOpenPoCell).toHaveBeenCalledWith(expect.objectContaining({ item_id: "rm-open" }), { month: 7, year: 2026 });
         expect(screen.getByLabelText("Open PO RM Open Sep 2026: 0").tagName).not.toBe("BUTTON");
     });
 });
