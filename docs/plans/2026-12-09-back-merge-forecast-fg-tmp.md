@@ -31,11 +31,12 @@ Gates after T3 (not tasks): `check:security`, CODE review Codex `gpt-6-luna` med
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-09 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
-- Transport: inline
-- be executor: PENDING
-- fe executor: PENDING
+- Transport: orca (worker-start; plan mini stays sequential in this worktree)
+- GitHub tracking: no
+- be executor: claude:sonnet (Orca worker, same worktree)
+- fe executor: claude:sonnet (Orca worker, same worktree, after T1)
 - Code reviewer: codex:gpt-6-luna medium (`codex exec`)
 - Review cap: 3
 - Finish: stop before push
