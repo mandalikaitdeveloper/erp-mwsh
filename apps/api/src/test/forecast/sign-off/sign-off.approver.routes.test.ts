@@ -6,7 +6,7 @@ import { loadUnitContent, type SignOffUnit } from "../../../modules/application/
 import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
-  PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, submitUnitsOf, type SignerFixture,
+  PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, submitUnitsOf, type SignerFixture,
 } from "./sign-off.fixtures.js";
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, dataOf, endActAs, postJson, tokenFor,
@@ -47,7 +47,7 @@ const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma
 
 /** An RM unit with one APPROVED WO and a maker row (DIAJUKAN). */
 async function seedSubmittedRm(suffix = "AR1") {
-  const rm = await createRm(suffix, "FP_LOCAL");
+  const rm = await createItemRm(suffix, "FP_LOCAL");
   const wo = await approve((await createWorkOrder(rm.id, 40)).id, planner);
   await submitUnitsOf([wo.id]);
   return { rm, wo };
@@ -90,7 +90,7 @@ describe("POST /forecast/rm/sign-off/approver (AC43, AC44, AB10)", () => {
   });
 
   test("422 RECOMMENDATION_NOT_SUBMITTED for a DRAFT unit", async () => {
-    const rm = await createRm("AR2", "FP_LOCAL");
+    const rm = await createItemRm("AR2", "FP_LOCAL");
     await approve((await createWorkOrder(rm.id, 40)).id, planner);
 
     const res = await postJson(RM_BASE, await signBody(), await tokenFor(approver, LOCAL));
@@ -108,7 +108,7 @@ describe("POST /forecast/rm/sign-off/approver (AC43, AC44, AB10)", () => {
 
   test("422 RECOMMENDATION_NOT_ALL_APPROVED while a WO of the unit is DRAFT", async () => {
     const { rm } = await seedSubmittedRm();
-    const second = await createRm("AR3", "FP_LOCAL");
+    const second = await createItemRm("AR3", "FP_LOCAL");
     const draft = await createWorkOrder(second.id, 10);
     await submitUnitsOf([draft.id]);
     expect(rm.id).not.toBe(second.id);

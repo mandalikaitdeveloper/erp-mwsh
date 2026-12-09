@@ -1,6 +1,5 @@
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { bomDecimalToNumber } from "../../../../../lib/planning/recipe-bom.utils.js";
 
 export type PlanningCalculation = {
   effective: number[];
@@ -38,33 +37,6 @@ export const calculatePlanning = (
     twoMonths: sum(effective.slice(0, 2)).toNumber(),
     recommendation: recommendation.toNumber(),
   };
-};
-
-/**
- * BR12: the same calculation for an RM of a valid anchor group. The sums answer 400 above the BOM
- * magnitude. An RM outside a group keeps `calculatePlanning` unchanged (AC8).
- */
-export const calculateGroupPlanning = (
-  ...[source, overrides, horizon, safety, stock, openPo, exactSource]: [
-    ...Parameters<typeof calculatePlanning>,
-    /** Unrounded per-month source (anchor stock-unit need); totals sum these and round once (review F5). */
-    exactSource?: number[],
-  ]
-): PlanningCalculation => {
-  const display = calculatePlanning(source, overrides, horizon, safety, stock, openPo);
-  const totals = exactSource
-    ? calculatePlanning(exactSource, overrides, horizon, safety, stock, openPo)
-    : display;
-  const round = (value: number) => new Prisma.Decimal(value).toDecimalPlaces(2).toNumber();
-  const result: PlanningCalculation = {
-    effective: display.effective,
-    totalNeed: exactSource ? round(totals.totalNeed) : totals.totalNeed,
-    twoMonths: exactSource ? round(totals.twoMonths) : totals.twoMonths,
-    recommendation: exactSource ? round(totals.recommendation) : totals.recommendation,
-  };
-  [...result.effective, result.totalNeed, result.twoMonths, result.recommendation]
-    .forEach((value) => bomDecimalToNumber(new Prisma.Decimal(value)));
-  return result;
 };
 
 export type PreferredSupplierGroupRow = {

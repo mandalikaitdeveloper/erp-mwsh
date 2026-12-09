@@ -14,80 +14,43 @@ import type {
     ResponseForecastRmMutationDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ForecastRmPlanningMutationDb } from "./rm-forecast.db.shared.js";
-import { assertRmWritable } from "./rm-write-eligibility.shared.js";
+import { lockWritableItems, type WritableItem } from "./rm-write-eligibility.shared.js";
 
 export type PlanningHorizonRequest = Required<
-    Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">
+    Pick<RequestRmPlanningDTO, "item_ids" | "total_need_horizon">
 >;
 export type PlanningOverrideRequest = Required<
-    Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year" | "quantity">
+    Pick<RequestRmPlanningDTO, "item_id" | "month" | "year" | "quantity">
 >;
 export type PlanningOverrideResetRequest = Required<
-    Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year">
+    Pick<RequestRmPlanningDTO, "item_id" | "month" | "year">
 >;
 export type PlanningVisibilityRequest = Required<
-    Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">
+    Pick<RequestRmPlanningDTO, "item_ids" | "month" | "year" | "hidden">
 >;
 
-type LockedRmRow = { id: string; is_others: boolean };
-
 /**
- * Lock the selected RMs (regular and Others) in deterministic id order. Missing
- * or deleted RMs fail the whole request — no partial write reaches the DB.
- * BE-SEC-04: an excluded Others RM fails the whole request too, while FG Forecast is active.
+ * Lock the selected items in deterministic id order (BR1, BR3, AB2). An unknown, trashed, or unplanned item fails the
+ * whole request with 404 — no partial write reaches the DB. D14: the eligibility check runs in the write transaction.
  */
-const lockPlanningRms = async (
-    tx: Prisma.TransactionClient,
-    slugs: string[],
-): Promise<string[]> => {
-    const unique = [...new Set(slugs)];
-    const rows = await tx.$queryRaw<LockedRmRow[]>(Prisma.sql`
-        SELECT id, is_others FROM raw_materials
-        WHERE slug IN (${Prisma.join(unique)}) AND deleted_at IS NULL
-        ORDER BY id
-        FOR UPDATE
-    `);
-    if (rows.length !== unique.length) {
-        throw new NotFoundError("Satu atau lebih RM tidak ditemukan / sudah dihapus");
-    }
-    await assertRmWritable(tx, rows);
-    return rows.map((row) => row.id);
-};
+const lockPlanningItems = (tx: Prisma.TransactionClient, itemIds: readonly string[]): Promise<WritableItem[]> =>
+    lockWritableItems(tx, itemIds);
 
-/** Lock the RM lifecycle row (if any) and reject finalized periods. */
+/** Lock the item lifecycle row (if any) and reject finalized periods. Item rows only (BR3). */
 const lockForecastStatus = async (
     tx: Prisma.TransactionClient,
-    rmId: string,
+    itemId: string,
     month: number,
     year: number,
 ): Promise<void> => {
     const [forecast] = await tx.$queryRaw<Array<{ status: string }>>(Prisma.sql`
         SELECT status FROM rm_forecasts
-        WHERE rm_id = ${rmId} AND month = ${month} AND year = ${year}
+        WHERE item_id = ${itemId} AND month = ${month} AND year = ${year}
         FOR UPDATE
     `);
     if (forecast?.status === "FINALIZED") {
         throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
     }
-};
-
-/**
- * BR10: a member override changes the anchor need, so a finalized anchor period blocks it too.
- * Locks the RM and, for a group member, its anchor, in id order.
- */
-const lockOverridePeriod = async (
-    tx: Prisma.TransactionClient,
-    rmId: string,
-    month: number,
-    year: number,
-): Promise<void> => {
-    const anchors = await tx.$queryRaw<Array<{ rm_id: string }>>(Prisma.sql`
-        SELECT anchor.rm_id FROM rm_anchor_group_items member
-        JOIN rm_anchor_group_items anchor ON anchor.group_id = member.group_id AND anchor.role = 'ANCHOR'
-        WHERE member.rm_id = ${rmId} AND member.role = 'MEMBER'
-    `);
-    const rmIds = [...new Set([rmId, ...anchors.map((row) => row.rm_id)])].sort();
-    for (const id of rmIds) await lockForecastStatus(tx, id, month, year);
 };
 
 const mapOverrideError = (err: unknown): never => {
@@ -111,18 +74,18 @@ export const setPlanningHorizon = async (
 ): Promise<ResponseForecastRmCountDTO> => {
     const horizon = Number(body.total_need_horizon);
     return db.$transaction(async (tx) => {
-        const rmIds = await lockPlanningRms(tx, body.rm_slugs);
-        // Insert missing params first, then normalize every selected RM to the
-        // requested horizon in one statement — no awaited upsert loop.
+        const items = await lockPlanningItems(tx, body.item_ids);
+        // Insert missing params first, then normalize every selected item to the requested horizon in one
+        // statement — no awaited upsert loop (BR25: one parameter row per item).
         await tx.rawMaterialForecastParam.createMany({
-            data: rmIds.map((rm_id) => ({ rm_id, total_need_horizon: horizon })),
+            data: items.map((item) => ({ item_id: item.id, item_type: item.type, total_need_horizon: horizon })),
             skipDuplicates: true,
         });
         await tx.rawMaterialForecastParam.updateMany({
-            where: { rm_id: { in: rmIds } },
+            where: { item_id: { in: items.map((item) => item.id) } },
             data: { total_need_horizon: horizon },
         });
-        return { count: rmIds.length };
+        return { count: items.length };
     });
 };
 
@@ -137,12 +100,11 @@ export const savePlanningOverride = async (
     try {
         return await db.$transaction(
             async (tx) => {
-                const rmIds = await lockPlanningRms(tx, [body.rm_slug]);
-                const rmId = rmIds[0]!;
-                await lockOverridePeriod(tx, rmId, month, year);
+                const [item] = await lockPlanningItems(tx, [body.item_id]);
+                await lockForecastStatus(tx, item!.id, month, year);
                 await tx.rMNeedOverride.upsert({
-                    where: { rm_id_month_year: { rm_id: rmId, month, year } },
-                    create: { rm_id: rmId, month, year, quantity, created_by: actorEmail },
+                    where: { item_id_month_year: { item_id: item!.id, month, year } },
+                    create: { item_id: item!.id, item_type: item!.type, month, year, quantity, created_by: actorEmail },
                     update: { quantity, updated_by: actorEmail },
                 });
                 return { message: "Need override berhasil disimpan." };
@@ -164,10 +126,9 @@ export const resetPlanningOverride = async (
     try {
         return await db.$transaction(
             async (tx) => {
-                const rmIds = await lockPlanningRms(tx, [body.rm_slug]);
-                const rmId = rmIds[0]!;
-                await lockOverridePeriod(tx, rmId, month, year);
-                await tx.rMNeedOverride.deleteMany({ where: { rm_id: rmId, month, year } });
+                const [item] = await lockPlanningItems(tx, [body.item_id]);
+                await lockForecastStatus(tx, item!.id, month, year);
+                await tx.rMNeedOverride.deleteMany({ where: { item_id: item!.id, month, year } });
                 return { message: "Need override berhasil direset." };
             },
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -185,17 +146,17 @@ export const setPlanningVisibility = async (
     const month = Number(body.month);
     const year = Number(body.year);
     return db.$transaction(async (tx) => {
-        // RM row locks serialise concurrent hide/show of the same RMs.
-        const rmIds = await lockPlanningRms(tx, body.rm_slugs);
-        // Visibility is independent of Work Orders: an RM without one can be hidden too.
+        // Item row locks serialise concurrent hide/show of the same items.
+        const items = await lockPlanningItems(tx, body.item_ids);
+        // Visibility is independent of Work Orders: an item without one can be hidden too.
         if (body.hidden) {
             await tx.rMPlanningVisibility.createMany({
-                data: rmIds.map((rm_id) => ({ rm_id, month, year, hidden_by: actorEmail })),
+                data: items.map((item) => ({ item_id: item.id, item_type: item.type, month, year, hidden_by: actorEmail })),
                 skipDuplicates: true,
             });
         } else {
-            await tx.rMPlanningVisibility.deleteMany({ where: { rm_id: { in: rmIds }, month, year } });
+            await tx.rMPlanningVisibility.deleteMany({ where: { item_id: { in: items.map((item) => item.id) }, month, year } });
         }
-        return { count: rmIds.length };
+        return { count: items.length };
     });
 };

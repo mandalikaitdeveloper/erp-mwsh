@@ -81,6 +81,44 @@ describe("resetDatabase", () => {
         expect(await prisma.issuanceChannel.count({ where: { code: "RESET-CH" } })).toBe(0);
     });
 
+    test("removes RM planning rows of an item before the item they restrict (L290, S3b-1)", async () => {
+        const item = await createItem(
+            { type: "RM", data: { sku: "RESET-PLAN-RM", name: "Reset planning RM", category: "RESET-PLAN-CAT", unit: "RESET-PLAN-UNIT" } },
+            "reset@test.local",
+        );
+        const period = { month: 3, year: 2027 };
+        await prisma.rMForecast.create({
+            data: {
+                item_id: item.id, item_type: "RM", ...period, base_forecast: 10, final_forecast: 10,
+                forecast_for: new Date("2027-03-01"), generated_in: new Date("2027-02-01"),
+            },
+        });
+        await prisma.rMSafetyStock.create({
+            data: {
+                item_id: item.id, item_type: "RM", ...period, mean_absolute_error: 1, safety_stock_quantity: 2,
+                safety_stock_ratio: 3, z_value_used: 1.65,
+            },
+        });
+        await prisma.rmForecastModelDecision.create({
+            data: {
+                item_id: item.id, item_type: "RM", year: 2027, month: 3, chosen_model: "MA3", reason: "NEW", margin_used: 0,
+            },
+        });
+        await prisma.rawMaterialForecastParam.create({ data: { item_id: item.id, item_type: "RM" } });
+        await prisma.rMNeedOverride.create({
+            data: { item_id: item.id, item_type: "RM", ...period, quantity: 5, created_by: "reset@test.local" },
+        });
+
+        await resetDatabase();
+
+        expect(await prisma.rMForecast.count()).toBe(0);
+        expect(await prisma.rMSafetyStock.count()).toBe(0);
+        expect(await prisma.rmForecastModelDecision.count()).toBe(0);
+        expect(await prisma.rawMaterialForecastParam.count({ where: { item_id: { not: null } } })).toBe(0);
+        expect(await prisma.rMNeedOverride.count()).toBe(0);
+        expect(await prisma.item.count({ where: { sku: "RESET-PLAN-RM" } })).toBe(0);
+    });
+
     test("removes forecast groups of any owner, so the seed can create its own", async () => {
         await prisma.forecastGroup.create({
             data: { name: "Reset group", name_key: "reset group", created_by: "SYSTEM_IMPORT", updated_by: "SYSTEM_IMPORT" },

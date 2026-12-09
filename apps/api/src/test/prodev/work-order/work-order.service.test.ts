@@ -7,7 +7,7 @@ import {
   ResponseProdevWorkOrderUpsertSchema,
 } from "../../../modules/application/prodev/work-order/work-order.schema.js";
 import { ACTOR, cleanupProdev, createRm, pinSalesHistoryMonths } from "../prodev.fixtures.js";
-import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
+import { LAUNCH, UNKNOWN_ID, createItemWorkOrder, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -78,6 +78,21 @@ describe("upsert", () => {
 
     expect(await prisma.rMWorkOrder.count({ where: { rm_id: rmA.id } })).toBe(2);
     expect(Number((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: general.id } })).quantity)).toBe(5);
+  });
+
+  test("BR21: an item Work Order of the same month is not read or locked; the Prodev Work Order saves as before", async () => {
+    const { rmA, projection } = await seed();
+    const { order: itemOrder } = await createItemWorkOrder("upsert", 9);
+    const [created] = (await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
+
+    const result = await upsert(projection.id, upsertBody([
+      { rm_slug: rmA.slug, quantity: 40, expected_work_order_id: created!.work_order_id, expected_version: created!.version },
+    ]), actor());
+
+    expect(result.results[0]).toMatchObject({ action: "UPDATED", version: 2, quantity: 40 });
+    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemOrder.id } })).toMatchObject({ rm_id: null, version: 1 });
+    expect(Number((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemOrder.id } })).quantity)).toBe(9);
+    expect(await ordersOf(projection.id)).toHaveLength(1);
   });
 
   test("updates a DRAFT with its id and version: version +1 and a QUANTITY_UPDATED row with the before values", async () => {
@@ -330,14 +345,16 @@ describe("discard", () => {
     const other = await seedProjection("Wo-other2", [{ key: "WO8", bom: [{ rm: rmA, quantity: 1 }] }]);
     const foreign = await createProdevWorkOrder({ rmId: rmA.id, projectionId: other.projection.id, quantity: 3 });
 
-    for (const id of [general.id, foreign.id, 987654321]) {
+    const { order: itemOrder } = await createItemWorkOrder("discard", 4);
+
+    for (const id of [general.id, foreign.id, itemOrder.id, 987654321]) {
       await expect(workOrderService.discard(projection.id, { rows: [{ work_order_id: id, expected_version: 1 }] }, ACTOR))
         .rejects.toMatchObject({ statusCode: 404 });
     }
     await expect(workOrderService.discard(UNKNOWN_ID, { rows: [{ work_order_id: general.id, expected_version: 1 }] }, ACTOR))
       .rejects.toMatchObject({ statusCode: 404 });
 
-    expect(await prisma.rMWorkOrder.count({ where: { id: { in: [general.id, foreign.id] } } })).toBe(2);
+    expect(await prisma.rMWorkOrder.count({ where: { id: { in: [general.id, foreign.id, itemOrder.id] } } })).toBe(3);
   });
 
   test("BR16: refuses a FINISHED Projection with 409", async () => {

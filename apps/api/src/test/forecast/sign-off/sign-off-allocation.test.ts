@@ -12,7 +12,7 @@ spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test
 
 // AC16 (PO allocation part): a PO that allocates an APPROVED WO leaves the sign-off valid. The allocation comes from the
 // real "Tambah ke PO" service path, never from a row inserted into po_work_order_allocations.
-const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
+const DISCONTINUE_UNIT: SignOffUnit = { scope: "DISCONTINUE", ...PERIOD };
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: "wosg.po@wosg.test", is_system: true };
 
 beforeEach(cleanupSignOff);
@@ -22,13 +22,14 @@ describe("AC16: a PO allocation does not move the fingerprint", () => {
   test("the sign-off of the unit stays VALID after Tambah ke PO allocates the approved WO", async () => {
     const planner = await createSigner("PlannerA", { signature: true });
     const approver = await createSigner("ApproverC", { signature: true });
+    // Item Work Orders cannot join a PO until S4 (BR15), so the unit under test is the Discontinue unit of an old RM Work Order.
     const rm = await createRm("ALLOC1", "FP_LOCAL");
-    const wo = await approve((await createWorkOrder(rm.id, 100)).id, approver);
-    const signed = (await loadUnitContent(prisma, LOCAL)).fingerprint;
-    await signOff(prisma, LOCAL, signed, planner.actor);
+    const wo = await approve((await createWorkOrder(rm.id, 100, { source: "DISCONTINUE" })).id, approver);
+    const signed = (await loadUnitContent(prisma, DISCONTINUE_UNIT)).fingerprint;
+    await signOff(prisma, DISCONTINUE_UNIT, signed, planner.actor);
     // BR28: an allocation needs a DIRILIS unit, so the approver row exists (the maker row stays the signer under test).
     await prisma.recommendationSignOff.create({ data: {
-      scope: "RM_GROUP", month: PERIOD.month, year: PERIOD.year, planning_group: "FP_LOCAL", fingerprint: signed,
+      scope: "DISCONTINUE", month: PERIOD.month, year: PERIOD.year, planning_group: null, fingerprint: signed,
       role: "APPROVER", signer_account_id: approver.actor.id, signer_email: approver.email, signer_name: "ApproverC",
     } });
     const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
@@ -46,7 +47,7 @@ describe("AC16: a PO allocation does not move the fingerprint", () => {
 
     expect(draft.slug).toBeTruthy();
     expect(await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: wo.id } })).toBe(1);
-    expect((await loadUnitContent(prisma, LOCAL)).fingerprint).toBe(signed);
-    expect(await viewSignOff(prisma, LOCAL)).toMatchObject({ status: "VALID", signer_email: planner.email, fingerprint: signed });
+    expect((await loadUnitContent(prisma, DISCONTINUE_UNIT)).fingerprint).toBe(signed);
+    expect(await viewSignOff(prisma, DISCONTINUE_UNIT)).toMatchObject({ status: "VALID", signer_email: planner.email, fingerprint: signed });
   });
 });

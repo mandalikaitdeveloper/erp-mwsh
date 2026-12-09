@@ -11,6 +11,12 @@ export async function cleanupProdev(): Promise<void> {
   // Work Orders restrict their Projection and RM: they go first.
   await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { slug: { startsWith: "prdv-" } } } });
   await prisma.rMWorkOrder.deleteMany({ where: { rm: { slug: { startsWith: "prdv-" } } } });
+  // S3b-1: item Work Orders (General, no Projection) restrict their item (L290); they go before it.
+  await prisma.rMWorkOrderChange.deleteMany({ where: { item: { sku: { startsWith: `${PRDV}-` } } } });
+  await prisma.rMWorkOrder.deleteMany({ where: { item: { sku: { startsWith: `${PRDV}-` } } } });
+  await prisma.item.deleteMany({ where: { sku: { startsWith: `${PRDV}-` } } });
+  await prisma.itemCategory.deleteMany({ where: { name: { startsWith: `${PRDV}-CAT` } } });
+  await prisma.unit.deleteMany({ where: { name: { startsWith: `${PRDV}-UNIT` } } });
   await prisma.prodevProjection.deleteMany({ where: { forecast_group: { name_key: { startsWith: PRDV } } } });
   await prisma.prodevProjection.deleteMany({ where: { reference_group: { name_key: { startsWith: PRDV } } } });
   await prisma.finishGood.deleteMany({ where: { code: { contains: PRDV } } });

@@ -5,7 +5,7 @@ import { ResponseDiscontinueWorkOrderSaveSchema } from "@erp/shared/forecast/dis
 import { saveAnchor } from "../../../modules/application/forecast/discontinue/discontinue.service.js";
 import { saveWorkOrders } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import {
-  PERIOD, cleanupDiscontinue, createFg, createOpenPo, createRm, createSupplier, lockWaiters, setAnchor, setRecipe, waitUntil,
+  PERIOD, cleanupDiscontinue, createFg, createItemWorkOrder, createOpenPo, createRm, createSupplier, lockWaiters, setAnchor, setRecipe, waitUntil,
 } from "./discontinue.fixtures.js";
 
 beforeEach(cleanupDiscontinue);
@@ -136,6 +136,21 @@ describe("BR9 save Discontinue Work Orders", () => {
 
     expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: general.id } })).toMatchObject({ source: "GENERAL", version: 1 });
     expect(Number((await orderOf(s.id))?.quantity)).toBe(20);
+  });
+
+  test("BR21: an item Work Order of the same month is neither locked nor changed; the old rows save as before", async () => {
+    const { a, s } = await seed();
+    const { order: itemOrder } = await createItemWorkOrder("save", 9);
+    await createOrder(s.id, 5);
+
+    const result = await saveWorkOrders(body(), SAVER);
+
+    expect(result).toMatchObject({ created: 1, updated: 1, deleted: 0, skipped: [] });
+    expect(Number((await orderOf(a.id))?.quantity)).toBe(10);
+    expect(Number((await orderOf(s.id))?.quantity)).toBe(20);
+    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemOrder.id } })).toMatchObject({ rm_id: null, version: 1, status: "DRAFT" });
+    expect(Number((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemOrder.id } })).quantity)).toBe(9);
+    expect(await prisma.rMWorkOrderChange.count({ where: { work_order_id: itemOrder.id } })).toBe(0);
   });
 
   test("N3: two parallel saves with different keys both succeed and leave one Work Order per RM", async () => {

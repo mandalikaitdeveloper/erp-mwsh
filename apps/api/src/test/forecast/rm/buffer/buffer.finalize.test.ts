@@ -6,20 +6,20 @@ import {
     finalizeForecastRmPeriod,
     unfinalizeForecastRmPeriod,
 } from "../../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
-import {
-    getForecastRm,
-} from "../../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
+import { itemPlanningFixture } from "../fixtures/item-planning.fixture.js";
 
+// Finalize and unfinalize snapshot the buffer on item rows (S3b-1 T11, BR3, BR20). The AA4 full cycle read the list in RM_ENGINE mode
+// and returns in S3b-2 (copy: /tmp/item-s3b-rm-recommendation/s3b2-restore/buffer/buffer.finalize.test.ts).
 const PREFIX = "RMBF-";
+const fixture = itemPlanningFixture(PREFIX);
 const ACTOR = "buffer-finalize@test.local";
 // A period far from the other suites: finalize acts on every row of its month and year.
 const PERIOD = { month: 12, year: 2030 };
-const FORECAST_SETTING_ID = 1;
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
 async function cleanup(): Promise<void> {
-    await prisma.rMForecast.deleteMany({ where: { month: PERIOD.month, year: PERIOD.year } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await prisma.rMForecast.deleteMany({ where: { month: PERIOD.month, year: PERIOD.year, item_id: { not: null } } });
+    await fixture.cleanup();
     await prisma.rmForecastBuffer.deleteMany({});
 }
 beforeEach(cleanup);
@@ -33,12 +33,10 @@ const seedBuffer = (percentage: number, name = "Normal", isActive = true) =>
 async function seedRows(count: number, status: "DRAFT" | "ADJUSTED" = "DRAFT") {
     const ids: string[] = [];
     for (let index = 0; index < count; index += 1) {
-        const rm = await prisma.rawMaterial.create({
-            data: { barcode: `${PREFIX}${index}`, slug: `${PREFIX}${index}`.toLowerCase(), name: `RM ${index}`, is_others: false },
-        });
+        const rm = await fixture.createRm({ sku: `${PREFIX}${index}` });
         await prisma.rMForecast.create({
             data: {
-                rm_id: rm.id, month: PERIOD.month, year: PERIOD.year,
+                item_id: rm.id, item_type: "RM", month: PERIOD.month, year: PERIOD.year,
                 base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1200),
                 status, is_actionable: true,
                 forecast_for: monthDate(PERIOD.month, PERIOD.year), generated_in: monthDate(PERIOD.month, PERIOD.year),
@@ -50,7 +48,7 @@ async function seedRows(count: number, status: "DRAFT" | "ADJUSTED" = "DRAFT") {
 }
 
 const snapshots = async () => {
-    const rows = await prisma.rMForecast.findMany({ where: { month: PERIOD.month, year: PERIOD.year } });
+    const rows = await prisma.rMForecast.findMany({ where: { month: PERIOD.month, year: PERIOD.year, item_id: { not: null } } });
     return rows.map((row) => ({ status: row.status, snapshot: row.buffer_percentage_snapshot?.toNumber() ?? null }));
 };
 
@@ -113,38 +111,6 @@ describe("finalize and unfinalize snapshot the buffer", () => {
         expect(await snapshots()).toEqual([{ status: "FINALIZED", snapshot: 15 }]);
     });
 
-    test("AA4 full cycle: finalized M1 keeps 10, DRAFT M2 follows 20, unfinalize moves M1 to 20", async () => {
-        const buffer = await seedBuffer(10);
-        const [rmId] = await seedRows(1);
-        await finalizeForecastRmPeriod(prisma, PERIOD, ACTOR);
-        await prisma.rMForecast.create({
-            data: {
-                rm_id: rmId!, month: 1, year: PERIOD.year + 1,
-                base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1200),
-                status: "DRAFT", is_actionable: false,
-                forecast_for: monthDate(1, PERIOD.year + 1), generated_in: monthDate(1, PERIOD.year + 1),
-            },
-        });
-        await bufferService.update(buffer.id, { percentage: 20 }, ACTOR);
-        await prisma.forecastSetting.upsert({
-            where: { id: FORECAST_SETTING_ID },
-            create: { id: FORECAST_SETTING_ID, fg_forecast_active: false },
-            update: { fg_forecast_active: false },
-        });
-        const read = () => getForecastRm(prisma, {
-            start_month: PERIOD.month, start_year: PERIOD.year, horizon: 2, search: PREFIX,
-        });
-        const before = (await read()).items[0]!;
-        expect(before.monthly_data[0]!.final_forecast).toBe(1300);
-        expect(before.monthly_data[0]!.buffer_percentage).toBe(10);
-        expect(before.monthly_data[1]!.final_forecast).toBe(1400);
-        expect(before.monthly_data[1]!.buffer_percentage).toBe(20);
-        await unfinalizeForecastRmPeriod(prisma, PERIOD, ACTOR);
-        const after = (await read()).items[0]!;
-        expect(after.monthly_data[0]!.final_forecast).toBe(1400);
-        expect(after.monthly_data[0]!.buffer_percentage).toBe(20);
-    });
-
     test("AB6: raising or activating a buffer after finalize never moves a finalized month", async () => {
         const first = await seedBuffer(10, "First");
         await seedRows(1);
@@ -163,7 +129,7 @@ describe("finalize and unfinalize snapshot the buffer", () => {
         let taken!: () => void;
         const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
         const holder = prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT id FROM rm_forecasts WHERE rm_id = ${rmId!} AND month = ${PERIOD.month} AND year = ${PERIOD.year} FOR UPDATE`;
+            await tx.$queryRaw`SELECT id FROM rm_forecasts WHERE item_id = ${rmId!} AND month = ${PERIOD.month} AND year = ${PERIOD.year} FOR UPDATE`;
             taken();
             await released;
         }, { timeout: 20_000 });

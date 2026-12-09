@@ -9,7 +9,7 @@ import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.f
 import { holdLock } from "../../fixtures/race.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
-  PERIOD, approve, cleanupSignOff, createExcludedRm, createRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
+  PERIOD, approve, cleanupSignOff, createExcludedRm, createItemRm, createRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
 } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -33,7 +33,7 @@ const activeRows = (where: object = {}) => prisma.recommendationSignOff.findMany
 async function seedFfoUnit(count = 3) {
   const ids: number[] = [];
   for (let i = 0; i < count; i += 1) {
-    const rm = await createRm(`F${i}`, "FFO");
+    const rm = await createItemRm(`F${i}`, "FFO");
     ids.push((await createWorkOrder(rm.id, 10 + i)).id);
   }
   return ids;
@@ -77,7 +77,7 @@ describe("sign (BR1, BR4)", () => {
   test("AC3: two groups of one month keep their own sign-off", async () => {
     const a = await createSigner("PlannerA", { signature: true });
     await seedFfoUnit(1);
-    const local = await createRm("L0", "FP_LOCAL");
+    const local = await createItemRm("L0", "FP_LOCAL");
     await createWorkOrder(local.id, 5);
 
     await sign(FFO, a);
@@ -126,7 +126,7 @@ describe("sign (BR1, BR4)", () => {
     const a = await createSigner("PlannerA");
     const excluded = await createExcludedRm();
     await createWorkOrder(excluded.id, 10);
-    const gone = await createRm("GONE2", "FP_LOCAL");
+    const gone = await createItemRm("GONE2", "FP_LOCAL");
     await createWorkOrder(gone.id, 10);
     await deleteRm(gone.id);
     const importUnit: SignOffUnit = { scope: "RM_GROUP", group: "FP_IMPORT", ...PERIOD };

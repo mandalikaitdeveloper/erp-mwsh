@@ -1,4 +1,5 @@
 import prisma from "../../config/prisma.js";
+import { createItem } from "../../modules/application/item/item.service.js";
 import * as projectionService from "../../modules/application/prodev/projection/projection.service.js";
 import { ACTOR, PRDV, createFg, createGroup, createRm, fgCode } from "./prodev.fixtures.js";
 
@@ -88,3 +89,16 @@ export async function createProdevWorkOrder(options: {
 }
 
 export { createRm };
+
+/**
+ * An RM item with a General Work Order in the launch month (S3b-1, BR21): `rm_id` is NULL, `item_id` is set. A Prodev
+ * Work Order never has an item key (CHECK), so a Prodev reader must not read this row. `cleanupProdev` removes it by SKU.
+ */
+export async function createItemWorkOrder(suffix: string, quantity: number, period: { month: number; year: number } = LAUNCH) {
+  const item = await createItem(
+    { type: "RM", data: { sku: `${PRDV}-ITEM-${suffix}`, name: `${PRDV} item ${suffix}`, category: `${PRDV}-CAT`, unit: `${PRDV}-UNIT` } },
+    ACTOR,
+  );
+  const order = await prisma.rMWorkOrder.create({ data: { item_id: item.id, item_type: "RM", ...period, quantity, created_by: ACTOR } });
+  return { item, order };
+}

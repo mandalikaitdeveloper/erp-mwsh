@@ -26,6 +26,13 @@ const EMPTY_PROGRESS = {
     processed_record_count: 0,
 };
 
+// S3b-1 (plan N6): the RM run does not plan items yet. S3b-2 (BR22) removes this refusal and ports the engine.
+export const RM_ENGINE_NOT_ON_ITEMS_CODE = "RM_ENGINE_NOT_ON_ITEMS";
+export const RM_ENGINE_NOT_ON_ITEMS_MESSAGE = "Mode RM Issuance untuk item belum tersedia.";
+export const refuseRmEngineRun = (): never => {
+    throw new ConflictError(RM_ENGINE_NOT_ON_ITEMS_MESSAGE, RM_ENGINE_NOT_ON_ITEMS_CODE);
+};
+
 const RUN_FAILED_ERROR = "Forecast RM run gagal. Periksa log worker untuk detail.";
 
 export function resolveForecastRmRunStatus(
@@ -48,14 +55,16 @@ export function resolveForecastRmRunStatus(
 }
 
 export async function enqueue(
-    request: Pick<z.infer<typeof RequestForecastRmSchema>, "rm_slug" | "horizon" | "model_used"> &
+    request: Pick<z.infer<typeof RequestForecastRmSchema>, "item_id" | "horizon" | "model_used"> &
         Required<Pick<z.infer<typeof RequestForecastRmSchema>, "start_month" | "start_year">>,
     actorEmail: string,
     actAsActorEmail?: string,
 ): Promise<ResponseForecastRmRunEnqueueDTO> {
+    // Before the lock and the queue: nothing is enqueued while the engine is not on items.
+    refuseRmEngineRun();
     const parsedRequest = RequestForecastRmSchema
         .pick({
-            rm_slug: true,
+            item_id: true,
             horizon: true,
             model_used: true,
             start_month: true,
@@ -65,7 +74,7 @@ export async function enqueue(
         .parse(request);
 
     let lockToken: string | undefined;
-    if (!parsedRequest.rm_slug) {
+    if (!parsedRequest.item_id) {
         lockToken = randomUUID();
         const locked = await redisClient.set(
             GLOBAL_FORECAST_RM_RUN_LOCK_KEY,

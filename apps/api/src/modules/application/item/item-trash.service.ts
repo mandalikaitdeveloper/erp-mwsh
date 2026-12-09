@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import prisma from "../../../config/prisma.js";
 import { ConflictError } from "../../../lib/errors.js";
@@ -141,6 +141,22 @@ export const trashItemWithRecipe = (
 // S7e (ADR 0027): an outlet return receipt and a disposal count through their lines, because a line names the item.
 type TrashReasons = { has_issuance: boolean; has_stock: boolean; has_recipe: boolean; is_component: boolean; has_forecast: boolean };
 
+// The forecast history of an item (Restrict keys): the FG forecast and safety rows (S8), and the RM planning history of S3b-1
+// (rm-items data.md → Delete strategy): Work Orders, their changes, corrections, notes, note revisions, RM forecast, safety,
+// and model decision rows. Override, visibility, and parameter rows are configuration: they go with the item (Cascade, L514).
+const HAS_FORECAST_SQL = Prisma.sql`(
+    EXISTS (SELECT 1 FROM forecasts WHERE forecasts.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM fg_safety_stocks WHERE fg_safety_stocks.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM rm_work_orders WHERE rm_work_orders.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM rm_work_order_changes WHERE rm_work_order_changes.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM rm_recommendation_corrections WHERE rm_recommendation_corrections.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM rm_planning_notes WHERE rm_planning_notes.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM rm_planning_note_revisions WHERE rm_planning_note_revisions.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM rm_forecasts WHERE rm_forecasts.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM rm_safety_stocks WHERE rm_safety_stocks.item_id = items.id)
+    OR EXISTS (SELECT 1 FROM rm_forecast_model_decisions WHERE rm_forecast_model_decisions.item_id = items.id)
+)`;
+
 // D14: locks the Trash row of the type first. The lock waits for a recipe save that holds the row.
 const lockTrashRow = (tx: Prisma.TransactionClient, type: ItemTypeValue, id: string) => tx.$queryRaw<Array<{ sku: string }>>`
     SELECT sku FROM items
@@ -161,8 +177,7 @@ const readTrashReasons = (tx: Prisma.TransactionClient, id: string) => tx.$query
             OR EXISTS (SELECT 1 FROM item_stock_disposal_lines WHERE item_stock_disposal_lines.item_id = items.id)) AS has_stock,
         EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
         EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component,
-        (EXISTS (SELECT 1 FROM forecasts WHERE forecasts.item_id = items.id)
-            OR EXISTS (SELECT 1 FROM fg_safety_stocks WHERE fg_safety_stocks.item_id = items.id)) AS has_forecast
+        ${HAS_FORECAST_SQL} AS has_forecast
     FROM items
     WHERE items.id = ${id}`;
 
@@ -246,8 +261,7 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
                 OR EXISTS (SELECT 1 FROM item_stock_disposal_lines WHERE item_stock_disposal_lines.item_id = items.id)) AS has_stock,
             EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
             EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component,
-            (EXISTS (SELECT 1 FROM forecasts WHERE forecasts.item_id = items.id)
-                OR EXISTS (SELECT 1 FROM fg_safety_stocks WHERE fg_safety_stocks.item_id = items.id)) AS has_forecast
+            ${HAS_FORECAST_SQL} AS has_forecast
         FROM items
         WHERE id = ANY(${lockedIds}::text[])
         ORDER BY id`;

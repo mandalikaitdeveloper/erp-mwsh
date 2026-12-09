@@ -12,13 +12,14 @@ import { addToDraft } from "../../../modules/application/purchase/po/candidates/
 import type { RequestUser } from "../../../types/index.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
+import { PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 
 // Workflow change (2026-11-24): stages, approver sign-off, revoke guards, lock helper, legacy helper (BR21-BR27, BR30).
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
+const DISC: SignOffUnit = { scope: "DISCONTINUE", ...PERIOD };
 const KEY = { fragrance: "purchase:po:fragrance:candidate-approve", local: "purchase:po:local:candidate-approve", import: "purchase:po:import:candidate-approve" };
 
 beforeEach(cleanupSignOff);
@@ -35,7 +36,7 @@ const activeRows = (role: "MAKER" | "APPROVER") => prisma.recommendationSignOff.
 async function seedUnit(approver: Awaited<ReturnType<typeof createSigner>>, approved = 2, kind: "FFO" | "FP_LOCAL" = "FFO") {
   const wos = [];
   for (let i = 0; i < 2; i += 1) {
-    const rm = await createRm(`W${kind}${i}`, kind);
+    const rm = await createItemRm(`W${kind}${i}`, kind);
     const wo = await createWorkOrder(rm.id, 10 + i);
     wos.push(i < approved ? await approve(wo.id, approver) : wo);
   }
@@ -75,7 +76,7 @@ describe("stage (BR21, A8)", () => {
     expect(await viewSignOff(prisma, FFO)).toMatchObject({ stage: "DRAFT", approver_sign_off: null, all_approved: false });
     await makerSign(FFO, maker);
     await approve(first!.id, approver);
-    const wos = await prisma.rMWorkOrder.findMany({ where: { rm: { barcode: { startsWith: "WOSG-WFFO" } } } });
+    const wos = await prisma.rMWorkOrder.findMany({ where: { item: { sku: { startsWith: "WOSG-WFFO" } } } });
     for (const wo of wos) await approve(wo.id, approver);
     expect(await viewSignOff(prisma, FFO)).toMatchObject({ stage: "DIAJUKAN", approver_sign_off: null, all_approved: true });
 
@@ -215,10 +216,11 @@ describe("approver revoke (BR27) and maker revoke (BR23)", () => {
   test("AC45: 409 RECOMMENDATION_HAS_PO while a WO of the unit has a PO allocation", async () => {
     const maker = await createSigner("MakerA");
     const approver = await createSigner("ApproverC");
+    // Item Work Orders cannot join a PO until S4 (BR15): the allocation is on an old Discontinue Work Order.
     const rm = await createRm("HASPO", "FP_LOCAL");
-    const wo = await approve((await createWorkOrder(rm.id, 100)).id, approver);
-    await makerSign(LOCAL, maker);
-    await approverSign(LOCAL, approver, [KEY.local]);
+    const wo = await approve((await createWorkOrder(rm.id, 100, { source: "DISCONTINUE" })).id, approver);
+    await makerSign(DISC, maker);
+    await approverSign(DISC, approver, [KEY.local]);
     const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
     const system: RequestUser = { id: "system", role: "staff", perms: [], email: "wosg.po@wosg.test", is_system: true };
     await addToDraft("LOCAL", rm.slug, {
@@ -226,8 +228,8 @@ describe("approver revoke (BR27) and maker revoke (BR23)", () => {
       work_order_id: wo.id, expected_work_order_version: wo.version, ...PERIOD, idempotency_key: randomUUID(),
     }, system, system.email);
 
-    await expect(approverRevoke(prisma, LOCAL, approverActor(approver, [KEY.local]))).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_HAS_PO" });
-    expect((await computeUnitStage(prisma, LOCAL)).stage).toBe("DIRILIS");
+    await expect(approverRevoke(prisma, DISC, approverActor(approver, [KEY.local]))).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_HAS_PO" });
+    expect((await computeUnitStage(prisma, DISC)).stage).toBe("DIRILIS");
   });
 });
 
@@ -297,9 +299,9 @@ describe("legacy Work Orders (BR30)", () => {
   test("a WO approved before released_at is legacy, one approved after is not, a DRAFT WO is not", async () => {
     const approver = await createSigner("ApproverC");
     const released = await releasedAt();
-    const rmOld = await createRm("LEGOLD", "FFO");
-    const rmNew = await createRm("LEGNEW", "FFO");
-    const rmDraft = await createRm("LEGDRAFT", "FFO");
+    const rmOld = await createItemRm("LEGOLD", "FFO");
+    const rmNew = await createItemRm("LEGNEW", "FFO");
+    const rmDraft = await createItemRm("LEGDRAFT", "FFO");
     const old = await approve((await createWorkOrder(rmOld.id, 1)).id, approver);
     await prisma.rMWorkOrder.update({ where: { id: old.id }, data: { approved_at: new Date(released.getTime() - 86_400_000) } });
     const fresh = await approve((await createWorkOrder(rmNew.id, 1)).id, approver);
@@ -314,9 +316,9 @@ describe("legacy Work Orders (BR30)", () => {
     const maker = await createSigner("MakerA");
     const approver = await createSigner("ApproverC");
     const rm = await createRm("LEGPO", "FP_LOCAL");
-    const wo = await approve((await createWorkOrder(rm.id, 100)).id, approver);
-    await makerSign(LOCAL, maker);
-    await approverSign(LOCAL, approver, [KEY.local]);
+    const wo = await approve((await createWorkOrder(rm.id, 100, { source: "DISCONTINUE" })).id, approver);
+    await makerSign(DISC, maker);
+    await approverSign(DISC, approver, [KEY.local]);
     const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
     const system: RequestUser = { id: "system", role: "staff", perms: [], email: "wosg.po@wosg.test", is_system: true };
     await addToDraft("LOCAL", rm.slug, {

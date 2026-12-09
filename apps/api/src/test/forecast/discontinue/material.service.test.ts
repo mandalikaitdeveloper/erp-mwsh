@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { ResponseDiscontinueMaterialSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { listMaterials } from "../../../modules/application/forecast/discontinue/material/material.service.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import {
-  ACTOR, PERIOD, cleanupDiscontinue, createFg, createOpenPo, createPrismaCallCounter, createRm, createSupplier, setAnchor, setRecipe, setStock,
+  ACTOR, PERIOD, PREFIX, cleanupDiscontinue, createFg, createOpenPo, createPrismaCallCounter, createRm, createSupplier, setAnchor, setRecipe, setStock,
 } from "./discontinue.fixtures.js";
 
 beforeEach(cleanupDiscontinue);
@@ -88,6 +89,24 @@ describe("BR8 material view", () => {
 
     expect(bySlug.get(s.slug)?.work_order).toEqual({ id: discontinue.id, status: "APPROVED", quantity: 4, version: 3 });
     expect(bySlug.get(a.slug)?.work_order).toBeNull();
+  });
+
+  test("AC26: an old Discontinue Work Order still shows beside an item Work Order of the same month", async () => {
+    const { s } = await seedShared();
+    const discontinue = await prisma.rMWorkOrder.create({
+      data: { rm_id: s.id, ...PERIOD, quantity: 4, status: "APPROVED", version: 3, source: "DISCONTINUE", created_by: ACTOR },
+    });
+    const item = await createItem(
+      { type: "RM", data: { sku: `${PREFIX}-ITEM`, name: "Item RM", category: `${PREFIX}-CAT`, unit: `${PREFIX}-UNIT` } },
+      ACTOR,
+    );
+    await prisma.rMWorkOrder.create({ data: { item_id: item.id, item_type: "RM", ...PERIOD, quantity: 9, created_by: ACTOR } });
+
+    const result = await listMaterials(query());
+
+    expect(result.total).toBe(3);
+    const bySlug = new Map(result.items.map((row) => [row.rm_slug, row]));
+    expect(bySlug.get(s.slug)?.work_order).toEqual({ id: discontinue.id, status: "APPROVED", quantity: 4, version: 3 });
   });
 
   test("lists an RM with a Discontinue Work Order but no need any more, with recommendation 0", async () => {

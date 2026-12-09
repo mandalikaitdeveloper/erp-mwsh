@@ -7,7 +7,7 @@ import { signOff } from "../../../../modules/application/forecast/internal/sign-
 import { cleanupProdev, createRm as createProdevRm } from "../../../prodev/prodev.fixtures.js";
 import { createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
 import {
-  OTHER_MONTH, PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, deleteSignature, releaseUnitsOf, cleanupUnitFixtures, setQuantity, type PreferredKind, type SignerFixture,
+  OTHER_MONTH, PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, deleteSignature, releaseUnitsOf, cleanupUnitFixtures, setQuantity, type PreferredKind, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupActivity, codeOf, dataOf, getJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 
@@ -48,6 +48,12 @@ async function workOrder(kind: PreferredKind, options: { period?: { month: numbe
   const rm = await createRm(`AP${counter}`, kind);
   const wo = await createWorkOrder(rm.id, 100, options.period ? { period: options.period } : {});
   return options.approver ? approve(wo.id, options.approver) : wo;
+}
+// Units hold item Work Orders only (BR3, BR14): a sign-off box test signs a unit that holds an item Work Order.
+async function itemWorkOrder(kind: PreferredKind) {
+  counter += 1;
+  const item = await createItemRm(`AI${counter}`, kind);
+  return createWorkOrder(item.id, 100);
 }
 // BR24: the response shows only WOs of DIAJUKAN or DIRILIS units. The rule tests below are about approvers, so each call
 // first signs the units of the fixture WOs against their current content (candidates.units.test.ts covers the DRAFT rules).
@@ -170,7 +176,7 @@ describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
 
   test("AC36: a signed FP_LOCAL unit shows the signer, the image, and the time to a reader with only the local read key", async () => {
     const signer = await createSigner("SignerA", { signature: true });
-    await workOrder("FP_LOCAL");
+    await itemWorkOrder("FP_LOCAL");
     const view = await signUnit("FP_LOCAL", signer);
 
     const signOffBox = await signOffOf(LOCAL);
@@ -181,7 +187,7 @@ describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
 
   test("the response carries no fingerprint and no signer email", async () => {
     const signer = await createSigner("SignerA", { signature: true });
-    await workOrder("FP_LOCAL");
+    await itemWorkOrder("FP_LOCAL");
     await signUnit("FP_LOCAL", signer);
 
     const text = JSON.stringify(await (await rawCall(LOCAL)).json());
@@ -191,14 +197,14 @@ describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
   });
 
   test("AC37: an unsigned import unit shows UNSIGNED with no signer and no image", async () => {
-    await workOrder("FP_IMPORT");
+    await itemWorkOrder("FP_IMPORT");
 
     expect(await signOffOf(CATEGORIES[2]!)).toEqual({ status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null });
   });
 
   test("AC37: a stale unit shows STALE with no signer and no image", async () => {
     const signer = await createSigner("SignerA", { signature: true });
-    const wo = await workOrder("FP_IMPORT");
+    const wo = await itemWorkOrder("FP_IMPORT");
     await signUnit("FP_IMPORT", signer);
     await setQuantity(wo.id, 5);
 
@@ -207,7 +213,7 @@ describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
 
   test("each category reads its own group: fragrance is FFO, local is FP_LOCAL, import is FP_IMPORT", async () => {
     const signer = await createSigner("SignerA", { signature: true });
-    for (const kind of ["FFO", "FP_LOCAL", "FP_IMPORT"] as const) await workOrder(kind);
+    for (const kind of ["FFO", "FP_LOCAL", "FP_IMPORT"] as const) await itemWorkOrder(kind);
     await signUnit("FFO", signer);
 
     expect((await signOffOf(CATEGORIES[0]!)).status).toBe("VALID");
@@ -217,7 +223,7 @@ describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
 
   test("a Discontinue or Prodev WO in the list does not change the box", async () => {
     const signer = await createSigner("SignerA", { signature: true });
-    await workOrder("FP_LOCAL");
+    await itemWorkOrder("FP_LOCAL");
     await signUnit("FP_LOCAL", signer);
     const before = await signOffOf(LOCAL);
 

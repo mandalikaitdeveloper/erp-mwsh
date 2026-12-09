@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ItemType } from "@prisma/client";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../../lib/errors.js";
 import type { ResponseForecastRmWorkOrderDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RequestRmWorkOrderCorrectionDTO, ResponseRmWorkOrderDTO } from "@erp/shared/forecast/rm/work-order.schema";
@@ -11,7 +11,32 @@ import { APPROVE_GATE, CORRECTION_GATE, assertWorkOrderUnits, type LockedWorkOrd
  * Work Order approval and correction writers shared by Forecast RM and Purchase
  * Candidates. The caller owns the transaction and must already hold the RM row
  * lock, so bucket-scope checks and the write cannot be split.
+ *
+ * The owner of the Work Order is an old RM (`{ id }`, Purchase and legacy callers) or an item (`{ id, itemType }`, S3b-1
+ * BR13). An item owner reads and writes `item_id` rows only; an RM owner reads and writes `rm_id` rows only (BR3).
  */
+export type WorkOrderOwner = { id: string; itemType?: ItemType };
+
+const ownerSql = (owner: WorkOrderOwner): Prisma.Sql =>
+    owner.itemType ? Prisma.sql`item_id = ${owner.id}` : Prisma.sql`rm_id = ${owner.id}`;
+
+const ownerWhere = (owner: WorkOrderOwner): { rm_id: string } | { item_id: string } =>
+    owner.itemType ? { item_id: owner.id } : { rm_id: owner.id };
+
+/** Create data of a change or correction row: the key of the owner, and `item_type` for an item. */
+const ownerData = (owner: WorkOrderOwner): { rm_id: string } | { item_id: string; item_type: ItemType } =>
+    owner.itemType ? { item_id: owner.id, item_type: owner.itemType } : { rm_id: owner.id };
+
+const correctionKeyOf = (owner: WorkOrderOwner, period: { month: number; year: number }) =>
+    owner.itemType
+        ? { item_id_month_year: { item_id: owner.id, month: period.month, year: period.year } }
+        : { rm_id_month_year: { rm_id: owner.id, month: period.month, year: period.year } };
+
+/** An item owner was locked and checked by `lockWritableItem` in the caller's transaction; an RM owner is checked here. */
+const assertOwnerWritable = async (tx: Prisma.TransactionClient, owner: WorkOrderOwner): Promise<void> => {
+    if (!owner.itemType) await assertRmIdWritable(tx, owner.id);
+};
+
 export const mapWorkOrder = (row: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: { toNumber(): number }; approved_by: string | null; approved_at: Date | null }): ResponseForecastRmWorkOrderDTO => ({
     id: row.id,
     version: row.version,
@@ -32,13 +57,13 @@ export const VALID_SNAPSHOT_WHERE = {
  */
 export const assertWorkOrderPeriodOpen = async (
     tx: Prisma.TransactionClient,
-    rmId: string,
+    owner: string | WorkOrderOwner,
     month: number,
     year: number,
 ): Promise<void> => {
     const [forecast] = await tx.$queryRaw<Array<{ status: string }>>(Prisma.sql`
         SELECT status FROM rm_forecasts
-        WHERE rm_id = ${rmId} AND month = ${month} AND year = ${year}
+        WHERE ${ownerSql(typeof owner === "string" ? { id: owner } : owner)} AND month = ${month} AND year = ${year}
         FOR SHARE
     `);
     if (forecast?.status === "FINALIZED") {
@@ -78,19 +103,19 @@ export type WorkOrderApproveInput = { month: number; year: number; work_order_id
 
 export const approveWorkOrderWithClient = async (
     tx: Prisma.TransactionClient,
-    rm: { id: string },
+    rm: WorkOrderOwner,
     body: WorkOrderApproveInput,
     actorEmail: string,
     locked: LockedWorkOrderUnits | null,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     {
-        await assertRmIdWritable(tx, rm.id);
-        await assertWorkOrderPeriodOpen(tx, rm.id, body.month, body.year);
+        await assertOwnerWritable(tx, rm);
+        await assertWorkOrderPeriodOpen(tx, rm, body.month, body.year);
         // Lock by id and RM: General and Prodev Work Orders share an RM and period (BR10). The period stays in the
         // key, so the finalized check above reads the period of the row that changes.
         const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null; prodev_projection_id: string | null; created_by: string | null; updated_by: string | null }>>(Prisma.sql`
           SELECT id, version, quantity, status, approved_by, approved_at, prodev_projection_id, created_by, updated_by FROM "rm_work_orders"
-          WHERE id = ${body.work_order_id} AND rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
+          WHERE id = ${body.work_order_id} AND ${ownerSql(rm)} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
         `);
         const current = rows[0];
         if (!current) throw new NotFoundError("Workorder tidak ditemukan");
@@ -114,7 +139,7 @@ export const approveWorkOrderWithClient = async (
             version: { increment: 1 }, updated_by: actorEmail,
         } });
         await tx.rMWorkOrderChange.create({ data: {
-            rm_id: rm.id, month: body.month, year: body.year, work_order_id: current.id,
+            ...ownerData(rm), month: body.month, year: body.year, work_order_id: current.id,
             type: "APPROVED", before: { quantity: current.quantity.toNumber(), status: current.status, version: current.version },
             after: {
                 quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version,
@@ -139,12 +164,12 @@ export const approveWorkOrderWithClient = async (
  */
 const lockCorrectableWorkOrder = async (
   tx: Prisma.TransactionClient,
-  rm: { id: string },
+  rm: WorkOrderOwner,
   period: { month: number; year: number },
 ): Promise<void> => {
   const rows = await tx.$queryRaw<Array<{ status: "DRAFT" | "APPROVED" }>>(Prisma.sql`
     SELECT status FROM "rm_work_orders"
-    WHERE rm_id = ${rm.id} AND month = ${period.month} AND year = ${period.year} AND ${generalWorkOrderSql()} FOR UPDATE
+    WHERE ${ownerSql(rm)} AND month = ${period.month} AND year = ${period.year} AND ${generalWorkOrderSql()} FOR UPDATE
   `);
   const current = rows[0];
   if (current && current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk mengubah usulan koreksi");
@@ -165,11 +190,11 @@ const versionOf = (value: Prisma.JsonValue | null): number => {
  */
 const lastCorrectionVersion = async (
   tx: Prisma.TransactionClient,
-  rm: { id: string },
+  rm: WorkOrderOwner,
   period: { month: number; year: number },
 ): Promise<number> => {
   const rows = await tx.rMWorkOrderChange.findMany({
-    where: { rm_id: rm.id, month: period.month, year: period.year, type: { in: ["CORRECTION_UPDATED", "CORRECTION_CLEARED"] } },
+    where: { ...ownerWhere(rm), month: period.month, year: period.year, type: { in: ["CORRECTION_UPDATED", "CORRECTION_CLEARED"] } },
     select: { before: true, after: true },
   });
   return rows.reduce((max, row) => Math.max(max, versionOf(row.before), versionOf(row.after)), 0);
@@ -177,17 +202,17 @@ const lastCorrectionVersion = async (
 
 export const saveCorrectionWithClient = async (
   tx: Prisma.TransactionClient,
-  rm: { id: string },
+  rm: WorkOrderOwner,
   body: RequestRmWorkOrderCorrectionDTO,
   actorEmail: string,
   locked: LockedWorkOrderUnits | null,
 ): Promise<ResponseRmWorkOrderDTO["correction"]> => {
-  await assertRmIdWritable(tx, rm.id);
+  await assertOwnerWritable(tx, rm);
   // BR29, A7: a correction is a proposal while DIAJUKAN; DRAFT is 422, DIRILIS is 409.
   if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, CORRECTION_GATE);
   await lockCorrectableWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({
-    where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
+    where: correctionKeyOf(rm, body),
   });
   const version = current?.version ?? 0;
   if (version !== body.expected_version) {
@@ -208,13 +233,13 @@ export const saveCorrectionWithClient = async (
         data: { quantity: body.quantity, reason: body.reason ?? null, version: nextVersion, updated_by: actorEmail },
       })
     : await tx.rMRecommendationCorrection.create({
-        data: { rm_id: rm.id, month: body.month, year: body.year, quantity: body.quantity,
+        data: { ...ownerData(rm), month: body.month, year: body.year, quantity: body.quantity,
           reason: body.reason ?? null, version: nextVersion, created_by: actorEmail, updated_by: actorEmail },
       });
   const type = body.quantity === null ? "CORRECTION_CLEARED" : "CORRECTION_UPDATED";
   await tx.rMWorkOrderChange.create({
     data: {
-      rm_id: rm.id, month: body.month, year: body.year, type,
+      ...ownerData(rm), month: body.month, year: body.year, type,
       before: current ? { quantity: current.quantity?.toNumber() ?? null, reason: current.reason, version: current.version } : Prisma.JsonNull,
       after: { quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason, version: correction.version },
       reason: body.reason ?? null, created_by: actorEmail,
@@ -232,16 +257,16 @@ export const saveCorrectionWithClient = async (
  */
 export const deleteCorrectionWithClient = async (
   tx: Prisma.TransactionClient,
-  rm: { id: string },
+  rm: WorkOrderOwner,
   body: { month: number; year: number; expected_version: number },
   actorEmail: string,
   locked: LockedWorkOrderUnits | null,
 ): Promise<void> => {
-  await assertRmIdWritable(tx, rm.id);
+  await assertOwnerWritable(tx, rm);
   if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, CORRECTION_GATE);
   await lockCorrectableWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({
-    where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
+    where: correctionKeyOf(rm, body),
   });
   if (!current) throw new NotFoundError("Usulan koreksi tidak ditemukan");
   if (current.version !== body.expected_version) {
@@ -250,7 +275,7 @@ export const deleteCorrectionWithClient = async (
   await tx.rMRecommendationCorrection.delete({ where: { id: current.id } });
   await tx.rMWorkOrderChange.create({
     data: {
-      rm_id: rm.id, month: body.month, year: body.year, type: "CORRECTION_CLEARED",
+      ...ownerData(rm), month: body.month, year: body.year, type: "CORRECTION_CLEARED",
       before: { quantity: current.quantity?.toNumber() ?? null, reason: current.reason, version: current.version },
       after: { quantity: null, reason: null, version: 0, deleted: true },
       reason: null, created_by: actorEmail,

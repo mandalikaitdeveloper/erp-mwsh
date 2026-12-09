@@ -173,7 +173,7 @@ const membershipSql = (frozenItemIds: string[], isOthers: boolean, month: number
                   AND captured.status = 'FINALIZED' AND captured.is_others_snapshot = ${!isOthers}
             )`;
 
-const fetchSalesHistory = async (
+export const fetchSalesHistory = async (
     db: ForecastReadDb,
     itemIds: string[],
     startYear: number,

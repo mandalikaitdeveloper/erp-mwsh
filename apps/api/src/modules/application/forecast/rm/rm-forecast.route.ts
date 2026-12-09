@@ -7,7 +7,14 @@ import { Hono } from "hono";
 import { ParamRmWorkOrderHistorySchema, QueryRmWorkOrderHistorySchema, RequestRmWorkOrderSaveSchema, QueryRmWorkOrderResetSchema } from "@erp/shared/forecast/rm/work-order.schema";
 import { listHistoryHandler } from "./history/history.controller.js";
 import { listModelHistoryHandler } from "./model-history/model-history.controller.js";
-import { requirePerm } from "../../../../middleware/permission.js";
+import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
+import { forbidActAs } from "../../../../middleware/act-as.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import {
+    RequestPurchaseRmCandidateApproveSchema,
+    RequestPurchaseRmCandidateCorrectionDeleteSchema,
+    RequestPurchaseRmCandidateCorrectionSchema,
+} from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { validate } from "../../../../lib/validator.js";
 import {
     RequestForecastRmSchema,
@@ -38,6 +45,9 @@ import {
     safetyPercentageHandler,
     saveWorkOrderHandler,
     resetWorkOrderHandler,
+    approveWorkOrderHandler,
+    saveCorrectionHandler,
+    deleteCorrectionHandler,
     listWorkOrdersHandler,
     listOpenPoHandler,
     planningHorizonHandler,
@@ -49,7 +59,6 @@ import {
 import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
 import recommendationSettingsRoute from "./recommendation-settings/recommendation-settings.route.js";
-import anchorGroupRoute from "./anchor-group/anchor-group.route.js";
 import bufferRoute from "./buffer/buffer.route.js";
 import noteRoute from "./note/note.route.js";
 import signOffRoute from "./sign-off/sign-off.route.js";
@@ -59,10 +68,9 @@ const rmForecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 rmForecastRoute.post("/report/print", requirePerm("forecast:rm:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastRmPrintReportSchema), reportPrintHandler);
 rmForecastRoute.post("/report/csv", requirePerm("forecast:rm:read"), bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }), validate("json", RequestForecastRmReportSchema), reportCsvHandler);
 
-// Static paths — MUST come before /:rm_slug
+// Static paths — MUST come before /:item_id
 rmForecastRoute.route("/run", runRmRoute);
 rmForecastRoute.route("/settings", recommendationSettingsRoute);
-rmForecastRoute.route("/anchor-groups", anchorGroupRoute);
 rmForecastRoute.route("/buffers", bufferRoute);
 rmForecastRoute.route("/notes", noteRoute);
 rmForecastRoute.route("/sign-off", signOffRoute);
@@ -72,8 +80,8 @@ rmForecastRoute.patch(
     validate(
         "json",
         RequestForecastRmSchema
-            .pick({ rm_slug: true, month: true, year: true, final_forecast: true, additional_ratio: true })
-            .required({ rm_slug: true, month: true, year: true })
+            .pick({ item_id: true, month: true, year: true, final_forecast: true, additional_ratio: true })
+            .required({ item_id: true, month: true, year: true })
             .refine(
                 (body) => (body.final_forecast === undefined) !== (body.additional_ratio === undefined),
                 { message: "Isi tepat satu dari final_forecast atau additional_ratio" },
@@ -89,7 +97,7 @@ rmForecastRoute.put(
     saveWorkOrderHandler,
 );
 rmForecastRoute.delete(
-    "/workorder/:rm_slug",
+    "/workorder/:item_id",
     requirePerm("forecast:rm:workorder-write"),
     validate("param", ParamForecastRmSchema),
     validate(
@@ -98,14 +106,40 @@ rmForecastRoute.delete(
     ),
     resetWorkOrderHandler,
 );
+// Approve and correction of an item Work Order from the Recommendation (user, 2026-12-09). The route admits any of the three
+// bucket keys; the service requires the key of the item's purchase bucket. Approve refuses act-as (wo-signature BR12).
+const candidateApproveKeys = [PERMISSIONS.purchase.fragranceCandidateApprove, PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.importCandidateApprove] as const;
+const candidateCorrectionKeys = [PERMISSIONS.purchase.fragranceCandidateCorrection, PERMISSIONS.purchase.localCandidateCorrection, PERMISSIONS.purchase.importCandidateCorrection] as const;
+rmForecastRoute.post(
+    "/workorder/:item_id/approve",
+    requireAnyPerm(...candidateApproveKeys),
+    forbidActAs,
+    validate("param", ParamForecastRmSchema),
+    validate("json", RequestPurchaseRmCandidateApproveSchema),
+    approveWorkOrderHandler,
+);
+rmForecastRoute.put(
+    "/workorder/:item_id/correction",
+    requireAnyPerm(...candidateCorrectionKeys),
+    validate("param", ParamForecastRmSchema),
+    validate("json", RequestPurchaseRmCandidateCorrectionSchema),
+    saveCorrectionHandler,
+);
+rmForecastRoute.delete(
+    "/workorder/:item_id/correction",
+    requireAnyPerm(...candidateCorrectionKeys),
+    validate("param", ParamForecastRmSchema),
+    validate("json", RequestPurchaseRmCandidateCorrectionDeleteSchema),
+    deleteCorrectionHandler,
+);
 rmForecastRoute.patch(
     "/safety-ratio",
     requirePerm("forecast:rm:adjust"),
     validate(
         "json",
         RequestForecastRmSchema
-            .pick({ rm_slug: true, month: true, year: true, add_ss_ratio: true })
-            .required({ rm_slug: true, month: true, year: true, add_ss_ratio: true }),
+            .pick({ item_id: true, month: true, year: true, add_ss_ratio: true })
+            .required({ item_id: true, month: true, year: true, add_ss_ratio: true }),
     ),
     safetyRatioHandler,
 );
@@ -142,13 +176,13 @@ rmForecastRoute.patch(
     validate(
         "json",
         RequestForecastRmSchema
-            .pick({ rm_slugs: true, month: true, year: true })
-            .required({ rm_slugs: true, month: true, year: true }),
+            .pick({ item_ids: true, month: true, year: true })
+            .required({ item_ids: true, month: true, year: true }),
     ),
     bulkResetHandler,
 );
 rmForecastRoute.delete(
-    "/reset/:rm_slug",
+    "/reset/:item_id",
     requirePerm("forecast:rm:adjust"),
     validate("param", ParamForecastRmSchema),
     validate(
@@ -164,8 +198,8 @@ rmForecastRoute.patch(
     validate(
         "json",
         RequestForecastRmSchema
-            .pick({ rm_slug: true, total_need_horizon: true })
-            .required({ rm_slug: true, total_need_horizon: true }),
+            .pick({ item_id: true, total_need_horizon: true })
+            .required({ item_id: true, total_need_horizon: true }),
     ),
     totalNeedHorizonHandler,
 );
@@ -176,19 +210,19 @@ rmForecastRoute.patch(
     validate(
         "json",
         RequestForecastRmSchema
-            .pick({ rm_slug: true, safety_percentage: true })
-            .required({ rm_slug: true, safety_percentage: true }),
+            .pick({ item_id: true, safety_percentage: true })
+            .required({ item_id: true, safety_percentage: true }),
     ),
     safetyPercentageHandler,
 );
 
-// Planning overlay routes — static, must precede /:rm_slug.
+// Planning overlay routes — static, must precede /:item_id.
 rmForecastRoute.patch(
     "/planning/horizon",
     requirePerm("forecast:rm:adjust"),
     validate(
         "json",
-        RequestRmPlanningSchema.pick({ rm_slugs: true, total_need_horizon: true }).required(),
+        RequestRmPlanningSchema.pick({ item_ids: true, total_need_horizon: true }).required(),
         400,
     ),
     planningHorizonHandler,
@@ -198,13 +232,13 @@ rmForecastRoute.put(
     requirePerm("forecast:rm:adjust"),
     validate(
         "json",
-        RequestRmPlanningSchema.pick({ rm_slug: true, month: true, year: true, quantity: true }).required(),
+        RequestRmPlanningSchema.pick({ item_id: true, month: true, year: true, quantity: true }).required(),
         400,
     ),
     planningOverrideHandler,
 );
 rmForecastRoute.delete(
-    "/planning/override/:rm_slug",
+    "/planning/override/:item_id",
     requirePerm("forecast:rm:adjust"),
     validate("param", ParamRmPlanningSchema, 400),
     validate("query", QueryRmPlanningSchema.pick({ month: true, year: true }).required(), 400),
@@ -215,7 +249,7 @@ rmForecastRoute.patch(
     requirePerm("forecast:rm:adjust"),
     validate(
         "json",
-        RequestRmPlanningSchema.pick({ rm_slugs: true, month: true, year: true, hidden: true }).required(),
+        RequestRmPlanningSchema.pick({ item_ids: true, month: true, year: true, hidden: true }).required(),
         400,
     ),
     planningVisibilityHandler,
@@ -238,7 +272,7 @@ rmForecastRoute.get(
 );
 
 rmForecastRoute.get(
-    "/workorder/:rm_slug/history",
+    "/workorder/:item_id/history",
     requirePerm("forecast:rm:read"),
     validate("param", ParamRmWorkOrderHistorySchema, 400),
     validate("query", QueryRmWorkOrderHistorySchema, 400),
@@ -246,14 +280,14 @@ rmForecastRoute.get(
 );
 
 rmForecastRoute.get(
-    "/:rm_slug/model-history",
+    "/:item_id/model-history",
     requirePerm("forecast:rm:read"),
     validate("param", ParamForecastRmSchema),
     listModelHistoryHandler,
 );
 
 rmForecastRoute.get(
-    "/:rm_slug/open-po",
+    "/:item_id/open-po",
     requirePerm("forecast:rm:read"),
     validate("param", ParamForecastRmOpenPoSchema, 400),
     validate("query", QueryForecastRmOpenPoSchema, 400),
@@ -262,7 +296,7 @@ rmForecastRoute.get(
 
 // Parameterized routes last
 rmForecastRoute.get(
-    "/:rm_slug",
+    "/:item_id",
     requirePerm("forecast:rm:read"),
     validate("param", ParamForecastRmSchema),
     validate(

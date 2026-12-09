@@ -1,57 +1,37 @@
 import { describe, expect, test } from "bun:test";
 import {
-  calculateGroupPlanning,
   calculatePlanning,
   resolvePlanningGroup,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.utils.js";
-import { applyRmPlanning, toAnchorRow } from "../../../modules/application/forecast/rm/internal/rm-planning.read.shared.js";
+import { applyRmPlanning } from "../../../modules/application/forecast/rm/internal/rm-planning.read.shared.js";
 
-describe("BR12 aggregate magnitude guard (C4)", () => {
-  test("a group RM sums two months of 5e15 past the BOM magnitude and answers 400", () => {
-    expect(() => calculateGroupPlanning([5e15, 5e15], [null, null], 2, 0, 0, 0)).toThrow(
-      expect.objectContaining({ statusCode: 400 }),
-    );
+// Removed in S3b-1 T10 (BR12, L234): the anchor group aggregate guard, the anchor safety guard, `calculateGroupPlanning`,
+// `toAnchorRow`, and the "anchor totals round once" tests. The anchor group feature is gone; every item uses `calculatePlanning`.
+describe("applyRmPlanning on items (BR9, BR12)", () => {
+  const response = (stock: number) => ({
+    current_stock: stock, open_po_quantity: 0, total_need_horizon_effective: 2, total_forecast: 0,
+    effective_safety_stock: 0, monthly_data: [], safety_stock: 0,
+  }) as unknown as Parameters<typeof applyRmPlanning>[0];
+  const context = (sourceMonthly: number[], sourceSafety: number) => ({
+    item: { id: "x" }, monthsWindow: [], readMonths: [], sourceMonthly, sourceSafety,
+    overrides: new Map(), locked: new Set(), workOrder: null, hiddenAt: null,
+    mode: "FG_BOM", group: "FFO", supplierPriorityValid: true, purchaseCategory: null,
+  }) as unknown as Parameters<typeof applyRmPlanning>[1];
+
+  test("the recommendation covers need and safety with the live stock only: Open PO adds nothing and no anchor field exists", () => {
+    const row = response(30);
+    applyRmPlanning(row, context([40, 60], 10));
+    expect(row.recommendation_quantity).toBe(80);
+    expect(row.planning).not.toHaveProperty("anchor");
+    expect(row).not.toHaveProperty("in_qc_quantity");
+    expect(row).not.toHaveProperty("prodev_reservation");
   });
 
-  test("an RM outside a group keeps the unguarded sum (C17)", () => {
+  test("an item keeps the unguarded sum and safety here; the BOM magnitude guard runs in the need source (BR7)", () => {
     expect(calculatePlanning([5e15, 5e15], [null, null], 2, 0, 0, 0).totalNeed).toBe(1e16);
-  });
-
-  test("the anchor row sums sheets over the horizon and answers 400 past the limit", () => {
-    const anchor = {
-      role: "ANCHOR" as const, groupId: 1, groupName: "G", sheets: [5e15, 5e15], packs: [1, 1],
-      pairedFgStock: 0, stock: 0, coverageMonths: null, uncovered: [], minimumOrderPacks: null, minimumOrderStockQuantity: null,
-    };
-    const ctx = { overrides: new Map(), readMonths: [], rm: { id: "x" } } as unknown as Parameters<typeof toAnchorRow>[1];
-    expect(() => toAnchorRow(anchor, ctx, 2)).toThrow(expect.objectContaining({ statusCode: 400 }));
-  });
-});
-
-describe("BR12 safety guard (r4 C4)", () => {
-  // Stock covers the safety, so the recommendation is 0 and the sums alone do not overflow.
-  const run = (mode: "FG_BOM" | "RM_ENGINE", anchor: boolean) => {
-    const response = {
-      current_stock: 1e16, open_po_quantity: 0, total_need_horizon_effective: 2, total_forecast: 0,
-      effective_safety_stock: 0, monthly_data: [], safety_stock: 0,
-    } as unknown as Parameters<typeof applyRmPlanning>[0];
-    const ctx = {
-      rm: { id: "x" }, monthsWindow: [], readMonths: [], sourceMonthly: [0, 0], sourceSafety: 1e16,
-      overrides: new Map(), locked: new Set(), workOrder: null, hiddenAt: null,
-      mode, group: "TESTER", supplierPriorityValid: true,
-      anchor: anchor
-        ? { role: "ANCHOR", groupId: 1, groupName: "G", sheets: [0, 0], packs: [0, 0], pairedFgStock: 0, coverageMonths: null, uncovered: [], minimumOrderPacks: null, minimumOrderStockQuantity: null }
-        : undefined,
-    } as unknown as Parameters<typeof applyRmPlanning>[1];
-    applyRmPlanning(response, ctx);
-    return response;
-  };
-
-  test.each(["FG_BOM", "RM_ENGINE"] as const)("a group RM answers 400 when the BOM safety is past the limit (%s)", (mode) => {
-    expect(() => run(mode, true)).toThrow(expect.objectContaining({ statusCode: 400 }));
-  });
-
-  test.each(["FG_BOM", "RM_ENGINE"] as const)("an RM outside a group keeps the unguarded safety (C17, %s)", (mode) => {
-    expect(run(mode, false).effective_safety_stock).toBe(1e16);
+    const row = response(1e16);
+    applyRmPlanning(row, context([0, 0], 1e16));
+    expect(row.effective_safety_stock).toBe(1e16);
   });
 });
 
@@ -121,34 +101,6 @@ describe("resolvePlanningGroup", () => {
       { is_fragrance: true, source: "LOCAL" },
       { is_fragrance: true, source: "LOCAL" },
     ])).toBeNull();
-  });
-});
-
-describe("audit #14: anchor totals round once", () => {
-  test("total sheets and packs are the rounded sum of the exact months, not the sum of rounded months", () => {
-    const anchor = {
-      role: "ANCHOR" as const, groupId: 1, groupName: "G",
-      // Three months of 1.004 sheets: rounded months 1.00 × 3 = 3.00, exact sum 3.012 → 3.01.
-      sheets: [1, 1, 1], packs: [0.01, 0.01, 0.01],
-      sheetsExact: [1.004, 1.004, 1.004], packsExact: [0.01004, 0.01004, 0.01004],
-      pairedFgStock: 0, stock: 0, coverageMonths: null, uncovered: [], minimumOrderPacks: null, minimumOrderStockQuantity: null,
-    };
-    const ctx = { overrides: new Map(), readMonths: [], rm: { id: "x" } } as unknown as Parameters<typeof toAnchorRow>[1];
-    expect(toAnchorRow(anchor, ctx, 3)).toMatchObject({ sheets: 3.01, packs: 0.03 });
-  });
-});
-
-describe("review F5: group planning sums exact months and rounds once", () => {
-  test("three months of 1.004 KG give total 3.01, not 3 × 1.00", () => {
-    const result = calculateGroupPlanning([1, 1, 1], [null, null, null], 3, 0, 0, 0, [1.004, 1.004, 1.004]);
-    expect(result.totalNeed).toBe(3.01);
-    expect(result.recommendation).toBe(3.01);
-    expect(result.effective).toEqual([1, 1, 1]);
-  });
-
-  test("an override month uses the override, other months the exact source", () => {
-    const result = calculateGroupPlanning([1, 1], [5, null], 2, 0, 0, 0, [1.004, 1.004]);
-    expect(result.totalNeed).toBe(6);
   });
 });
 

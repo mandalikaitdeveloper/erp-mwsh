@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
-import { getForecastRm, getForecastRmDetail } from "../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { runRmForecast } from "../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import { updateManualRmForecast, updateSafetyRatioRm } from "../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
-import { QueryForecastRmSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 // ST-08: forecast and planning use GOOD on operational (non-QC) warehouses only.
+// S3b-1 T13 removed the old RM list and detail reader test (BR3, L234): the item reader tests own the current stock and Open PO 0 (BR8, BR9).
 // Fixture for October 2026: GOOD 50, HOLD 10, REJECT 5 on a STANDARD warehouse and GOOD 20 on a QC warehouse.
 const ACTOR = "stock-availability.test@test.local";
 const PREFIX = "SCA-";
@@ -80,17 +79,6 @@ describe("RM forecast and planning readers", () => {
         const finalForecast = Number(october.final_forecast);
         expect(finalForecast).toBeGreaterThan(85);
         expect(Number(october.need_produce)).toBeCloseTo(finalForecast - 50, 2);
-    });
-
-    test("getForecastRm and getForecastRmDetail report 50 and keep the open PO separate", async () => {
-        const list = await getForecastRm(prisma, QueryForecastRmSchema.parse({ search: `${PREFIX}RM`, start_month: 10, start_year: 2026, horizon: 1 }));
-        const item = list.items.find((row) => row.rm_slug === ids.rmSlug);
-        expect(item?.current_stock).toBe(50);
-        expect(item?.open_po_quantity).toBe(30);
-
-        const detail = await getForecastRmDetail(prisma, ids.rmSlug, 10, 2026, 1);
-        expect(detail.current_stock).toBe(50);
-        expect(detail.open_po_quantity).toBe(30);
     });
 
     test("updateManualRmForecast and updateSafetyRatioRm subtract only operational GOOD stock", async () => {

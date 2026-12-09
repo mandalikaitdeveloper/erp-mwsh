@@ -5,6 +5,6 @@ import type { ParamForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.sch
 import * as modelHistoryService from "./model-history.service.js";
 
 export const listModelHistoryHandler = async (c: Context) => {
-  const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
-  return sendSuccess(c, await modelHistoryService.listModelHistory(rm_slug), 200);
+  const { item_id } = getValidated<ParamForecastRmDTO>(c, "param");
+  return sendSuccess(c, await modelHistoryService.listModelHistory(item_id), 200);
 };

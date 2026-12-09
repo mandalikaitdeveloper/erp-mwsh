@@ -4,7 +4,7 @@ import {
     buildSalesHistoryMap,
     buildForecastRmResponse,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.mapper.utils.js";
-import { makeZeroSalesHistory, type SelectedRM } from "../../../modules/application/forecast/rm/internal/rm-forecast.types.shared.js";
+import { makeZeroSalesHistory, type SelectedPlanItem } from "../../../modules/application/forecast/rm/internal/rm-forecast.types.shared.js";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 describe("buildSalesHistoryMap", () => {
@@ -45,13 +45,14 @@ describe("makeZeroSalesHistory", () => {
 
 describe("buildForecastRmResponse", () => {
     test("falls back to z_value 1.65 when no forecast_param row exists", () => {
-        const rm: SelectedRM = {
+        const rm: SelectedPlanItem = {
             id: "rm-1",
-            slug: "kain-katun",
-            barcode: null,
+            sku: "kain-katun",
+            type: "RM",
+            plan_purchase: false,
             name: "Kain Katun",
             is_others: false,
-            unit: null,
+            unit: { name: "KG" },
             forecast_param: null,
         };
         const response = buildForecastRmResponse(
@@ -79,13 +80,14 @@ describe("buildForecastRmResponse", () => {
     });
 
     test("carries the recipe_safety_stock_avg (BOM 4-month avg) into the response", () => {
-        const rm: SelectedRM = {
+        const rm: SelectedPlanItem = {
             id: "rm-2",
-            slug: "kain-linen",
-            barcode: null,
+            sku: "kain-linen",
+            type: "RM",
+            plan_purchase: false,
             name: "Kain Linen",
             is_others: false,
-            unit: null,
+            unit: { name: "KG" },
             forecast_param: null,
         };
         const response = buildForecastRmResponse(
@@ -109,13 +111,14 @@ describe("buildForecastRmResponse", () => {
     });
 
     test("maps anchor forecast MAPE into the row-level response", () => {
-        const rm: SelectedRM = {
+        const rm: SelectedPlanItem = {
             id: "rm-3",
-            slug: "kain-mape",
-            barcode: "RM-MAPE",
+            sku: "RM-MAPE",
+            type: "RM",
+            plan_purchase: false,
             name: "Kain MAPE",
             is_others: false,
-            unit: null,
+            unit: { name: "KG" },
             forecast_param: null,
         };
         const response = buildForecastRmResponse(
@@ -124,7 +127,7 @@ describe("buildForecastRmResponse", () => {
             [
                 {
                     id: 1,
-                    rm_id: "rm-3",
+                    rm_id: "rm-3", item_id: null, item_type: null,
                     month: 1,
                     year: 2026,
                     trend: "STABLE",
@@ -158,18 +161,19 @@ describe("buildForecastRmResponse", () => {
     });
 
     test("returns backend-owned total need, net stock, recommendation, and period shortage", () => {
-        const rm: SelectedRM = {
+        const rm: SelectedPlanItem = {
             id: "rm-4",
-            slug: "kain-recommendation",
-            barcode: "RM-REC",
+            sku: "RM-REC",
+            type: "RM",
+            plan_purchase: false,
             name: "Kain Recommendation",
             is_others: false,
-            unit: null,
+            unit: { name: "KG" },
             forecast_param: { z_value: null, total_need_horizon: 2, safety_percentage: new Prisma.Decimal(0) },
         };
         const forecast = (month: number, finalForecast: number) => ({
             id: month,
-            rm_id: "rm-4",
+            rm_id: "rm-4", item_id: null, item_type: null,
             month,
             year: 2026,
             trend: "STABLE" as const,
@@ -213,13 +217,14 @@ describe("buildForecastRmResponse", () => {
     });
 
     test("keeps open_po_quantity at zero when not supplied", () => {
-        const rm: SelectedRM = {
+        const rm: SelectedPlanItem = {
             id: "rm-zero-open",
-            slug: "rm-zero-open",
-            barcode: null,
+            sku: "rm-zero-open",
+            type: "RM",
+            plan_purchase: false,
             name: "RM Zero Open",
             is_others: false,
-            unit: null,
+            unit: { name: "KG" },
             forecast_param: null,
         };
         const base = buildForecastRmResponse(
@@ -263,13 +268,14 @@ describe("buildForecastRmResponse", () => {
     });
 
     test("passes open_po_monthly through and defaults it to an empty array", () => {
-        const rm: SelectedRM = {
+        const rm: SelectedPlanItem = {
             id: "rm-monthly",
-            slug: "rm-monthly",
-            barcode: null,
+            sku: "rm-monthly",
+            type: "RM",
+            plan_purchase: false,
             name: "RM Monthly",
             is_others: false,
-            unit: null,
+            unit: { name: "KG" },
             forecast_param: null,
         };
         const build = (
@@ -306,11 +312,28 @@ describe("buildForecastRmResponse", () => {
     });
 });
 
+describe("buildForecastRmResponse — item identity (BR19)", () => {
+    test("names the item with item_id, sku, name, item_type, and the item unit", () => {
+        const item: SelectedPlanItem = {
+            id: "11111111-1111-4111-8111-111111111111", sku: "KA-0.6MM", type: "RM", plan_purchase: false,
+            name: "Kertas 0.6", is_others: false, unit: { name: "KG" }, forecast_param: null,
+        };
+        const response = buildForecastRmResponse(
+            item, [{ month: 1, year: 2026 }], [], new Map(),
+            [{ month: 12, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }], 0, null, 0, 0,
+        );
+        expect(response).toMatchObject({ item_id: item.id, sku: "KA-0.6MM", name: "Kertas 0.6", item_type: "RM", uom: "KG" });
+        expect(response).not.toHaveProperty("rm_slug");
+        expect(response).not.toHaveProperty("rm_code");
+        expect(response).not.toHaveProperty("rm_name");
+    });
+});
+
 describe("buildForecastRmResponse — work order PO gaps", () => {
     test("passes work_order_po_gaps through and defaults it to an empty array", () => {
-        const rm: SelectedRM = {
-            id: "rm-gap", slug: "rm-gap", barcode: null, name: "RM Gap",
-            is_others: false, unit: null, forecast_param: null,
+        const rm: SelectedPlanItem = {
+            id: "rm-gap", sku: "rm-gap", type: "RM", plan_purchase: false, name: "RM Gap",
+            is_others: false, unit: { name: "KG" }, forecast_param: null,
         };
         const build = (gaps?: NonNullable<ResponseForecastRmDTO["work_order_po_gaps"]>) =>
             buildForecastRmResponse(
@@ -329,8 +352,8 @@ describe("buildForecastRmResponse — is_others (BR15)", () => {
     const build = (isOthers: boolean) =>
         buildForecastRmResponse(
             {
-                id: "rm-flag", slug: "rm-flag", barcode: null, name: "RM Flag",
-                is_others: isOthers, unit: null, forecast_param: null,
+                id: "rm-flag", sku: "rm-flag", type: "RM", plan_purchase: false, name: "RM Flag",
+                is_others: isOthers, unit: { name: "KG" }, forecast_param: null,
             },
             [{ month: 8, year: 2026 }], [], new Map(),
             [{ month: 7, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }],
@@ -346,8 +369,9 @@ describe("buildForecastRmResponse — is_others (BR15)", () => {
 describe("buildForecastRmResponse — safety stock Others", () => {
     const othersRm = (safetyPercentage: number | null) => ({
         id: "rm-others-1",
-        slug: "box-kemasan",
-        barcode: null,
+        sku: "box-kemasan",
+        type: "RM",
+        plan_purchase: false,
         name: "Box Kemasan",
         is_others: true,
         forecast_param: safetyPercentage === null
@@ -357,7 +381,7 @@ describe("buildForecastRmResponse — safety stock Others", () => {
                   total_need_horizon: null,
                   safety_percentage: new Prisma.Decimal(safetyPercentage),
               },
-    }) as unknown as SelectedRM;
+    }) as unknown as SelectedPlanItem;
 
     const emptyHistory = [
         { month: 11, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
@@ -395,8 +419,9 @@ describe("buildForecastRmResponse — safety stock Others", () => {
     test("regular RM ignores safety_percentage in the Others formula", () => {
         const regularRm = {
             id: "rm-1",
-            slug: "kain-katun",
-            barcode: null,
+            sku: "kain-katun",
+            type: "RM",
+            plan_purchase: false,
             name: "Kain Katun",
             is_others: false,
             forecast_param: {
@@ -404,7 +429,7 @@ describe("buildForecastRmResponse — safety stock Others", () => {
                 total_need_horizon: null,
                 safety_percentage: new Prisma.Decimal(25),
             },
-        } as unknown as SelectedRM;
+        } as unknown as SelectedPlanItem;
         const response = buildForecastRmResponse(
             regularRm, [{ month: 1, year: 2026 }], [], new Map(), emptyHistory,
             0, null, 0, 30, null, false,

@@ -168,6 +168,11 @@ export async function resetDatabase(): Promise<void> {
   await prisma.productionRecipe.deleteMany();
   // Import markers cascade with their item; they go first so the reset does not rely on the cascade.
   await prisma.productionRecipeImportGroup.deleteMany();
+  // S3b-1 (ADR 0029): RM planning rows of an item restrict it (L290). The old RM cascade does not reach them
+  // (they carry item_id, not rm_id), so they go before the items. Work Orders, changes, corrections, and notes went above.
+  await prisma.rMForecast.deleteMany();
+  await prisma.rMSafetyStock.deleteMany();
+  await prisma.rmForecastModelDecision.deleteMany();
   // Item module (L144): items restrict their category, unit, and size, so they go before those parents.
   await prisma.item.deleteMany();
   // Items hold the composite FK (unit_conversion_id, unit_id) to unit_conversions (L290), and conversions restrict

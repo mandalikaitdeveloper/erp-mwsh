@@ -9,7 +9,6 @@ import {
   listSuppliers,
 } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { approveWorkOrderWithClient } from "../../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
-import { saveWorkOrder } from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
@@ -452,8 +451,12 @@ describe("purchase PO candidate service", () => {
       expect(approved.exchange_rate_history_id).toBe(first.id);
 
       // BR22: the maker revokes before the quantity changes, then signs again.
+      // The save service writes item Work Orders only (BR3): the old row is demoted as the old save did (DRAFT, lock cleared, version up).
       await withdrawUnitsOf([approved.id]);
-      await saveWorkOrder({ rm_slug: `${prefix}general-local`, month: 8, year: 2026, work_order_quantity: 2, expected_work_order_id: approved.id, expected_version: approved.version }, actorEmail);
+      await prisma.rMWorkOrder.update({
+        where: { id: approved.id },
+        data: { quantity: 2, status: "DRAFT", approved_by: null, approved_at: null, approved_by_name: null, approved_signature_id: null, exchange_rate_history_id: null, version: { increment: 1 } },
+      });
       await submitUnitsOf([approved.id]);
       const demoted = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } });
       expect(demoted).toMatchObject({ status: "DRAFT", exchange_rate_history_id: null });

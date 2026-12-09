@@ -2,6 +2,7 @@ import { hashRequest } from "../../../../../lib/idempotency.js";
 import { Prisma } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
+import { hasKey } from "../../../../../lib/utils/has-key.js";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import type {
@@ -170,7 +171,8 @@ export const approveWorkOrdersBulk = async (
     // 0. BR18: the candidate category cannot change before commit; shared, so bulk calls run together.
     await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
     // 1. Every sent id → its RM and period (plain read).
-    const found = await tx.rMWorkOrder.findMany({ where: { id: { in: ids } }, select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true } });
+    // Old rows only (BR21, N4): an item Work Order (S3b) is not a candidate until S4.
+    const found = (await tx.rMWorkOrder.findMany({ where: { id: { in: ids }, item_id: null }, select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true } })).filter(hasKey("rm_id"));
     // Unit locks SHARED (ascending key) before the RM row locks (flow.md → Concurrency).
     const lockedUnits = await unitsOfWorkOrders(tx, found);
     await lockUnits(tx, lockedUnits, "SHARED");
@@ -196,7 +198,7 @@ export const approveWorkOrdersBulk = async (
     const scopedIds = scoped.map((row) => row.id).sort((a, b) => a - b);
     const locked = scopedIds.length === 0 ? [] : await tx.$queryRaw<LockedWorkOrderRow[]>(Prisma.sql`
       SELECT id, rm_id, month, year, version, quantity, status, prodev_projection_id, created_by, updated_by FROM "rm_work_orders"
-      WHERE id IN (${Prisma.join(scopedIds)}) ORDER BY id FOR UPDATE
+      WHERE id IN (${Prisma.join(scopedIds)}) AND item_id IS NULL ORDER BY id FOR UPDATE
     `);
     const lockedById = new Map(locked.map((row) => [row.id, row]));
     // BR25, BR30: only a DIAJUKAN unit approves; a legacy WO passes. The stage is read after the row locks.
@@ -325,9 +327,11 @@ const listCandidatesForSupplierWhere = async (
   // so the 500-row cap bounds the ids the database returns.
   // BR24, BR30: the Work Orders of a DRAFT unit are not listed; legacy Work Orders stay.
   const { visibleIds, releasedIds } = await findVisibleOpenWorkOrders(prisma, supplierSqlFor(supplierWhere), month, year, actor);
-  const rows = visibleIds.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
+  const rowsRead = visibleIds.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
     where: {
       id: { in: visibleIds },
+      // Old rows only (BR21, N4): an item Work Order (S3b) is not a candidate until S4.
+      item_id: null,
       rm: {
         deleted_at: null,
         supplier_materials: {
@@ -353,6 +357,7 @@ const listCandidatesForSupplierWhere = async (
     orderBy: [{ rm: { name: "asc" } }, { rm: { slug: "asc" } }, { id: "asc" }],
     take: MAX_CANDIDATES,
   });
+  const rows = rowsRead.filter(hasKey("rm_id")).filter(hasKey("rm"));
   // Audit #6: a Work Order stays a candidate while it has quantity left, whatever other PO exist.
   // Same batched sum as the server cap, so the remainder is what add-to-draft accepts.
   const allocatedByWorkOrder = rows.length === 0 ? new Map<number, Prisma.Decimal>() : await poService.fetchReservedByWorkOrder(prisma, rows.map((row) => row.id));
@@ -368,9 +373,9 @@ const listCandidatesForSupplierWhere = async (
   const generalRows = open.filter((row) => row.source === "GENERAL");
   const labels = await loadProdevProjectionLabels(prisma, open.flatMap((row) => (row.prodev_projection_id ? [row.prodev_projection_id] : [])));
   const corrections = generalRows.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
-    where: { month, year, rm_id: { in: generalRows.map((row) => row.rm_id) } },
+    where: { month, year, item_id: null, rm_id: { in: generalRows.map((row) => row.rm_id) } },
   });
-  const correctionByRm = new Map(corrections.map((correction) => [correction.rm_id, {
+  const correctionByRm = new Map(corrections.filter(hasKey("rm_id")).map((correction) => [correction.rm_id, {
     quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason,
     version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
   }]));

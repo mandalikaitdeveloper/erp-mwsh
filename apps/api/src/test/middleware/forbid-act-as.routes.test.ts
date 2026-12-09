@@ -27,6 +27,8 @@ const BR7_ROUTES = [
     "POST /api/app/purchase/po/candidates/fragrance/:rm_slug/work-order/approve",
     "POST /api/app/purchase/po/candidates/general/local/:rm_slug/work-order/approve",
     "POST /api/app/purchase/po/candidates/general/import/:rm_slug/work-order/approve",
+    // S3b-1 (AC17b): approve of an item Work Order from the Recommendation, the same rule as the Purchase candidate approve.
+    "POST /api/app/forecast/rm/workorder/:item_id/approve",
     // WO signatures: the signer and its stored signature image come from the token account, never from act-as.
     "POST /api/app/forecast/rm/sign-off",
     "POST /api/app/forecast/rm/sign-off/revoke",

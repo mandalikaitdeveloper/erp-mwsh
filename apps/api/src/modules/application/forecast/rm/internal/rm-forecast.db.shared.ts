@@ -10,6 +10,7 @@ export type ForecastRmReadDb = Pick<
     | "rMNeedOverride"
     | "rMPlanningVisibility"
     | "supplierMaterial"
+    | "itemSupplier"
     | "fGRecipeItem"
     | "fGIssuance"
     | "forecastSetting"

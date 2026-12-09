@@ -3,6 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
+import { hasKey } from "../../../../lib/utils/has-key.js";
 import { WRITER_GATE } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { assertUnitStage, lockUnits } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
@@ -105,7 +106,7 @@ export const upsert = async (
 
             const existing = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
                 SELECT id, rm_id, month, year, status, version, quantity FROM "rm_work_orders"
-                WHERE prodev_projection_id = ${projectionId} AND rm_id IN (${Prisma.join(rms.map((rm) => rm.id))})
+                WHERE prodev_projection_id = ${projectionId} AND item_id IS NULL AND rm_id IN (${Prisma.join(rms.map((rm) => rm.id))})
                 ORDER BY id FOR UPDATE`);
             const orderByKey = new Map(existing.map((order) => [orderKey(order), order]));
             await assertUnitStage(tx, units, WRITER_GATE);
@@ -185,7 +186,7 @@ export const upsert = async (
             });
 
             const resultByKey = new Map<string, Omit<Result, "rm_slug">>([
-                ...created.map((order): [string, Omit<Result, "rm_slug">] => [orderKey(order), {
+                ...created.filter(hasKey("rm_id")).map((order): [string, Omit<Result, "rm_slug">] => [orderKey(order), {
                     month: order.month, year: order.year, work_order_id: order.id, version: order.version,
                     status: "DRAFT", quantity: order.quantity.toNumber(), action: "CREATED",
                 }]),
@@ -242,7 +243,7 @@ export const discard = async (
         await lockOpenProjection(tx, projectionId);
         const orders = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
             SELECT id, rm_id, month, year, status, version, quantity FROM "rm_work_orders"
-            WHERE id IN (${Prisma.join(ids)}) AND prodev_projection_id = ${projectionId}
+            WHERE id IN (${Prisma.join(ids)}) AND prodev_projection_id = ${projectionId} AND item_id IS NULL
             ORDER BY id FOR UPDATE`);
         if (orders.length !== ids.length) throw new NotFoundError("Work Order Prodev tidak ditemukan");
         await assertUnitStage(tx, units, WRITER_GATE);
