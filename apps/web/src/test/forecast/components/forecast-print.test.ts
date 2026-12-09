@@ -225,7 +225,7 @@ describe("forecast print utilities", () => {
         const write = vi.fn();
         vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
         const item = {
-            sku: "FG-OTHER", name: "Others", rm_code: "RM-001", rm_name: "RM",
+            sku: "RM-001", name: "RM",
             sales_history: [], safety_stock: 0, safety_percentage: 0, effective_safety_stock: 0,
             current_stock: 800, need_produce: 200, open_po_quantity: 0,
             monthly_data: [{ month: 1, year: 2026, base_forecast: 1000, final_forecast: 1000, status: "DRAFT" }],
@@ -309,8 +309,8 @@ describe("forecast print utilities", () => {
             document: { open: vi.fn(), write, close: vi.fn() },
         } as unknown as Window);
         const item = {
-            rm_code: "RM-ROUND",
-            rm_name: "Box",
+            sku: "RM-ROUND",
+            name: "Box",
             sales_history: [],
             monthly_data: [{ month: 3, year: 2026, base_forecast: 12.6, final_forecast: null, status: "DRAFT" }],
             effective_safety_stock: 2.6,

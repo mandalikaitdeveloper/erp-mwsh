@@ -13,6 +13,8 @@ vi.mock("jotai", () => ({ useSetAtom: (atom: string) => atom === "notification" 
 import { useActionRmPlanningHorizon, useFormRmPlanningOverride, useActionRmPlanningReset, useActionRmPlanningVisibility } from "@/features/forecast/rm/use.planning";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
+const ITEM_ID = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
+
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const keys = [["forecast-rm", "list"], ["forecast-rm", "workorders"], ["forecast-rm", "run", "job"], candidatesKeys.list("LOCAL", { month: 12, year: 2026 })];
@@ -27,7 +29,7 @@ describe("planning mutations", () => {
   test("zero override is preserved and refreshes RM/Purchase excluding run jobs", async () => {
     const { wrapper, client, keys } = setup();
     const { result } = renderHook(useFormRmPlanningOverride, { wrapper });
-    const body = { rm_slug: "a", month: 12, year: 2026, quantity: 0 };
+    const body = { item_id: ITEM_ID, month: 12, year: 2026, quantity: 0 };
     await act(() => result.current.mutateAsync(body));
     expect(service.saveOverride).toHaveBeenCalledWith(body);
     expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false, true]);
@@ -37,7 +39,7 @@ describe("planning mutations", () => {
   test("visibility refreshes planning without changing Purchase coverage cache", async () => {
     const { wrapper, client, keys } = setup();
     const { result } = renderHook(useActionRmPlanningVisibility, { wrapper });
-    await act(() => result.current.mutateAsync({ rm_slugs: ["a"], month: 12, year: 2026, hidden: true }));
+    await act(() => result.current.mutateAsync({ item_ids: [ITEM_ID], month: 12, year: 2026, hidden: true }));
     expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false, false]);
   });
 
@@ -46,7 +48,7 @@ describe("planning mutations", () => {
     service.saveOverride.mockRejectedValue(new ApiClientError(409, "Periode sudah di-finalize"));
     const { result } = renderHook(useFormRmPlanningOverride, { wrapper });
     await act(async () => {
-      await expect(result.current.mutateAsync({ rm_slug: "a", month: 12, year: 2026, quantity: 10 })).rejects.toThrow("finalize");
+      await expect(result.current.mutateAsync({ item_id: ITEM_ID, month: 12, year: 2026, quantity: 10 })).rejects.toThrow("finalize");
     });
     expect(notices.success).not.toHaveBeenCalled();
     expect(notices.error).toHaveBeenCalledWith({ message: "Periode sudah di-finalize" });
@@ -57,10 +59,10 @@ describe("planning mutations", () => {
     const { wrapper } = setup();
     const horizon = renderHook(useActionRmPlanningHorizon, { wrapper });
     const reset = renderHook(useActionRmPlanningReset, { wrapper });
-    await act(() => horizon.result.current.mutateAsync({ rm_slugs: ["a"], total_need_horizon: 2 }));
-    await act(() => reset.result.current.mutateAsync({ rm_slug: "a", month: 12, year: 2026 }));
-    expect(service.setHorizon).toHaveBeenCalledWith({ rm_slugs: ["a"], total_need_horizon: 2 });
-    expect(service.resetOverride).toHaveBeenCalledWith("a", { month: 12, year: 2026 });
+    await act(() => horizon.result.current.mutateAsync({ item_ids: [ITEM_ID], total_need_horizon: 2 }));
+    await act(() => reset.result.current.mutateAsync({ item_id: ITEM_ID, month: 12, year: 2026 }));
+    expect(service.setHorizon).toHaveBeenCalledWith({ item_ids: [ITEM_ID], total_need_horizon: 2 });
+    expect(service.resetOverride).toHaveBeenCalledWith(ITEM_ID, { month: 12, year: 2026 });
     expect(service.saveOverride).not.toHaveBeenCalled();
   });
 });

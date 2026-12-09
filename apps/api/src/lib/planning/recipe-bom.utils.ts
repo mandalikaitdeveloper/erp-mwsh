@@ -3,6 +3,8 @@ import type { ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/mate
 import { BadRequestError } from "../errors.js";
 import { allocateStock } from "./forecast.stock-allocation.utils.js";
 import type { ResponseFGRecipeBOMDTO } from "@erp/shared/forecast/recipe/recipe.schema";
+import { quantityInItemUnit, type RatioText } from "@erp/shared/lib/unit-ratio";
+import { multiplyRatio, parseRatio } from "../unit-ratio.js";
 
 export type BomAmount = ResponseFGRecipeBOMDTO["safety_stock"];
 
@@ -42,6 +44,18 @@ export const convertBomAmount = (
 ): BomAmount => {
   if (!amount.available) return amount;
   return { available: true, value: toWireNumber(decimalProduct(Math.round(amount.value), quantity, useSize, size).floor()) };
+};
+
+/**
+ * Item BOM (S3b-1 BR4, BR7): `value` × the recipe line quantity converted to the component item unit (the shared
+ * `quantityInItemUnit`, one path for the recipe report and this read) × the FG size when the line uses it. The product
+ * stays an exact fraction until the one division at the end, so 232 ÷ 232 reads 1 and no step rounds or floors. The
+ * caller passes the result through `bomDecimalToNumber`, which holds the magnitude guard.
+ */
+export const itemBomProduct = (value: number, quantity: string, ratio: RatioText, useSize: boolean, size: number | null): Prisma.Decimal => {
+  const line = quantityInItemUnit(quantity, ratio);
+  const exact = multiplyRatio(multiplyRatio(parseRatio(new PreciseDecimal(Math.round(value)).toFixed()), line), parseRatio(multiplier(useSize, size)));
+  return new PreciseDecimal(exact.n.toString()).div(exact.d.toString());
 };
 
 export const bomDecimalToNumber = (value: Prisma.Decimal): number => toWireNumber(value);

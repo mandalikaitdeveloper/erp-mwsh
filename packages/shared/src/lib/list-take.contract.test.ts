@@ -7,7 +7,6 @@ import { QueryQCIncomingSchema } from "../qc/incoming/incoming.schema.ts";
 import { QueryQCIssueSchema } from "../qc/issue/issue.schema.ts";
 import { QueryQCHandoverSchema } from "../qc/handover/handover.schema.ts";
 import { QueryForecastHistorySchema } from "../forecast/settings/history.schema.ts";
-import { QueryRmAnchorGroupSchema } from "../forecast/rm/anchor-group.schema.ts";
 import { QueryRmForecastBufferSchema } from "../forecast/rm/buffer.schema.ts";
 import { QueryIntegrationClientSchema, QueryIntegrationStockLocationOptionSchema } from "../integration/client/client.schema.ts";
 import { QueryActAsTargetSchema } from "../me/act-as/act-as.schema.ts";
@@ -26,7 +25,6 @@ const lists: Array<[string, z.ZodType<{ take?: number }>]> = [
   ["qc issue", QueryQCIssueSchema],
   ["qc handover", QueryQCHandoverSchema],
   ["forecast history", QueryForecastHistorySchema],
-  ["anchor group", QueryRmAnchorGroupSchema],
   ["forecast buffer", QueryRmForecastBufferSchema],
   ["integration client", QueryIntegrationClientSchema],
   ["act-as targets", QueryActAsTargetSchema],

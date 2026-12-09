@@ -7,21 +7,29 @@ import {
     resetForecastRmByRm,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.reset.shared.js";
 import {
-    approveWorkOrderWithClient,
-    deleteCorrectionWithClient,
-    saveCorrectionWithClient,
-} from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
-import { resetWorkOrder, saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
+    approveItemWorkOrder,
+    deleteItemCorrection,
+    resetWorkOrder,
+    saveItemCorrection,
+    saveWorkOrder,
+} from "../../../modules/application/forecast/rm/rm-forecast.service.js";
+import type { RequestUser } from "../../../types/index.js";
+import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 
 // BE-SEC-04, BR11: while FG Forecast is active, an Others RM outside every BOM-eligible recipe is not in Forecast RM.
-// A write for one RM slug answers 404 and changes no row. A bulk or period write skips that RM and reports it in
+// S3b-1: the Work Order writers and the period delete work on items. The reset by RM and the bulk reset are S3b-2 and stay
+// on old RM rows. A write for one item answers 404 and changes no row. A bulk or period write skips that RM and reports it in
 // skipped_count. Inactive mode is unchanged.
 const ACTOR_EMAIL = "rm-reset-wo-eligibility@test.local";
 const ACTOR: AuditActor = ACTOR_EMAIL;
 const PREFIX = "RMRWE-";
 const PERIOD = { month: 11, year: 2037 };
 const NOT_ELIGIBLE = "RM tidak ditemukan / tidak eligible forecast";
+const ITEM_NOT_ELIGIBLE = "Item tidak ditemukan / tidak eligible forecast";
+const fixture = itemPlanningFixture("RMRWEI-");
+// A system token passes every candidate key; the gate (DRAFT unit) then answers 422 for approve and correction.
+const SYSTEM_USER: RequestUser = { id: "rm-reset-wo", role: "system", perms: [], email: "rm-reset-wo-eligibility@test.local", is_system: true };
 
 async function cleanup(): Promise<void> {
     const rmIds = (await prisma.rawMaterial.findMany({ where: { barcode: { startsWith: PREFIX } }, select: { id: true } })).map((row) => row.id);
@@ -39,8 +47,8 @@ beforeAll(async () => { forecastSettingBefore = await snapshotForecastSetting();
 afterAll(async () => {
     if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
 });
-beforeEach(cleanup);
-afterEach(cleanup);
+beforeEach(async () => { await cleanup(); await fixture.cleanup(); });
+afterEach(async () => { await cleanup(); await fixture.cleanup(); });
 
 const setFgForecastActive = (active: boolean) => prisma.forecastSetting.upsert({
     where: { id: 1 },
@@ -71,8 +79,29 @@ async function seedForecast(rmId: string): Promise<void> {
 
 const forecastCount = (rmId: string) => prisma.rMForecast.count({ where: { rm_id: rmId } });
 
-const seedWorkOrder = (rmId: string) => prisma.rMWorkOrder.create({
-    data: { rm_id: rmId, ...PERIOD, quantity: 20, created_by: ACTOR_EMAIL },
+async function createItem(suffix: string, isOthers: boolean) {
+    const item = await fixture.createRm({ sku: `RMRWEI-${suffix}` });
+    if (isOthers) await prisma.item.update({ where: { id: item.id }, data: { is_others: true } });
+    return item;
+}
+
+async function seedItemForecast(itemId: string): Promise<void> {
+    await prisma.rMForecast.create({
+        data: {
+            item_id: itemId, item_type: "RM", ...PERIOD, status: "DRAFT", base_forecast: 10, final_forecast: 10,
+            forecast_for: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
+            generated_in: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
+        },
+    });
+    await prisma.rMSafetyStock.create({
+        data: { item_id: itemId, item_type: "RM", ...PERIOD, mean_absolute_error: 1, safety_stock_quantity: 3, safety_stock_ratio: 5, z_value_used: 1.65 },
+    });
+}
+
+const itemForecastCount = (itemId: string) => prisma.rMForecast.count({ where: { item_id: itemId } });
+
+const seedWorkOrder = (itemId: string) => prisma.rMWorkOrder.create({
+    data: { item_id: itemId, item_type: "RM", ...PERIOD, quantity: 20, created_by: ACTOR_EMAIL },
 });
 
 describe("RM forecast reset skips an Others RM outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
@@ -127,132 +156,147 @@ describe("RM forecast reset skips an Others RM outside every recipe while FG For
         expect(await forecastCount(other.id)).toBe(0);
     });
 
-    test("deleteForecastRmByPeriod: skips the excluded Others RM and counts the skip while active", async () => {
+    test("deleteForecastRmByPeriod: skips the excluded Others item and counts the skip while active", async () => {
         await setFgForecastActive(true);
-        const excluded = await createRm("PERIOD-ACT-OTH", true);
-        const regular = await createRm("PERIOD-ACT-REG", false);
-        await seedForecast(excluded.id);
-        await seedForecast(regular.id);
+        const excluded = await createItem("PERIOD-ACT-OTH", true);
+        const regular = await createItem("PERIOD-ACT-REG", false);
+        await seedItemForecast(excluded.id);
+        await seedItemForecast(regular.id);
 
         const result = await deleteForecastRmByPeriod(prisma, PERIOD, ACTOR);
 
         expect(result).toMatchObject({ forecast: 1, safety_stock: 1, skipped_count: 1 });
-        expect(await forecastCount(excluded.id)).toBe(1);
-        expect(await forecastCount(regular.id)).toBe(0);
+        expect(await itemForecastCount(excluded.id)).toBe(1);
+        expect(await itemForecastCount(regular.id)).toBe(0);
     });
 
-    test("deleteForecastRmByPeriod: the same period delete takes both RM while inactive", async () => {
+    test("deleteForecastRmByPeriod: an old RM row of the same period stays; item rows change; Work Order Changes stay (BR3)", async () => {
+        await setFgForecastActive(true);
+        const regular = await createItem("PERIOD-OLD-REG", false);
+        const oldRm = await createRm("PERIOD-OLD", false);
+        await seedItemForecast(regular.id);
+        await seedForecast(oldRm.id);
+        const changeBase = { month: PERIOD.month, year: PERIOD.year, type: "CREATED" as const, after: { quantity: 20 }, created_by: ACTOR_EMAIL };
+        await prisma.rMWorkOrderChange.create({ data: { ...changeBase, item_id: regular.id, item_type: "RM" } });
+        await prisma.rMWorkOrderChange.create({ data: { ...changeBase, rm_id: oldRm.id } });
+
+        const result = await deleteForecastRmByPeriod(prisma, PERIOD, ACTOR);
+
+        expect(result).toMatchObject({ forecast: 1, safety_stock: 1 });
+        expect(await itemForecastCount(regular.id)).toBe(0);
+        expect(await prisma.rMSafetyStock.count({ where: { item_id: regular.id } })).toBe(0);
+        expect(await forecastCount(oldRm.id)).toBe(1);
+        expect(await prisma.rMSafetyStock.count({ where: { rm_id: oldRm.id } })).toBe(1);
+        expect(await prisma.rMWorkOrderChange.count({ where: { item_id: regular.id } })).toBe(1);
+        expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: oldRm.id } })).toBe(1);
+    });
+
+    test("deleteForecastRmByPeriod: the same period delete takes both items while inactive", async () => {
         await setFgForecastActive(false);
-        const other = await createRm("PERIOD-OFF-OTH", true);
-        const regular = await createRm("PERIOD-OFF-REG", false);
-        await seedForecast(other.id);
-        await seedForecast(regular.id);
+        const other = await createItem("PERIOD-OFF-OTH", true);
+        const regular = await createItem("PERIOD-OFF-REG", false);
+        await seedItemForecast(other.id);
+        await seedItemForecast(regular.id);
 
         const result = await deleteForecastRmByPeriod(prisma, PERIOD, ACTOR);
 
         expect(result).toMatchObject({ forecast: 2, safety_stock: 2, skipped_count: 0 });
-        expect(await forecastCount(other.id)).toBe(0);
+        expect(await itemForecastCount(other.id)).toBe(0);
     });
 });
 
 type WorkOrderWrite = {
     name: string;
     // Seeds the rows the write needs.
-    seed: (rmId: string) => Promise<void>;
-    run: (rm: { id: string; slug: string }) => Promise<unknown>;
+    seed: (itemId: string) => Promise<void>;
+    run: (itemId: string) => Promise<unknown>;
     // The rows the write would change; they must stay the same on a rejected write.
-    snapshot: (rmId: string) => Promise<unknown>;
+    snapshot: (itemId: string) => Promise<unknown>;
+    // The gate answers 422 for approve and correction while the unit is DRAFT; that proves the item passed the eligibility check.
+    inactiveOutcome: "changes" | "reaches the stage gate";
 };
 
-const workOrderSnapshot = async (rmId: string) => ({
-    orders: await prisma.rMWorkOrder.findMany({ where: { rm_id: rmId }, orderBy: { id: "asc" } }),
-    corrections: await prisma.rMRecommendationCorrection.findMany({ where: { rm_id: rmId }, orderBy: { id: "asc" } }),
-    changes: await prisma.rMWorkOrderChange.count({ where: { rm_id: rmId } }),
+const workOrderSnapshot = async (itemId: string) => ({
+    orders: await prisma.rMWorkOrder.findMany({ where: { item_id: itemId }, orderBy: { id: "asc" } }),
+    corrections: await prisma.rMRecommendationCorrection.findMany({ where: { item_id: itemId }, orderBy: { id: "asc" } }),
+    changes: await prisma.rMWorkOrderChange.count({ where: { item_id: itemId } }),
 });
 
 const WORK_ORDER_WRITES: WorkOrderWrite[] = [
     {
         name: "saveWorkOrder",
         seed: async () => undefined,
-        run: (rm) => saveWorkOrder({ rm_slug: rm.slug, ...PERIOD, work_order_quantity: 15, expected_work_order_id: null, expected_version: 0 }, ACTOR_EMAIL),
+        run: (id) => saveWorkOrder({ item_id: id, ...PERIOD, work_order_quantity: 15, expected_work_order_id: null, expected_version: 0 }, ACTOR_EMAIL),
         snapshot: workOrderSnapshot,
+        inactiveOutcome: "changes",
     },
     {
         name: "resetWorkOrder",
-        seed: async (rmId) => { await seedWorkOrder(rmId); },
-        run: async (rm) => {
-            const order = await prisma.rMWorkOrder.findFirstOrThrow({ where: { rm_id: rm.id } });
-            return resetWorkOrder(rm.slug, PERIOD.month, PERIOD.year, order.id, order.version, ACTOR_EMAIL);
+        seed: async (id) => { await seedWorkOrder(id); },
+        run: async (id) => {
+            const order = await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: id } });
+            return resetWorkOrder(id, PERIOD.month, PERIOD.year, order.id, order.version, ACTOR_EMAIL);
         },
         snapshot: workOrderSnapshot,
+        inactiveOutcome: "changes",
     },
     {
-        name: "approveWorkOrderWithClient",
-        seed: async (rmId) => { await seedWorkOrder(rmId); },
-        run: async (rm) => {
-            const order = await prisma.rMWorkOrder.findFirstOrThrow({ where: { rm_id: rm.id } });
-            return prisma.$transaction((tx) => approveWorkOrderWithClient(
-                tx, { id: rm.id }, { ...PERIOD, work_order_id: order.id, expected_version: order.version }, ACTOR_EMAIL, null,
-            ));
+        name: "approveItemWorkOrder",
+        seed: async (id) => { await seedWorkOrder(id); },
+        run: async (id) => {
+            const order = await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: id } });
+            return approveItemWorkOrder(id, { ...PERIOD, work_order_id: order.id, expected_version: order.version }, SYSTEM_USER, ACTOR_EMAIL);
         },
         snapshot: workOrderSnapshot,
+        inactiveOutcome: "reaches the stage gate",
     },
     {
-        name: "saveCorrectionWithClient",
+        name: "saveItemCorrection",
         seed: async () => undefined,
-        run: (rm) => prisma.$transaction((tx) => saveCorrectionWithClient(
-            tx, { id: rm.id }, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, ACTOR_EMAIL, null,
-        )),
+        run: (id) => saveItemCorrection(id, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, SYSTEM_USER, ACTOR_EMAIL),
         snapshot: workOrderSnapshot,
+        inactiveOutcome: "reaches the stage gate",
     },
     {
-        name: "deleteCorrectionWithClient",
-        seed: async (rmId) => {
+        name: "deleteItemCorrection",
+        seed: async (id) => {
             await prisma.rMRecommendationCorrection.create({
-                data: { rm_id: rmId, ...PERIOD, quantity: 12, version: 1, created_by: ACTOR_EMAIL, updated_by: ACTOR_EMAIL },
+                data: { item_id: id, item_type: "RM", ...PERIOD, quantity: 12, version: 1, created_by: ACTOR_EMAIL, updated_by: ACTOR_EMAIL },
             });
         },
-        run: (rm) => prisma.$transaction((tx) => deleteCorrectionWithClient(
-            tx, { id: rm.id }, { ...PERIOD, expected_version: 1 }, ACTOR_EMAIL, null,
-        )),
+        run: (id) => deleteItemCorrection(id, { ...PERIOD, expected_version: 1 }, SYSTEM_USER, ACTOR_EMAIL),
         snapshot: workOrderSnapshot,
+        inactiveOutcome: "reaches the stage gate",
     },
 ];
 
-describe("RM Work Order writes reject an Others RM outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
+describe("item Work Order writes reject an Others RM item outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
     for (const write of WORK_ORDER_WRITES) {
-        test(`${write.name}: an excluded Others RM answers 404 and changes no row while active`, async () => {
+        test(`${write.name}: an excluded Others item answers 404 and changes no row while active`, async () => {
             await setFgForecastActive(true);
-            const rm = await createRm(`WO-ACT-${write.name}`, true);
-            await write.seed(rm.id);
-            const before = await write.snapshot(rm.id);
+            const item = await createItem(`WO-ACT-${write.name}`, true);
+            await write.seed(item.id);
+            const before = await write.snapshot(item.id);
 
-            await expect(write.run(rm)).rejects.toMatchObject({ statusCode: 404, message: NOT_ELIGIBLE });
+            await expect(write.run(item.id)).rejects.toMatchObject({ statusCode: 404, message: ITEM_NOT_ELIGIBLE });
 
-            expect(await write.snapshot(rm.id)).toEqual(before);
+            expect(await write.snapshot(item.id)).toEqual(before);
         });
 
         test(`${write.name}: the same write is unchanged while inactive`, async () => {
             await setFgForecastActive(false);
-            const rm = await createRm(`WO-OFF-${write.name}`, true);
-            await write.seed(rm.id);
-            const before = await write.snapshot(rm.id);
+            const item = await createItem(`WO-OFF-${write.name}`, true);
+            await write.seed(item.id);
+            const before = await write.snapshot(item.id);
 
-            await write.run(rm);
-
-            expect(await write.snapshot(rm.id)).not.toEqual(before);
+            if (write.inactiveOutcome === "changes") {
+                await write.run(item.id);
+                expect(await write.snapshot(item.id)).not.toEqual(before);
+            } else {
+                // Not a 404: the item passed the eligibility check and the DRAFT unit refused the write (wo-signature BR25, BR29).
+                await expect(write.run(item.id)).rejects.toMatchObject({ statusCode: 422 });
+                expect(await write.snapshot(item.id)).toEqual(before);
+            }
         });
     }
-
-    test("approveWorkOrderWithClient: a regular RM stays writable while active", async () => {
-        await setFgForecastActive(true);
-        const rm = await createRm("WO-ACT-REGULAR", false);
-        const order = await seedWorkOrder(rm.id);
-
-        const approved = await prisma.$transaction((tx) => approveWorkOrderWithClient(
-            tx, { id: rm.id }, { ...PERIOD, work_order_id: order.id, expected_version: order.version }, ACTOR_EMAIL, null,
-        ));
-
-        expect(approved.status).toBe("APPROVED");
-    });
 });

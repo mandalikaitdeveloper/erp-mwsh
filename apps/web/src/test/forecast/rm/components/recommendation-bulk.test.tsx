@@ -19,7 +19,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 const base: ResponseForecastRmDTO = {
-    rm_slug: "rm-1", rm_code: "RM-1", rm_name: "RM 1",
+    item_id: "rm-1", sku: "RM-1", name: "RM 1", item_type: "RM",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
     total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, safety_percentage: 0, mape: 12,
     sales_history: [], monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 55, effective_safety_stock: 10,
@@ -44,7 +44,7 @@ function Table({ rows, approvalFailures }: { rows: ResponseForecastRmDTO[]; appr
     });
     const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() });
     return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead>
-        <tbody>{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={`${row.original.rm_slug}:${cell.column.id}`}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+        <tbody>{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={`${row.original.item_id}:${cell.column.id}`}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
 }
 
 beforeEach(() => {

@@ -12,15 +12,15 @@ describe("planning selection scope", () => {
   });
   test("only selects visible dataset IDs and separates visibility regardless of Work Order", () => {
     const rows = [
-      { rm_slug: "a", planning: { work_order_id: 1, hidden_at: null } },
-      { rm_slug: "b", planning: { work_order_id: 2, hidden_at: new Date() } },
-      { rm_slug: "c", planning: { work_order_id: null, hidden_at: null } },
+      { item_id: "a", planning: { work_order_id: 1, hidden_at: null } },
+      { item_id: "b", planning: { work_order_id: 2, hidden_at: new Date() } },
+      { item_id: "c", planning: { work_order_id: null, hidden_at: null } },
     ];
     const result = selectPlanningRows(rows, { a: true, b: true, c: true, stale: true });
-    expect(result.slugs).toEqual(["a", "b", "c"]);
-    expect(result.hideSlugs).toEqual(["a", "c"]);
-    expect(result.unhideSlugs).toEqual(["b"]);
-    const hiddenWithoutWo = selectPlanningRows([{ rm_slug: "d", planning: { work_order_id: null, hidden_at: new Date() } }], { d: true });
-    expect(hiddenWithoutWo.unhideSlugs).toEqual(["d"]);
+    expect(result.itemIds).toEqual(["a", "b", "c"]);
+    expect(result.hideItemIds).toEqual(["a", "c"]);
+    expect(result.unhideItemIds).toEqual(["b"]);
+    const hiddenWithoutWo = selectPlanningRows([{ item_id: "d", planning: { work_order_id: null, hidden_at: new Date() } }], { d: true });
+    expect(hiddenWithoutWo.unhideItemIds).toEqual(["d"]);
   });
 });

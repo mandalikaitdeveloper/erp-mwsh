@@ -7,19 +7,22 @@ import {
   ForecastRunModelEnumSchema,
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
+  ITEM_TYPE,
   RMWorkOrderStatus,
   SupplierCurrency,
 } from "../../enums.js";
 import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
-import { PeriodMonthSchema } from "../../lib/period-month.js";
 import { zPaginated } from "../../lib/paginated.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 import { RmPlanningQueryFields, ResponseRmPlanningSchema, RmPlanningColumnSchema } from "./rm-planning.schema.js";
 import { ResponseRmNoteSchema } from "./note.schema.js";
 
+// An item is named by its item id (BR19). `z.guid()` follows `ParamItemSchema` in `item/item.schema.ts`.
+const ItemIdSchema = z.guid();
+
 export const RequestForecastRmSchema = z.object({
-  rm_slug: z.string().trim().min(1).max(150).optional(),
-  rm_slugs: z.array(z.string().trim().min(1).max(150)).min(1).max(500).optional(),
+  item_id: ItemIdSchema.optional(),
+  item_ids: z.array(ItemIdSchema).min(1).max(500).optional(),
   start_month: z.number().int().min(1).max(12).optional(),
   start_year: z.number().int().min(2000).max(2100).optional(),
   horizon: z.number().int().min(1).max(12).optional(),
@@ -39,7 +42,7 @@ export type RequestForecastRmDTO = z.input<typeof RequestForecastRmSchema>;
 export const QueryForecastRmFieldsSchema = z.object({
   search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
   status: ForecastStatusEnumSchema.optional(),
-  sortBy: z.enum(["code", "need_produce"]).optional(),
+  sortBy: z.enum(["sku", "need_produce"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).optional(),
@@ -65,7 +68,7 @@ export const QueryForecastRmSchema = withListWindow(QueryForecastRmFieldsSchema,
 export type QueryForecastRmDTO = z.infer<typeof QueryForecastRmSchema>;
 
 export const ParamForecastRmSchema = z.object({
-  rm_slug: z.string().trim().min(1).max(150),
+  item_id: ItemIdSchema,
 });
 export type ParamForecastRmDTO = z.infer<typeof ParamForecastRmSchema>;
 
@@ -129,20 +132,16 @@ export type ResponseForecastRmWorkOrderDTO = z.infer<
 >;
 
 export const ResponseForecastRmSchema = z.object({
-  rm_slug: z.string().trim().min(1).max(150),
-  rm_code: z.string().nullable(),
-  rm_name: z.string(),
-  // Additive: RM stock unit name (for example KG). Optional so existing responses still parse.
+  item_id: ItemIdSchema,
+  sku: z.string(),
+  name: z.string(),
+  item_type: z.enum(ITEM_TYPE),
+  // The item unit name (for example KG). Optional so existing responses still parse.
   uom: z.string().nullable().optional(),
-  // Additive: HOLD + GOOD in QC warehouses for the read month ("Di QC"); it lowers the recommendation.
-  in_qc_quantity: z.number().optional(),
   z_value: z.number(),
   lead_time: z.number().nullable(),
   moq: z.number(),
   current_stock: z.number(),
-  // Additive (rm-stock BR9): the latest earlier operational GOOD balance, set only when the read
-  // month has no operational stock row for this RM. Null on a Kertas Tester member row.
-  stock_last_balance: z.object({ period_month: PeriodMonthSchema, qty: z.number() }).nullable().optional(),
   need_produce: z.number(),
   total_forecast: z.number(),
   safety_stock: z.number(),
@@ -184,9 +183,6 @@ export const ResponseForecastRmSchema = z.object({
   prodev_reservation: z.number().finite().nonnegative().optional(),
   // Additive (rm-notes BR1): the note of this RM for the read month; null = none.
   note: ResponseRmNoteSchema.nullable().optional(),
-  // Additive (paired-fg-stock PS1, PS3, PS7): present only under PS1. `current_stock` is rm_stock + fg_stock;
-  // fg_stock is the FG contribution in RM units (opening FG stock × the paired line multiplier).
-  paired_fg_stock: z.object({ fg_code: z.string(), rm_stock: z.number(), fg_stock: z.number() }).optional(),
   // Additive (issuance-mode BR15): true for an Others RM, which no run computes and the planner edits by hand.
   is_others: z.boolean().optional(),
 });
@@ -208,7 +204,7 @@ export const QueryForecastRmOpenPoSchema = withListWindow(z.object({
 export type QueryForecastRmOpenPoDTO = z.infer<typeof QueryForecastRmOpenPoSchema>;
 
 export const ParamForecastRmOpenPoSchema = z.object({
-  rm_slug: z.string().trim().min(1).max(150),
+  item_id: ItemIdSchema,
 });
 export type ParamForecastRmOpenPoDTO = z.infer<typeof ParamForecastRmOpenPoSchema>;
 
@@ -279,7 +275,7 @@ export const ForecastRmWorkOrderQuerySchema = withListWindow(z.object({
   search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
   status: RMWorkOrderStatusSchema.optional(),
   coverage: RMWorkOrderCoverageSchema.optional(),
-  rm_slug: z.string().trim().min(1).max(150).optional(),
+  item_id: ItemIdSchema.optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
@@ -293,7 +289,7 @@ export const ForecastRmWorkOrderQuerySchema = withListWindow(z.object({
 export type ForecastRmWorkOrderQueryDTO = z.infer<typeof ForecastRmWorkOrderQuerySchema>;
 export const ResponseForecastRmWorkOrderListItemSchema = z.object({
   work_order_id: z.number().int().positive(),
-  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
+  item_id: ItemIdSchema, sku: z.string(), name: z.string(), item_type: z.enum(ITEM_TYPE), uom: z.string().nullable(),
   month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
   status: RMWorkOrderStatusSchema,
   approved_qty: z.number().nonnegative(), draft_reserved_qty: z.number().nonnegative(),
@@ -338,12 +334,12 @@ const rmReportQuery = z.object({
   const month = query.start_month ?? query.month;
   if (year !== undefined && month !== undefined && !isForecastPeriodRangeValid(year, month, query.horizon ?? 4)) context.addIssue({ code: "custom", path: ["horizon"], message: FORECAST_PERIOD_RANGE_ERROR });
 });
-export const RequestForecastRmReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), rmReportQuery, rmReportColumn);
+export const RequestForecastRmReportSchema = createReportRequestSchema(ItemIdSchema, rmReportQuery, rmReportColumn);
 export type RequestForecastRmReportDTO = z.input<typeof RequestForecastRmReportSchema>;
 
 const rmPrintReportColumn = z.union([rmReportColumn, z.literal("model_used")]);
-export const RequestForecastRmPrintReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), rmReportQuery, rmPrintReportColumn)
-  .refine(({ columns }) => !columns?.includes("model_used") || columns.includes("rm_name"), {
+export const RequestForecastRmPrintReportSchema = createReportRequestSchema(ItemIdSchema, rmReportQuery, rmPrintReportColumn)
+  .refine(({ columns }) => !columns?.includes("model_used") || columns.includes("name"), {
     path: ["columns"],
     message: "Model requires the name column",
   });
@@ -358,7 +354,7 @@ const rmTableReport = ResponseTableReportSchema.safeExtend({
   visibility: RmPlanningQueryFields.visibility,
   source_modes: z.array(z.enum(["FG_BOM", "RM_ENGINE"])).max(2).optional(),
   presentation: z.array(z.object({
-    rm_code: z.string().nullable(),
+    sku: z.string().nullable(),
     effective_horizon: z.number().int().min(1).max(12).nullable(),
     need_purchase_sign: z.enum(["positive", "negative", "zero"]),
     forecast_cells: z.array(rmReportPeriod.extend({

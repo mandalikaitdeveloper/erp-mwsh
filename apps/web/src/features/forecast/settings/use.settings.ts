@@ -33,10 +33,6 @@ import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/setting
 import type { RequestForecastHorizonDTO, RequestForecastSettingDTO, ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import type { ResponseForecastCountDTO } from "@erp/shared/forecast/forecast.schema";
 import {
-    QueryRmAnchorGroupSchema,
-    type QueryRmAnchorGroupDTO,
-} from "@erp/shared/forecast/rm/anchor-group.schema";
-import {
     QueryRmForecastBufferSchema,
     type QueryRmForecastBufferDTO,
 } from "@erp/shared/forecast/rm/buffer.schema";
@@ -63,7 +59,7 @@ function invalidateForecastData(qc: ReturnType<typeof useQueryClient>) {
 
 /* ─── WORKSPACE SECTION (FE-only URL state) ────────────────────────────────── */
 
-export const FORECAST_SETTINGS_SECTION_VALUES = ["global", "groups", "growth", "history", "anchor", "buffer"] as const;
+export const FORECAST_SETTINGS_SECTION_VALUES = ["global", "groups", "growth", "history", "buffer"] as const;
 export type ForecastSettingsSection = (typeof FORECAST_SETTINGS_SECTION_VALUES)[number];
 
 const sectionSchema = z.enum(FORECAST_SETTINGS_SECTION_VALUES);
@@ -74,18 +70,13 @@ const sectionSchema = z.enum(FORECAST_SETTINGS_SECTION_VALUES);
 // Pagination defaults are omitted at the shared URL level so each section
 // applies its own section-specific default.
 const sharedPaginationSearchFields = z.object({
-    page: QueryRmAnchorGroupSchema.shape.page.unwrap().removeDefault().optional(),
-    take: QueryRmAnchorGroupSchema.shape.take.unwrap().removeDefault().optional(),
+    page: QueryRmForecastBufferSchema.shape.page.unwrap().removeDefault().optional(),
+    take: QueryRmForecastBufferSchema.shape.take.unwrap().removeDefault().optional(),
 });
-
-const sharedAnchorSearchFields = z
-    .object({
-        search: QueryRmAnchorGroupSchema.shape.search,
-    })
-    .partial();
 
 const sharedBufferSearchFields = z
     .object({
+        search: QueryRmForecastBufferSchema.shape.search,
         is_active: QueryRmForecastBufferSchema.shape.is_active,
     })
     .partial();
@@ -104,13 +95,12 @@ const sharedHistorySearchFields = z
 /**
  * Validated URL search for the single `/forecast/settings` workspace. `section`
  * holds the active panel; the remaining keys echo the shared table-state query
- * params used by the groups, FG-options, history, and anchor panels.
+ * params used by the groups, FG-options, history, and buffer panels.
  */
 export const ForecastSettingsSearchSchema = z
     .object({
         section: sectionSchema.catch("global").optional(),
         ...sharedPaginationSearchFields.shape,
-        ...sharedAnchorSearchFields.shape,
         ...sharedBufferSearchFields.shape,
         ...sharedHistorySearchFields.shape,
     })
@@ -408,43 +398,6 @@ export function useGroupTableState() {
             search: search.search ?? undefined,
         }),
         [search],
-    );
-
-    return {
-        search: searchInput,
-        setSearch: setSearchInput,
-        queryParams,
-        setPage: (page: number) => patch({ page }),
-        setPageSize: (take: number) => patch({ take, page: 1 }),
-        debouncedSearch,
-    };
-}
-
-/* ─── TABLE STATE: ANCHOR GROUPS ────────────────────────────────────────────── */
-
-export function useAnchorGroupTableState() {
-    const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = useSearch({ from: ROUTE_ID });
-
-    const patch = useCallback(
-        (next: Partial<ForecastSettingsRouteSearch>) =>
-            navigate({ search: (prev) => ({ ...prev, ...next }) }),
-        [navigate],
-    );
-
-    const commitSearch = useCallback((value: string) => {
-        void patch({ search: value || undefined, page: 1 });
-    }, [patch]);
-    const { value: searchInput, setValue: setSearchInput, debounced: debouncedSearch } =
-        useDebouncedUrlInput(search.search ?? "", commitSearch);
-
-    const queryParams = useMemo<QueryRmAnchorGroupDTO>(
-        () => ({
-            page: search.page ?? 1,
-            take: search.take ?? 25,
-            search: search.search || undefined,
-        }),
-        [search.page, search.take, search.search],
     );
 
     return {

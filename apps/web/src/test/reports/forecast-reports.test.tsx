@@ -28,18 +28,18 @@ describe("Forecast FG/Others report snapshots", () => {
         const base = { scope: "ALL" as const, columnIds: ["fg_code", "sales-history"], selectedIds: [] };
         expect(buildForecastTableReportRequest({ ...base, query: { horizon: 4, sales_history_view: 6 } }).query).toMatchObject({ sales_history_view: 6 });
         expect(buildForecastTableReportRequest({ ...base, query: { horizon: 4 } }).query?.sales_history_view).toBeUndefined();
-        expect(buildRmPlanningTableReportRequest({ query: { group: "FFO", sales_history_view: 12 }, columnIds: ["rm_name", "sales-history"], selectedSlugs: [] }).query).toMatchObject({ sales_history_view: 12 });
-        expect(buildRmPlanningTableReportRequest({ query: { group: "FFO" }, columnIds: ["rm_name"], selectedSlugs: [] }).query?.sales_history_view).toBeUndefined();
+        expect(buildRmPlanningTableReportRequest({ query: { group: "FFO", sales_history_view: 12 }, columnIds: ["name", "sales-history"], selectedItemIds: [] }).query).toMatchObject({ sales_history_view: 12 });
+        expect(buildRmPlanningTableReportRequest({ query: { group: "FFO" }, columnIds: ["name"], selectedItemIds: [] }).query?.sales_history_view).toBeUndefined();
     });
 });
 describe("RM reports", () => {
-    it("ALL ignores selectedSlugs and legacy query selection for all four recommendation datasets", () => {
+    it("ALL ignores selectedItemIds and legacy query selection for all four recommendation datasets", () => {
         for (const group of [undefined, "FFO", "FP_IMPORT", "FP_LOCAL"] as const) {
-            const options = { query: { group, visibility: "VISIBLE" as const, page: 3, take: 25, selected_rm_slugs: "legacy", export_columns: "legacy", po_months: 6 }, columnIds: ["rm_name", "forecast-values"], selectedSlugs: ["one", "two"] };
+            const options = { query: { group, visibility: "VISIBLE" as const, page: 3, take: 25, selected_item_ids: "legacy", export_columns: "legacy", po_months: 6 }, columnIds: ["name", "forecast-values"], selectedItemIds: ["one", "two"] };
             const body = buildRmPlanningTableReportRequest(options);
-            expect(body).toMatchObject({ scope: "ALL", columns: ["rm_name", "forecast-values"] });
+            expect(body).toMatchObject({ scope: "ALL", columns: ["name", "forecast-values"] });
             expect(body).not.toHaveProperty("selected_ids");
-            expect(body.query).not.toHaveProperty("selected_rm_slugs");
+            expect(body.query).not.toHaveProperty("selected_item_ids");
             expect(body.query).not.toHaveProperty("export_columns");
             expect(body.query).not.toHaveProperty("page");
             expect(body.query).toMatchObject({ group, visibility: "VISIBLE", po_months: 6 });
@@ -56,7 +56,7 @@ it("renders 200 server rows through the existing forecast document and signature
     expect(html).toContain("Disetujui Oleh:");
 });
 it("renders RM dynamic PO/history and recommendations without treating flat rows as old DTOs", () => {
-    const report = { title: "Rekomendasi FFO", columns: [{ key: "rm_name", label: "Material" }, { key: "open_po_monthly:2026:10", label: "PO Oct" }, { key: "recommendation", label: "Rekomendasi" }], rows: [{ rm_name: "Material outside page", "open_po_monthly:2026:10": 15, recommendation: 25 }], total: 1, periods: [], history_periods: [], po_periods: [{ year: 2026, month: 10 }], group: "FFO" };
+    const report = { title: "Rekomendasi FFO", columns: [{ key: "name", label: "Material" }, { key: "open_po_monthly:2026:10", label: "PO Oct" }, { key: "recommendation", label: "Rekomendasi" }], rows: [{ name: "Material outside page", "open_po_monthly:2026:10": 15, recommendation: 25 }], total: 1, periods: [], history_periods: [], po_periods: [{ year: 2026, month: 10 }], group: "FFO" };
     const html = renderRmPlanningTableReport(report);
     expect(html).toContain("Material outside page");
     expect(html).toContain("rm-report");
@@ -92,9 +92,11 @@ it("preserves FG/Others/RM selection across pages and sorting, clears all pages,
 });
 
 it("preserves RM per-row horizon, overrides, shortages, purchase sign and source labels from validated metadata", () => {
-    const report = { title: "Rekomendasi FFO", columns: [{ key: "rm_name", label: "Material" }, { key: "forecast-values:2026:10", label: "NEED Oct" }, { key: "total_need", label: "Total Need" }, { key: "need_produce", label: "Need" }], rows: [{ rm_name: "Material", "forecast-values:2026:10": 10, total_need: 40, need_produce: "Pembelian 20" }], total: 1, periods: [{ year: 2026, month: 10 }], history_periods: [], po_periods: [], group: "FFO", visibility: "HIDDEN", source_modes: ["FG_BOM"], presentation: [{ rm_code: "RM001", effective_horizon: 4, need_purchase_sign: "positive", forecast_cells: [{ year: 2026, month: 10, in_horizon: true, manual_override: true, allocation_shortage: true }] }] };
+    const report = { title: "Rekomendasi FFO", columns: [{ key: "sku", label: "SKU" }, { key: "name", label: "Material" }, { key: "forecast-values:2026:10", label: "NEED Oct" }, { key: "total_need", label: "Total Need" }, { key: "need_produce", label: "Need" }], rows: [{ sku: "RM001", name: "Material", "forecast-values:2026:10": 10, total_need: 40, need_produce: "Pembelian 20" }], total: 1, periods: [{ year: 2026, month: 10 }], history_periods: [], po_periods: [], group: "FFO", visibility: "HIDDEN", source_modes: ["FG_BOM"], presentation: [{ sku: "RM001", effective_horizon: 4, need_purchase_sign: "positive", forecast_cells: [{ year: 2026, month: 10, in_horizon: true, manual_override: true, allocation_shortage: true }] }] };
     const html = renderRmPlanningTableReport(report);
-    expect(html).toContain("RM001");
+    const rmDoc = new DOMParser().parseFromString(html, "text/html");
+    expect(rmDoc.querySelector("tbody td.code")?.textContent).toContain("RM001");
+    expect(rmDoc.querySelector("tbody td.name")?.textContent).not.toContain("RM001");
     expect(html).toContain("10 *");
     expect(html).toContain("in-horizon manual-override allocation-shortage");
     expect(html).toContain("rm-need-positive");
@@ -122,8 +124,8 @@ it("keeps decimal stock and historical sales while rounding forecast and safety 
 it("prints the saved model as one line under the correct FG or RM name", () => {
     for (const item of [
         { key: "fg_name", render: renderForecastTableReport, metadata: {}, title: "Forecast FG", label: "Nama FG" },
-        { key: "rm_name", render: renderRmPlanningTableReport, metadata: { po_periods: [] }, title: "Master RM", label: "Nama RM" },
-        { key: "rm_name", render: renderRmPlanningTableReport, metadata: { po_periods: [], group: "FFO" }, title: "Rekomendasi FFO", label: "Nama RM" },
+        { key: "name", render: renderRmPlanningTableReport, metadata: { po_periods: [] }, title: "Master RM", label: "Nama RM" },
+        { key: "name", render: renderRmPlanningTableReport, metadata: { po_periods: [], group: "FFO" }, title: "Rekomendasi FFO", label: "Nama RM" },
     ]) {
         const report = {
             title: item.title, columns: [{ key: item.key, label: item.label }, { key: "model_used", label: "Model" }],

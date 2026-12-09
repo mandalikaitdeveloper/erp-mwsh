@@ -8,7 +8,7 @@ import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.
 vi.mock("@/features/forecast/rm/rm.service", () => ({ upsertSafetyRatio: vi.fn() }));
 
 const row: ResponseForecastRmDTO = {
-    rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
+    item_id: "kain-katun", sku: "RM-001", name: "Kain Katun", item_type: "RM",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 0, need_produce: 0,
     total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, safety_percentage: 0, mape: null,
     sales_history: [
@@ -44,8 +44,8 @@ function renderDialog() {
 }
 
 describe("SafetyRatioDialog (RM)", () => {
-    test("renders the RM name in the dialog title", () => {
+    test("renders the SKU and the name in the dialog title", () => {
         renderDialog();
-        expect(screen.getByText(/Kain Katun/)).toBeTruthy();
+        expect(screen.getByText("%SAFETY RM — RM-001 · Kain Katun")).toBeTruthy();
     });
 });

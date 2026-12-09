@@ -3,7 +3,6 @@ import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
 import { cn } from "@/lib/utils";
-import { pairedFgStockBreakdown, stockLineLabel } from "../paired-fg-stock.labels";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { FormulaHint } from "./column-cells";
@@ -123,18 +122,12 @@ export function getPlanningColumns({
       id: "current_stock",
       meta: { label: "Stok" },
       header: () => <span className="text-[9px] uppercase">Stok</span>,
-      cell: ({ row }) => {
-        // paired-fg-stock ui.md items 2 and 7: the sub-text shows in Planning only, not in Master RM.
-        const breakdown = planningMode ? pairedFgStockBreakdown(row.original, formatQty) : null;
-        return (
-          <div className="flex flex-col">
-            <span className="font-mono text-sm tabular-nums">
-              {formatQty(row.original.current_stock)}
-            </span>
-            {breakdown && <span className="font-mono text-[9px] tabular-nums text-muted-foreground">{breakdown}</span>}
-          </div>
-        );
-      },
+      // BR8: one live total over every live Warehouse. No breakdown, no earlier balance.
+      cell: ({ row }) => (
+        <span className="font-mono text-sm tabular-nums">
+          {formatQty(row.original.current_stock)}
+        </span>
+      ),
     },
     {
       id: "net_stock",
@@ -163,7 +156,7 @@ export function getPlanningColumns({
               {formatQty(netStock)}
             </span>
             <span className="border-t border-border/70 pt-0.5 text-[9px] font-semibold uppercase tracking-tight text-muted-foreground">
-              {stockLineLabel(row.original)}:{" "}
+              Stok:{" "}
               <span className="font-mono text-[10px] normal-case tabular-nums">
                 {formatQty(physicalStock)}
               </span>
@@ -171,25 +164,6 @@ export function getPlanningColumns({
           </div>
         );
       },
-    },
-    {
-      id: "in_qc",
-      meta: { label: "Di QC" },
-      header: () => (
-        <span className="flex items-center gap-1 text-[9px] uppercase">
-          Di QC
-          <FormulaHint
-            title="Di QC"
-            formula="Di QC = HOLD + GOOD di gudang QC (bulan ini)"
-            description="Sudah diterima tetapi belum diserahkan dari QC; REJECT tidak dihitung. Mengurangi rekomendasi, bukan Stok fisik."
-          />
-        </span>
-      ),
-      cell: ({ row }) => (
-        <span className="font-mono text-sm font-bold tabular-nums text-foreground">
-          {formatQty(row.original.in_qc_quantity ?? 0)}
-        </span>
-      ),
     },
     {
       id: "current_stock_open_po",
@@ -218,7 +192,7 @@ export function getPlanningColumns({
         if (openPoPeriods.length === 0) return null;
         return <div className="flex items-center gap-2">{openPoPeriods.map((period) => {
           const quantity = row.original.open_po_monthly.find((entry) => entry.month === period.month && entry.year === period.year)?.quantity ?? 0;
-          const label = `Open PO ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}: ${formatQty(quantity)}`;
+          const label = `Open PO ${row.original.name} ${formatForecastPeriod(period.month, period.year)}: ${formatQty(quantity)}`;
           return <div key={`${period.year}-${period.month}`} className="flex min-w-[64px] flex-col items-center gap-1">
             <span className="text-[9px] font-medium text-muted-foreground">{formatForecastPeriod(period.month, period.year)}</span>
             {quantity > 0 && onOpenPoCell ? <button type="button" aria-label={label} onClick={() => onOpenPoCell(row.original, period)} className="flex h-9 w-full items-center justify-center rounded-md border border-primary/25 bg-primary/10 text-[10px] font-bold tabular-nums text-primary hover:bg-primary/20">{formatQty(quantity)}</button> : <span aria-label={label} className="flex h-9 w-full items-center justify-center rounded-md border border-border bg-muted/40 text-[10px] font-bold tabular-nums text-muted-foreground">{formatQty(quantity)}</span>}
@@ -230,7 +204,7 @@ export function getPlanningColumns({
       id: "total_po",
       meta: { label: "Total PO" },
       header: () => <span className="text-[9px] uppercase">Total PO</span>,
-      cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-primary" aria-label={`Total PO ${row.original.rm_name}: ${formatQty(row.original.open_po_quantity)}`}>{formatQty(row.original.open_po_quantity)}</span>,
+      cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-primary" aria-label={`Total PO ${row.original.name}: ${formatQty(row.original.open_po_quantity)}`}>{formatQty(row.original.open_po_quantity)}</span>,
     },
   ];
 }

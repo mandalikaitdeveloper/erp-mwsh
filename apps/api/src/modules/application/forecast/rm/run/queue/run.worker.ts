@@ -1,14 +1,12 @@
-import { Worker, type Job } from "bullmq";
+import { UnrecoverableError, Worker, type Job } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
-import { auditIdentityFromJob, logActivityFor } from "../../../../../../lib/activity-logger.js";
-import * as rmForecastService from "../../rm-forecast.service.js";
 import {
     ForecastRmRunJobPayloadSchema,
     type ForecastRmRunJobPayloadDTO,
     type ForecastRmRunJobResultDTO,
 } from "../run.schema.js";
-import { RequestForecastRmSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { releaseRmGlobalLock } from "./run.queue.js";
+import { RM_ENGINE_NOT_ON_ITEMS_CODE, RM_ENGINE_NOT_ON_ITEMS_MESSAGE } from "../run.service.js";
 
 type ForecastRmRunJob = Pick<
     Job<ForecastRmRunJobPayloadDTO>,
@@ -21,36 +19,10 @@ export async function processForecastRmRunJob(
     job: ForecastRmRunJob,
 ): Promise<ForecastRmRunJobResultDTO> {
     const payload = ForecastRmRunJobPayloadSchema.parse(job.data);
-    try {
-        const request = RequestForecastRmSchema.pick({
-            rm_slug: true,
-            start_month: true,
-            start_year: true,
-            horizon: true,
-            model_used: true,
-        }).required({ start_month: true, start_year: true }).parse(payload.request);
-        const result = await rmForecastService.run(request, payload.actorEmail);
-        await job.updateProgress({
-            processed_rm_count: result.processed_rm_count,
-            processed_record_count: result.processed_record_count,
-        });
-        await logActivityFor(
-            auditIdentityFromJob(payload),
-            "CREATE",
-            `Forecast RM Run: ${result.processed_record_count} record(s) untuk ${payload.request.start_month}/${payload.request.start_year}`,
-        );
-        if (!payload.request.rm_slug && payload.lockToken) {
-            await releaseRmGlobalLock(payload.lockToken);
-        }
-        return result;
-    } catch (error) {
-        const attempts = job.opts?.attempts ?? 1;
-        const isFinalAttempt = (job.attemptsMade ?? 0) + 1 >= attempts;
-        if (!payload.request.rm_slug && isFinalAttempt && payload.lockToken) {
-            await releaseRmGlobalLock(payload.lockToken);
-        }
-        throw error;
-    }
+    // S3b-1 (plan N6): the RM run does not plan items yet. Refuse the job, write nothing, and free the global lock.
+    // S3b-2 (BR22) restores the run from git history (commit before this change) on items.
+    if (payload.lockToken) await releaseRmGlobalLock(payload.lockToken);
+    throw new UnrecoverableError(`${RM_ENGINE_NOT_ON_ITEMS_CODE}: ${RM_ENGINE_NOT_ON_ITEMS_MESSAGE}`);
 }
 
 export function createForecastRmRunWorker(): Worker<

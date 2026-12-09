@@ -12,9 +12,10 @@ import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.
 const apiFetchMock = vi.mocked(apiFetch);
 
 const mockRow: ResponseForecastRmDTO = {
-    rm_slug: "rm-test",
-    rm_code: "RM-001",
-    rm_name: "RM Test Material",
+    item_id: "rm-test",
+    sku: "RM-001",
+    name: "RM Test Material",
+    item_type: "RM",
     z_value: 1.65,
     lead_time: 14,
     moq: 100,
@@ -105,6 +106,16 @@ describe("WorkOrderHistoryDialog", () => {
         expect(screen.getByText(/Status kembali ke DRAFT/)).toBeTruthy();
         expect(screen.getByText(/Permintaan pasar naik/)).toBeTruthy();
         expect(screen.getByText("PO-2026-001")).toBeTruthy();
+    });
+
+    test("AC17: the title area names the item by SKU and name", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query: { month: 7, year: 2026 } } as never);
+
+        renderDialog();
+
+        expect(screen.getByText(/Riwayat Work Order — RM Test Material/)).toBeTruthy();
+        expect(screen.getByText(/SKU RM-001 · Periode/)).toBeTruthy();
+        await waitFor(() => expect(screen.getByText("Belum ada riwayat perubahan untuk periode ini.")).toBeTruthy());
     });
 
     test("renders empty state when there is no history", async () => {

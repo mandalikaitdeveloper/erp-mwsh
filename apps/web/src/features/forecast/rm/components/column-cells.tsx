@@ -1,5 +1,6 @@
 import { CircleHelp, TrendingUpDown } from "lucide-react";
 import { Can } from "@/components/auth/can";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -73,9 +74,19 @@ export function SkuCell({
         </Tooltip>
       </Can>}
       <span className="font-mono text-sm font-bold text-foreground">
-        {row.rm_code}
+        {row.sku}
       </span>
     </div>
+  );
+}
+
+/** "Nama" cell (ui.md): the item name with a type chip, `FG` or `RM` (BR19). */
+export function ItemNameCell({ row }: { row: Pick<ResponseForecastRmDTO, "name" | "item_type"> }) {
+  return (
+    <span className="flex w-52 max-w-52 items-start gap-2 whitespace-normal">
+      <span className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">{row.name}</span>
+      <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[9px] font-bold">{row.item_type}</Badge>
+    </span>
   );
 }
 

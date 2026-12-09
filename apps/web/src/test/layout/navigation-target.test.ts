@@ -53,7 +53,7 @@ describe("navigation destinations", () => {
 
     it("preserves RM context and resets the page when switching groups", () => {
         const target = navigationTarget({ url: "/forecast/rm", rmPlanningGroup: "TESTER" }, "/forecast/rm", {
-            group: "FFO", start_month: 10, start_year: 2026, page: 4, sortBy: "code", sortOrder: "asc",
+            group: "FFO", start_month: 10, start_year: 2026, page: 4, sortBy: "sku", sortOrder: "asc",
         });
         expect(target?.search).toMatchObject({ group: "TESTER", start_month: 10, start_year: 2026, page: 1, sortOrder: "desc" });
         expect(target?.search).toHaveProperty("sortBy", undefined);

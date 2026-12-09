@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { ForecastModelDecisionReasonEnumSchema } from "../../enums.js";
+import { ForecastModelDecisionReasonEnumSchema, ITEM_TYPE } from "../../enums.js";
 import { zDate } from "../../lib/boundary.js";
 import { ForecastDisplayModelSchema } from "../model-label.js";
 import { ParamForecastRmSchema } from "./rm-forecast.schema.js";
 
-// Contract of `GET /forecast/rm/:rm_slug/model-history` (BR9, BR10; docs/modules/forecast/model-switch-margin/api.md).
+// Contract of `GET /forecast/rm/:item_id/model-history` (BR9, BR10; docs/modules/forecast/model-switch-margin/api.md).
 // The path is `ParamForecastRmSchema`; the response follows "Model history response".
 
-/** The read returns at most this many decisions of one RM, newest period first (BR10). */
+/** The read returns at most this many decisions of one item, newest period first (BR10). */
 export const RM_MODEL_HISTORY_MAX_ITEMS = 36;
 
 // MAPE in percent, the 2-decimal value the run compared (BR13). Mirrors rm_forecast_model_decisions_mape_check.
@@ -31,9 +31,10 @@ export const ResponseRmModelHistoryItemSchema = z.object({
 export type ResponseRmModelHistoryItemDTO = z.infer<typeof ResponseRmModelHistoryItemSchema>;
 
 export const ResponseRmModelHistorySchema = z.object({
-  rm_slug: ParamForecastRmSchema.shape.rm_slug,
-  rm_code: z.string().nullable(),
-  rm_name: z.string(),
+  item_id: ParamForecastRmSchema.shape.item_id,
+  sku: z.string(),
+  name: z.string(),
+  item_type: z.enum(ITEM_TYPE),
   items: z.array(ResponseRmModelHistoryItemSchema).max(RM_MODEL_HISTORY_MAX_ITEMS),
 });
 export type ResponseRmModelHistoryDTO = z.infer<typeof ResponseRmModelHistorySchema>;

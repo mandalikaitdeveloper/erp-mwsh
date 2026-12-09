@@ -1,35 +1,32 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as noteService from "../../../../modules/application/forecast/rm/note/note.service.js";
-import { readRmNotes } from "../../../../modules/application/forecast/rm/internal/rm-note.read.shared.js";
+import { readItemNotes } from "../../../../modules/application/forecast/rm/internal/rm-note.read.shared.js";
 import * as rmForecastService from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
+import { itemPlanningFixture } from "../fixtures/item-planning.fixture.js";
 import {
     ResponseRmNoteHistoryListSchema,
     ResponseRmNoteSaveSchema,
 } from "../../../../modules/application/forecast/rm/note/note.schema.js";
 
-// Rules: docs/modules/forecast/rm-notes/README.md (BR1–BR9, AC2–AC7, AB2–AB3). Plan T2, N3.
+// Rules: docs/modules/forecast/rm-notes/README.md (BR1–BR9, AC2–AC7, AB2–AB3) on items (S3b-1 BR16, T11). The note is keyed by `item_id`.
 const ACTOR = "note-service@test.local";
 const OTHER = "note-other@test.local";
-const PREFIX = "rmnote-svc-";
+const PREFIX = "RMNS-";
+const fixture = itemPlanningFixture(PREFIX);
 
 async function cleanup(): Promise<void> {
-    const rms = await prisma.rawMaterial.findMany({ where: { id: { startsWith: PREFIX } }, select: { id: true } });
-    const ids = rms.map((rm) => rm.id);
-    await prisma.rmPlanningNoteRevision.deleteMany({ where: { rm_id: { in: ids } } });
-    await prisma.rmPlanningNote.deleteMany({ where: { rm_id: { in: ids } } });
-    await prisma.rMForecast.deleteMany({ where: { rm_id: { in: ids } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: ids } } });
+    await fixture.cleanup();
 }
 beforeEach(cleanup);
 afterEach(cleanup);
 
 let counter = 0;
+/** An RM item; `slug` is the item id, the identity of the note service (the tests keep the call shape of the RM slug). */
 async function seedRm(): Promise<{ id: string; slug: string }> {
     counter += 1;
-    const id = `${PREFIX}${counter}`;
-    await prisma.rawMaterial.create({ data: { id, slug: id, name: `RM ${id}` } });
-    return { id, slug: id };
+    const item = await fixture.createRm({ sku: `${PREFIX}${counter}-${Date.now()}` });
+    return { id: item.id, slug: item.id };
 }
 
 const saveOutcome = (slug: string, text: string, version: number, period = { month: 11, year: 2026 }, actor = ACTOR) =>
@@ -37,7 +34,7 @@ const saveOutcome = (slug: string, text: string, version: number, period = { mon
 const save = async (...args: Parameters<typeof saveOutcome>) => (await saveOutcome(...args)).note;
 
 const revisions = (rmId: string) =>
-    prisma.rmPlanningNoteRevision.findMany({ where: { rm_id: rmId }, orderBy: [{ changed_at: "asc" }, { seq: "asc" }] });
+    prisma.rmPlanningNoteRevision.findMany({ where: { item_id: rmId }, orderBy: [{ changed_at: "asc" }, { seq: "asc" }] });
 
 describe("RM note service: save", () => {
     test("creates the first note with version 1 and one revision (null → text)", async () => {
@@ -80,7 +77,7 @@ describe("RM note service: save", () => {
 
         await save(rm.slug, "Desember", 0, { month: 12, year: 2026 });
 
-        const notes = await prisma.rmPlanningNote.findMany({ where: { rm_id: rm.id }, orderBy: { month: "asc" } });
+        const notes = await prisma.rmPlanningNote.findMany({ where: { item_id: rm.id }, orderBy: { month: "asc" } });
         expect(notes.map((note) => [note.month, note.note])).toEqual([[11, "November"], [12, "Desember"]]);
         const history = await noteService.history(rm.slug, {});
         expect(history.items.map((item) => item.month).sort()).toEqual([11, 12]);
@@ -93,7 +90,7 @@ describe("RM note service: save", () => {
         const result = await save(rm.slug, " \n\t ", 1);
 
         expect(result).toBeNull();
-        expect(await prisma.rmPlanningNote.count({ where: { rm_id: rm.id } })).toBe(0);
+        expect(await prisma.rmPlanningNote.count({ where: { item_id: rm.id } })).toBe(0);
         const rows = await revisions(rm.id);
         expect(rows.at(-1)).toMatchObject({ note_before: "Cek MOQ", note_after: null, version_after: 0 });
     });
@@ -128,7 +125,7 @@ describe("RM note service: save", () => {
         await expect(save(rm.slug, "C", 0)).rejects.toMatchObject({ statusCode: 409 });
         await expect(save(rm.slug, "", 1)).rejects.toMatchObject({ statusCode: 409 });
 
-        const note = await prisma.rmPlanningNote.findFirstOrThrow({ where: { rm_id: rm.id } });
+        const note = await prisma.rmPlanningNote.findFirstOrThrow({ where: { item_id: rm.id } });
         expect(note).toMatchObject({ note: "B", version: 2 });
         expect(await revisions(rm.id)).toHaveLength(2);
     });
@@ -137,18 +134,18 @@ describe("RM note service: save", () => {
         const rm = await seedRm();
 
         await expect(save(rm.slug, "A", 2)).rejects.toMatchObject({ statusCode: 409 });
-        expect(await prisma.rmPlanningNote.count({ where: { rm_id: rm.id } })).toBe(0);
+        expect(await prisma.rmPlanningNote.count({ where: { item_id: rm.id } })).toBe(0);
     });
 
-    test("BR9: an unknown RM answers 404", async () => {
-        await expect(save(`${PREFIX}missing`, "A", 0)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+    test("BR9: an unknown item answers 404", async () => {
+        await expect(save("00000000-0000-4000-8000-000000000000", "A", 0)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
     });
 
     test("AC6, BR7: a finalized RM period does not lock its note", async () => {
         const rm = await seedRm();
         await prisma.rMForecast.create({
             data: {
-                rm_id: rm.id, month: 11, year: 2026, status: "FINALIZED", base_forecast: 10, final_forecast: 10,
+                item_id: rm.id, item_type: "RM", month: 11, year: 2026, status: "FINALIZED", base_forecast: 10, final_forecast: 10,
                 forecast_for: new Date("2026-11-01"), generated_in: new Date("2026-10-01"),
             },
         });
@@ -158,21 +155,20 @@ describe("RM note service: save", () => {
         expect(result?.text).toBe("Setelah finalize");
     });
 
-    test("AC7, BR8: RM forecast reset keeps notes and revisions", async () => {
+    test("AC7, BR8: the period delete of item forecast rows keeps notes and revisions", async () => {
         const rm = await seedRm();
         await prisma.rMForecast.create({
             data: {
-                rm_id: rm.id, month: 11, year: 2026, base_forecast: 10, final_forecast: 10,
+                item_id: rm.id, item_type: "RM", month: 11, year: 2026, base_forecast: 10, final_forecast: 10,
                 forecast_for: new Date("2026-11-01"), generated_in: new Date("2026-10-01"),
             },
         });
         await save(rm.slug, "Tetap ada", 0);
 
-        await rmForecastService.resetByRm(rm.slug, 11, 2026, ACTOR);
         await rmForecastService.deleteByPeriod({ month: 11, year: 2026 }, ACTOR);
 
-        expect(await prisma.rMForecast.count({ where: { rm_id: rm.id } })).toBe(0);
-        expect(await prisma.rmPlanningNote.count({ where: { rm_id: rm.id } })).toBe(1);
+        expect(await prisma.rMForecast.count({ where: { item_id: rm.id } })).toBe(0);
+        expect(await prisma.rmPlanningNote.count({ where: { item_id: rm.id } })).toBe(1);
         expect(await revisions(rm.id)).toHaveLength(1);
     });
 });
@@ -188,7 +184,7 @@ describe("RM note service: parallel saves (D13, T07)", () => {
         const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
         expect(rejected).toHaveLength(1);
         expect(rejected[0]?.reason).toMatchObject({ statusCode: 409 });
-        const note = await prisma.rmPlanningNote.findFirstOrThrow({ where: { rm_id: rm.id } });
+        const note = await prisma.rmPlanningNote.findFirstOrThrow({ where: { item_id: rm.id } });
         expect(note.version).toBe(2);
         expect(await revisions(rm.id)).toHaveLength(2);
     });
@@ -201,7 +197,7 @@ describe("RM note service: parallel saves (D13, T07)", () => {
         expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
         const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
         expect(rejected[0]?.reason).toMatchObject({ statusCode: 409 });
-        expect(await prisma.rmPlanningNote.count({ where: { rm_id: rm.id } })).toBe(1);
+        expect(await prisma.rmPlanningNote.count({ where: { item_id: rm.id } })).toBe(1);
         expect(await revisions(rm.id)).toHaveLength(1);
     });
 });
@@ -223,7 +219,7 @@ describe("RM note service: history", () => {
     test("keeps the insert order for revisions with the same changed_at (L140)", async () => {
         const rm = await seedRm();
         const changedAt = new Date("2026-11-12T05:00:00.000Z");
-        const base = { rm_id: rm.id, month: 11, year: 2026, changed_by: ACTOR, changed_at: changedAt };
+        const base = { item_id: rm.id, item_type: "RM" as const, month: 11, year: 2026, changed_by: ACTOR, changed_at: changedAt };
         // The ids sort against the insert order, so an id tie-breaker gives the wrong order.
         await prisma.rmPlanningNoteRevision.create({ data: { ...base, id: "ffffffff-0000-4000-8000-000000000001", note_before: null, note_after: "A", version_after: 1 } });
         await prisma.rmPlanningNoteRevision.create({ data: { ...base, id: "00000000-0000-4000-8000-000000000002", note_before: "A", note_after: null, version_after: 0 } });
@@ -251,8 +247,8 @@ describe("RM note service: history", () => {
         expect(firstPage.total).toBe(3);
     });
 
-    test("an unknown RM answers 404", async () => {
-        await expect(noteService.history(`${PREFIX}missing`, {})).rejects.toMatchObject({ statusCode: 404 });
+    test("an unknown item answers 404", async () => {
+        await expect(noteService.history("00000000-0000-4000-8000-000000000000", {})).rejects.toMatchObject({ statusCode: 404 });
     });
 });
 
@@ -268,8 +264,8 @@ function countingDb() {
     return { db, calls };
 }
 
-describe("RM note reader (N3, D09)", () => {
-    test("reads the notes of many RM for one month in one query", async () => {
+describe("item note reader (N3, D09)", () => {
+    test("reads the notes of many items for one month in one query", async () => {
         const first = await seedRm();
         const second = await seedRm();
         const third = await seedRm();
@@ -278,7 +274,7 @@ describe("RM note reader (N3, D09)", () => {
         await save(second.slug, "Bulan lain", 0, { month: 10, year: 2026 });
         const { db, calls } = countingDb();
 
-        const notes = await readRmNotes(db, [first.id, second.id, third.id], 11, 2026);
+        const notes = await readItemNotes(db, [first.id, second.id, third.id], 11, 2026);
 
         expect(calls).toHaveLength(1);
         expect(notes.get(first.id)?.text).toBe("Satu");
@@ -289,7 +285,43 @@ describe("RM note reader (N3, D09)", () => {
     test("runs no query for an empty id list", async () => {
         const { db, calls } = countingDb();
 
-        expect((await readRmNotes(db, [], 11, 2026)).size).toBe(0);
+        expect((await readItemNotes(db, [], 11, 2026)).size).toBe(0);
         expect(calls).toHaveLength(0);
+    });
+});
+
+describe("RM note on items: scope (BR1, BR3, AB2)", () => {
+    test("AB2: an FG item without the flag, a trashed item, and the excluded SKU answer 404 and write nothing", async () => {
+        const fg = await fixture.createFg({ sku: `${PREFIX}FG-NOFLAG` });
+        const trashed = await seedRm();
+        await prisma.item.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
+
+        await expect(save(fg.id, "A", 0)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(save(trashed.id, "A", 0)).rejects.toMatchObject({ statusCode: 404 });
+        expect(await prisma.rmPlanningNote.count({ where: { item_id: { in: [fg.id, trashed.id] } } })).toBe(0);
+    });
+
+    test("a flagged FG item keeps a note with item_type FG", async () => {
+        const fg = await fixture.createFg({ sku: `${PREFIX}FG-FLAG`, planPurchase: true });
+
+        await save(fg.id, "Catatan FG", 0);
+
+        expect(await prisma.rmPlanningNote.findFirstOrThrow({ where: { item_id: fg.id } })).toMatchObject({ item_type: "FG", rm_id: null, note: "Catatan FG" });
+    });
+
+    test("BR3: an old RM note of the same month never shows in the item history and never blocks the item save", async () => {
+        const rm = await seedRm();
+        const old = await prisma.rawMaterial.create({ data: { id: `${PREFIX.toLowerCase()}old`, slug: `${PREFIX.toLowerCase()}old`, name: "RM old note" } });
+        await prisma.rmPlanningNote.create({ data: { rm_id: old.id, month: 11, year: 2026, note: "Lama", version: 4, created_by: ACTOR, updated_by: ACTOR } });
+        try {
+            const created = await save(rm.slug, "Baru", 0);
+
+            expect(created).toMatchObject({ text: "Baru", version: 1 });
+            expect((await noteService.history(rm.slug, {})).total).toBe(1);
+            expect(await prisma.rmPlanningNote.findFirstOrThrow({ where: { rm_id: old.id } })).toMatchObject({ note: "Lama", version: 4 });
+        } finally {
+            await prisma.rmPlanningNote.deleteMany({ where: { rm_id: old.id } });
+            await prisma.rawMaterial.delete({ where: { id: old.id } });
+        }
     });
 });

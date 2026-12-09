@@ -15,7 +15,7 @@ import type { ResponseRmModelHistoryDTO } from "@erp/shared/forecast/rm/rm-model
 
 const apiFetchMock = vi.mocked(apiFetch);
 
-const target = { rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun" };
+const target = { item_id: "11111111-1111-4111-8111-111111111111", sku: "RM-001", name: "Kain Katun" };
 
 type Item = Record<string, unknown>;
 const item = (overrides: Item = {}): Item => ({
@@ -34,7 +34,7 @@ const item = (overrides: Item = {}): Item => ({
     ...overrides,
 });
 const history = (items: Item[]): ResponseRmModelHistoryDTO =>
-    ({ rm_slug: target.rm_slug, rm_code: target.rm_code, rm_name: target.rm_name, items }) as unknown as ResponseRmModelHistoryDTO;
+    ({ item_id: target.item_id, sku: target.sku, name: target.name, item_type: "RM", items }) as unknown as ResponseRmModelHistoryDTO;
 
 const renderDialog = (row: typeof target | null = target, onOpenChange = vi.fn()) =>
     render(
@@ -69,7 +69,7 @@ describe("ModelHistoryDialog", () => {
         expect(cells[4]).toBe("Selisih MAPE melewati margin");
         expect(cells[5]).toBe("2");
         expect(cells[6]).toBe("–");
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/kain-katun/model-history");
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/11111111-1111-4111-8111-111111111111/model-history");
     });
 
     test("keeps the order of the server: newest period first", async () => {

@@ -91,7 +91,8 @@ test("a stock_role change and a concurrent adjust never both commit", async () =
 });
 ```
 
-Copy these helpers into the test file that needs them (there is no shared helper module yet).
+Import `lockWaiters`, `waitForLockWaiters`, `waitUntil`, and `holdLock` from `src/test/fixtures/race.ts`.
+Do not copy them. A local count without `datname = current_database()` sees other parallel worker databases (L524).
 Typical cases: last unit of stock, reverse or approve twice, two documents that get the same
 number, a role change and a posting, a role assignment and a permission grant.
 

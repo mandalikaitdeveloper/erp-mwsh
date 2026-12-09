@@ -8,7 +8,7 @@ import {
   saveWorkOrder,
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { getForecastRm, getForecastRmDetail } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
-import { fetchRmPlanningScope } from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
+import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import {
   approveWorkOrderWithClient,
   saveCorrectionWithClient,
@@ -34,9 +34,12 @@ afterAll(async () => {
   await restoreSetting();
 });
 
+const fixture = itemPlanningFixture("RMWOS-");
+
 async function cleanup() {
   await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { slug: { startsWith: "prdv-" } } } });
   await cleanupProdev();
+  await fixture.cleanup();
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -54,96 +57,109 @@ async function seedBoth(prodevStatus: "DRAFT" | "APPROVED" = "DRAFT") {
 
 const fresh = (id: number) => prisma.rMWorkOrder.findUniqueOrThrow({ where: { id } });
 
-/** Runs `run` in RM mode (the setting that reads RMs without an active FG BOM); the RM needs an anchor forecast row. */
-async function inRmMode<T>(rmId: string, run: () => Promise<T>): Promise<T> {
-  await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: false }, update: { fg_forecast_active: false } });
-  const forecastFor = new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1));
-  await prisma.rMForecast.create({
-    data: { rm_id: rmId, ...PERIOD, base_forecast: 10, final_forecast: 10, forecast_for: forecastFor, generated_in: forecastFor, updated_by: OTHER },
-  });
-  return run();
-}
+describe("BR3: item General paths never read or change an old RM Prodev or Discontinue row (S3b-1)", () => {
+  const FG_PERIOD = { month: PERIOD.month, year: PERIOD.year };
 
-describe("AC11: General paths touch only the General row", () => {
-  test("save creates the General row next to a Prodev one and a Prodev id as expected id is stale (AB4)", async () => {
-    const rm = await createRm("wos");
-    const { projection } = await seedProjection("Wos", [{ key: "WOS1", bom: [{ rm, quantity: 1 }] }]);
-    const prodev = await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 100 });
+  /** An item R1 with a General Work Order, and an old RM X with a Prodev and a Discontinue row of the same period. */
+  async function seedItemAndOld() {
+    const old = await createRm("wos", { barcode: "PRDV-WOS" });
+    const { projection } = await seedProjection("Wos", [{ key: "WOS1", bom: [{ rm: old, quantity: 1 }] }]);
+    const prodev = await createProdevWorkOrder({ rmId: old.id, projectionId: projection.id, quantity: 100 });
+    const discontinue = await prisma.rMWorkOrder.create({
+      data: { rm_id: old.id, ...PERIOD, quantity: 50, status: "DRAFT", source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
+    });
+    const item = await fixture.createRm({ sku: "RMWOS-R1" });
+    return { old, prodev, discontinue, item };
+  }
 
-    await expect(saveWorkOrder({ rm_slug: rm.slug, ...PERIOD, work_order_quantity: 5, expected_work_order_id: prodev.id, expected_version: prodev.version }, OTHER))
+  test("AC17b-save: an item save creates its own General row and leaves the old rows untouched; an old id as expected id is stale", async () => {
+    const { old, prodev, discontinue, item } = await seedItemAndOld();
+
+    await expect(saveWorkOrder({ item_id: item.id, ...PERIOD, work_order_quantity: 5, expected_work_order_id: prodev.id, expected_version: prodev.version }, OTHER))
       .rejects.toMatchObject({ statusCode: 409, code: "STALE_RM_WORK_ORDER" });
-    const created = await saveWorkOrder({ rm_slug: rm.slug, ...PERIOD, work_order_quantity: 5, expected_work_order_id: null, expected_version: 0 }, OTHER);
+    const created = await saveWorkOrder({ item_id: item.id, ...PERIOD, work_order_quantity: 5, expected_work_order_id: null, expected_version: 0 }, OTHER);
 
     expect(created.id).not.toBe(prodev.id);
     expect(Number((await fresh(prodev.id)).quantity)).toBe(100);
     expect((await fresh(prodev.id)).version).toBe(prodev.version);
-    expect(await prisma.rMWorkOrder.count({ where: { rm_id: rm.id } })).toBe(2);
+    expect(await fresh(discontinue.id)).toMatchObject({ version: discontinue.version, source: "DISCONTINUE" });
+    expect(await prisma.rMWorkOrder.count({ where: { rm_id: old.id } })).toBe(2);
+    expect(await prisma.rMWorkOrder.count({ where: { item_id: item.id } })).toBe(1);
   });
 
-  test("save edits the General row only, with the General id and version", async () => {
-    const { rm, prodev, general } = await seedBoth();
+  test("an item save edits its own row with its own id and version", async () => {
+    const { prodev, item } = await seedItemAndOld();
+    const general = await saveWorkOrder({ item_id: item.id, ...PERIOD, work_order_quantity: 7, expected_work_order_id: null, expected_version: 0 }, OTHER);
 
-    const saved = await saveWorkOrder({ rm_slug: rm.slug, ...PERIOD, work_order_quantity: 9, expected_work_order_id: general.id, expected_version: general.version }, OTHER);
+    const saved = await saveWorkOrder({ item_id: item.id, ...PERIOD, work_order_quantity: 9, expected_work_order_id: general.id!, expected_version: general.version! }, OTHER);
 
     expect(saved).toMatchObject({ id: general.id, quantity: 9 });
     expect(Number((await fresh(prodev.id)).quantity)).toBe(100);
-    expect((await fresh(prodev.id)).version).toBe(prodev.version);
   });
 
-  test("reset deletes the General row only; a Prodev-only period returns 404 and keeps the Prodev row (AB4)", async () => {
-    const { rm, prodev, general } = await seedBoth();
+  test("an item reset deletes its own row only; an old Work Order id returns 404 and keeps the old row", async () => {
+    const { prodev, discontinue, item } = await seedItemAndOld();
+    const general = await saveWorkOrder({ item_id: item.id, ...PERIOD, work_order_quantity: 7, expected_work_order_id: null, expected_version: 0 }, OTHER);
 
-    await resetWorkOrder(rm.slug, PERIOD.month, PERIOD.year, general.id, general.version, OTHER);
+    await resetWorkOrder(item.id, PERIOD.month, PERIOD.year, general.id!, general.version!, OTHER);
 
-    expect(await prisma.rMWorkOrder.findUnique({ where: { id: general.id } })).toBeNull();
-    expect(await fresh(prodev.id)).toMatchObject({ prodev_projection_id: prodev.prodev_projection_id });
-    await expect(resetWorkOrder(rm.slug, PERIOD.month, PERIOD.year, prodev.id, prodev.version, OTHER))
-      .rejects.toMatchObject({ statusCode: 404 });
+    expect(await prisma.rMWorkOrder.findUnique({ where: { id: general.id! } })).toBeNull();
+    await expect(resetWorkOrder(item.id, PERIOD.month, PERIOD.year, prodev.id, prodev.version, OTHER)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(resetWorkOrder(item.id, PERIOD.month, PERIOD.year, discontinue.id, discontinue.version, OTHER)).rejects.toMatchObject({ statusCode: 404 });
     expect(await prisma.rMWorkOrder.findUnique({ where: { id: prodev.id } })).not.toBeNull();
+    expect(await prisma.rMWorkOrder.findUnique({ where: { id: discontinue.id } })).not.toBeNull();
   });
 
-  test("the Work Order list shows the General row only", async () => {
-    const { rm, general } = await seedBoth();
+  test("AC4: the Work Order list shows the item General row only", async () => {
+    const { item } = await seedItemAndOld();
+    const general = await saveWorkOrder({ item_id: item.id, ...PERIOD, work_order_quantity: 7, expected_work_order_id: null, expected_version: 0 }, OTHER);
 
-    const result = await listWorkOrders({ ...PERIOD, rm_slug: rm.slug });
+    const result = await listWorkOrders({ ...FG_PERIOD, page: 1, take: 100 });
 
-    expect(result.items.map((item) => item.work_order_id)).toEqual([general.id]);
-    expect(result.total).toBe(1);
+    const mine = result.items.filter((row) => row.sku === "RMWOS-R1");
+    expect(mine.map((row) => row.work_order_id)).toEqual([general.id!]);
+    expect(result.items.every((row) => row.item_id !== undefined)).toBe(true);
+    expect(result.items.some((row) => row.approved_qty === 100 || row.approved_qty === 50)).toBe(false);
   });
 
-  test("the list row, the detail, and the review filter read the General row (Prodev APPROVED, General DRAFT)", async () => {
-    const { rm, general } = await seedBoth("APPROVED");
-    const anchor = { month: PERIOD.month, year: PERIOD.year };
-    const scopeBase = { visibility: "ALL" as const, sortBy: "code" as const, sortOrder: "asc" as const, anchor, activeMode: false, skip: 0, take: 50, search: "PRDV-WOS" };
+  test("the list row, the detail, and the review filter read the item General row (old Prodev APPROVED)", async () => {
+    const { item } = await seedItemAndOld();
+    await prisma.rMWorkOrder.updateMany({ where: { source: "PRODEV", rm: { slug: { startsWith: "prdv-" } } }, data: { status: "APPROVED" } });
+    await fixture.pinSetting();
+    const fg = await fixture.createFg({ sku: "RMWOS-FG1" });
+    await fixture.setRecipe(fg.id, [{ componentId: item.id, quantity: 1 }]);
+    await fixture.setForecast(fg.id, PERIOD.month, PERIOD.year, { base: 10 });
+    const general = await saveWorkOrder({ item_id: item.id, ...PERIOD, work_order_quantity: 7, expected_work_order_id: null, expected_version: 0 }, OTHER);
 
-    const pending = await fetchRmPlanningScope(prisma, { ...scopeBase, workOrderReview: "PENDING" });
-    const approved = await fetchRmPlanningScope(prisma, { ...scopeBase, workOrderReview: "APPROVED" });
-    const { detail, list } = await inRmMode(rm.id, async () => ({
-      detail: await getForecastRmDetail(prisma, rm.slug, anchor.month, anchor.year, 3),
-      list: await getForecastRm(prisma, { search: "PRDV-WOS", start_month: anchor.month, start_year: anchor.year, horizon: 3 }),
-    }));
+    const detail = await getForecastRmDetail(prisma, item.id, PERIOD.month, PERIOD.year, 3);
+    const query = { search: "RMWOS-R1", start_month: PERIOD.month, start_year: PERIOD.year, horizon: 3 };
+    const list = await getForecastRm(prisma, query);
+    const pending = await getForecastRm(prisma, { ...query, work_order_review: "PENDING" });
+    const approved = await getForecastRm(prisma, { ...query, work_order_review: "APPROVED" });
 
-    expect(pending.rmIds).toEqual([rm.id]);
-    expect(approved.rmIds).toEqual([]);
-    expect(detail).toMatchObject({ work_order_id: general.id, work_order_status: "DRAFT", work_order_quantity: 7 });
+    expect(detail).toMatchObject({ item_id: item.id, work_order_id: general.id, work_order_status: "DRAFT", work_order_quantity: 7 });
     expect(list.items[0]).toMatchObject({ work_order_id: general.id, work_order_status: "DRAFT", work_order_quantity: 7 });
+    expect(pending.items.map((row) => row.item_id)).toEqual([item.id]);
+    expect(approved.items).toEqual([]);
   });
 
-  test("a Prodev-only RM shows no Work Order and counts as EMPTY", async () => {
-    const rm = await createRm("wos", { barcode: "PRDV-WOS" });
-    const { projection } = await seedProjection("Wos", [{ key: "WOS1", bom: [{ rm, quantity: 1 }] }]);
-    await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 100, status: "APPROVED" });
-    const scope = await fetchRmPlanningScope(prisma, {
-      visibility: "ALL", sortBy: "code", sortOrder: "asc", anchor: PERIOD, activeMode: false, skip: 0, take: 50, search: "PRDV-WOS", workOrderReview: "EMPTY",
-    });
+  test("an item without its own Work Order shows none although an old RM has one, and counts as EMPTY", async () => {
+    const { item } = await seedItemAndOld();
+    await fixture.pinSetting();
+    const fg = await fixture.createFg({ sku: "RMWOS-FG2" });
+    await fixture.setRecipe(fg.id, [{ componentId: item.id, quantity: 1 }]);
+    await fixture.setForecast(fg.id, PERIOD.month, PERIOD.year, { base: 10 });
 
-    const detail = await inRmMode(rm.id, () => getForecastRmDetail(prisma, rm.slug, PERIOD.month, PERIOD.year, 3));
+    const detail = await getForecastRmDetail(prisma, item.id, PERIOD.month, PERIOD.year, 3);
+    const empty = await getForecastRm(prisma, { search: "RMWOS-R1", start_month: PERIOD.month, start_year: PERIOD.year, horizon: 3, work_order_review: "EMPTY" });
 
-    expect(scope.rmIds).toEqual([rm.id]);
     expect(detail.work_order_id ?? null).toBeNull();
     expect(detail.work_order_status).toBeNull();
+    expect(empty.items.map((row) => row.item_id)).toEqual([item.id]);
   });
+});
 
+describe("RM-owner paths kept for Purchase and S3b-2: correction, forecast reset (old RM rows)", () => {
   test("a correction is not blocked by an APPROVED Prodev Work Order of the period", async () => {
     const { rm } = await seedBoth("APPROVED");
 
@@ -178,84 +194,12 @@ describe("AC11: General paths touch only the General row", () => {
   });
 });
 
-describe("BR10 (Discontinue): General paths never read or change a Discontinue row", () => {
+
+describe("RM-owner paths kept for Discontinue (S3b-2 / S9): correction and forecast reset", () => {
   const createDiscontinue = (rmId: string, status: "DRAFT" | "APPROVED", quantity = 50) =>
     prisma.rMWorkOrder.create({
       data: { rm_id: rmId, ...PERIOD, quantity, status, source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
     });
-  const scopeOf = (workOrderReview: "PENDING" | "APPROVED" | "EMPTY") => fetchRmPlanningScope(prisma, {
-    visibility: "ALL", sortBy: "code", sortOrder: "asc", anchor: PERIOD, activeMode: false, skip: 0, take: 50, search: "PRDV-WOD", workOrderReview,
-  });
-
-  test("save creates the General row next to a Discontinue one and a Discontinue id as expected id is stale", async () => {
-    const rm = await createRm("wod");
-    const discontinue = await createDiscontinue(rm.id, "DRAFT");
-
-    await expect(saveWorkOrder({ rm_slug: rm.slug, ...PERIOD, work_order_quantity: 5, expected_work_order_id: discontinue.id, expected_version: discontinue.version }, OTHER))
-      .rejects.toMatchObject({ statusCode: 409, code: "STALE_RM_WORK_ORDER" });
-    const created = await saveWorkOrder({ rm_slug: rm.slug, ...PERIOD, work_order_quantity: 5, expected_work_order_id: null, expected_version: 0 }, OTHER);
-
-    expect(created.id).not.toBe(discontinue.id);
-    expect(await prisma.rMWorkOrder.findFirstOrThrow({ where: { rm_id: rm.id, source: "GENERAL" } })).toMatchObject({ id: created.id });
-    expect(await fresh(discontinue.id)).toMatchObject({ version: discontinue.version, source: "DISCONTINUE" });
-    expect(Number((await fresh(discontinue.id)).quantity)).toBe(50);
-  });
-
-  test("reset of a Discontinue-only period returns 404 and keeps the Discontinue row", async () => {
-    const rm = await createRm("wod");
-    const discontinue = await createDiscontinue(rm.id, "DRAFT");
-
-    await expect(resetWorkOrder(rm.slug, PERIOD.month, PERIOD.year, discontinue.id, discontinue.version, OTHER))
-      .rejects.toMatchObject({ statusCode: 404 });
-
-    expect(await prisma.rMWorkOrder.findUnique({ where: { id: discontinue.id } })).not.toBeNull();
-  });
-
-  test("the Work Order list shows neither a DRAFT nor an APPROVED Discontinue row", async () => {
-    const rmDraft = await createRm("wod-draft");
-    const rmApproved = await createRm("wod-approved");
-    await createDiscontinue(rmDraft.id, "DRAFT");
-    await createDiscontinue(rmApproved.id, "APPROVED");
-
-    const draft = await listWorkOrders({ ...PERIOD, rm_slug: rmDraft.slug });
-    const approved = await listWorkOrders({ ...PERIOD, rm_slug: rmApproved.slug });
-
-    expect(draft.total).toBe(0);
-    expect(approved.total).toBe(0);
-  });
-
-  test("the list row, the detail, and the review filter read the General row (Discontinue APPROVED, General DRAFT)", async () => {
-    const rm = await createRm("wod", { barcode: "PRDV-WOD" });
-    await createDiscontinue(rm.id, "APPROVED");
-    const general = await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, ...PERIOD, quantity: 7, created_by: OTHER, updated_by: OTHER } });
-
-    const pending = await scopeOf("PENDING");
-    const approved = await scopeOf("APPROVED");
-    const { detail, list } = await inRmMode(rm.id, async () => ({
-      detail: await getForecastRmDetail(prisma, rm.slug, PERIOD.month, PERIOD.year, 3),
-      list: await getForecastRm(prisma, { search: "PRDV-WOD", start_month: PERIOD.month, start_year: PERIOD.year, horizon: 3 }),
-    }));
-
-    expect(pending.rmIds).toEqual([rm.id]);
-    expect(approved.rmIds).toEqual([]);
-    expect(detail).toMatchObject({ work_order_id: general.id, work_order_status: "DRAFT", work_order_quantity: 7 });
-    expect(list.items[0]).toMatchObject({ work_order_id: general.id, work_order_status: "DRAFT", work_order_quantity: 7 });
-  });
-
-  test("a Discontinue-only RM (DRAFT or APPROVED) shows no Work Order and counts as EMPTY", async () => {
-    for (const status of ["DRAFT", "APPROVED"] as const) {
-      await cleanup();
-      const rm = await createRm("wod", { barcode: "PRDV-WOD" });
-      await createDiscontinue(rm.id, status);
-
-      const empty = await scopeOf("EMPTY");
-      const detail = await inRmMode(rm.id, () => getForecastRmDetail(prisma, rm.slug, PERIOD.month, PERIOD.year, 3));
-
-      expect(empty.rmIds).toEqual([rm.id]);
-      expect(detail.work_order_id ?? null).toBeNull();
-      expect(detail.work_order_status).toBeNull();
-    }
-  });
 
   test("a correction is not blocked by an APPROVED Discontinue Work Order of the period", async () => {
     const rm = await createRm("wod");

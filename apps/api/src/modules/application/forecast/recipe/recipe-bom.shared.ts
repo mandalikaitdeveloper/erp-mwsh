@@ -64,7 +64,7 @@ export const loadBomSafetyMode = async (db: Pick<ForecastReadDb, "forecastSettin
 export const BOM_ELIGIBLE_FG_STATUSES = FORECAST_ELIGIBLE_FG_STATUSES;
 const HISTORY_MONTHS = 4;
 
-type FcSafetyRow = { safety_stock_quantity: Prisma.Decimal; safety_stock_ratio: Prisma.Decimal; additional_ratio: Prisma.Decimal };
+export type FcSafetyRow = { safety_stock_quantity: Prisma.Decimal; safety_stock_ratio: Prisma.Decimal; additional_ratio: Prisma.Decimal };
 
 /**
  * D07: S and the M1 read need up to 38 significant digits for the column ranges (Base, Final, and % sistem
@@ -80,7 +80,7 @@ const PreciseDecimal = Prisma.Decimal.clone({ precision: 40 });
  * S stays a Decimal (D07); the line rounds half up as its own step and passes the BOM guard (BR11)
  * before any number conversion.
  */
-const resolveModelSafety = (m1Row: ForecastRow, safetyRow: FcSafetyRow | undefined): { m1Read: number; safetyLine: number } => {
+export const resolveModelSafety = (m1Row: ForecastRow, safetyRow: FcSafetyRow | undefined): { m1Read: number; safetyLine: number } => {
   const zero = new PreciseDecimal(0);
   const safetyPart = m1Row.is_actionable && safetyRow
     ? PreciseDecimal.max(zero, new PreciseDecimal(m1Row.base_forecast).mul(new PreciseDecimal(safetyRow.safety_stock_ratio).add(safetyRow.additional_ratio)).div(100))

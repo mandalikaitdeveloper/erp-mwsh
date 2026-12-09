@@ -13,14 +13,14 @@ export const RequestRmWorkOrderCorrectionSchema = z.object({
 export type RequestRmWorkOrderCorrectionDTO = z.input<typeof RequestRmWorkOrderCorrectionSchema>;
 
 export const RequestRmWorkOrderSaveSchema = z.object({
-  rm_slug: z.string().trim().min(1).max(150), month: z.number().int().min(1).max(12),
+  item_id: z.guid(), month: z.number().int().min(1).max(12),
   year: z.number().int().min(2000).max(2100), work_order_quantity: Decimal18x2Schema,
   expected_work_order_id: z.number().int().positive().nullable(), expected_version: z.number().int().nonnegative(),
 });
 export type RequestRmWorkOrderSaveDTO = z.input<typeof RequestRmWorkOrderSaveSchema>;
 
 export const RequestRmWorkOrderApproveSchema = z.object({
-  rm_slug: z.string().trim().min(1).max(150), month: z.number().int().min(1).max(12),
+  item_id: z.guid(), month: z.number().int().min(1).max(12),
   year: z.number().int().min(2000).max(2100), work_order_id: z.number().int().positive(),
   expected_version: z.number().int().positive(),
 });
@@ -34,7 +34,7 @@ export const QueryRmWorkOrderResetSchema = z.object({
 });
 export type QueryRmWorkOrderResetDTO = z.infer<typeof QueryRmWorkOrderResetSchema>;
 
-export const ParamRmWorkOrderHistorySchema = z.object({ rm_slug: z.string().trim().min(1).max(150) });
+export const ParamRmWorkOrderHistorySchema = z.object({ item_id: z.guid() });
 export type ParamRmWorkOrderHistoryDTO = z.infer<typeof ParamRmWorkOrderHistorySchema>;
 
 export const QueryRmWorkOrderHistorySchema = withListWindow(z.object({

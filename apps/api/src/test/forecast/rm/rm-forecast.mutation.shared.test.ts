@@ -1,4 +1,9 @@
-import { describe, test, expect } from "bun:test";
+import { afterEach, beforeEach, describe, test, expect } from "bun:test";
+import { Prisma } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import { deleteForecastRmByPeriod } from "../../../modules/application/forecast/rm/internal/rm-forecast.reset.shared.js";
+import { finalizeForecastRmPeriod, unfinalizeForecastRmPeriod } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
+import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { ConflictError, NotFoundError } from "../../../lib/errors.js";
 import {
     updateManualRmForecast,
@@ -266,5 +271,100 @@ describe("upsertSafetyPercentageRm", () => {
                 "actor@test.local",
             ),
         ).rejects.toBeInstanceOf(NotFoundError);
+    });
+});
+
+// BR3, BR20: finalize, unfinalize, and period delete touch item rows only. An old RM row and an item row share the table and
+// the period 2027-01; the old row never changes. The old row is not an item, so no test reads it through the item readers.
+describe("finalize, unfinalize, and period delete with an old RM row and an item row (BR3, BR20)", () => {
+    const fixture = itemPlanningFixture("RMMS-");
+    const PERIOD = { month: 1, year: 2027 };
+    const ACTOR = "rm-mutation-shared@test.local";
+    const forecastFor = new Date(Date.UTC(2027, 0, 1));
+    let itemId = "";
+    let oldRmId = "";
+
+    const rowOf = (owner: { item_id: string } | { rm_id: string }) => prisma.rMForecast.findFirstOrThrow({ where: { ...owner, ...PERIOD } });
+    const common = { ...PERIOD, base_forecast: new Prisma.Decimal(10), final_forecast: new Prisma.Decimal(10), forecast_for: forecastFor, generated_in: forecastFor };
+
+    async function cleanup() {
+        await prisma.rMForecast.deleteMany({ where: { rm_id: { startsWith: "rmms-old" } } });
+        await prisma.rMSafetyStock.deleteMany({ where: { rm_id: { startsWith: "rmms-old" } } });
+        await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: "rmms-old" } } });
+        await prisma.rmForecastBuffer.deleteMany({ where: { name: { startsWith: "RMMS" } } });
+        await fixture.cleanup();
+    }
+
+    beforeEach(async () => {
+        await cleanup();
+        await fixture.pinSetting();
+        itemId = (await fixture.createRm({ sku: "RMMS-R1" })).id;
+        oldRmId = (await prisma.rawMaterial.create({ data: { id: "rmms-old", slug: "rmms-old", name: "RM old" } })).id;
+        await prisma.rMForecast.create({ data: { ...common, item_id: itemId, item_type: "RM", status: "DRAFT" } });
+        await prisma.rMForecast.create({ data: { ...common, rm_id: oldRmId, status: "DRAFT" } });
+        await prisma.rMSafetyStock.create({ data: { ...PERIOD, item_id: itemId, item_type: "RM", mean_absolute_error: 1, safety_stock_quantity: 3, safety_stock_ratio: 5, z_value_used: 1.65 } });
+        await prisma.rMSafetyStock.create({ data: { ...PERIOD, rm_id: oldRmId, mean_absolute_error: 1, safety_stock_quantity: 3, safety_stock_ratio: 5, z_value_used: 1.65 } });
+    });
+    afterEach(async () => {
+        await cleanup();
+        await fixture.restoreSetting();
+    });
+
+    test("finalize finalizes the item row only and counts one", async () => {
+        const result = await finalizeForecastRmPeriod(prisma, PERIOD, ACTOR);
+
+        expect(result.count).toBe(1);
+        expect((await rowOf({ item_id: itemId })).status).toBe("FINALIZED");
+        expect((await rowOf({ rm_id: oldRmId })).status).toBe("DRAFT");
+    });
+
+    test("unfinalize reopens the item row only", async () => {
+        await prisma.rMForecast.updateMany({ where: { ...PERIOD }, data: { status: "FINALIZED" } });
+
+        const result = await unfinalizeForecastRmPeriod(prisma, PERIOD, ACTOR);
+
+        expect(result.count).toBe(1);
+        expect((await rowOf({ item_id: itemId })).status).toBe("DRAFT");
+        expect((await rowOf({ rm_id: oldRmId })).status).toBe("FINALIZED");
+    });
+
+    test("period delete removes the item forecast and safety rows only, and counts only the item row", async () => {
+        const result = await deleteForecastRmByPeriod(prisma, PERIOD, ACTOR);
+
+        expect(result).toMatchObject({ forecast: 1, safety_stock: 1, skipped_count: 0 });
+        expect(await prisma.rMForecast.count({ where: { item_id: itemId, ...PERIOD } })).toBe(0);
+        expect(await prisma.rMSafetyStock.count({ where: { item_id: itemId, ...PERIOD } })).toBe(0);
+        expect(await prisma.rMForecast.count({ where: { rm_id: oldRmId, ...PERIOD } })).toBe(1);
+        expect(await prisma.rMSafetyStock.count({ where: { rm_id: oldRmId, ...PERIOD } })).toBe(1);
+    });
+
+    test("period delete keeps a FINALIZED item row and reports it as skipped; the old row still stays", async () => {
+        await prisma.rMForecast.updateMany({ where: { item_id: itemId, ...PERIOD }, data: { status: "FINALIZED" } });
+
+        const result = await deleteForecastRmByPeriod(prisma, PERIOD, ACTOR);
+
+        expect(result).toMatchObject({ forecast: 0, skipped_count: 1 });
+        expect(await prisma.rMForecast.count({ where: { item_id: itemId, ...PERIOD } })).toBe(1);
+        expect(await prisma.rMForecast.count({ where: { rm_id: oldRmId, ...PERIOD } })).toBe(1);
+    });
+
+    test("an old RM Work Order of the period never blocks the item period delete", async () => {
+        // The allocation guard reads item Work Orders only (BR3); an old Work Order of the same period is not read.
+        await prisma.rMWorkOrder.create({ data: { rm_id: oldRmId, ...PERIOD, quantity: 5, created_by: ACTOR } });
+        try {
+            const result = await deleteForecastRmByPeriod(prisma, PERIOD, ACTOR);
+            expect(result.forecast).toBe(1);
+        } finally {
+            await prisma.rMWorkOrder.deleteMany({ where: { rm_id: oldRmId } });
+        }
+    });
+
+    test("finalize stores the active buffer percentage on the item row only", async () => {
+        await prisma.rmForecastBuffer.create({ data: { name: "RMMS Normal", name_key: "rmms normal", percentage: 15, is_active: true, created_by: "t", updated_by: "t" } });
+
+        await finalizeForecastRmPeriod(prisma, PERIOD, ACTOR);
+
+        expect((await rowOf({ item_id: itemId })).buffer_percentage_snapshot?.toNumber()).toBe(15);
+        expect((await rowOf({ rm_id: oldRmId })).buffer_percentage_snapshot).toBeNull();
     });
 });

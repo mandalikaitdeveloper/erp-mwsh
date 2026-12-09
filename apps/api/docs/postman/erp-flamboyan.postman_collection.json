@@ -287,6 +287,10 @@
       "key": "fg_item_id",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "item_id",
+      "value": "00000000-0000-0000-0000-000000000000"
     }
   ],
   "item": [
@@ -13627,7 +13631,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/forecast/rm/{{rm_slug}}?month=11&year=2026&horizon=4",
+                  "raw": "{{base_url}}/api/app/forecast/rm/{{item_id}}?month=11&year=2026&horizon=4",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -13636,7 +13640,7 @@
                     "app",
                     "forecast",
                     "rm",
-                    "{{rm_slug}}"
+                    "{{item_id}}"
                   ],
                   "query": [
                     {
@@ -13776,7 +13780,7 @@
                     "csv"
                   ]
                 },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{item_id}}\"\n  ]\n}"
               },
               "response": []
             },
@@ -13798,7 +13802,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"model_used\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"model_used\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{item_id}}\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -13827,243 +13831,6 @@
               "name": "Anchor groups",
               "description": "Kertas Tester / Kertas Absorb anchor groups. Base path: /api/app/forecast/rm/anchor-groups. Read: forecast:read or forecast:rm:read. Write and lookup: forecast:rm:anchor-groups.",
               "item": [
-                {
-                  "name": "List anchor groups",
-                  "request": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{base_url}}/api/app/forecast/rm/anchor-groups?page=1&take=20&search=",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "forecast",
-                        "rm",
-                        "anchor-groups"
-                      ],
-                      "query": [
-                        {
-                          "key": "page",
-                          "value": "1"
-                        },
-                        {
-                          "key": "take",
-                          "value": "20"
-                        },
-                        {
-                          "key": "search",
-                          "value": ""
-                        }
-                      ]
-                    }
-                  }
-                },
-                {
-                  "name": "Lookup materials",
-                  "request": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{base_url}}/api/app/forecast/rm/anchor-groups/lookup/materials?page=1&take=25&search=kertas",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "forecast",
-                        "rm",
-                        "anchor-groups",
-                        "lookup",
-                        "materials"
-                      ],
-                      "query": [
-                        {
-                          "key": "page",
-                          "value": "1"
-                        },
-                        {
-                          "key": "take",
-                          "value": "25"
-                        },
-                        {
-                          "key": "search",
-                          "value": "kertas"
-                        }
-                      ]
-                    }
-                  }
-                },
-                {
-                  "name": "Detail anchor group",
-                  "request": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{base_url}}/api/app/forecast/rm/anchor-groups/{{anchor_group_id}}",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "forecast",
-                        "rm",
-                        "anchor-groups",
-                        "{{anchor_group_id}}"
-                      ]
-                    }
-                  }
-                },
-                {
-                  "name": "Preview anchor group",
-                  "request": {
-                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. The preview includes non-member demand in anchor.stock_unit_need. A rounded Model safety line above Number.MAX_SAFE_INTEGER returns 400 BAD_REQUEST. If a non-member FG safety line times its recipe exceeds that bound, the preview returns 400 BAD_REQUEST with the prefix \"Grup anchor <nama>: \".",
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{base_url}}/api/app/forecast/rm/anchor-groups/{{anchor_group_id}}/preview?month=10&year=2026",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "forecast",
-                        "rm",
-                        "anchor-groups",
-                        "{{anchor_group_id}}",
-                        "preview"
-                      ],
-                      "query": [
-                        {
-                          "key": "month",
-                          "value": "10"
-                        },
-                        {
-                          "key": "year",
-                          "value": "2026"
-                        }
-                      ]
-                    }
-                  }
-                },
-                {
-                  "name": "Create anchor group",
-                  "request": {
-                    "method": "POST",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}"
-                      },
-                      {
-                        "key": "Content-Type",
-                        "value": "application/json"
-                      }
-                    ],
-                    "body": {
-                      "mode": "raw",
-                      "raw": "{\n  \"name\": \"Kertas Absorb 0.6MM\",\n  \"anchor_rm_slug\": \"kertas-absorb-06mm\",\n  \"anchor_unit_label\": \"lembar\",\n  \"units_per_pack\": 100,\n  \"stock_per_anchor_unit\": 0.357142857,\n  \"members\": [\n    {\n      \"rm_slug\": \"kertas-tester-landscape-gorgeous-tuberose-150\",\n      \"yield_per_anchor_unit\": 256\n    }\n  ]\n}"
-                    },
-                    "url": {
-                      "raw": "{{base_url}}/api/app/forecast/rm/anchor-groups",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "forecast",
-                        "rm",
-                        "anchor-groups"
-                      ]
-                    }
-                  }
-                },
-                {
-                  "name": "Update anchor group",
-                  "request": {
-                    "method": "PUT",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}"
-                      },
-                      {
-                        "key": "Content-Type",
-                        "value": "application/json"
-                      }
-                    ],
-                    "body": {
-                      "mode": "raw",
-                      "raw": "{\n  \"name\": \"Kertas Absorb 0.6MM\",\n  \"anchor_rm_slug\": \"kertas-absorb-06mm\",\n  \"anchor_unit_label\": \"lembar\",\n  \"units_per_pack\": 100,\n  \"stock_per_anchor_unit\": 0.357142857,\n  \"members\": [\n    {\n      \"rm_slug\": \"kertas-tester-landscape-gorgeous-tuberose-150\",\n      \"yield_per_anchor_unit\": 256\n    }\n  ]\n}"
-                    },
-                    "url": {
-                      "raw": "{{base_url}}/api/app/forecast/rm/anchor-groups/{{anchor_group_id}}",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "forecast",
-                        "rm",
-                        "anchor-groups",
-                        "{{anchor_group_id}}"
-                      ]
-                    }
-                  }
-                },
-                {
-                  "name": "Delete anchor group",
-                  "request": {
-                    "method": "DELETE",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{base_url}}/api/app/forecast/rm/anchor-groups/{{anchor_group_id}}",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "forecast",
-                        "rm",
-                        "anchor-groups",
-                        "{{anchor_group_id}}"
-                      ]
-                    }
-                  }
-                },
                 {
                   "name": "Recommendation TESTER tab",
                   "request": {
@@ -14418,7 +14185,7 @@
                       "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"text\": \"Supplier libur, order maju\",\n  \"version\": 0\n}"
                     },
                     "url": {
-                      "raw": "{{base_url}}/api/app/forecast/rm/notes/:rm_slug",
+                      "raw": "{{base_url}}/api/app/forecast/rm/notes/:item_id",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -14428,11 +14195,11 @@
                         "forecast",
                         "rm",
                         "notes",
-                        ":rm_slug"
+                        ":item_id"
                       ],
                       "variable": [
                         {
-                          "key": "rm_slug",
+                          "key": "item_id",
                           "value": ""
                         }
                       ]
@@ -14451,7 +14218,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/forecast/rm/notes/:rm_slug/history?page=1&take=20&month=&year=",
+                      "raw": "{{base_url}}/api/app/forecast/rm/notes/:item_id/history?page=1&take=20&month=&year=",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -14461,7 +14228,7 @@
                         "forecast",
                         "rm",
                         "notes",
-                        ":rm_slug",
+                        ":item_id",
                         "history"
                       ],
                       "query": [
@@ -14486,7 +14253,7 @@
                       ],
                       "variable": [
                         {
-                          "key": "rm_slug",
+                          "key": "item_id",
                           "value": ""
                         }
                       ]
@@ -15668,7 +15435,7 @@
                 ],
                 "description": "Permission: forecast:rm:read. Decisions of one RM, newest period first, at most 36 (BR9, BR10). 404 for an unknown or deleted RM.",
                 "url": {
-                  "raw": "{{base_url}}/api/app/forecast/rm/{{rm_slug}}/model-history",
+                  "raw": "{{base_url}}/api/app/forecast/rm/{{item_id}}/model-history",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -15677,7 +15444,7 @@
                     "app",
                     "forecast",
                     "rm",
-                    "{{rm_slug}}",
+                    "{{item_id}}",
                     "model-history"
                   ]
                 }
@@ -21786,6 +21553,132 @@
                 }
               },
               "response": []
+            },
+            {
+              "name": "Approve item Work Order",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/workorder/{{item_id}}/approve",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "workorder",
+                    "{{item_id}}",
+                    "approve"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"work_order_id\": 1,\n  \"expected_version\": 1,\n  \"month\": 11,\n  \"year\": 2026\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "S3b-1 (item Work Order, BR13, AC17b). Any purchase:po:{fragrance,local,import} candidate key at the route; the item's bucket key in the service."
+              }
+            },
+            {
+              "name": "Save item recommendation correction",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/workorder/{{item_id}}/correction",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "workorder",
+                    "{{item_id}}",
+                    "correction"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"quantity\": 120,\n  \"reason\": \"Koreksi supplier\",\n  \"expected_version\": 0\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "S3b-1 (item Work Order, BR13, AC17b). Any purchase:po:{fragrance,local,import} candidate key at the route; the item's bucket key in the service."
+              }
+            },
+            {
+              "name": "Clear item recommendation correction",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/workorder/{{item_id}}/correction",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "workorder",
+                    "{{item_id}}",
+                    "correction"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"expected_version\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "S3b-1 (item Work Order, BR13, AC17b). Any purchase:po:{fragrance,local,import} candidate key at the route; the item's bucket key in the service."
+              }
             }
           ]
         }

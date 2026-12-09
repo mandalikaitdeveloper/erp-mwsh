@@ -591,6 +591,27 @@ describe("sidebar permission filtering", () => {
         expect(itemsOf(groups, "Rekomendasi")[0]?.items?.map(item => item.rmPlanningGroup)).toEqual(["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"]);
     });
 
+    it("gives the Sementara recommendation group its own title while FG Forecast is active", () => {
+        const can = canFrom([PERMISSIONS.forecast.read, PERMISSIONS.forecastRm.read]);
+        const active = filterSidebarGroups(SIDEBAR_GROUPS, can, true);
+        const rm = itemsOf(active, "Rekomendasi");
+        const tmp = itemsOf(active, "Rekomendasi Sementara");
+        expect(rm).toHaveLength(1);
+        expect(tmp).toHaveLength(1);
+        expect(rm[0]?.items?.every(item => item.url === "/forecast/rm")).toBe(true);
+        expect(tmp[0]?.items?.every(item => item.url === "/forecast/rm-tmp" || item.url === "/forecast/tmp")).toBe(true);
+        expect(itemsOf(active, "Sementara")).toHaveLength(0);
+    });
+
+    it("keeps the config titles while FG Forecast is inactive", () => {
+        const can = canFrom([PERMISSIONS.forecast.read, PERMISSIONS.forecastRm.read]);
+        const inactive = filterSidebarGroups(SIDEBAR_GROUPS, can, false);
+        expect(itemsOf(inactive, "Forecast RM")).toHaveLength(1);
+        expect(itemsOf(inactive, "Sementara")).toHaveLength(1);
+        expect(itemsOf(inactive, "Rekomendasi")).toHaveLength(0);
+        expect(itemsOf(inactive, "Rekomendasi Sementara")).toHaveLength(0);
+    });
+
     it("shows Suppliers and General only for a holder of supplier:read", () => {
         const can = canFrom([PERMISSIONS.supplier.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
@@ -941,5 +962,21 @@ describe("Gudang › Stok Item menu entries (N16, BR33, FS01)", () => {
 
         const rmOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.itemStockRmRead]));
         expect(groupNamed(rmOnly, "Data master")?.items.find((item) => item.title === "Gudang")?.items?.map((item) => item.title)).toEqual(["Stok Raw Material"]);
+    });
+});
+
+describe("sidebar sibling titles (stable React key)", () => {
+    it("keeps titles unique among siblings with FG Forecast active and every permission", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true), true);
+        const duplicates: string[] = [];
+        const walk = (items: SidebarItemConfig[], path: string) => {
+            const titles = items.map((item) => item.title).filter((title): title is string => Boolean(title));
+            for (const title of titles) {
+                if (titles.indexOf(title) !== titles.lastIndexOf(title)) duplicates.push(`${path} > ${title}`);
+            }
+            for (const item of items) if (item.items) walk(item.items, `${path} > ${item.title ?? "?"}`);
+        };
+        groups.forEach((group) => walk(group.items, group.label ?? "group"));
+        expect([...new Set(duplicates)]).toEqual([]);
     });
 });

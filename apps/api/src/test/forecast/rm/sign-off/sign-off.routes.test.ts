@@ -3,7 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
-import { PERIOD, cleanupSignOff, createRm, createSigner, createWorkOrder, setQuantity, type SignerFixture } from "../../sign-off/sign-off.fixtures.js";
+import { PERIOD, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, setQuantity, type SignerFixture } from "../../sign-off/sign-off.fixtures.js";
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, dataOf, endActAs, getJson, postJson, tokenFor,
 } from "../../sign-off/sign-off.route-helpers.js";
@@ -34,7 +34,7 @@ afterEach(() => endActAs(pair.actor));
 afterAll(cleanup);
 
 async function seedUnit() {
-  const rm = await createRm("R1", "FFO");
+  const rm = await createItemRm("R1", "FFO");
   return createWorkOrder(rm.id, 100);
 }
 const fingerprint = async () => (await loadUnitContent(prisma, { scope: "RM_GROUP", group: "FFO", ...PERIOD })).fingerprint;

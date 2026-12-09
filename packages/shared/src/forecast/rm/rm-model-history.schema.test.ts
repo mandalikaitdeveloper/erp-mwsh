@@ -37,9 +37,10 @@ const noMapeItem = {
 } as const;
 
 const history = (items: readonly unknown[]) => ({
-  rm_slug: "bibit-rose",
-  rm_code: "RM-001",
-  rm_name: "Bibit Rose",
+  item_id: "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f",
+  sku: "RM-001",
+  name: "Bibit Rose",
+  item_type: "RM",
   items,
 });
 
@@ -51,23 +52,26 @@ describe("ForecastModelDecisionReason enum", () => {
 });
 
 describe("GET /forecast/rm/:rm_slug/model-history contract", () => {
-  test("path uses the RM param schema: empty or longer than 150 is rejected (api.md 422)", () => {
-    expect(ParamForecastRmSchema.parse({ rm_slug: " bibit-rose " })).toEqual({ rm_slug: "bibit-rose" });
-    expect(ParamForecastRmSchema.safeParse({ rm_slug: "" }).success).toBe(false);
-    expect(ParamForecastRmSchema.safeParse({ rm_slug: "x".repeat(151) }).success).toBe(false);
+  test("path uses the item param schema: a non-UUID is rejected (api.md 422)", () => {
+    expect(ParamForecastRmSchema.parse({ item_id: "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f" })).toEqual({ item_id: "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f" });
+    expect(ParamForecastRmSchema.safeParse({ item_id: "" }).success).toBe(false);
+    expect(ParamForecastRmSchema.safeParse({ item_id: "bibit-rose" }).success).toBe(false);
   });
 
   test("parses the RM identity and the decisions newest first (AC16)", () => {
     const parsed = ResponseRmModelHistorySchema.parse(history([marginItem, noMapeItem]));
 
-    expect(parsed.rm_slug).toBe("bibit-rose");
-    expect(parsed.rm_code).toBe("RM-001");
+    expect(parsed.item_id).toBe("0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f");
+    expect(parsed.sku).toBe("RM-001");
+    expect(parsed.name).toBe("Bibit Rose");
+    expect(parsed.item_type).toBe("RM");
     expect(parsed.items.map((item) => [item.month, item.reason])).toEqual([[11, "MARGIN"], [10, "NO_MAPE"]]);
     expect(parsed.items[0]!.updated_at).toBeInstanceOf(Date);
   });
 
-  test("accepts an RM without a code and an RM without decisions", () => {
-    expect(ResponseRmModelHistorySchema.safeParse({ ...history([]), rm_code: null }).success).toBe(true);
+  test("accepts an item without decisions and refuses a missing SKU", () => {
+    expect(ResponseRmModelHistorySchema.safeParse(history([])).success).toBe(true);
+    expect(ResponseRmModelHistorySchema.safeParse({ ...history([]), sku: undefined }).success).toBe(false);
   });
 
   test(`accepts at most ${RM_MODEL_HISTORY_MAX_ITEMS} decisions`, () => {

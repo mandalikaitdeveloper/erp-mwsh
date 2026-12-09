@@ -4,9 +4,9 @@ import type {
     ResponseProductionRecipeReportDTO,
 } from "@erp/shared/production/recipe/recipe.schema";
 import { PRODUCTION_RECIPE_REPORT_COLUMN_KEYS } from "@erp/shared/production/recipe/recipe.schema";
-import { unitValuesInTreeOrder } from "@erp/shared/lib/unit-ratio";
+import { quantityInItemUnit, ratioToText, unitValuesInTreeOrder } from "@erp/shared/lib/unit-ratio";
 import type { ReportCellDTO } from "@erp/shared/report/report.schema";
-import { formatRatio, multiplyRatio, parseRatio, type Ratio } from "../../../../lib/unit-ratio.js";
+import { formatRatio, type Ratio } from "../../../../lib/unit-ratio.js";
 import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
 import { chunk } from "../../../../lib/utils/chunk.js";
 import { limitTableReports } from "../../../../middleware/report-rate-limit.js";
@@ -139,15 +139,15 @@ function conversionValues(lines: readonly LineRow[], levels: readonly LevelRow[]
     return result;
 }
 
-// BR39: quantity × the ratio of the line unit to the item unit, exact; only the shown text rounds (6 decimals).
-// With BR46 and BR47 a stored unit is always in its conversion (flow F1 → Reads). A miss is an internal
-// error, as in the detail and lookup reads (`lineUnitFields`): the report fails and the handler logs it.
-function quantityInItemUnit(line: LineRow, values: ConversionValues): string {
-    const quantity = parseRatio(line.quantity.toFixed());
-    if (line.unit_id === null || line.unit_id === line.rm_unit_id) return formatRatio(multiplyRatio(quantity, ONE));
+// BR39: quantity × the ratio of the line unit to the item unit, exact (the shared `quantityInItemUnit`, N5); only the
+// shown text rounds (6 decimals). With BR46 and BR47 a stored unit is always in its conversion (flow F1 → Reads). A miss is
+// an internal error, as in the detail and lookup reads (`lineUnitFields`): the report fails and the handler logs it.
+function lineQuantityInItemUnit(line: LineRow, values: ConversionValues): string {
+    const quantity = line.quantity.toFixed();
+    if (line.unit_id === null || line.unit_id === line.rm_unit_id) return formatRatio(quantityInItemUnit(quantity, ratioToText(ONE)));
     const ratio = line.rm_conversion_id === null ? undefined : values.get(line.rm_conversion_id)?.get(line.unit_id);
     if (!ratio) throw new Error(`Recipe line unit ${line.unit_id} is not a unit of its component`);
-    return formatRatio(multiplyRatio(quantity, ratio));
+    return formatRatio(quantityInItemUnit(quantity, ratioToText(ratio)));
 }
 
 function toRow(line: LineRow, values: ConversionValues, keys: readonly ReportKey[]): Record<string, ReportCellDTO> {
@@ -161,7 +161,7 @@ function toRow(line: LineRow, values: ConversionValues, keys: readonly ReportKey
         quantity: Number(line.quantity),
         // BR44: the line unit name (the item unit name when the line has no unit), then the BR39 value.
         unit: line.line_unit ?? line.rm_unit,
-        quantity_item_unit: quantityInItemUnit(line, values),
+        quantity_item_unit: lineQuantityInItemUnit(line, values),
         use_size_calc: line.use_size_calc,
     };
     return Object.fromEntries(keys.map((key) => [key, cells[key]]));

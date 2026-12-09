@@ -9,21 +9,22 @@ import { formatNoteTime, revisionAction } from "./rm-note-format";
 
 const TAKE = 20;
 
-// Dialog "Riwayat Catatan": every month and every revision of one RM, newest first, paged (ui.md, D10).
+// Dialog "Riwayat Catatan": every month and every revision of one item, newest first, paged (ui.md, D10).
 interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    rmSlug: string;
-    rmName: string;
+    itemId: string;
+    sku: string;
+    name: string;
     period: { month: number; year: number };
 }
 
-export function RmNoteHistoryDialog({ open, onOpenChange, rmSlug, rmName, period }: Props) {
+export function RmNoteHistoryDialog({ open, onOpenChange, itemId, sku, name, period }: Props) {
     const [page, setPage] = useState(1);
     const [scope, setScope] = useState<"ALL" | "PERIOD">("ALL");
     useEffect(() => { if (open) { setPage(1); setScope("ALL"); } }, [open]);
     const query = { page, take: TAKE, ...(scope === "PERIOD" ? { month: period.month, year: period.year } : {}) };
-    const history = useRmNoteHistory(rmSlug, query, open);
+    const history = useRmNoteHistory(itemId, query, open);
     const items = history.data?.items ?? [];
     const total = history.data?.total ?? 0;
     const lastPage = Math.max(1, Math.ceil(total / TAKE));
@@ -34,7 +35,8 @@ export function RmNoteHistoryDialog({ open, onOpenChange, rmSlug, rmName, period
             <DialogHeader className="flex flex-row items-center gap-3">
                 <div className="rounded-md bg-primary/10 p-2.5"><History className="size-5 text-primary" /></div>
                 <div className="min-w-0">
-                    <DialogTitle className="text-base font-bold text-foreground">Riwayat Catatan — {rmName}</DialogTitle>
+                    <DialogTitle className="text-base font-bold text-foreground">Riwayat Catatan — {name}</DialogTitle>
+                    <p className="text-[9px] text-muted-foreground">SKU {sku}</p>
                     <DialogDescription className="text-xs text-muted-foreground">{total} perubahan</DialogDescription>
                 </div>
             </DialogHeader>
@@ -55,7 +57,7 @@ export function RmNoteHistoryDialog({ open, onOpenChange, rmSlug, rmName, period
                     <p role="alert" className="py-8 text-center text-sm text-destructive">Gagal memuat riwayat catatan. Tutup dialog lalu coba lagi.</p>
                 ) : items.length === 0 ? (
                     <p className="py-8 text-center text-sm text-muted-foreground">
-                        {scope === "PERIOD" ? `Belum ada catatan untuk ${periodLabel}.` : "Belum ada catatan untuk RM ini."}
+                        {scope === "PERIOD" ? `Belum ada catatan untuk ${periodLabel}.` : "Belum ada catatan untuk item ini."}
                     </p>
                 ) : (
                     <ol className="space-y-3">

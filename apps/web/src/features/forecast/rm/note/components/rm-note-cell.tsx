@@ -12,15 +12,15 @@ import { RmNoteHistoryDialog } from "./rm-note-history-dialog";
 // "Catatan" cell of Master RM, the Recommendation groups, and the Discontinue material view (ui.md).
 // The caller passes the read month: a row without a note has no period of its own (plan N8).
 interface Props {
-    rmSlug: string;
-    rmName: string;
-    rmCode: string | null;
+    itemId: string;
+    sku: string;
+    name: string;
     period: { month: number; year: number } | undefined;
     note: ResponseRmNoteDTO | null | undefined;
     readOnly?: boolean;
 }
 
-function RmNotePreview({ rmName, text }: { rmName: string; text: string }) {
+function RmNotePreview({ name, text }: { name: string; text: string }) {
     const [open, setOpen] = useState(false);
     const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const pointerType = useRef("");
@@ -62,7 +62,7 @@ function RmNotePreview({ rmName, text }: { rmName: string; text: string }) {
             </PopoverTrigger>
             <PopoverContent
                 align="start"
-                aria-label={`Catatan ${rmName}`}
+                aria-label={`Catatan ${name}`}
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 onCloseAutoFocus={(event) => event.preventDefault()}
                 onPointerEnter={() => clearTimeout(hoverTimer.current)}
@@ -75,7 +75,7 @@ function RmNotePreview({ rmName, text }: { rmName: string; text: string }) {
     );
 }
 
-export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = false }: Props) {
+export function RmNoteCell({ itemId, sku, name, period, note, readOnly = false }: Props) {
     const [editOpen, setEditOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     if (!period) return <span className="text-xs text-muted-foreground">—</span>;
@@ -84,7 +84,7 @@ export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = fa
 
     return <div className="flex min-w-44 max-w-64 items-center gap-1">
         {current ? (
-            <RmNotePreview rmName={rmName} text={current.text} />
+            <RmNotePreview name={name} text={current.text} />
         ) : (
             <span className="flex-1 text-xs text-muted-foreground">—</span>
         )}
@@ -108,7 +108,7 @@ export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = fa
             </TooltipTrigger>
             <TooltipContent>Riwayat catatan</TooltipContent>
         </Tooltip>
-        {editOpen && <RmNoteDialog open={editOpen} onOpenChange={setEditOpen} rmSlug={rmSlug} rmName={rmName} rmCode={rmCode} period={period} note={current} />}
-        {historyOpen && <RmNoteHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} rmSlug={rmSlug} rmName={rmName} period={period} />}
+        {editOpen && <RmNoteDialog open={editOpen} onOpenChange={setEditOpen} itemId={itemId} sku={sku} name={name} period={period} note={current} />}
+        {historyOpen && <RmNoteHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} itemId={itemId} sku={sku} name={name} period={period} />}
     </div>;
 }

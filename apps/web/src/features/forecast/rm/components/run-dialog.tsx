@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { MONTH_OPTIONS, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 
 const runForecastSchema = RequestForecastRmSchema
-    .pick({ rm_slug: true, start_month: true, start_year: true, horizon: true, model_used: true })
+    .pick({ item_id: true, start_month: true, start_year: true, horizon: true, model_used: true })
     .required({ start_month: true, start_year: true });
 type RunForecastForm = z.infer<typeof runForecastSchema>;
 const HORIZON_OPTIONS = Array.from({ length: 12 }, (_, index) => ({ label: `${index + 1} Bulan`, value: index + 1 }));
@@ -25,11 +25,12 @@ const MODEL_OPTIONS = FORECAST_RUN_MODEL.map((model) => ({ label: model.replace(
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    rm_slug?: string;
-    rm_name?: string;
+    item_id?: string;
+    sku?: string;
+    name?: string;
 };
 
-export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Props) {
+export function RunForecastRmDialog({ open, onOpenChange, item_id, sku, name }: Props) {
     const runForecast = useActionRunForecastRm();
     const runStatus = useForecastRmRunStatus(runForecast.jobId);
     const status = runStatus.data;
@@ -44,7 +45,7 @@ export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Pr
             start_year: currentPeriod.year,
             horizon: 12,
             model_used: "AUTO",
-            rm_slug,
+            item_id,
         };
     };
     const form = useForm<z.input<typeof runForecastSchema>, unknown, RunForecastForm>({
@@ -52,13 +53,13 @@ export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Pr
         defaultValues: defaults(),
     });
 
-    // Re-seed the form (including rm_slug) every time the dialog opens — the
-    // same instance is reused for both the toolbar's global run (no rm_slug)
-    // and a per-row run (rm_slug set), so stale values from a previous open
-    // must not leak across uses. rm_name is display-only, not a dependency.
+    // Re-seed the form (including item_id) every time the dialog opens — the
+    // same instance is reused for both the toolbar's global run (no item_id)
+    // and a per-row run (item_id set), so stale values from a previous open
+    // must not leak across uses. name is display-only, not a dependency.
     useEffect(() => {
         if (open) form.reset(defaults());
-    }, [open, rm_slug, form]);
+    }, [open, item_id, form]);
 
     const clearJob = runForecast.clearJob;
     useEffect(() => {
@@ -95,10 +96,10 @@ export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Pr
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">
-                            {rm_slug ? `Run Forecast RM — ${rm_name}` : "Run Forecast RM"}
+                            {item_id ? `Run Forecast RM — ${[sku, name].filter(Boolean).join(" · ")}` : "Run Forecast RM"}
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            {rm_slug ? "Jalankan forecasting engine untuk RM ini." : "Jalankan forecasting engine untuk semua RM eligible."}
+                            {item_id ? "Jalankan forecasting engine untuk item ini." : "Jalankan forecasting engine untuk semua item eligible."}
                         </p>
                     </div>
                 </DialogHeader>

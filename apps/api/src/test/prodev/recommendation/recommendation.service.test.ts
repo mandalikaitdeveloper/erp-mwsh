@@ -8,7 +8,7 @@ import {
   ResponseProdevCorrectionsSchema,
 } from "../../../modules/application/prodev/recommendation/recommendation.schema.js";
 import { ACTOR, cleanupProdev, createRm, pinSalesHistoryMonths } from "../prodev.fixtures.js";
-import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
+import { LAUNCH, UNKNOWN_ID, createItemWorkOrder, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -47,6 +47,18 @@ describe("list", () => {
 
     await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 120, status: "APPROVED", month: 7 });
     expect((await list(projection.id)).items[0]).toMatchObject({ approved_quantity: 150, recommendation_quantity: 0 });
+  });
+
+  test("BR21: an item Work Order of the launch month is not read; the Prodev Work Orders show as before", async () => {
+    const { rm, projection } = await seedAc4();
+    const draft = await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 40 });
+    await createItemWorkOrder("rec", 500);
+
+    const result = await list(projection.id);
+
+    expect(result.total).toBe(1);
+    expect(result.items[0]).toMatchObject({ approved_quantity: 0, recommendation_quantity: 110 });
+    expect(result.items[0]!.work_orders).toEqual([{ id: draft.id, version: 1, month: 6, year: 2031, status: "DRAFT", quantity: 40 }]);
   });
 
   test("a DRAFT Work Order does not lower the recommendation, but it is listed with its id and version", async () => {

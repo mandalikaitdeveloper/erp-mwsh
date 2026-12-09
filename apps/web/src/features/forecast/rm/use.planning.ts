@@ -32,7 +32,7 @@ function usePlanningFeedback(affectsPurchase: boolean) {
 export function useActionRmPlanningHorizon() {
   const feedback = usePlanningFeedback(true);
   return useMutation<ResponseForecastRmCountDTO, ApiClientError,
-    Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">>>({
+    Required<Pick<RequestRmPlanningDTO, "item_ids" | "total_need_horizon">>>({
     mutationKey: ["forecast-rm", "planning", "horizon"],
     mutationFn: body => planningService.setHorizon(body), ...feedback,
   });
@@ -41,7 +41,7 @@ export function useActionRmPlanningHorizon() {
 export function useFormRmPlanningOverride() {
   const feedback = usePlanningFeedback(true);
   return useMutation<ResponseForecastRmMutationDTO, ApiClientError,
-    Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year" | "quantity">>>({
+    Required<Pick<RequestRmPlanningDTO, "item_id" | "month" | "year" | "quantity">>>({
     mutationKey: ["forecast-rm", "planning", "override"],
     mutationFn: body => planningService.saveOverride(body), ...feedback,
   });
@@ -50,16 +50,16 @@ export function useFormRmPlanningOverride() {
 export function useActionRmPlanningReset() {
   const feedback = usePlanningFeedback(true);
   return useMutation<ResponseForecastRmMutationDTO, ApiClientError,
-    Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year">>>({
+    Required<Pick<RequestRmPlanningDTO, "item_id" | "month" | "year">>>({
     mutationKey: ["forecast-rm", "planning", "reset"],
-    mutationFn: ({ rm_slug, month, year }) => planningService.resetOverride(rm_slug, { month, year }), ...feedback,
+    mutationFn: ({ item_id, month, year }) => planningService.resetOverride(item_id, { month, year }), ...feedback,
   });
 }
 
 export function useActionRmPlanningVisibility() {
   const feedback = usePlanningFeedback(false);
   return useMutation<ResponseForecastRmCountDTO, ApiClientError,
-    Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">>>({
+    Required<Pick<RequestRmPlanningDTO, "item_ids" | "month" | "year" | "hidden">>>({
     mutationKey: ["forecast-rm", "planning", "visibility"],
     mutationFn: body => planningService.setVisibility(body), ...feedback,
   });

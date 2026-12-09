@@ -143,6 +143,8 @@ Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 - No exact timestamps, no dependence on file order, no row order without `orderBy`.
 - Call `mockClear()` right after `spyOn` before you count calls; another test file may keep that spy alive (L204).
 - When a test freezes the clock, order rows by a value that encodes the order, not by a JS-filled timestamp. Prisma 7 fills `@default(now())` in JS, so rows written in one call tie (L293).
+  Writes in quick succession tie too (ms precision, random uuid tiebreak). A test that asserts their order gives each
+  write its own clock with `setSystemTime` at increasing times (item S3b-1, correction history).
 
 ## Golden fixtures (T13)
 

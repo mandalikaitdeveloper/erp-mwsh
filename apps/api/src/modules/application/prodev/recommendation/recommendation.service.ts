@@ -3,6 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { bomDecimalToNumber, decimalProduct } from "../../../../lib/planning/recipe-bom.utils.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { hasKey } from "../../../../lib/utils/has-key.js";
 import { WRITER_GATE } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { assertUnitStage, lockUnits, unitKeyOf } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
@@ -26,7 +27,7 @@ const projectionRmIds = (projectionId: string): Prisma.Sql => Prisma.sql`
     SELECT i.rm_id FROM "fg_recipe_items" i
         JOIN "prodev_projection_members" m ON m.fg_id = i.fg_id WHERE m.projection_id = ${projectionId}
     UNION SELECT rm_id FROM "prodev_recommendation_corrections" WHERE projection_id = ${projectionId}
-    UNION SELECT rm_id FROM "rm_work_orders" WHERE prodev_projection_id = ${projectionId}`;
+    UNION SELECT rm_id FROM "rm_work_orders" WHERE prodev_projection_id = ${projectionId} AND item_id IS NULL`;
 
 const searchFilter = (search: string | undefined): Prisma.Sql =>
     search
@@ -78,7 +79,7 @@ export const list = async (
 
     const launch = { year: projection.launch_year, month: projection.launch_month };
     const months = periodsFrom(launch, projection.horizon);
-    const [rms, members, lines, forecasts, corrections, workOrders] = await Promise.all([
+    const [rms, members, lines, forecasts, corrections, workOrderRows] = await Promise.all([
         prisma.rawMaterial.findMany({
             where: { id: { in: rmIds } },
             select: { id: true, slug: true, name: true, barcode: true, unit: { select: { name: true } } },
@@ -98,11 +99,13 @@ export const list = async (
         }),
         prisma.prodevRecommendationCorrection.findMany({ where: { projection_id: projectionId, rm_id: { in: rmIds } } }),
         prisma.rMWorkOrder.findMany({
-            where: { prodev_projection_id: projectionId, rm_id: { in: rmIds } },
+            // Old rows only (BR21, N4): a Prodev Work Order never has an item key.
+            where: { prodev_projection_id: projectionId, rm_id: { in: rmIds }, item_id: null },
             orderBy: [{ year: "asc" }, { month: "asc" }, { id: "asc" }],
             select: { id: true, rm_id: true, version: true, month: true, year: true, status: true, quantity: true },
         }),
     ]);
+    const workOrders = workOrderRows.filter(hasKey("rm_id"));
 
     const sizeByFg = new Map(members.map((member) => [member.fg_id, member.fg.size?.size ?? null]));
     const forecastByFg = new Map<string, Map<string, { final: number; safety: number }>>();

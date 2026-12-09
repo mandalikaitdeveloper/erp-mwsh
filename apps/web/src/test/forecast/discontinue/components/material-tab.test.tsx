@@ -26,11 +26,6 @@ vi.mock("@/features/forecast/discontinue/components/material-sign-off", () => ({
     MaterialSignOff: ({ period }: { period: { month: number; year: number } }) => <div data-testid="sign-off">{`${period.month}/${period.year}`}</div>,
 }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "u1" } }) }));
-// The note dialog has its own test; here it shows the period that the tab passes (plan N8).
-vi.mock("@/features/forecast/rm/note/components/rm-note-dialog", () => ({
-    RmNoteDialog: ({ period, rmSlug }: { period: { month: number; year: number }; rmSlug: string }) =>
-        <div data-testid="note-dialog">{`${rmSlug} ${period.month}/${period.year}`}</div>,
-}));
 
 import { MaterialTab } from "@/features/forecast/discontinue/components/material-tab";
 
@@ -136,27 +131,6 @@ describe("MaterialTab", () => {
         renderTab(READ);
 
         expect(screen.getByTestId("sign-off").textContent).toBe(`${PERIOD.month}/${PERIOD.year}`);
-    });
-
-    it("rm-notes AC10: shows the Catatan of the view's month and opens the editor for that period", () => {
-        const note = { text: "Cek MOQ", version: 2, updated_by: "a@b.c", updated_at: new Date() };
-        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow({ note })]));
-
-        renderTab([...READ, PERMISSIONS.forecastRm.adjust]);
-        fireEvent.click(screen.getByRole("button", { name: "Ubah catatan" }));
-
-        expect(screen.getByText("CATATAN")).toBeTruthy();
-        expect(screen.getByText("Cek MOQ")).toBeTruthy();
-        expect(screen.getByTestId("note-dialog").textContent).toBe(`${materialRow().rm_slug} ${PERIOD.month}/${PERIOD.year}`);
-    });
-
-    it("rm-notes AC5: without forecast:rm:adjust the Catatan column offers history only", () => {
-        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow({ note: null })]));
-
-        renderTab(READ);
-
-        expect(screen.queryByRole("button", { name: "Tambah catatan" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Riwayat catatan" })).toBeTruthy();
     });
 
     it("shows the Work Order status and quantity of a row", () => {

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { excludedBarcodeSql, fetchPlanningGroupMap } from "../../rm/internal/rm-planning.scope.shared.js";
+import { EXCLUDED_FORECAST_SKUS } from "@erp/shared/forecast/rm/planning-constants";
+import { resolveItemPlanningGroups } from "../../rm/internal/rm-planning.item-scope.shared.js";
 
 /**
  * Unit content and fingerprint of a Recommendation sign-off (docs/modules/forecast/wo-signature/flow.md).
@@ -37,6 +38,7 @@ export type UnitContent = {
     workOrderIds: number[];
 };
 
+/** `rm_id` holds the subject of the row: an item id for an RM_GROUP unit (BR3, BR14), an RM id for Prodev and Discontinue. */
 type ContentRow = {
     kind: "wo" | "corr";
     id: number | null;
@@ -49,6 +51,7 @@ type ContentRow = {
 };
 
 // A quantity prints as numeric(18,2) text, the two decimals of the tuple.
+const ITEM_WO_COLUMNS = Prisma.sql`'wo' AS kind, wo.id, wo.item_id AS rm_id, wo.quantity::numeric(18,2)::text AS quantity, NULL::text AS reason, wo.month, wo.year, wo.prodev_projection_id AS projection_id`;
 const WO_COLUMNS = Prisma.sql`'wo' AS kind, wo.id, wo.rm_id, wo.quantity::numeric(18,2)::text AS quantity, NULL::text AS reason, wo.month, wo.year, wo.prodev_projection_id AS projection_id`;
 
 /** The map key of a unit: the scope, the group or Projection, and the period. The stage and the lock helpers use the same key. */
@@ -77,17 +80,21 @@ const readRows = async (db: Prisma.TransactionClient, units: readonly SignOffUni
     const discontinue = units.filter((unit) => unit.scope === "DISCONTINUE");
 
     if (general.length > 0) {
-        // The whole month: the group of each RM is decided afterwards, from the same source as the Recommendation list.
-        // Only RMs that the list can show count: not deleted, and not an excluded barcode (same filter as the list scope).
-        // A hidden RM still counts. RM corrections are not in the content (A7, BR29): the approver proposes them while the
-        // unit is DIAJUKAN, and the maker sign-off must stay valid. Prodev corrections stay in the content (BR22).
+        // The whole month: the group of each item is decided afterwards, from the same source as the Recommendation list.
+        // Only item Work Orders count (BR3): old RM rows never enter the fingerprint, so an old sign-off reads STALE (BR14).
+        // Only items that the list can show count: not in Trash, and not an excluded SKU (BR17). A hidden item still counts.
+        // RM corrections are not in the content (A7, BR29): the approver proposes them while the unit is DIAJUKAN, and the
+        // maker sign-off must stay valid. Prodev corrections stay in the content (BR22).
         const rows = await db.$queryRaw<ContentRow[]>(Prisma.sql`
-            SELECT ${WO_COLUMNS} FROM "rm_work_orders" wo
-            JOIN "raw_materials" rm ON rm.id = wo.rm_id
+            SELECT ${ITEM_WO_COLUMNS} FROM "rm_work_orders" wo
+            JOIN "items" i ON i.id = wo.item_id
             WHERE wo.source = 'GENERAL' AND ${periodFilter(general)}
-              AND rm.deleted_at IS NULL ${excludedBarcodeSql}
+              AND wo.item_id IS NOT NULL
+              AND i.deleted_at IS NULL AND i.sku NOT IN (${Prisma.join([...EXCLUDED_FORECAST_SKUS])})
         `);
-        const groups = await fetchPlanningGroupMap(db, [...new Set(rows.map((row) => row.rm_id))]);
+        const itemIds = [...new Set(rows.map((row) => row.rm_id))];
+        const items = itemIds.length === 0 ? [] : await db.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, sku: true, type: true, plan_purchase: true } });
+        const groups = await resolveItemPlanningGroups(db, items);
         for (const unit of general) {
             rowsByUnit.set(unitKeyOf(unit), rows.filter((row) => inPeriod(row, unit) && groups.get(row.rm_id)?.group === unit.group));
         }
@@ -133,9 +140,9 @@ const contentOf = (rows: readonly ContentRow[]): UnitContent => {
 
 /**
  * Reads the content of many units and their fingerprints, keyed by `unitKeyOf`. The number of queries depends on the
- * scopes of the units, never on how many units there are (D09). An RM_GROUP unit takes the General WOs of the month (no
- * corrections, A7) whose RM planning group now equals the unit group (the same grouping as the list: TESTER, preferred
- * supplier, category fallback); an RM with no group is in no unit. The group map is one batched read.
+ * scopes of the units, never on how many units there are (D09). An RM_GROUP unit takes the item General WOs of the month (no
+ * corrections, A7) whose item planning group now equals the unit group (the same grouping as the list: TESTER, preferred
+ * supplier, category fallback); an item with no group is in no unit. The group map is one batched read.
  */
 export const loadUnitContents = async (db: Prisma.TransactionClient, units: readonly SignOffUnit[]): Promise<Map<string, UnitContent>> => {
     const distinct = new Map<string, SignOffUnit>();

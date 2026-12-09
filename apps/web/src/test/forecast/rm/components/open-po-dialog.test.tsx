@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api";
 import { OpenPoDialog } from "@/features/forecast/rm/components/open-po-dialog";
 
 const apiFetchMock = vi.mocked(apiFetch);
-const renderDialog = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><OpenPoDialog target={{ rm_slug: "rm-open", rm_name: "RM Open", month: 7, year: 2026 }} onOpenChange={vi.fn()} /></QueryClientProvider>);
+const renderDialog = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><OpenPoDialog target={{ item_id: "22222222-2222-4222-8222-222222222222", sku: "RM-OPEN", name: "RM Open", month: 7, year: 2026 }} onOpenChange={vi.fn()} /></QueryClientProvider>);
 
 describe("OpenPoDialog", () => {
     beforeEach(() => apiFetchMock.mockReset());

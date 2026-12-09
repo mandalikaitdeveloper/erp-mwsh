@@ -8,88 +8,32 @@ vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: React.
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
 const baseRow = {
-  rm_name: "Kertas Absorb 0.6MM",
-  rm_code: "KA-0.6MM",
+  item_id: "11111111-1111-4111-8111-111111111111",
+  sku: "KA-0.6MM",
+  name: "Kertas Absorb 0.6MM",
+  item_type: "RM",
   planning: {
     monthly: [{ month: 10, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }],
   },
-} as ResponseForecastRmDTO;
+} as unknown as ResponseForecastRmDTO;
 
-describe("NeedOverrideDialog anchor role notice", () => {
-  test("renders anchor override notice only when anchor role is ANCHOR", () => {
-    const anchorRow = {
-      ...baseRow,
-      planning: {
-        ...baseRow.planning!,
-        anchor: {
-          role: "ANCHOR" as const,
-          group_id: 1,
-          group_name: "Kertas Absorb 0.6MM",
-          sheets: 100,
-          packs: 1,
-          paired_fg_stock: null,
-          coverage_months: null,
-          anchor_overridden: false,
-        },
-      },
-    } as ResponseForecastRmDTO;
+const renderDialog = (row: ResponseForecastRmDTO) => render(
+  <NeedOverrideDialog row={row} period={{ month: 10, year: 2026 }} open onOpenChange={vi.fn()} onSubmit={vi.fn()} onReset={vi.fn()} />,
+);
 
-    render(
-      <NeedOverrideDialog
-        row={anchorRow}
-        period={{ month: 10, year: 2026 }}
-        open
-        onOpenChange={vi.fn()}
-        onSubmit={vi.fn()}
-        onReset={vi.fn()}
-      />
-    );
+describe("NeedOverrideDialog", () => {
+  test("AC21: names the item by name and SKU", () => {
+    renderDialog(baseRow);
 
-    expect(screen.getByText("Override hanya mengubah anchor; member tidak berubah")).toBeTruthy();
+    expect(screen.getByText(/Kertas Absorb 0.6MM · /)).toBeTruthy();
+    expect(screen.getByText("SKU KA-0.6MM")).toBeTruthy();
   });
 
-  test("does not render anchor override notice for MEMBER or regular RM", () => {
-    const memberRow = {
-      ...baseRow,
-      planning: {
-        ...baseRow.planning!,
-        anchor: {
-          role: "MEMBER" as const,
-          group_id: 1,
-          group_name: "Kertas Absorb 0.6MM",
-          sheets: 100,
-          packs: 1,
-          paired_fg_stock: 50,
-          coverage_months: 1.5,
-          anchor_overridden: false,
-        },
-      },
-    } as ResponseForecastRmDTO;
+  test("BR12: shows no anchor notice, even for a row that carries an old anchor field", () => {
+    const withLegacyAnchor = { ...baseRow, planning: { ...baseRow.planning!, anchor: { role: "ANCHOR" } } } as unknown as ResponseForecastRmDTO;
 
-    const { rerender } = render(
-      <NeedOverrideDialog
-        row={memberRow}
-        period={{ month: 10, year: 2026 }}
-        open
-        onOpenChange={vi.fn()}
-        onSubmit={vi.fn()}
-        onReset={vi.fn()}
-      />
-    );
+    renderDialog(withLegacyAnchor);
 
-    expect(screen.queryByText("Override hanya mengubah anchor; member tidak berubah")).toBeNull();
-
-    rerender(
-      <NeedOverrideDialog
-        row={baseRow}
-        period={{ month: 10, year: 2026 }}
-        open
-        onOpenChange={vi.fn()}
-        onSubmit={vi.fn()}
-        onReset={vi.fn()}
-      />
-    );
-
-    expect(screen.queryByText("Override hanya mengubah anchor; member tidak berubah")).toBeNull();
+    expect(screen.queryByText(/anchor/i)).toBeNull();
   });
 });

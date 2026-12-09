@@ -10,7 +10,7 @@ import {
 import type {
     ForecastRmPeriod,
     SalesHistory,
-    SelectedRM,
+    SelectedPlanItem,
 } from "./rm-forecast.types.shared.js";
 import { rmUsageTotal, type RmUsageParts } from "./rm-usage.shared.js";
 
@@ -41,8 +41,9 @@ export const buildSalesHistoryMap = (
     return result;
 };
 
+/** One response row of an item (BR19). `rmForecasts` and `ssByPeriod` are the item-keyed `rm_forecasts` and `rm_safety_stocks` rows. */
 export function buildForecastRmResponse(
-    rm: SelectedRM,
+    item: SelectedPlanItem,
     monthsWindow: { month: number; year: number }[],
     rmForecasts: RMForecastRow[],
     ssByPeriod: Map<string, RMSafetyStockRow>,
@@ -60,11 +61,11 @@ export function buildForecastRmResponse(
     workOrderPoGaps: NonNullable<ResponseForecastRmDTO["work_order_po_gaps"]> = [],
 ): ResponseForecastRmDTO {
     const effectiveHorizon = Math.min(
-        rm.forecast_param?.total_need_horizon ?? monthsWindow.length,
+        item.forecast_param?.total_need_horizon ?? monthsWindow.length,
         Math.max(monthsWindow.length, 1),
     );
-    const safetyPercentage = Number(rm.forecast_param?.safety_percentage ?? 0);
-    const effectiveSafetyStock = rm.is_others
+    const safetyPercentage = Number(item.forecast_param?.safety_percentage ?? 0);
+    const effectiveSafetyStock = item.is_others
         ? (recipeSafetyStockAvg * safetyPercentage) / 100
         : fgForecastActive
           ? Number(ssByPeriod.get(`${monthsWindow[0]!.month}|${monthsWindow[0]!.year}`)?.safety_stock_quantity ?? 0)
@@ -144,11 +145,12 @@ export function buildForecastRmResponse(
               : { name: null, percentage: bufferedMonth.buffer_percentage as number };
 
     return {
-        rm_slug: rm.slug,
-        rm_code: rm.barcode,
-        rm_name: rm.name,
-        uom: rm.unit?.name ?? null,
-        z_value: Number(rm.forecast_param?.z_value ?? DEFAULT_RM_Z_VALUE),
+        item_id: item.id,
+        sku: item.sku,
+        name: item.name,
+        item_type: item.type,
+        uom: item.unit?.name ?? null,
+        z_value: Number(item.forecast_param?.z_value ?? DEFAULT_RM_Z_VALUE),
         lead_time: leadTime,
         moq,
         current_stock: currentStock,
@@ -180,7 +182,7 @@ export function buildForecastRmResponse(
         work_order_po_gaps: workOrderPoGaps,
         available_stock: availableStock,
         recommendation_quantity: Math.max(0, totalNeed - availableStock),
-        total_need_horizon: rm.forecast_param?.total_need_horizon ?? null,
+        total_need_horizon: item.forecast_param?.total_need_horizon ?? null,
         safety_percentage: safetyPercentage,
         work_order_status: workOrder?.status ?? null,
         work_order_quantity: workOrder ? Number(workOrder.quantity) : null,
@@ -190,6 +192,6 @@ export function buildForecastRmResponse(
         work_order_approved_at: workOrder?.approved_at ?? null,
         recommendation_correction: correction,
         forecast_buffer: forecastBuffer,
-        is_others: rm.is_others,
+        is_others: item.is_others,
     };
 }

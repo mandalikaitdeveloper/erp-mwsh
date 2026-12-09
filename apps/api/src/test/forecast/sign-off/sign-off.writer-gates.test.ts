@@ -11,7 +11,7 @@ import { setCorrections } from "../../../modules/application/prodev/recommendati
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
-import { PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
+import { PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
 
 // Every WO writer refuses a DIAJUKAN or DIRILIS unit with 409 RECOMMENDATION_LOCKED and changes nothing (BR22, AC40, AB8).
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
@@ -33,12 +33,12 @@ const approverSign = async (unit: SignOffUnit, approver: { actor: { id: string; 
 async function seedRm() {
   const approver = await createSigner("ApproverC");
   const maker = await createSigner("MakerA");
-  const rm = await createRm("GATE", "FFO");
+  const rm = await createItemRm("GATE", "FFO");
   const wo = await createWorkOrder(rm.id, 10);
   return { approver, maker, rm, wo };
 }
-const saveBody = (rmSlug: string, quantity: number, wo: { id: number; version: number } | null) => ({
-  rm_slug: rmSlug, ...PERIOD, work_order_quantity: quantity, expected_work_order_id: wo?.id ?? null, expected_version: wo?.version ?? 0,
+const saveBody = (itemId: string, quantity: number, wo: { id: number; version: number } | null) => ({
+  item_id: itemId, ...PERIOD, work_order_quantity: quantity, expected_work_order_id: wo?.id ?? null, expected_version: wo?.version ?? 0,
 });
 const current = (id: number) => prisma.rMWorkOrder.findUnique({ where: { id } });
 
@@ -46,21 +46,21 @@ describe("RM save and reset (BR22)", () => {
   test("DRAFT unit: the save and the reset work as before", async () => {
     const { rm, wo } = await seedRm();
 
-    const saved = await saveWorkOrder(saveBody(rm.slug, 25, wo), FERNANDO);
+    const saved = await saveWorkOrder(saveBody(rm.id, 25, wo), FERNANDO);
     expect(saved).toMatchObject({ id: wo.id, quantity: 25 });
 
-    await resetWorkOrder(rm.slug, PERIOD.month, PERIOD.year, wo.id, saved.version ?? wo.version + 1, FERNANDO);
+    await resetWorkOrder(rm.id, PERIOD.month, PERIOD.year, wo.id, saved.version ?? wo.version + 1, FERNANDO);
     expect(await current(wo.id)).toBeNull();
   });
 
   test("AC40: DIAJUKAN refuses save (change and create) and reset with 409 RECOMMENDATION_LOCKED, nothing changes", async () => {
     const { maker, rm, wo } = await seedRm();
     await makerSign(FFO, maker);
-    const other = await createRm("GATE2", "FFO");
+    const other = await createItemRm("GATE2", "FFO");
 
-    await expect(saveWorkOrder(saveBody(rm.slug, 25, wo), FERNANDO)).rejects.toMatchObject(LOCKED);
-    await expect(saveWorkOrder(saveBody(other.slug, 5, null), FERNANDO)).rejects.toMatchObject(LOCKED);
-    await expect(resetWorkOrder(rm.slug, PERIOD.month, PERIOD.year, wo.id, wo.version, FERNANDO)).rejects.toMatchObject(LOCKED);
+    await expect(saveWorkOrder(saveBody(rm.id, 25, wo), FERNANDO)).rejects.toMatchObject(LOCKED);
+    await expect(saveWorkOrder(saveBody(other.id, 5, null), FERNANDO)).rejects.toMatchObject(LOCKED);
+    await expect(resetWorkOrder(rm.id, PERIOD.month, PERIOD.year, wo.id, wo.version, FERNANDO)).rejects.toMatchObject(LOCKED);
 
     expect(Number((await current(wo.id))?.quantity)).toBe(10);
     expect(await prisma.rMWorkOrder.count({ where: { rm_id: other.id } })).toBe(0);
@@ -73,22 +73,22 @@ describe("RM save and reset (BR22)", () => {
     await approverSign(FFO, approver);
     const fresh = (await current(wo.id))!;
 
-    await expect(saveWorkOrder(saveBody(rm.slug, 25, fresh), FERNANDO)).rejects.toMatchObject(LOCKED);
-    await expect(resetWorkOrder(rm.slug, PERIOD.month, PERIOD.year, fresh.id, fresh.version, FERNANDO)).rejects.toMatchObject(LOCKED);
+    await expect(saveWorkOrder(saveBody(rm.id, 25, fresh), FERNANDO)).rejects.toMatchObject(LOCKED);
+    await expect(resetWorkOrder(rm.id, PERIOD.month, PERIOD.year, fresh.id, fresh.version, FERNANDO)).rejects.toMatchObject(LOCKED);
     expect(Number((await current(wo.id))?.quantity)).toBe(10);
   });
 
   test("AC41: after a maker revoke the APPROVED WOs stay APPROVED, a changed WO is DRAFT, and the maker signs again", async () => {
     const { maker, approver, rm } = await seedRm();
-    const rm2 = await createRm("GATE3", "FFO");
+    const rm2 = await createItemRm("GATE3", "FFO");
     const wo1 = await approve((await createWorkOrder(rm2.id, 5)).id, approver);
-    const wo2 = await createWorkOrder((await createRm("GATE4", "FFO")).id, 7);
+    const wo2 = await createWorkOrder((await createItemRm("GATE4", "FFO")).id, 7);
     await makerSign(FFO, maker);
     await revokeSignOff(prisma, FFO, maker.actor);
-    const wo3 = (await prisma.rMWorkOrder.findFirstOrThrow({ where: { rm_id: rm.id } }));
+    const wo3 = (await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: rm.id } }));
     const target = await approve(wo3.id, approver);
 
-    const changed = await saveWorkOrder(saveBody(rm.slug, 99, target), FERNANDO);
+    const changed = await saveWorkOrder(saveBody(rm.id, 99, target), FERNANDO);
     await makerSign(FFO, maker);
 
     expect(changed.status).toBe("DRAFT");
@@ -109,7 +109,7 @@ describe("RM save and reset (BR22)", () => {
         },
       });
     });
-    const outcome = saveWorkOrder(saveBody(rm.slug, 25, wo), FERNANDO).then(() => "ok", (error: { code?: string }) => error.code);
+    const outcome = saveWorkOrder(saveBody(rm.id, 25, wo), FERNANDO).then(() => "ok", (error: { code?: string }) => error.code);
     await waitForLockWaiters(1);
 
     await hold.release();

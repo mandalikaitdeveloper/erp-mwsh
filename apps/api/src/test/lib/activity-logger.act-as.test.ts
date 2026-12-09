@@ -15,16 +15,12 @@ import { Queue } from "bullmq";
 import { enqueueCleanHandler } from "../../modules/application/activity-log/activity-log.controller.js";
 import { RequestActivityLogSchema } from "../../modules/application/activity-log/activity-log.schema.js";
 import * as forecastService from "../../modules/application/forecast/forecast.service.js";
-import * as rmForecastService from "../../modules/application/forecast/rm/rm-forecast.service.js";
 import forecastRoute from "../../modules/application/forecast/forecast.route.js";
 import rmForecastRoute from "../../modules/application/forecast/rm/rm-forecast.route.js";
 import { errorHandler } from "../../middleware/error.handler.js";
 import { processForecastRunJob } from "../../modules/application/forecast/run/queue/run.worker.js";
 import { getForecastRunQueue } from "../../modules/application/forecast/run/queue/run.queue.js";
 import * as runService from "../../modules/application/forecast/run/run.service.js";
-import { processForecastRmRunJob } from "../../modules/application/forecast/rm/run/queue/run.worker.js";
-import { getForecastRmRunQueue } from "../../modules/application/forecast/rm/run/queue/run.queue.js";
-import * as rmRunService from "../../modules/application/forecast/rm/run/run.service.js";
 import type { RequestUser } from "../../types/index.js";
 import { itemForecastFixture } from "../forecast/fixtures/item-forecast.fixture.js";
 
@@ -131,22 +127,6 @@ describe("queued paths", () => {
         expect(await rows(TARGET)).toHaveLength(0);
     });
 
-    test("RM forecast run worker logs with the real actor", async () => {
-        const run = spyOn(rmForecastService, "run").mockResolvedValue({ processed_rm_count: 1, processed_record_count: 2 } as never);
-        try {
-            await processForecastRmRunJob({
-                data: { request: { rm_slug: "any", start_month: 1, start_year: 2026 }, actorEmail: TARGET, actAsActorEmail: ACTOR },
-                updateProgress: async () => undefined,
-            });
-            expect(run.mock.calls[0]?.[1]).toBe(TARGET);
-        } finally {
-            run.mockRestore();
-        }
-
-        const [entry] = await rows(ACTOR);
-        expect(entry?.description.startsWith(`${PREFIX}Forecast RM Run:`)).toBe(true);
-    });
-
     test("a run job without actAsActorEmail logs the actor email, no prefix", async () => {
         const run = spyOn(forecastService, "run").mockResolvedValue({ processed_fg_count: 1, processed_record_count: 2 } as never);
         try {
@@ -191,17 +171,6 @@ describe("enqueue paths put the real actor in the payload", () => {
         }
     });
 
-    test("RM run enqueue", async () => {
-        const { jobId } = await rmRunService.enqueue({ rm_slug: `${P}-rm`, start_month: 1, start_year: 2026 }, TARGET, ACTOR);
-        const job = await getForecastRmRunQueue().getJob(jobId);
-        try {
-            expect(job?.data.actorEmail).toBe(TARGET);
-            expect(job?.data.actAsActorEmail).toBe(ACTOR);
-        } finally {
-            await job?.remove();
-        }
-    });
-
     test("clean enqueue", async () => {
         // Spy on Queue.prototype like the activity-log route test, not on the queue instance, so the two spies match.
         const add = spyOn(Queue.prototype, "add").mockResolvedValue({} as never);
@@ -224,7 +193,6 @@ describe("forecast reset paths (BR12)", () => {
     const FG_PREFIX = `${P}-fg-`;
     const fgFixture = itemForecastFixture({ prefix: FG_PREFIX });
     let fgItemId = "";
-    const RM_SLUG = `${P}-rm`;
     const app = new Hono<{ Variables: { user: RequestUser } }>();
     app.onError(errorHandler);
     app.use("*", async (c, next) => { c.set("user", { ...targetUser, is_system: true }); await next(); });
@@ -233,12 +201,10 @@ describe("forecast reset paths (BR12)", () => {
 
     const cleanFixtures = async () => {
         await fgFixture.cleanup();
-        await prisma.rawMaterial.deleteMany({ where: { slug: RM_SLUG } });
     };
     beforeEach(async () => {
         await cleanFixtures();
         fgItemId = (await fgFixture.createFgItem({ suffix: "1", withParam: false })).id;
-        await prisma.rawMaterial.create({ data: { barcode: `${P}-RM`, slug: RM_SLUG, name: `${P} rm`, is_others: false, updated_by: ACTOR } });
     });
     afterAll(cleanFixtures);
 
@@ -257,8 +223,7 @@ describe("forecast reset paths (BR12)", () => {
         ["FG bulk reset", "PATCH", "/fg/bulk-reset", { item_ids: ["{item}"], month: 1, year: 2026 }],
         ["FG others bulk reset", "PATCH", "/fg/others/bulk-reset", { item_ids: ["{item}"], month: 1, year: 2026 }],
         ["RM delete period", "DELETE", `/rm/period?${q}`, null],
-        ["RM reset by RM", "DELETE", `/rm/reset/${RM_SLUG}?${q}`, null],
-        ["RM bulk reset", "PATCH", "/rm/bulk-reset", { rm_slugs: [RM_SLUG], month: 1, year: 2026 }],
+        // S3b-2 (returns with the run): "RM reset by RM" and "RM bulk reset" write old RM rows by slug and the wire takes item_id.
     ];
 
     test.each(cases)("%s: every entry names the actor with the prefix, none names the target", async (_name, method, path, body) => {

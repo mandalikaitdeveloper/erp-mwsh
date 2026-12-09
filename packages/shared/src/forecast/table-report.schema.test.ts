@@ -7,7 +7,7 @@ const period = { year: 2026, month: 10 };
 const cases = [
     { name: "FG", request: RequestForecastReportSchema, response: ResponseForecastReportSchema, id: "3f2c8a14-7b6d-4e0a-9c55-1d2e3f4a5b6c", query: {}, key: "fg_name", metadata: { periods: [period], history_periods: [] } },
     { name: "Others", request: RequestForecastOthersReportSchema, response: ResponseForecastOthersReportSchema, id: "3f2c8a14-7b6d-4e0a-9c55-1d2e3f4a5b6c", query: {}, key: "fg_name", metadata: { periods: [period], history_periods: [] } },
-    { name: "RM", request: RequestForecastRmReportSchema, response: ResponseForecastRmReportSchema, id: "rm-one", query: {}, key: "rm_name", metadata: { periods: [period], history_periods: [], po_periods: [] } },
+    { name: "RM", request: RequestForecastRmReportSchema, response: ResponseForecastRmReportSchema, id: "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f", query: {}, key: "name", metadata: { periods: [period], history_periods: [], po_periods: [] } },
     { name: "Recipe", request: RequestFGRecipeTableReportSchema, response: ResponseFGRecipeTableReportSchema, id: "fg-one", query: {}, key: "fg_name", metadata: {} },
 ];
 for (const entry of cases) describe(`${entry.name} table report`, () => {
@@ -67,8 +67,8 @@ test("history at the earliest forecast anchor retains the preceding calendar yea
 });
 
 test("validates RM presentation metadata and aligns it with report rows", () => {
-    const presentation = { rm_code: "RM001", effective_horizon: 4, need_purchase_sign: "positive", forecast_cells: [{ month: 10, year: 2026, in_horizon: true, manual_override: true, allocation_shortage: false }] };
-    const report = { title: "RM", columns: [{ key: "rm_name", label: "Material" }], rows: [{ rm_name: "Material" }], total: 1, periods: [{ month: 10, year: 2026 }], history_periods: [], po_periods: [], presentation: [presentation], visibility: "VISIBLE", source_modes: ["FG_BOM"] };
+    const presentation = { sku: "RM001", effective_horizon: 4, need_purchase_sign: "positive", forecast_cells: [{ month: 10, year: 2026, in_horizon: true, manual_override: true, allocation_shortage: false }] };
+    const report = { title: "RM", columns: [{ key: "name", label: "Material" }], rows: [{ name: "Material" }], total: 1, periods: [{ month: 10, year: 2026 }], history_periods: [], po_periods: [], presentation: [presentation], visibility: "VISIBLE", source_modes: ["FG_BOM"] };
     expect(ResponseForecastRmReportSchema.parse(report)).toHaveProperty("presentation", [presentation]);
     expect(ResponseForecastRmReportSchema.safeParse({ ...report, presentation: [] }).success).toBe(false);
     expect(ResponseForecastRmReportSchema.safeParse({ ...report, presentation: [{ ...presentation, forecast_cells: [{ ...presentation.forecast_cells[0], month: 11 }] }] }).success).toBe(false);
@@ -78,7 +78,7 @@ test("validates RM presentation metadata and aligns it with report rows", () => 
 test("only FG and RM print requests accept the model selector beside the name", () => {
     const sets = [
         { schema: RequestForecastPrintReportSchema, key: "fg_name" },
-        { schema: RequestForecastRmPrintReportSchema, key: "rm_name" },
+        { schema: RequestForecastRmPrintReportSchema, key: "name" },
     ] as const;
     for (const { schema, key } of sets) {
         expect(schema.safeParse({ scope: "ALL", columns: [key, "model_used"] }).success).toBe(true);
@@ -93,7 +93,7 @@ test("only FG and RM print requests accept the model selector beside the name", 
 test("print projections accept actual models and preserve old strict report payloads", () => {
     const sets = [
         { key: "fg_name", print: ResponseForecastPrintReportSchema, legacy: ResponseForecastReportSchema, extra: {} },
-        { key: "rm_name", print: ResponseForecastRmPrintReportSchema, legacy: ResponseForecastRmReportSchema, extra: { po_periods: [] } },
+        { key: "name", print: ResponseForecastRmPrintReportSchema, legacy: ResponseForecastRmReportSchema, extra: { po_periods: [] } },
     ] as const;
     for (const { key, print, legacy, extra } of sets) {
         const columns = [{ key, label: "Name" }];

@@ -12,11 +12,11 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
 
 import { RunForecastRmDialog } from "@/features/forecast/rm/components/run-dialog";
 
-function renderDialog(onOpenChange = vi.fn()) {
+function renderDialog(onOpenChange = vi.fn(), item?: { item_id: string; sku: string; name: string }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
         <QueryClientProvider client={qc}>
-            <RunForecastRmDialog open onOpenChange={onOpenChange} />
+            <RunForecastRmDialog open onOpenChange={onOpenChange} {...item} />
         </QueryClientProvider>,
     );
     return { onOpenChange };
@@ -35,6 +35,18 @@ describe("RunForecastRmDialog", () => {
     });
 
     afterEach(() => vi.unstubAllGlobals());
+
+    test("a per-item run shows the SKU and name, without the RM wording", () => {
+        renderDialog(vi.fn(), { item_id: "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f", sku: "RM-001", name: "Alkohol" });
+        expect(screen.getByText("Run Forecast RM — RM-001 · Alkohol")).toBeTruthy();
+        expect(screen.getByText("Jalankan forecasting engine untuk item ini.")).toBeTruthy();
+        expect(screen.queryByText(/untuk RM ini/)).toBeNull();
+    });
+
+    test("the global run says all eligible items, not RM (BR1)", () => {
+        renderDialog();
+        expect(screen.getByText("Jalankan forecasting engine untuk semua item eligible.")).toBeTruthy();
+    });
 
     test("submits and calls forecastRmService.run", async () => {
         runMock.mockResolvedValue({ jobId: "job-1", state: "queued" });

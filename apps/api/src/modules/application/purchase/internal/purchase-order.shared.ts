@@ -634,10 +634,11 @@ export async function lockWorkOrders(
     const rows = await tx.$queryRaw<LockedWorkOrderRow[]>(Prisma.sql`
         SELECT id, rm_id, month, year, quantity, status
         FROM "rm_work_orders"
-        WHERE id IN (${Prisma.join(ids)})
+        WHERE id IN (${Prisma.join(ids)}) AND item_id IS NULL
         ORDER BY id
         FOR UPDATE
     `);
+    // Old rows only (BR21, N4): an item Work Order (S3b) cannot take a PO allocation until S4.
     if (rows.length !== ids.length)
         throw new NotFoundError("Work Order tidak ditemukan");
     return rows;
