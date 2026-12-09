@@ -21,8 +21,8 @@ const signOff: ResponseSignOffDTO = {
 };
 const input = (group?: "FFO"): ResponseForecastRmReportDTO => ({
     title: "Rekomendasi FFO",
-    columns: [{ key: "rm_name", label: "Material / Kode" }],
-    rows: [{ rm_name: "Material A" }],
+    columns: [{ key: "name", label: "Material / Kode" }],
+    rows: [{ name: "Material A" }],
     total: 1,
     periods: [],
     history_periods: [],

@@ -6,6 +6,8 @@ import { apiFetch, apiFetchBlob } from "@/lib/api";
 import * as forecastRmService from "@/features/forecast/rm/rm.service";
 import { buildRmPlanningTableReportRequest } from "@/features/forecast/rm/use.planning-report";
 
+const ITEM = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
+const ITEM_B = "1a7b6d3f-9c2e-4d4b-8f80-2b3c4d5e6f70";
 const apiFetchMock = vi.mocked(apiFetch);
 const apiFetchBlobMock = vi.mocked(apiFetchBlob);
 
@@ -41,7 +43,7 @@ describe("forecastRmService", () => {
     });
 
     test("list() rejects items that violate the shared response schema", async () => {
-        apiFetchMock.mockResolvedValue({ items: [{ rm_slug: "invalid" }], total: 1, page: 1, take: 25, query: {} } as never);
+        apiFetchMock.mockResolvedValue({ items: [{ rm_slug: "invalid" }, { item_id: "not-a-guid" }], total: 1, page: 1, take: 25, query: {} } as never);
         await expect(forecastRmService.list({ page: 1, take: 25 })).rejects.toThrow();
     });
 
@@ -60,16 +62,16 @@ describe("forecastRmService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/run", expect.objectContaining({ method: "POST" }));
     });
 
-    test("resetByRm() DELETEs /forecast/rm/reset/:rm_slug", async () => {
+    test("resetByRm() DELETEs /forecast/rm/reset/:item_id", async () => {
         apiFetchMock.mockResolvedValue({ forecast: 0, safety_stock: 0, skipped_count: 0 } as never);
-        await forecastRmService.resetByRm("kain-katun", { month: 1, year: 2026 });
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/reset/kain-katun", expect.objectContaining({ method: "DELETE" }));
+        await forecastRmService.resetByRm(ITEM, { month: 1, year: 2026 });
+        expect(apiFetchMock).toHaveBeenCalledWith(`/forecast/rm/reset/${ITEM}`, expect.objectContaining({ method: "DELETE" }));
     });
 
     test("saveWorkOrder() PUTs the period, quantity, expected id and version", async () => {
         apiFetchMock.mockResolvedValue({ status: "DRAFT", quantity: 1250, id: 1, version: 1 } as never);
         await forecastRmService.saveWorkOrder({
-            rm_slug: "kain-katun",
+            item_id: ITEM,
             month: 1,
             year: 2026,
             work_order_quantity: 1250,
@@ -81,7 +83,7 @@ describe("forecastRmService", () => {
             expect.objectContaining({
                 method: "PUT",
                 json: expect.objectContaining({
-                    rm_slug: "kain-katun",
+                    item_id: ITEM,
                     work_order_quantity: 1250,
                     expected_work_order_id: null,
                     expected_version: 0,
@@ -92,7 +94,7 @@ describe("forecastRmService", () => {
 
     test("resetWorkOrder() uses the versioned keys", async () => {
         apiFetchMock.mockResolvedValue({ status: "APPROVED", quantity: 1250, id: 1, version: 2 } as never);
-        await forecastRmService.resetWorkOrder("kain-katun", {
+        await forecastRmService.resetWorkOrder(ITEM, {
             month: 1,
             year: 2026,
             work_order_id: 1,
@@ -100,7 +102,7 @@ describe("forecastRmService", () => {
         });
         expect(apiFetchMock).toHaveBeenNthCalledWith(
             1,
-            "/forecast/rm/workorder/kain-katun",
+            `/forecast/rm/workorder/${ITEM}`,
             expect.objectContaining({
                 method: "DELETE",
                 searchParams: expect.objectContaining({ month: 1, year: 2026, work_order_id: 1, expected_version: 2 }),
@@ -125,10 +127,10 @@ describe("forecastRmService", () => {
             take: 25,
             query: { month: 8, year: 2026 },
         });
-        const res = await forecastRmService.getWorkOrderHistory("kain-katun", { month: 8, year: 2026, page: 1, take: 25 });
+        const res = await forecastRmService.getWorkOrderHistory(ITEM, { month: 8, year: 2026, page: 1, take: 25 });
         expect(res.items[0]?.type).toBe("CORRECTION_UPDATED");
         expect(apiFetchMock).toHaveBeenCalledWith(
-            "/forecast/rm/workorder/kain-katun/history",
+            `/forecast/rm/workorder/${ITEM}/history`,
             expect.objectContaining({
                 searchParams: expect.objectContaining({ month: 8, year: 2026 }),
             }),
@@ -144,7 +146,7 @@ describe("forecastRmService", () => {
             query: { month: 8, year: 2026 },
         });
         await expect(
-            forecastRmService.getWorkOrderHistory("kain-katun", { month: 8, year: 2026 }),
+            forecastRmService.getWorkOrderHistory(ITEM, { month: 8, year: 2026 }),
         ).rejects.toThrow();
     });
 
@@ -152,9 +154,10 @@ describe("forecastRmService", () => {
         apiFetchMock.mockResolvedValue({
             items: [{
                 work_order_id: 1,
-                rm_slug: "kain-katun",
-                rm_code: "KK",
-                rm_name: "Kain Katun",
+                item_id: ITEM,
+                sku: "KK",
+                name: "Kain Katun",
+                item_type: "RM",
                 uom: "M",
                 month: 8,
                 year: 2026,
@@ -198,9 +201,9 @@ describe("forecastRmService", () => {
 
     test("listOpenPo() GETs the drill-down endpoint with the period", async () => {
         apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
-        await forecastRmService.listOpenPo("kain-katun", { month: 7, year: 2026, page: 1, take: 25 });
+        await forecastRmService.listOpenPo(ITEM, { month: 7, year: 2026, page: 1, take: 25 });
         expect(apiFetchMock).toHaveBeenCalledWith(
-            "/forecast/rm/kain-katun/open-po",
+            `/forecast/rm/${ITEM}/open-po`,
             expect.objectContaining({ searchParams: expect.objectContaining({ month: 7, year: 2026 }) }),
         );
     });
@@ -208,7 +211,7 @@ describe("forecastRmService", () => {
     test("listOpenPo() rejects items that violate the shared response schema", async () => {
         apiFetchMock.mockResolvedValue({ items: [{ po_slug: "x" }], total: 1, page: 1, take: 25, query: {} } as never);
         await expect(
-            forecastRmService.listOpenPo("kain-katun", { month: 7, year: 2026 }),
+            forecastRmService.listOpenPo(ITEM, { month: 7, year: 2026 }),
         ).rejects.toThrow();
     });
 });
@@ -227,21 +230,21 @@ const modelHistoryItem = {
     threshold_used: null,
     updated_at: "2026-11-30T08:00:00.000Z",
 };
-const modelHistory = (items: unknown[]) => ({ rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun", items });
+const modelHistory = (items: unknown[]) => ({ item_id: ITEM, sku: "RM-001", name: "Kain Katun", item_type: "RM", items });
 
 describe("getModelHistory", () => {
     beforeEach(() => apiFetchMock.mockReset());
 
     test("GETs the model-history endpoint of one RM and parses the shared response", async () => {
         apiFetchMock.mockResolvedValue(modelHistory([modelHistoryItem]) as never);
-        const result = await forecastRmService.getModelHistory("kain-katun");
+        const result = await forecastRmService.getModelHistory(ITEM);
         expect(apiFetchMock).toHaveBeenCalledTimes(1);
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/kain-katun/model-history");
+        expect(apiFetchMock).toHaveBeenCalledWith(`/forecast/rm/${ITEM}/model-history`);
         expect(result.items[0]).toMatchObject({ month: 11, chosen_model: "ETS", reason: "MARGIN", margin_used: 2, threshold_used: null });
         expect(result.items[0]?.updated_at).toBeInstanceOf(Date);
     });
 
-    test("encodes the slug in the path", async () => {
+    test("encodes the item_id in the path", async () => {
         apiFetchMock.mockResolvedValue(modelHistory([]) as never);
         await forecastRmService.getModelHistory("a/b");
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/a%2Fb/model-history");
@@ -249,7 +252,7 @@ describe("getModelHistory", () => {
 
     test("rejects a response that violates the shared schema", async () => {
         apiFetchMock.mockResolvedValue(modelHistory([{ ...modelHistoryItem, reason: "AUTO" }]) as never);
-        await expect(forecastRmService.getModelHistory("kain-katun")).rejects.toThrow();
+        await expect(forecastRmService.getModelHistory(ITEM)).rejects.toThrow();
     });
 });
 
@@ -277,7 +280,7 @@ describe("planning list and export filters", () => {
     });
     test("table export forwards ordered columns, selection and PO horizon", async () => {
         apiFetchBlobMock.mockResolvedValue(new Blob());
-        const params = { export_mode: "table" as const, export_columns: "rm_name,rm_code", selected_rm_slugs: "a,b", po_months: 6, group: "FFO" as const, visibility: "ALL" as const };
+        const params = { export_mode: "table" as const, export_columns: "name,sku", selected_item_ids: `${ITEM},${ITEM_B}`, po_months: 6, group: "FFO" as const, visibility: "ALL" as const };
         await forecastRmService.exportCsv(params);
         expect(apiFetchBlobMock).toHaveBeenLastCalledWith("/forecast/rm/export", { searchParams: expect.objectContaining(params), headers: { Accept: "text/csv" } });
     });
@@ -302,7 +305,7 @@ describe("Recommendation Sementara: temporary_view", () => {
 
         await forecastRmService.list({ temporary_view: true, group: "FFO" });
         await forecastRmService.exportCsv({ temporary_view: true, group: "FFO" });
-        const report = buildRmPlanningTableReportRequest({ query: { temporary_view: true, group: "FFO" }, columnIds: ["rm_code"], selectedSlugs: [] });
+        const report = buildRmPlanningTableReportRequest({ query: { temporary_view: true, group: "FFO" }, columnIds: ["sku"], selectedItemIds: [] });
 
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm", { searchParams: expect.objectContaining({ temporary_view: true }) });
         expect(apiFetchBlobMock).toHaveBeenCalledWith("/forecast/rm/export", expect.objectContaining({ searchParams: expect.objectContaining({ temporary_view: true }) }));

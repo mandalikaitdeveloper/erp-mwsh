@@ -81,7 +81,7 @@ export const exportCsv = (params: QueryForecastRmDTO): Promise<Blob> => {
             ...toParams(parsed),
             export_mode: parsed.export_mode,
             export_columns: parsed.export_columns,
-            selected_rm_slugs: parsed.selected_rm_slugs,
+            selected_item_ids: parsed.selected_item_ids,
             ...(parsed.export_mode === "table" ? { po_months: parsed.po_months } : {}),
         },
         headers: { Accept: "text/csv" },
@@ -89,7 +89,7 @@ export const exportCsv = (params: QueryForecastRmDTO): Promise<Blob> => {
 };
 
 export const run = (
-    body: Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> &
+    body: Pick<RequestForecastRmDTO, "item_id" | "horizon" | "model_used"> &
         Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>,
 ): Promise<ResponseForecastRmRunEnqueueDTO> =>
     apiFetch<ResponseForecastRmRunEnqueueDTO>(`${BASE}/run`, { method: "POST", json: body })
@@ -100,7 +100,7 @@ export const getRunStatus = (jobId: string): Promise<ResponseForecastRmRunStatus
         .then((response) => ResponseForecastRmRunStatusSchema.parse(response));
 
 export const manualUpdate = (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+    body: Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year">> &
         (
             | {
                   final_forecast: NonNullable<RequestForecastRmDTO["final_forecast"]>;
@@ -115,7 +115,7 @@ export const manualUpdate = (
     apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/manual-update`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmMutationSchema.parse(response));
 
 export const upsertSafetyRatio = (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">>,
+    body: Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year" | "add_ss_ratio">>,
 ): Promise<ResponseForecastRmMutationDTO> =>
     apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/safety-ratio`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmMutationSchema.parse(response));
 
@@ -135,23 +135,23 @@ export const deleteByPeriod = (
     apiFetch<ResponseForecastRmResetDTO>(`${BASE}/period`, { method: "DELETE", searchParams: toParams(params) }).then((response) => ResponseForecastRmResetSchema.parse(response));
 
 export const resetByRm = (
-    rm_slug: string,
+    item_id: string,
     params: Required<Pick<QueryForecastRmDTO, "month" | "year">>,
 ): Promise<ResponseForecastRmResetDTO> =>
-    apiFetch<ResponseForecastRmResetDTO>(`${BASE}/reset/${encodeURIComponent(rm_slug)}`, { method: "DELETE", searchParams: toParams(params) }).then((response) => ResponseForecastRmResetSchema.parse(response));
+    apiFetch<ResponseForecastRmResetDTO>(`${BASE}/reset/${encodeURIComponent(item_id)}`, { method: "DELETE", searchParams: toParams(params) }).then((response) => ResponseForecastRmResetSchema.parse(response));
 
 export const bulkReset = (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>,
+    body: Required<Pick<RequestForecastRmDTO, "item_ids" | "month" | "year">>,
 ): Promise<ResponseForecastRmResetDTO> =>
     apiFetch<ResponseForecastRmResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmResetSchema.parse(response));
 
 export const upsertTotalNeedHorizon = (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">>,
+    body: Required<Pick<RequestForecastRmDTO, "item_id" | "total_need_horizon">>,
 ): Promise<ResponseForecastRmMutationDTO> =>
     apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/total-need-horizon`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmMutationSchema.parse(response));
 
 export const upsertSafetyPercentage = (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">>,
+    body: Required<Pick<RequestForecastRmDTO, "item_id" | "safety_percentage">>,
 ): Promise<ResponseForecastRmMutationDTO> =>
     apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/safety-percentage`, { method: "PATCH", json: body }).then((response) => ResponseForecastRmMutationSchema.parse(response));
 
@@ -164,21 +164,21 @@ export const saveWorkOrder = (
     }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
 
 export const resetWorkOrder = (
-    rm_slug: string,
+    item_id: string,
     params: QueryRmWorkOrderResetDTO,
 ): Promise<ResponseForecastRmWorkOrderDTO> =>
-    apiFetch<ResponseForecastRmWorkOrderDTO>(`${BASE}/workorder/${encodeURIComponent(rm_slug)}`, {
+    apiFetch<ResponseForecastRmWorkOrderDTO>(`${BASE}/workorder/${encodeURIComponent(item_id)}`, {
         method: "DELETE",
         searchParams: QueryRmWorkOrderResetSchema.parse(params),
     }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
 
 export const getWorkOrderHistory = (
-    rm_slug: string,
+    item_id: string,
     query: QueryRmWorkOrderHistoryDTO,
 ): Promise<PaginatedResponse<ResponseRmWorkOrderHistoryDTO, QueryRmWorkOrderHistoryDTO>> => {
     const parsed = QueryRmWorkOrderHistorySchema.parse(query);
     return apiFetch<PaginatedResponse<ResponseRmWorkOrderHistoryDTO, QueryRmWorkOrderHistoryDTO>>(
-        `${BASE}/workorder/${encodeURIComponent(rm_slug)}/history`,
+        `${BASE}/workorder/${encodeURIComponent(item_id)}/history`,
         { searchParams: parsed },
     ).then((response) => ({
         ...response,
@@ -194,7 +194,7 @@ export const listWorkOrders = (
         search: parsed.search,
         status: parsed.status,
         coverage: parsed.coverage,
-        rm_slug: parsed.rm_slug,
+        item_id: parsed.item_id,
         month: parsed.month,
         year: parsed.year,
         page: parsed.page,
@@ -210,12 +210,12 @@ export const listWorkOrders = (
 };
 
 export const listOpenPo = (
-    rm_slug: string,
+    item_id: string,
     params: QueryForecastRmOpenPoDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> => {
     const parsed = QueryForecastRmOpenPoSchema.parse(params);
     return apiFetch<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>>(
-        `${BASE}/${encodeURIComponent(rm_slug)}/open-po`,
+        `${BASE}/${encodeURIComponent(item_id)}/open-po`,
         {
             searchParams: {
                 month: parsed.month,
@@ -234,7 +234,7 @@ export const exportReportCsv = async (body: RequestForecastRmReportDTO): Promise
     apiFetchBlob(`/forecast/rm/report/csv`, { method: "POST", json: RequestForecastRmReportSchema.parse(body) });
 
 export const report = async (body: RequestForecastRmReportDTO): Promise<ResponseForecastRmPrintReportDTO> => {
-    const request = !body.query?.is_others && body.columns?.includes("rm_name")
+    const request = !body.query?.is_others && body.columns?.includes("name")
         ? { ...body, columns: [...body.columns, "model_used" as const] }
         : body;
     return ResponseForecastRmPrintReportSchema.parse(await apiFetch<unknown>(`/forecast/rm/report/print`, {
@@ -243,7 +243,7 @@ export const report = async (body: RequestForecastRmReportDTO): Promise<Response
     }));
 };
 
-export const getModelHistory = (rm_slug: string): Promise<ResponseRmModelHistoryDTO> =>
-    apiFetch<ResponseRmModelHistoryDTO>(`${BASE}/${encodeURIComponent(rm_slug)}/model-history`).then((response) =>
+export const getModelHistory = (item_id: string): Promise<ResponseRmModelHistoryDTO> =>
+    apiFetch<ResponseRmModelHistoryDTO>(`${BASE}/${encodeURIComponent(item_id)}/model-history`).then((response) =>
         ResponseRmModelHistorySchema.parse(response),
     );

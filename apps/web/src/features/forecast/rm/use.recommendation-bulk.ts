@@ -29,14 +29,14 @@ export function useRecommendationBulkApprove(rows: readonly ResponseForecastRmDT
         const approved = candidate !== null && summary?.approvedIds.includes(candidate.workOrderId) === true;
         const locked = row.planning?.monthly.some((month) => month.month === period.month && month.year === period.year && month.locked) === true;
         if (candidate && !approved && !locked && has(poPermission(candidate.category, "candidate-approve"))) {
-            eligible.push({ ...candidate, name: row.rm_name, code: row.rm_code, quantity: row.work_order_quantity });
+            eligible.push({ ...candidate, name: row.name, code: row.sku, quantity: row.work_order_quantity });
             continue;
         }
         const reason = approved ? unavailableReasons.approved
             : candidate && locked ? "Periode WO sudah difinalisasi"
             : candidate ? "Anda tidak memiliki izin approve kategori ini"
             : unavailableReasons[workOrderReviewState(row)];
-        skipped.push({ key: row.rm_slug, name: row.rm_name, reason });
+        skipped.push({ key: row.item_id, name: row.name, reason });
     }
 
     /** Sends the confirmed WO of one category; resolves true when the dialog may close. */

@@ -27,7 +27,7 @@ describe("planning mutations", () => {
   test("zero override is preserved and refreshes RM/Purchase excluding run jobs", async () => {
     const { wrapper, client, keys } = setup();
     const { result } = renderHook(useFormRmPlanningOverride, { wrapper });
-    const body = { rm_slug: "a", month: 12, year: 2026, quantity: 0 };
+    const body = { item_id: "a", month: 12, year: 2026, quantity: 0 };
     await act(() => result.current.mutateAsync(body));
     expect(service.saveOverride).toHaveBeenCalledWith(body);
     expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false, true]);
@@ -37,7 +37,7 @@ describe("planning mutations", () => {
   test("visibility refreshes planning without changing Purchase coverage cache", async () => {
     const { wrapper, client, keys } = setup();
     const { result } = renderHook(useActionRmPlanningVisibility, { wrapper });
-    await act(() => result.current.mutateAsync({ rm_slugs: ["a"], month: 12, year: 2026, hidden: true }));
+    await act(() => result.current.mutateAsync({ item_ids: ["a"], month: 12, year: 2026, hidden: true }));
     expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false, false]);
   });
 
@@ -46,7 +46,7 @@ describe("planning mutations", () => {
     service.saveOverride.mockRejectedValue(new ApiClientError(409, "Periode sudah di-finalize"));
     const { result } = renderHook(useFormRmPlanningOverride, { wrapper });
     await act(async () => {
-      await expect(result.current.mutateAsync({ rm_slug: "a", month: 12, year: 2026, quantity: 10 })).rejects.toThrow("finalize");
+      await expect(result.current.mutateAsync({ item_id: "a", month: 12, year: 2026, quantity: 10 })).rejects.toThrow("finalize");
     });
     expect(notices.success).not.toHaveBeenCalled();
     expect(notices.error).toHaveBeenCalledWith({ message: "Periode sudah di-finalize" });
@@ -57,9 +57,9 @@ describe("planning mutations", () => {
     const { wrapper } = setup();
     const horizon = renderHook(useActionRmPlanningHorizon, { wrapper });
     const reset = renderHook(useActionRmPlanningReset, { wrapper });
-    await act(() => horizon.result.current.mutateAsync({ rm_slugs: ["a"], total_need_horizon: 2 }));
-    await act(() => reset.result.current.mutateAsync({ rm_slug: "a", month: 12, year: 2026 }));
-    expect(service.setHorizon).toHaveBeenCalledWith({ rm_slugs: ["a"], total_need_horizon: 2 });
+    await act(() => horizon.result.current.mutateAsync({ item_ids: ["a"], total_need_horizon: 2 }));
+    await act(() => reset.result.current.mutateAsync({ item_id: "a", month: 12, year: 2026 }));
+    expect(service.setHorizon).toHaveBeenCalledWith({ item_ids: ["a"], total_need_horizon: 2 });
     expect(service.resetOverride).toHaveBeenCalledWith("a", { month: 12, year: 2026 });
     expect(service.saveOverride).not.toHaveBeenCalled();
   });

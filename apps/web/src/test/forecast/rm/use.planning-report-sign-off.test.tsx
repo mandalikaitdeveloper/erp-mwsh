@@ -28,8 +28,8 @@ const view: ResponseSignOffDTO = {
     ...WORKFLOW_FIELDS,
     approver_sign_off: { signer_name: "Nama C", signature_url: null, signed_at: new Date("2026-11-22T03:00:00.000Z") },
 };
-const reportData = { title: "Rekomendasi FFO", columns: [{ key: "rm_name", label: "Material" }], rows: [{ rm_name: "Oil" }], total: 1, periods: [], history_periods: [], po_periods: [], group: "FFO" };
-const options = { query: { page: 1, take: 25, group: "FFO" as const, start_month: 11, start_year: 2026 }, columnIds: ["rm_name"], selectedSlugs: [] };
+const reportData = { title: "Rekomendasi FFO", columns: [{ key: "name", label: "Material" }], rows: [{ name: "Oil" }], total: 1, periods: [], history_periods: [], po_periods: [], group: "FFO" };
+const options = { query: { page: 1, take: 25, group: "FFO" as const, start_month: 11, start_year: 2026 }, columnIds: ["name"], selectedItemIds: [] };
 const unit = { group: "FFO" as const, month: 11, year: 2026 };
 
 function setup() {
@@ -87,7 +87,7 @@ describe("RM print reads a fresh sign-off (N8)", () => {
     it("F2: a SELECTED print adds the partial note", async () => {
         const { result } = setup();
 
-        await act(async () => { await result.current.printPdf({ ...options, scope: "SELECTED", selectedSlugs: ["oil"], signOffUnit: unit }); });
+        await act(async () => { await result.current.printPdf({ ...options, scope: "SELECTED", selectedItemIds: ["0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f"], signOffUnit: unit }); });
 
         expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
     });

@@ -68,20 +68,20 @@ export function useForecastRmWorkOrders(params: ForecastRmWorkOrderQueryDTO) {
 }
 
 export function useForecastRmWorkOrderHistory(
-    rm_slug: string,
+    item_id: string,
     query: QueryRmWorkOrderHistoryDTO,
     enabled: boolean = true,
 ) {
     return useQuery({
-        ...forecastRmQueries.history(rm_slug, query),
-        enabled: Boolean(rm_slug) && enabled,
+        ...forecastRmQueries.history(item_id, query),
+        enabled: Boolean(item_id) && enabled,
     });
 }
 
-export function useForecastRmModelHistory(rm_slug: string, enabled: boolean = true) {
+export function useForecastRmModelHistory(item_id: string, enabled: boolean = true) {
     return useQuery({
-        ...forecastRmQueries.modelHistory(rm_slug),
-        enabled: Boolean(rm_slug) && enabled,
+        ...forecastRmQueries.modelHistory(item_id),
+        enabled: Boolean(item_id) && enabled,
     });
 }
 
@@ -281,7 +281,7 @@ export function useActionRunForecastRm() {
     const mutation = useMutation<
         ResponseForecastRmRunEnqueueDTO,
         ApiClientError,
-        Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> &
+        Pick<RequestForecastRmDTO, "item_id" | "horizon" | "model_used"> &
             Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>
     >({
         mutationKey: ["forecast-rm", "run"],
@@ -368,8 +368,8 @@ export function useActionResetForecastRm() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecastRm();
-    return useMutation<ResponseForecastRmResetDTO, ApiClientError, { rm_slug: string; month: number; year: number }>({
-        mutationFn: ({ rm_slug, month, year }) => forecastRmService.resetByRm(rm_slug, { month, year }),
+    return useMutation<ResponseForecastRmResetDTO, ApiClientError, { item_id: string; month: number; year: number }>({
+        mutationFn: ({ item_id, month, year }) => forecastRmService.resetByRm(item_id, { month, year }),
         onSuccess: (data) => {
             setNotif({
                 title: "Reset Forecast RM",
@@ -392,7 +392,7 @@ export function useActionBulkResetForecastRm() {
     return useMutation<
         ResponseForecastRmResetDTO,
         ApiClientError,
-        Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>
+        Required<Pick<RequestForecastRmDTO, "item_ids" | "month" | "year">>
     >({
         mutationFn: (body) => forecastRmService.bulkReset(body),
         onSuccess: (data) => {
@@ -417,7 +417,7 @@ export function useFormForecastRmManualUpdate() {
     return useMutation<
         ResponseForecastRmMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+        Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year">> &
             (
                 | {
                       final_forecast: NonNullable<RequestForecastRmDTO["final_forecast"]>;
@@ -445,7 +445,7 @@ export function useFormForecastRmSafetyRatio() {
     return useMutation<
         ResponseForecastRmMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">>
+        Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year" | "add_ss_ratio">>
     >({
         mutationFn: (body) => forecastRmService.upsertSafetyRatio(body),
         onSuccess: () => {
@@ -463,7 +463,7 @@ export function useFormForecastRmTotalNeedHorizon() {
     return useMutation<
         ResponseForecastRmMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">>
+        Required<Pick<RequestForecastRmDTO, "item_id" | "total_need_horizon">>
     >({
         mutationFn: (body) => forecastRmService.upsertTotalNeedHorizon(body),
         onSuccess: () => {
@@ -502,9 +502,9 @@ export function useActionForecastRmWorkOrder() {
     const reset = useMutation<
         ResponseForecastRmWorkOrderDTO,
         ApiClientError,
-        { rm_slug: string; month: number; year: number; work_order_id: number; expected_version: number }
+        { item_id: string; month: number; year: number; work_order_id: number; expected_version: number }
     >({
-        mutationFn: ({ rm_slug, ...params }) => forecastRmService.resetWorkOrder(rm_slug, params),
+        mutationFn: ({ item_id, ...params }) => forecastRmService.resetWorkOrder(item_id, params),
         onSuccess: () => {
             setNotif({ title: "Workorder", message: "Workorder direset" });
             workOrderInvalidate();

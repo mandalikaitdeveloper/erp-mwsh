@@ -10,7 +10,7 @@ import { printTableReportInHost } from "@/lib/utils/print-host";
 import type { QueryRmSignOffDTO, ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { rmSignOffQueries } from "./sign-off/sign-off.queries";
 
-type ReportOptions = { scope?: "ALL" | "SELECTED"; query: QueryForecastRmDTO; columnIds: readonly string[]; selectedSlugs: readonly string[]; preparedBy?: PrintReportIdentity;
+type ReportOptions = { scope?: "ALL" | "SELECTED"; query: QueryForecastRmDTO; columnIds: readonly string[]; selectedItemIds: readonly string[]; preparedBy?: PrintReportIdentity;
     /** The Recommendation unit of the group. The print reads a fresh sign-off of it right before it opens (BR17). Master RM has none. */
     signOffUnit?: QueryRmSignOffDTO | null };
 export function buildRmPlanningTableReportRequest(options: ReportOptions) {
@@ -20,7 +20,7 @@ export function buildRmPlanningTableReportRequest(options: ReportOptions) {
         scope,
         query: { search: query.search, status: query.status, sortBy: query.sortBy, sortOrder: query.sortOrder, group: query.group, visibility: query.visibility, work_order_review: query.work_order_review, category_slugs: query.category_slugs, horizon: query.horizon, sales_history_view: query.sales_history_view, start_month: query.start_month, start_year: query.start_year, month: query.month, year: query.year, po_months: query.po_months, is_others: query.is_others, ...(query.temporary_view ? { temporary_view: true } : {}), export_mode: "table" },
         columns: visibleRmPlanningColumns(options.columnIds).filter(id => query.group !== undefined || isMasterRmColumn(id)),
-        ...(scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedSlugs)] } : {}),
+        ...(scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedItemIds)] } : {}),
     });
 }
 /**

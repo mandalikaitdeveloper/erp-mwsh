@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 describe("rmNoteService", () => {
-    it("save calls PUT /forecast/rm/notes/:rm_slug with the parsed body", async () => {
+    it("save calls PUT /forecast/rm/notes/:item_id with the parsed body", async () => {
         const note = { text: "Order maju", version: 1, updated_by: "a@b.c", updated_at: "2026-11-11T07:00:00.000Z" };
         apiFetchMock.mockResolvedValueOnce(note);
 
@@ -25,7 +25,7 @@ describe("rmNoteService", () => {
         ]);
     });
 
-    it("save encodes the slug in the path", async () => {
+    it("save encodes the item_id in the path", async () => {
         apiFetchMock.mockResolvedValueOnce(null);
 
         await rmNoteService.save("rm a/b", { month: 11, year: 2026, text: "", version: 1 });
@@ -39,7 +39,7 @@ describe("rmNoteService", () => {
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
 
-    it("history calls GET /forecast/rm/notes/:rm_slug/history with searchParams", async () => {
+    it("history calls GET /forecast/rm/notes/:item_id/history with searchParams", async () => {
         const page = { items: [], total: 0, page: 2, take: 20, query: { page: 2, take: 20, month: 11, year: 2026 } };
         apiFetchMock.mockResolvedValueOnce(page);
 
