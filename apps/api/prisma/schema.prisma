@@ -3095,6 +3095,7 @@ enum QCAuditEventType {
 enum QCSamplingStandardStatus {
   DRAFT
   PUBLISHED
+  ARCHIVED
 }
 
 enum QCInspectionLevel {
@@ -3118,6 +3119,9 @@ enum QCSamplingStandardEventType {
   UPDATED
   PUBLISHED
   DELETED
+  DEFAULT_SET
+  ARCHIVED
+  RESTORED
 }
 
 // One arrival of one PO and one SJ. Creation allocates PO remaining quantity; receive links one receipt.
@@ -3739,7 +3743,13 @@ model QCAuditEvent {
 model QCSamplingStandard {
   id                    String                   @id @default(uuid()) @db.Uuid
   slug                  String                   @unique(map: "qc_sampling_standards_slug_key") @db.VarChar(255)
+  // Unique without case and outer spaces (BR2).
+  name                  String                   @db.VarChar(100)
   status                QCSamplingStandardStatus @default(DRAFT)
+  // At most one, and only on PUBLISHED (BR9).
+  is_default            Boolean                  @default(false)
+  // Matrix from the ISO table. False on every version from before this change (BR19).
+  iso_based             Boolean                  @default(true)
   // Empty on a draft; set by the publish transition.
   version_number        Int?                     @unique(map: "qc_sampling_standards_version_number_key")
   document_code         String                   @default("") @db.VarChar(50)
@@ -3763,8 +3773,11 @@ model QCSamplingStandard {
 
   // At most one draft (BR3).
   @@unique([status], where: raw("status = 'DRAFT'"), map: "qc_sampling_standards_one_draft_key")
-  // Active version read (BR6).
-  @@index([status, effective_from, version_number], map: "qc_sampling_standards_active_idx")
+  // At most one default (BR9). The deferred trigger qc_sampling_standards_default_exists keeps exactly one.
+  @@unique([is_default], where: raw("is_default = true"), map: "qc_sampling_standards_one_default_key")
+  // List search on the name (ILIKE).
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_sampling_standards_name_trgm")
+  // In migration SQL only (an expression index): qc_sampling_standards_name_key, unique lower(btrim(name)) (BR2).
   @@map("qc_sampling_standards")
 }
 
@@ -3810,6 +3823,10 @@ model QCDecisionSamplingPlan {
   sample_size            Int
   ac                     Int
   full_inspection_reason QCFullInspectionReason?
+  // Set only when the decision chose a version other than the default (BR13).
+  chosen_reason          String?                 @db.VarChar(500)
+  // The version was the default at the decision. Empty on every plan from before this change (BR13).
+  was_default            Boolean?
 
   decision QCDecision         @relation(fields: [decision_id], references: [id], onDelete: Restrict)
   standard QCSamplingStandard @relation(fields: [standard_id], references: [id], onDelete: Restrict)
@@ -3832,6 +3849,8 @@ model QCSamplingStandardEvent {
   before_state      Json?
   after_state       Json?
   result            Json
+  // Shape of result. 1 on every event from before this change; a replay of it is unavailable (BR20).
+  result_version    Int                         @default(2) @db.SmallInt
   created_at        DateTime                    @default(now())
 
   @@unique([idempotency_scope, idempotency_key], map: "qc_sampling_standard_events_idempotency_key")

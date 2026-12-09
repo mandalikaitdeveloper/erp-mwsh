@@ -6,17 +6,27 @@ import { QCInspectionLevel, QCInspectionLevelEnumSchema, QCSamplingStandardStatu
 import { StockBusinessDateSchema, StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
 import { QCIdempotencyKeySchema, QCVersionSchema } from "../incoming/incoming.schema.js";
 
-// QC sampling standard: versions of the AQL matrix (docs/modules/qc/sampling-standard/api.md).
+// QC sampling standard: named versions of the AQL matrix (docs/modules/qc/sampling-standard/api.md, changed by
+// docs/modules/qc/sampling-standard-simplify/api.md).
 
 // ─── Request bounds (api.md → Request bounds, S06, S22) ──────────────────────
 export const QC_SAMPLING_MAX_RANGES = 50;
 export const QC_SAMPLING_MAX_LOT = 1_000_000_000;
 export const QC_SAMPLING_MAX_SAMPLE_SIZE = 1_000_000;
+// The old free AQL rule, kept for the legacy request shapes (BR20). data.md → Column decisions: three decimals.
 export const QC_SAMPLING_MAX_AQL = 1_000;
-// data.md → Column decisions: the ISO 2859-1 steps need at most three decimals.
 export const QC_SAMPLING_AQL_DECIMALS = 3;
 export const QC_SAMPLING_MAX_FULL_INSPECTION_LIMIT = 1_000_000;
 export const QC_SAMPLING_TEXT_MAX = { document_code: 50, revision: 20, basis: 200, notes: 1_000 } as const;
+export const QC_SAMPLING_NAME_MAX = 100;
+// BR3: the AQL values of a new version, in ISO 2859-1 Table II-A order. The database repeats them
+// (qc_sampling_standards_iso_check).
+export const QC_SAMPLING_AQL_VALUES = [0.65, 1, 1.5, 2.5, 4, 6.5] as const;
+
+export const QCSamplingAqlSchema = z.literal(QC_SAMPLING_AQL_VALUES, {
+  error: "Nilai AQL harus 0,65 · 1,0 · 1,5 · 2,5 · 4,0 · 6,5",
+});
+export type QCSamplingAqlDTO = z.infer<typeof QCSamplingAqlSchema>;
 
 const lotBoundSchema = (label: string) => z.number()
   .int(`${label} harus bilangan bulat`)
@@ -28,6 +38,15 @@ const lotBoundSchema = (label: string) => z.number()
 const textSchema = (max: number, message: string) => z.string()
   .max(max, message)
   .refine((value) => !value.includes("\u0000"), "Teks tidak boleh berisi karakter NUL");
+
+// BR1, BR2: the version name, required and at most 100 characters after the trim. The database keeps it unique
+// without case and outer spaces (qc_sampling_standards_name_key) and refuses a blank name.
+export const QCSamplingStandardNameSchema = z.string()
+  .trim()
+  .min(1, "Nama versi wajib diisi")
+  .max(QC_SAMPLING_NAME_MAX, "Nama versi maksimal 100 karakter")
+  .refine((value) => !value.includes("\u0000"), "Teks tidak boleh berisi karakter NUL");
+export type QCSamplingStandardNameDTO = z.infer<typeof QCSamplingStandardNameSchema>;
 
 // ─── Request: draft save (PUT) ───────────────────────────────────────────────
 // n unit and Ac of one level. Re is not sent: the server returns Re = Ac + 1 (BR1).
@@ -50,28 +69,31 @@ export const QCSamplingRangeInputSchema = z.strictObject({
 });
 export type QCSamplingRangeInputDTO = z.input<typeof QCSamplingRangeInputSchema>;
 
-// Unrefined save body (L397): the web form extends it (FF02), then applies validateQCSamplingStandardSave.
-// The server owns status, version_number, and the actors; the strict object rejects them.
-export const RequestQCSamplingStandardSaveBaseSchema = z.strictObject({
+// The fields that the new and the legacy save body share.
+const saveFields = {
   document_code: textSchema(QC_SAMPLING_TEXT_MAX.document_code, "Kode Dokumen maksimal 50 karakter"),
   revision: textSchema(QC_SAMPLING_TEXT_MAX.revision, "Revisi maksimal 20 karakter"),
   basis: textSchema(QC_SAMPLING_TEXT_MAX.basis, "Dasar Standar maksimal 200 karakter"),
-  aql: z.number()
-    .gt(0, "Nilai AQL harus lebih dari 0")
-    .max(QC_SAMPLING_MAX_AQL, "Nilai AQL maksimal 1.000")
-    .refine(hasMaxDecimals(QC_SAMPLING_AQL_DECIMALS), "Nilai AQL maksimal 3 angka desimal"),
   default_level: QCInspectionLevelEnumSchema,
   full_inspection_limit: z.number()
     .int("Batas Inspeksi Penuh harus bilangan bulat")
     .min(0, "Batas Inspeksi Penuh minimal 0")
     .max(QC_SAMPLING_MAX_FULL_INSPECTION_LIMIT, "Batas Inspeksi Penuh maksimal 1.000.000"),
-  effective_from: StockBusinessDateSchema,
   notes: textSchema(QC_SAMPLING_TEXT_MAX.notes, "Catatan maksimal 1.000 karakter"),
   ranges: z.array(QCSamplingRangeInputSchema)
     .min(1, "Minimal 1 rentang lot")
     .max(QC_SAMPLING_MAX_RANGES, "Maksimal 50 rentang lot"),
   expected_version: QCVersionSchema,
   idempotency_key: QCIdempotencyKeySchema,
+};
+
+// Unrefined save body (L397): the web form extends it (FF02), then applies validateQCSamplingStandardSave.
+// The server owns status, version_number, the default mark, iso_based, effective_from, and the actors; the strict
+// object rejects them. The service also requires the 15 ISO ranges (BR4, BR19).
+export const RequestQCSamplingStandardSaveBaseSchema = z.strictObject({
+  name: QCSamplingStandardNameSchema,
+  aql: QCSamplingAqlSchema,
+  ...saveFields,
 });
 export type RequestQCSamplingStandardSaveBaseDTO = z.input<typeof RequestQCSamplingStandardSaveBaseSchema>;
 
@@ -111,19 +133,56 @@ export function validateQCSamplingStandardSave(value: QCSamplingStandardSaveRule
 export const RequestQCSamplingStandardSaveSchema = RequestQCSamplingStandardSaveBaseSchema.superRefine(validateQCSamplingStandardSave);
 export type RequestQCSamplingStandardSaveDTO = z.input<typeof RequestQCSamplingStandardSaveSchema>;
 
-// ─── Request: create, publish, delete ────────────────────────────────────────
-// POST /api/app/qc/sampling-standard: the server copies the active version or the built-in template (BR3, BR15).
+// ─── Request: create, publish, delete, default, archive, restore ─────────────
+// POST /api/app/qc/sampling-standard: the server fills the ISO matrix of the AQL value (BR4).
 export const RequestQCSamplingStandardCreateSchema = z.strictObject({
+  name: QCSamplingStandardNameSchema,
+  aql: QCSamplingAqlSchema,
+  default_level: QCInspectionLevelEnumSchema,
   idempotency_key: QCIdempotencyKeySchema,
 });
 export type RequestQCSamplingStandardCreateDTO = z.input<typeof RequestQCSamplingStandardCreateSchema>;
 
-// POST /api/app/qc/sampling-standard/:slug/publish publishes the stored draft.
-export const RequestQCSamplingStandardPublishSchema = z.strictObject({
+// The fields of one status or default transition: the row version (D12) and the key of the write (S11).
+const transitionFields = {
   expected_version: QCVersionSchema,
   idempotency_key: QCIdempotencyKeySchema,
-});
+};
+
+// POST /api/app/qc/sampling-standard/:slug/publish publishes the stored draft.
+export const RequestQCSamplingStandardPublishSchema = z.strictObject(transitionFields);
 export type RequestQCSamplingStandardPublishDTO = z.input<typeof RequestQCSamplingStandardPublishSchema>;
+
+// POST /api/app/qc/sampling-standard/:slug/set-default moves the default to this PUBLISHED version (BR9).
+export const RequestQCSamplingStandardSetDefaultSchema = z.strictObject(transitionFields);
+export type RequestQCSamplingStandardSetDefaultDTO = z.input<typeof RequestQCSamplingStandardSetDefaultSchema>;
+
+// POST /api/app/qc/sampling-standard/:slug/archive: PUBLISHED → ARCHIVED, never the default (BR10).
+export const RequestQCSamplingStandardArchiveSchema = z.strictObject(transitionFields);
+export type RequestQCSamplingStandardArchiveDTO = z.input<typeof RequestQCSamplingStandardArchiveSchema>;
+
+// POST /api/app/qc/sampling-standard/:slug/restore: ARCHIVED → PUBLISHED (BR10).
+export const RequestQCSamplingStandardRestoreSchema = z.strictObject(transitionFields);
+export type RequestQCSamplingStandardRestoreDTO = z.input<typeof RequestQCSamplingStandardRestoreSchema>;
+
+// ─── Request: legacy shapes (api.md → Old request shape, BR20) ───────────────
+// The create and save bodies from before this change. A route accepts each as its second schema, so a resend from
+// an old page reaches the replay read: a result_version 1 event answers IDEMPOTENCY_REPLAY_UNAVAILABLE, any other
+// case VALIDATION_ERROR. A legacy shape never writes. The strict objects keep the two shapes apart.
+export const RequestQCSamplingStandardCreateLegacySchema = z.strictObject({
+  idempotency_key: QCIdempotencyKeySchema,
+});
+export type RequestQCSamplingStandardCreateLegacyDTO = z.input<typeof RequestQCSamplingStandardCreateLegacySchema>;
+
+export const RequestQCSamplingStandardSaveLegacySchema = z.strictObject({
+  ...saveFields,
+  aql: z.number()
+    .gt(0, "Nilai AQL harus lebih dari 0")
+    .max(QC_SAMPLING_MAX_AQL, "Nilai AQL maksimal 1.000")
+    .refine(hasMaxDecimals(QC_SAMPLING_AQL_DECIMALS), "Nilai AQL maksimal 3 angka desimal"),
+  effective_from: StockBusinessDateSchema,
+});
+export type RequestQCSamplingStandardSaveLegacyDTO = z.input<typeof RequestQCSamplingStandardSaveLegacySchema>;
 
 // DELETE /api/app/qc/sampling-standard/:slug carries its write fields in the URL query. An unknown key is refused (QA Q17).
 export const QueryQCSamplingStandardDeleteSchema = z.strictObject({
@@ -133,13 +192,22 @@ export const QueryQCSamplingStandardDeleteSchema = z.strictObject({
 export type QueryQCSamplingStandardDeleteDTO = z.infer<typeof QueryQCSamplingStandardDeleteSchema>;
 
 // ─── Query / Param ───────────────────────────────────────────────────────────
-// Fixed order: the draft first, then published versions by number, newest first. No sortBy (D05).
+// Fixed order: the draft, the default, published versions by number newest first, then archived. No sortBy (D05).
+// search: part of the name, case ignored; the exact name (case and outer spaces ignored) comes first, so every
+// version is reachable inside the list window.
 export const QueryQCSamplingStandardSchema = withListWindow(z.object({
   status: QCSamplingStandardStatusEnumSchema.optional(),
+  search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
   take: zListTake,
 }));
 export type QueryQCSamplingStandardDTO = z.infer<typeof QueryQCSamplingStandardSchema>;
+
+// GET /api/app/qc/sampling-standard/iso-matrix?aql: the ISO matrix of one AQL value, for the edit form (BR6).
+export const QueryQCSamplingStandardIsoMatrixSchema = z.object({
+  aql: zQueryNumber.pipe(QCSamplingAqlSchema),
+});
+export type QueryQCSamplingStandardIsoMatrixDTO = z.infer<typeof QueryQCSamplingStandardIsoMatrixSchema>;
 
 export const ParamQCSamplingStandardSchema = z.object({
   slug: StockSlugSchema,
@@ -147,12 +215,22 @@ export const ParamQCSamplingStandardSchema = z.object({
 export type ParamQCSamplingStandardDTO = z.infer<typeof ParamQCSamplingStandardSchema>;
 
 // ─── Response ────────────────────────────────────────────────────────────────
-// re = ac + 1, sent by the server (BR1).
-export const ResponseQCSamplingCellSchema = z.object({
+// One cell of an ISO matrix: n unit, Ac, and re = ac + 1, sent by the server (BR1).
+const isoCellFields = {
   level: QCInspectionLevelEnumSchema,
   sample_size: z.number().int().positive(),
   ac: z.number().int().nonnegative(),
   re: z.number().int().positive(),
+};
+
+// A cell of a version. The server compares it with the ISO cell of the version's AQL value (BR5). On a legacy
+// version (iso_based false, BR19) the three ISO fields are null.
+export const ResponseQCSamplingCellSchema = z.object({
+  ...isoCellFields,
+  iso_sample_size: z.number().int().positive().nullable(),
+  iso_ac: z.number().int().nonnegative().nullable(),
+  // "Dikoreksi": n unit or Ac differs from the ISO cell.
+  is_corrected: z.boolean().nullable(),
 });
 export type ResponseQCSamplingCellDTO = z.infer<typeof ResponseQCSamplingCellSchema>;
 
@@ -163,20 +241,36 @@ export const ResponseQCSamplingRangeSchema = z.object({
 });
 export type ResponseQCSamplingRangeDTO = z.infer<typeof ResponseQCSamplingRangeSchema>;
 
+// GET iso-matrix: the 15 ISO ranges and their cells for one AQL value (BR4). Pure: no version is read.
+export const ResponseQCSamplingIsoMatrixSchema = z.object({
+  aql: QCSamplingAqlSchema,
+  ranges: z.array(z.object({
+    lot_min: z.number().int().positive(),
+    lot_max: z.number().int().positive().nullable(),
+    cells: z.array(z.object(isoCellFields)),
+  })),
+});
+export type ResponseQCSamplingIsoMatrixDTO = z.infer<typeof ResponseQCSamplingIsoMatrixSchema>;
+
 // The version fields of a list row and of the detail (api.md → Version response).
 export const ResponseQCSamplingStandardListItemSchema = z.object({
   slug: z.string(),
+  name: z.string(),
   status: QCSamplingStandardStatusEnumSchema,
+  // At most one version, always PUBLISHED (BR9).
+  is_default: z.boolean(),
+  // False on a version from before this change: its matrix has no ISO comparison (BR19).
+  iso_based: z.boolean(),
   // Null on a draft; set at publish.
   version_number: z.number().int().positive().nullable(),
-  // Computed by the server (BR6); a draft is never active.
-  is_active: z.boolean(),
   document_code: z.string(),
   revision: z.string(),
   basis: z.string(),
+  // A legacy version may hold a value outside the six of BR3 (BR19).
   aql: z.number().positive(),
   default_level: QCInspectionLevelEnumSchema,
   full_inspection_limit: z.number().int().nonnegative(),
+  // History only: the creation date of a new version; no logic reads it (BR11, BR17).
   effective_from: StockBusinessDateSchema,
   notes: z.string(),
   // Row version for expected_version (D12).

@@ -96,19 +96,25 @@ export type QCSamplingPlanKeyDTO = z.infer<typeof QCSamplingPlanKeySchema>;
 export const QC_SAMPLING_PLAN_MAX_LOT_QTY = 999_999_999_999;
 
 // The reasons of rows 2 to 5 of the state table, in the order the server checks them (BR7, BR13).
+// NO_ACTIVE_STANDARD now means that no version is the default: no version is PUBLISHED (sampling-standard-simplify BR9).
 export const QCSamplingPlanReason = ["UNIT_NOT_PCS", "QTY_NOT_WHOLE", "QTY_ABOVE_LIMIT", "NO_ACTIVE_STANDARD"] as const;
 export const QCSamplingPlanReasonSchema = z.enum(QCSamplingPlanReason);
 export type QCSamplingPlanReasonDTO = z.infer<typeof QCSamplingPlanReasonSchema>;
 
+// The version of a plan. The document code and the revision stay for display; the name names the version.
+// Additive (sampling-standard-simplify api.md): name is absent in a decision result stored before that change.
+const samplingPlanStandardFields = {
+  slug: z.string(),
+  version_number: z.number().int().positive(),
+  document_code: z.string(),
+  revision: z.string(),
+  name: z.string().optional(),
+};
+
 // The fields of an applicable plan, live (row 6) or stored with a decision (row 1).
 const samplingPlanFields = {
   state: z.literal("APPLICABLE"),
-  standard: z.object({
-    slug: z.string(),
-    version_number: z.number().int().positive(),
-    document_code: z.string(),
-    revision: z.string(),
-  }),
+  standard: z.object(samplingPlanStandardFields),
   level: QCInspectionLevelEnumSchema,
   // The range of the cell; lot_max null is the open last range.
   lot_min: z.number().int().positive(),
@@ -125,9 +131,14 @@ const samplingPlanFields = {
   full_inspection: QCFullInspectionReasonEnumSchema.nullable(),
 };
 
-// Live plan, row 6: computed on read from the active version.
+// Live plan, row 6: computed on read from the default version, or from a chosen version (BR11, BR12).
 export const QCSamplingPlanApplicableSchema = z.object({
   ...samplingPlanFields,
+  standard: z.object({
+    ...samplingPlanStandardFields,
+    // Additive: true when the version is the default now.
+    is_default: z.boolean().optional(),
+  }),
   plan_key: QCSamplingPlanKeySchema,
 });
 export type QCSamplingPlanApplicableDTO = z.infer<typeof QCSamplingPlanApplicableSchema>;
@@ -155,9 +166,14 @@ export const QCSamplingPlanLiveSchema = z.discriminatedUnion("state", [
 ]);
 export type QCSamplingPlanLiveDTO = z.infer<typeof QCSamplingPlanLiveSchema>;
 
-// Stored plan, row 1: the plan stored with a decision. It never carries plan_key.
+// Stored plan, row 1: the plan stored with a decision. It never carries plan_key. The two additive fields are null
+// or absent on a plan stored before sampling-standard-simplify, so an old decision result still parses at its replay.
 export const QCSamplingPlanStoredSchema = z.object({
   ...samplingPlanFields,
+  // BR13: the version was the default at the decision. A later move of the default does not change it.
+  was_default: z.boolean().nullable().optional(),
+  // BR13: the reason for a version other than the default; null when the decision used the default.
+  chosen_reason: z.string().nullable().optional(),
   plan_key: z.never().optional(),
 });
 export type QCSamplingPlanStoredDTO = z.infer<typeof QCSamplingPlanStoredSchema>;
@@ -200,6 +216,10 @@ export const QCIncomingDecisionItemInputSchema = z.strictObject({
   notes: StockNotesSchema.optional(),
   // Additive (BR12): plan_key of the plan the operator saw. Without it the server skips the plan check of the lot.
   sampling_plan_key: QCSamplingPlanKeySchema.optional(),
+  // Additive (sampling-standard-simplify BR12, BR13): a PUBLISHED version other than the default for a lot with a
+  // plan, and its reason. Absent: the lot uses the default. The route also needs qc:incoming:sampling-choose.
+  sampling_standard_slug: StockSlugSchema.optional(),
+  sampling_reason: StockReasonSchema.optional(),
 });
 export type QCIncomingDecisionItemInputDTO = z.input<typeof QCIncomingDecisionItemInputSchema>;
 
@@ -230,7 +250,14 @@ export type RequestQCIncomingDTO = z.input<typeof RequestQCIncomingSchema>;
 type QCIncomingRequestRules = {
   items?: ReadonlyArray<{ po_item_slug: string; supplier_batch?: string | undefined }> | undefined;
   count_items?: ReadonlyArray<{ lot_slug: string; matches_sj: boolean; actual_qty?: number | undefined; reason?: string | undefined }> | undefined;
-  decision_items?: ReadonlyArray<{ lot_slug: string; good_qty: number; reject_qty: number; reason?: string | undefined }> | undefined;
+  decision_items?: ReadonlyArray<{
+    lot_slug: string;
+    good_qty: number;
+    reject_qty: number;
+    reason?: string | undefined;
+    sampling_standard_slug?: string | undefined;
+    sampling_reason?: string | undefined;
+  }> | undefined;
   correction_kind?: string | undefined;
   source_event_slug?: string | undefined;
 };
@@ -274,6 +301,13 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
     }
     if (item.reject_qty > 0 && item.reason === undefined) {
       ctx.addIssue({ code: "custom", path: ["decision_items", index, "reason"], message: "Alasan reject wajib diisi" });
+    }
+    // sampling-standard-simplify BR13: a chosen version needs its reason, and a reason needs a chosen version.
+    if (item.sampling_standard_slug !== undefined && item.sampling_reason === undefined) {
+      ctx.addIssue({ code: "custom", path: ["decision_items", index, "sampling_reason"], message: "Alasan wajib diisi" });
+    }
+    if (item.sampling_standard_slug === undefined && item.sampling_reason !== undefined) {
+      ctx.addIssue({ code: "custom", path: ["decision_items", index, "sampling_reason"], message: "Alasan hanya untuk standar sampling selain default" });
     }
   });
 
@@ -474,3 +508,26 @@ export const ParamQCIncomingSchema = z.object({
   slug: StockSlugSchema,
 });
 export type ParamQCIncomingDTO = z.infer<typeof ParamQCIncomingSchema>;
+
+// ─── Sampling plans of a chosen version (sampling-standard-simplify api.md, BR12) ──
+// GET /api/app/qc/incoming/:slug/sampling-plans?standard=<slug>: the live plan of each decidable lot from one
+// PUBLISHED version. It needs qc:incoming:sampling-choose.
+export const QueryQCIncomingSamplingPlansSchema = z.object({
+  standard: StockSlugSchema,
+});
+export type QueryQCIncomingSamplingPlansDTO = z.infer<typeof QueryQCIncomingSamplingPlansSchema>;
+
+export const ResponseQCIncomingSamplingPlansSchema = z.object({
+  standard: z.object({
+    slug: z.string(),
+    version_number: z.number().int().positive(),
+    name: z.string(),
+    is_default: z.boolean(),
+  }),
+  // One row per decidable lot. A plan of the chosen version is always live (row 2 to 6), never stored.
+  lots: z.array(z.object({
+    lot_slug: z.string(),
+    sampling_plan: QCSamplingPlanLiveSchema,
+  })),
+});
+export type ResponseQCIncomingSamplingPlansDTO = z.infer<typeof ResponseQCIncomingSamplingPlansSchema>;

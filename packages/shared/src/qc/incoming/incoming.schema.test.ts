@@ -30,9 +30,11 @@ import {
   QCSamplingPlanKeySchema,
   QCSamplingPlanNotApplicableSchema,
   QCSamplingPlanStoredSchema,
+  QueryQCIncomingSamplingPlansSchema,
   QueryQCIncomingSchema,
   RequestQCIncomingSchema,
   ResponseQCIncomingListSchema,
+  ResponseQCIncomingSamplingPlansSchema,
   ResponseQCIncomingSchema,
   validateQCIncomingRequest,
 } from "./incoming.schema.js";
@@ -520,6 +522,66 @@ describe("sampling plan contract (QC sampling standard)", () => {
       const parsed = ResponseQCIncomingSchema.parse(detail({}));
       expect(parsed.items?.[0]?.lots[0]?.sampling_plan).toBeUndefined();
       expect(parsed.items?.[0]?.lots[0]?.decisions[0]?.sampling_plan).toBeUndefined();
+    });
+  });
+
+  // T4 of docs/plans/2026-12-09-qc-sampling-standard-simplify.md (api.md → Decision item, Sampling plan in the Incoming detail).
+  describe("T4 version choice per lot (BR12, BR13)", () => {
+    const chosen = { sampling_standard_slug: "kritis-aql-1", sampling_reason: "Botol kaca, supplier baru" };
+    const decide = (patch: Record<string, unknown>) =>
+      decisionRequest.safeParse({ expected_version: 2, idempotency_key: KEY, decision_items: [{ ...decisionItem, sampling_plan_key: DIGEST, ...patch }] });
+
+    test("T4 AC14: a decision item carries a chosen version and its reason", () => {
+      expect(decide(chosen).success).toBe(true);
+      expect(decide({ ...chosen, sampling_reason: "  Botol kaca  " }).data?.decision_items[0]?.sampling_reason).toBe("Botol kaca");
+      expect(decide({ ...chosen, sampling_reason: "x".repeat(500) }).success).toBe(true);
+      expect(decide({}).success).toBe(true);
+    });
+
+    test("T4 AC16, AB3: a chosen version needs a reason of 1 to 500 characters, not only spaces", () => {
+      const missing = decide({ sampling_standard_slug: "kritis-aql-1" });
+      expect(missing.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
+        ["decision_items.0.sampling_reason", "Alasan wajib diisi"],
+      ]);
+      expect(issuePaths(decide({ ...chosen, sampling_reason: "   " }))).toEqual(["decision_items.0.sampling_reason"]);
+      expect(issuePaths(decide({ ...chosen, sampling_reason: "x".repeat(501) }))).toEqual(["decision_items.0.sampling_reason"]);
+    });
+
+    test("T4 a reason without a chosen version fails; the slug is a slug", () => {
+      expect(issuePaths(decide({ sampling_reason: "Botol kaca" }))).toEqual(["decision_items.0.sampling_reason"]);
+      expect(issuePaths(decide({ ...chosen, sampling_standard_slug: "" }))).toContain("decision_items.0.sampling_standard_slug");
+      expect(QCIncomingDecisionItemInputSchema.safeParse({ ...decisionItem, ...chosen, sampling_level: "III" }).success).toBe(false);
+    });
+
+    test("T4 AC13, AC17, AC31: the plan carries the version name and the default marks; every new field is optional", () => {
+      const namedLive = { ...livePlan, standard: { ...livePlan.standard, name: "Umum AQL 4,0", is_default: true } };
+      const namedStored = {
+        ...storedPlan, standard: { ...storedPlan.standard, name: "Kritis AQL 1,0" },
+        was_default: false, chosen_reason: "Botol kaca, supplier baru",
+      };
+      expect(QCSamplingPlanApplicableSchema.parse(namedLive).standard).toEqual({ ...livePlan.standard, name: "Umum AQL 4,0", is_default: true });
+      expect(QCSamplingPlanStoredSchema.parse(namedStored)).toMatchObject({ was_default: false, chosen_reason: "Botol kaca, supplier baru" });
+      expect(QCSamplingPlanStoredSchema.safeParse({ ...namedStored, was_default: null, chosen_reason: null }).success).toBe(true);
+      // A result stored before this change has none of them and still parses at its replay.
+      expect(QCSamplingPlanStoredSchema.parse(storedPlan)).not.toHaveProperty("was_default");
+      expect(parses(detail({ sampling_plan: namedLive }, { sampling_plan: namedStored }))).toBe(true);
+      expect(parses(detail({ sampling_plan: storedPlan }, { sampling_plan: storedPlan }))).toBe(true);
+      expect(QCSamplingPlanStoredSchema.safeParse({ ...namedStored, was_default: "yes" }).success).toBe(false);
+    });
+
+    test("T4 sampling-plans: the query names one version; the answer holds the version and a live plan per decidable lot", () => {
+      expect(QueryQCIncomingSamplingPlansSchema.parse({ standard: " kritis-aql-1 " })).toEqual({ standard: "kritis-aql-1" });
+      expect(QueryQCIncomingSamplingPlansSchema.safeParse({}).success).toBe(false);
+      expect(QueryQCIncomingSamplingPlansSchema.safeParse({ standard: "" }).success).toBe(false);
+      const answer = {
+        standard: { slug: "kritis-aql-1", version_number: 2, name: "Kritis AQL 1,0", is_default: false },
+        lots: [
+          { lot_slug: "lot-a", sampling_plan: { ...livePlan, standard: { ...livePlan.standard, name: "Kritis AQL 1,0", is_default: false } } },
+          { lot_slug: "lot-b", sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "ML", plan_key: DIGEST } },
+        ],
+      };
+      expect(ResponseQCIncomingSamplingPlansSchema.safeParse(answer).success).toBe(true);
+      expect(ResponseQCIncomingSamplingPlansSchema.safeParse({ ...answer, lots: [{ lot_slug: "lot-a", sampling_plan: storedPlan }] }).success).toBe(false);
     });
   });
 });
