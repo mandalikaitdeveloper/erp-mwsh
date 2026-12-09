@@ -364,7 +364,7 @@ export function getForecastRmColumns({
         ] satisfies ColumnDef<ResponseForecastRmDTO>[])
       : []),
     // rm-notes: the note of the read month (periods[0], plan N8).
-    { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell rmSlug={row.original.item_id} rmName={row.original.name} rmCode={row.original.sku} period={periods[0]} note={row.original.note} readOnly={readOnly} /> },
+    { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={periods[0]} note={row.original.note} readOnly={readOnly} /> },
     {
       id: "actions",
       header: "AKSI",

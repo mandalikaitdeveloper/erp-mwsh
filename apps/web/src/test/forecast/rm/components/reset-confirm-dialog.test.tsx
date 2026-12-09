@@ -7,13 +7,14 @@ import { ResetConfirmDialog } from "@/features/forecast/rm/components/reset-conf
 vi.mock("@/features/forecast/rm/rm.service", () => ({ resetByRm: vi.fn() }));
 
 describe("ResetConfirmDialog (RM)", () => {
-    test("renders the RM name in the confirmation copy", () => {
+    test("names the item by SKU and name in the confirmation copy", () => {
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         render(
             <QueryClientProvider client={qc}>
-                <ResetConfirmDialog open onOpenChange={vi.fn()} rm_slug="kain-katun" rm_name="Kain Katun" month={1} year={2026} />
+                <ResetConfirmDialog open onOpenChange={vi.fn()} item_id="11111111-1111-4111-8111-111111111111" sku="RM-001" name="Kain Katun" month={1} year={2026} />
             </QueryClientProvider>,
         );
         expect(screen.getByText(/Kain Katun/)).toBeTruthy();
+        expect(screen.getByText(/RM-001/)).toBeTruthy();
     });
 });

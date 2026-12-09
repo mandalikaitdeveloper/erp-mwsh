@@ -28,8 +28,8 @@ vi.mock("@/features/forecast/discontinue/components/material-sign-off", () => ({
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "u1" } }) }));
 // The note dialog has its own test; here it shows the period that the tab passes (plan N8).
 vi.mock("@/features/forecast/rm/note/components/rm-note-dialog", () => ({
-    RmNoteDialog: ({ period, rmSlug }: { period: { month: number; year: number }; rmSlug: string }) =>
-        <div data-testid="note-dialog">{`${rmSlug} ${period.month}/${period.year}`}</div>,
+    RmNoteDialog: ({ period, itemId }: { period: { month: number; year: number }; itemId: string }) =>
+        <div data-testid="note-dialog">{`${itemId} ${period.month}/${period.year}`}</div>,
 }));
 
 import { MaterialTab } from "@/features/forecast/discontinue/components/material-tab";

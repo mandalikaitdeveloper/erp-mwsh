@@ -26,7 +26,7 @@ export function RecommendationWorkOrderDialog({ row, month, year, onOpenChange }
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">{workOrder ? "Review Work Order" : "Koreksi Rekomendasi"} {row.name}</DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">
-                        {formatForecastPeriod(month, year)} · {workOrder ? "Approve atau usulkan koreksi, sama seperti di Purchase Draft." : "Usulkan koreksi; Work Order yang dibuat nanti membawa koreksi ini."}
+                        SKU {row.sku} · {formatForecastPeriod(month, year)} · {workOrder ? "Approve atau usulkan koreksi, sama seperti di Purchase Draft." : "Usulkan koreksi; Work Order yang dibuat nanti membawa koreksi ini."}
                     </DialogDescription>
                 </DialogHeader>
                 <CandidateWorkOrderPanel

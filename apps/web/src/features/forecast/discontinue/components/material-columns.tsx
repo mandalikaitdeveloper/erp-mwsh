@@ -87,7 +87,7 @@ export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort, period }:
         id: "note",
         meta: { label: "CATATAN" },
         header: () => plainHeader("CATATAN"),
-        cell: ({ row }) => <RmNoteCell rmSlug={row.original.rm_slug} rmName={row.original.rm_name} rmCode={row.original.rm_code} period={period} note={row.original.note} />,
+        cell: ({ row }) => <RmNoteCell itemId={row.original.rm_slug} sku={row.original.rm_code ?? ""} name={row.original.rm_name} period={period} note={row.original.note} />,
     },
     {
         id: "breakdown",

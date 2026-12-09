@@ -108,6 +108,16 @@ describe("WorkOrderHistoryDialog", () => {
         expect(screen.getByText("PO-2026-001")).toBeTruthy();
     });
 
+    test("AC17: the title area names the item by SKU and name", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query: { month: 7, year: 2026 } } as never);
+
+        renderDialog();
+
+        expect(screen.getByText(/Riwayat Work Order — RM Test Material/)).toBeTruthy();
+        expect(screen.getByText(/SKU RM-001 · Periode/)).toBeTruthy();
+        await waitFor(() => expect(screen.getByText("Belum ada riwayat perubahan untuk periode ini.")).toBeTruthy());
+    });
+
     test("renders empty state when there is no history", async () => {
         apiFetchMock.mockResolvedValue({
             items: [],

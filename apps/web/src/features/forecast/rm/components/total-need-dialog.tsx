@@ -71,7 +71,7 @@ export function TotalNeedDialog({
                     <div className="min-w-0">
                         <p className="text-xs font-bold text-foreground">Total Need Horizon</p>
                         <p className="truncate text-[10px] font-medium text-muted-foreground">
-                            {row.name}
+                            {row.name} · SKU {row.sku}
                         </p>
                     </div>
                 </div>

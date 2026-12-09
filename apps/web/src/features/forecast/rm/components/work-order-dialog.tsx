@@ -21,8 +21,8 @@ import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
-import { anchorPackSuggestion, formatRmQuantity } from "../recommendation-state";
-import { stockLineText, stockUnitLabel } from "../stock.labels";
+import { formatRmQuantity } from "../recommendation-state";
+import { stockLineText } from "../stock.labels";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { useActionForecastRmWorkOrder } from "../use.rm";
@@ -66,9 +66,7 @@ export function WorkOrderDialog({
     if (!row) return null;
     const parsedQuantity = quantity === "" ? Number.NaN : Number(quantity);
     const validQuantity = Number.isFinite(parsedQuantity) && parsedQuantity >= 0;
-    const anchor = row.planning?.anchor;
-    const packSuggestion = anchor?.role === "ANCHOR" && validQuantity ? anchorPackSuggestion(parsedQuantity, anchor.stock_per_pack) : null;
-    const key = { rm_slug: row.rm_slug, month, year };
+    const key = { item_id: row.item_id, month, year };
 
     const workOrderId = row.work_order_id ?? null;
     const workOrderVersion = row.work_order_version ?? 0;
@@ -135,10 +133,10 @@ export function WorkOrderDialog({
                     <div className="flex-1">
                         <DialogTitle className="text-base font-bold text-foreground">Workorder RM</DialogTitle>
                         <DialogDescription className="text-[11px] text-muted-foreground">
-                            {row.rm_name} · {formatForecastPeriod(month, year)}
+                            {row.name} · {formatForecastPeriod(month, year)}
                         </DialogDescription>
                         <p className="mt-1 text-[9px] text-muted-foreground">
-                            {row.rm_code ?? "Tanpa kode"} · {row.work_order_status ?? "Belum ada Work Order"}
+                            SKU {row.sku} · {row.work_order_status ?? "Belum ada Work Order"}
                             {row.work_order_version ? ` (v${row.work_order_version})` : ""}
                         </p>
                     </div>
@@ -204,18 +202,6 @@ export function WorkOrderDialog({
                         </p>
                         {!errors.work_order_quantity && validQuantity && parsedQuantity > 0 && parsedQuantity < row.moq && (
                             <p className="text-xs text-warning">Quantity di bawah MOQ {formatRmQuantity(row.moq)}.</p>
-                        )}
-                        {packSuggestion && (
-                            <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 p-2 text-xs">
-                                <span className="text-muted-foreground">
-                                    = {formatRmQuantity(packSuggestion.packs)} pack. Anchor dibeli per pack utuh: {packSuggestion.wholePacks} pack = {formatRmQuantity(packSuggestion.quantity)} {stockUnitLabel(row.uom)}.
-                                </span>
-                                {packSuggestion.quantity !== parsedQuantity && (
-                                    <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={!canSave || saving} onClick={() => form.setValue("work_order_quantity", String(packSuggestion.quantity), { shouldValidate: true })}>
-                                        Bulatkan ke {packSuggestion.wholePacks} pack
-                                    </Button>
-                                )}
-                            </div>
                         )}
                         {isApproved && (
                             <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2 text-xs text-warning">

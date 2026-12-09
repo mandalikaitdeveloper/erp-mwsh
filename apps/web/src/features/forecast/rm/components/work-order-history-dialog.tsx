@@ -168,7 +168,7 @@ export function WorkOrderHistoryDialog({
                             Riwayat Work Order — {row.name}
                         </DialogTitle>
                         <DialogDescription className="text-xs text-muted-foreground">
-                            Periode {formatForecastPeriod(month, year)} · {total} Catatan
+                            SKU {row.sku} · Periode {formatForecastPeriod(month, year)} · {total} Catatan
                         </DialogDescription>
                     </div>
                 </DialogHeader>

@@ -5,15 +5,16 @@ import { useActionResetForecastRm } from "../use.rm";
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    rm_slug: string;
-    rm_name: string;
+    item_id: string;
+    sku: string;
+    name: string;
     month: number;
     year: number;
 };
 
-export function ResetConfirmDialog({ open, onOpenChange, rm_slug, rm_name, month, year }: Props) {
+export function ResetConfirmDialog({ open, onOpenChange, item_id, sku, name, month, year }: Props) {
     const reset = useActionResetForecastRm();
-    const onConfirm = () => reset.mutate({ item_id: rm_slug, month, year }, { onSuccess: () => onOpenChange(false) });
+    const onConfirm = () => reset.mutate({ item_id, month, year }, { onSuccess: () => onOpenChange(false) });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -22,7 +23,7 @@ export function ResetConfirmDialog({ open, onOpenChange, rm_slug, rm_name, month
                     <DialogTitle className="text-base font-bold text-foreground">Reset Forecast RM</DialogTitle>
                 </DialogHeader>
                 <p className="text-sm text-muted-foreground">
-                    Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{rm_name}</strong>?
+                    Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{name}</strong> (SKU {sku})?
                     Periode lama dan yang sudah finalized tidak akan terhapus. Master RM dan Work Order tetap tersimpan.
                     Reset ditolak jika Work Order pada periode tersebut digunakan PO. Tindakan ini tidak bisa dibatalkan.
                 </p>

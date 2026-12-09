@@ -183,7 +183,7 @@ export function ForecastRmList() {
             safetyWindowMonths,
             salesHistoryMonths,
             openPoPeriods,
-            onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.item_id, rm_name: row.name, month: period.month, year: period.year }),
+            onOpenPoCell: (row, period) => setOpenPoTarget({ item_id: row.item_id, sku: row.sku, name: row.name, month: period.month, year: period.year }),
           };
           return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewItemId(row.item_id), showProdevReservation, approvalFailures: bulkApprove.failures }) : getForecastRmColumns(options);
         },
@@ -324,7 +324,7 @@ export function ForecastRmList() {
                 onConfirm={() => unfinalize.mutate({ month: table.start_month, year: table.start_year }, { onSuccess: () => setUnfinalizeOpen(false) })}
             />
             <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
-            <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.item_id ?? ""} rm_name={resetRow?.name ?? ""} month={table.start_month} year={table.start_year} />
+            <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} item_id={resetRow?.item_id ?? ""} sku={resetRow?.sku ?? ""} name={resetRow?.name ?? ""} month={table.start_month} year={table.start_year} />
             {bulkAction && bulkAction !== "reset"
                 ? <BulkHorizonMaterialDialog action={bulkAction} query={table.queryParams} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />
                 : <BulkMaterialDialog action={bulkAction} rows={forecasts ?? []} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />}
@@ -350,7 +350,7 @@ export function ForecastRmList() {
                 year={table.start_year}
                 onOpenChange={(open) => !open && setHistoryRow(null)}
             />
-            <BulkHorizonDialog rmSlugs={horizonRow ? [horizonRow.item_id] : bulkRows ? bulkRows.map(row => row.item_id) : selection.itemIds} materialName={horizonRow?.name} startPeriod={{ month: table.start_month, year: table.start_year }} initialHorizon={horizonRow?.planning?.effective_horizon ?? table.horizon} open={horizonOpen} onOpenChange={(open) => { setHorizonOpen(open); if (!open) { setHorizonRow(null); setBulkRows(null); } }} onSubmit={async (horizon) => { await horizonMutation.mutateAsync({ item_ids: horizonRow ? [horizonRow.item_id] : bulkRows ? bulkRows.map(row => row.item_id) : selection.itemIds, total_need_horizon: horizon }); }} />
+            <BulkHorizonDialog itemIds={horizonRow ? [horizonRow.item_id] : bulkRows ? bulkRows.map(row => row.item_id) : selection.itemIds} materialName={horizonRow?.name} startPeriod={{ month: table.start_month, year: table.start_year }} initialHorizon={horizonRow?.planning?.effective_horizon ?? table.horizon} open={horizonOpen} onOpenChange={(open) => { setHorizonOpen(open); if (!open) { setHorizonRow(null); setBulkRows(null); } }} onSubmit={async (horizon) => { await horizonMutation.mutateAsync({ item_ids: horizonRow ? [horizonRow.item_id] : bulkRows ? bulkRows.map(row => row.item_id) : selection.itemIds, total_need_horizon: horizon }); }} />
             {needTarget && <NeedOverrideDialog row={needTarget.row} period={needTarget.period} open onOpenChange={(open) => { if (!open) setNeedTarget(null); }} onSubmit={async (quantity) => { await overrideMutation.mutateAsync({ item_id: needTarget.row.item_id, ...needTarget.period, quantity }); }} onReset={async () => { await resetMutation.mutateAsync({ item_id: needTarget.row.item_id, ...needTarget.period }); }} />}
             <OpenPoDialog target={openPoTarget} onOpenChange={(open) => !open && setOpenPoTarget(null)} />
         </div>

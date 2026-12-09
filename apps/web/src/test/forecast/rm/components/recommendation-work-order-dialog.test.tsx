@@ -24,7 +24,7 @@ const wrapper = ({ children }: { children: ReactNode }) =>
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
 
 const row = {
-    item_id: "rm-a", name: "RM A", uom: "KG",
+    item_id: "rm-a", sku: "RM-A", name: "RM A", uom: "KG",
     work_order_status: "DRAFT", work_order_quantity: 120, work_order_id: 7, work_order_version: 3,
     recommendation_correction: { quantity: 100, reason: "Buffer", version: 2, updated_by: null, updated_at: null },
     planning: { purchase_category: "IMPORT" },
@@ -43,6 +43,7 @@ describe("RecommendationWorkOrderDialog", () => {
         apiFetchMock.mockResolvedValueOnce({ id: 7, version: 4, status: "APPROVED", quantity: 120, approved_by: "a@b.c", approved_at: null });
         render(<RecommendationWorkOrderDialog row={row} month={8} year={2026} onOpenChange={vi.fn()} />, { wrapper });
         expect(screen.getByRole("dialog", { name: /Review Work Order RM A/ })).toBeTruthy();
+        expect(screen.getByText(/^SKU RM-A · /)).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /Setujui WO/ }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/candidates/general/import/rm-a/work-order/approve",

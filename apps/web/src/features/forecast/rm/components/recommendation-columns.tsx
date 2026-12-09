@@ -178,7 +178,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         })}</div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
         // rm-notes: the note of the read month (periods[0], plan N8).
-        { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell rmSlug={row.original.item_id} rmName={row.original.name} rmCode={row.original.sku} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
+        { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
     ];
     const workOrderColumns: ColumnDef<ResponseForecastRmDTO>[] = [
         { id: "workorder", header: "Qty WO", cell: ({ row }) => {

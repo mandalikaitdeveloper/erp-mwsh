@@ -14,7 +14,7 @@ vi.mock("@/features/forecast/rm/note/use.rm-note", () => ({
 import { RmNoteDialog } from "@/features/forecast/rm/note/components/rm-note-dialog";
 
 const note = { text: "Order normal", version: 2, updated_by: "planner@test.local", updated_at: new Date("2026-11-11T07:00:00Z") };
-const props = { rmSlug: "rm-a", rmName: "Alkohol", rmCode: "RM-001", period: { month: 11, year: 2026 } };
+const props = { itemId: "11111111-1111-4111-8111-111111111111", name: "Alkohol", sku: "RM-001", period: { month: 11, year: 2026 } };
 
 beforeEach(() => {
     mutateAsync.mockReset();
@@ -29,6 +29,7 @@ describe("RmNoteDialog", () => {
         render(<RmNoteDialog {...props} open onOpenChange={() => undefined} note={note} />);
 
         expect(screen.getByText("Alkohol · Periode Nov 2026")).toBeTruthy();
+        expect(screen.getByText("SKU RM-001")).toBeTruthy();
         expect(textarea().value).toBe("Order normal");
         expect(screen.getByText("12/2000")).toBeTruthy();
         expect(screen.getByText(/Terakhir diubah oleh planner@test.local/)).toBeTruthy();

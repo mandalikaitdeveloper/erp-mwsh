@@ -6,19 +6,20 @@ import { WorkOrderDialog } from "@/features/forecast/rm/components/work-order-di
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { ApiClientError } from "@/lib/api";
 
-const { saveDraft, hasPermission } = vi.hoisted(() => ({ saveDraft: vi.fn(), hasPermission: vi.fn() }));
+const { saveDraft, hasPermission, resetMutate } = vi.hoisted(() => ({ saveDraft: vi.fn(), hasPermission: vi.fn(), resetMutate: vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: hasPermission }) }));
 vi.mock("@/features/forecast/rm/use.rm", () => ({
     useActionForecastRmWorkOrder: () => ({
         save: { mutateAsync: saveDraft, isPending: false },
-        reset: { mutate: vi.fn(), isPending: false },
+        reset: { mutate: resetMutate, isPending: false },
     }),
 }));
 
 const row: ResponseForecastRmDTO = {
-    rm_slug: "kain-katun",
-    rm_code: "RM-001",
-    rm_name: "Kain Katun",
+    item_id: "11111111-1111-4111-8111-111111111111",
+    sku: "RM-001",
+    name: "Kain Katun",
+    item_type: "RM",
     z_value: 1.65,
     lead_time: 14,
     moq: 0,
@@ -118,7 +119,7 @@ describe("WorkOrderDialog", () => {
 
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
         expect(saveDraft.mock.calls).toEqual([[{
-            rm_slug: "kain-katun",
+            item_id: "11111111-1111-4111-8111-111111111111",
             month: 1,
             year: 2026,
             work_order_quantity: 0,
@@ -190,24 +191,39 @@ describe("WorkOrderDialog", () => {
         expect(quantityInput().value).toBe("105.5");
     });
 
-    // BR12 (S3b-1): the anchor pack suggestion and the "Stok FG" label of a member row are gone; their two tests are removed (L234).
-    test("anchor-group BR19: a member row proposes the Final Rekomendasi in member RM units", () => {
+    // BR12 (S3b-1): no anchor. The dialog keeps the quantity in the item unit and shows no pack suggestion.
+    test("BR12: a Kertas Tester row proposes the Final Rekomendasi and shows no pack suggestion", () => {
         renderDialog({
             recommendation_quantity: 86_768,
             planning: {
                 source: "FG_BOM", group: "TESTER", supplier_priority_valid: true, work_order_id: null, hidden_at: null,
                 effective_horizon: 1, monthly: [], safety_stock: 0,
                 total_need: 86_768, total_need_two_months: 86_768, recommendation_quantity: 86_768,
-                anchor: {
-                    role: "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0,
-                    paired_fg_stock: 14_373, coverage_months: 0.61, anchor_overridden: false,
-                    minimum_order_packs: null, minimum_order_stock_quantity: null,
-                    yield_per_anchor_unit: 232, base_recommendation_quantity: 86_565, recommendation_sheets: 374,
-                },
             },
         });
 
         expect(quantityInput().value).toBe("86768");
+        expect(screen.queryByText(/pack/i)).toBeNull();
+        expect(screen.queryByRole("button", { name: /Bulatkan/ })).toBeNull();
+    });
+
+    test("AC17, AC24: the title area names the item by SKU and name", () => {
+        renderDialog();
+
+        expect(screen.getByText(/Kain Katun · /)).toBeTruthy();
+        expect(screen.getByText(/^SKU RM-001 · /)).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Workorder RM" })).toBeTruthy();
+    });
+
+    test("AC24: a delete sends the item_id of the row", async () => {
+        const resetWorkOrder = vi.fn();
+        resetMutate.mockImplementation(resetWorkOrder);
+        renderDialog({ work_order_status: "DRAFT", work_order_quantity: 5, work_order_id: 7, work_order_version: 2 });
+        fireEvent.click(screen.getByRole("button", { name: /Hapus Work Order/ }));
+
+        expect(resetWorkOrder.mock.calls[0]?.[0]).toEqual({
+            item_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, work_order_id: 7, expected_version: 2,
+        });
     });
 
     test("AC12: opens with the stored Work Order quantity 600 even when the recommendation is 160", () => {
