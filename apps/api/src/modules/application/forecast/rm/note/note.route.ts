@@ -13,14 +13,14 @@ const NOTE_MAX_BODY_BYTES = 16 * 1024;
 const noteRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 noteRoute.get(
-    "/:rm_slug/history",
+    "/:item_id/history",
     requirePerm("forecast:rm:read"),
     validate("param", ParamRmNoteSchema),
     validate("query", QueryRmNoteHistorySchema),
     historyHandler,
 );
 noteRoute.put(
-    "/:rm_slug",
+    "/:item_id",
     requirePerm("forecast:rm:adjust"),
     bodyLimit({ maxSize: NOTE_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Body catatan maksimal 16 KiB."); } }),
     validate("param", ParamRmNoteSchema),

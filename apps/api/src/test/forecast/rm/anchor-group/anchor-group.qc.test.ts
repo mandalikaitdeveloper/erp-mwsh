@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
+import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.anchor-source.legacy.shared.js";
 import { cleanupQcIncoming, seedKtContext, seedQcContext } from "../../../qc/incoming/incoming.fixture.js";
 import { receiveAndCount } from "../../../qc/qc-flow.fixture.js";
 import { givePairUnit } from "../../../fixtures/pair-unit.js";

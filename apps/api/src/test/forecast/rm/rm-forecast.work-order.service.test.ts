@@ -8,7 +8,7 @@ import {
     saveWorkOrder,
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { approveWorkOrderWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
-import { loadRmPlanningSource } from "../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
+import { loadRmPlanningSource } from "../../../modules/application/forecast/rm/internal/rm-planning.anchor-source.legacy.shared.js";
 
 const RM_ID = "rm-work-order-race";
 const RM_SLUG = "rm-work-order-race";

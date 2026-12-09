@@ -19,7 +19,7 @@ import { loadBomProjection } from "../../recipe/recipe-bom.shared.js";
 import { lazyForecastSafetyContext } from "../../internal/forecast.safety-scope.shared.js";
 import type { ForecastRmReadDb } from "../internal/rm-forecast.db.shared.js";
 import { withRmPlanningSnapshot } from "../internal/rm-planning.snapshot.shared.js";
-import { loadRmPlanningSource } from "../internal/rm-planning.source.shared.js";
+import { loadRmPlanningSource } from "../internal/rm-planning.anchor-source.legacy.shared.js";
 import {
     buildAnchorPreview,
     evaluateGroupItems,

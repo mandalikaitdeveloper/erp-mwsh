@@ -11,9 +11,9 @@ import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 const REPORT_MAX_ROWS = 50_000;
 
 export const DEFAULT_RM_PLANNING_COLUMNS: RmPlanningColumnDTO[] = [
-    "rm_code", "rm_name", "supplier_group", "source", "forecast-values",
+    "sku", "name", "supplier_group", "source", "forecast-values",
     "safety_stock", "total_need", "total_need_two_months", "recommendation", "recommendation_correction",
-    "current_stock", "in_qc", "net_stock", "current_stock_open_po", "total_po", "workorder",
+    "current_stock", "net_stock", "current_stock_open_po", "total_po", "workorder",
 ];
 
 type CsvValue = string | number;
@@ -27,8 +27,8 @@ export const getRmPlanningReport = async (
     db: ForecastRmReadDb,
     query: QueryForecastRmDTO,
 ): Promise<ResponseForecastRmDTO[]> => {
-    const selectedSlugs = query.selected_rm_slugs
-        ? query.selected_rm_slugs.split(",")
+    const selectedIds = query.selected_item_ids
+        ? query.selected_item_ids.split(",")
         : undefined;
 
     const reportQuery: QueryForecastRmDTO = {
@@ -37,11 +37,11 @@ export const getRmPlanningReport = async (
         take: undefined,
         export_mode: undefined,
         export_columns: undefined,
-        selected_rm_slugs: undefined,
+        selected_item_ids: undefined,
     };
 
     try {
-        return (await getForecastRm(db, reportQuery, { selected: selectedSlugs, maxRows: REPORT_MAX_ROWS })).items;
+        return (await getForecastRm(db, reportQuery, { selected: selectedIds, maxRows: REPORT_MAX_ROWS })).items;
     } catch (error) {
         // Preserve the legacy GET contract; POST table reports use 409.
         if (error instanceof ConflictError) throw new BadRequestError(error.message);
@@ -50,8 +50,8 @@ export const getRmPlanningReport = async (
 };
 
 const HEADERS: Record<string, string> = {
-    rm_code: "RM_CODE",
-    rm_name: "RM_NAME",
+    sku: "SKU",
+    name: "NAME",
     lead_time: "LEAD_TIME",
     moq: "MOQ",
     mape: "MAPE",
@@ -67,7 +67,6 @@ const HEADERS: Record<string, string> = {
     recommendation_correction: "RECOMMENDATION_CORRECTION",
     workorder: "WORKORDER_QTY",
     current_stock: "CURRENT_STOCK",
-    in_qc: "IN_QC",
     net_stock: "NET_STOCK",
     current_stock_open_po: "CURRENT_STOCK_OPEN_PO",
     total_po: "TOTAL_PO",
@@ -79,8 +78,8 @@ const HEADERS: Record<string, string> = {
 
 export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue => {
     switch (id) {
-        case "rm_code": return row.rm_code ?? "";
-        case "rm_name": return row.rm_name;
+        case "sku": return row.sku;
+        case "name": return row.name;
         case "lead_time": return row.lead_time ?? "";
         case "moq": return row.moq;
         case "mape": return row.mape ?? "";
@@ -92,13 +91,11 @@ export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue =>
         case "add_ss_ratio": return row.add_ss_ratio;
         case "total_need": return row.planning?.total_need ?? row.total_need;
         case "recommendation": return row.recommendation_quantity;
-        // anchor-group BR19: the member Base; empty on the anchor row and outside a group.
-        case "recommendation_base": return row.planning?.anchor?.base_recommendation_quantity ?? "";
+        // The anchor group rounding is gone (BR12): the Base column has no data.
+        case "recommendation_base": return "";
         case "recommendation_correction": return row.recommendation_correction?.quantity ?? "—";
         case "workorder": return row.work_order_quantity ?? "";
         case "current_stock": return row.current_stock;
-        // README handover-to-fg BR12: HOLD + GOOD in QC warehouses, apart from the stock column.
-        case "in_qc": return row.in_qc_quantity ?? 0;
         case "net_stock": return row.net_stock;
         case "current_stock_open_po": return row.available_stock;
         case "total_po": return row.open_po_quantity;

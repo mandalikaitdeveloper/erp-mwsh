@@ -20,6 +20,35 @@ export type SelectedRM = Prisma.RawMaterialGetPayload<{
     select: typeof RM_SELECT;
 }>;
 
+/**
+ * An item that RM Recommendation plans (S3b-1, BR1): RM items and FG items with "Rencanakan Pembelian". The forecast
+ * parameter row is keyed by `item_id` (one row per item, BR25); the select reads it as a list of at most one row.
+ */
+export const PLAN_ITEM_SELECT = {
+    id: true,
+    sku: true,
+    name: true,
+    type: true,
+    is_others: true,
+    plan_purchase: true,
+    unit: { select: { name: true } },
+    rm_forecast_params: {
+        select: { z_value: true, total_need_horizon: true, safety_percentage: true },
+        take: 1,
+    },
+} as const;
+
+type PlanItemRow = Prisma.ItemGetPayload<{ select: typeof PLAN_ITEM_SELECT }>;
+
+export type SelectedPlanItem = Omit<PlanItemRow, "rm_forecast_params"> & {
+    forecast_param: PlanItemRow["rm_forecast_params"][number] | null;
+};
+
+export const toSelectedPlanItem = ({ rm_forecast_params, ...item }: PlanItemRow): SelectedPlanItem => ({
+    ...item,
+    forecast_param: rm_forecast_params[0] ?? null,
+});
+
 export type ForecastRmPeriod = { month: number; year: number };
 
 export type ForecastRmPeriodKey = { rm_id: string; month: number; year: number };

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
+import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.anchor-source.legacy.shared.js";
 import { preview } from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.service.js";
 import * as rmService from "../../../../modules/application/inventory/rm/rm.service.js";
 import { givePairUnit } from "../../../fixtures/pair-unit.js";

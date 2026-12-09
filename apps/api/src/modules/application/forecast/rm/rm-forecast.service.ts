@@ -73,8 +73,14 @@ const toCsv = (headers: string[], rows: Record<string, unknown>[]): Buffer => {
     return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };
 
+/**
+ * T10 adapter (type level only). The wire contract names an item by `item_id` (BR19), but the write services below still
+ * read the legacy slug fields until T11 and S3b-2 re-key them. The controller maps `item_id` into these fields. Remove with T11.
+ */
+type LegacySlugFields = { rm_slug: string; rm_slugs: string[] };
+
 export const run = async (
-    body: Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> &
+    body: Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "horizon" | "model_used"> &
         Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmRunDTO> => runRmForecast(prisma, body, actorEmail);
@@ -101,13 +107,13 @@ export const exportCsv = async (request: QueryForecastRmDTO): Promise<Buffer> =>
     const rows = await withRmPlanningSnapshot(prisma, async (db) => {
         return (await getForecastRm(db, query, { maxRows: Math.floor(EXPORT_MAX_ROWS / horizon) })).items;
     }, 120_000);
-    const headers = ["RM_SLUG", "RM_CODE", "RM_NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_BUY", "NEED_PURCHASE", "CURRENT_STOCK", "OPEN_PO_QUANTITY", "RECOMMENDATION_QUANTITY"];
+    const headers = ["ITEM_ID", "SKU", "NAME", "MONTH", "YEAR", "BASE_FORECAST", "FINAL_FORECAST", "STATUS", "NEED_BUY", "NEED_PURCHASE", "CURRENT_STOCK", "OPEN_PO_QUANTITY", "RECOMMENDATION_QUANTITY"];
     return toCsv(headers, rows.flatMap((row) => {
         const needPurchase = row.monthly_data[0]
             ? (row.monthly_data[0].final_forecast ?? row.monthly_data[0].base_forecast) - row.current_stock
             : row.recommendation_quantity;
         return row.monthly_data.map((month) => ({
-            RM_SLUG: row.rm_slug, RM_CODE: row.rm_code, RM_NAME: row.rm_name,
+            ITEM_ID: row.item_id, SKU: row.sku, NAME: row.name,
             MONTH: month.month, YEAR: month.year, BASE_FORECAST: month.base_forecast,
             FINAL_FORECAST: month.final_forecast, STATUS: month.status, NEED_BUY: month.need_buy, NEED_PURCHASE: needPurchase,
             CURRENT_STOCK: row.current_stock, OPEN_PO_QUANTITY: row.open_po_quantity,
@@ -117,13 +123,13 @@ export const exportCsv = async (request: QueryForecastRmDTO): Promise<Buffer> =>
 };
 
 export const detail = async (
-    rm_slug: string,
+    item_id: string,
     month: number,
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
     temporaryView = false,
 ): Promise<ResponseForecastRmDTO> =>
-    withRmPlanningSnapshot(prisma, (db) => getForecastRmDetail(db, rm_slug, month, year, horizon, temporaryView));
+    withRmPlanningSnapshot(prisma, (db) => getForecastRmDetail(db, item_id, month, year, horizon, temporaryView));
 
 export const planningReport = async (
     request: QueryForecastRmDTO,
@@ -133,13 +139,13 @@ export const planningReport = async (
 };
 
 export const listOpenPo = async (
-    rm_slug: string,
+    item_id: string,
     query: QueryForecastRmOpenPoDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> =>
-    getForecastRmOpenPo(prisma, rm_slug, query);
+    getForecastRmOpenPo(prisma, item_id, query);
 
 export const updateManual = async (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "month" | "year">> &
         Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
@@ -147,7 +153,7 @@ export const updateManual = async (
 
 export const upsertSafetyRatio = async (
     body: Required<
-        Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">
+        Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "month" | "year" | "add_ss_ratio">
     >,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
@@ -188,42 +194,42 @@ export const bulkReset = async (
     bulkResetForecastRm(prisma, rm_slugs, month, year, actor);
 
 export const upsertTotalNeedHorizon = async (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">>,
+    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "total_need_horizon">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
     upsertTotalNeedHorizonRm(prisma, body, actorEmail);
 
 export const upsertSafetyPercentage = async (
-    body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">>,
+    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "safety_percentage">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
     upsertSafetyPercentageRm(prisma, body, actorEmail);
 
 export const setPlanningHorizon = async (
-    body: Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">>,
+    body: Required<Pick<LegacySlugFields, "rm_slugs"> & Pick<RequestRmPlanningDTO, "total_need_horizon">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmCountDTO> =>
     setPlanningHorizonShared(prisma, body, actorEmail);
 
 export const savePlanningOverride = async (
-    body: Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year" | "quantity">>,
+    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestRmPlanningDTO, "month" | "year" | "quantity">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
     savePlanningOverrideShared(prisma, body, actorEmail);
 
 export const resetPlanningOverride = async (
-    body: Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year">>,
+    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestRmPlanningDTO, "month" | "year">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
     resetPlanningOverrideShared(prisma, body, actorEmail);
 
 export const setPlanningVisibility = async (
-    body: Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">>,
+    body: Required<Pick<LegacySlugFields, "rm_slugs"> & Pick<RequestRmPlanningDTO, "month" | "year" | "hidden">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmCountDTO> =>
     setPlanningVisibilityShared(prisma, body, actorEmail);
 
-type WorkOrderSaveInput = RequestRmWorkOrderSaveDTO;
+type WorkOrderSaveInput = RequestRmWorkOrderSaveDTO & Pick<LegacySlugFields, "rm_slug">;
 
 const lockActiveWorkOrderRm = async (tx: Prisma.TransactionClient, rmSlug: string): Promise<{ id: string }> => {
     const rows = await tx.$queryRaw<Array<{ id: string; is_others: boolean }>>(Prisma.sql`
@@ -382,12 +388,13 @@ export const listWorkOrders = async (
         ...(query.status ? { status: query.status } : {}),
         ...(query.month ? { month: query.month } : {}),
         ...(query.year ? { year: query.year } : {}),
-        ...(query.rm_slug ? { rm: { slug: query.rm_slug } } : {}),
+        // BR3: only item Work Orders. Old RM Work Orders (`rm_id`) never show here.
+        item_id: query.item_id ?? { not: null },
         ...(query.search
             ? {
                   OR: [
-                      { rm: { name: { contains: query.search, mode: "insensitive" as const } } },
-                      { rm: { barcode: { contains: query.search, mode: "insensitive" as const } } },
+                      { item: { name: { contains: query.search, mode: "insensitive" as const } } },
+                      { item: { sku: { contains: query.search, mode: "insensitive" as const } } },
                   ],
               }
             : {}),
@@ -396,10 +403,10 @@ export const listWorkOrders = async (
     const rows = await prisma.rMWorkOrder.findMany({
         where,
         include: {
-            rm: {
+            item: {
                 include: {
                     unit: true,
-                    supplier_materials: {
+                    suppliers: {
                         where: { is_preferred: true },
                         include: { supplier: true },
                         take: 1,
@@ -410,7 +417,7 @@ export const listWorkOrders = async (
         orderBy: { id: "asc" },
     });
 
-    const allItems = await mapWorkOrderCoverage(rows);
+    const allItems = await mapWorkOrderCoverage(rows.flatMap((row) => (row.item ? [{ ...row, item: row.item }] : [])));
     const coverageFiltered =
         query.coverage === undefined
             ? allItems
@@ -424,17 +431,17 @@ export const listWorkOrders = async (
 async function mapWorkOrderCoverage(
     rows: Array<{
         id: number;
-        rm_id: string;
         month: number;
         year: number;
         quantity: Prisma.Decimal;
         status: "DRAFT" | "APPROVED";
-        rm: {
-            slug: string;
-            barcode: string | null;
+        item: {
+            id: string;
+            sku: string;
+            type: "FG" | "RM";
             name: string;
             unit: { name: string } | null;
-            supplier_materials: Array<{
+            suppliers: Array<{
                 unit_price: Prisma.Decimal;
                 // Link currency of unit_price (BR10).
                 currency: "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -484,14 +491,15 @@ async function mapWorkOrderCoverage(
         const orderedCoveredQty = Number(coverage?.ordered_covered_qty ?? 0);
         const reservedQty = draftReservedQty + orderedCoveredQty;
         const remainingQty = Math.max(approvedQty - reservedQty, 0);
-        const preferred = row.rm.supplier_materials[0];
+        const preferred = row.item.suppliers[0];
 
         return {
             work_order_id: row.id,
-            rm_slug: row.rm.slug,
-            rm_code: row.rm.barcode,
-            rm_name: row.rm.name,
-            uom: row.rm.unit?.name ?? null,
+            item_id: row.item.id,
+            sku: row.item.sku,
+            name: row.item.name,
+            item_type: row.item.type,
+            uom: row.item.unit?.name ?? null,
             month: row.month,
             year: row.year,
             status: row.status,
@@ -521,12 +529,10 @@ async function mapWorkOrderCoverage(
     });
 }
 
-const reportColumnLabel = (key: string, recommendation: boolean, group?: string): string => {
-    // anchor-group BR19: the TESTER report names the rounded recommendation "Final Rekomendasi".
-    if (key === "recommendation" && group === "TESTER") return "Final Rekomendasi";
+const reportColumnLabel = (key: string, recommendation: boolean): string => {
     const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     if (key.includes(":")) { const [macro, year, month] = key.split(":"); return `${macro === "sales-history" ? "ACT" : macro === "open_po_monthly" ? "PO" : recommendation ? "NEED" : "FC"} ${months[Number(month)-1]} ${year}`; }
-    const labels: Record<string, string> = { rm_code: "Kode RM", rm_name: recommendation ? "Material / Kode" : "Nama RM", model_used: "Model", lead_time: "Lead Time", moq: "MOQ", mape: "MAPE", total_forecast: "Total Forecast", safety_stock: "Safety Stock", total_demand: "Total Demand", need_produce: recommendation ? "Need Produce" : "Need Purchase", recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_base: "Rekomendasi Base", recommendation_correction: "Koreksi Rekomendasi", workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan", note: "Catatan" };
+    const labels: Record<string, string> = { sku: "SKU", name: recommendation ? "Material / SKU" : "Nama", model_used: "Model", lead_time: "Lead Time", moq: "MOQ", mape: "MAPE", total_forecast: "Total Forecast", safety_stock: "Safety Stock", total_demand: "Total Demand", need_produce: recommendation ? "Need Produce" : "Need Purchase", recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_correction: "Koreksi Rekomendasi", workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan", note: "Catatan" };
     return labels[key] ?? key;
 };
 export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-forecast.schema").RequestForecastRmPrintReportDTO): Promise<import("@erp/shared/forecast/rm/rm-forecast.schema").ResponseForecastRmPrintReportDTO> => {
@@ -547,7 +553,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-for
         const historyMonths = query.sales_history_view ?? settings?.sales_history_months ?? 3;
         const history_periods = Array.from({ length: historyMonths }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - historyMonths + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
         const po_periods = deriveOpenPoPeriods(result.items.map(row => row.open_po_monthly), anchor, query.po_months ?? 3);
-        const keys = (request.columns ?? (recommendation ? DEFAULT_RM_PLANNING_COLUMNS : ["rm_code", "rm_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "total_demand", "current_stock", "need_produce"])).flatMap(key => key === "forecast-values" ? periods.map(p => `forecast-values:${p.year}:${p.month}`) : key === "sales-history" ? history_periods.map(p => `sales-history:${p.year}:${p.month}`) : key === "open_po_monthly" ? po_periods.map(p => `open_po_monthly:${p.year}:${p.month}`) : [key]);
+        const keys = (request.columns ?? (recommendation ? DEFAULT_RM_PLANNING_COLUMNS : ["sku", "name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "total_demand", "current_stock", "need_produce"])).flatMap(key => key === "forecast-values" ? periods.map(p => `forecast-values:${p.year}:${p.month}`) : key === "sales-history" ? history_periods.map(p => `sales-history:${p.year}:${p.month}`) : key === "open_po_monthly" ? po_periods.map(p => `open_po_monthly:${p.year}:${p.month}`) : [key]);
         if (!keys.length || new Set(keys).size !== keys.length) throw new BadRequestError("Pilih minimal satu kolom laporan tanpa duplikasi.");
         const available = new Set([...periods.map(p => `forecast-values:${p.year}:${p.month}`), ...history_periods.map(p => `sales-history:${p.year}:${p.month}`), ...po_periods.map(p => `open_po_monthly:${p.year}:${p.month}`)]);
         if (keys.some(key => key.includes(":") && !available.has(key))) throw new BadRequestError("Kolom periode tidak tersedia.");
@@ -571,10 +577,10 @@ export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-for
             if (key === "total_need") return [key, recommendation ? row.planning?.total_need ?? row.total_need : row.total_need];
             if (key === "recommendation") return [key, recommendation ? row.planning?.recommendation_quantity ?? row.recommendation_quantity : row.recommendation_quantity];
             if (key === "recommendation_correction") return [key, recommendation ? row.recommendation_correction?.quantity ?? "—" : "—"];
-            if (key === "recommendation_base") return [key, recommendation ? row.planning?.anchor?.base_recommendation_quantity ?? null : null];
+            if (key === "recommendation_base") return [key, null];
             return [key, singleValue(key, row)];
         })));
-        return ResponseForecastRmPrintReportSchema.parse({ title: query.group === "FFO" ? "Rekomendasi FFO" : query.group === "FP_IMPORT" ? "Rekomendasi FP Import" : query.group === "FP_LOCAL" ? "Rekomendasi FP Local" : query.group === "TESTER" ? "Rekomendasi Kertas Tester" : "Master RM", columns: keys.map(key => ({ key, label: reportColumnLabel(key, recommendation, query.group) })), rows, total: rows.length, periods, history_periods, po_periods, group: query.group, visibility: query.visibility === "ALL" ? undefined : query.visibility, source_modes: [...new Set(result.items.flatMap(row => row.planning ? [row.planning.source] : []))], presentation: result.items.map((row,index) => ({ rm_code: row.rm_code, effective_horizon: recommendation ? row.planning?.effective_horizon ?? row.total_need_horizon_effective : row.total_need_horizon_effective, need_purchase_sign: (needs[index] ?? 0) > 0 ? "positive" : (needs[index] ?? 0) < 0 ? "negative" : "zero", forecast_cells: (() => {
+        return ResponseForecastRmPrintReportSchema.parse({ title: query.group === "FFO" ? "Rekomendasi FFO" : query.group === "FP_IMPORT" ? "Rekomendasi FP Import" : query.group === "FP_LOCAL" ? "Rekomendasi FP Local" : query.group === "TESTER" ? "Rekomendasi Kertas Tester" : "Master RM", columns: keys.map(key => ({ key, label: reportColumnLabel(key, recommendation) })), rows, total: rows.length, periods, history_periods, po_periods, group: query.group, visibility: query.visibility === "ALL" ? undefined : query.visibility, source_modes: [...new Set(result.items.flatMap(row => row.planning ? [row.planning.source] : []))], presentation: result.items.map((row,index) => ({ sku: row.sku, effective_horizon: recommendation ? row.planning?.effective_horizon ?? row.total_need_horizon_effective : row.total_need_horizon_effective, need_purchase_sign: (needs[index] ?? 0) > 0 ? "positive" : (needs[index] ?? 0) < 0 ? "negative" : "zero", forecast_cells: (() => {
             let cumulative = 0n;
             const hundredths = (value: number) => BigInt(value.toFixed(2).replace(".", ""));
             return periods.map((period,i) => {

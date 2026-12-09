@@ -28,7 +28,7 @@ export const exportCsvHandler = async (c: Context) => {
 };
 
 export const detailHandler = async (c: Context) => {
-    const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
+    const { item_id } = getValidated<ParamForecastRmDTO>(c, "param");
     const q = getValidated<
         Required<Pick<QueryForecastRmDTO, "month" | "year">> &
             Pick<QueryForecastRmDTO, "horizon" | "temporary_view">
@@ -36,7 +36,7 @@ export const detailHandler = async (c: Context) => {
     const month = Number(q.month);
     const year = Number(q.year);
     const result = await rmForecastService.detail(
-        rm_slug,
+        item_id,
         month,
         year,
         q.horizon !== undefined ? Number(q.horizon) : undefined,
@@ -46,36 +46,36 @@ export const detailHandler = async (c: Context) => {
 };
 
 export const listOpenPoHandler = async (c: Context) => {
-    const { rm_slug } = getValidated<ParamForecastRmOpenPoDTO>(c, "param");
+    const { item_id } = getValidated<ParamForecastRmOpenPoDTO>(c, "param");
     const query = getValidated<QueryForecastRmOpenPoDTO>(c, "query");
-    return sendSuccess(c, await rmForecastService.listOpenPo(rm_slug, query), 200);
+    return sendSuccess(c, await rmForecastService.listOpenPo(item_id, query), 200);
 };
 
 export const manualUpdateHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+        Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year">> &
             Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.updateManual(body, actorEmail);
+    const result = await rmForecastService.updateManual({ ...body, rm_slug: body.item_id }, actorEmail);
     await logActivity(
         c,
         "UPDATE",
-        `Forecast RM Manual Update: RM ${body.rm_slug} untuk ${body.month}/${body.year}`,
+        `Forecast RM Manual Update: item ${body.item_id} untuk ${body.month}/${body.year}`,
     );
     return sendSuccess(c, result, 200);
 };
 
 export const safetyRatioHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">>
+        Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year" | "add_ss_ratio">>
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.upsertSafetyRatio(body, actorEmail);
+    const result = await rmForecastService.upsertSafetyRatio({ ...body, rm_slug: body.item_id }, actorEmail);
     await logActivity(
         c,
         "UPDATE",
-        `Forecast RM %SAFETY: RM ${body.rm_slug} -> ${body.add_ss_ratio}%`,
+        `Forecast RM %SAFETY: item ${body.item_id} -> ${body.add_ss_ratio}%`,
     );
     return sendSuccess(c, result, 200);
 };
@@ -113,74 +113,74 @@ export const deleteByPeriodHandler = async (c: Context) => {
 };
 
 export const resetHandler = async (c: Context) => {
-    const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
+    const { item_id } = getValidated<ParamForecastRmDTO>(c, "param");
     const { month, year } = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">>>(c, "query");
     const actor = auditIdentityOf(c.get("user") as RequestUser);
     const result = await rmForecastService.resetByRm(
-        rm_slug,
+        item_id,
         Number(month),
         Number(year),
         actor,
     );
-    await logActivity(c, "DELETE", `Forecast RM Reset RM: ${rm_slug} untuk ${month}/${year}`);
+    await logActivity(c, "DELETE", `Forecast RM Reset RM: ${item_id} untuk ${month}/${year}`);
     return sendSuccess(c, result, 200);
 };
 
 export const totalNeedHorizonHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">>
+        Required<Pick<RequestForecastRmDTO, "item_id" | "total_need_horizon">>
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.upsertTotalNeedHorizon(body, actorEmail);
+    const result = await rmForecastService.upsertTotalNeedHorizon({ ...body, rm_slug: body.item_id }, actorEmail);
     await logActivity(
         c,
         "UPDATE",
-        `Forecast RM Total Need Horizon: RM ${body.rm_slug} -> ${body.total_need_horizon} bln`,
+        `Forecast RM Total Need Horizon: item ${body.item_id} -> ${body.total_need_horizon} bln`,
     );
     return sendSuccess(c, result, 200);
 };
 
 export const safetyPercentageHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">>
+        Required<Pick<RequestForecastRmDTO, "item_id" | "safety_percentage">>
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.upsertSafetyPercentage(body, actorEmail);
+    const result = await rmForecastService.upsertSafetyPercentage({ ...body, rm_slug: body.item_id }, actorEmail);
     await logActivity(
         c,
         "UPDATE",
-        `Forecast RM % Safety: RM ${body.rm_slug} -> ${body.safety_percentage}%`,
+        `Forecast RM % Safety: item ${body.item_id} -> ${body.safety_percentage}%`,
     );
     return sendSuccess(c, result, 200);
 };
 
 export const bulkResetHandler = async (c: Context) => {
-    const body = getValidated<Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>>(c, "json");
+    const body = getValidated<Required<Pick<RequestForecastRmDTO, "item_ids" | "month" | "year">>>(c, "json");
     const actor = auditIdentityOf(c.get("user") as RequestUser);
     const result = await rmForecastService.bulkReset(
-        body.rm_slugs,
+        body.item_ids,
         Number(body.month),
         Number(body.year),
         actor,
     );
-    await logActivity(c, "DELETE", `Forecast RM Bulk Reset: ${body.rm_slugs.length} RM untuk ${body.month}/${body.year}`);
+    await logActivity(c, "DELETE", `Forecast RM Bulk Reset: ${body.item_ids.length} item untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };
 
 export const saveWorkOrderHandler = async (c: Context) => {
     const body = getValidated<RequestRmWorkOrderSaveDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.saveWorkOrder(body, actorEmail);
-    await logActivity(c, "UPDATE", `Forecast RM Workorder Draft: ${body.rm_slug} ${body.month}/${body.year}`);
+    const result = await rmForecastService.saveWorkOrder({ ...body, rm_slug: body.item_id }, actorEmail);
+    await logActivity(c, "UPDATE", `Forecast RM Workorder Draft: ${body.item_id} ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };
 
 export const resetWorkOrderHandler = async (c: Context) => {
-    const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
+    const { item_id } = getValidated<ParamForecastRmDTO>(c, "param");
     const { month, year, work_order_id, expected_version } = getValidated<QueryRmWorkOrderResetDTO>(c, "query");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.resetWorkOrder(rm_slug, month, year, work_order_id, expected_version, actorEmail);
-    await logActivity(c, "DELETE", `Forecast RM Workorder Reset: ${rm_slug} ${month}/${year}`);
+    const result = await rmForecastService.resetWorkOrder(item_id, month, year, work_order_id, expected_version, actorEmail);
+    await logActivity(c, "DELETE", `Forecast RM Workorder Reset: ${item_id} ${month}/${year}`);
     return sendSuccess(c, result, 200);
 };
 
@@ -191,56 +191,56 @@ export const listWorkOrdersHandler = async (c: Context) => {
 
 export const planningHorizonHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">>
+        Required<Pick<RequestRmPlanningDTO, "item_ids" | "total_need_horizon">>
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.setPlanningHorizon(body, actorEmail);
+    const result = await rmForecastService.setPlanningHorizon({ ...body, rm_slugs: body.item_ids }, actorEmail);
     await logActivity(
         c,
         "UPDATE",
-        `Forecast RM Planning Horizon: ${body.rm_slugs.length} RM -> ${body.total_need_horizon} bln`,
+        `Forecast RM Planning Horizon: ${body.item_ids.length} item -> ${body.total_need_horizon} bln`,
     );
     return sendSuccess(c, result, 200);
 };
 
 export const planningOverrideHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestRmPlanningDTO, "rm_slug" | "month" | "year" | "quantity">>
+        Required<Pick<RequestRmPlanningDTO, "item_id" | "month" | "year" | "quantity">>
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.savePlanningOverride(body, actorEmail);
+    const result = await rmForecastService.savePlanningOverride({ ...body, rm_slug: body.item_id }, actorEmail);
     await logActivity(
         c,
         "UPDATE",
-        `Forecast RM Need Override: RM ${body.rm_slug} ${body.month}/${body.year} = ${body.quantity}`,
+        `Forecast RM Need Override: item ${body.item_id} ${body.month}/${body.year} = ${body.quantity}`,
     );
     return sendSuccess(c, result, 200);
 };
 
 export const planningOverrideResetHandler = async (c: Context) => {
-    const { rm_slug } = getValidated<ParamRmPlanningDTO>(c, "param");
+    const { item_id } = getValidated<ParamRmPlanningDTO>(c, "param");
     const { month, year } = getValidated<
         Required<Pick<QueryForecastRmDTO, "month" | "year">>
     >(c, "query");
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await rmForecastService.resetPlanningOverride(
-        { rm_slug, month: Number(month), year: Number(year) },
+        { rm_slug: item_id, month: Number(month), year: Number(year) },
         actorEmail,
     );
-    await logActivity(c, "DELETE", `Forecast RM Need Override Reset: ${rm_slug} ${month}/${year}`);
+    await logActivity(c, "DELETE", `Forecast RM Need Override Reset: ${item_id} ${month}/${year}`);
     return sendSuccess(c, result, 200);
 };
 
 export const planningVisibilityHandler = async (c: Context) => {
     const body = getValidated<
-        Required<Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">>
+        Required<Pick<RequestRmPlanningDTO, "item_ids" | "month" | "year" | "hidden">>
     >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.setPlanningVisibility(body, actorEmail);
+    const result = await rmForecastService.setPlanningVisibility({ ...body, rm_slugs: body.item_ids }, actorEmail);
     await logActivity(
         c,
         "UPDATE",
-        `Forecast RM Planning Visibility: ${body.rm_slugs.length} RM ${body.month}/${body.year} -> ${body.hidden ? "HIDDEN" : "VISIBLE"}`,
+        `Forecast RM Planning Visibility: ${body.item_ids.length} item ${body.month}/${body.year} -> ${body.hidden ? "HIDDEN" : "VISIBLE"}`,
     );
     return sendSuccess(c, result, 200);
 };
