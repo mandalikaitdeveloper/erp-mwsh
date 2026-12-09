@@ -1,9 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
-import { INVENTORY_RM_KEY } from "@/lib/query-roots";
 import * as rmService from "./rm.service";
 import type { QueryRMDTO } from "./rm.schema";
 
-export { INVENTORY_RM_KEY };
+// Root key of every inventory RM query. A cache helper addresses it by this constant (FA06).
+export const INVENTORY_RM_KEY = "inventory.rm";
 
 export const inventoryRmQueries = {
     list: (params: QueryRMDTO) =>

@@ -1,11 +1,13 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 
+vi.mock("@/features/item/fg/fg.service", () => ({ create: vi.fn() }));
+vi.mock("@/features/item/rm/rm.service", () => ({ create: vi.fn() }));
 vi.mock("@/features/master/unit/unit.service", () => ({ list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), deleteUnit: vi.fn(), bulkDelete: vi.fn() }));
 vi.mock("@/features/master/size/size.service", () => ({ list: vi.fn() }));
 vi.mock("@/features/master/fg-category/fg-category.service", () => ({ list: vi.fn() }));
@@ -15,6 +17,8 @@ vi.mock("@/features/inventory/rm/sheet/sheet.service", () => ({ resyncOne: vi.fn
 vi.mock("@/features/suppliers/sheet/sheet.service", () => ({ resyncOne: vi.fn(), resyncFailed: vi.fn(), resyncAll: vi.fn(), getResyncAllStatus: vi.fn() }));
 vi.mock("@/features/suppliers/fragrance/sheet/sheet.service", () => ({ resyncOne: vi.fn(), resyncFailed: vi.fn(), resyncAll: vi.fn(), getResyncAllStatus: vi.fn() }));
 
+import * as itemFgService from "@/features/item/fg/fg.service";
+import * as itemRmService from "@/features/item/rm/rm.service";
 import * as unitService from "@/features/master/unit/unit.service";
 import * as sizeService from "@/features/master/size/size.service";
 import * as fgCategoryService from "@/features/master/fg-category/fg-category.service";
@@ -31,6 +35,8 @@ import { INVENTORY_FG_SHEET_KEY } from "@/features/inventory/fg/sheet/sheet.quer
 import { INVENTORY_RM_SHEET_KEY } from "@/features/inventory/rm/sheet/sheet.queries";
 import { SUPPLIER_SHEET_KEY } from "@/features/suppliers/sheet/sheet.queries";
 import { FRAGRANCE_SUPPLIER_SHEET_KEY } from "@/features/suppliers/fragrance/sheet/sheet.queries";
+import { useFormFgItem } from "@/features/item/fg/use.fg";
+import { useFormRmItem } from "@/features/item/rm/use.rm";
 import { useInventoryUnit } from "@/features/master/unit/use.unit";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
@@ -69,8 +75,6 @@ describe("hooks use the key and the function of their factory", () => {
         renderHook(() => void hook(), { wrapper });
         await waitFor(() => expect(service()).toHaveBeenCalledTimes(1));
         expect(qc.getQueryCache().findAll({ queryKey: [root] })).toHaveLength(1);
-        await qc.invalidateQueries({ queryKey: [root], type: "all" });
-        expect(service()).toHaveBeenCalledTimes(2);
     });
 
     it.each([
@@ -102,5 +106,46 @@ describe("hooks use the key and the function of their factory", () => {
         await waitFor(() => expect(unitService.detail).toHaveBeenCalledWith(5));
         expect(qc.getQueryCache().find({ queryKey: [INVENTORY_UNIT_KEY, 5] })).toBeDefined();
         expect(unitService.list).not.toHaveBeenCalled();
+    });
+});
+
+// AC43: a write hook refreshes a mounted picker through the owner root. The test runs the hook (mocked service) and
+// waits for the picker service to run again; it never calls `invalidateQueries` itself.
+describe("write hooks refresh the mounted pickers after success", () => {
+    const item = { id: "i-1", sku: "SKU-1" };
+
+    it("an FG item save refetches the unit picker and the size picker", async () => {
+        vi.mocked(unitService.list).mockResolvedValue(page as never);
+        vi.mocked(sizeService.list).mockResolvedValue(page as never);
+        vi.mocked(itemFgService.create).mockResolvedValue(item as never);
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => ({ units: useUnitSelector(), sizes: useSizeSelector(), form: useFormFgItem() }), { wrapper });
+        await waitFor(() => expect(unitService.list).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(sizeService.list).toHaveBeenCalledTimes(1));
+
+        await act(async () => {
+            await result.current.form.create.mutateAsync({} as never);
+        });
+
+        await waitFor(() => expect(unitService.list).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(sizeService.list).toHaveBeenCalledTimes(2));
+        expect(rmCategoryService.list).not.toHaveBeenCalled();
+    });
+
+    it("an RM item save refetches the unit picker only", async () => {
+        vi.mocked(unitService.list).mockResolvedValue(page as never);
+        vi.mocked(sizeService.list).mockResolvedValue(page as never);
+        vi.mocked(itemRmService.create).mockResolvedValue(item as never);
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => ({ units: useUnitSelector(), sizes: useSizeSelector(), form: useFormRmItem() }), { wrapper });
+        await waitFor(() => expect(unitService.list).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(sizeService.list).toHaveBeenCalledTimes(1));
+
+        await act(async () => {
+            await result.current.form.create.mutateAsync({} as never);
+        });
+
+        await waitFor(() => expect(unitService.list).toHaveBeenCalledTimes(2));
+        expect(sizeService.list).toHaveBeenCalledTimes(1);
     });
 });

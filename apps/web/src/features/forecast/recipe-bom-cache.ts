@@ -1,5 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { FORECAST_RECIPES_KEY, FORECAST_RECIPE_BOM_KEY, FORECAST_RM_KEY } from "./query-roots";
+import { FORECAST_RM_KEY } from "./rm/rm.queries";
+
+// Roots that no query defines today. A cache refresh still names them, so the value stays one constant.
+export const FORECAST_RECIPES_KEY = "forecast.recipes";
+export const FORECAST_RECIPE_BOM_KEY = "forecast.recipe.bom";
 
 export const invalidateRecipeBom = async (client: QueryClient): Promise<void> => {
   await Promise.all([

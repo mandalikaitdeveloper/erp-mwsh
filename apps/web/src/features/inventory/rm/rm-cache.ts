@@ -1,5 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { FORECAST_RM_KEY, INVENTORY_RM_KEY, RM_ISSUANCE_QUERY_ROOT } from "./query-roots";
+import { FORECAST_RM_KEY } from "@/features/forecast/rm/rm.queries";
+import { RM_ISSUANCE_QUERY_ROOT } from "@/features/inventory/issuance/rm/issuance.queries";
+import { INVENTORY_RM_KEY } from "./rm.queries";
 
 // The caches that list a raw material. An FG delete or restore moves its paired RM, so the
 // FG hook calls only this. `invalidateRecipeBom` already refreshes `forecast-rm` and keeps

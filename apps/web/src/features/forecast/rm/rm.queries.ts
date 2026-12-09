@@ -1,5 +1,4 @@
 import { queryOptions } from "@tanstack/react-query";
-import { FORECAST_RM_KEY } from "@/lib/query-roots";
 import * as forecastRmService from "./rm.service";
 import * as planningService from "./planning.service";
 import * as recommendationSettingsService from "./recommendation-settings.service";
@@ -9,6 +8,9 @@ import type {
     QueryForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { QueryRmWorkOrderHistoryDTO } from "@erp/shared/forecast/rm/work-order.schema";
+
+// Root key of every forecast RM query. A cache helper addresses it by this constant (FA06).
+export const FORECAST_RM_KEY = "forecast-rm";
 
 export const forecastRmKeys = {
     all: [FORECAST_RM_KEY] as const,

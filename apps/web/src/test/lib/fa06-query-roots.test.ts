@@ -19,12 +19,9 @@ import { FRAGRANCE_SUPPLIER_SHEET_KEY, fragranceSheetQueries } from "@/features/
 import { INVENTORY_FG_ISSUANCE_CHANNEL_KEY, channelQueries } from "@/features/inventory/issuance/channel/channel.queries";
 import { INVENTORY_FG_STOCK_REJECT_KEY, rejectQueries } from "@/features/inventory/fg/stock/reject/reject.queries";
 import { INVENTORY_RM_KEY, inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
-import {
-    FORECAST_RECIPES_KEY,
-    FORECAST_RECIPE_BOM_KEY,
-    FORECAST_RM_KEY,
-    RM_ISSUANCE_QUERY_ROOT,
-} from "@/lib/query-roots";
+import { FORECAST_RECIPES_KEY, FORECAST_RECIPE_BOM_KEY } from "@/features/forecast/recipe-bom-cache";
+import { FORECAST_RM_KEY } from "@/features/forecast/rm/rm.queries";
+import { RM_ISSUANCE_QUERY_ROOT } from "@/features/inventory/issuance/rm/issuance.queries";
 
 // FA06 (AC42, AC43): a cache call addresses the root constant of a factory. The constant keeps the value that
 // the hooks and the cache helpers used as a literal, so a refresh reaches the same cache entries as before.

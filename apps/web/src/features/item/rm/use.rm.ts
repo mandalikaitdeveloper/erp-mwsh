@@ -20,6 +20,7 @@ import type {
   ResponseItemDTO,
   ResponseReportRmItemDTO,
 } from "@erp/shared/item/item.schema";
+import { UNIT_PICKER_KEY } from "@/features/master/unit/unit.queries";
 import { ITEM_CATEGORY_KEY } from "../category/category.queries";
 import { ITEM_RM_KEY, itemRmQueries } from "./rm.queries";
 import * as rmService from "./rm.service";
@@ -53,8 +54,6 @@ function useInvalidateItemRm() {
     extraKeys.forEach((key) => void qc.invalidateQueries({ queryKey: [key], type: "all" }));
   };
 }
-
-const UNIT_PICKER_KEY = "master.unit";
 
 // ─── WRITE ─────────────────────────────────────────────────────────
 export function useFormRmItem() {

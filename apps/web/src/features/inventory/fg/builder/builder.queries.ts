@@ -1,4 +1,5 @@
-import { FORECAST_RECIPES_KEY, INVENTORY_RM_KEY } from "@/lib/query-roots";
+import { FORECAST_RECIPES_KEY } from "@/features/forecast/recipe-bom-cache";
+import { INVENTORY_RM_KEY } from "@/features/inventory/rm/rm.queries";
 import { SUPPLIER_KEY } from "@/features/suppliers/supplier.queries";
 import { INVENTORY_FG_KEY } from "../fg.queries";
 
