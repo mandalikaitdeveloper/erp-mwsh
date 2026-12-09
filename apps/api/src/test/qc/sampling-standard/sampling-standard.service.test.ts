@@ -850,6 +850,70 @@ describe("T9 save accepts only the ISO ranges (AC3, AC5, AC30, BR4, BR5, BR19)",
     });
 });
 
+// ─── CODE be review r1 F1: a legacy draft takes only the exact ISO cells (AC30, BR19) ─────
+// A legacy draft has no "Dikoreksi" mark, so its save needs n unit and Ac of every range and level to equal the ISO
+// cells of the AQL value of the save. The 15 ISO ranges alone are no proof of a refill.
+
+/** The ISO matrix of `aql` in the save form, from the ISO calculation of the service. */
+const isoSaveRanges = (aql: QCSamplingAqlDTO): MatrixRange[] =>
+    samplingIsoMatrix(aql).map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map((cell) => ({ ...cell })) }));
+
+describe("F1 a legacy draft is saved only with the exact ISO cells of its AQL value (AC30, BR19)", () => {
+    type LegacyCase = [label: string, stored: { aql: string; ranges: readonly MatrixRange[] }, save: { name?: string; aql: QCSamplingAqlDTO }];
+    const OLD_CELL_CASES: LegacyCase[] = [
+        ["AQL 4,0 → 1,0 with the old AQL 4,0 cells (501–1.200 × II keeps Ac 7)", { aql: "4.000", ranges: templateRanges() }, { aql: 1 }],
+        ["a new name, the 15 ISO ranges, and old cells of n 2 Ac 0", { aql: "1.000", ranges: matrixOf(ISO_BOUNDS) }, { name: "Draft baru", aql: 1 }],
+    ];
+
+    test.each(OLD_CELL_CASES)("F1 a legacy draft with ISO ranges saved with %s answers 422 VALIDATION_ERROR on ranges; nothing stored", async (_label, stored, save) => {
+        const legacy = await commitTemplateDraft(observer, { name: "Draft", aql: stored.aql, ranges: stored.ranges, iso_based: false });
+        const draft = await service.detail(legacy.slug);
+        const before = await samplingState(observer);
+
+        const refusal = service.save(legacy.slug, saveInputFrom(draft, save), MANAGER);
+
+        await expect(refusal).rejects.toMatchObject({ ...VALIDATION, details: [{ path: ["ranges"] }] });
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("F1 a legacy draft refilled at AQL 1,0 with one corrected cell (501–1.200 × II, Ac 3) answers 422 VALIDATION_ERROR; nothing stored", async () => {
+        const legacy = await commitTemplateDraft(observer, { name: "Draft", aql: "1.000", ranges: LEGACY_RANGES });
+        const draft = await service.detail(legacy.slug);
+        const before = await samplingState(observer);
+        const corrected = withCell(isoSaveRanges(1), 501, "II", { sample_size: 80, ac: 3 });
+
+        await expect(service.save(legacy.slug, saveInputFrom(draft, { aql: 1, ranges: corrected }), MANAGER)).rejects.toMatchObject(VALIDATION);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("F1 a legacy draft with the exact ISO cells of AQL 1,0, ranges and cells in another order, is saved; it stays legacy", async () => {
+        const legacy = await commitTemplateDraft(observer, { name: "Draft", aql: "4.000", ranges: templateRanges(), iso_based: false });
+        const draft = await service.detail(legacy.slug);
+        const shuffled = isoSaveRanges(1).reverse().map((range) => ({ ...range, cells: [...range.cells].reverse() }));
+
+        const saved = await service.save(legacy.slug, saveInputFrom(draft, { aql: 1, ranges: shuffled }), MANAGER);
+
+        expect(saved.iso_based).toBe(false);
+        expect(saved.aql).toBe(1);
+        expect(answerMatrix(saved.ranges)).toEqual(isoAnswer(1));
+    });
+
+    test("F1 an ISO draft keeps its corrections: AQL 4,0 → 1,0 with the old cells is saved, and each cell that differs from AQL 1,0 is marked corrected", async () => {
+        const draft = await createDraft();
+
+        const saved = await service.save(draft.slug, saveInputFrom(draft, { aql: 1 }), MANAGER);
+
+        expect(saved.iso_based).toBe(true);
+        expect(saved.aql).toBe(1);
+        const cells = saved.ranges.flatMap((range) => range.cells.map((cell) => ({ lot_min: range.lot_min, ...cell })));
+        expect(cells.find((cell) => cell.lot_min === 501 && cell.level === "II")).toEqual({
+            lot_min: 501, level: "II", sample_size: 80, ac: 7, re: 8, iso_sample_size: 80, iso_ac: 2, is_corrected: true,
+        });
+        expect(cells.every((cell) => cell.is_corrected === (cell.sample_size !== cell.iso_sample_size || cell.ac !== cell.iso_ac))).toBe(true);
+    });
+});
+
 describe("T9 a published or archived version never changes (AC12, BR7)", () => {
     for (const status of ["PUBLISHED", "ARCHIVED"] as const) {
         test(`T9 a save and a delete of a ${status} version answer 409 SAMPLING_STANDARD_PUBLISHED; the row does not change`, async () => {

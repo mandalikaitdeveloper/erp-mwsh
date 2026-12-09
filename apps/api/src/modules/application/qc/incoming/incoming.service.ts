@@ -76,6 +76,7 @@ import {
 } from "./internal/incoming-arrival.shared.js";
 import {
     ResponseQCIncomingSchema,
+    type QCIncomingDecisionItemInputDTO,
     type QCSamplingPlanDTO,
     type QCSamplingPlanStoredDTO,
     type QueryQCIncomingDTO,
@@ -129,22 +130,9 @@ export type CountIncomingInput = {
 export type DecideIncomingInput = {
     expected_version: number;
     idempotency_key: string;
-    decision_items: Array<{
-        lot_slug: string;
-        expected_lot_version: number;
-        good_qty: number;
-        reject_qty: number;
-        reason?: string | undefined;
-        notes?: string | undefined;
-        /** The `plan_key` of the plan the reader saw (BR12); without it the plan check of the lot is skipped. */
-        sampling_plan_key?: string | undefined;
-        /**
-         * A PUBLISHED version that the user chose for this lot, and its reason (sampling-standard-simplify BR12, BR13).
-         * Absent: the lot uses the default version. The route schema requires the reason with the version.
-         */
-        sampling_standard_slug?: string | undefined;
-        sampling_reason?: string | undefined;
-    }>;
+    // The wire item of the shared contract (H01): the lot, the quantities, the plan key the reader saw (BR12), and a
+    // chosen PUBLISHED version with its reason (sampling-standard-simplify BR12, BR13).
+    decision_items: QCIncomingDecisionItemInputDTO[];
 };
 export type CorrectIncomingInput = {
     expected_version: number;

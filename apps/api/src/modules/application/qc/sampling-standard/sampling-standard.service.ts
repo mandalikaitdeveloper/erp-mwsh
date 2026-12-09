@@ -20,6 +20,7 @@ import { samplingIsoMatrix } from "../internal/sampling-iso.shared.js";
 import {
     businessDateValue,
     insertSamplingMatrix,
+    isSamplingIsoCells,
     isSamplingIsoRanges,
     loadStandard,
     samplingStandardInclude,
@@ -82,6 +83,8 @@ const notIsoRanges = () =>
     new ValidationError("Rentang lot harus 15 rentang ISO 2859-1. Isi ulang matriks dari tabel ISO.", [
         { path: ["ranges"], message: "Rentang lot harus 15 rentang ISO 2859-1. Isi ulang matriks dari tabel ISO." },
     ]);
+const LEGACY_CELLS_MESSAGE = "Draf lama hanya memakai sel ISO dari Nilai AQL tanpa koreksi. Isi ulang matriks dari tabel ISO. Untuk mengoreksi sel, buat versi baru.";
+const notIsoCells = () => new ValidationError(LEGACY_CELLS_MESSAGE, [{ path: ["ranges"], message: LEGACY_CELLS_MESSAGE }]);
 
 // The unique expression index on lower(btrim(name)) (data.md → Column decisions, BR2).
 const NAME_INDEX = "qc_sampling_standards_name_key";
@@ -165,15 +168,16 @@ async function refuseLegacyShape(operation: SamplingStandardOperation, actor: QC
 
 // ─── Locks ───────────────────────────────────────────────────────────────────
 type LockedStandard = { id: string; slug: string; status: QCSamplingStandardStatus; version: number };
+type LockedDraft = LockedStandard & { iso_based: boolean };
 type LockedVersion = LockedStandard & { is_default: boolean };
 
 /**
  * Locks the standard row (FOR UPDATE, D14), then checks its state under that lock (D12): no row → 404, a published
  * or archived version → 409 SAMPLING_STANDARD_PUBLISHED (AC12), another row version → 409 STALE_VERSION.
  */
-async function lockDraft(tx: QCClient, slug: string, expectedVersion: number): Promise<LockedStandard> {
-    const [row] = await tx.$queryRaw<LockedStandard[]>`
-        SELECT id, slug, status::text AS status, version FROM qc_sampling_standards WHERE slug = ${slug} FOR UPDATE
+async function lockDraft(tx: QCClient, slug: string, expectedVersion: number): Promise<LockedDraft> {
+    const [row] = await tx.$queryRaw<LockedDraft[]>`
+        SELECT id, slug, status::text AS status, version, iso_based FROM qc_sampling_standards WHERE slug = ${slug} FOR UPDATE
     `;
     if (!row) throw samplingStandardNotFound();
     if (row.status !== "DRAFT") throw publishedVersion();
@@ -405,7 +409,8 @@ export const createLegacy = (data: RequestQCSamplingStandardCreateLegacyDTO, act
 
 /**
  * "Simpan" (BR4, BR19): replaces the whole draft, its name, ranges, and cells included, and raises `version` by 1.
- * The ranges are the 15 ISO ranges, also for a legacy draft, which keeps iso_based false. Throws 404
+ * The ranges are the 15 ISO ranges, also for a legacy draft, which keeps iso_based false and takes only the exact ISO
+ * cells of the saved AQL value (AC30). Throws 404
  * SAMPLING_STANDARD_NOT_FOUND, 409 SAMPLING_STANDARD_PUBLISHED, 409 STALE_VERSION, 409 SAMPLING_STANDARD_NAME_TAKEN,
  * 409 IDEMPOTENCY_CONFLICT, and 422 VALIDATION_ERROR.
  */
@@ -417,6 +422,9 @@ export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO,
             const locked = await lockDraft(tx, slug, data.expected_version);
             // A draft rule (flow.md → Status lifecycle): a published or archived version answers its 409 first (AC12).
             if (!isSamplingIsoRanges(data.ranges)) throw notIsoRanges();
+            // BR19, AC30: a legacy draft has no "Dikoreksi" mark, so it takes only the ISO cells of the saved AQL value.
+            // The 15 ISO ranges are no proof of a refill. An ISO draft keeps its corrections: the detail marks them.
+            if (!locked.iso_based && !isSamplingIsoCells(data.ranges, data.aql)) throw notIsoCells();
             // before_state is read under the row lock, before any row changes (data.md → Data rules).
             const before = toDetail(await loadStandard(tx, locked.id));
             await tx.qCSamplingStandard.update({

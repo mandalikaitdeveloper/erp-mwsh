@@ -4,6 +4,7 @@ import type { QCSamplingPlanDTO, QCSamplingPlanLiveDTO, ResponseQCIncomingDTO } 
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { logger } from "../../../lib/logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
@@ -819,6 +820,23 @@ describe("T13 reason (AC16, AB3)", () => {
         expect(await decisionStateOf(seeded)).toEqual(before);
     });
 
+    test("CODE be r1 F2: a reason with a NUL character for 'Kritis AQL 1,0' answers 422 VALIDATION_ERROR on sampling_reason; no decision, posting, or plan row", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const chosen = await chosenPlanOf(seeded, kritis);
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: kritis.slug, sampling_reason: "Botol\u0000kaca", sampling_plan_key: chosen.plan_key }]);
+        const before = await decisionStateOf(seeded);
+
+        const res = await postDecision(seeded, request, CHOOSER);
+
+        expect(res.status).toBe(422);
+        const body = (await res.json()) as { code: string; details?: Array<{ path: Array<string | number> }> };
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.details?.map((issue) => issue.path)).toEqual([["decision_items", 0, "sampling_reason"]]);
+        expect(await decisionStateOf(seeded)).toEqual(before);
+        expect(before).toMatchObject({ decisions: 0, plans: 0 });
+    });
+
     test("T13 a reason of 500 characters is accepted and stored whole", async () => {
         const { kritis } = await publishUmumAndKritis();
         const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
@@ -997,5 +1015,94 @@ describe("T13 old retry (L464)", () => {
         // The controller adds the replay mark to the stored result (incoming.controller.ts → decisionHandler).
         expect(((await res.json()) as { data: unknown }).data).toEqual({ ...stored, replayed: true });
         expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+});
+
+// ─── CODE be r1 F3: the request log of the decision route (S03, BR13) ────────
+// "Alasan memakai standar ini" is free text that the key filter of the logger does not mask. The request log keeps the
+// metadata of a decision request without its body, accepted or refused; the activity log keeps its line.
+
+const LOG_REASON = "Alasan-F3-request-log";
+const decisionPathOf = (seeded: SeededPlanIncoming): string => `/api/app/qc/incoming/${seeded.slug}/decisions`;
+
+/** A POST of the decision request with an explicit Content-Length, so the raw-body re-read path of a refusal is reachable. */
+const postDecisionWithLength = async (seeded: SeededPlanIncoming, request: DecideIncomingInput, perms: readonly string[]): Promise<Response> => {
+    const token = await encryptAccess({ sub: STAFF.id, role: "staff", perms: [...perms], is_system: false, email: STAFF.email });
+    const text = JSON.stringify(request);
+    return app.request(decisionPathOf(seeded), {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Content-Length": String(Buffer.byteLength(text)) },
+        body: text,
+    });
+};
+
+/** The activity log rows of the seeded Incoming: the controller names its slug. */
+const activityOf = (seeded: SeededPlanIncoming) => prisma.loggingActivity.findMany({
+    where: { description: { contains: seeded.slug } },
+    orderBy: { id: "asc" },
+    select: { email: true, activity: true, description: true },
+});
+
+describe("CODE be r1 F3 the request log keeps no body of a decision request (S03, BR13)", () => {
+    const http = spyOn(logger, "http");
+    const warn = spyOn(logger, "warn");
+    const requestLogsFor = (path: string): Array<Record<string, unknown>> =>
+        ([...http.mock.calls, ...warn.mock.calls] as unknown[][])
+            .map((call) => call[1] as Record<string, unknown> | undefined)
+            .filter((meta): meta is Record<string, unknown> => meta?.["path"] === path);
+    const loggedText = (): string => JSON.stringify([http.mock.calls, warn.mock.calls]);
+
+    afterAll(() => {
+        http.mockRestore();
+        warn.mockRestore();
+    });
+
+    test("F3 an accepted decision on 'Kritis AQL 1,0' with a reason: one log entry with the method, the path, status 201, and the request id, no body, no reason; one activity log row", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const chosen = await chosenPlanOf(seeded, kritis);
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: kritis.slug, sampling_reason: LOG_REASON, sampling_plan_key: chosen.plan_key }]);
+        const activityBefore = await activityOf(seeded);
+        http.mockClear();
+        warn.mockClear();
+
+        const res = await postDecisionWithLength(seeded, request, CHOOSER);
+
+        expect(res.status).toBe(201);
+        const entries = requestLogsFor(decisionPathOf(seeded));
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({ method: "POST", status: 201, requestId: expect.any(String) });
+        expect(entries[0]).not.toHaveProperty("body");
+        expect(loggedText()).not.toContain(LOG_REASON);
+        expect((await activityOf(seeded)).slice(activityBefore.length)).toEqual([
+            { email: STAFF.email, activity: "CREATE", description: expect.stringContaining(seeded.slug) },
+        ]);
+        expect((await markedPlansOf(seeded)).get(seeded.lot_slugs[0]!)?.chosen_reason).toBe(LOG_REASON);
+    });
+
+    type RefusedCase = [label: string, status: number, code: string, perms: readonly string[], row: (versionSlug: string) => Pick<DecisionRow, "sampling_standard_slug" | "sampling_reason">];
+    const REFUSED_CASES: RefusedCase[] = [
+        ["a reason without a version (the refused body is re-read)", 422, "VALIDATION_ERROR", CHOOSER, () => ({ sampling_reason: LOG_REASON })],
+        ["a choice without qc:incoming:sampling-choose (refused after validation)", 403, "FORBIDDEN", DECIDER, (slug) => ({ sampling_standard_slug: slug, sampling_reason: LOG_REASON })],
+    ];
+
+    test.each(REFUSED_CASES)("F3 a refused decision with %s: one log entry with the answer status and the request id, no body, no reason; no activity log row", async (_label, status, code, perms, rowOf) => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, ...rowOf(kritis.slug) }]);
+        const activityBefore = await activityOf(seeded);
+        http.mockClear();
+        warn.mockClear();
+
+        const res = await postDecisionWithLength(seeded, request, perms);
+
+        expect(res.status).toBe(status);
+        expect(await codeOf(res)).toBe(code);
+        const entries = requestLogsFor(decisionPathOf(seeded));
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({ method: "POST", status, requestId: expect.any(String) });
+        expect(entries[0]).not.toHaveProperty("body");
+        expect(loggedText()).not.toContain(LOG_REASON);
+        expect(await activityOf(seeded)).toEqual(activityBefore);
     });
 });

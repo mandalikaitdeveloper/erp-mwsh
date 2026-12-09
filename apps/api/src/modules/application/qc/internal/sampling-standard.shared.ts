@@ -3,6 +3,7 @@ import type { QCSamplingPlanStoredDTO } from "@erp/shared/qc/incoming/incoming.s
 import {
     QC_SAMPLING_AQL_VALUES,
     QCSamplingAqlSchema,
+    type QCSamplingAqlDTO,
     type ResponseQCSamplingStandardDTO,
     type ResponseQCSamplingStandardListItemDTO,
 } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
@@ -212,6 +213,10 @@ export const isSamplingIsoRanges = (ranges: ReadonlyArray<{ lot_min: number; lot
 
 const isoCellKey = (lotMin: number, lotMax: number | null, level: string): string => `${lotMin}:${lotMax ?? ""}:${level}`;
 
+/** The ISO cells of one AQL value by range and level. */
+const isoCellMap = (aql: QCSamplingAqlDTO): Map<string, SamplingIsoCell> =>
+    new Map(samplingIsoMatrix(aql).flatMap((range) => range.cells.map((cell) => [isoCellKey(range.lot_min, range.lot_max, cell.level), cell] as const)));
+
 /**
  * The ISO cells of a version by range and level, or null for a legacy version (iso_based false, BR19). The check
  * qc_sampling_standards_iso_check keeps the AQL value of an ISO version one of the six (BR3).
@@ -220,7 +225,21 @@ const isoCellsOf = (row: Pick<SamplingStandardRow, "iso_based" | "aql">): Map<st
     if (!row.iso_based) return null;
     const aql = QCSamplingAqlSchema.safeParse(row.aql.toNumber());
     if (!aql.success) return null;
-    return new Map(samplingIsoMatrix(aql.data).flatMap((range) => range.cells.map((cell) => [isoCellKey(range.lot_min, range.lot_max, cell.level), cell] as const)));
+    return isoCellMap(aql.data);
+};
+
+/**
+ * True when `ranges`, in any order, hold exactly the ISO cells of `aql`: one cell for each ISO range and level, with
+ * the ISO n unit and Ac. A legacy draft has no "Dikoreksi" mark, so its save takes only these cells (BR19, AC30).
+ */
+export const isSamplingIsoCells = (ranges: SamplingMatrixInput, aql: QCSamplingAqlDTO): boolean => {
+    const iso = isoCellMap(aql);
+    const sent = ranges.flatMap((range) => range.cells.map((cell) => ({ key: isoCellKey(range.lot_min, range.lot_max, cell.level), cell })));
+    if (sent.length !== iso.size || new Set(sent.map(({ key }) => key)).size !== iso.size) return false;
+    return sent.every(({ key, cell }) => {
+        const target = iso.get(key);
+        return target !== undefined && target.sample_size === cell.sample_size && target.ac === cell.ac;
+    });
 };
 
 /**
