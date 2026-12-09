@@ -817,6 +817,15 @@ function pruneOrphanLabels(items: SidebarItemConfig[]): SidebarItemConfig[] {
  * labels are pruned. Items without a `perm` always pass, so an unannotated tree
  * is returned unchanged.
  */
+const TEMPORARY_RM_URL = "/forecast/rm-tmp";
+
+/** While FG Forecast is active, a group with an RM master child reads "Rekomendasi"; the Sementara one stays distinct. */
+function recommendationGroupTitle(group: SidebarItemConfig): string | undefined {
+  const master = group.items?.find((child) => child.rmPlanningGroup === "ALL");
+  if (!master) return group.title;
+  return master.url === TEMPORARY_RM_URL ? "Rekomendasi Sementara" : "Rekomendasi";
+}
+
 export function filterSidebarItems(
   items: SidebarItemConfig[],
   can: PermPredicate,
@@ -838,11 +847,7 @@ export function filterSidebarItems(
       if (children.some((c) => c.url || c.items?.length)) {
         kept.push({
           ...item,
-          title:
-            fgForecastActive &&
-            item.items.some((child) => child.rmPlanningGroup === "ALL")
-              ? "Rekomendasi"
-              : item.title,
+          title: fgForecastActive ? recommendationGroupTitle(item) : item.title,
           items: children,
         });
       }
