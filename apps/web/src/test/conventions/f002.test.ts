@@ -62,8 +62,8 @@ test("F002: a stale baseline entry fails when the hook no longer exists", () => 
     expect(v[0]!.message).toContain("Stale");
 });
 
-test("F002: the real baseline holds the 22 QC wrapper hooks and is registered", () => {
-    expect(F002_BASELINE.size).toBe(22);
+test("F002: the real baseline holds the 22 QC wrapper hooks and the 24 direct hooks, and is registered", () => {
+    expect(F002_BASELINE.size).toBe(46);
     expect(rules).toContain(f002);
 });
 
@@ -103,4 +103,48 @@ test("F002: a helper hook that mixes useQuery with a wrapper through a helper is
     );
     expect(v).toHaveLength(1);
     expect(v[0]!.message).toContain("useQuery");
+});
+
+const DIRECT_PATH = "/repo/apps/web/src/features/thing/use.thing.ts";
+
+test("F002: flags a direct useMutation hook named useSaveThing (FD10)", () => {
+    const v = createF002(new Set()).check(
+        hooks(`export const useSaveThing = () => useMutation({ mutationFn: async () => 1 });`, DIRECT_PATH),
+    );
+    expect(v).toHaveLength(1);
+    expect(v[0]!.rule).toBe("F002");
+    expect(v[0]!.message).toContain("useSaveThing");
+});
+
+test("F002: passes a direct useMutation hook named useFormThing or useActionThing", () => {
+    const v = createF002(new Set()).check(
+        hooks(
+            `export const useFormThing = () => useMutation({ mutationFn: async () => 1 });
+             export function useActionThing() { const m = useMutation({ mutationFn: async () => 1 }); return m; }`,
+            DIRECT_PATH,
+        ),
+    );
+    expect(v).toEqual([]);
+});
+
+test("F002: flags a direct useMutation reached through a local helper hook", () => {
+    const v = createF002(new Set()).check(
+        hooks(
+            `const useInner = () => useMutation({ mutationFn: async () => 1 });
+             export const useSaveThing = () => useInner();`,
+            DIRECT_PATH,
+        ),
+    );
+    expect(v).toHaveLength(1);
+});
+
+test("F002: a baseline entry silences a direct hook; renaming it makes the entry stale", () => {
+    const entry = new Set(["src/features/thing/use.thing.ts#useSaveThing"]);
+    const code = `export const useSaveThing = () => useMutation({ mutationFn: async () => 1 });`;
+    expect(createF002(entry).check(hooks(code, DIRECT_PATH))).toEqual([]);
+    const renamed = createF002(entry).check(
+        hooks(code.replace("useSaveThing", "useFormThing"), DIRECT_PATH),
+    );
+    expect(renamed).toHaveLength(1);
+    expect(renamed[0]!.message).toContain("Stale");
 });

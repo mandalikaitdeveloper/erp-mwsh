@@ -1,0 +1,32 @@
+// FD04: route files whose validateSearch calls .parse (sweep: T29).
+// Generated from today's violations. A stale entry fails the check: delete the entry when its violation is fixed.
+// Never add an entry; fix the new violation instead.
+export const FD04_BASELINE: readonly string[] = [
+    "src/app/(application)/activity-log/index.tsx",
+    "src/app/(application)/forecast/index.tsx",
+    "src/app/(application)/forecast/others.tsx",
+    "src/app/(application)/forecast/rm.tsx",
+    "src/app/(application)/inventory/fg/index.tsx",
+    "src/app/(application)/inventory/fg/stock/index.tsx",
+    "src/app/(application)/inventory/fg/stock/summary/index.tsx",
+    "src/app/(application)/inventory/issuance/channels/index.tsx",
+    "src/app/(application)/inventory/issuance/fg/index.tsx",
+    "src/app/(application)/inventory/issuance/fg/rekap/index.tsx",
+    "src/app/(application)/inventory/issuance/rm/index.tsx",
+    "src/app/(application)/inventory/issuance/rm/rekap/index.tsx",
+    "src/app/(application)/inventory/rm/index.tsx",
+    "src/app/(application)/inventory/rm/stock/index.tsx",
+    "src/app/(application)/inventory/rm/stock/summary/index.tsx",
+    "src/app/(application)/master/charge-category/index.tsx",
+    "src/app/(application)/outlet/index.tsx",
+    "src/app/(application)/production/recipe/index.tsx",
+    "src/app/(application)/purchase/po/$slug/edit.tsx",
+    "src/app/(application)/purchase/po/deleted-drafts/index.tsx",
+    "src/app/(application)/purchase/po/new/index.tsx",
+    "src/app/(application)/suppliers/fragrance/index.tsx",
+    "src/app/(application)/suppliers/index.tsx",
+    "src/app/(application)/warehouse/$slug/index.tsx",
+    "src/app/(application)/warehouse/stock-opname/$slug/index.tsx",
+    "src/app/(application)/warehouse/transfer/index.tsx",
+    "src/app/(application)/warehouse/transfer/new.tsx",
+];
