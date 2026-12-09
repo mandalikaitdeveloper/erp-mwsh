@@ -3,7 +3,7 @@ import prisma from "../../../../../config/prisma.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, type WarehouseScope } from "../../warehouse.shared.js";
-import { likePattern } from "../../stock/stock.utils.js";
+import { likeContains } from "../../../../../lib/sql-like.js";
 import { ITEM_STOCK_GROUP_JOINS, ITEM_STOCK_READ_TX, beginItemStockRead, goodReservationOf, itemStockGroupOrder } from "../stock/stock-read.shared.js";
 import type { QueryItemStockTabDTO, ResponseItemStockTabDTO } from "./tab.schema.js";
 
@@ -61,7 +61,7 @@ const tabFrom = (filter: TabFilter, extraJoin: Prisma.Sql = Prisma.empty): Prism
     WHERE i.deleted_at IS NULL
     ${filter.itemType ? Prisma.sql`AND i.type = ${filter.itemType}::"ItemType"` : Prisma.empty}
     ${filter.search
-        ? Prisma.sql`AND (i.sku ILIKE ${likePattern(filter.search)} OR i.name ILIKE ${likePattern(filter.search)})`
+        ? Prisma.sql`AND (i.sku ILIKE ${likeContains(filter.search)} OR i.name ILIKE ${likeContains(filter.search)})`
         : Prisma.empty}
     ${filter.includeZero ? Prisma.empty : Prisma.sql`AND COALESCE(t.total_qty, 0) <> 0`}`;
 

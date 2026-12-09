@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { likePattern } from "../../stock/stock.utils.js";
+import { likeContains } from "../../../../../lib/sql-like.js";
 import type { ItemStockReadClient } from "../stock/stock-read.shared.js";
 
 // Read SQL of the outlet item stock (docs/modules/warehouse/item-stock/api.md → S7f delta; README BR76, BR84). The statements read the item
@@ -12,7 +12,7 @@ export type OutletStockFilter = { search: string | undefined; outletSlug: string
 const viewWhere = (filter: OutletStockFilter): Prisma.Sql => {
     const outlet = filter.outletSlug ? Prisma.sql`AND o.slug = ${filter.outletSlug}` : Prisma.empty;
     const text = filter.search
-        ? Prisma.sql`AND (i.sku ILIKE ${likePattern(filter.search)} OR i.name ILIKE ${likePattern(filter.search)})`
+        ? Prisma.sql`AND (i.sku ILIKE ${likeContains(filter.search)} OR i.name ILIKE ${likeContains(filter.search)})`
         : Prisma.empty;
     return Prisma.sql`o.deleted_at IS NULL AND i.deleted_at IS NULL AND i.type = 'FG'::"ItemType" ${outlet} ${text}`;
 };

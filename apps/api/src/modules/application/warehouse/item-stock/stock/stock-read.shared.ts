@@ -1,7 +1,7 @@
 import { Prisma, type ItemType, type PrismaClient, type StockCondition } from "@prisma/client";
 import { BUSINESS_TIME_ZONE } from "@erp/shared/lib/period-month";
 import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../../../../lib/table-report.js";
-import { likePattern } from "../../stock/stock.utils.js";
+import { likeContains } from "../../../../../lib/sql-like.js";
 import type { QueryItemStockDTO, QueryItemStockSummaryDTO } from "./stock.schema.js";
 
 // Read SQL of Daftar and Ringkasan (docs/modules/warehouse/item-stock-live/flow.md → Reads). The statements read the
@@ -84,7 +84,7 @@ export const ITEM_STOCK_SUMMARY_SORT: Record<QueryItemStockSummaryDTO["sortBy"],
 // Live items of one type, with the search of SKU or name (api.md → Request rules).
 const itemWhere = (itemType: ItemType, search: string | undefined): Prisma.Sql => {
     const text = search
-        ? Prisma.sql`AND (i.sku ILIKE ${likePattern(search)} OR i.name ILIKE ${likePattern(search)})`
+        ? Prisma.sql`AND (i.sku ILIKE ${likeContains(search)} OR i.name ILIKE ${likeContains(search)})`
         : Prisma.empty;
     return Prisma.sql`i.type = ${itemType}::"ItemType" AND i.deleted_at IS NULL ${text}`;
 };
