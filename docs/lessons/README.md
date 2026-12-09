@@ -474,6 +474,7 @@ Lesson ids on staging differ from main for these lessons:
 - The Redis owner rule L367 from main is already folded as L378.
 - The subagent audit lesson L390 from main is L433.
 - The list search loading lessons L501–L503 from main are L502–L504.
+- The FG Grouping bound lesson L504 from main is L518 (back-merge #841/#842/#843). Main records of `forecast-group-alerts` keep L504.
 - The review spec lesson L352 from main is L359, and the whoami fetch lesson L360 from main is L371 (merged earlier with an edited rule).
 | L439 | 2026-12-05 | docs | Before discovery of a print change, read the DS-P rules in docs/DESIGN.md and the existing print colors. | print, DS-P01, grayscale, design, discovery | active |
 | L440 | 2026-12-05 | backend | Give each table-report projection value its own column; a cell holds one primitive and row keys match columns. | report, projection, ResponseTableReportSchema, ReportCellSchema, print, columns | active |
@@ -554,3 +555,5 @@ Lesson ids on staging differ from main for these lessons:
 | L515 | 2026-12-08 | process | Before a design names a new import column, read the existing header list of that import. | import, csv, column, header, collision, design | active |
 | L516 | 2026-12-08 | process | When a design renames an endpoint, list every old response field and keep or drop each one. | endpoint, rename, response, fields, design, contract | active |
 | L517 | 2026-12-08 | docs | Before you commit a generated QA table, check every row has the header cell count. | qa, report, table, pipe, markdown, generated | active |
+| L518 | 2026-12-08 | backend | When two contracts write or read the same column, give them one shared bound constant. | bound, max, percentage, decimal, zod, parse, contract, column | active |
+| L519 | 2026-12-09 | review | Create a review checkout in the session scratchpad, not in a shared `/tmp` path. | review, worktree, checkout, tmp, codex, BLOCKED, scratchpad | active |

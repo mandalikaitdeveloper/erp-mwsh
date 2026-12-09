@@ -5,6 +5,7 @@ import {
   buildSalesHistoryMap,
   hasPercentageMonthWithin,
   NO_SAFETY_ADDITION,
+  boostedSafetyStockQuantity,
   resolveScopedSafetyAddition,
   type ForecastRow,
 } from "../internal/forecast.mapper.utils.js";
@@ -14,6 +15,7 @@ import {
   loadForecastSafetyContext,
   loadForecastSafetySettings,
   maxSalesWindow,
+  hasTemporarySafetyBoost,
   resolveSafetyScope,
   type ForecastSafetyContext,
   type ForecastSafetySettings,
@@ -104,6 +106,8 @@ export const loadBomProjection = async (
    * A caller that read only the settings passes them: the projection then loads ranks and Toko after its candidate check (S22).
    */
   safetyContext?: ForecastSafetyContext | ForecastSafetySettings,
+  /** Recommendation Sementara: no Safety Stock Toko and Gudang, and the Top 6 safety boost of Forecast FG Sementara. */
+  temporaryView = false,
 ): Promise<Map<string, BomFgProjectionEntry>> => {
   if (fgIds.length === 0) return new Map();
 
@@ -149,7 +153,7 @@ export const loadBomProjection = async (
     mode.source === "FORECAST"
       ? db.fGSafetyStock.findMany({
           where: { fg_id: { in: eligibleIds }, item_id: null, month: period.start_month, year: period.start_year },
-          select: { fg_id: true, safety_stock_quantity: true, safety_stock_ratio: true, additional_ratio: true },
+          select: { fg_id: true, safety_stock_quantity: true, safety_stock_ratio: true, additional_ratio: true, avg_forecast: true },
         })
       : Promise.resolve([]),
   ]);
@@ -196,7 +200,7 @@ export const loadBomProjection = async (
       : undefined;
     // BR8, BR13: the same scope, sales window, application months, and effective classification as the Forecast FG list.
     const scope = context ? resolveSafetyScope(fg.forecast_param?.forecast_group?.id, context) : undefined;
-    const safetyAddition = grossFgIds?.has(fg.id) || !context || !scope
+    const safetyAddition = temporaryView || grossFgIds?.has(fg.id) || !context || !scope
       ? NO_SAFETY_ADDITION
       : resolveScopedSafetyAddition({
           gate: { isOthers: effectiveIsOthers(fg, m1Row), hasPercentageMonth: hasPercentageMonthWithin(months, fgForecasts, scope.applicationMonths) },
@@ -236,10 +240,16 @@ export const loadBomProjection = async (
     // Whole FG units, like the Safety Stock FC cell of Forecast FG; the recipe conversion rounds the same way.
     // An FG Others has no safety line in either FG Forecast state (BR4); its stored % Safety stays unread.
     // The FG opening stock does not reduce the safety line (rm-model-safety BR5).
+    // Recommendation Sementara: a Top 6 Main Bottle, Vial, or Atomizer FG reads %Safety + 100, like Forecast FG Sementara.
+    const boosted = temporaryView && !!fcSafety && !!context
+      && hasTemporarySafetyBoost(fg.forecast_param?.forecast_group?.id, fg.forecast_param?.forecast_role, context.ranks);
+    const safetyPercentage = m1Row?.status === "FINALIZED" && m1Row.safety_percentage_snapshot != null
+      ? Number(m1Row.safety_percentage_snapshot) : Number(fg.forecast_param?.safety_percentage ?? 0);
+    const percentageSafety = fcSafety && boosted ? boostedSafetyStockQuantity(fcSafety, safetyPercentage) : Number(fcSafety?.safety_stock_quantity ?? 0);
     const safetyValue = fg.is_others
       ? 0
       : mode.source === "FORECAST"
-        ? (modelSafety ? modelSafety.safetyLine : safetyInsideM1 ? 0 : Math.round(Number(fcSafety?.safety_stock_quantity ?? 0)))
+        ? (modelSafety ? modelSafety.safetyLine : safetyInsideM1 ? 0 : Math.round(percentageSafety))
         : calculateBomSafety(issuance.map(entry => entry.actual_sales), Number(fg.forecast_param?.safety_percentage ?? 0), false, mode.windowMonths);
     const safetyStock: BomAmount = { available: true, value: safetyValue };
     // Safety Stock Toko and Gudang are inside Forecast M1, so the projection carries no outlet line.

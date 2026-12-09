@@ -66,6 +66,7 @@ const toParams = (query: QueryForecastRmDTO): QueryParams => {
         visibility: parsed.visibility,
         work_order_review: parsed.work_order_review,
         category_slugs: parsed.category_slugs,
+        ...(parsed.temporary_view ? { temporary_view: true } : {}),
     };
 };
 

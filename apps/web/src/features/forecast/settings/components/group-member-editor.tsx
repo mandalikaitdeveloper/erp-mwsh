@@ -6,21 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Search } from "lucide-react";
 import { GroupMemberCard } from "./group-member-card";
-import { GroupDiagnostics } from "./group-diagnostics";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useDebounce } from "@/shared/hooks";
 import { useItemOptionsQuery } from "@/features/forecast/settings/use.settings";
-import type {
-    ResponseForecastGroupMemberDTO,
-    ResponseForecastDiagnosticDTO,
-} from "@erp/shared/forecast/settings/group.schema";
+import type { ResponseForecastGroupMemberDTO } from "@erp/shared/forecast/settings/group.schema";
 import { RequestForecastGroupMemberSchema } from "@erp/shared/forecast/settings/group.schema";
 import type { ResponseForecastItemOptionDTO } from "@erp/shared/forecast/settings/item-option.schema";
 
 interface GroupMemberEditorProps {
     members: ResponseForecastGroupMemberDTO[];
-    diagnostics?: ResponseForecastDiagnosticDTO[];
     onChange: (members: ResponseForecastGroupMemberDTO[]) => void;
     onAddMember: (item: ResponseForecastItemOptionDTO) => void;
     onValidityChange?: (valid: boolean) => void;
@@ -28,7 +23,6 @@ interface GroupMemberEditorProps {
 
 export function GroupMemberEditor({
     members,
-    diagnostics = [],
     onChange,
     onAddMember,
     onValidityChange,
@@ -88,9 +82,6 @@ export function GroupMemberEditor({
 
     return (
         <div className="flex flex-col gap-4">
-            {/* Diagnostics */}
-            <GroupDiagnostics diagnostics={diagnostics} members={members} />
-
             {/* Totals */}
             <div className="flex items-center gap-5 rounded-md border border-border bg-muted/50 p-3">
                 <div className="flex items-center gap-2">

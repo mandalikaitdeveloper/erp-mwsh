@@ -984,3 +984,34 @@ describe("GET /forecast/rm — Model safety line (rm-model-safety)", () => {
         expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [9, 0, 0, 0], safety: 7999992000000000 });
     });
 });
+
+test("Recommendation Sementara: temporary_view reaches the list, the detail, and the print report (no Gudang, Top 6 safety + 100)", async () => {
+    const { rmSlug } = await seedActivePlanningFixture();
+    const previous = await readGudangColumns();
+    const group = await prisma.forecastGroup.create({ data: { name: `${RM_PREFIX}TMP group`, name_key: `${RM_PREFIX}tmp-group` } });
+    const period = { start_month: 10, start_year: 2026, horizon: 2, search: `${RM_PREFIX}CORE` };
+    try {
+        await pinGudang(20);
+        // The only group with Sales M−1 (120) has rank 1. %Safety 10 with avg 90 stores Safety FC 9; + 100 gives 9 + 90 = 99.
+        await prisma.finishGoodForecastParam.updateMany({ where: { fg: { code: `${FG_PREFIX}CORE` } }, data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" } });
+        await prisma.fGSafetyStock.updateMany({ where: { fg: { code: `${FG_PREFIX}CORE` } }, data: { avg_forecast: 90 } });
+
+        const plain = (await rmForecastService.get(period)).items[0]!;
+        const temporary = (await rmForecastService.get({ ...period, temporary_view: true })).items[0]!;
+        const detail = await rmForecastService.detail(rmSlug, 10, 2026, 2, true);
+        const report = await rmForecastService.reportRows({ scope: "ALL", query: { ...period, temporary_view: true }, columns: ["rm_code", "safety_stock"] });
+
+        // Safety × recipe 2: stored 9 → 18; Sementara 99 → 198.
+        expect(plain.effective_safety_stock).toBe(18);
+        expect(temporary.effective_safety_stock).toBe(198);
+        expect(detail.effective_safety_stock).toBe(198);
+        expect(JSON.stringify(report.rows)).toContain("198");
+        // Gudang 24 per FG month leaves the need: M1 100 + 24 − 150 → 0 and M2 100 + 24 − 26 = 98, against 0 and 50 without it.
+        expect(plain.monthly_data.map((month) => month.final_forecast)).toEqual([0, 196]);
+        expect(temporary.monthly_data.map((month) => month.final_forecast)).toEqual([0, 100]);
+    } finally {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+        await prisma.finishGoodForecastParam.updateMany({ where: { forecast_group_id: group.id }, data: { forecast_group_id: null } });
+        await prisma.forecastGroup.delete({ where: { id: group.id } });
+    }
+});
