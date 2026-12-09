@@ -1,7 +1,8 @@
 import { describe, test, expect, afterEach } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import { getLatest, refresh } from "../../../modules/application/master/exchange-rate/exchange-rate.service.js";
+import { getLatest } from "../../../lib/exchange-rate.js";
+import { refresh } from "../../../modules/application/master/exchange-rate/exchange-rate.service.js";
 import { ServiceUnavailableError } from "../../../lib/errors.js";
 import type { BiRates } from "../../../modules/application/master/exchange-rate/exchange-rate.schema.js";
 
