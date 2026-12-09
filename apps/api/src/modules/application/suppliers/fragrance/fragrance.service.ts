@@ -58,7 +58,10 @@ const mapResponse = (row: Supplier): ResponseFragranceDTO => ({
     updated_at: row.updated_at,
 });
 
-const FRAGRANCE_SORT_KEYS = new Set(["updated_at", "created_at", "code", "name", "country", "phone", "currency", "source"]);
+// D05: the keys are the shared enum of the query; each key names its column.
+const FRAGRANCE_SORT_COLUMN: Record<NonNullable<QueryFragranceDTO["sortBy"]>, keyof Prisma.SupplierOrderByWithRelationInput> = {
+    name: "name", country: "country", updated_at: "updated_at", created_at: "created_at",
+};
 
 const buildReportWhere = (query: QueryFragranceDTO): Prisma.SupplierWhereInput => ({
         is_fragrance: true,
@@ -83,7 +86,7 @@ export const list = async (
 
     const where = buildReportWhere(query);
 
-    const sortKey = FRAGRANCE_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortKey = FRAGRANCE_SORT_COLUMN[query.sortBy ?? "updated_at"];
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
     const orderBy: Prisma.SupplierOrderByWithRelationInput[] = [{ [sortKey]: sortDir }, { slug: "asc" }];
 

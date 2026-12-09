@@ -203,7 +203,10 @@ const generateWarehouseSlug = async (name: string): Promise<string> => {
     return slug;
 };
 
-const WAREHOUSE_SORT_KEYS = new Set(["updated_at", "created_at", "name", "slug"]);
+// D05: the keys are the shared enum of the query; each key names its column.
+const WAREHOUSE_SORT_COLUMN: Record<NonNullable<QueryWarehouseDTO["sortBy"]>, keyof Prisma.WarehouseOrderByWithRelationInput> = {
+    updated_at: "updated_at", created_at: "created_at", name: "name",
+};
 
 // `transfers` is true only for a holder of warehouse:transfer:read (or a system position), BR2.
 export type ListOptions = { transfers: boolean };
@@ -258,7 +261,7 @@ export const list = async (
         stock_role: query.stock_role ?? NOT_SYSTEM_WAREHOUSE.stock_role,
     };
 
-    const sortKey = WAREHOUSE_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortKey = WAREHOUSE_SORT_COLUMN[query.sortBy ?? "updated_at"];
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
 
     const [items, total] = await Promise.all([
