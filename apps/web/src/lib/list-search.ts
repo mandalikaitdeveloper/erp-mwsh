@@ -10,7 +10,15 @@ export interface ListSearchOptions {
 // The one lenient search helper for every validateSearch (ADR 0026 §4, FD04).
 // A key that fails the schema is removed, so its default applies and the valid keys stay.
 // A key the schema does not know is dropped. The caller sets the unset keys itself when a parent route merges its raw search (A16).
-// It throws only when the defaults alone do not parse.
+// It never throws for a URL value. When the defaults alone do not parse (a required key is missing), it returns the known
+// keys from the defaults and `undefined` for the rest, so a bad URL never shows the route error page (BR33).
+function fallbackFromDefaults<T extends z.ZodType>(schema: T, defaults: Record<string, unknown>, known: string[] | null): z.output<T> {
+    const parsed = schema.safeParse(defaults);
+    if (parsed.success) return parsed.data;
+    const keys = known ?? Object.keys(defaults);
+    return Object.fromEntries(keys.map((key) => [key, defaults[key]])) as z.output<T>;
+}
+
 export function parseListSearch<T extends z.ZodType>(schema: T, search: Record<string, unknown>, options: ListSearchOptions = {}): z.output<T> {
     const textKeys = options.textKeys ?? [];
     const defaults = options.defaults ?? {};
@@ -30,7 +38,7 @@ export function parseListSearch<T extends z.ZodType>(schema: T, search: Record<s
             }),
         );
         // A failure on a key that the candidate does not hold would loop for ever: the defaults must parse.
-        if (invalid.size === 0) return schema.parse(defaults);
+        if (invalid.size === 0) return fallbackFromDefaults(schema, defaults, known);
         candidate = Object.fromEntries(Object.entries(candidate).filter(([key]) => !invalid.has(key)));
     }
 }

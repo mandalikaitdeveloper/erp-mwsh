@@ -101,9 +101,18 @@ describe("parseListSearch field by field", () => {
         expect(parseListSearch(period, { month: 3 }, { defaults })).toStrictEqual({ year: 2026, month: 3 });
     });
 
-    test("throws when the defaults do not parse, so the loop never runs for ever", () => {
-        const required = z.object({ code: z.string() });
+    test("never throws when the defaults do not parse: it returns the default keys and undefined for the rest", () => {
+        const required = z.object({ code: z.string(), page: z.number().int().default(1) });
 
-        expect(() => parseListSearch(required, {})).toThrow();
+        expect(parseListSearch(required, {})).toStrictEqual({ code: undefined, page: undefined });
+        expect(parseListSearch(required, { page: "x" })).toStrictEqual({ code: undefined, page: undefined });
+        expect(parseListSearch(required, { code: 5 }, { defaults: { page: 2 } })).toStrictEqual({ code: undefined, page: 2 });
+    });
+
+    test("keeps a valid key when a schema requires another key that the URL lacks", () => {
+        const required = z.object({ issue: z.string(), page: z.number().int().default(1) });
+
+        expect(parseListSearch(required, { page: 3, issue: "KEY" })).toStrictEqual({ issue: "KEY", page: 3 });
+        expect(() => parseListSearch(required, { page: 3 })).not.toThrow();
     });
 });
