@@ -554,3 +554,4 @@ Lesson ids on staging differ from main for these lessons:
 | L515 | 2026-12-08 | process | Before a design names a new import column, read the existing header list of that import. | import, csv, column, header, collision, design | active |
 | L516 | 2026-12-08 | process | When a design renames an endpoint, list every old response field and keep or drop each one. | endpoint, rename, response, fields, design, contract | active |
 | L517 | 2026-12-08 | docs | Before you commit a generated QA table, check every row has the header cell count. | qa, report, table, pipe, markdown, generated | active |
+| L518 | 2026-12-09 | process | A contract-lock task lists no path under `apps/api/src/`, tests included; the first be task writes them. | contract, lock, plan, migration, test, ownership | active |
