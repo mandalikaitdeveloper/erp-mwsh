@@ -78,7 +78,7 @@ the final release, after the release gate comparison.
 - Exists: item issuance `item_issuances (item_id, item_type, channel_id, year, month, qty Decimal(18,2))`, unique per
   item, channel, and month (`schema.prisma:2568-2589`). [Certain]
 - Exists: item stock live balance `readItemStockBalances` (`lib/item-stock-ledger.ts:255`) and a month read
-  `readItemStockAsOf` (`warehouse/item-stock/stock/stock-read.shared.ts:364`). Outlets are item stock locations (S7f). [Certain]
+  `readItemStockAsOf` (`warehouse/stock/stock-read.shared.ts:364`). Outlets are item stock locations (S7f). [Certain]
 - Exists: `Item` has `sku`, `type`, `name`, `status`, `category_id`, `size_id`, `gender`, `is_others`,
   `plan_purchase`, `unit_id`, `deleted_at`, and no slug (`schema.prisma:4105-4127`). [Certain]
 - Exists: Outlet Safety Stock matches the outlet sales code to the FG code
