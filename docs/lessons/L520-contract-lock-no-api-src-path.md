@@ -1,4 +1,4 @@
-# L518 — Keep apps/api/src out of the contract lock task
+# L520 — Keep apps/api/src out of the contract lock task
 
 Date: 2026-12-09 · Area: process · Source: review · Status: active
 Keywords: contract, lock, plan, migration, test, setup, ownership

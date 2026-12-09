@@ -267,7 +267,7 @@ rmForecastRoute.get(
     validate("param", ParamForecastRmSchema),
     validate(
         "query",
-        QueryForecastRmFieldsSchema.pick({ month: true, year: true, horizon: true }).required({ month: true, year: true }),
+        QueryForecastRmFieldsSchema.pick({ month: true, year: true, horizon: true, temporary_view: true }).required({ month: true, year: true }),
     ),
     detailHandler,
 );

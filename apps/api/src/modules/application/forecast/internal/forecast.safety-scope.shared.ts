@@ -57,8 +57,11 @@ export const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql
     ) AS "group_sales" ON "group_sales"."group_id" = "fg_group"."id"
 `;
 
-/** Item variant of `groupSalesJoin` (S8 BR2, BR5): item issuance of live ACTIVE FG items with an item parameter row. */
-export const itemGroupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
+/**
+ * Item variant of `groupSalesJoin` (S8 BR2, BR5): item issuance of live ACTIVE FG items with an item parameter row.
+ * `mainBottleOnly` sums only Main Bottle members (PP/PW/PU): it orders the list, never the rank.
+ */
+export const itemGroupSalesJoin = (period: ForecastPeriod, mainBottleOnly = false): Prisma.Sql => Prisma.sql`
     LEFT JOIN (
         SELECT "sales_param"."forecast_group_id" AS "group_id",
                SUM("sales"."qty") AS "total_sales"
@@ -73,6 +76,7 @@ export const itemGroupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma
           AND "sales_item"."is_others" = FALSE
           AND "sales_item"."status" = 'ACTIVE'
           AND "sales_param"."forecast_group_id" IS NOT NULL
+          ${mainBottleOnly ? Prisma.sql`AND "sales_param"."forecast_role" = 'MAIN_BOTTLE'` : Prisma.empty}
         GROUP BY "sales_param"."forecast_group_id"
     ) AS "group_sales" ON "group_sales"."group_id" = "fg_group"."id"
 `;
@@ -224,6 +228,19 @@ export const resolveSafetyScope = (
 ): SafetyScopeSettings => {
     const rank = groupId ? context.ranks.get(groupId) : undefined;
     return rank !== undefined && rank <= TOP_SCOPE_MAX_RANK ? context.scopes.top6 : context.scopes.others;
+};
+
+// Forecast Sementara (docs/plans/2026-12-08-forecast-fg-tmp.md): the roles that get the Top 6 safety boost.
+const TEMPORARY_BOOST_ROLES: ReadonlySet<string> = new Set(["MAIN_BOTTLE", "VIAL", "ATOMIZER"]);
+
+/** True for an FG of a Top 6 group (current rank) with role Main Bottle, Vial, or Atomizer. */
+export const hasTemporarySafetyBoost = (
+    groupId: string | null | undefined,
+    role: string | null | undefined,
+    ranks: ReadonlyMap<string, number>,
+): boolean => {
+    const rank = groupId ? ranks.get(groupId) : undefined;
+    return rank !== undefined && rank <= TOP_SCOPE_MAX_RANK && role != null && TEMPORARY_BOOST_ROLES.has(role);
 };
 
 /** The longest sales window of the two scopes, so a caller loads enough issuance months. */

@@ -351,6 +351,7 @@ The largest single module: 19 API files, 3 shared files, 30 API test files, 11 w
 - [ ] Work orders: `RMWorkOrder`, `RMWorkOrderChange`, partial unique indexes on `rm_id`; `prodev/work-order`.
 - [ ] Excluded barcode `FO-ALK`: confirm it keys on the SKU.
 - [ ] `@erp/shared` `forecast/rm`; web `forecast/rm`.
+- [ ] Recommendation Sementara (`/forecast/rm-tmp`, `temporary_view` on RM reads, back-merge #843, 2026-12-09): move it to items with the rest of `forecast/rm`. Its BOM projection (`recipe-bom.shared.ts`) reads old FG rows today; the Top 6 boost must read the item `fg_safety_stocks` rows.
 
 ### S4 — PO and QC accept FG items (migrate)
 

@@ -10,6 +10,7 @@ import {
     buildForecastResponse,
     buildSalesHistoryMap,
     hasPercentageMonthWithin,
+    NO_SAFETY_ADDITION,
     resolveScopedSafetyAddition,
     type ForecastRow,
     type SafetyStockRow,
@@ -17,6 +18,7 @@ import {
 import { assertForecastPeriodRange, shiftMonth } from "./forecast.period.utils.js";
 import {
     effectiveIsOthers,
+    hasTemporarySafetyBoost,
     itemGroupSalesJoin,
     loadForecastItemSafetyContext,
     loadForecastSafetySettings,
@@ -212,6 +214,7 @@ const loadShownNeedProduce = async (
     anchor: ForecastPeriod,
     settings: ForecastSafetySettings,
     isOthers: boolean,
+    options: { temporaryView?: boolean } = {},
 ): Promise<{ itemIds: string[]; needProduce: number[] }> => {
     // The live group id and the M1 classification come in the one candidate query; no query per item row.
     const candidates = await db.$queryRaw<Array<{
@@ -237,7 +240,7 @@ const loadShownNeedProduce = async (
             fetchSalesHistory(db, batchIds, anchor.year, anchor.month, salesMonths),
         ]);
         for (const row of batch) {
-            const addition = resolveScopedSafetyAddition({
+            const addition = options.temporaryView ? NO_SAFETY_ADDITION : resolveScopedSafetyAddition({
                 // BR13: a FINALIZED M1 row keeps its captured classification; a later master change does not move the sort.
                 gate: { isOthers: effectiveIsOthers(row, { status: row.m1_status, is_others_snapshot: row.is_others_snapshot }), hasPercentageMonth: row.model_used === "PERCENTAGE" },
                 scope: resolveSafetyScope(row.group_id, context),
@@ -309,7 +312,8 @@ export const getForecast = async (
         if (report.selectedIds && scopedCount !== report.selectedIds.length) throw new ConflictError("Pilihan data berubah. Refresh dan pilih ulang.");
         if (scopedCount > report.maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
     }
-    const salesJoin = itemGroupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1));
+    // The list orders groups by Main Bottle sales M−1; the Top 6 rank keeps the sales of every member.
+    const salesJoin = itemGroupSalesJoin(shiftMonth(anchorYear, anchorMonth, -1), true);
 
     let pageRows: ForecastPageIdRow[];
     let total: number;
@@ -330,7 +334,7 @@ export const getForecast = async (
         if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         if (total > NEED_PRODUCE_SORT_MAX_ROWS) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
         // The stored need_produce has no Safety Stock Toko and Gudang. Order by the shown value instead.
-        const shown = await loadShownNeedProduce(db, sourceSql, { year: anchorYear, month: anchorMonth }, await loadSettings(), isOthers);
+        const shown = await loadShownNeedProduce(db, sourceSql, { year: anchorYear, month: anchorMonth }, await loadSettings(), isOthers, { temporaryView: query.temporary_view });
         pageRows = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "it"."id" AS "item_id", "it"."sku" AS "sku"
             FROM "forecasts" AS "f"
@@ -486,7 +490,7 @@ export const getForecast = async (
                 ssByItemPeriod.get(item.id) ?? new Map(),
                 salesHistory,
                 stockByItem.get(item.id) ?? 0,
-                resolveScopedSafetyAddition({
+                query.temporary_view ? NO_SAFETY_ADDITION : resolveScopedSafetyAddition({
                     gate: { isOthers: effectiveIsOthers(item, m1Row), hasPercentageMonth: hasPercentageMonthWithin(monthsWindow, itemForecasts, scope.applicationMonths) },
                     scope,
                     fgCode: item.sku,
@@ -495,6 +499,7 @@ export const getForecast = async (
                 }),
                 query.is_others ?? false,
                 rankOf(item),
+                { temporarySafetyBoost: query.temporary_view === true && hasTemporarySafetyBoost(item.forecast_param?.forecast_group?.id, item.forecast_param?.forecast_role, safetyScopes.ranks) },
             );
         });
 

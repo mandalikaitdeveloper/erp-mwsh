@@ -121,8 +121,9 @@ export const detail = async (
     month: number,
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
+    temporaryView = false,
 ): Promise<ResponseForecastRmDTO> =>
-    withRmPlanningSnapshot(prisma, (db) => getForecastRmDetail(db, rm_slug, month, year, horizon));
+    withRmPlanningSnapshot(prisma, (db) => getForecastRmDetail(db, rm_slug, month, year, horizon, temporaryView));
 
 export const planningReport = async (
     request: QueryForecastRmDTO,

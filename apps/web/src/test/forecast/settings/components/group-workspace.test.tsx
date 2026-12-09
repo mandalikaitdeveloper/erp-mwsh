@@ -255,14 +255,16 @@ describe("GroupWorkspace", () => {
         expect(screen.queryByRole("button", { name: /coba lagi/i })).toBeNull();
     });
 
-    test("renders diagnostics once", () => {
+    // Group diagnostics are hidden by user decision (2026-12-08); the API still returns them.
+    test("does not render group diagnostics", () => {
         groupQueryState.data = {
             ...groupMock,
-            diagnostics: [{ code: "MISSING_ROLE" as const, severity: "WARNING" as const, details: "Peran belum dipilih" }],
+            diagnostics: [{ code: "EDAR_TOTAL_NOT_100" as const, severity: "WARNING" as const, details: "Total EDAR Main Bottle tidak sama dengan 100%" }],
         };
         render(<GroupWorkspace />, { wrapper });
         fireEvent.click(screen.getByText("Parfum A"));
-        expect(screen.getAllByText("Peran belum dipilih")).toHaveLength(1);
+        expect(screen.getByText("FG001")).toBeTruthy();
+        expect(screen.queryByText("Total EDAR Main Bottle tidak sama dengan 100%")).toBeNull();
     });
 
     test("disables and guards save while a visible required percentage is blank", () => {
@@ -281,7 +283,7 @@ describe("GroupWorkspace", () => {
         render(<GroupWorkspace />, { wrapper });
         fireEvent.click(screen.getByText("Parfum A"));
         fireEvent.change(screen.getByLabelText("SAFETY Parfum A EDP"), {
-            target: { value: "201" },
+            target: { value: "1000" },
         });
 
         const save = screen.getByRole("button", { name: /simpan grup/i }) as HTMLButtonElement;
