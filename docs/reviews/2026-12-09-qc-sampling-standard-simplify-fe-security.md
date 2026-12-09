@@ -2,18 +2,28 @@
 
 Skill: frontend-security-review
 Scope: apps/web (apps/web/src/features/qc/sampling-standard, apps/web/src/features/qc/incoming, apps/web/src/app/(application)/qc/sampling-standard, apps/web/src/components/layout/sidebar.config.ts)
-Range: `git diff 1b7a57979..HEAD -- apps/web` on `feature/qc-sampling-standard-simplify-fe` at `47a312301` (T16 `08f4ddd37`, T17 `8b0855c9d`, T18 `47a312301`).
+Range: `git diff 1b7a57979..HEAD -- apps/web` on `feature/qc-sampling-standard-simplify-fe` at `47a312301` (T16 `08f4ddd37`, T17 `8b0855c9d`, T18 `47a312301`). Continuation: `b53ca77f4` (FE-continuation, the accepted fixes).
 Reviewer: claude:claude-opus-5-5, FE self-review of its own code (gate protocol: a self-review does not close the gate).
 Findings:
 1. low — `apps/web/src/features/qc/incoming/components/incoming-sampling-standard-combobox.tsx:27` — API4, FD06. The combobox sends its search to the server without a debounce. Each keystroke starts one `GET /api/app/qc/sampling-standard?status=PUBLISHED&search=…` read. A term of 100 characters gives up to 100 trigram list reads. Each open lot combobox ("Ubah standar") keeps its own search, so the reads add up per lot. The server limits the term length and the list window, so the risk is load, not data.
    - Proposed fix: debounce the term with `useDebounce(search.trim(), 300)` from `@/shared/hooks`, as `inventory/fg/components/form/forecast-group-fields.tsx:37` and `rbac/division/components/org-chart-panel.tsx:27` do. Pass the debounced term to `useSamplingStandardPublishedSearch`. Add a UI case: type three characters, advance the timer, and assert one list call.
-   - Disposition: open (low). The coordinator accepts or rejects it. This checkpoint fixes nothing (`orchestrator` O6).
+   - Disposition: accepted by the coordinator (FE-continuation, item F1) and fixed in `b53ca77f4`.
 
-Remediation: none in this launch. Finding 1 is low; its proposed fix is above. No high or medium finding is open.
+Remediation: finding 1 is fixed in `b53ca77f4`. `incoming-sampling-standard-combobox.tsx` reads `useDebounce(search.trim(), 300)` from `@/shared/hooks` and passes that term to `useSamplingStandardPublishedSearch`. A burst of keystrokes now starts one list read with the trimmed term. The spinner follows the debounced term, so it shows only while the empty-term list loads. UI case `T18.16 FD06 sends one list read with the trimmed term after a burst of keystrokes` (`incoming-decision-dialog.test.tsx`) types "k", "kr", "kri", and "kri ". It asserts no new read at 299 ms, then exactly one read with `search: "kri"`. No high or medium finding is open.
 
-Re-review: no fix ran, so nothing was checked again. The checks below ran on `47a312301` before the evidence commit. The committed scan runs after this commit. Its output is in the T19 worker report and the O7 ledger row (gate protocol → Under the orchestrator).
+Re-review: finding 1 was checked again on `b53ca77f4`. RED before the fix: T18.16 failed with four list reads, one per keystroke ("k", "kr", "kri", "kri "). GREEN after the fix: the table below. The scan on `b53ca77f4` printed `security-quality: PASS (79 changed files, 1 security scope(s))`. The final fe track checks run after this evidence commit; their output is in the FE-continuation worker report.
 
-| Command | Exit | Result |
+| Command (on `b53ca77f4`) | Exit | Result |
+|---|---|---|
+| `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx` | 0 | 1 file, 76 passed (T18.16 included) |
+| `bun run --cwd apps/web test:logic src/test/qc/sampling-standard src/test/qc/incoming` | 0 | 15 files, 378 passed |
+| `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | 0 | zero diagnostics |
+| `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui --base 1b7a57979` | 0 | no hit (6a-6i, 2,741 added lines) |
+| `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | 0 | `security-quality: PASS (79 changed files, 1 security scope(s))` |
+
+The T19 checkpoint checks ran on `47a312301` before the T19 evidence commit:
+
+| Command (on `47a312301`) | Exit | Result |
 |---|---|---|
 | `bun run --cwd apps/web test:logic src/test/qc/sampling-standard src/test/qc/incoming src/test/rbac src/test/layout/sidebar.permissions.test.ts` | 0 | 32 files, 671 passed |
 | `bun run --cwd apps/web test:ui src/test/qc/sampling-standard src/test/qc/incoming` | 0 | 13 files, 451 passed |
@@ -49,7 +59,7 @@ None.
 
 ### Should fix
 
-None. Finding 1 is low.
+None. Finding 1 is low and fixed in `b53ca77f4`.
 
 ### Checklist
 
@@ -60,7 +70,7 @@ None. Finding 1 is low.
 5. **Rendering (FS03) — no issue.** Version name, AQL, reason (`chosen_reason`), actor, and toast titles render as React text. No `dangerouslySetInnerHTML`, print builder, `eval`, string timer, or user-derived `href`.
 6. **Redirects (FS04) — no issue.** Navigation targets are fixed route patterns with typed slug params. `reloadPage` calls `window.location.reload()` with no argument. No `next` parameter is new.
 7. **Errors (FS06) — no issue in new code.** New codes map to Indonesian notices: `SAMPLING_STANDARD_NAME_TAKEN` → "Nama versi sudah dipakai", `SAMPLING_STANDARD_IS_DEFAULT`, `SAMPLING_STANDARD_NOT_PUBLISHED`, `SAMPLING_STANDARD_NOT_ARCHIVED`, and `IDEMPOTENCY_REPLAY_UNAVAILABLE` → "Muat ulang halaman untuk memeriksa hasil". The server-message fallback in `refuse` and in the create failure was there at `1b7a57979`. The coordinator decided this pattern on 2026-12-04 (finding 5 of `2026-12-04-qc-sampling-standard-fe-security.md`). No `console.*` call is new.
-8. **Client trust and integrity (FF05, FS09, FS10, FS11, FS12) — finding 1 only touches load.** See the lifecycle table below. Create sends only `name`, `aql`, and `default_level` from the form. Save sends the contract fields of the draft. Neither sends `is_default`, `iso_based`, `status`, Re, or a version number. The decision sends `sampling_standard_slug` and `sampling_reason` only for a lot with an applicable default plan and a non-default choice (BR12, AC29). Its `sampling_plan_key` comes from the read that the dialog showed (L461). A chosen lot without a confirmed plan stops the submit before the request. The shared schema validates the reason (1–500, AC16). The server recomputes the plan and checks the key: verify after merge. URLs and query keys hold slugs, AQL values, status, paging, and a version-name search term only (FS11).
+8. **Client trust and integrity (FF05, FS09, FS10, FS11, FS12) — finding 1 only touched load; fixed in `b53ca77f4`.** See the lifecycle table below. Create sends only `name`, `aql`, and `default_level` from the form. Save sends the contract fields of the draft. Neither sends `is_default`, `iso_based`, `status`, Re, or a version number. The decision sends `sampling_standard_slug` and `sampling_reason` only for a lot with an applicable default plan and a non-default choice (BR12, AC29). Its `sampling_plan_key` comes from the read that the dialog showed (L461). A chosen lot without a confirmed plan stops the submit before the request. The shared schema validates the reason (1–500, AC16). The server recomputes the plan and checks the key: verify after merge. URLs and query keys hold slugs, AQL values, status, paging, and a version-name search term only (FS11).
 9. **Uploads and downloads — N/A.** The range adds no file input, upload, download, Blob, print, or CSV path.
 10. **Dependencies — N/A.** `apps/web/package.json`, `package.json`, and `bun.lock` have no diff in the range.
 
@@ -82,7 +92,7 @@ None. Finding 1 is low.
 
 - Idempotency: not found. Checked the key lifecycle of the seven standard writes and the decision: one key per attempt, a new key on a payload change, the key and payload kept while uncertain, release only on a listed post-replay code. Server replay, hash, and the old request shape (BR20): verify after merge.
 - Race conditions: not found. The shared slot claim blocks a parallel click on the version page and on the list. Plan reads are scoped to the session, and a late answer of another scope throws. Server table lock and `expected_version`: verify after merge.
-- N+1: not found as a per-row loop. The plan refresh reads once per chosen version, not per lot (`useQueries` over distinct versions). All comboboxes with an empty term share one query key. Finding 1 covers repeated reads per keystroke.
+- N+1: not found as a per-row loop. The plan refresh reads once per chosen version, not per lot (`useQueries` over distinct versions). All comboboxes with an empty term share one query key. Finding 1 covered repeated reads per keystroke; `b53ca77f4` debounces the term.
 - A01 Access control / API1 / API5 / API7: not found. Three UI layers per screen, keys from the registry, a mounted guard, and a session-scoped remount of the decision dialog. Route `requirePerm` and the per-item choose check: verify after merge. Tenant isolation: n/a under S09.
 - A02 Misconfiguration / API8: not found in the FE change. No transport, header, or build configuration change.
 - A03 Supply chain: n/a. The dependency diff is empty.
@@ -94,7 +104,7 @@ None. Finding 1 is low.
 - A09 Logging and alerting: not found in the FE change. No new console output.
 - A10 Exceptional conditions: not found as new. A failed plan read shows "Rencana sampling gagal dimuat" with "Coba Lagi", and "Simpan" waits. A gone version (404 or `SAMPLING_STANDARD_NOT_PUBLISHED`) falls back to the default with "Rencana berubah" (AC18).
 - API3 Object properties: not found in request construction. The converters pick contract fields only.
-- API4 Resource consumption: found (finding 1). Server list window and search length limit: verify after merge.
+- API4 Resource consumption: found (finding 1), fixed in `b53ca77f4`: one list read per 300 ms pause in typing. Server list window and search length limit: verify after merge.
 - API9 Inventory: not found. The five new endpoints of `api.md` each have one consumer: `iso-matrix`, `set-default`, `archive`, `restore`, `incoming/:slug/sampling-plans`.
 - API10 Third-party APIs: n/a. The track calls only the ERP API.
 
@@ -102,7 +112,7 @@ None. Finding 1 is low.
 
 Not security findings. They go to the continuation launch or the CODE review.
 
-- FD05 (`verify-greps` 6d): `apps/web/src/features/qc/incoming/use.incoming.ts:140` and `apps/web/src/features/qc/sampling-standard/use.sampling-standard.ts:67` call `fetchQuery`; `apps/web/src/test/qc/sampling-standard/sampling-standard.queries.test.ts:70` calls `fetchInfiniteQuery`. Proposed fix: use `client.query({ ...options, staleTime })` and `client.infiniteQuery(...)`, as `features/prodev/use.option.ts:60` does.
+- FD05 (`verify-greps` 6d): `apps/web/src/features/qc/incoming/use.incoming.ts:140` and `apps/web/src/features/qc/sampling-standard/use.sampling-standard.ts:67` call `fetchQuery`; `apps/web/src/test/qc/sampling-standard/sampling-standard.queries.test.ts:70` calls `fetchInfiniteQuery`. Proposed fix: use `client.query({ ...options, staleTime })` and `client.infiniteQuery(...)`, as `features/prodev/use.option.ts:60` does. Fixed in `b53ca77f4` (FE-continuation, item F2); `verify-greps` has no hit.
 
 ### Checked, no issue
 
