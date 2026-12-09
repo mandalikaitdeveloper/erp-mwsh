@@ -586,14 +586,14 @@ For the user, who owns deploys (Rollout note only; no step is asked here).
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (start bundle approved 2026-12-09, user Mikael Aditya N: docs + plan approved, executors confirmed; the boundary questions of this single holder are answered by mode 1)
 - Transport: `orca` (pipeline)
 - Orchestrator: claude:opus-5.5
 - Doc author: claude:sonnet-5.5
 - Doc reviewer: codex:gpt-6-luna high
 - Main executor (contract, T6–T11): claude:sonnet-5.5
 - Parallel executors: `be = claude:sonnet-5.5; fe = claude:sonnet-5.5` (more `be` tracks are allowed, all claude:sonnet-5.5; one large backend task per worker launch, L215)
-- Per-position fields: `SA executor = claude:sonnet-5.5; Contract executor = claude:sonnet-5.5; be run shape = orca worker, own worktree; fe run shape = orca worker, own worktree; Code reviewer (branch) = codex:gpt-6-luna medium (cli, read-only); QA final reviewer = PENDING`
+- Per-position fields: `SA executor = claude:sonnet-5.5; Contract executor = claude:sonnet-5.5; be run shape = orca worker, own worktree; fe run shape = orca worker, own worktree; Code reviewer (branch) = codex:gpt-6-luna medium (cli, read-only); QA final reviewer = codex:gpt-6-luna medium (cli, read-only; start bundle 2026-12-09)`
 - Code reviewer: codex:gpt-6-luna medium (cli, read-only row)
 - Review cap: 5
 - Finish: push, draft PR to `staging`, CI check
@@ -619,3 +619,4 @@ Format and writer: `docs/ai-development-flow.md` §7. Each position adds its own
 | review | PLAN r1–r3 | codex:gpt-6-luna high | 9d24f2daf, 067304cac, 06b340b23 | codex exec -s read-only (cli row) | 0 | docs/reviews/2026-12-08-stock-module-refactor-plan-r1..r3.md: REVISE ×3 (content findings fixed; P*-F1 is procedural: the orchestrator records it) |
 | review | DESIGN r4 | codex:gpt-6-luna high | d2438133c | `codex exec -s read-only` (cli row), delta 06b340b23..d2438133c | 0 | `docs/reviews/2026-12-08-stock-module-refactor-design-r4.md`: APPROVED |
 | review | PLAN r4 | codex:gpt-6-luna high | 0163cacd3 | `codex exec -s read-only` (cli row), delta 06b340b23..0163cacd3 | 1, 1, 0 | `docs/reviews/2026-12-08-stock-module-refactor-plan-r4.md`: APPROVED (two launches failed with no internet on 2026-12-08; no lesson, L343) |
+| start bundle | – | user (Mikael Aditya N) | f5dca2e82 | AskUserQuestion | – | Docs + plan approved; Execution mode 1; executors claude:sonnet-5.5 confirmed; QA final reviewer codex:gpt-6-luna medium; PRD row → planned (Next: ARC) |
