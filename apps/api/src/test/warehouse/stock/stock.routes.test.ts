@@ -23,6 +23,19 @@ const ROUTES = [
     { path: `${BASE}/rm/locations`, own: RM, other: FG, schema: ResponseItemStockLocationsSchema },
 ] as const;
 
+// AB1 (stock-module-refactor): the key of the Detail Gudang tab does not open the item stock screens.
+const TAB_KEY = "warehouse:stock:read";
+
+describe("AB1: the tab key warehouse:stock:read does not open the item stock routes", () => {
+    for (const route of ROUTES) {
+        test(`GET ${route.path} answers 403 for a token with only the tab key`, async () => {
+            const res = await get(route.path, await tokenWith([TAB_KEY]));
+
+            expect(res.status).toBe(403);
+        });
+    }
+});
+
 // ADR 0026, decision n: the Daftar and the Ringkasan take 1–500 with default 25. Validation answers before any read.
 describe("item stock list take (ADR 0026)", () => {
     const LISTS = [
