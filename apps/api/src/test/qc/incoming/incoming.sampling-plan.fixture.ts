@@ -301,21 +301,29 @@ export const publishNamedVersion = (
     });
 
 /**
- * Commits a default move to `standard` as "Jadikan Default" does (BR9): the old mark goes first, as the partial unique
- * index needs, then the target takes it; each changed row raises `version` by 1. One transaction, so the deferred
- * rule `qc_sampling_standards_default_exists` sees one default at the commit.
+ * The default move to `standard` as "Jadikan Default" does (BR9), in the open transaction of `client`: the old mark goes
+ * first, as the partial unique index needs, then the target takes it; each changed row raises `version` by 1.
+ */
+export const applyDefaultMove = async (client: Client, standard: StandardRow): Promise<void> => {
+    await client.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = false, "version" = "version" + 1 WHERE "is_default" AND "id" <> ${standard.id}`);
+    await client.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = true, "version" = "version" + 1 WHERE "id" = ${standard.id}`);
+};
+
+/** "Arsipkan" of a published version that is not the default (BR10), in the open transaction of `client`. */
+export const applyArchive = async (client: Client, standard: StandardRow): Promise<void> => {
+    await client.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED', "version" = "version" + 1 WHERE "id" = ${standard.id}`);
+};
+
+/**
+ * Commits a default move to `standard` (`applyDefaultMove`). One transaction, so the deferred rule
+ * `qc_sampling_standards_default_exists` sees one default at the commit.
  */
 export const commitDefaultMove = (client: Client, standard: StandardRow): Promise<void> =>
-    committed(client, async () => {
-        await client.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = false, "version" = "version" + 1 WHERE "is_default" AND "id" <> ${standard.id}`);
-        await client.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = true, "version" = "version" + 1 WHERE "id" = ${standard.id}`);
-    });
+    committed(client, () => applyDefaultMove(client, standard));
 
-/** Commits "Arsipkan" of a published version that is not the default (BR10). */
+/** Commits "Arsipkan" of a published version that is not the default (`applyArchive`). */
 export const commitArchive = (client: Client, standard: StandardRow): Promise<void> =>
-    committed(client, async () => {
-        await client.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED', "version" = "version" + 1 WHERE "id" = ${standard.id}`);
-    });
+    committed(client, () => applyArchive(client, standard));
 
 /** The matrix of version 2 of T15.5, T15.9, and T15.11: the template, with the Level III cell of 3201–10000 at n unit 200, Ac 14. */
 export const versionTwoRanges = (): MatrixRange[] => withCell(templateRanges(), 3201, "III", { sample_size: 200, ac: 14 });
@@ -356,8 +364,18 @@ export const planKeysOf = async (seeded: SeededPlanIncoming, indexes: readonly n
     });
 };
 
-/** One decision item: the lot by input index, the quantities, and the plan key to send (absent: no field). */
-export type DecisionRow = { lot: number; good: number; reject?: number; sampling_plan_key?: string };
+/**
+ * One decision item: the lot by input index, the quantities, and the plan key to send (absent: no field). A chosen
+ * version and its reason (plan 2026-12-09, BR12, BR13) are sent only when given.
+ */
+export type DecisionRow = {
+    lot: number;
+    good: number;
+    reject?: number;
+    sampling_plan_key?: string;
+    sampling_standard_slug?: string;
+    sampling_reason?: string;
+};
 
 /**
  * The decision request of the given rows on a fresh detail read: the current Incoming and lot versions, the given
@@ -383,6 +401,8 @@ export const decisionRequestOf = async (
                 reject_qty: row.reject ?? 0,
                 ...(row.reject !== undefined && row.reject > 0 && { reason: "Kemasan rusak" }),
                 ...(row.sampling_plan_key !== undefined && { sampling_plan_key: row.sampling_plan_key }),
+                ...(row.sampling_standard_slug !== undefined && { sampling_standard_slug: row.sampling_standard_slug }),
+                ...(row.sampling_reason !== undefined && { sampling_reason: row.sampling_reason }),
             };
         }),
     };

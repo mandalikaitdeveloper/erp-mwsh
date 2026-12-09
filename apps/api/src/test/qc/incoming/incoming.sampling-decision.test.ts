@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import pg from "pg";
-import type { QCSamplingPlanDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCSamplingPlanDTO, QCSamplingPlanLiveDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -23,12 +23,15 @@ import { cleanupCoverage, incomingOf } from "./incoming.coverage.fixture.js";
 import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
     cleanupPlanIncoming,
+    commitArchive,
+    commitDefaultMove,
     countedLot,
     decisionRequestOf,
     decisionStateOf,
     giveRmUnit,
     pcsItem,
     planKeysOf,
+    publishNamedVersion,
     publishPlanVersion,
     renameRmUnit,
     seedPlanIncoming,
@@ -96,19 +99,23 @@ const planRowsOf = async (seeded: SeededPlanIncoming) => {
     return new Map(rows.map(({ decision, lot_qty, ...row }) => [decision.lot.slug, { ...row, lot_qty: lot_qty.toFixed(2) }]));
 };
 
-/** The stored form of a live applicable plan: the same values, never provisional, without the key (api.md → state table row 1). */
 /**
- * The stored form of a live plan. Since plan 2026-12-09 the stored plan names its version but carries no default mark
- * of today (`is_default`); its `was_default` and `chosen_reason` read empty until the decision write stores them (T13).
+ * The stored form of a live applicable plan: the same values, never provisional, without the key (api.md → state table
+ * row 1). Since plan 2026-12-09 the stored plan names its version but carries no default mark of today (`is_default`).
+ * It keeps whether the version was the default at the decision and the reason of a chosen version (BR13, T13): by
+ * default the marks of a decision on the default version.
  */
-const storedFormOf = (plan: QCSamplingPlanDTO | undefined) => {
+const storedFormOf = (
+    plan: QCSamplingPlanDTO | undefined,
+    marks: { was_default: boolean; chosen_reason: string | null } = { was_default: true, chosen_reason: null },
+) => {
     if (plan?.state !== "APPLICABLE" || plan.plan_key === undefined) throw new Error("the lot has no live applicable plan");
     const { is_default: _isDefault, ...standard } = plan.standard;
     return {
         state: plan.state, standard, level: plan.level, lot_min: plan.lot_min, lot_max: plan.lot_max,
         lot_qty: plan.lot_qty, is_provisional: false, cell_sample_size: plan.cell_sample_size, cell_ac: plan.cell_ac,
         sample_size: plan.sample_size, ac: plan.ac, re: plan.re, full_inspection: plan.full_inspection,
-        was_default: null, chosen_reason: null,
+        ...marks,
     };
 };
 
@@ -557,8 +564,10 @@ describe("T15.17 no N+1 (N11)", () => {
             expect(lotUnitReadsOf(trace.statements)).toBe(1);
             // The one read of the active version (flow.md): one statement for each of its three tables, the answer build included.
             expect(["qc_sampling_standards", "qc_sampling_ranges", "qc_sampling_cells"].map((table) => readsOf(trace.statements, table))).toEqual([1, 1, 1]);
-            // The other mention is the stored plans of the answer, which join the labels of their versions.
-            expect(mentionsOf(trace.statements, "qc_sampling_standards")).toBe(2);
+            // The other mentions: the table lock in SHARE mode before the read (flow.md → Locks step 4, T13), and the
+            // stored plans of the answer, which join the labels of their versions.
+            expect(mentionsOf(trace.statements, "qc_sampling_standards")).toBe(3);
+            expect(trace.statements.filter((text) => /LOCK TABLE\s+"?qc_sampling_standards"?\s+IN SHARE MODE/.test(text))).toHaveLength(1);
             // The plan rows of all decisions: one insert.
             expect(insertsInto(trace.statements, "qc_decision_sampling_plans")).toBe(1);
             // The RM units of the answer build: one statement.
@@ -650,5 +659,327 @@ describe("T15.18 Tracking cleanup precondition (N2)", () => {
         expect(await trackingRowsOf(po, incomingSlug)).toEqual(TRACKING_GONE);
         // The file leaves no version behind (L494).
         expect(await prisma.qCSamplingStandard.count()).toBe(0);
+    });
+});
+
+// ─── T13 (plan 2026-12-09-qc-sampling-standard-simplify): the chosen version in the decision write ───────────
+// docs/modules/qc/sampling-standard-simplify/api.md → Decision item; flow.md → Main flow — decision with a chosen
+// version. An item may name a PUBLISHED version and its reason. The server computes the plan of that version (S10) and
+// stores it with the reason and whether the version was the default under the table lock (BR12, BR13).
+
+const UMUM = { name: "Umum AQL 4,0", aql: 4 } as const;
+const KRITIS = { name: "Kritis AQL 1,0", aql: 1 } as const;
+const REASON = "Botol kaca, supplier baru";
+
+/** "Umum AQL 4,0" first, so it is the default (BR9), then "Kritis AQL 1,0"; both ISO versions at Level II. */
+const publishUmumAndKritis = async (): Promise<{ umum: StandardRow; kritis: StandardRow }> => {
+    const umum = await publishNamedVersion(observer, 1, UMUM);
+    const kritis = await publishNamedVersion(observer, 2, KRITIS);
+    return { umum, kritis };
+};
+
+/** The live plan of input lot `lot` under `standard`, as the version choice of "Keputusan Kualitas" reads it (T12). */
+const chosenPlanOf = async (seeded: SeededPlanIncoming, standard: StandardRow, lot = 0): Promise<QCSamplingPlanLiveDTO> => {
+    const plans = await incomingService.samplingPlans(seeded.slug, { standard: standard.slug }, SYSTEM_ACTOR);
+    const plan = plans.lots.find((row) => row.lot_slug === seeded.lot_slugs[lot])?.sampling_plan;
+    if (!plan) throw new Error(`the version ${standard.slug} gives no plan for the lot ${lot}`);
+    return plan;
+};
+
+/** The version, the plan values, and the two marks of each stored plan of the seeded Incoming, by lot slug (BR13). */
+const markedPlansOf = async (seeded: SeededPlanIncoming) => {
+    const rows = await prisma.qCDecisionSamplingPlan.findMany({
+        where: { decision: { incoming_id: seeded.id } },
+        select: {
+            standard_id: true, level: true, lot_min: true, lot_max: true, sample_size: true, ac: true, was_default: true, chosen_reason: true,
+            decision: { select: { lot: { select: { slug: true } } } },
+        },
+    });
+    return new Map(rows.map(({ decision, ...row }) => [decision.lot.slug, row]));
+};
+
+/** The request with the first item changed by `edit` (the idempotency cases). */
+const withFirstItem = (
+    request: DecideIncomingInput,
+    edit: (item: DecideIncomingInput["decision_items"][number]) => DecideIncomingInput["decision_items"][number],
+): DecideIncomingInput => ({ ...request, decision_items: request.decision_items.map((item, index) => (index === 0 ? edit(item) : item)) });
+
+/** Staff keys for a direct request. The PO of the fixture is LOCAL, so `purchase:local:read` is its category grant (S05). */
+const DECIDER = [PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead];
+const CHOOSER = [...DECIDER, PERMISSIONS.qc.incomingSamplingChoose];
+const STAFF = { id: TEST_STAFF_ID, email: "staff@test.local" };
+
+/** A direct POST of the decision request through the app (route, then service) by a staff user with `perms`. */
+const postDecision = async (seeded: SeededPlanIncoming, request: DecideIncomingInput, perms: readonly string[]): Promise<Response> => {
+    const token = await encryptAccess({ sub: STAFF.id, role: "staff", perms: [...perms], is_system: false, email: STAFF.email });
+    return app.request(`/api/app/qc/incoming/${seeded.slug}/decisions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify(request),
+    });
+};
+const codeOf = async (res: Response): Promise<string> => ((await res.json()) as { code: string }).code;
+
+describe("T13 chosen version (AC14, AC17, BR12, BR13)", () => {
+    test("T13 a user with the choose key decides a lot of 1.000 on 'Kritis AQL 1,0' with a reason: 201; the stored plan is n unit 80, Ac 2 of that version with was_default false and the reason; the detail shows them and the actor (AC14, AC17)", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const chosen = await chosenPlanOf(seeded, kritis);
+        expect(chosen).toMatchObject({ state: "APPLICABLE", level: "II", sample_size: 80, ac: 2, re: 3 });
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: kritis.slug, sampling_reason: REASON, sampling_plan_key: chosen.plan_key}]);
+
+        const res = await postDecision(seeded, request, CHOOSER);
+
+        expect(res.status).toBe(201);
+        expect((await markedPlansOf(seeded)).get(seeded.lot_slugs[0]!)).toEqual({
+            standard_id: kritis.id, level: "II", lot_min: 501, lot_max: 1200, sample_size: 80, ac: 2, was_default: false, chosen_reason: REASON,
+        });
+        // "Riwayat": the version name without the default mark, the reason, and the actor (AC17).
+        const decision = lotOf(await detailOf(seeded), seeded.lot_slugs[0]!).decisions.at(-1);
+        expect(decision?.created_by).toBe(STAFF.email);
+        expect(decision?.sampling_plan).toEqual(storedFormOf(chosen, { was_default: false, chosen_reason: REASON }));
+    });
+
+    test("T13 a decision without a version stores the plan of the default 'Umum AQL 4,0' with was_default true and no reason (BR11, BR13)", async () => {
+        const { umum } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const [key] = await planKeysOf(seeded);
+
+        await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 1000, sampling_plan_key: key! }]));
+
+        expect((await markedPlansOf(seeded)).get(seeded.lot_slugs[0]!)).toEqual({
+            standard_id: umum.id, level: "II", lot_min: 501, lot_max: 1200, sample_size: 80, ac: 7, was_default: true, chosen_reason: null,
+        });
+    });
+
+    test("T13 a chosen version that is the default under the lock stores was_default true and keeps the reason (BR13: the default at the decision)", async () => {
+        const { umum } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const chosen = await chosenPlanOf(seeded, umum);
+
+        await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: umum.slug, sampling_reason: REASON, sampling_plan_key: chosen.plan_key}]));
+
+        expect((await markedPlansOf(seeded)).get(seeded.lot_slugs[0]!)).toMatchObject({ standard_id: umum.id, ac: 7, was_default: true, chosen_reason: REASON });
+    });
+});
+
+describe("T13 choice without the key (AC15, AB1)", () => {
+    test.each([["'Kritis AQL 1,0'", "kritis"], ["the default 'Umum AQL 4,0'", "umum"]] as const)(
+        "T13 a user with qc:incoming:decide and without qc:incoming:sampling-choose sends %s for a lot: 403 FORBIDDEN; nothing stored",
+        async (_label, which) => {
+            const versions = await publishUmumAndKritis();
+            const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+            const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: versions[which].slug, sampling_reason: REASON }]);
+            const before = await decisionStateOf(seeded);
+
+            const res = await postDecision(seeded, request, DECIDER);
+
+            expect(res.status).toBe(403);
+            expect(await codeOf(res)).toBe("FORBIDDEN");
+            expect(await decisionStateOf(seeded)).toEqual(before);
+        },
+    );
+});
+
+describe("T13 reason (AC16, AB3)", () => {
+    type ReasonCase = [label: string, row: (versionSlug: string) => Pick<DecisionRow, "sampling_standard_slug" | "sampling_reason">];
+    const REASON_CASES: ReasonCase[] = [
+        ["a version without a reason", (slug) => ({ sampling_standard_slug: slug })],
+        ["a reason of only spaces", (slug) => ({ sampling_standard_slug: slug, sampling_reason: "   " })],
+        ["a reason of 501 characters", (slug) => ({ sampling_standard_slug: slug, sampling_reason: "a".repeat(501) })],
+        ["a reason without a version", () => ({ sampling_reason: REASON })],
+    ];
+
+    test.each(REASON_CASES)("T13 a direct request with %s: 422 VALIDATION_ERROR; nothing stored", async (_label, rowOf) => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, ...rowOf(kritis.slug) }]);
+        const before = await decisionStateOf(seeded);
+
+        const res = await postDecision(seeded, request, CHOOSER);
+
+        expect(res.status).toBe(422);
+        expect(await codeOf(res)).toBe("VALIDATION_ERROR");
+        expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+
+    test("T13 a reason of 500 characters is accepted and stored whole", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const chosen = await chosenPlanOf(seeded, kritis);
+        const reason = "a".repeat(500);
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: kritis.slug, sampling_reason: reason, sampling_plan_key: chosen.plan_key}]);
+
+        const res = await postDecision(seeded, request, CHOOSER);
+
+        expect(res.status).toBe(201);
+        expect((await markedPlansOf(seeded)).get(seeded.lot_slugs[0]!)?.chosen_reason).toBe(reason);
+    });
+});
+
+describe("T13 a version that is not PUBLISHED, and a moved default (AC18, AC19, AC20, AB2, BR14)", () => {
+    type ClosedCase = [label: string, slugOf: (versions: { umum: StandardRow; kritis: StandardRow }) => Promise<string>];
+    const CLOSED: ClosedCase[] = [
+        ["the draft", async () => (await commitTemplateDraft(observer, { name: "Draft Kritis" })).slug],
+        ["an archived version", async ({ kritis }) => {
+            await commitArchive(observer, kritis);
+            return kritis.slug;
+        }],
+        ["an unknown slug", async () => `qcs-unknown-${crypto.randomUUID()}`],
+    ];
+
+    test.each(CLOSED)("T13 a direct request that names %s for a lot: 409 SAMPLING_PLAN_CHANGED; no decision, stock posting, follow-up, or plan (AC20, AB2)", async (_label, slugOf) => {
+        const versions = await publishUmumAndKritis();
+        // A COUNT Incoming and a REJECT: a decision that passed would also open a follow-up of the PO (BR6).
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))], { coverage_rule: "COUNT" });
+        const slug = await slugOf(versions);
+        const request = await requestOf(seeded, [{ lot: 0, good: 900, reject: 100, sampling_standard_slug: slug, sampling_reason: REASON }]);
+        const before = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, request)).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+
+    test("T13 the dialog shows 'Kritis AQL 1,0', another session archives it, and the submit with its plan key: 409 SAMPLING_PLAN_CHANGED; nothing stored; the detail then shows the plan of the default (AC18)", async () => {
+        const { umum, kritis } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const chosen = await chosenPlanOf(seeded, kritis);
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: kritis.slug, sampling_reason: REASON, sampling_plan_key: chosen.plan_key}]);
+        await commitArchive(observer, kritis);
+        const before = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, request)).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(before);
+        expect(lotOf(await detailOf(seeded), seeded.lot_slugs[0]!).sampling_plan)
+            .toMatchObject({ state: "APPLICABLE", standard: { slug: umum.slug, name: UMUM.name, is_default: true }, sample_size: 80, ac: 7 });
+    });
+
+    test("T13 the dialog shows the default 'Umum AQL 4,0', another session sets 'Kritis AQL 1,0' as the default, and the submit with the plan key: 409 SAMPLING_PLAN_CHANGED; nothing stored (AC19)", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const [key] = await planKeysOf(seeded);
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_plan_key: key! }]);
+        await commitDefaultMove(observer, kritis);
+        const before = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, request)).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+});
+
+describe("T13 a lot without a plan (AC29)", () => {
+    /** Lot A: a counted PCS lot of 1.000. Lot B: a counted lot of 150 with the unit ML, so it has no plan (UNIT_NOT_PCS). */
+    const seedLotsAAndB = (): Promise<SeededPlanIncoming> => seedDecidable([pcsItem(countedLot("1000")), { rm_unit: "ML", lots: [countedLot("150")] }]);
+
+    test("T13 'Kritis AQL 1,0' with a reason for lot A and lot B without a version: A stores the plan of that version with the reason; B stores no plan, no version, and no reason", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedLotsAAndB();
+        const chosen = await chosenPlanOf(seeded, kritis);
+        const [, keyOfB] = await planKeysOf(seeded);
+        const request = await requestOf(seeded, [
+            { lot: 0, good: 1000, sampling_standard_slug: kritis.slug, sampling_reason: REASON, sampling_plan_key: chosen.plan_key},
+            { lot: 1, good: 150, sampling_plan_key: keyOfB! },
+        ]);
+
+        const { incoming } = await decide(seeded, request);
+
+        const plans = await markedPlansOf(seeded);
+        expect([...plans.keys()]).toEqual([seeded.lot_slugs[0]!]);
+        expect(plans.get(seeded.lot_slugs[0]!)).toMatchObject({ standard_id: kritis.id, sample_size: 80, ac: 2, was_default: false, chosen_reason: REASON });
+        expect(lotOf(incoming, seeded.lot_slugs[1]!).decisions).toHaveLength(1);
+        expect(lotOf(incoming, seeded.lot_slugs[1]!).decisions[0]).not.toHaveProperty("sampling_plan");
+    });
+
+    test("T13 a direct request that sends a version for lot B: 409 SAMPLING_PLAN_CHANGED; nothing stored for A or B", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedLotsAAndB();
+        const request = await requestOf(seeded, [
+            { lot: 0, good: 1000 },
+            { lot: 1, good: 150, sampling_standard_slug: kritis.slug, sampling_reason: REASON },
+        ]);
+        const before = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, request)).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+});
+
+describe("T13 idempotency of a chosen version (S11, T08)", () => {
+    /** A lot of 150 decided in part on 'Kritis AQL 1,0' (91–150 × II: 13 / 0 / 1), so a second decision of it could pass. */
+    const chosenRequest = async () => {
+        const versions = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("150"))]);
+        const chosen = await chosenPlanOf(seeded, versions.kritis);
+        const request = await requestOf(seeded, [
+            { lot: 0, good: 50, sampling_standard_slug: versions.kritis.slug, sampling_reason: REASON, sampling_plan_key: chosen.plan_key},
+        ]);
+        return { ...versions, seeded, request };
+    };
+
+    test("T13 a resend of the same key returns the first result; one decision and one plan row exist", async () => {
+        const { seeded, request } = await chosenRequest();
+
+        const first = await decide(seeded, request);
+        const resend = await decide(seeded, request);
+
+        expect([first.replayed, resend.replayed]).toEqual([false, true]);
+        expect(wireOf(resend.incoming)).toEqual(wireOf(first.incoming));
+        expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
+        expect(await prisma.qCDecisionSamplingPlan.count()).toBe(1);
+    });
+
+    type Change = [label: string, change: (request: DecideIncomingInput, umum: StandardRow) => DecideIncomingInput];
+    const CHANGES: Change[] = [
+        ["another reason", (request) => withFirstItem(request, (item) => ({ ...item, sampling_reason: "Supplier baru" }))],
+        ["another version", (request, umum) => withFirstItem(request, (item) => ({ ...item, sampling_standard_slug: umum.slug }))],
+        ["no version and no reason", (request) => withFirstItem(request, ({ sampling_standard_slug: _slug, sampling_reason: _reason, ...item }) => item)],
+    ];
+
+    test.each(CHANGES)("T13 the same idempotency key with %s answers 409 IDEMPOTENCY_CONFLICT and stores nothing more", async (_label, change) => {
+        const { umum, seeded, request } = await chosenRequest();
+        expect((await decide(seeded, request)).replayed).toBe(false);
+        const after = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, change(request, umum))).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(after);
+        expect(after.decisions).toBe(1);
+    });
+});
+
+/**
+ * T13 (L464, api.md → Decision item): the request hash of a decision retry with `sampling_plan_key` and without the two
+ * new fields, recorded from the code at 151e268c0 (before T13) with /tmp/qcss-be/t13-old-hash.ts. That script imports
+ * `qcRequestHash` and `dec` of qc.shared.ts and copies `decisionItemsHash` of incoming.service.ts:1593-1605 at
+ * 151e268c0. The request is `PRE_T13_REQUEST`.
+ */
+const PRE_T13_DECISION_HASH = "95105f9a587a574045f7f7edc59cbcf850e9aa93e39358c2c065560ea5dfa8de";
+const PRE_T13_REQUEST = {
+    tag: "t13old",
+    slug: "qcsp-in-t13old",
+    body: {
+        expected_version: 1,
+        decision_items: [{ lot_slug: "qcsp-lot-t13old-0", expected_lot_version: 1, good_qty: 100, reject_qty: 0, sampling_plan_key: "ab".repeat(32) }],
+    },
+};
+
+describe("T13 old retry (L464)", () => {
+    test("T13 a resend of a decision stored before T13, with sampling_plan_key and without the new fields, answers 200 with the stored result", async () => {
+        const seeded = await seedPlanIncoming([pcsItem({ received: "100", counted: "100", decisions: [{}] })], { tag: PRE_T13_REQUEST.tag });
+        expect([seeded.slug, seeded.lot_slugs[0]]).toEqual([PRE_T13_REQUEST.slug, PRE_T13_REQUEST.body.decision_items[0]!.lot_slug]);
+        const idempotencyKey = crypto.randomUUID();
+        const stored = await storeDecisionReplay(seeded, { actor: STAFF, idempotency_key: idempotencyKey, request_hash: PRE_T13_DECISION_HASH, decision_index: 0 });
+        const before = await decisionStateOf(seeded);
+
+        const res = await postDecision(seeded, { ...PRE_T13_REQUEST.body, idempotency_key: idempotencyKey }, DECIDER);
+
+        expect(res.status).toBe(200);
+        // The controller adds the replay mark to the stored result (incoming.controller.ts → decisionHandler).
+        expect(((await res.json()) as { data: unknown }).data).toEqual({ ...stored, replayed: true });
+        expect(await decisionStateOf(seeded)).toEqual(before);
     });
 });

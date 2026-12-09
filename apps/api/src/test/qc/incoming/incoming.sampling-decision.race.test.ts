@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import {
@@ -8,16 +9,20 @@ import {
     outcome,
     sql,
     waitForLockWait,
+    type LockWait,
 } from "../sampling-standard/sampling-standard.fixture.js";
 import { settle } from "./incoming.coverage.fixture.js";
 import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
+    applyArchive,
+    applyDefaultMove,
     cleanupPlanIncoming,
     countedLot,
     decisionRequestOf,
     decisionStateOf,
     pcsItem,
     planKeysOf,
+    publishNamedVersion,
     publishPlanVersion,
     renameRmUnit,
     seedPlanIncoming,
@@ -126,6 +131,90 @@ describe("T15.12 two equal sends (N3)", () => {
             expect(await prisma.qCDecisionSamplingPlan.count()).toBe(1);
         } finally {
             await holder.end();
+        }
+    });
+});
+
+// ─── T13 (plan 2026-12-09-qc-sampling-standard-simplify): the standard table lock of the decision ────────────
+// flow.md → Locks steps 4 and 5 (D14, AB12): after its lot locks the decision takes the table lock of
+// qc_sampling_standards in SHARE mode, then reads the default and each chosen version in new statements. A test
+// connection holds SHARE ROW EXCLUSIVE, the table lock of every standard write, with that write not yet committed.
+
+const UMUM = { name: "Umum AQL 4,0", aql: 4 } as const;
+const KRITIS = { name: "Kritis AQL 1,0", aql: 1 } as const;
+
+/** A test connection in an open transaction with the table lock of a standard write and that write done. `end` always closes it. */
+const holdStandardWrite = async (write: (client: Client) => Promise<void>) => {
+    const holder = await connectTestClient();
+    const pid = await backendPidOf(holder);
+    await holder.query(sql`BEGIN`);
+    await holder.query(sql`LOCK TABLE "qc_sampling_standards" IN SHARE ROW EXCLUSIVE MODE`);
+    await write(holder);
+    return {
+        pid,
+        release: async (): Promise<void> => {
+            await holder.query(sql`COMMIT`);
+        },
+        end: (): Promise<void> => holder.end(),
+    };
+};
+
+/** The wait of a session on the table lock of qc_sampling_standards that `pid` holds. */
+const isStandardTableWait = (pid: number) => (wait: LockWait): boolean =>
+    wait.locktype === "relation" && wait.relation === "qc_sampling_standards" && wait.blockers.includes(pid);
+
+describe("T13 standard table lock of the decision (flow.md → Locks steps 4 and 5)", () => {
+    test("T13 AB12: a decision without sampling_plan_key waits, holding its lot lock, for the table lock of a default move; it then stores the plan of the default that committed", async () => {
+        await publishNamedVersion(observer, 1, UMUM);
+        const kritis = await publishNamedVersion(observer, 2, KRITIS);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { hold_balance: true });
+        const request = await decisionRequestOf(seeded, [{ lot: 0, good: 1_000 }]);
+        const holder = await holdStandardWrite((client) => applyDefaultMove(client, kritis));
+        const decision = settle(incomingService.recordDecisions(seeded.slug, request, SYSTEM_ACTOR));
+        try {
+            await waitForLockWait(observer, isStandardTableWait(holder.pid), "the decision waits for the standard table lock");
+            // Step 4: the table lock comes after the lot locks, so the decision holds the lot row while it waits.
+            expect(await outcome(observer, sql`SELECT "id" FROM "qc_lots" WHERE "id" = ${seeded.lot_ids[0]}::uuid FOR UPDATE NOWAIT`)).toMatchObject({ code: "55P03" });
+            await holder.release();
+
+            const settled = await decision;
+
+            if (!settled.ok) throw settled.error;
+            // Step 5: the default read after the lock sees the move: the plan of "Kritis AQL 1,0" (501–1.200 × II: 80 / 2).
+            expect(await prisma.qCDecisionSamplingPlan.findMany({
+                where: { decision: { incoming_id: seeded.id } },
+                select: { standard_id: true, sample_size: true, ac: true, was_default: true, chosen_reason: true },
+            })).toEqual([{ standard_id: kritis.id, sample_size: 80, ac: 2, was_default: true, chosen_reason: null }]);
+        } finally {
+            await holder.end();
+            await decision;
+        }
+    });
+
+    test("T13 AC18: an archive of the chosen version holds the table lock; the decision waits for it, then answers 409 SAMPLING_PLAN_CHANGED; no decision, posting, follow-up, or plan", async () => {
+        await publishNamedVersion(observer, 1, UMUM);
+        const kritis = await publishNamedVersion(observer, 2, KRITIS);
+        // A COUNT Incoming and a REJECT: a decision that passed would also open a follow-up of the PO (BR6).
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { coverage_rule: "COUNT", hold_balance: true });
+        const plans = await incomingService.samplingPlans(seeded.slug, { standard: kritis.slug }, SYSTEM_ACTOR);
+        const request = await decisionRequestOf(seeded, [{
+            lot: 0, good: 900, reject: 100, sampling_standard_slug: kritis.slug, sampling_reason: "Botol kaca, supplier baru",
+            sampling_plan_key: plans.lots[0]!.sampling_plan.plan_key,
+        }]);
+        const before = await decisionStateOf(seeded);
+        const holder = await holdStandardWrite((client) => applyArchive(client, kritis));
+        const decision = settle(incomingService.recordDecisions(seeded.slug, request, SYSTEM_ACTOR));
+        try {
+            await waitForLockWait(observer, isStandardTableWait(holder.pid), "the decision waits for the standard table lock");
+            await holder.release();
+
+            const settled = await decision;
+
+            expect(settled.ok ? "the decision was stored" : settled.error).toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
+            expect(await decisionStateOf(seeded)).toEqual(before);
+        } finally {
+            await holder.end();
+            await decision;
         }
     });
 });
