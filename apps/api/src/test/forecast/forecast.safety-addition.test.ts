@@ -1103,7 +1103,10 @@ describe("loadForecastItemOutletSafetyStock — match on the item SKU (BR9, AC13
 describe("Forecast FG temporary view: temporary_view", () => {
     test("list, report, and Need Produce sort read the stored forecast without Toko and Gudang", async () => {
         const high = await createFixture("TMP-HIGH", { m1: 100, m2: 0, stock: 0, salesOctober: 1000 });
-        const low = await createFixture("TMP-LOW", { m1: 1000, m2: 900, stock: 500, salesOctober: 0 });
+        const low = await createFixture("TMP-LOW", { m1: 1000, m2: 900, stock: 800, salesOctober: 0 });
+        // Outlet Sales of M−1 matched to the item SKU (S8 BR9): a normal read shows Toko 120, so a flag that is ignored fails here.
+        await useToko();
+        await outletSales!.addProducts([high.sku, low.sku]);
         const query = { ...PERIOD, search: `${FG_PREFIX}TMP-`, temporary_view: true };
 
         const list = await getForecast(prisma, query);
@@ -1117,20 +1120,28 @@ describe("Forecast FG temporary view: temporary_view", () => {
         // HIGH without the flag gets Gudang ROUND(1000 × 20%) = 200; with the flag it keeps the stored 100.
         expect(highRow.monthly_data[0]).toMatchObject({ gross_forecast: 100, final_forecast: 100 });
         expect(highRow.need_produce).toBe(100);
-        expect(lowRow.monthly_data.map((month) => month.final_forecast)).toEqual([500, 900]);
-        expect(lowRow.total_forecast).toBe(1400);
-        expect(lowRow.need_produce).toBe(500);
+        expect(lowRow.monthly_data.map((month) => month.final_forecast)).toEqual([200, 900]);
+        expect(lowRow.total_forecast).toBe(1100);
+        expect(lowRow.need_produce).toBe(200);
 
-        // The sort follows the same values: LOW 500 before HIGH 100. Without the flag HIGH has Gudang 200 too.
+        // The sort follows the same values: LOW 200 before HIGH 100. Without the flag HIGH shows 100 + Toko 120 + Gudang 200 = 420
+        // and LOW shows 320, so the order flips and a sort that ignores the flag fails.
         const sorted = await getForecast(prisma, { ...query, sortBy: "need_produce", sortOrder: "desc" });
-        expect(sorted.items.map((row) => [row.sku, row.need_produce])).toEqual([[low.sku, 500], [high.sku, 100]]);
+        expect(sorted.items.map((row) => [row.sku, row.need_produce])).toEqual([[low.sku, 200], [high.sku, 100]]);
         const withSafety = (await getForecast(prisma, { ...PERIOD, search: `${FG_PREFIX}TMP-` })).items.find((row) => row.item_id === high.id)!;
         expect(withSafety.safety_stock_warehouse).toBe(200);
+        expect(withSafety.safety_stock_outlet).toBe(TOKO_120);
+        expect(withSafety.monthly_data[0]).toMatchObject({ gross_forecast: 100 + TOKO_120 + 200 });
 
         // The report request carries the flag too: HIGH keeps 100, not 100 + Gudang 200.
         const csv = (await reportCsv({ scope: "ALL", query, columns: ["fg_code", "total_forecast"] })).toString("utf8");
         expect(csv).toContain(`${high.sku},9901 ml,FGSA-KATEGORI,100\r\n`);
-        expect(csv).toContain(`${low.sku},9901 ml,FGSA-KATEGORI,1400\r\n`);
+        expect(csv).toContain(`${low.sku},9901 ml,FGSA-KATEGORI,1100\r\n`);
+        // The read never stores the addition: the forecast rows keep their base and final values.
+        const stored = await prisma.forecast.findMany({ where: { item_id: { in: [high.id, low.id] } }, orderBy: [{ item_id: "asc" }, { month: "asc" }] });
+        const storedOf = (id: string) => stored.filter((row) => row.item_id === id).map((row) => [Number(row.base_forecast), Number(row.final_forecast)]);
+        expect(storedOf(high.id)).toEqual([[100, 100], [0, 0]]);
+        expect(storedOf(low.id)).toEqual([[1000, 1000], [900, 900]]);
     });
 });
 
@@ -1150,12 +1161,13 @@ describe("Forecast FG temporary view: Top 6 safety boost", () => {
         const group = await prisma.forecastGroup.create({ data: { name: "Group BOOST", name_key: `${GROUP_PREFIX}boost` } });
         const main = await createBoostFixture("BST-MB", "MAIN_BOTTLE", group.id);
         const atomizer = await createBoostFixture("BST-ATM", "ATOMIZER", group.id);
+        const vial = await createBoostFixture("BST-VIAL", "VIAL", group.id);
         const single = await createBoostFixture("BST-SGL", "SINGLE", group.id);
         const query = { ...PERIOD, search: `${FG_PREFIX}BST-`, temporary_view: true };
 
         const rows = (await getForecast(prisma, query)).items;
         const rowOf = (slug: string) => rows.find((row) => row.item_id === slug)!;
-        for (const fg of [main, atomizer]) {
+        for (const fg of [main, atomizer, vial]) {
             expect(rowOf(fg.id).forecast_group_rank).toBe(1);
             // 800 + 400 = 400 × (200 + 100) ÷ 100.
             expect(rowOf(fg.id)).toMatchObject({ safety_percentage: 300, safety_stock: 1200, total_demand: 1900 + 1200 });
@@ -1169,8 +1181,8 @@ describe("Forecast FG temporary view: Top 6 safety boost", () => {
         const csv = (await reportCsv({ scope: "ALL", query, columns: ["fg_code", "safety_stock"] })).toString("utf8");
         expect(csv).toContain(`${main.sku},9901 ml,FGSA-KATEGORI,1200\r\n`);
         expect(csv).toContain(`${single.sku},9901 ml,FGSA-KATEGORI,800\r\n`);
-        const stored = await prisma.fGSafetyStock.findMany({ where: { item_id: { in: [main.id, atomizer.id] } } });
-        expect(stored.map((row) => Number(row.safety_stock_quantity))).toEqual([800, 800]);
+        const stored = await prisma.fGSafetyStock.findMany({ where: { item_id: { in: [main.id, atomizer.id, vial.id] } } });
+        expect(stored.map((row) => Number(row.safety_stock_quantity))).toEqual([800, 800, 800]);
     });
 
     test("a group outside the Top 6 gets no boost", async () => {
