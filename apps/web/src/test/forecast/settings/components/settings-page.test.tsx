@@ -47,9 +47,6 @@ vi.mock("@/features/forecast/settings/components/percentage-grid", () => ({
 vi.mock("@/features/forecast/settings/components/history-panel", () => ({
     HistoryPanel: () => <div>MockHistoryPanel</div>,
 }));
-vi.mock("@/features/forecast/settings/components/anchor-group-section", () => ({
-    AnchorGroupSection: () => <div>MockAnchorSection</div>,
-}));
 vi.mock("@/features/forecast/settings/components/buffer-section", () => ({
     BufferSection: () => <div>MockBufferSection</div>,
 }));
@@ -118,29 +115,20 @@ describe("ForecastSettingsPage workspace", () => {
         expect(screen.getByText("MockGlobalPanel")).toBeTruthy();
     });
 
-    test("renders the anchor section for section=anchor when engine is MODEL", () => {
-        mocks.engine = "MODEL";
-        mocks.search = { section: "anchor" };
+    // AC16 / BR12: the anchor group section is removed. The three tests of the old section are gone (L234).
+    test.each(["MODEL", "PERCENTAGE"] as const)("AC16: shows no Grup Anchor section in the sidebar when engine is %s", (engine) => {
+        mocks.engine = engine;
         render(<ForecastSettingsPage />);
-        expect(screen.getByText("MockAnchorSection")).toBeTruthy();
+        expect(screen.queryByText("Grup Anchor")).toBeNull();
+        expect(screen.getByText("Global & Engine")).toBeTruthy();
     });
 
-    test("renders the anchor section for section=anchor when engine is PERCENTAGE", () => {
-        mocks.engine = "PERCENTAGE";
+    test.each(["MODEL", "PERCENTAGE"] as const)("AC16: a deep link section=anchor falls back to the global panel when engine is %s", (engine) => {
+        mocks.engine = engine;
         mocks.search = { section: "anchor" };
         render(<ForecastSettingsPage />);
-        expect(screen.getByText("MockAnchorSection")).toBeTruthy();
-    });
-
-    test("shows Grup Anchor in the sidebar for both MODEL and PERCENTAGE", () => {
-        mocks.engine = "MODEL";
-        const { unmount } = render(<ForecastSettingsPage />);
-        expect(screen.getByText("Grup Anchor")).toBeTruthy();
-        unmount();
-
-        mocks.engine = "PERCENTAGE";
-        render(<ForecastSettingsPage />);
-        expect(screen.getByText("Grup Anchor")).toBeTruthy();
+        expect(screen.getByText("MockGlobalPanel")).toBeTruthy();
+        expect(screen.queryByText("Grup Anchor")).toBeNull();
     });
 
     test("hides Buffer RM in the sidebar while FG Forecast is active, for both engines", () => {

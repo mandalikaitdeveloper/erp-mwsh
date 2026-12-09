@@ -35,7 +35,7 @@ export function RmFilterRow({ table }: RmFilterRowProps) {
             <Label htmlFor="rm-forecast-search" className="mb-1 block text-[10px] font-extrabold uppercase text-muted-foreground">Cari bahan baku</Label>
             <InputGroup className="h-9 w-full bg-card">
                 <InputGroupAddon><Search className="h-4 w-4 text-muted-foreground" /></InputGroupAddon>
-                <InputGroupInput id="rm-forecast-search" aria-label="Cari Forecast RM" placeholder="Cari kode atau nama RM..." value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
+                <InputGroupInput id="rm-forecast-search" aria-label="Cari Forecast RM" placeholder="Cari SKU atau nama..." value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
             </InputGroup>
             </div>
             <div className="w-full">

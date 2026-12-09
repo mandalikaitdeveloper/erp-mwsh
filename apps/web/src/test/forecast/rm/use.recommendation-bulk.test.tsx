@@ -17,8 +17,9 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has
 const bulkMock = vi.mocked(candidatesService.approveCandidateWorkOrderBulk);
 
 const PERIOD = { month: 8, year: 2026 };
+const itemIdOf = (id: number) => `0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e${String(id).padStart(2, "0")}`;
 const rowOf = (id: number, patch: Partial<ResponseForecastRmDTO> = {}, locked = false): ResponseForecastRmDTO => ({
-    rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id}`,
+    item_id: itemIdOf(id), sku: `RM-${id}`, name: `RM ${id}`, item_type: "RM",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
     total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, safety_percentage: 0, mape: 12,
     sales_history: [], monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 55, effective_safety_stock: 10,
@@ -59,13 +60,13 @@ describe("useRecommendationBulkApprove", () => {
             rowOf(6, { planning: { ...rowOf(6).planning!, purchase_category: "IMPORT" } }),
         ];
         const { result } = setup(rows);
-        expect(result.current.eligible).toEqual([{ key: "rm-1", workOrderId: 1, version: 1, category: "LOCAL", name: "RM 1", code: "RM-1", quantity: 10 }]);
+        expect(result.current.eligible).toEqual([{ key: itemIdOf(1), workOrderId: 1, version: 1, category: "LOCAL", name: "RM 1", code: "RM-1", quantity: 10 }]);
         expect(result.current.skipped.map((row) => [row.key, row.reason])).toEqual([
-            ["rm-2", "Belum ada Work Order"],
-            ["rm-3", "Work Order sudah disetujui"],
-            ["rm-4", "Work Order masih dalam koreksi"],
-            ["rm-5", "Periode WO sudah difinalisasi"],
-            ["rm-6", "Anda tidak memiliki izin approve kategori ini"],
+            [itemIdOf(2), "Belum ada Work Order"],
+            [itemIdOf(3), "Work Order sudah disetujui"],
+            [itemIdOf(4), "Work Order masih dalam koreksi"],
+            [itemIdOf(5), "Periode WO sudah difinalisasi"],
+            [itemIdOf(6), "Anda tidak memiliki izin approve kategori ini"],
         ]);
     });
 

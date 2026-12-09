@@ -32,7 +32,7 @@ export function TotalNeedDialog({
     const handleSelect = (h: number) => {
         setHorizon(h);
         saveHorizon.mutate(
-            { rm_slug: row.rm_slug, total_need_horizon: h },
+            { item_id: row.item_id, total_need_horizon: h },
             { onSuccess: () => setOpen(false) },
         );
     };
@@ -49,7 +49,7 @@ export function TotalNeedDialog({
                 }
             >
               <PopoverTrigger asChild>
-                <button type="button" aria-label={`Ubah horizon Total Need ${row.rm_name}`} className="group flex flex-col items-center">
+                <Button variant="ghost" type="button" aria-label={`Ubah horizon Total Need ${row.name}`} className="group flex h-auto flex-col items-center gap-0 p-0 font-normal hover:bg-transparent">
                     <span className="font-mono text-sm font-black tabular-nums text-warning">
                         {formatQty(row.total_need)}
                     </span>
@@ -57,7 +57,7 @@ export function TotalNeedDialog({
                         <Settings2 className="size-2.5" />
                         {savedHorizon} Bln
                     </span>
-                </button>
+                </Button>
               </PopoverTrigger>
             </Can>
             <PopoverContent
@@ -71,7 +71,7 @@ export function TotalNeedDialog({
                     <div className="min-w-0">
                         <p className="text-xs font-bold text-foreground">Total Need Horizon</p>
                         <p className="truncate text-[10px] font-medium text-muted-foreground">
-                            {row.rm_name}
+                            {row.name} · SKU {row.sku}
                         </p>
                     </div>
                 </div>

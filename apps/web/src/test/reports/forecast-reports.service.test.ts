@@ -54,10 +54,10 @@ describe("/forecast/rm report transport", () => {
     it("POSTs canonical selected CSV and parses print metadata", async () => {
         const blob = new Blob(["csv"]);
         vi.mocked(apiFetchBlob).mockResolvedValue(blob);
-        const body = { scope: "SELECTED" as const, selected_ids: ["rm-one"], query };
+        const body = { scope: "SELECTED" as const, selected_ids: [ITEM_ONE], query };
         expect(await rm.exportReportCsv(body)).toBe(blob);
         expect(apiFetchBlob).toHaveBeenCalledWith("/forecast/rm/report/csv", { method: "POST", json: body });
-        const response = { title: "Report", columns: [{ key: "rm_name", label: "Name" }], rows: [{ rm_name: "Example" }], total: 1, ...{ periods: [], history_periods: [], po_periods: [] } };
+        const response = { title: "Report", columns: [{ key: "name", label: "Name" }], rows: [{ name: "Example" }], total: 1, ...{ periods: [], history_periods: [], po_periods: [] } };
         vi.mocked(apiFetch).mockResolvedValueOnce(response).mockResolvedValueOnce({ ...response, total: 2 });
         expect(await rm.report({ scope: "ALL", query })).toEqual(response);
         expect(apiFetch).toHaveBeenCalledWith("/forecast/rm/report/print", { method: "POST", json: { scope: "ALL", query } });
@@ -65,7 +65,7 @@ describe("/forecast/rm report transport", () => {
     });
     it("rejects invalid selection and ALL mixed with selected IDs before transport", async () => {
         await expect(rm.exportReportCsv({ scope: "SELECTED", selected_ids: [], query })).rejects.toThrow();
-        const mixed = { scope: "ALL" as const, selected_ids: ["rm-one"], query };
+        const mixed = { scope: "ALL" as const, selected_ids: [ITEM_ONE], query };
         await expect(rm.exportReportCsv(mixed)).rejects.toThrow();
         expect(apiFetchBlob).not.toHaveBeenCalled();
     });
@@ -83,19 +83,19 @@ it("requests model data only for FG and RM print requests with a name column", a
     await forecast.report({ scope: "ALL", columns: ["fg_code"] });
     expect(apiFetch).toHaveBeenLastCalledWith("/forecast/report/print", { method: "POST", json: { scope: "ALL", columns: ["fg_code"] } });
     vi.mocked(apiFetch).mockResolvedValue({
-        title: "Forecast", columns: [{ key: "rm_name", label: "Nama RM" }, { key: "model_used", label: "Model" }],
-        rows: [{ rm_name: "RM", model_used: "LINEAR_REGRESSION" }], total: 1, periods: [], history_periods: [], po_periods: [],
+        title: "Forecast", columns: [{ key: "name", label: "Nama" }, { key: "model_used", label: "Model" }],
+        rows: [{ name: "RM", model_used: "LINEAR_REGRESSION" }], total: 1, periods: [], history_periods: [], po_periods: [],
     });
-    await rm.report({ scope: "SELECTED", selected_ids: ["rm"], columns: ["rm_name"] });
-    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/rm/report/print", { method: "POST", json: { scope: "SELECTED", selected_ids: ["rm"], columns: ["rm_name", "model_used"] } });
+    await rm.report({ scope: "SELECTED", selected_ids: [ITEM_ONE], columns: ["name"] });
+    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/rm/report/print", { method: "POST", json: { scope: "SELECTED", selected_ids: [ITEM_ONE], columns: ["name", "model_used"] } });
 
-    vi.mocked(apiFetch).mockResolvedValue({ title: "Forecast", columns: [{ key: "rm_code", label: "Kode" }], rows: [], total: 0, periods: [], history_periods: [], po_periods: [] });
-    await rm.report({ scope: "ALL", columns: ["rm_code"] });
-    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/rm/report/print", { method: "POST", json: { scope: "ALL", columns: ["rm_code"] } });
+    vi.mocked(apiFetch).mockResolvedValue({ title: "Forecast", columns: [{ key: "sku", label: "SKU" }], rows: [], total: 0, periods: [], history_periods: [], po_periods: [] });
+    await rm.report({ scope: "ALL", columns: ["sku"] });
+    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/rm/report/print", { method: "POST", json: { scope: "ALL", columns: ["sku"] } });
 
     vi.mocked(apiFetchBlob).mockResolvedValue(new Blob(["csv"]));
     await forecast.exportReportCsv({ scope: "ALL", columns: ["fg_name"] });
     expect(apiFetchBlob).toHaveBeenLastCalledWith("/forecast/report/csv", { method: "POST", json: { scope: "ALL", columns: ["fg_name"] } });
-    await rm.exportReportCsv({ scope: "ALL", columns: ["rm_name"] });
-    expect(apiFetchBlob).toHaveBeenLastCalledWith("/forecast/rm/report/csv", { method: "POST", json: { scope: "ALL", columns: ["rm_name"] } });
+    await rm.exportReportCsv({ scope: "ALL", columns: ["name"] });
+    expect(apiFetchBlob).toHaveBeenLastCalledWith("/forecast/rm/report/csv", { method: "POST", json: { scope: "ALL", columns: ["name"] } });
 });

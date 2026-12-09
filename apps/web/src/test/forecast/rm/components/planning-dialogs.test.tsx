@@ -6,15 +6,23 @@ import { NeedOverrideDialog } from "@/features/forecast/rm/components/need-overr
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
-const row = { rm_name: "Test RM", planning: { monthly: [{ month: 1, year: 2026, source_need: 20, effective_need: 0, override_need: 0, locked: false }] } } as ResponseForecastRmDTO;
+const row = { name: "Test RM", planning: { monthly: [{ month: 1, year: 2026, source_need: 20, effective_need: 0, override_need: 0, locked: false }] } } as ResponseForecastRmDTO;
 describe("RM planning dialogs", () => {
   test("horizon quick choice preserves single-material scope and shows year rollover", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
-    render(<BulkHorizonDialog rmSlugs={["rm-a"]} materialName="Test RM" startPeriod={{ month: 12, year: 2026 }} open onOpenChange={vi.fn()} onSubmit={save} />);
+    render(<BulkHorizonDialog itemIds={["11111111-1111-4111-8111-111111111111"]} materialName="Test RM" startPeriod={{ month: 12, year: 2026 }} open onOpenChange={vi.fn()} onSubmit={save} />);
     fireEvent.click(screen.getByRole("button", { name: "3 bulan" }));
     expect(screen.getByText("Des 2026 – Feb 2027")).toBeTruthy();
     fireEvent.click(screen.getByText("Simpan horizon"));
     await waitFor(() => expect(save).toHaveBeenCalledWith(3));
+  });
+  test("uses item wording for the scope and the validation message", async () => {
+    render(<BulkHorizonDialog itemIds={["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"]} startPeriod={{ month: 1, year: 2026 }} open onOpenChange={vi.fn()} onSubmit={vi.fn()} />);
+    expect(screen.getByText(/2 item dipilih/)).toBeTruthy();
+    expect(screen.getByText("Berlaku untuk 2 item yang dipilih.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Horizon (bulan)"), { target: { value: "13" } });
+    fireEvent.click(screen.getByText("Simpan horizon"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Pilih 1–500 item unik dan horizon bulat 1–12 bulan.");
   });
   test("shows reset for zero override and hides it when no override exists", () => {
     const props = { period: { month: 1, year: 2026 }, open: true, onOpenChange: vi.fn(), onSubmit: vi.fn(), onReset: vi.fn() };
@@ -35,7 +43,7 @@ describe("RM planning dialogs", () => {
   });
   test("keeps horizon dialog open and reports mutation failure", async () => {
     const close = vi.fn();
-    render(<BulkHorizonDialog rmSlugs={["rm-a"]} open onOpenChange={close} onSubmit={vi.fn().mockRejectedValue(new Error("Periode terkunci"))} />);
+    render(<BulkHorizonDialog itemIds={["11111111-1111-4111-8111-111111111111"]} open onOpenChange={close} onSubmit={vi.fn().mockRejectedValue(new Error("Periode terkunci"))} />);
     fireEvent.click(screen.getByText("Simpan horizon"));
     expect((await screen.findByRole("alert")).textContent).toContain("Periode terkunci"); expect(close).not.toHaveBeenCalled();
   });

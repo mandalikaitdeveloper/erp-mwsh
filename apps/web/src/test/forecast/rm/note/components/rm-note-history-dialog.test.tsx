@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 // UI of docs/modules/forecast/rm-notes/ui.md → Dialog "Riwayat Catatan". Plan T7.
-const historyState = vi.hoisted(() => ({ calls: [] as Array<{ slug: string; query: Record<string, unknown>; enabled: boolean }>, result: {} as Record<string, unknown> }));
+const historyState = vi.hoisted(() => ({ calls: [] as Array<{ itemId: string; query: Record<string, unknown>; enabled: boolean }>, result: {} as Record<string, unknown> }));
 vi.mock("@/features/forecast/rm/note/use.rm-note", () => ({
-    useRmNoteHistory: (slug: string, query: Record<string, unknown>, enabled: boolean) => {
-        historyState.calls.push({ slug, query, enabled });
+    useRmNoteHistory: (itemId: string, query: Record<string, unknown>, enabled: boolean) => {
+        historyState.calls.push({ itemId, query, enabled });
         return historyState.result;
     },
 }));
@@ -19,7 +19,7 @@ const items = [
     { id: "2", month: 10, year: 2026, text_before: null, text_after: "Stok aman", version_after: 1, changed_by: "planner@test.local", changed_at: new Date(at) },
     { id: "1", month: 9, year: 2026, text_before: "Cek MOQ", text_after: null, version_after: 0, changed_by: "admin@test.local", changed_at: new Date(at) },
 ];
-const props = { rmSlug: "rm-a", rmName: "Alkohol", period: { month: 11, year: 2026 }, onOpenChange: () => undefined };
+const props = { itemId: "11111111-1111-4111-8111-111111111111", sku: "RM-001", name: "Alkohol", period: { month: 11, year: 2026 }, onOpenChange: () => undefined };
 
 beforeEach(() => {
     historyState.calls = [];
@@ -32,6 +32,7 @@ describe("RmNoteHistoryDialog", () => {
         render(<RmNoteHistoryDialog {...props} open />);
 
         expect(screen.getByText("Riwayat Catatan — Alkohol")).toBeTruthy();
+        expect(screen.getByText("SKU RM-001")).toBeTruthy();
         expect(screen.getByText("Diubah")).toBeTruthy();
         expect(screen.getByText("Dibuat")).toBeTruthy();
         expect(screen.getByText("Dihapus")).toBeTruthy();
@@ -44,7 +45,7 @@ describe("RmNoteHistoryDialog", () => {
     test("loads all periods, page 1, take 20, and only while open", () => {
         render(<RmNoteHistoryDialog {...props} open />);
 
-        expect(historyState.calls.at(-1)).toEqual({ slug: "rm-a", query: { page: 1, take: 20 }, enabled: true });
+        expect(historyState.calls.at(-1)).toEqual({ itemId: "11111111-1111-4111-8111-111111111111", query: { page: 1, take: 20 }, enabled: true });
         cleanup();
         render(<RmNoteHistoryDialog {...props} open={false} />);
         expect(historyState.calls.at(-1)?.enabled).toBe(false);
@@ -63,7 +64,7 @@ describe("RmNoteHistoryDialog", () => {
     test("shows the empty, loading, and error states", () => {
         historyState.result = { data: { items: [], total: 0, page: 1, take: 20, query: {} }, isLoading: false, isError: false, isFetching: false };
         render(<RmNoteHistoryDialog {...props} open />);
-        expect(screen.getByText("Belum ada catatan untuk RM ini.")).toBeTruthy();
+        expect(screen.getByText("Belum ada catatan untuk item ini.")).toBeTruthy();
         cleanup();
 
         historyState.result = { data: undefined, isLoading: true, isError: false, isFetching: true };

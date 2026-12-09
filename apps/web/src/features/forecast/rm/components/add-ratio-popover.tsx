@@ -17,13 +17,13 @@ const addRatioSchema = RequestForecastRmSchema.pick({ additional_ratio: true }).
 type AddRatioForm = z.infer<typeof addRatioSchema>;
 
 type Props = {
-    rm_slug: string;
-    rm_name: string;
+    item_id: string;
+    name: string;
     month: ResponseForecastRmDTO["monthly_data"][number];
     children: React.ReactNode;
 };
 
-export function AddRatioPopover({ rm_slug, rm_name, month, children }: Props) {
+export function AddRatioPopover({ item_id, name, month, children }: Props) {
     const [open, setOpen] = useState(false);
     const manualUpdate = useFormForecastRmManualUpdate();
     const form = useForm<z.input<typeof addRatioSchema>, unknown, AddRatioForm>({
@@ -40,7 +40,7 @@ export function AddRatioPopover({ rm_slug, rm_name, month, children }: Props) {
     const onSubmit = form.handleSubmit((values) => {
         if (month.status === "FINALIZED") return;
         manualUpdate.mutate(
-            { rm_slug, month: month.month, year: month.year, additional_ratio: values.additional_ratio },
+            { item_id, month: month.month, year: month.year, additional_ratio: values.additional_ratio },
             {
                 onSuccess: () => setOpen(false),
                 onError: (error) => handleApiFormError(error, form.setError),
@@ -62,7 +62,7 @@ export function AddRatioPopover({ rm_slug, rm_name, month, children }: Props) {
                     <div className="min-w-0">
                         <p className="text-xs font-bold text-foreground">Penyesuaian Forecast RM</p>
                         <p className="truncate text-[10px] font-medium text-muted-foreground">
-                            {rm_name} · {String(month.month).padStart(2, "0")}/{month.year}
+                            {name} · {String(month.month).padStart(2, "0")}/{month.year}
                         </p>
                     </div>
                 </div>

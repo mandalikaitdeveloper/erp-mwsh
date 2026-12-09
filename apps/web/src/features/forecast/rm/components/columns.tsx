@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
 import { ForecastModelSummary } from "../../components/forecast-model-summary";
-import { FormulaHint, RowActions, SkuCell } from "./column-cells";
+import { FormulaHint, ItemNameCell, RowActions, SkuCell } from "./column-cells";
 import { getPlanningColumns } from "./planning-columns";
 import { getSafetyRatioColumn } from "./safety-ratio-column";
 import { RM_SAFETY_HINT_DESCRIPTION } from "./rm-safety-hint";
@@ -102,12 +102,12 @@ export function getForecastRmColumns({
   };
   const columns: ColumnDef<ResponseForecastRmDTO>[] = [
     {
-      id: "rm_code",
+      id: "sku",
       enableHiding: false,
-      meta: { label: "Kode" },
+      meta: { label: "SKU" },
       header: () => (
         <span className="flex items-center gap-1">
-          <SortableHeader label="Kode" sortKey="code" {...sortProps} />
+          <SortableHeader label="SKU" sortKey="sku" {...sortProps} />
         </span>
       ),
       // BR15: an Others RM is forecast by hand; no run computes it, so its row has no Run action.
@@ -119,15 +119,11 @@ export function getForecastRmColumns({
       ),
     },
     {
-      id: "rm_name",
+      id: "name",
       enableHiding: false,
-      meta: { label: "Nama RM" },
-      header: () => <span className="text-[9px] uppercase">Nama RM</span>,
-      cell: ({ row }) => (
-        <span className="block w-52 max-w-52 whitespace-normal [overflow-wrap:anywhere] font-medium text-foreground">
-          {row.original.rm_name}
-        </span>
-      ),
+      meta: { label: "Nama" },
+      header: () => <span className="text-[9px] uppercase">Nama</span>,
+      cell: ({ row }) => <ItemNameCell row={row.original} />,
     },
     {
       id: "lead_time",
@@ -200,7 +196,7 @@ export function getForecastRmColumns({
               >
                 {month ? formatQty(month.effective_need) : "—"}
               </span>
-              {!readOnly && month && !month.locked && onEditNeed && <Can perm={PERMISSIONS.forecastRm.adjust}><button type="button" className="text-left text-[10px] font-bold text-primary" aria-label={`Ubah kebutuhan ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} onClick={() => onEditNeed(row.original, period)}>Ubah</button></Can>}
+              {!readOnly && month && !month.locked && onEditNeed && <Can perm={PERMISSIONS.forecastRm.adjust}><Button variant="ghost" type="button" className="h-auto justify-start p-0 text-left text-[10px] font-bold text-primary hover:bg-transparent" aria-label={`Ubah kebutuhan ${row.original.name} ${formatForecastPeriod(period.month, period.year)}`} onClick={() => onEditNeed(row.original, period)}>Ubah</Button></Can>}
             </div>;
           })}</div>;
         }
@@ -355,7 +351,7 @@ export function getForecastRmColumns({
                 <FormulaHint
                   title={`Safety Stock — Avg ${safetyWindowMonths} Bulan`}
                   formula={`Safety Stock = AVG(pemakaian RM: RM Issuance + BOM, ${safetyWindowMonths} bulan terakhir)`}
-                  description={`Safety Stock dasar — rata-rata pemakaian RM ${safetyWindowMonths} bulan terakhir: pengeluaran RM (RM Issuance) ditambah kebutuhan RM yang diturunkan dari pemakaian FG melalui resep (BOM). RM grup anchor memakai Safety Stock dari resep BOM: anggota memakai % safety grup; FG lain pada RM anchor memakai rata-rata pengeluaran FG ${safetyWindowMonths} bulan terakhir × %Safety FG.`}
+                  description={`Safety Stock dasar — rata-rata pemakaian RM ${safetyWindowMonths} bulan terakhir: pengeluaran RM (RM Issuance) ditambah kebutuhan RM yang diturunkan dari pemakaian FG melalui resep (BOM).`}
                 />
               </span>
             ),
@@ -368,7 +364,7 @@ export function getForecastRmColumns({
         ] satisfies ColumnDef<ResponseForecastRmDTO>[])
       : []),
     // rm-notes: the note of the read month (periods[0], plan N8).
-    { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell rmSlug={row.original.rm_slug} rmName={row.original.rm_name} rmCode={row.original.rm_code} period={periods[0]} note={row.original.note} readOnly={readOnly} /> },
+    { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={periods[0]} note={row.original.note} readOnly={readOnly} /> },
     {
       id: "actions",
       header: "AKSI",

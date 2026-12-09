@@ -4,20 +4,20 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { BulkMaterialDialog } from "@/features/forecast/rm/components/bulk-material-dialog";
 
 const rows = [
-    { rm_slug: "alpha", rm_name: "Alpha Box", rm_code: "BAR-001" },
-    { rm_slug: "beta", rm_name: "Beta Bottle", rm_code: "BAR-002" },
-    { rm_slug: "gamma", rm_name: "Gamma Bag", rm_code: null },
+    { item_id: "alpha", name: "Alpha Box", sku: "BAR-001" },
+    { item_id: "beta", name: "Beta Bottle", sku: "BAR-002" },
+    { item_id: "gamma", name: "Gamma Bag", sku: "SKU-003" },
 ];
 
 function setup() {
     const choose = vi.fn();
     render(<BulkMaterialDialog action="horizon" fullScope rows={rows} onClose={vi.fn()} onChoose={choose} />);
-    const search = screen.getByRole("searchbox", { name: "Cari material berdasarkan nama atau barcode" });
+    const search = screen.getByRole("searchbox", { name: "Cari material berdasarkan SKU atau nama" });
     return { choose, search };
 }
 
 describe("bulk horizon material search", () => {
-    test("matches names and barcodes case-insensitively and handles missing barcodes", () => {
+    test("matches names and SKUs case-insensitively", () => {
         const { search } = setup();
         fireEvent.change(search, { target: { value: " alpha " } });
         expect(screen.getByText("Alpha Box")).toBeDefined();
@@ -55,7 +55,7 @@ describe("bulk horizon material search", () => {
 
     test("shows no matches and prevents selecting an empty result", () => {
         const { search } = setup();
-        fireEvent.change(search, { target: { value: "unknown barcode" } });
+        fireEvent.change(search, { target: { value: "unknown sku" } });
         expect(screen.getByText("Tidak ada material yang cocok dengan pencarian.")).toBeDefined();
         expect(screen.getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(true);
     });

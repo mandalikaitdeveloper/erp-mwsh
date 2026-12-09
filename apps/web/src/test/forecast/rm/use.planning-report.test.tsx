@@ -9,7 +9,7 @@ vi.mock("jotai", () => ({ useSetAtom: () => mocks.error, atom: vi.fn() }));
 import { buildRmPlanningTableReportRequest, useActionRmPlanningReport } from "@/features/forecast/rm/use.planning-report";
 import { FakeBroadcastChannel } from "../components/broadcast-channel.fixtures";
 const JOB = "0b7c5e1a-3f4d-4c2b-9a8e-1d2f3a4b5c6d";
-const reportData = { title: "RM", columns: [{ key: "rm_name", label: "Material" }], rows: [{ rm_name: "Outside page" }], total: 1, periods: [], history_periods: [], po_periods: [] };
+const reportData = { title: "RM", columns: [{ key: "name", label: "Material" }], rows: [{ name: "Outside page" }], total: 1, periods: [], history_periods: [], po_periods: [] };
 function hostTab() {
  const channel = new FakeBroadcastChannel(`erp-print:${JOB}`);
  const received: unknown[] = [];
@@ -20,12 +20,13 @@ function hostTab() {
  };
  return { channel, received, ready: () => channel.postMessage({ type: "ready" }) };
 }
-const options = { query: { page: 2, take: 25, start_month: 12, start_year: 2026 }, columnIds: ["rm_name"], selectedSlugs: [] };
+const ITEM_A = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
+const options = { query: { page: 2, take: 25, start_month: 12, start_year: 2026 }, columnIds: ["name"], selectedItemIds: [] };
 function wrapper({ children }: { children: ReactNode }) { return <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{children}</QueryClientProvider>; }
 describe("RM report request", () => {
  it("carries the Status WO filter for ALL and SELECTED reports", () => {
   for (const scope of ["ALL", "SELECTED"] as const) {
-   const request = buildRmPlanningTableReportRequest({ ...options, scope, selectedSlugs: ["a"], query: { ...options.query, group: "FFO", work_order_review: "CORRECTION" } });
+   const request = buildRmPlanningTableReportRequest({ ...options, scope, selectedItemIds: [ITEM_A], query: { ...options.query, group: "FFO", work_order_review: "CORRECTION" } });
    expect(request.query).toMatchObject({ group: "FFO", work_order_review: "CORRECTION" });
   }
   expect(buildRmPlanningTableReportRequest(options).query?.work_order_review).toBeUndefined();
@@ -45,7 +46,7 @@ describe("RM report actions", () => {
   act(() => { promise = result.current.printPdf(options); expect(open.mock.calls).toEqual([[`/print-host.html#${JOB}`, "_blank", "noopener"]]); });
   const host = hostTab(); host.ready();
   await act(async () => { await promise; await Promise.resolve(); });
-  expect(mocks.report.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ scope: "ALL", query: expect.objectContaining({ start_month: 12, start_year: 2026, export_mode: "table" }), columns: ["rm_name"] }));
+  expect(mocks.report.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ scope: "ALL", query: expect.objectContaining({ start_month: 12, start_year: 2026, export_mode: "table" }), columns: ["name"] }));
   expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: expect.stringContaining("Outside page") }]);
  });
  it("reports a blocked popup while the ERP tab stays visible", async () => {
@@ -93,14 +94,14 @@ describe("RM report actions", () => {
   const revoke = vi.fn(); vi.stubGlobal("URL", { createObjectURL: vi.fn().mockReturnValue("blob:csv"), revokeObjectURL: revoke });
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   const { result } = renderHook(useActionRmPlanningReport, { wrapper });
-  await act(async () => { await result.current.exportCsv({ ...options, scope: "SELECTED", selectedSlugs: ["rm-a"] }); });
-  expect(mocks.csv.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ scope: "SELECTED", selected_ids: ["rm-a"] })); expect(revoke).toHaveBeenCalledWith("blob:csv"); vi.unstubAllGlobals();
+  await act(async () => { await result.current.exportCsv({ ...options, scope: "SELECTED", selectedItemIds: [ITEM_A] }); });
+  expect(mocks.csv.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ scope: "SELECTED", selected_ids: [ITEM_A] })); expect(revoke).toHaveBeenCalledWith("blob:csv"); vi.unstubAllGlobals();
  });
 
  // rm-category-filter AC5: CSV and print with scope ALL carry the same string as the URL.
  it("carries category_slugs in the report body for ALL and SELECTED", () => {
   for (const scope of ["ALL", "SELECTED"] as const) {
-   const request = buildRmPlanningTableReportRequest({ ...options, scope, selectedSlugs: ["a"], query: { ...options.query, category_slugs: "botol,kemasan" } });
+   const request = buildRmPlanningTableReportRequest({ ...options, scope, selectedItemIds: [ITEM_A], query: { ...options.query, category_slugs: "botol,kemasan" } });
    expect(request.query?.category_slugs).toBe("botol,kemasan");
   }
   expect(buildRmPlanningTableReportRequest(options).query?.category_slugs).toBeUndefined();

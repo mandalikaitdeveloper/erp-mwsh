@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { anchorPackSuggestion, formatRmQuantity, planningNeedCells, workOrderReviewState } from "@/features/forecast/rm/recommendation-state";
+import { formatRmQuantity, planningNeedCells, recommendationPrintColumns, workOrderReviewState } from "@/features/forecast/rm/recommendation-state";
 
 describe("recommendation monthly presentation state", () => {
     it("preserves fractional material quantities on screen", () => {
@@ -28,30 +28,10 @@ describe("recommendation monthly presentation state", () => {
     });
 });
 
-describe("anchorPackSuggestion (audit #5)", () => {
-    test("rounds a stock quantity up to whole packs and back to the stock unit", () => {
-        // 784.74 KG at 35.714285714 KG per pack → 21.97 packs → 22 packs → 785.71 KG.
-        expect(anchorPackSuggestion(784.74, 35.714285714)).toEqual({ packs: 21.97, wholePacks: 22, quantity: 785.71 });
-    });
-
-    test("is null without a positive quantity or pack size", () => {
-        expect(anchorPackSuggestion(0, 35.71)).toBeNull();
-        expect(anchorPackSuggestion(100, null)).toBeNull();
-        expect(anchorPackSuggestion(100, undefined)).toBeNull();
-    });
-
-    test("review F1: a rounded pack quantity stays the same pack count when computed again", () => {
-        // 50 KG → 2 packs = 71.43 KG; 71.43 / 35.714285714 = 2.00004 must stay 2 packs, not 3.
-        const first = anchorPackSuggestion(50, 35.714285714)!;
-        expect(first).toEqual({ packs: 1.4, wholePacks: 2, quantity: 71.43 });
-        expect(anchorPackSuggestion(first.quantity, 35.714285714)).toEqual({ packs: 2, wholePacks: 2, quantity: 71.43 });
-        // 22 packs = 785.71 also stays 22 packs.
-        expect(anchorPackSuggestion(785.71, 35.714285714)?.wholePacks).toBe(22);
-    });
-
-    test("an exact multiple stays the same", () => {
-        expect(anchorPackSuggestion(200, 100)).toEqual({ packs: 2, wholePacks: 2, quantity: 200 });
-    });
+// BR12 (S3b-1): the anchor group feature is removed, so `anchorPackSuggestion` and its tests go (L234).
+test("recommendation-state no longer exports the anchor pack helper (BR12)", async () => {
+    const state = await import("@/features/forecast/rm/recommendation-state");
+    expect("anchorPackSuggestion" in state).toBe(false);
 });
 
 describe("workOrderReviewState", () => {
@@ -74,5 +54,15 @@ describe("workOrderReviewState", () => {
     });
     test("APPROVED wins over a leftover correction", () => {
         expect(workOrderReviewState({ work_order_status: "APPROVED", recommendation_correction: correction })).toBe("approved");
+    });
+});
+
+describe("recommendationPrintColumns", () => {
+    it("keeps sku and name, drops the correction, and moves current_stock after net_stock", () => {
+        expect(recommendationPrintColumns(["sku", "name", "current_stock", "recommendation_correction", "net_stock", "recommendation"]))
+            .toEqual(["sku", "name", "net_stock", "current_stock", "recommendation"]);
+    });
+    it("appends current_stock when net_stock is absent", () => {
+        expect(recommendationPrintColumns(["sku", "name"])).toEqual(["sku", "name", "current_stock"]);
     });
 });

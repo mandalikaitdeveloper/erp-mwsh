@@ -44,7 +44,7 @@ describe("AddRatioPopover (RM)", () => {
 
     test("renders calculated final and opens preview on click", async () => {
         render(
-            <AddRatioPopover rm_slug="kain-katun" rm_name="Kain Katun" month={month}>
+            <AddRatioPopover item_id="kain-katun" name="Kain Katun" month={month}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -54,10 +54,10 @@ describe("AddRatioPopover (RM)", () => {
         expect(screen.getByText(/Kain Katun/)).toBeTruthy();
     });
 
-    test("submits additional_ratio scoped to rm_slug, not fg_slug", async () => {
+    test("submits additional_ratio scoped to item_id, not fg_slug", async () => {
         manualMutate.mockImplementation((_body, opts) => opts?.onSuccess?.());
         render(
-            <AddRatioPopover rm_slug="kain-katun" rm_name="Kain Katun" month={month}>
+            <AddRatioPopover item_id="kain-katun" name="Kain Katun" month={month}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -68,7 +68,7 @@ describe("AddRatioPopover (RM)", () => {
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
         await waitFor(() =>
             expect(manualMutate).toHaveBeenCalledWith(
-                expect.objectContaining({ rm_slug: "kain-katun", month: 1, year: 2026, additional_ratio: 10 }),
+                expect.objectContaining({ item_id: "kain-katun", month: 1, year: 2026, additional_ratio: 10 }),
                 expect.anything(),
             ),
         );
@@ -76,7 +76,7 @@ describe("AddRatioPopover (RM)", () => {
 
     test("read-only when finalized", async () => {
         render(
-            <AddRatioPopover rm_slug="kain-katun" rm_name="Kain Katun" month={{ ...month, status: "FINALIZED" }}>
+            <AddRatioPopover item_id="kain-katun" name="Kain Katun" month={{ ...month, status: "FINALIZED" }}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },

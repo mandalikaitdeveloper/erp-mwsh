@@ -19,7 +19,7 @@ vi.mock("@/features/forecast/rm/note/components/rm-note-history-dialog", () => (
 import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
 
 const note = { text: "Supplier libur, order maju", version: 3, updated_by: "a@b.c", updated_at: new Date("2026-11-11T07:00:00Z") };
-const base = { rmSlug: "rm-a", rmName: "Alkohol", rmCode: "RM-001", period: { month: 11, year: 2026 } };
+const base = { itemId: "11111111-1111-4111-8111-111111111111", name: "Alkohol", sku: "RM-001", period: { month: 11, year: 2026 } };
 
 beforeEach(() => {
     permission.adjust = true;

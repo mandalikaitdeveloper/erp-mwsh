@@ -14,11 +14,11 @@ export const forecastRmKeys = {
     list: (params: QueryForecastRmDTO) => [...forecastRmKeys.all, "list", params] as const,
     runStatus: (jobId: string) => [...forecastRmKeys.all, "run", jobId] as const,
     workOrders: (params: ForecastRmWorkOrderQueryDTO) => [...forecastRmKeys.all, "workorders", params] as const,
-    openPo: (rm_slug: string, params: QueryForecastRmOpenPoDTO) =>
-        [...forecastRmKeys.all, "open-po", rm_slug, params] as const,
-    history: (rm_slug: string, query: QueryRmWorkOrderHistoryDTO) =>
-        [...forecastRmKeys.all, "history", rm_slug, query] as const,
-    modelHistory: (rm_slug: string) => [...forecastRmKeys.all, "model-history", rm_slug] as const,
+    openPo: (item_id: string, params: QueryForecastRmOpenPoDTO) =>
+        [...forecastRmKeys.all, "open-po", item_id, params] as const,
+    history: (item_id: string, query: QueryRmWorkOrderHistoryDTO) =>
+        [...forecastRmKeys.all, "history", item_id, query] as const,
+    modelHistory: (item_id: string) => [...forecastRmKeys.all, "model-history", item_id] as const,
     recommendationSettings: () => [...forecastRmKeys.all, "settings"] as const,
 };
 
@@ -36,7 +36,7 @@ export function normalizeForecastRmQuery(
         ...(!params.is_others ? { visibility: params.visibility ?? "VISIBLE" } : {}),
         page: params.page ?? 1,
         take: params.take ?? 25,
-        sortBy: params.sortBy ?? (params.group ? undefined : "code"),
+        sortBy: params.sortBy ?? (params.group ? undefined : "sku"),
         sortOrder: params.sortOrder ?? (params.group ? "desc" : "asc"),
         horizon: params.horizon ?? 4,
         start_month: params.start_month ?? current.month,
@@ -50,7 +50,7 @@ export const forecastRmQueries = {
         const scope = { ...params };
         delete scope.page;
         delete scope.take;
-        delete scope.selected_rm_slugs;
+        delete scope.selected_item_ids;
         delete scope.export_columns;
         delete scope.export_mode;
         delete scope.po_months;
@@ -69,15 +69,15 @@ export const forecastRmQueries = {
             queryKey: forecastRmKeys.workOrders(params),
             queryFn: () => forecastRmService.listWorkOrders(params),
         }),
-    openPo: (rm_slug: string, params: QueryForecastRmOpenPoDTO) =>
+    openPo: (item_id: string, params: QueryForecastRmOpenPoDTO) =>
         queryOptions({
-            queryKey: forecastRmKeys.openPo(rm_slug, params),
-            queryFn: () => forecastRmService.listOpenPo(rm_slug, params),
+            queryKey: forecastRmKeys.openPo(item_id, params),
+            queryFn: () => forecastRmService.listOpenPo(item_id, params),
         }),
-    modelHistory: (rm_slug: string) =>
+    modelHistory: (item_id: string) =>
         queryOptions({
-            queryKey: forecastRmKeys.modelHistory(rm_slug),
-            queryFn: () => forecastRmService.getModelHistory(rm_slug),
+            queryKey: forecastRmKeys.modelHistory(item_id),
+            queryFn: () => forecastRmService.getModelHistory(item_id),
             staleTime: 30_000,
         }),
     runStatus: (jobId: string) =>
@@ -89,10 +89,10 @@ export const forecastRmQueries = {
                 return state === "completed" || state === "failed" ? false : 1500;
             },
         }),
-    history: (rm_slug: string, query: QueryRmWorkOrderHistoryDTO) =>
+    history: (item_id: string, query: QueryRmWorkOrderHistoryDTO) =>
         queryOptions({
-            queryKey: forecastRmKeys.history(rm_slug, query),
-            queryFn: () => forecastRmService.getWorkOrderHistory(rm_slug, query),
+            queryKey: forecastRmKeys.history(item_id, query),
+            queryFn: () => forecastRmService.getWorkOrderHistory(item_id, query),
         }),
     // Shared by every user: always stale so each page load re-reads the saved
     // horizons instead of serving another user's edit from the 15-minute cache.

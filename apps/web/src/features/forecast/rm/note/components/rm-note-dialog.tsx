@@ -22,16 +22,16 @@ type NoteFormValues = { text: string };
 interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    rmSlug: string;
-    rmName: string;
-    rmCode: string | null;
+    itemId: string;
+    sku: string;
+    name: string;
     period: { month: number; year: number };
     note: ResponseRmNoteDTO | null;
 }
 
 // Dialog "Catatan RM": docs/modules/forecast/rm-notes/ui.md. One field, so a dialog (DS-F04).
-export function RmNoteDialog({ open, onOpenChange, rmSlug, rmName, rmCode, period, note }: Props) {
-    const save = useFormRmNote(rmSlug);
+export function RmNoteDialog({ open, onOpenChange, itemId, sku, name, period, note }: Props) {
+    const save = useFormRmNote(itemId);
     const setError = useSetAtom(errorAtom);
     const form = useForm<NoteFormValues>({ resolver: zodResolver(noteFormSchema), defaultValues: { text: note?.text ?? "" } });
     // Reset only when the dialog opens: a 409 reloads the row, and the user's text must stay (BR5).
@@ -58,8 +58,8 @@ export function RmNoteDialog({ open, onOpenChange, rmSlug, rmName, rmCode, perio
                 <div className="shrink-0 rounded-md bg-primary/10 p-2.5"><NotebookPen className="size-5 text-primary" /></div>
                 <div className="min-w-0 space-y-1">
                     <DialogTitle className="text-base font-bold text-foreground">Catatan RM</DialogTitle>
-                    <DialogDescription className="text-sm">{rmName} · Periode {formatForecastPeriod(period.month, period.year)}</DialogDescription>
-                    <p className="text-[9px] text-muted-foreground">{rmCode ?? "Tanpa kode"}</p>
+                    <DialogDescription className="text-sm">{name} · Periode {formatForecastPeriod(period.month, period.year)}</DialogDescription>
+                    <p className="text-[9px] text-muted-foreground">SKU {sku}</p>
                 </div>
             </DialogHeader>
             <Form methods={form} onSubmit={(event) => void submit(event)} className="space-y-5">

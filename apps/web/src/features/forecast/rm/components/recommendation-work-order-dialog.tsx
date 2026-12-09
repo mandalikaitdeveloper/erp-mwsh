@@ -1,11 +1,11 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { CandidateWorkOrderPanel } from "@/features/purchase/po/candidates/components/candidate-work-order-panel";
+import { RecommendationWorkOrderPanel } from "./recommendation-work-order-panel";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 
 /**
- * Approval and correction of a DRAFT Work Order from the Recommendation table. It reuses the
- * Purchase Draft panel, so both screens call the same candidate endpoints with the same checks.
+ * Approval and correction of a DRAFT Work Order from the Recommendation table. It calls the item endpoints of
+ * Forecast RM and gates the actions with the Purchase bucket permission keys, like the Purchase Draft panel.
  * `row` is the live list row: after an approval the panel shows APPROVED until the user closes it.
  * A row without a Work Order gets only the correction step.
  */
@@ -24,14 +24,15 @@ export function RecommendationWorkOrderDialog({ row, month, year, onOpenChange }
         <Dialog open onOpenChange={onOpenChange}>
             <DialogContent className="max-w-2xl">
                 <DialogHeader>
-                    <DialogTitle className="text-base font-bold text-foreground">{workOrder ? "Review Work Order" : "Koreksi Rekomendasi"} {row.rm_name}</DialogTitle>
+                    <DialogTitle className="text-base font-bold text-foreground">{workOrder ? "Tinjau Work Order" : "Koreksi Rekomendasi"} {row.name}</DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">
-                        {formatForecastPeriod(month, year)} · {workOrder ? "Approve atau usulkan koreksi, sama seperti di Purchase Draft." : "Usulkan koreksi; Work Order yang dibuat nanti membawa koreksi ini."}
+                        SKU {row.sku} · {formatForecastPeriod(month, year)} · {workOrder ? "Approve atau usulkan koreksi, sama seperti di Purchase Draft." : "Usulkan koreksi; Work Order yang dibuat nanti membawa koreksi ini."}
                     </DialogDescription>
                 </DialogHeader>
-                <CandidateWorkOrderPanel
+                <RecommendationWorkOrderPanel
                     scope={category}
-                    rmSlug={row.rm_slug}
+                    itemId={row.item_id}
+                    sku={row.sku}
                     month={month}
                     year={year}
                     workOrder={workOrder}

@@ -8,14 +8,15 @@ export function planningSelectionKey(query: QueryForecastRmDTO, fgActive: boolea
   ]);
 }
 
+/** Splits the selected rows into the item ids for the horizon, hide, and unhide actions (BR19). */
 export function selectPlanningRows(
-  rows: ReadonlyArray<{ rm_slug: string; planning?: { work_order_id: number | null; hidden_at: Date | null } }>,
+  rows: ReadonlyArray<{ item_id: string; planning?: { work_order_id: number | null; hidden_at: Date | null } }>,
   selection: Readonly<Record<string, boolean>>,
-): { slugs: string[]; hideSlugs: string[]; unhideSlugs: string[] } {
-  const selected = rows.filter(row => selection[row.rm_slug]);
+): { itemIds: string[]; hideItemIds: string[]; unhideItemIds: string[] } {
+  const selected = rows.filter(row => selection[row.item_id]);
   return {
-    slugs: selected.map(row => row.rm_slug),
-    hideSlugs: selected.filter(row => row.planning && row.planning.hidden_at === null).map(row => row.rm_slug),
-    unhideSlugs: selected.filter(row => row.planning && row.planning.hidden_at !== null).map(row => row.rm_slug),
+    itemIds: selected.map(row => row.item_id),
+    hideItemIds: selected.filter(row => row.planning && row.planning.hidden_at === null).map(row => row.item_id),
+    unhideItemIds: selected.filter(row => row.planning && row.planning.hidden_at !== null).map(row => row.item_id),
   };
 }

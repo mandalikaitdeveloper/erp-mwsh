@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { useActionBulkResetForecastRm } from "../use.rm";
 
-type Row = { rm_slug: string; rm_code: string | null };
+type Row = { item_id: string; sku: string };
 
 type Props = {
     open: boolean;
@@ -17,7 +17,7 @@ type Props = {
 export function BulkResetConfirmDialog({ open, onOpenChange, rows, month, year, onSuccess }: Props) {
     const bulkReset = useActionBulkResetForecastRm();
     const onConfirm = () => bulkReset.mutate(
-        { rm_slugs: rows.map((r) => r.rm_slug), month, year },
+        { item_ids: rows.map((r) => r.item_id), month, year },
         { onSuccess: () => { onOpenChange(false); onSuccess(); } },
     );
 
@@ -36,8 +36,8 @@ export function BulkResetConfirmDialog({ open, onOpenChange, rows, month, year, 
                     <div className="mt-3 max-h-32 overflow-y-auto rounded-md border border-border bg-muted/50 p-2">
                         <div className="flex flex-wrap gap-1.5">
                             {rows.map((r) => (
-                                <span key={r.rm_slug} className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px] font-bold text-foreground">
-                                    {r.rm_code}
+                                <span key={r.item_id} className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px] font-bold text-foreground">
+                                    {r.sku}
                                 </span>
                             ))}
                         </div>

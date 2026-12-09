@@ -79,7 +79,7 @@ describe("useActionForecastRmWorkOrder", () => {
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useActionForecastRmWorkOrder(), { wrapper: qcWrapper });
-    await result.current.save.mutateAsync({ rm_slug: "rm-a", month: 8, year: 2026, work_order_quantity: 50, expected_work_order_id: null, expected_version: 0 });
+    await result.current.save.mutateAsync({ item_id: "rm-a", month: 8, year: 2026, work_order_quantity: 50, expected_work_order_id: null, expected_version: 0 });
 
     const opts = invalidateSpy.mock.calls.map(([o]) => o as { queryKey?: unknown[]; predicate?: unknown });
     // forecast-rm invalidation is predicate-based (useInvalidateForecastRm).
@@ -242,11 +242,11 @@ describe("useForecastRmModelHistory", () => {
   beforeEach(() => getModelHistoryMock.mockReset());
 
   test("loads the model history of one RM", async () => {
-    getModelHistoryMock.mockResolvedValue({ rm_slug: "rm-a", rm_code: "RM-001", rm_name: "RM A", items: [] });
+    getModelHistoryMock.mockResolvedValue({ item_id: "rm-a", sku: "RM-001", name: "RM A", item_type: "RM", items: [] });
     const { result } = renderHook(() => useForecastRmModelHistory("rm-a"), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getModelHistoryMock).toHaveBeenCalledWith("rm-a");
-    expect(result.current.data?.rm_name).toBe("RM A");
+    expect(result.current.data?.name).toBe("RM A");
   });
 
   test("does not fetch while disabled or without a slug", async () => {
@@ -259,7 +259,7 @@ describe("useForecastRmModelHistory", () => {
   });
 
   test("a run invalidation of forecastRmKeys.all marks an open dialog query stale (N5)", async () => {
-    getModelHistoryMock.mockResolvedValue({ rm_slug: "rm-a", rm_code: null, rm_name: "RM A", items: [] });
+    getModelHistoryMock.mockResolvedValue({ item_id: "rm-a", sku: "RM-001", name: "RM A", item_type: "RM", items: [] });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const w = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
     const { result } = renderHook(() => useForecastRmModelHistory("rm-a"), { wrapper: w });

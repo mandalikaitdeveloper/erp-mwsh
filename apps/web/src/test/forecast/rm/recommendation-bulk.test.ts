@@ -3,7 +3,7 @@ import { recommendationBulkCandidate } from "@/features/forecast/rm/recommendati
 
 type Input = Parameters<typeof recommendationBulkCandidate>[0];
 const pending: Input = {
-    rm_slug: "kain-katun",
+    item_id: "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f",
     work_order_status: "DRAFT",
     work_order_id: 7,
     work_order_version: 2,
@@ -13,7 +13,7 @@ const pending: Input = {
 
 describe("recommendationBulkCandidate (AC24)", () => {
     test("a Pending row with a purchase category is eligible", () => {
-        expect(recommendationBulkCandidate(pending)).toEqual({ key: "kain-katun", workOrderId: 7, version: 2, category: "LOCAL" });
+        expect(recommendationBulkCandidate(pending)).toEqual({ key: "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f", workOrderId: 7, version: 2, category: "LOCAL" });
     });
 
     test.each([

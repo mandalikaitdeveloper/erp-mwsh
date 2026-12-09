@@ -85,7 +85,7 @@ export function ForecastMonthCell({
     const interactiveCell = (
         <button
             type="button"
-            aria-label={needBuy ? `NEED BUY Forecast ${periodLabel}` : `Ubah forecast ${row.rm_name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
+            aria-label={needBuy ? `NEED BUY Forecast ${periodLabel}` : `Ubah forecast ${row.name} periode ${periodLabel}, nilai ${formatForecastQty(finalFc)}`}
             className={cellClassName}
         >
             {cellContent}
@@ -185,7 +185,7 @@ export function ForecastMonthCell({
                     {locked || !canAdjust ? (
                         <TooltipTrigger asChild>{readOnlyCell}</TooltipTrigger>
                     ) : (
-                        <AddRatioPopover rm_slug={row.rm_slug} rm_name={row.rm_name} month={found}>
+                        <AddRatioPopover item_id={row.item_id} name={row.name} month={found}>
                             <TooltipTrigger asChild>{interactiveCell}</TooltipTrigger>
                         </AddRatioPopover>
                     )}

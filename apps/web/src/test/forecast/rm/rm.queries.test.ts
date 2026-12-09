@@ -74,7 +74,7 @@ describe("normalizeForecastRmQuery", () => {
         expect(normalizeForecastRmQuery(input, new Date("2026-07-15T00:00:00Z"))).toEqual({
             page: 1,
             take: 25,
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
             horizon: 4,
             start_month: 7,
@@ -116,13 +116,15 @@ describe("normalizeForecastRmQuery", () => {
     });
 });
 
+const ITEM_ID = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
+
 describe("forecastRmQueries.openPo", () => {
-    it("scopes the query key by RM slug and period", () => {
-        const options = forecastRmQueries.openPo("kain-katun", { month: 7, year: 2026, page: 1, take: 25 });
+    it("scopes the query key by item_id and period", () => {
+        const options = forecastRmQueries.openPo(ITEM_ID, { month: 7, year: 2026, page: 1, take: 25 });
         expect(options.queryKey).toEqual([
             "forecast-rm",
             "open-po",
-            "kain-katun",
+            ITEM_ID,
             { month: 7, year: 2026, page: 1, take: 25 },
         ]);
     });
@@ -130,26 +132,26 @@ describe("forecastRmQueries.openPo", () => {
 
 describe("forecastRmQueries.modelHistory", () => {
     it("keys the query under forecastRmKeys.all so a run invalidation refreshes it (N5)", () => {
-        const key = forecastRmQueries.modelHistory("kain-katun").queryKey;
-        expect(key).toEqual(["forecast-rm", "model-history", "kain-katun"]);
+        const key = forecastRmQueries.modelHistory(ITEM_ID).queryKey;
+        expect(key).toEqual(["forecast-rm", "model-history", ITEM_ID]);
         expect(key.slice(0, forecastRmKeys.all.length)).toEqual([...forecastRmKeys.all]);
-        expect(forecastRmKeys.modelHistory("kain-katun")).toEqual(key);
+        expect(forecastRmKeys.modelHistory(ITEM_ID)).toEqual(key);
     });
 
     it("stays fresh for 30 seconds (ui.md list loading mode)", () => {
-        expect(forecastRmQueries.modelHistory("kain-katun").staleTime).toBe(30_000);
+        expect(forecastRmQueries.modelHistory(ITEM_ID).staleTime).toBe(30_000);
     });
 
     it("keeps one key per RM", () => {
-        expect(forecastRmQueries.modelHistory("a").queryKey).not.toEqual(forecastRmQueries.modelHistory("b").queryKey);
+        expect(forecastRmQueries.modelHistory(ITEM_ID).queryKey).not.toEqual(forecastRmQueries.modelHistory("1a7b6d3f-9c2e-4d4b-8f80-2b3c4d5e6f70").queryKey);
     });
 
     it("delegates the fetch to forecastRmService.getModelHistory", async () => {
         const mocked = vi.mocked(forecastRmService.getModelHistory);
-        mocked.mockResolvedValue({ rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun", items: [] });
+        mocked.mockResolvedValue({ item_id: ITEM_ID, sku: "KK", name: "Kain Katun", item_type: "RM", items: [] });
         const qc = new QueryClient();
-        await qc.query(forecastRmQueries.modelHistory("kain-katun"));
-        expect(mocked).toHaveBeenCalledWith("kain-katun");
+        await qc.query(forecastRmQueries.modelHistory(ITEM_ID));
+        expect(mocked).toHaveBeenCalledWith(ITEM_ID);
     });
 });
 
@@ -172,7 +174,7 @@ const listWorkOrdersMock = vi.mocked(forecastRmService.listWorkOrders).mockResol
 
 describe("planning queries", () => {
     it("bulk materials use the entire filtered scope, independent of table pagination and selection", async () => {
-        const params = { group: "FP_IMPORT" as const, search: "box", start_month: 10, start_year: 2026, visibility: "VISIBLE" as const, page: 3, take: 25, selected_rm_slugs: "page-only" };
+        const params = { group: "FP_IMPORT" as const, search: "box", start_month: 10, start_year: 2026, visibility: "VISIBLE" as const, page: 3, take: 25, selected_item_ids: "page-only" };
         const first = forecastRmQueries.bulkMaterials(params);
         const second = forecastRmQueries.bulkMaterials({ ...params, page: 1, take: 100 });
         expect(first.queryKey).toEqual(second.queryKey);
@@ -180,7 +182,7 @@ describe("planning queries", () => {
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await client.fetchQuery(first);
         expect(planningService.report).toHaveBeenCalledWith(expect.objectContaining({ group: "FP_IMPORT", search: "box", start_month: 10, start_year: 2026, visibility: "VISIBLE" }));
-        expect(planningService.report).toHaveBeenCalledWith(expect.not.objectContaining({ page: expect.anything(), take: expect.anything(), selected_rm_slugs: expect.anything() }));
+        expect(planningService.report).toHaveBeenCalledWith(expect.not.objectContaining({ page: expect.anything(), take: expect.anything(), selected_item_ids: expect.anything() }));
         client.clear();
     });
     it("defaults RM visibility but preserves Others behavior", () => {
