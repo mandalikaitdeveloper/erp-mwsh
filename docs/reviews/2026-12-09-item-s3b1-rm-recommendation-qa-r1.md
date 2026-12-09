@@ -3,7 +3,7 @@
 - Reviewed commit: 49c8e8a98 (QA report; code at 0ce3b1e58)
 - Reviewer: Codex CLI, gpt-6-luna, effort medium, `codex exec -s read-only` (QA final reviewer of the plan's Execution Context)
 - Target: docs/qa/2026-12-09-item-s3b1-rm-recommendation.md, the branch review and security files, the plan ledger, diff `ae86ce964..49c8e8a98`
-- Result: REVISE (2 medium, 1 low). Dispositions below; the report fix is in the next commit.
+- Result: REVISE (2 medium, 1 low). Dispositions below; the report fix and this record are in commit 5e760324e.
 
 ## Reviewer reply
 

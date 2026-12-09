@@ -3,7 +3,7 @@
 Date: 2026-12-09 · Branch: `feature/item-s3b-rm-recommendation` · Plan: [2026-12-09-item-s3b1-rm-recommendation](../plans/2026-12-09-item-s3b1-rm-recommendation.md)
 Modules: [forecast rm-items](../modules/forecast/rm-items/README.md)
 Head commit: `0ce3b1e58` · Team mode: team · QA holder: Mikael (mikaeladityan.99@gmail.com)
-Result: PASS · Sign-off: Mikael (QA, through the O7b QA session), 2026-12-09
+Result: FAIL (Q1 medium open: BR8 needs a decision) · Sign-off: pending
 
 Head commit is the last code commit. `588d9aeec` adds review records only; the live QA ran on that tree.
 Scope: S3b-1 = black box AC1–AC26 with AC17b and AC26b, white box BR1–BR21. AC27–AC32 and BR22–BR27 are S3b-2
@@ -66,7 +66,8 @@ Shots live in `.design-board/qa/item-s3b1-rm-recommendation/`.
 
 `screens.md` S1(c) reads FAIL. That case expected a header named "Stok" on the FFO group table, which was a wrong expectation of the live script.
 In FG mode Master redirects to FFO (`planning-navigation.ts:6`, unchanged). The group table never had a "Stok" header; before S3b it showed the stock line in the Net Stock cell beside a "Di QC" column (`git show ae86ce964:apps/web/src/features/forecast/rm/components/recommendation-columns.tsx:183-184`).
-BR8 changes that pair into one value: the Net Stock cell shows "Stok: 70", and "Di QC" is gone. AC10, the acceptance case of BR8, passes (BB11). The wording gap is Q1.
+BR8 changes that pair into one value: the Net Stock cell shows "Stok: 70", and "Di QC" is gone. AC10, the acceptance case of BR8, passes (BB11).
+BR8 also says "One 'Stok' column". The group tables (FFO, FP Import, FP Local, Kertas Tester, and rm-tmp) have no column with that name. The QA final reviewer kept this as medium in r1 and r2 (`docs/reviews/2026-12-09-item-s3b1-rm-recommendation-qa-r1.md`, `-qa-r2.md`). It is Q1, open until SA or ARC decides.
 
 States (L192): the RM_ENGINE Alert and the empty table are covered by `item-identity.test.tsx` and the run refusal test (`rm-forecast.run.refusal.test.ts`); the live QA ran FG mode only.
 Screens are captured in a narrow split pane (mobile layout); table facts come from the DOM read in `screens.md`, not only the pixels.
@@ -125,7 +126,7 @@ Records: `docs/reviews/2026-12-09-item-s3b1-rm-recommendation-code-branch-r1.md`
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB2 (live S1) | `ui.md` describes `/forecast/rm` Master with one "Stok" column. In FG mode Master redirects to FFO (`planning-navigation.ts:6`, unchanged), and the group table shows "Stok: n" as a line in the Net Stock cell beside "Net Stock" and "Stok + Open PO". The behavior matches BR8 and its tests. `ui.md` does not name the redirect. The Screens table rows still read `planned`. | ARC | open (docs only) |
+| Q1 | medium | BB2 (live S1(c)), QA final review r1 F1 and r2 F1 | BR8 (README:159) and the `ui.md` wireframes (Kertas Tester: "… Safety \| Stok \| Total Need …") name one "Stok" column. In FG mode `/forecast/rm` redirects to FFO (`planning-navigation.ts:6`, unchanged). The group tables show the stock only as a "Stok: n" line in the Net Stock cell, beside "Net Stock" and "Stok + Open PO", as before S3b without "Di QC". AC10 passes. Decision: (a) FE adds a "Stok" column to the group tables, or (b) SA/ARC reword BR8 and `ui.md` to "one Stok value (in the Net Stock cell); no Di QC column". `ui.md` also does not name the redirect, and its Screens table rows still read `planned`. | SA/ARC (decision), then FE or ARC | open |
 | Q2 | low | live console | Sidebar gives the "Forecast RM" and "Sementara" groups the same title "Rekomendasi" when FG Forecast is active (`sidebar.config.ts:844`). React logs a duplicate key warning (`sidebar-nav.tsx:196`), and two menu groups read the same. The file is unchanged on this branch; it came from `staging` (#854). | FE | open (pre-existing) |
 | Q3 | low | Security review | The Re-review lines of both evidence files predate the CODE branch r1 fixes (`af3e2dae0..0ce3b1e58`: be-br1, be-br1b, be-br1c, fe-br1). `check:security` passed at `0ce3b1e58`, and CODE r2 approved that delta. | BE, FE | closed by the QA final security review of that delta (Security review section, QA final review r1 F2) |
 | Q4 | low | Ledger | `docs/team.md` asks for `self-review BE` and `self-review FE` ledger rows. The ledger holds that evidence in the T15 and T21 rows (stage `launch`, checkpoint, evidence files) but has no row with those stage names. | BE, FE | open |
@@ -135,7 +136,7 @@ Note (not a finding): the KA need in BB16 includes non-flagged KTL (an ACTIVE FG
 ## Sign-off
 
 - [x] Every BB and WB row is PASS.
-- [x] No high or medium finding is open.
+- [ ] No high or medium finding is open (Q1).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael (QA position, through the O7b QA session), 2026-12-09.
+QA sign-off: pending Q1. After the decision and its fix (or the docs change), QA reruns BB2, BB11, and BB15 and the QA final review on the new head.
