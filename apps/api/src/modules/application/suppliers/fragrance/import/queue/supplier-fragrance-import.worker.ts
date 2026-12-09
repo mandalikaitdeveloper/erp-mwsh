@@ -1,4 +1,5 @@
 import { Worker, type Job } from "bullmq";
+import type { Prisma } from "@prisma/client";
 import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
 import { prisma } from "../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../config/redis.js";
@@ -18,6 +19,43 @@ import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../../../lib/locks.j
 
 const PREFIX       = "supplier:fragrance:import";
 const IS_FRAGRANCE = true;
+
+/**
+ * Gives a code `SUP-<PREFIX>-<seq>` to each row without one (A05: the client is an argument). The rows of one prefix
+ * continue after the highest sequence that exists.
+ */
+export async function assignSupplierCodes(
+    rows: readonly SupplierImportPreviewRow[],
+    db: Prisma.TransactionClient = prisma,
+): Promise<void> {
+    const prefixGroups = new Map<string, SupplierImportPreviewRow[]>();
+    for (const r of rows.filter((row) => !row.code)) {
+        const prefix = r.name
+            .replace(/[^A-Za-z0-9]/g, "")
+            .slice(0, 5)
+            .padEnd(5, "X")
+            .toUpperCase();
+        if (!prefixGroups.has(prefix)) prefixGroups.set(prefix, []);
+        prefixGroups.get(prefix)!.push(r);
+    }
+
+    // D09: one read for all prefixes, then the rows of each prefix take the next sequences.
+    const existing = prefixGroups.size === 0 ? [] : await db.supplier.findMany({
+        where:  { OR: [...prefixGroups.keys()].map((prefix) => ({ code: { startsWith: `SUP-${prefix}-` } })) },
+        select: { code: true },
+    });
+    for (const [prefix, group] of prefixGroups) {
+        const own = existing.filter((s: { code: string }) => s.code.startsWith(`SUP-${prefix}-`));
+        let maxSeq = own.reduce((max: number, s: { code: string }) => {
+            const seq = parseInt(s.code.slice(-4), 10);
+            return isNaN(seq) ? max : Math.max(max, seq);
+        }, 0);
+        for (const r of group) {
+            maxSeq++;
+            r.code = `SUP-${prefix}-${String(maxSeq).padStart(4, "0")}`;
+        }
+    }
+}
 
 export async function processSupplierFragranceImportJob(
     job: Job<SupplierImportJobPayload>,
@@ -59,33 +97,7 @@ export async function processSupplierFragranceImportJob(
 
     await job.updateProgress(20);
 
-    // Batch buildCode for rows without code
-    const rowsNeedCode = rowsToProcess.filter((r) => !r.code);
-    const prefixGroups = new Map<string, SupplierImportPreviewRow[]>();
-    for (const r of rowsNeedCode) {
-        const prefix = r.name
-            .replace(/[^A-Za-z0-9]/g, "")
-            .slice(0, 5)
-            .padEnd(5, "X")
-            .toUpperCase();
-        if (!prefixGroups.has(prefix)) prefixGroups.set(prefix, []);
-        prefixGroups.get(prefix)!.push(r);
-    }
-
-    for (const [prefix, group] of prefixGroups) {
-        const existing = await prisma.supplier.findMany({
-            where:  { code: { startsWith: `SUP-${prefix}-` } },
-            select: { code: true },
-        });
-        let maxSeq = existing.reduce((max, s) => {
-            const seq = parseInt(s.code.slice(-4), 10);
-            return isNaN(seq) ? max : Math.max(max, seq);
-        }, 0);
-        for (const r of group) {
-            maxSeq++;
-            r.code = `SUP-${prefix}-${String(maxSeq).padStart(4, "0")}`;
-        }
-    }
+    await assignSupplierCodes(rowsToProcess);
 
     const bulkRows: BulkSupplierRow[] = rowsToProcess.map((r) => ({
         slug:      r.slug!,

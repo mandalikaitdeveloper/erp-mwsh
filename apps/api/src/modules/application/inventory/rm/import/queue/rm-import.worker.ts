@@ -6,8 +6,8 @@ import { redisClient } from "../../../../../../config/redis.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
 import {
-    getOrCreateRMCategory,
-    getOrCreateUnit,
+    getOrCreateRMCategories,
+    getOrCreateUnits,
 } from "../../../../../../lib/get-or-create.js";
 import {
     bulkUpsertRawMaterials,
@@ -23,6 +23,22 @@ import {
 } from "../import.schema.js";
 
 const PREFIX = "rm:import";
+
+/**
+ * Resolves the category and unit ids of an RM import, creating the missing ones (A05: the client is an argument).
+ */
+export async function resolveRMMasterData(
+    categoryNames: ReadonlySet<string>,
+    unitNames: ReadonlySet<string>,
+    db: Prisma.TransactionClient = prisma,
+): Promise<{ categoryMap: Record<string, number>; unitMap: Record<string, number> }> {
+    // D09: one batched read and create per table, not one upsert per name.
+    const [categoryMap, unitMap] = await Promise.all([
+        getOrCreateRMCategories(db, categoryNames),
+        getOrCreateUnits(db, unitNames),
+    ]);
+    return { categoryMap, unitMap };
+}
 
 export async function processRMImportJob(
     job: Job<RMImportJobPayload>,
@@ -67,22 +83,12 @@ export async function processRMImportJob(
     await job.updateProgress(20);
 
     // Resolve master data (category + unit) in one tx
-    const categoryMap: Record<string, number> = {};
-    const unitMap:     Record<string, number> = {};
-    const warnings:    string[]               = [];
+    const warnings: string[] = [];
 
-    await prisma.$transaction(async (tx) => {
-        await Promise.all([
-            ...[...categoryNames].map(async (name) => {
-                const { id } = await getOrCreateRMCategory(tx, name);
-                categoryMap[name] = id;
-            }),
-            ...[...unitNames].map(async (name) => {
-                const { id } = await getOrCreateUnit(tx, name);
-                unitMap[name] = id;
-            }),
-        ]);
-    }, { maxWait: 60000, timeout: 120000 });
+    const { categoryMap, unitMap } = await prisma.$transaction(
+        (tx) => resolveRMMasterData(categoryNames, unitNames, tx),
+        { maxWait: 60000, timeout: 120000 },
+    );
 
     // Resolve supplier IDs by code — lookup only
     const supplierMap: Record<string, number> = {};
