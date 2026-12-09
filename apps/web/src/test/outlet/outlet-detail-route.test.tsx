@@ -54,13 +54,24 @@ const beforeLoad = (permissions: PermissionKey[]) => {
   return run({ context: { store: storeWith(permissions) } } as never);
 };
 
+// The outlet info query resolves with the given outlet; any other query (the stock) is recorded and never resolves, like `startQuery` expects.
 const runLoader = async (permissions: PermissionKey[], deletedAt: Date | null) => {
   const run = Route.options.loader;
   if (typeof run !== "function") throw new Error("Expected loader");
   const queryClient = recordingQueryClient();
-  const ensure = vi.spyOn(queryClient, "ensureQueryData").mockResolvedValue({ deleted_at: deletedAt } as never);
+  const infoKey = JSON.stringify(outletQueries.detail("o1").queryKey);
+  const started: unknown[][] = [];
+  const info: unknown[][] = [];
+  vi.spyOn(queryClient, "query").mockImplementation(((options: { queryKey: unknown[] }) => {
+    if (JSON.stringify(options.queryKey) === infoKey) {
+      info.push(options.queryKey);
+      return Promise.resolve({ deleted_at: deletedAt });
+    }
+    started.push(options.queryKey);
+    return new Promise(() => {});
+  }) as never);
   await run({ context: { store: storeWith(permissions), queryClient }, params: { slug: "o1" }, deps: { search } } as never);
-  return { queryClient, ensure };
+  return { started, info };
 };
 
 afterEach(() => {
@@ -83,26 +94,26 @@ describe("outlet detail route guard", () => {
 
 describe("outlet detail route loader", () => {
   it("loads the outlet and starts the stock for a user with both keys and a live outlet", async () => {
-    const { queryClient, ensure } = await runLoader([PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead], null);
-    expect(ensure).toHaveBeenCalledTimes(1);
-    expect(queryClient.queries.map((query) => query.queryKey)).toEqual([outletStockQueries.detail(USER_ID, "o1", search).queryKey]);
+    const { started, info } = await runLoader([PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead], null);
+    expect(info).toHaveLength(1);
+    expect(started).toEqual([outletStockQueries.detail(USER_ID, "o1", search).queryKey]);
   });
 
   it("skips the stock for a trashed outlet", async () => {
-    const { queryClient } = await runLoader([PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead], new Date("2026-11-01"));
-    expect(queryClient.queries).toEqual([]);
+    const { started } = await runLoader([PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead], new Date("2026-11-01"));
+    expect(started).toEqual([]);
   });
 
   it("starts only the stock for a stock-only user and never reads the outlet info", async () => {
-    const { queryClient, ensure } = await runLoader([PERMISSIONS.outlet.stockRead], null);
-    expect(ensure).not.toHaveBeenCalled();
-    expect(queryClient.queries).toHaveLength(1);
+    const { started, info } = await runLoader([PERMISSIONS.outlet.stockRead], null);
+    expect(info).toEqual([]);
+    expect(started).toHaveLength(1);
   });
 
   it("starts nothing for an info-only user", async () => {
-    const { queryClient, ensure } = await runLoader([PERMISSIONS.outlet.read], null);
-    expect(ensure.mock.calls.map(([options]) => options.queryKey)).toEqual([outletQueries.detail("o1").queryKey]);
-    expect(queryClient.queries).toEqual([]);
+    const { started, info } = await runLoader([PERMISSIONS.outlet.read], null);
+    expect(info).toEqual([outletQueries.detail("o1").queryKey]);
+    expect(started).toEqual([]);
   });
 });
 

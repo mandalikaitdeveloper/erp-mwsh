@@ -24,7 +24,7 @@ export const Route = createFileRoute("/(application)/outlet/$slug/")({
         const perms = user.permissions ?? [];
         const canInfo = superAdmin || perms.includes(PERMISSIONS.outlet.read);
         const canStock = superAdmin || perms.includes(PERMISSIONS.outlet.stockRead);
-        const info = canInfo ? await context.queryClient.ensureQueryData(outletQueries.detail(params.slug)) : undefined;
+        const info = canInfo ? await context.queryClient.query({ ...outletQueries.detail(params.slug), staleTime: "static" }) : undefined;
         if (shouldFetchOutletStock({ canInfo, canStock, deletedAt: info?.deleted_at })) {
             startQuery(context.queryClient, outletStockQueries.detail(user.id, params.slug, deps.search));
         }
