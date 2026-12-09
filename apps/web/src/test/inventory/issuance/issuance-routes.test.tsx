@@ -13,12 +13,22 @@ vi.mock("@/features/inventory/issuance/rm/issuance.service", () => ({ list: vi.f
 
 import * as rmIssuanceService from "@/features/inventory/issuance/rm/issuance.service";
 import { rmIssuanceQueries } from "@/features/inventory/issuance/rm/issuance.queries";
-import { resolveIssuanceLanding } from "@/app/(application)/inventory/issuance";
-import { guardFGIssuanceRoute } from "@/app/(application)/inventory/issuance/fg";
-import { Route as RMIssuanceRoute, guardRMIssuanceRoute, loadRMIssuanceList } from "@/app/(application)/inventory/issuance/rm";
-import { Route as RMIssuanceRekapRoute, guardRMIssuanceRekapRoute, loadRMIssuanceRekap } from "@/app/(application)/inventory/issuance/rm/rekap";
-import { guardRMIssuanceImportRoute } from "@/app/(application)/inventory/issuance/rm/import";
-import { guardIssuanceChannelsRoute } from "@/app/(application)/inventory/issuance/channels";
+import {
+  guardFGIssuanceRoute,
+  guardIssuanceChannelsRoute,
+  guardRMIssuanceImportRoute,
+  guardRMIssuanceRekapRoute,
+  guardRMIssuanceRoute,
+  loadRMIssuanceList,
+  loadRMIssuanceRekap,
+  resolveIssuanceLanding,
+} from "@/features/inventory/issuance/issuance-route-guards";
+import { Route as IssuanceIndexRoute } from "@/app/(application)/inventory/issuance";
+import { Route as FGIssuanceRoute } from "@/app/(application)/inventory/issuance/fg";
+import { Route as RMIssuanceRoute } from "@/app/(application)/inventory/issuance/rm";
+import { Route as RMIssuanceRekapRoute } from "@/app/(application)/inventory/issuance/rm/rekap";
+import { Route as RMIssuanceImportRoute } from "@/app/(application)/inventory/issuance/rm/import";
+import { Route as IssuanceChannelsRoute } from "@/app/(application)/inventory/issuance/channels";
 
 function makeUser(permissions: PermissionKey[]): AuthUser {
   return {
@@ -63,6 +73,19 @@ describe("issuance index route", () => {
     expect(() => resolveIssuanceLanding(store)).toThrowError(
       new ApiClientError(403, "Permission required: inventory issuance read"),
     );
+  });
+});
+
+describe("issuance route files keep their permission guard (FA01, AB10)", () => {
+  it.each([
+    ["index", IssuanceIndexRoute],
+    ["fg", FGIssuanceRoute],
+    ["rm", RMIssuanceRoute],
+    ["rm/rekap", RMIssuanceRekapRoute],
+    ["rm/import", RMIssuanceImportRoute],
+    ["channels", IssuanceChannelsRoute],
+  ])("declares beforeLoad on the %s route", (_name, route) => {
+    expect(route.options.beforeLoad).toBeTypeOf("function");
   });
 });
 

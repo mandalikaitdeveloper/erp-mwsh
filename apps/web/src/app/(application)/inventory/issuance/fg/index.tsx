@@ -1,21 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import type { jotaiStore } from "@/lib/store";
 import { AlertTriangle } from "lucide-react";
 import { QueryFGIssuanceSchema } from "@erp/shared/inventory/issuance/fg/issuance.schema";
 import { issuanceQueries } from "@/features/inventory/issuance/fg/issuance.queries";
-import { requirePermission } from "@/features/auth/require-permission";
-import { PERMISSIONS } from "@/shared/permissions";
+import { guardFGIssuanceRoute } from "@/features/inventory/issuance/issuance-route-guards";
 import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
 import { IssuanceList } from "@/features/inventory/issuance/fg/components";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
 import { startQuery } from "@/lib/loader-prefetch";
-
-type Store = typeof jotaiStore;
-
-export function guardFGIssuanceRoute(store: Store): void {
-  requirePermission(store, PERMISSIONS.inventory.fgIssuanceRead);
-}
 
 export const Route = createFileRoute("/(application)/inventory/issuance/fg/")({
   validateSearch: (search) => QueryFGIssuanceSchema.parse(search),

@@ -1,0 +1,35 @@
+/** @vitest-environment jsdom */
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// AC37: the Dashboard KPI widgets query FG and RM only for a holder of the read permission.
+const state = vi.hoisted(() => ({ perms: new Set<string>(), useQuery: vi.fn() }));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (key: string) => state.perms.has(key) }) }));
+vi.mock("@tanstack/react-query", async (importOriginal) => ({ ...(await importOriginal<typeof import("@tanstack/react-query")>()), useQuery: state.useQuery }));
+
+import { PERMISSIONS } from "@/shared/permissions";
+import { DashboardPage } from "@/features/dashboard/components/dashboard-page";
+
+beforeEach(() => {
+    state.perms = new Set();
+    state.useQuery.mockReset();
+    state.useQuery.mockReturnValue({ data: { total: 7 }, isLoading: false });
+});
+afterEach(cleanup);
+
+describe("DashboardPage KPI gating", () => {
+    it("shows no access and disables both queries without the read permissions", () => {
+        render(<DashboardPage />);
+        expect(screen.getAllByText("Anda tidak punya akses")).toHaveLength(2);
+        expect(state.useQuery.mock.calls.map(([options]) => options.enabled)).toEqual([false, false]);
+    });
+
+    it("enables the FG query only for the FG read permission", () => {
+        state.perms = new Set([PERMISSIONS.inventory.fgRead]);
+        render(<DashboardPage />);
+        expect(state.useQuery.mock.calls.map(([options]) => options.enabled)).toEqual([true, false]);
+        expect(screen.getByText("SKU finish goods terdaftar")).toBeTruthy();
+        expect(screen.getAllByText("Anda tidak punya akses")).toHaveLength(1);
+    });
+});
