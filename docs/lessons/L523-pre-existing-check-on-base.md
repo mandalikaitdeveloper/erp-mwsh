@@ -6,7 +6,7 @@ Keywords: pre-existing, failure, base, fork, contract, lock, verify
 ## Symptom
 
 During item S3b-1 the orchestrator called a failing `navigation-target.test.ts` case pre-existing from `staging`
-because it also failed on the Fork SHA `179dacf52`. The bug-fix dispatch found the cause in this branch: the contract
+because it also failed on the Fork SHA `179dacf52`. The bug-fix dispatch found the cause in this branch. The contract
 lock `96c433cd0` renamed the RM `sortBy` value `code` to `sku`, and the test still sent `code`.
 
 ## Cause
