@@ -14,12 +14,14 @@ apps/api/src/modules/application/<feature>/
 │  ├─ queue/<feature>-import.{queue,worker}.ts
 │  └─ bulk/bulk.upsert.ts
 ├─ sheet/                    # optional Google Sheets mirror (`sheet-sync` skill)
-└─ internal/                 # existing folders only; a new one needs a recorded decision (ADR 0030 E1–E5 for the four that keep an edge)
+└─ internal/                 # existing folders; a new one needs a decision doc and a baseline entry (ADR 0030 E1–E5 cover the four that keep an edge)
 ```
 
 No `shared/` folder exists under `src/modules`. Shared code goes to its owner as
 `<topic>.service.ts` or `<topic>.utils.ts`. `module-folders.arch.test.ts` fails on a `shared/`
-folder and on a new `internal/` folder; the existing folders sit in its baselines.
+folder. A new `internal/` folder needs a recorded decision in the owner module docs and an entry
+in the `internal/` baseline of that test, which names the doc. The gate fails a folder without an
+entry and an entry without a folder. Review reads the content of the decision.
 
 Tests live outside the module, in `apps/api/src/test/<feature>/` (`<feature>.service.test.ts`,
 `<feature>.routes.test.ts`).

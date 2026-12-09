@@ -39,7 +39,7 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | C1, C2 no import cycles in modules / lib | arch | A03 |
 | N1 approved file suffix; N2, N2b canonical layer files only in modules, no repository layer | arch | A01, A05 |
 | S1 no cross-feature import in a non-test file, unless the pair is in `s1-allowed-edges.ts` (a stale edge fails); `s1-baseline.ts` shrinks to empty (ADR 0030) | arch | A02 |
-| `module-folders.arch.test.ts` no `shared/` folder and no new `internal/` folder under `src/modules`; baselines of the existing folders | arch | A01 |
+| `module-folders.arch.test.ts` no `shared/` folder and no `internal/` folder without a baseline entry that names its decision doc (a stale entry fails); baselines of the existing folders | arch | A01 |
 | `prisma-client.arch.test.ts` `new PrismaClient` only in `src/config/prisma.ts` | arch | A06 |
 | P1 pure calculation files import no DB, Redis, queue, HTTP, UI, service, or shared module, and read no clock | arch | A09 |
 | Q1–Q4 queue files use `bullConnection`; no ioredis in queue, worker, processor files | arch | J07 |
@@ -87,7 +87,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| A01 | MUST follow the module layout: `<feature>.{schema,service,controller,route}.ts`, approved suffixes only, route file `export default`. No `shared/` folder under `src/modules`: shared code goes to its owner as `<topic>.service.ts` or `<topic>.utils.ts`. No new `internal/` folder without a recorded decision in the module docs; the five lane E edges of ADR 0030 are the decision for the existing ones | arch (N1, N2, `module-folders.arch.test.ts` with baselines) + conv (R006) + review (the recorded decision) |
+| A01 | MUST follow the module layout: `<feature>.{schema,service,controller,route}.ts`, approved suffixes only, route file `export default`. No `shared/` folder under `src/modules`: shared code goes to its owner as `<topic>.service.ts` or `<topic>.utils.ts`. A new `internal/` folder needs a recorded decision in the owner module docs and an entry in the `internal/` baseline of `module-folders.arch.test.ts` that names that doc. The gate fails a folder without an entry and an entry without a folder. The five lane E edges of ADR 0030 are the decision for the existing ones | arch (N1, N2, `module-folders.arch.test.ts` with baselines) + conv (R006) + review (the content of the decision) |
 | A02 | MUST NOT import another top-level feature from a service unless the pair is a declared provider edge of ADR 0030 (`s1-allowed-edges.ts`, lane E). A shared helper goes to `src/lib/`, `src/queues/`, or `@erp/shared` (lane L) | arch (S1, `s1-allowed-edges.ts`) + review |
 | A03 | MUST keep imports acyclic in `src/modules/**` and `src/lib/**` | arch (C1, C2) |
 | A04 | MUST keep layers: route → controller → service → schema; in a feature module only the service imports `config/prisma` (`src/lib/` primitives, workers, and bulk upserts may); a service never imports `hono` | arch (L1–L3, D1) + review |
