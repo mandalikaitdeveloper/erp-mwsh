@@ -378,3 +378,9 @@ test("AC13 T2: the Recommendation Safety Stock hint is in the tab order and stat
 test("AC13 T2 entry: the columns /forecast/rm uses with a group open the same Safety Stock hint", async () => {
     await expectSafetyHint("FFO");
 });
+
+test("DS-N04: the archived need cell keeps its aria-label and has no title tooltip", () => {
+    render(<Table readOnly />);
+    const cell = screen.getByLabelText("Kebutuhan arsip Kain Katun Jan 2026");
+    expect(cell.hasAttribute("title")).toBe(false);
+});

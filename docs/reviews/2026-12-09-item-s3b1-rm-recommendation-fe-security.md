@@ -3,8 +3,9 @@
 Skill: frontend-security-review (Standard gate, track `fe`, checkpoint T21)
 Scope: apps/web/src/features/forecast/rm, apps/web/src/features/forecast/settings, apps/web/src/features/forecast/discontinue, apps/web/src/features/forecast/components (print), apps/web/src/test/forecast (diff `179dacf52..HEAD -- apps/web`, 113 files)
 Findings: none open. Two non-security notes (N1, N2) are listed below with a proposed fix and a disposition.
-Remediation: none needed. N1 is rejected with evidence (pre-existing lines). N2 goes to QA as a doc follow-up.
-Re-review: no finding is open. Scan: `security-quality: PASS (123 changed files, 1 security scope(s))`. typecheck, build, gate, and `check:parity` exit 0; `verify-greps` exit 1 with 3 pre-existing hits (N1).
+Remediation: N1 is fixed (raw `<button>` replaced by shadcn `Button`, `title` replaced by `Tooltip`). N2 goes to QA as a doc follow-up.
+Re-review (after N1 fix): `verify-greps` exit 0 (no hit, 1011 added lines); `gate`, `test:ui src/test/forecast` (730 tests), and `check:parity` exit 0. No finding is open.
+Re-review (earlier): no finding is open. Scan: `security-quality: PASS (123 changed files, 1 security scope(s))`. typecheck, build, gate, and `check:parity` exit 0; `verify-greps` exit 1 with 3 pre-existing hits (N1).
 Status: PASS
 
 ## Frontend security review
@@ -80,4 +81,4 @@ Entry points reviewed: 7. Routes are unchanged (`rm.tsx`, `rm-tmp.tsx`, `setting
 | `bun run --cwd apps/web build` | 0 | nitro build done |
 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | conventions, arch, tsc, logic: 599 files, 6148 tests passed |
 | `bun run check:parity` | 0 | 0 error, 0 warn |
-| `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` | 1 | 3 hits (N1) |
+| `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` | 1 | 3 hits (N1); 0 after the N1 fix |

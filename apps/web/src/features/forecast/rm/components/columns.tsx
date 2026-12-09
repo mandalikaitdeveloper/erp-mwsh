@@ -196,7 +196,7 @@ export function getForecastRmColumns({
               >
                 {month ? formatQty(month.effective_need) : "—"}
               </span>
-              {!readOnly && month && !month.locked && onEditNeed && <Can perm={PERMISSIONS.forecastRm.adjust}><button type="button" className="text-left text-[10px] font-bold text-primary" aria-label={`Ubah kebutuhan ${row.original.name} ${formatForecastPeriod(period.month, period.year)}`} onClick={() => onEditNeed(row.original, period)}>Ubah</button></Can>}
+              {!readOnly && month && !month.locked && onEditNeed && <Can perm={PERMISSIONS.forecastRm.adjust}><Button variant="ghost" type="button" className="h-auto justify-start p-0 text-left text-[10px] font-bold text-primary hover:bg-transparent" aria-label={`Ubah kebutuhan ${row.original.name} ${formatForecastPeriod(period.month, period.year)}`} onClick={() => onEditNeed(row.original, period)}>Ubah</Button></Can>}
             </div>;
           })}</div>;
         }

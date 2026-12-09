@@ -49,7 +49,7 @@ export function TotalNeedDialog({
                 }
             >
               <PopoverTrigger asChild>
-                <button type="button" aria-label={`Ubah horizon Total Need ${row.name}`} className="group flex flex-col items-center">
+                <Button variant="ghost" type="button" aria-label={`Ubah horizon Total Need ${row.name}`} className="group flex h-auto flex-col items-center gap-0 p-0 font-normal hover:bg-transparent">
                     <span className="font-mono text-sm font-black tabular-nums text-warning">
                         {formatQty(row.total_need)}
                     </span>
@@ -57,7 +57,7 @@ export function TotalNeedDialog({
                         <Settings2 className="size-2.5" />
                         {savedHorizon} Bln
                     </span>
-                </button>
+                </Button>
               </PopoverTrigger>
             </Can>
             <PopoverContent

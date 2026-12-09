@@ -45,7 +45,12 @@ function NeedCells({ row, periods, onEdit, readOnly = false }: {
     const canAdjust = usePermissions().has(PERMISSIONS.forecastRm.adjust);
     if (!row.planning) return <span className="text-xs text-muted-foreground">Planning tidak tersedia</span>;
     const cells = planningNeedCells(row.planning.monthly, periods, row.planning.effective_horizon, row.net_stock);
-    if (readOnly) return <div className="flex gap-2">{cells.map(cell => <span key={`${cell.year}-${cell.month}`} aria-label={`Kebutuhan arsip ${row.name} ${formatForecastPeriod(cell.month, cell.year)}`} title={cell.source === undefined ? "Sumber tidak tersedia" : `Kebutuhan sumber: ${formatRmQuantity(cell.source)}${cell.overridden ? " · Override manual" : ""}`} className={cn("flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border text-sm font-bold tabular-nums", cell.insufficient ? "text-destructive" : "text-foreground", cell.inHorizon ? "bg-muted/50" : "bg-card")}>{cell.amount === undefined ? "—" : formatRmQuantity(cell.amount)}{cell.overridden ? " *" : ""}</span>)}</div>;
+    if (readOnly) return <div className="flex gap-2">{cells.map(cell => <Tooltip key={`${cell.year}-${cell.month}`}>
+        <TooltipTrigger asChild>
+            <span tabIndex={0} aria-label={`Kebutuhan arsip ${row.name} ${formatForecastPeriod(cell.month, cell.year)}`} className={cn("flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border text-sm font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", cell.insufficient ? "text-destructive" : "text-foreground", cell.inHorizon ? "bg-muted/50" : "bg-card")}>{cell.amount === undefined ? "—" : formatRmQuantity(cell.amount)}{cell.overridden ? " *" : ""}</span>
+        </TooltipTrigger>
+        <TooltipContent variant="light" sideOffset={6}>{cell.source === undefined ? "Sumber tidak tersedia" : `Kebutuhan sumber: ${formatRmQuantity(cell.source)}${cell.overridden ? " · Override manual" : ""}`}</TooltipContent>
+    </Tooltip>)}</div>;
     return <div className="flex gap-2">{cells.map(cell => <Tooltip key={`${cell.year}-${cell.month}`}>
         <TooltipTrigger asChild>
             <Button variant="ghost" type="button" disabled={readOnly || !canAdjust || cell.locked || !onEdit || cell.amount === undefined}
