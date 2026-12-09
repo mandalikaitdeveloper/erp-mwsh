@@ -81,7 +81,8 @@ const reportOrderSql = (query: QuerySupplierDTO): Prisma.Sql => {
 
 ## When the helpers grow
 
-- Several sub-features of one top-level feature share helpers → `internal/<name>.shared.ts`
-  (approved suffix `shared`).
-- Two top-level features need the same primitive → `src/lib/<name>.ts`, business-agnostic (A08).
+- Several sub-features of one top-level feature share helpers → the owner as
+  `<topic>.service.ts` or `<topic>.utils.ts`. No `shared/` folder. A new `internal/` folder
+  needs a recorded decision (A01).
+- Two top-level features need the same primitive → `src/lib/<name>.ts`, no module import (A08).
 - Bulk SQL for an import → `import/bulk/bulk.upsert.ts` (approved suffix `upsert`).
