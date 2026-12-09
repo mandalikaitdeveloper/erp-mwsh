@@ -3,20 +3,41 @@ import { Loader2 } from "lucide-react";
 import { QCInspectionLevel } from "@erp/shared";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { InputForm } from "@/components/ui/form/input";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatNumber } from "@/lib/utils";
 import { formatLotRange } from "../sampling-standard.labels";
 import type { SamplingStandardFormValues } from "../sampling-standard.schema";
+
+type CellPath = `ranges.${number}.cells.${number}.${"sample_size" | "ac"}`;
+
+/**
+ * DS-M06: a read-only cell shows its value without a validation state. The form keeps the error, so the editable cell
+ * shows it again, for example after a failed ISO read.
+ */
+function ReadOnlyCellField({ name, label }: { name: CellPath; label: string }) {
+    const { control } = useFormContext<SamplingStandardFormValues>();
+    const value = useWatch({ control, name });
+    return <div className="w-full space-y-1.5">
+        <Label htmlFor={name} className="block text-[10px] font-extrabold uppercase text-muted-foreground">{label}</Label>
+        <Input id={name} type="number" value={value ?? ""} readOnly className="h-9 border-border text-right text-sm shadow-none" />
+    </div>;
+}
 
 function CellInputs({ row, index, locked }: { row: number; index: number; locked: boolean }) {
     const { control } = useFormContext<SamplingStandardFormValues>();
     const path = `ranges.${row}.cells.${index}` as const;
     const ac = useWatch({ control, name: `${path}.ac` });
     return <div className="min-w-24 space-y-1">
-        <InputForm control={control} name={`${path}.sample_size`} type="number" label="n" min={1}
-            blankNumberValue={null} readOnly={locked} className="text-right" />
-        <InputForm control={control} name={`${path}.ac`} type="number" label="Ac" min={0}
-            blankNumberValue={null} readOnly={locked} className="text-right" />
+        {locked
+            ? <><ReadOnlyCellField name={`${path}.sample_size`} label="n" /><ReadOnlyCellField name={`${path}.ac`} label="Ac" /></>
+            : <>
+                <InputForm control={control} name={`${path}.sample_size`} type="number" label="n" min={1}
+                    blankNumberValue={null} className="text-right" />
+                <InputForm control={control} name={`${path}.ac`} type="number" label="Ac" min={0}
+                    blankNumberValue={null} className="text-right" />
+            </>}
         <span className="text-xs text-muted-foreground">Re {Number.isInteger(ac) && ac >= 0 ? formatNumber(ac + 1) : "—"}</span>
     </div>;
 }

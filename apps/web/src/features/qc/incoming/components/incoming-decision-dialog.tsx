@@ -19,10 +19,11 @@ import {
   buildDecisionItems, decisionGoodAfterReject, type DecisionPlanChoice, type DecisionRow, type DecisionValues,
 } from "../incoming-forms";
 import {
-  decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameVersionPlans, type VersionReads,
+  decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameVersionPlans, settleChoice, type VersionReads,
 } from "../incoming-decision-plans";
+import { useDecisionRefresh, type DetailRead } from "../use.incoming-decision-refresh";
 import { DecisionStandardField, LotStandardField } from "./incoming-decision-standard";
-import { DecisionPlanAlert, DecisionStatusNotice, usePlanRefresh } from "./incoming-decision-status";
+import { DecisionPlanAlert, DecisionStatusNotice } from "./incoming-decision-status";
 // The detail page shows the same uncertain-outcome notice as the dialog.
 export { DecisionStatusNotice };
 import { DecisionLotFieldset } from "./incoming-decision-lot";
@@ -66,6 +67,7 @@ const blankRow = ({ lot }: LotRow): DecisionRow => ({
   include: false, good_touched: false, good_qty: lot.hold_qty, reject_qty: 0, reason: "", notes: "",
 });
 const blankValues = (lots: readonly LotRow[]): Values => ({ rows: lots.map(blankRow), standard: "", standard_reason: "" });
+const defaultSlugOf = (lots: readonly LotRow[]) => decisionDefaultStandard(lots.map(({ lot }) => lot.sampling_plan))?.slug;
 // A version choice in progress or failed: target "" is the dialog choice, else the lot slug.
 type ChoiceRun = { target: string; standard: string };
 // The version that a target shows: the dialog choice, or a lot's own choice over it.
@@ -76,13 +78,15 @@ const versionsShown = (values: Values) => new Set([values.standard, ...values.ro
 export type DecisionRecovery = {
   command: ReturnType<typeof useIncomingDecide>;
   planChanged: boolean;
-  reloadReady: boolean;
-  onPlanChanged: () => void;
+  /** The detail read of the page, also when the dialog did not start it. */
+  detailRead: DetailRead;
+  /** A 409 SAMPLING_PLAN_CHANGED: the page marks it and returns the promise of its detail read. */
+  onPlanChanged: () => Promise<boolean>;
   onAccept: () => void;
   reload: () => Promise<boolean>;
 };
 
-export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, planChanged, reloadReady,
+export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, planChanged, detailRead,
   onPlanChanged, onAccept, reload }: DecisionRecovery & {
   open: boolean; onOpenChange: (open: boolean) => void; incoming: ResponseQCIncomingDTO;
 }) {
@@ -90,6 +94,8 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   // The combobox lists versions through qc:sampling-standard:read (ui.md → Elements).
   const canChoose = has(PERMISSIONS.qc.incomingSamplingChoose) && has(PERMISSIONS.qc.samplingStandardRead);
   const [lots, setLots] = useState(() => decidableLots(incoming));
+  // The default of the confirmed snapshot. A choice read settles against it at its answer, not at its start (BR13).
+  const confirmedDefault = useRef(defaultSlugOf(lots));
   // The confirmed plans of each chosen version, and the choice read in progress or failed (ui.md → plan refresh).
   const [reads, setReads] = useState<VersionReads>({});
   const [pending, setPending] = useState<ChoiceRun | null>(null);
@@ -125,7 +131,9 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   // reads nothing (FD06); a resend uses the payload of the attempt slot.
   const inUse = [...new Set([dialogStandard, ...watched.map(row => row.standard ?? "")])].filter(standard => standard !== "");
   const versions = useIncomingSamplingPlans(incoming.slug, inUse, open && canChoose);
-  const { refresh, start: refreshPlans, reset: resetRefresh } = usePlanRefresh(versions.reads);
+  // BR14: one state for the refresh cycle, the detail read, each chosen version read, and a choice read.
+  const { state: refresh, refreshing, start: refreshPlans, reset: resetRefresh } =
+    useDecisionRefresh({ open, detail: detailRead, reads: versions.reads, choosing: pending !== null });
   const versionRead = (standard: string) => versions.reads[inUse.indexOf(standard)];
   const versionGone = (standard: string) => isSamplingVersionGone(versionRead(standard)?.error);
   const versionDiffers = inUse.some(standard => {
@@ -137,16 +145,9 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   const uncertain = Boolean(command.attempt?.replay);
   const plansDiffer = live.length !== lots.length || live.some(differs) || versionDiffers;
   const warning = !uncertain && (planChanged || needsReview || plansDiffer);
-  // A read paused offline has not answered either.
-  const readsFetching = versions.reads.some(read => read.fetchStatus !== "idle");
-  // BR14: a read that failed for a moment leaves its plans unknown; only a version that left PUBLISHED is an answer.
-  const readsFailed = !readsFetching && versions.reads.some(read => read.isError && !isSamplingVersionGone(read.error));
-  // A running choice read holds the plan acceptance too: its answer belongs to the snapshot that started it (BR13).
-  const plansReady = reloadReady && refresh === "idle" && pending === null && !readsFetching && !readsFailed;
   const busy = isSubmitting || command.isSaving;
-  // DS-M04: the lines wait for the plans of a choice; "Simpan" waits for them, for the refresh after a refusal, and for
-  // the version list of the active search (ui.md → States).
-  const waiting = pending !== null || refresh !== "idle" || (canChoose && defaultStandard !== null && search.list.isError);
+  // "Simpan" waits until every read answered (ready), and for the version list of the active search (ui.md → States).
+  const waiting = refresh !== "ready" || (canChoose && defaultStandard !== null && search.list.isError);
 
   useEffect(() => {
     const opening = open && !wasOpen.current;
@@ -159,23 +160,32 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
     if (opening && !command.attempt && !planChanged) {
       command.discard();
       const initial = decidableLots(incoming);
-      setLots(initial);
       setChanged(new Set());
-      setNeedsReview(false);
-      choiceRun.current += 1;
-      resetRefresh();
-      setReads({});
-      setPending(null);
-      setReadFailed(null);
       setLotPickers(new Set());
-      form.reset(blankValues(initial));
+      resetRefresh();
+      confirmSnapshot(initial, {}, blankValues(initial));
     } else if (!uncertain && plansDiffer) {
       setNeedsReview(true);
     }
   }, [open, form, incoming, command.attempt, command.discard, planChanged, plansDiffer, uncertain]);
 
-  // BR13: a reason belongs to the version it was written for, so another version starts with an empty reason.
-  function applyChoice({ target, standard }: ChoiceRun) {
+  // The one apply point of a confirmed snapshot (BR13, BR14). It drops each choice read of the earlier snapshot, running
+  // or failed, and takes the lots, the plans of their versions, and the settled values together.
+  function confirmSnapshot(next: LotRow[], nextReads: VersionReads, values: Values) {
+    choiceRun.current += 1;
+    setPending(null);
+    setReadFailed(null);
+    confirmedDefault.current = defaultSlugOf(next);
+    setLots(next);
+    setReads(nextReads);
+    setNeedsReview(false);
+    form.reset(values);
+  }
+
+  // BR13: a reason belongs to the version it was written for, so another version starts with an empty reason. The choice
+  // settles against the confirmed default at the answer: a lot keeps "" as its own default choice (BR12).
+  function applyChoice({ target, standard: picked }: ChoiceRun) {
+    const standard = settleChoice(picked, confirmedDefault.current);
     if (target === "") {
       if (form.getValues("standard") !== standard) form.setValue("standard_reason", "");
       form.setValue("standard", standard);
@@ -191,9 +201,11 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
 
   // A change to another version reads its plans first, also when an earlier read is kept: the version can have left
   // PUBLISHED since (BR14). The new plans become the confirmed plans (ui.md → plan refresh). The default needs no read.
-  async function choose(run: ChoiceRun) {
+  async function choose(picked: ChoiceRun) {
     setReadFailed(null);
-    if (run.standard === "" || versionOf(form.getValues(), run.target) === run.standard) {
+    const run = { ...picked, standard: settleChoice(picked.standard, confirmedDefault.current) };
+    const { standard } = run;
+    if (standard === "" || versionOf(form.getValues(), run.target) === standard) {
       applyChoice(run);
       return;
     }
@@ -201,11 +213,11 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
     setPending(run);
     try {
       // A running read of the same version answers this choice too; TanStack Query sends one request.
-      const plans = await versions.read(run.standard);
+      const plans = await versions.read(standard);
       if (current !== choiceRun.current) return;
       // Lines that already show the version keep the plans they confirmed; a new read that differs shows the warning.
-      const shown = versionsShown(form.getValues()).has(run.standard);
-      setReads(previous => (shown && previous[run.standard] ? previous : { ...previous, [run.standard]: plans }));
+      const shown = versionsShown(form.getValues()).has(standard);
+      setReads(previous => (shown && previous[standard] ? previous : { ...previous, [standard]: plans }));
       applyChoice(run);
     } catch {
       if (current === choiceRun.current) setReadFailed(run);
@@ -227,9 +239,6 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
 
   function acceptPlans() {
     if (!command.discard()) return;
-    // The plans of the new snapshot replace every choice read still running (BR13).
-    choiceRun.current += 1;
-    setPending(null);
     const values = form.getValues();
     const previous = new Map(values.rows.map(row => [row.lot_slug, row]));
     // A chosen version that left PUBLISHED falls back to the default, and its lots lose their reason (AC18).
@@ -239,21 +248,19 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
       const latest = versionRead(standard)?.data ?? reads[standard];
       if (!gone.has(standard) && latest) nextReads[standard] = latest;
     }
-    // BR13: a chosen version that became the default after the reload is the default now, and loses its reason.
-    const nextDefault = decisionDefaultStandard(live.map(({ lot }) => lot.sampling_plan))?.slug;
-    const settle = (standard: string) => (gone.has(standard) || standard === nextDefault ? "" : standard);
-    const dialogNext = settle(values.standard);
+    // BR13: every choice settles against the new default; a choice that settles loses its reason.
+    const nextDefault = defaultSlugOf(live);
+    const dialogNext = settleChoice(values.standard, nextDefault, gone);
     const rows = live.map(entry => {
       const row = previous.get(entry.lot.slug);
       const fresh = blankRow(entry);
       if (!row) return fresh;
+      // BR12: a lot's own choice that settles keeps the default as its own choice (""), so a later dialog choice does not
+      // reach it; null stays "follows the dialog".
       const own = row.standard ?? null;
-      const settled = own === null || own === "" || settle(own) === own;
-      // BR12: a lot's own choice that fell back to the default keeps the default as its own choice (""), so a later dialog
-      // choice does not reach it; null stays "follows the dialog".
+      const settled = own === null ? null : settleChoice(own, nextDefault, gone);
       return { ...row, expected_lot_version: fresh.expected_lot_version, sampling_plan_key: fresh.sampling_plan_key,
-        standard: settled ? own : "",
-        standard_reason: settled ? row.standard_reason ?? "" : "",
+        standard: settled, standard_reason: settled === own ? row.standard_reason ?? "" : "",
         good_qty: row.good_touched ? row.good_qty : decisionGoodAfterReject(entry.lot.hold_qty, row.reject_qty) };
     });
     const shownKey = (lot: LotRow["lot"] | undefined, row: DecisionRow | undefined, standard: string, plans: VersionReads) =>
@@ -264,10 +271,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
       return differs(entry) || fellBack
         || shownKey(confirmed.get(entry.lot.slug), before, values.standard, reads) !== shownKey(entry.lot, rows[index], dialogNext, nextReads);
     }).map(({ lot }) => lot.slug)));
-    setLots(live);
-    setReads(nextReads);
-    setNeedsReview(false);
-    form.reset({ rows, standard: dialogNext, standard_reason: dialogNext === values.standard ? values.standard_reason : "" });
+    confirmSnapshot(live, nextReads, { rows, standard: dialogNext, standard_reason: dialogNext === values.standard ? values.standard_reason : "" });
     onAccept();
   }
 
@@ -276,10 +280,9 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
     if (!open || !refusal || !command.acknowledge(refusal.key)) return;
     const { error } = refusal;
     if (apiErrorCode(error) === "SAMPLING_PLAN_CHANGED") {
-      // AC18, AC19: the page reloads the detail (reloadReady); the chosen versions are read again, so the dialog can
-      // compare them with the confirmed plans.
-      onPlanChanged();
-      void refreshPlans(Promise.resolve(true));
+      // AC18, AC19: one cycle waits for the detail read of the page and reads each chosen version again, so the dialog
+      // can compare them with the confirmed plans (BR14).
+      void refreshPlans(onPlanChanged());
     } else if (isDecisionPlanFieldError(error)) {
       form.setError("root", { type: "server", message: decisionReloadMessage });
     } else {
@@ -347,7 +350,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={reloadPlans} />}
           {!uncertain && <DecisionPlanAlert alertRef={alert} warning={warning} planChanged={planChanged} refresh={refresh}
-            plansReady={plansReady} readsFailed={readsFailed} onAccept={acceptPlans} onReload={() => void reloadPlans()} />}
+            refreshing={refreshing} onAccept={acceptPlans} onReload={() => void reloadPlans()} />}
           <DecisionStandardField {...choiceProps} canChoose={canChoose} defaultStandard={defaultStandard} noStandard={noStandard}
             value={dialogStandard} selectedName={reads[dialogStandard]?.standard.name} readFailed={readFailed?.target === ""}
             onRetry={() => readFailed && void choose(readFailed)} onChange={standard => void choose({ target: "", standard })} />

@@ -319,6 +319,41 @@ it("FE-fix-r1 F1 AC5 a failed read after Escape keeps AQL 4,0 and the correction
     expect(body.aql).toBe(4);
     expect(body.ranges.find(range => range.lot_min === 281)?.cells.find(cell => cell.level === "III")).toEqual({ level: "III", sample_size: 50, ac: 5 });
 });
+// FE-fix-r3 F4 (DS-M06): a read-only cell shows no validation state. The form keeps the error, so a failed read shows it again.
+it.each(["fails", "answers"] as const)("FE-fix-r3 F4 DS-M06 hides the cell error while the refill reads the ISO cells, and the read %s", async outcome => {
+    const message = "Ac harus lebih kecil dari n";
+    let answer: (matrix: ReturnType<typeof isoMatrix>) => void = () => undefined;
+    let refuse: (error: Error) => void = () => undefined;
+    service.isoMatrix.mockReturnValueOnce(new Promise((resolve, reject) => { answer = resolve; refuse = reject; }));
+    await edit(); change(cellField("n"), "3"); change(cellField("Ac"), "3"); click("Simpan");
+    expect(await within(levelCell()).findByText(message)).toBeTruthy();
+    await chooseAql("1,0");
+    fireEvent.click(within(refillDialog()).getByRole("button", { name: "Isi Ulang" }));
+    fireEvent.keyDown(refillDialog(), { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText(refillStatus)).toBeTruthy();
+    expect(cellField("Ac")).toHaveProperty("readOnly", true);
+    expect(within(levelCell()).queryByText(message)).toBeNull();
+    // InputForm marks a field with an error by this border class; the base Input only styles aria-invalid.
+    const errorBorder = "border-destructive/25";
+    expect(cellField("Ac").className).not.toContain(errorBorder);
+    if (outcome === "fails") {
+        await act(async () => refuse(new Error("offline")));
+        expect(await within(levelCell()).findByText(message)).toBeTruthy();
+        expect(cellField("Ac")).toHaveProperty("readOnly", false);
+        expect(cellField("Ac").className).toContain(errorBorder);
+        click("Simpan");
+        expect(await within(levelCell()).findByText(message)).toBeTruthy();
+        expect(service.save).not.toHaveBeenCalled();
+        return;
+    }
+    await act(async () => answer(isoMatrix(1)));
+    await waitFor(() => expect(cellField("Ac")).toHaveProperty("readOnly", false));
+    expect(screen.queryByText(message)).toBeNull();
+    click("Simpan");
+    await waitFor(() => expect(service.save).toHaveBeenCalledOnce());
+    expect((service.save.mock.calls[0]![1] as RequestQCSamplingStandardSaveDTO).aql).toBe(1);
+});
 it("T17 AC1 a legacy draft refilled with AQL 4,0 shows 3.201–10.000 × III as 315 / 21 / 22", async () => {
     version = legacyVersion({ slug, status: "DRAFT", version_number: null, published_by: null, published_at: null });
     await edit();

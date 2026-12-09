@@ -36,6 +36,14 @@ export function decisionLotPlan(
   return plan?.state === "NOT_APPLICABLE" ? { plan: defaultPlan, chosen: false } : { plan, chosen: true };
 }
 
+/**
+ * BR13, AC18: the choice that a confirmed snapshot keeps. A choice equal to the confirmed default is the default (""),
+ * and so is a version that left PUBLISHED. The dialog settles every choice with it: at the acceptance of a snapshot, and
+ * at the answer of each choice read.
+ */
+export const settleChoice = (choice: string, defaultSlug: string | undefined, gone: ReadonlySet<string> = new Set()): string =>
+  choice === defaultSlug || gone.has(choice) ? "" : choice;
+
 /** AC18: the read of a chosen version that left PUBLISHED (archived, or deleted) answers 409 or 404. */
 export const isSamplingVersionGone = (error: unknown): boolean =>
   error instanceof ApiClientError && (apiErrorCode(error) === "SAMPLING_STANDARD_NOT_PUBLISHED" || error.status === 404);

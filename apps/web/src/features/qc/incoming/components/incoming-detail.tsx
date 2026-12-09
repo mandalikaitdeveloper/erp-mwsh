@@ -362,16 +362,16 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
   const planRefused = async () => {
     setPlanChanged(true);
     setWaitingForPlans(true);
-    try { await reload(); } finally { setWaitingForPlans(false); }
+    try { return await reload(); } finally { setWaitingForPlans(false); }
   };
   const recovery = Boolean(command.attempt || planChanged || saved);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
-  const recoveryProps = {
-    command, planChanged, reloadReady: !waitingForPlans && !detail.isFetching && !detail.isError, reload,
-    onPlanChanged: () => void planRefused(), onAccept: () => setPlanChanged(false),
-  };
+  // BR14: the dialog waits for the read of planRefused in its refresh cycle. A read paused offline ("paused") has not answered.
+  const detailRead: DecisionRecovery["detailRead"] = waitingForPlans || detail.fetchStatus !== "idle" ? "loading"
+    : detail.isError ? "failed" : "ready";
+  const recoveryProps: DecisionRecovery = { command, planChanged, detailRead, reload, onPlanChanged: planRefused, onAccept: () => setPlanChanged(false) };
   const decisionKeys = detail.data ? [PERMISSIONS.qc.incomingDecide, poPermission(detail.data.po.category, "read")] : [];
   const allowDecision = !!detail.data && decisionKeys.every(has);
   const showDetail = !!detail.data && !hideDetail && (!detail.isError || recovery);

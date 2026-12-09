@@ -2,7 +2,7 @@
 import { Profiler, type ReactNode } from "react";
 import { Provider } from "jotai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResponseQCIncomingSchema, type QCSamplingPlanLiveDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError } from "@/lib/api";
@@ -89,7 +89,9 @@ afterEach(() => {
   stops.splice(0).forEach(stop => stop());
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
+// FE-fix-r3 F1: the refresh after the 409 waits for the detail read itself; its failure shows the text and "Coba Lagi".
 describe("T24.16 temporary read failure after a 409", () => {
   let p: ReturnType<typeof page>;
   beforeEach(async () => {
@@ -98,7 +100,12 @@ describe("T24.16 temporary read failure after a 409", () => {
     p.write.mockRejectedValueOnce(changed);
     p.read.mockRejectedValueOnce(temporary);
     await decide();
-    await screen.findByRole("button", { name: "Muat Ulang" });
+    await screen.findByRole("button", { name: "Coba Lagi" });
+  });
+  it("shows the failure of the refresh and holds Simpan", () => {
+    expect(within(screen.getByRole("dialog")).getByText("Rencana sampling terbaru gagal dimuat.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
   });
   it("acknowledges the 409 and releases the slot", () => { expect(observed.attempt).toBeNull(); });
   it("keeps the dialog with its confirmed line and warning", () => {
@@ -107,12 +114,14 @@ describe("T24.16 temporary read failure after a 409", () => {
     expect(dialog.getByText(/Satuan ROLL-PRIVATE/)).toBeTruthy();
   });
   it("keeps Simpan blocked after acknowledge", async () => {
+    // FE-fix-r3 F1: a failed refresh disables Simpan, so the click sends nothing.
+    expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
     click("Simpan");
-    await waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole("dialog")).getByRole("alert")));
+    await act(async () => undefined);
     expect(p.write).toHaveBeenCalledTimes(1);
   });
-  it("changes Muat Ulang to Tampilkan Rencana Terbaru after a successful reload", async () => {
-    click("Muat Ulang");
+  it("changes Coba Lagi to Tampilkan Rencana Terbaru after a successful reload", async () => {
+    click("Coba Lagi");
     await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" });
     expect(p.read.mock.calls).toEqual(Array(3).fill(["inc-1", expect.any(Function)]));
     expect(p.write).toHaveBeenCalledTimes(1);
@@ -223,7 +232,8 @@ it.each(["plan changed", "saved refresh"])("T24.21 terminal 403 clears %s mark",
   await decide();
   await screen.findByText(mark === "plan changed" ? planWarning : saved);
   p.read.mockRejectedValueOnce(refused(403));
-  click("Muat Ulang");
+  // FE-fix-r3 F1: the dialog offers Coba Lagi for its failed refresh; the page offers Muat Ulang for the saved refresh.
+  click(mark === "plan changed" ? "Coba Lagi" : "Muat Ulang");
   await waitFor(() => expect(privateValuesHidden()).toBe(true));
   expect(screen.queryByText(planWarning)).toBeNull();
   expect(screen.queryByText(saved)).toBeNull();
@@ -353,4 +363,21 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
     expect(screen.getByText("Rencana berubah")).toBeTruthy();
     expect(p.write).toHaveBeenCalledTimes(1);
   });
+});
+it("FE-fix-r3 F1 BR14 a detail read paused offline after SAMPLING_PLAN_CHANGED holds Tampilkan Rencana Terbaru and Simpan until it answers", async () => {
+  const p = page();
+  await screen.findByText("LOT-PRIVATE");
+  p.write.mockImplementationOnce(async () => { onlineManager.setOnline(false); throw changed; });
+  await decide();
+  await screen.findByText("Rencana sampling berubah");
+  expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
+  expect(p.read).toHaveBeenCalledTimes(1);
+  act(() => onlineManager.setOnline(true));
+  fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
+  expect(p.read).toHaveBeenCalledTimes(2);
+  click("Simpan");
+  await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
+  expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 3,
+    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key: key, good_qty: 150, reject_qty: 0, notes: "payload-private" }] });
 });

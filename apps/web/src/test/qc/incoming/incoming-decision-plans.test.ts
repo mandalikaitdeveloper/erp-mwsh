@@ -7,6 +7,7 @@ import {
   isSamplingVersionGone,
   samplingVersionName,
   sameVersionPlans,
+  settleChoice,
 } from "@/features/qc/incoming/incoming-decision-plans";
 
 const applicable = (slug: string, version_number: number, plan_key: string, name?: string): QCSamplingPlanLiveDTO => ({
@@ -78,5 +79,22 @@ describe("sameVersionPlans", () => {
   test("T18 BR14 tells a lot that left or entered the read apart", () => {
     expect(sameVersionPlans(reads.kritis, { ...reads.kritis, lots: reads.kritis.lots.slice(0, 1) })).toBe(false);
     expect(sameVersionPlans({ ...reads.kritis, lots: reads.kritis.lots.slice(0, 1) }, reads.kritis)).toBe(false);
+  });
+});
+
+// FE-fix-r3 F2: one normalization for every choice that a confirmed snapshot or a late choice read applies.
+describe("settleChoice", () => {
+  test.each([
+    ["BR13 a choice equal to the confirmed default is the default", "kritis", "kritis", [], ""],
+    ["AC18 a choice that left PUBLISHED falls back to the default", "ketat", "umum", ["ketat"], ""],
+    ["BR12 the default stays the default", "", "kritis", ["kritis"], ""],
+    ["BR13 another PUBLISHED version stays chosen", "ketat", "umum", ["kritis"], "ketat"],
+    ["BR11 a dialog without a default keeps the choice", "ketat", undefined, [], "ketat"],
+  ] as const)("%s", (_case, choice, defaultSlug, gone, settled) => {
+    expect(settleChoice(choice, defaultSlug, new Set(gone))).toBe(settled);
+  });
+  test("BR13 settles against the default alone when no version left PUBLISHED", () => {
+    expect(settleChoice("kritis", "kritis")).toBe("");
+    expect(settleChoice("ketat", "kritis")).toBe("ketat");
   });
 });

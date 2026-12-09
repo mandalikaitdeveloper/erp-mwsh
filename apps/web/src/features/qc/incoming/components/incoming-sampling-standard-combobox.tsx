@@ -71,15 +71,18 @@ export function SamplingStandardCombobox({ id, label, value, defaultStandard, se
     .map(row => ({ value: row.slug, label: row.slug === defaultStandard.slug ? defaultLabel : row.name }));
   // FU04: the list of a typed term shows its load and its failure inside the open picker.
   const searching = typing || (term !== "" && list.isFetching && !list.isFetchingNextPage);
+  // FU04: a read of the active term that waits offline shows the wait; it reads when the connection returns.
+  const paused = !typing && list.fetchStatus === "paused";
   const more = !typing && list.hasNextPage;
-  // The empty answer of the active term shows "Tidak ada hasil"; a load or a failure shows only its footer line.
-  const emptyText = holding || searching || list.isError ? null : undefined;
+  // The empty answer of the active term shows "Tidak ada hasil"; a load, a wait, or a failure shows only its footer line.
+  const emptyText = holding || searching || paused || list.isError ? null : undefined;
   const retry = () => void list.refetch();
-  const footer = (searching || list.isError || more) && (
+  const footer = (searching || paused || list.isError || more) && (
     <div className="flex flex-col gap-2 border-t border-border p-2">
-      {searching
+      {searching || paused
         ? <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />Memuat standar sampling...
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+          {searching ? "Memuat standar sampling..." : "Menunggu koneksi untuk memuat standar sampling..."}
         </p>
         : list.isError && <ListFailed onRetry={retry} />}
       {more && (
