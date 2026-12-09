@@ -34,7 +34,10 @@ async function cleanupAll(): Promise<void> {
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: "rmrd-po-" } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: "rmrd-po-" } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: "RMRDS" } } });
+    // The legacy recipe cascades from its old FG; the old stock rows go with the old RM; the old FG goes before the old RM (Restrict).
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "rmrd-legacy-wh" } } });
     await fixture.cleanup();
 }
 
@@ -78,10 +81,16 @@ describe("getForecastRm on items (BR1, BR3, BR19)", () => {
         await fixture.setForecast(a.id, 1, 2027, { base: 10 });
         const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}X`, slug: "rmrd-x", name: "RMRD X", updated_by: ACTOR } });
         await prisma.rMWorkOrder.create({ data: { rm_id: oldRm.id, month: 1, year: 2027, quantity: 5, created_by: ACTOR } });
+        // The old RM also has its own legacy recipe line (old FG) and a legacy stock row; neither shows or changes the item result.
+        const oldFg = await prisma.finishGood.create({ data: { code: `${PREFIX}OLDFG`, slug: "rmrd-oldfg", name: "RMRD OLD FG", status: "ACTIVE" } });
+        await prisma.fGRecipe.create({ data: { fg_id: oldFg.id, items: { create: [{ rm_id: oldRm.id, quantity: 3 }] } } });
+        const legacyWarehouse = await prisma.warehouse.create({ data: { slug: "rmrd-legacy-wh", name: "RMRD LEGACY WH", type: ["RAW_MATERIAL"] } });
+        await prisma.rMStock.create({ data: { rm_id: oldRm.id, location_id: legacyWarehouse.id, stock_condition: "GOOD", period_month: new Date("2027-01-01T00:00:00.000Z"), qty: 77 } });
 
         const result = await list();
 
         expect(result.items.map((row) => row.sku)).toEqual([`${PREFIX}R1`]);
+        expect(result.items[0]).toMatchObject({ item_id: r1.id, current_stock: 0, recommendation_quantity: 10 });
         // The search keeps other suites' rows out of the count; the old RM would make it 2.
         expect((await list({ search: PREFIX })).total).toBe(1);
         // The old RM matches a search on its own barcode, but it is not listed and not counted.
@@ -273,6 +282,17 @@ describe("getForecastRmDetail (BR1, BR19)", () => {
         await expect(getForecastRmDetail(prisma, "00000000-0000-4000-8000-000000000000", 1, 2027, 2)).rejects.toBeInstanceOf(NotFoundError);
         await expect(getForecastRmDetail(prisma, b.id, 1, 2027, 2)).rejects.toBeInstanceOf(NotFoundError);
         await expect(getForecastRmOpenPo(prisma, b.id, { month: 1, year: 2027, page: 1, take: 25 })).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    test("BR1: a planned RM item without a need source answers 404 on the detail; with a need it answers 200", async () => {
+        const r1 = await fixture.createRm({ sku: `${PREFIX}R1` });
+        const r2 = await fixture.createRm({ sku: `${PREFIX}R2` });
+        const a = await fixture.createFg({ sku: `${PREFIX}A` });
+        await fixture.setRecipe(a.id, [{ componentId: r1.id, quantity: 1 }]);
+        await fixture.setForecast(a.id, 1, 2027, { base: 10 });
+
+        await expect(getForecastRmDetail(prisma, r2.id, 1, 2027, 2)).rejects.toBeInstanceOf(NotFoundError);
+        expect((await getForecastRmDetail(prisma, r1.id, 1, 2027, 2)).item_id).toBe(r1.id);
     });
 
     test("an item in Trash answers 404", async () => {

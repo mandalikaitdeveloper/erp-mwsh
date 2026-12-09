@@ -250,8 +250,8 @@ export const getForecastRmDetail = async (
     const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(year, month, i));
     const readMonths = Array.from({ length: Math.max(horizon, 2) }, (_, i) => shiftMonth(year, month, i));
     const needs = await loadItemPlanningSource(db, { month, year, horizon: readMonths.length }, { temporaryView });
-    // BR11 (issuance-mode): an Others item outside every need source is not in Recommendation.
-    if (item.is_others && !needs.has(item.id)) throw new NotFoundError(ITEM_NOT_FOUND);
+    // BR1: an item outside the need source of the request is not in Recommendation, as in the list.
+    if (!needs.has(item.id)) throw new NotFoundError(ITEM_NOT_FOUND);
     const [row] = await buildItemRows(db, [item], {
         monthsWindow, readMonths, anchor: { month, year }, salesHistoryMonths: DISPLAY_SALES_HISTORY_MONTHS, needs,
     });

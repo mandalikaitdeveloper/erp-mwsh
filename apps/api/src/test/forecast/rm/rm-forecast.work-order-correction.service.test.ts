@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { deleteCorrectionWithClient, saveCorrectionWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import type { RequestRmWorkOrderCorrectionDTO } from "@erp/shared/forecast/rm/work-order.schema";
@@ -19,21 +19,35 @@ async function cleanup() {
   await fixture.cleanup();
 }
 
+// Each history write gets its own clock: Prisma fills created_at in JS at ms precision, so two quick writes tie and
+// listHistory (created_at desc, id desc with a random uuid) answers a random order (L293).
+const CLOCK_START = Date.now();
+let clockStep = 0;
+const tick = () => setSystemTime(new Date(CLOCK_START + ++clockStep * 1000));
+
 beforeEach(async () => {
+  clockStep = 0;
   await cleanup();
   ITEM_ID = (await fixture.createRm({ sku: `${PREFIX}R1` })).id;
   await prisma.rMWorkOrder.create({
     data: { item_id: ITEM_ID, item_type: "RM", month: 10, year: 2026, quantity: 125, created_by: ACTOR },
   });
 });
-afterEach(cleanup);
+afterEach(async () => {
+  setSystemTime();
+  await cleanup();
+});
 
 // The owner of an item correction is `{ id, itemType }` (S3b-1, BR13). The old RM owner `{ id }` stays for Purchase.
 const owner = () => ({ id: ITEM_ID, itemType: "RM" as const });
-const saveCorrection = (body: RequestRmWorkOrderCorrectionDTO) =>
-  prisma.$transaction((tx) => saveCorrectionWithClient(tx, owner(), body, ACTOR, null));
-const deleteCorrection = (expected_version: number) =>
-  prisma.$transaction((tx) => deleteCorrectionWithClient(tx, owner(), { month: 10, year: 2026, expected_version }, ACTOR, null));
+const saveCorrection = (body: RequestRmWorkOrderCorrectionDTO) => {
+  tick();
+  return prisma.$transaction((tx) => saveCorrectionWithClient(tx, owner(), body, ACTOR, null));
+};
+const deleteCorrection = (expected_version: number) => {
+  tick();
+  return prisma.$transaction((tx) => deleteCorrectionWithClient(tx, owner(), { month: 10, year: 2026, expected_version }, ACTOR, null));
+};
 describe("RM recommendation correction and Work Order history", () => {
   test("persists per-period correction without changing the original Work Order and records its history", async () => {
     const correction = await saveCorrection({
