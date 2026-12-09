@@ -15,7 +15,7 @@ export function SamplingStandardCreateButton({ busy, disabled, secondary, onCrea
     secondary?: boolean;
     onCreate: () => void;
 }) {
-    return <Can perm={PERMISSIONS.qc.samplingStandardManage}>
+    return <Can perm={PERMISSIONS.qc.samplingStandardWrite}>
         <Button size="sm" variant={secondary ? "outline" : "default"} disabled={disabled} onClick={onCreate}>
             {busy ? "Menyimpan..." : "Buat Versi Baru"}
         </Button>
@@ -46,7 +46,7 @@ export function SamplingStandardCreateRecovery({ outcome, onResend }: {
                     onAction={() => void outcome.checkData()} disabled={outcome.isSaving} />
                 <DialogFooter>
                     <Button size="sm" variant="outline" disabled={outcome.isSaving} onClick={requestClose}>Tutup</Button>
-                    {outcome.canResend && <Can perm={PERMISSIONS.qc.samplingStandardManage}>
+                    {outcome.canResend && <Can perm={PERMISSIONS.qc.samplingStandardWrite}>
                         <Button size="sm" disabled={outcome.isSaving} onClick={onResend}>Kirim Ulang</Button>
                     </Can>}
                 </DialogFooter>

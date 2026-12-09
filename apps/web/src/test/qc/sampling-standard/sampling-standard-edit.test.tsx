@@ -34,27 +34,28 @@ const slug = "standard-1";
 // The command list measures its popover and scrolls the selected option into view.
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 HTMLElement.prototype.scrollIntoView = vi.fn();
+function isoCell(level: (typeof QCInspectionLevel)[number], { sample_size, ac }: { sample_size: number; ac: number }) {
+    return { level, sample_size, ac, re: ac + 1, iso_sample_size: sample_size, iso_ac: ac, is_corrected: false };
+}
 function makeDraft(bounds: (number | null)[] = [8, 15, null]): ResponseQCSamplingStandardDTO {
     return {
-        slug, status: "DRAFT", version: 3, version_number: null, is_active: false,
+        slug, name: "Draft", status: "DRAFT", version: 3, version_number: null, is_default: false, iso_based: true,
         effective_from: "2026-12-04", default_level: "II", aql: 2.5, full_inspection_limit: 0,
         document_code: "", revision: "", basis: "ISO 2859", notes: "",
         created_by: "qc@example.test", created_at: new Date(), published_at: null, published_by: null,
         ranges: bounds.map((lot_max, i) => ({
             lot_min: i === 0 ? 2 : Number(bounds[i - 1]) + 1, lot_max,
-            cells: QCInspectionLevel.map(level => ({
-                level, ...(lot_max === 10000 && level === "III"
-                    ? { sample_size: 315, ac: 21, re: 22 } : { sample_size: 20, ac: 1, re: 2 }),
-            })),
+            cells: QCInspectionLevel.map(level => isoCell(level, lot_max === 10000 && level === "III"
+                ? { sample_size: 315, ac: 21 } : { sample_size: 20, ac: 1 })),
         })),
     };
 }
 const published = (version: ResponseQCSamplingStandardDTO): ResponseQCSamplingStandardDTO => ({
-    ...version, version: version.version + 1, version_number: 1, status: "PUBLISHED", is_active: true,
+    ...version, version: version.version + 1, version_number: 1, status: "PUBLISHED", is_default: true,
 });
 const manager = {
     id: "qc", role: "STAFF" as const, status: "ACTIVE" as const, email: "qc@example.test",
-    permissions: ["qc:incoming:read", "qc:sampling-standard:manage"], profile: { first_name: "QC", last_name: null, photo: null },
+    permissions: ["qc:incoming:read", "qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish"], profile: { first_name: "QC", last_name: null, photo: null },
 };
 const saved = "Standar sampling tersimpan. Data terbaru gagal dimuat.";
 const stale = "Draft sudah diubah di sesi lain. Muat ulang untuk melihat data terbaru.";
@@ -83,7 +84,7 @@ beforeEach(() => {
     service.detail.mockImplementation(async () => version);
     service.save.mockImplementation(async (_slug: string, body: RequestQCSamplingStandardSaveDTO) => {
         version = { ...version, ...body, version: version.version + 1,
-            ranges: body.ranges.map(row => ({ ...row, cells: row.cells.map(cell => ({ ...cell, re: cell.ac + 1 })) })) };
+            ranges: body.ranges.map(row => ({ ...row, cells: row.cells.map(cell => isoCell(cell.level, cell)) })) };
         return version;
     });
 });
@@ -120,8 +121,8 @@ function boundsOnScreen() {
     }));
 }
 function expectedBody(draft: ResponseQCSamplingStandardDTO) {
-    const { effective_from, default_level, aql, full_inspection_limit, document_code, revision, basis, notes } = draft;
-    return { effective_from, default_level, aql, full_inspection_limit, document_code, revision, basis, notes,
+    const { name, default_level, aql, full_inspection_limit, document_code, revision, basis, notes } = draft;
+    return { name, default_level, aql, full_inspection_limit, document_code, revision, basis, notes,
         expected_version: draft.version, idempotency_key: freshKey,
         ranges: draft.ranges.map(row => ({ ...row, cells: row.cells.map(({ level, ac, sample_size }) => ({ level, ac, sample_size })) })) };
 }
@@ -421,7 +422,7 @@ it("T22.15 publishes the first draft on the same day after correcting the refuse
     change(field("Batas Inspeksi Penuh"), "3"); fireEvent.click(field("Tanggal Berlaku"));
     fireEvent.click(document.querySelector<HTMLButtonElement>(`button[data-day="${updated.effective_from}"]`)!); click("Simpan");
     await screen.findByRole("button", { name: "Ubah" }); expect(service.save.mock.calls).toEqual([[slug, expected, expect.any(Function)]]);
-    await screen.findByText(updated.document_code); publishDraft(); await screen.findByText("Aktif"); expect(screen.getByText("Terbit")).toBeTruthy();
+    await screen.findByText(updated.document_code); publishDraft(); await screen.findByText("Default"); expect(screen.getByText("Terbit")).toBeTruthy();
     expect(store.get(notificationAtom).title).toBe("Standar sampling versi 1 diterbitkan");
     expect(service.publish.mock.calls).toEqual([3,4].map(expected_version => [slug, { expected_version, idempotency_key: freshKey }, expect.any(Function)]));
 // The case fills a whole header and publishes twice: about 14 s alone, past the 30 s default under the full parallel suite.

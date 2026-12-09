@@ -55,8 +55,8 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
     const detail = useSamplingStandardDetail(slug, fromCreate);
     const { scope, revision } = useQCSession();
     const [pageRevision, setPageRevision] = useState(revision);
-    const { has } = usePermissions();
-    const canManage = has(PERMISSIONS.qc.samplingStandardManage);
+    const { hasAll } = usePermissions();
+    const canManage = hasAll([PERMISSIONS.qc.samplingStandardWrite, PERMISSIONS.qc.samplingStandardPublish]);
     const slot = useSamplingStandardAttemptSlot();
     const save = useFormSamplingStandardSave({ slug, slot });
     const publish = useActionSamplingStandardPublish({ slug, slot });
@@ -210,7 +210,7 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
                     {version && <QCStatusBadge {...standardStatus[version.status]} />}
-                    {version?.is_active && <QCStatusBadge label="Aktif" tone="success" />}
+                    {version?.is_default && <QCStatusBadge label="Default" tone="success" />}
                 </div>
                 {canStartWrite && <SamplingStandardActions onOpen={open} onEdit={() => {
                     if (!canManage || slot.get()) return;

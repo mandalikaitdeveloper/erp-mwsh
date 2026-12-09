@@ -95,7 +95,7 @@ it("T20.2 places Standar Sampling fourth after Penyerahan RM", () => {
 });
 it("T20.2 hides Standar Sampling without Incoming read", () => {
     expect(itemsByUrl(SIDEBAR_GROUPS, "/qc/sampling-standard")).toHaveLength(1);
-    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.samplingStandardManage]));
+    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.samplingStandardWrite]));
     expect(itemsByUrl(groups, "/qc/sampling-standard")).toEqual([]);
 });
 

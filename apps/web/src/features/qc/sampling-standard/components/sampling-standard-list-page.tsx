@@ -26,7 +26,7 @@ export function SamplingStandardListPage() {
     usePageTitle("Standar Sampling");
     const navigate = useNavigate({ from: "/qc/sampling-standard/" });
     const { has } = usePermissions();
-    const canManage = has(PERMISSIONS.qc.samplingStandardManage);
+    const canManage = has(PERMISSIONS.qc.samplingStandardWrite);
     const { search, setStatus, setPage, setPageSize } = useSamplingStandardTableState();
     const list = useSamplingStandardList(search);
     const probe = useSamplingStandardDraftProbe(canManage);
@@ -47,13 +47,14 @@ export function SamplingStandardListPage() {
     const uncertain = create.status === "uncertain" || create.resending;
     const canStart = canManage && probe.isSuccess && probe.data.items.length === 0 && !uncertain
         && create.status !== "success" && create.status !== "refresh-failed";
-    const runCreate = async (action: "header" | "empty" | "resend") => {
+    // A new draft needs its name, AQL value, and level (BR4); a resend sends the stored body again.
+    const runCreate = async (action: "header" | "empty" | "resend", body?: Parameters<typeof create.submit>[0]) => {
         const resend = action === "resend";
-        if (!canManage || (resend ? !create.canResend : !canStart)) return;
+        if (!canManage || (resend ? !create.canResend : !canStart || !body)) return;
         if (!resend) setSource(action);
         setFailure(null);
         try {
-            const result = await (resend ? create.resend() : create.submit());
+            const result = await (body ? create.submit(body) : create.resend());
             if (!result.sent) return;
             const slug = result.response.slug;
             notify({ title: "Draft standar sampling dibuat", message: "" });

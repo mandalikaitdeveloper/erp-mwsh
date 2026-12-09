@@ -123,6 +123,14 @@ export function useIncomingDecide(slug: string, onRefreshResult?: (fresh: boolea
   return outcome;
 }
 
+// The plans of one chosen version for "Keputusan Kualitas" (BR12, BR14). No request without a version or a session.
+export function useIncomingSamplingPlans(slug: string, standard: string | undefined) {
+  const store = useStore();
+  const scope = useAuthScope();
+  const options = incomingQueries.samplingPlans(slug, standard ?? "", scope, () => authScopeFromStore(store));
+  return useQuery({ ...options, queryFn: standard && scope ? options.queryFn : skipToken });
+}
+
 // A count correction passes a dialog-open sessionId; reason-dialog corrections pass none.
 export function useIncomingCorrect(slug: string, sessionId?: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({

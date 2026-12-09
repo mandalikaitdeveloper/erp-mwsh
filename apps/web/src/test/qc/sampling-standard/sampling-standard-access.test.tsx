@@ -21,19 +21,21 @@ const slug = "standard-1";
 const versionPath = "/qc/sampling-standard/" + slug;
 const bounds = [8, 15, 25, 50, 90, 150, 280, 500, 1200, 3200, 10000, 35000, 150000, 500000, null];
 const draft: ResponseQCSamplingStandardDTO = {
-    slug, status: "DRAFT", version_number: null, version: 3, is_active: false,
+    slug, name: "Draft", status: "DRAFT", version_number: null, version: 3, is_default: false, iso_based: false,
     effective_from: "2026-12-05", default_level: "III", aql: 2.125, full_inspection_limit: 3,
     document_code: "", revision: "", basis: "ISO 2859", notes: "Inspeksi awal",
     created_at: new Date("2026-12-02T03:45:00Z"), created_by: "staff@example.test",
     published_at: null, published_by: null,
     ranges: bounds.map((lot_max, i) => ({
         lot_min: i === 0 ? 2 : Number(bounds[i - 1]) + 1, lot_max,
-        cells: [...QCInspectionLevel].reverse().map((level) => ({ level, sample_size: 20, ac: 1, re: 2 })),
+        cells: [...QCInspectionLevel].reverse().map((level) => ({
+            level, sample_size: 20, ac: 1, re: 2, iso_sample_size: null, iso_ac: null, is_corrected: null,
+        })),
     })),
 };
 const manager = {
     id: "staff", role: "STAFF" as const, status: "ACTIVE" as const, email: draft.created_by,
-    permissions: ["qc:incoming:read", "qc:sampling-standard:manage"], profile: { first_name: "QC", last_name: null, photo: null },
+    permissions: ["qc:incoming:read", "qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish"], profile: { first_name: "QC", last_name: null, photo: null },
 };
 let client: QueryClient;
 let store: ReturnType<typeof createStore>;

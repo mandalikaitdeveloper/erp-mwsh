@@ -1,4 +1,3 @@
-import { format } from "date-fns";
 import { useForm, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { QCInspectionLevel } from "@erp/shared";
@@ -6,14 +5,12 @@ import { QC_SAMPLING_TEXT_MAX, type ResponseQCSamplingStandardDTO } from "@erp/s
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
-import { todayInJakarta } from "../../qc-form";
 import { samplingStandardFormValues } from "../sampling-standard-form";
 import { SamplingStandardFormSchema, toSamplingStandardRequest, type SamplingStandardFormValues } from "../sampling-standard.schema";
 import { SamplingStandardMatrixEdit } from "./sampling-standard-matrix-edit";
@@ -38,18 +35,16 @@ export function SamplingStandardEditForm({ version, uncertain, busy, stale, canR
     const { control, formState: { errors, isDirty } } = form;
     const guard = usePanelGuard({ dirty: isDirty || uncertain, onClose: onCancel });
     const locked = uncertain || busy;
-    const today = todayInJakarta();
     return <>
         <Form methods={form} noValidate className="flex min-w-0 flex-col gap-5"
             onSubmit={form.handleSubmit(values => {
-                if (!locked && !stale) return onSave(toSamplingStandardRequest(values), form.setError);
+                const { aql } = values;
+                if (!locked && !stale && aql !== null) return onSave(toSamplingStandardRequest({ ...values, aql }), form.setError);
             })}>
             {errors.root?.message && <MutationOutcomeNotice title={errors.root.message} />}
             <Card>
                 <CardHeader><h2 className="text-base font-semibold">Info Umum</h2></CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <DatePickerForm control={control} name="effective_from" label="Tanggal Berlaku" required disabled={locked}
-                        isDateDisabled={date => format(date, "yyyy-MM-dd") < today} error={errors.effective_from} />
                     <SelectForm control={control} name="default_level" label="Level Inspeksi" required disabled={locked}
                         options={QCInspectionLevel.map(level => ({ value: level, label: level }))} error={errors.default_level} />
                     <InputForm control={control} type="number" name="aql" label="Nilai AQL" required step="any" blankNumberValue={null} readOnly={locked} />

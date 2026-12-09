@@ -31,7 +31,7 @@ const columnsFor = (search: QueryQCSamplingStandardDTO): ColumnDef<ResponseQCSam
         id: "status", header: "Status",
         cell: ({ row }) => <div className="flex flex-wrap gap-1">
             <QCStatusBadge {...standardStatus[row.original.status]} />
-            {row.original.is_active && <QCStatusBadge label="Aktif" tone="success" />}
+            {row.original.is_default && <QCStatusBadge label="Default" tone="success" />}
         </div>,
     },
     { accessorKey: "published_by", header: "Diterbitkan oleh", cell: ({ row }) => row.original.published_by || "—" },

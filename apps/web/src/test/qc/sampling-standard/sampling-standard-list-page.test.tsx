@@ -24,18 +24,18 @@ const firstPage = { page: 1, take: 25 };
 const createdAt = new Date("2026-12-05T02:00:00Z");
 const publishedAt = new Date("2026-12-05T06:35:00Z");
 const draft: ResponseQCSamplingStandardListItemDTO = {
-    slug: "draft-std", status: "DRAFT", version_number: null, is_active: false, version: 1,
+    slug: "draft-std", name: "Draft", status: "DRAFT", version_number: null, is_default: false, iso_based: false, version: 1,
     document_code: "", revision: "", basis: "", notes: "", default_level: "III", aql: 2.125,
     full_inspection_limit: 2, effective_from: "2026-12-05", created_at: createdAt,
     created_by: "staff@example.test", published_by: null, published_at: null,
 };
 function version(n: number): typeof draft {
-    return { ...draft, slug: "std-" + n, status: "PUBLISHED", version_number: n, is_active: n === 2,
+    return { ...draft, slug: "std-" + n, name: "Versi " + n, status: "PUBLISHED", version_number: n, is_default: n === 2,
         document_code: "QC-" + n, revision: "Rev 03", published_by: "lead@example.test", published_at: publishedAt };
 }
 const reader = { id: "qc", email: draft.created_by, role: "STAFF", status: "ACTIVE" as const,
     permissions: ["qc:incoming:read"], profile: { first_name: "QC", last_name: null, photo: null } };
-const manager = { ...reader, permissions: [...reader.permissions, "qc:sampling-standard:manage"] };
+const manager = { ...reader, permissions: [...reader.permissions, "qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish"] };
 const lost = new ApiOutcomeUnknownError("network", new TypeError("Lost response"));
 const refusal = (status: number, code: string) => new ApiClientError(status, draftConflict, { code });
 let rows: typeof draft[];
@@ -129,10 +129,10 @@ it("T20.3 shows the Draft status in addition to the version label", async () => 
     const link = await screen.findByRole("link", { name: "Draft" });
     expect(within(link.closest("tr")!).getAllByText("Draft")).toHaveLength(2);
 });
-it("T20.3 marks only the is_active row", async () => {
+it("T20.3 marks only the is_default row", async () => {
     mount();
-    expect((await screen.findByText("Aktif")).closest("tr")?.textContent).toContain("Versi 2");
-    expect(screen.getAllByText("Aktif")).toHaveLength(1);
+    expect((await screen.findByText("Default")).closest("tr")?.textContent).toContain("Versi 2");
+    expect(screen.getAllByText("Default")).toHaveLength(1);
 });
 it("T20.3 keeps the exact response order", async () => {
     rows = [version(2), draft, version(3)];

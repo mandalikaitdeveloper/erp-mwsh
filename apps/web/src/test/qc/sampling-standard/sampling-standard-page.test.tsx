@@ -20,7 +20,7 @@ const slug = "standard-1";
 const versionPath = "/qc/sampling-standard/" + slug;
 const bounds = [8, 15, 25, 50, 90, 150, 280, 500, 1200, 3200, 10000, 35000, 150000, 500000, null];
 const draft: ResponseQCSamplingStandardDTO = {
-    slug, status: "DRAFT", version_number: null, version: 3, is_active: false,
+    slug, name: "Draft", status: "DRAFT", version_number: null, version: 3, is_default: false, iso_based: false,
     effective_from: "2026-12-05", default_level: "III", aql: 2.125, full_inspection_limit: 3,
     document_code: "", revision: "", basis: "ISO 2859", notes: "Inspeksi awal",
     created_at: new Date("2026-12-02T03:45:00Z"), created_by: "staff@example.test",
@@ -29,17 +29,18 @@ const draft: ResponseQCSamplingStandardDTO = {
         lot_min: i === 0 ? 2 : Number(bounds[i - 1]) + 1, lot_max,
         cells: [...QCInspectionLevel].reverse().map((level) => ({
             level, ...(lot_max === 10000 && level === "III" ? { sample_size: 315, ac: 21, re: 22 } : { sample_size: 20, ac: 1, re: 2 }),
+            iso_sample_size: null, iso_ac: null, is_corrected: null,
         })),
     })),
 };
 const published: ResponseQCSamplingStandardDTO = {
-    ...draft, version: 4, version_number: 1, status: "PUBLISHED", is_active: true,
+    ...draft, version: 4, version_number: 1, status: "PUBLISHED", is_default: true,
     document_code: "IK.QC.01.01", revision: "Rev 00",
     published_at: new Date("2026-12-05T02:30:00Z"), published_by: "kepala@example.test",
 };
 const manager = {
     id: "staff", role: "STAFF" as const, status: "ACTIVE" as const, email: draft.created_by,
-    permissions: ["qc:incoming:read", "qc:sampling-standard:manage"], profile: { first_name: "QC", last_name: null, photo: null },
+    permissions: ["qc:incoming:read", "qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish"], profile: { first_name: "QC", last_name: null, photo: null },
 };
 const refusal = (status: number, code: string) => new ApiClientError(status, "Permintaan ditolak.", {
     code, details: [{ path: "document_code", message: "Kode dokumen wajib diisi." }],
@@ -193,7 +194,7 @@ it("T21.5 shows the draft title, pill and all three manage controls", async () =
     expect(button("Terbitkan")).toBeTruthy();
     expect(button("Hapus Draft")).toBeTruthy();
     expect(button("Ubah")).toBeTruthy();
-    expect(screen.queryByText("Aktif")).toBeNull();
+    expect(screen.queryByText("Default")).toBeNull();
 });
 it("T21.5 lets a reader see the draft without controls", async () => {
     store.set(currentUserAtom, { ...manager, permissions: ["qc:incoming:read"] });
@@ -201,10 +202,10 @@ it("T21.5 lets a reader see the draft without controls", async () => {
     expect(screen.getByText("Draft")).toBeTruthy();
     expectNoControls();
 });
-it.each([true, false])("T21.5 published page follows is_active=%s and hides draft controls", async (is_active) => {
-    await load({ ...published, is_active });
+it.each([true, false])("T21.5 published page follows is_default=%s and hides draft controls", async (is_default) => {
+    await load({ ...published, is_default });
     expect(screen.getByText("Terbit")).toBeTruthy();
-    expect(Boolean(screen.queryByText("Aktif"))).toBe(is_active);
+    expect(Boolean(screen.queryByText("Default"))).toBe(is_default);
     expectNoControls();
 });
 
@@ -279,7 +280,7 @@ it("T21.7 refreshes to the active published version without actions", async () =
     await load();
     service.detail.mockResolvedValue(published);
     submit(publish);
-    expect(await screen.findByText("Aktif")).toBeTruthy();
+    expect(await screen.findByText("Default")).toBeTruthy();
     expect(screen.getByText("Terbit")).toBeTruthy();
     expectNoControls();
     expect(service.detail.mock.calls).toEqual([[slug], [slug]]);
@@ -413,7 +414,7 @@ it("F1 shows the version published here in display mode when the same entry moun
     fireEvent.click(await screen.findByRole("button", { name: "Batal" }));
     service.detail.mockResolvedValue(published);
     submit(publish);
-    await screen.findByText("Aktif");
+    await screen.findByText("Default");
     expect(store.get(notificationAtom).title).toBe(publishToast);
     first.unmount();
     await mount();
@@ -455,7 +456,7 @@ it("T21.12 retries only the read after a confirmed publish", async () => {
     service.detail.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValue(published);
     submit(publish);
     fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang" }));
-    await screen.findByText("Aktif");
+    await screen.findByText("Default");
     expect(screen.queryByText(saved)).toBeNull();
     expectWrites(publish, 1);
     expect(service.detail.mock.calls).toEqual([[slug], [slug], [slug]]);

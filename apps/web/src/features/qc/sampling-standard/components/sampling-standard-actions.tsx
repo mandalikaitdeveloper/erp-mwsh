@@ -17,10 +17,14 @@ export type VersionConfirmation = {
     scope: string;
 };
 type Outcome = ReturnType<typeof useActionSamplingStandardPublish>;
+// The recovery parts read no submit, so every standard write (create included) fits them.
+type RecoveryOutcome = Pick<Outcome, "reloadError" | "attempt" | "canResend" | "checkData" | "isSaving">;
+// The removed manage key allowed every draft write; a holder of both new keys keeps that until the actions split by key.
+const draftWriteKeys = [PERMISSIONS.qc.samplingStandardWrite, PERMISSIONS.qc.samplingStandardPublish];
 
 export function SamplingStandardActions({ onOpen, onEdit }: { onOpen: (kind: VersionAction) => void; onEdit: () => void }) {
     return (
-        <Can perm={PERMISSIONS.qc.samplingStandardManage}>
+        <Can allOf={draftWriteKeys}>
             <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => onOpen("publish")}>Terbitkan</Button>
                 <Button size="sm" variant="outline" onClick={onEdit}>Ubah</Button>
@@ -30,7 +34,7 @@ export function SamplingStandardActions({ onOpen, onEdit }: { onOpen: (kind: Ver
     );
 }
 
-export function RecoveryNotice({ outcome }: { outcome: Pick<Outcome, "reloadError" | "attempt" | "canResend" | "checkData" | "isSaving"> }) {
+export function RecoveryNotice({ outcome }: { outcome: RecoveryOutcome }) {
     const description = outcome.reloadError ? "Data terbaru gagal dimuat. Coba lagi."
         : !outcome.attempt ? "Sesi berubah. Muat ulang halaman."
         : outcome.canResend ? "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."
@@ -40,13 +44,13 @@ export function RecoveryNotice({ outcome }: { outcome: Pick<Outcome, "reloadErro
         onAction={() => void outcome.checkData()} disabled={outcome.isSaving} />;
 }
 
-function ResendButton({ outcome, onResend }: { outcome: Outcome; onResend: () => void }) {
-    return outcome.canResend && <Can perm={PERMISSIONS.qc.samplingStandardManage}>
+function ResendButton({ outcome, onResend }: { outcome: RecoveryOutcome; onResend: () => void }) {
+    return outcome.canResend && <Can allOf={draftWriteKeys}>
         <Button size="sm" disabled={outcome.isSaving} onClick={onResend}>Kirim Ulang</Button>
     </Can>;
 }
 
-export function SamplingStandardRecovery({ outcome, onResend }: { outcome: Outcome; onResend: () => void }) {
+export function SamplingStandardRecovery({ outcome, onResend }: { outcome: RecoveryOutcome; onResend: () => void }) {
     return <div className="flex flex-col items-stretch gap-2">
         <RecoveryNotice outcome={outcome} />
         <div className="self-end"><ResendButton outcome={outcome} onResend={onResend} /></div>
