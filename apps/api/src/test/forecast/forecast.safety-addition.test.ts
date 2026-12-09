@@ -1129,8 +1129,8 @@ describe("Forecast FG temporary view: temporary_view", () => {
 
         // The report request carries the flag too: HIGH keeps 100, not 100 + Gudang 200.
         const csv = (await reportCsv({ scope: "ALL", query, columns: ["fg_code", "total_forecast"] })).toString("utf8");
-        expect(csv).toContain(`${high.sku},,,100\r\n`);
-        expect(csv).toContain(`${low.sku},,,1400\r\n`);
+        expect(csv).toContain(`${high.sku},9901 ml,FGSA-KATEGORI,100\r\n`);
+        expect(csv).toContain(`${low.sku},9901 ml,FGSA-KATEGORI,1400\r\n`);
     });
 });
 
@@ -1167,8 +1167,8 @@ describe("Forecast FG temporary view: Top 6 safety boost", () => {
         expect(plain).toMatchObject({ safety_percentage: 200, safety_stock: 800 });
 
         const csv = (await reportCsv({ scope: "ALL", query, columns: ["fg_code", "safety_stock"] })).toString("utf8");
-        expect(csv).toContain(`${main.sku},,,1200\r\n`);
-        expect(csv).toContain(`${single.sku},,,800\r\n`);
+        expect(csv).toContain(`${main.sku},9901 ml,FGSA-KATEGORI,1200\r\n`);
+        expect(csv).toContain(`${single.sku},9901 ml,FGSA-KATEGORI,800\r\n`);
         const stored = await prisma.fGSafetyStock.findMany({ where: { item_id: { in: [main.id, atomizer.id] } } });
         expect(stored.map((row) => Number(row.safety_stock_quantity))).toEqual([800, 800]);
     });

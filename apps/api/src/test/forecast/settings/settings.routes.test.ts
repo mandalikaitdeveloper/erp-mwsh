@@ -880,7 +880,7 @@ describe("forecast settings group CRUD and field permissions", () => {
             await (await postGroup(settingsToken, "HIGH-SAFETY", fg)).json(),
         ).data;
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: fg.id },
+            where: { item_id: fg.id, item_type: "FG" },
             data: { safety_percentage: 250 },
         });
 
