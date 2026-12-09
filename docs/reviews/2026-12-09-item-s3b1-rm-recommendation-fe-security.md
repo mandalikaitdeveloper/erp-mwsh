@@ -4,7 +4,7 @@ Skill: frontend-security-review (Standard gate, track `fe`, checkpoint T21)
 Scope: apps/web/src/features/forecast/rm, apps/web/src/features/forecast/settings, apps/web/src/features/forecast/discontinue, apps/web/src/features/forecast/components (print), apps/web/src/test/forecast (diff `179dacf52..HEAD -- apps/web`, 113 files)
 Findings: none open. Two non-security notes (N1, N2) are listed below with a proposed fix and a disposition.
 Remediation: none needed. N1 is rejected with evidence (pre-existing lines). N2 goes to QA as a doc follow-up.
-Re-review: pending; the scan output is added after the commit.
+Re-review: no finding is open. Scan: `security-quality: PASS (123 changed files, 1 security scope(s))`. typecheck, build, gate, and `check:parity` exit 0; `verify-greps` exit 1 with 3 pre-existing hits (N1).
 Status: PASS
 
 ## Frontend security review
