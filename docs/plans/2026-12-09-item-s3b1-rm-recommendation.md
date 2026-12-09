@@ -84,7 +84,7 @@ Notes:
   beside it or a new item schema (`api.md` → Contract rule). Expected type errors after T4: part A (legacy readers,
   T7) `forecast/discontinue/**`, `prodev/**`, `purchase/**`, `inventory/rm/**`, `inventory/shared/rm-write.shared.ts`,
   `forecast/recipe/recipe-bom.shared.ts`; part B (moved readers, T8–T13) the files of `flow.md` → Readers and writers
-  and `item/shared/item-trash.shared.ts`; part C (web, T17–T20) `features/forecast/rm/**`, `features/forecast/settings/**`.
+  and `item/shared/item-trash.shared.ts`; part C (web, T17–T20) `features/forecast/rm/**`, `features/forecast/settings/**`. As built (T4, `96c433cd0`): API 57 files, web 52 files with errors; three files outside these lists are assigned here: `apps/api/src/test/lib/activity-logger.act-as.test.ts` (1, `rm_slug`) → T11; `apps/web/src/features/forecast/components/forecast-print.ts` (`ResponseForecastRmDTO`) and `apps/web/src/test/reports/forecast-reports.service.test.ts` (3, `rm_name`, `rm_code`) → T18 (be and fe owners get the write). The lock also edited `packages/shared/src/forecast/table-report.schema.test.ts` (contract path) for the renamed report keys.
   Any error outside these lists fails T4; the orchestrator assigns it to a task here before T6.
 - N4 (legacy helpers, `flow.md` → Legacy helpers). The legacy exports keep their behavior for Prodev, Discontinue,
   and Purchase. Their queries on the eleven tables add `item_id: null` (old rows only). T14 forbids them in S3b readers.
@@ -97,8 +97,8 @@ Notes:
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
 | contract | ARC (contract executor) | `feature/item-s3b-rm-recommendation` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/forecast/rm/` (team mode: ARC keeps these after the lock) | `apps/web/`, `apps/api/src/modules/` |
-| be | BE (be executor) | `feature/item-s3b-rm-recommendation-be` | `apps/api/src/modules/application/{forecast,item,prodev,purchase,inventory,production/recipe}/`, `apps/api/src/lib/planning/recipe-bom.utils.ts`, `apps/api/src/test/{forecast,item,prodev,purchase,inventory,production,reports,arch,golden,migration}/`, `apps/api/src/test/setup.ts` | `apps/web/`, `packages/`, `apps/api/prisma/` |
-| fe | FE (fe executor) | `feature/item-s3b-rm-recommendation-fe` | `apps/web/src/features/forecast/{rm,settings}/`, `apps/web/src/app/(application)/forecast/{rm,rm-tmp}.tsx`, `apps/web/src/test/forecast/{rm,settings}/`, `apps/web/src/routeTree.gen.ts` | `apps/api/`, `packages/` |
+| be | BE (be executor) | `feature/item-s3b-rm-recommendation-be` | `apps/api/src/modules/application/{forecast,item,prodev,purchase,inventory,production/recipe}/`, `apps/api/src/lib/planning/recipe-bom.utils.ts`, `apps/api/src/test/{forecast,item,prodev,purchase,inventory,production,reports,arch,golden,migration}/`, `apps/api/src/test/setup.ts`, `apps/api/src/test/lib/activity-logger.act-as.test.ts` (N3 grant) | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE (fe executor) | `feature/item-s3b-rm-recommendation-fe` | `apps/web/src/features/forecast/{rm,settings}/`, `apps/web/src/app/(application)/forecast/{rm,rm-tmp}.tsx`, `apps/web/src/test/forecast/{rm,settings}/`, `apps/web/src/features/forecast/components/forecast-print.ts`, `apps/web/src/test/forecast/components/forecast-print.test.ts`, `apps/web/src/test/reports/forecast-reports.service.test.ts` (N3 grant), `apps/web/src/routeTree.gen.ts` | `apps/api/`, `packages/` |
 | docs | ARC (orchestrator session) | `feature/item-s3b-rm-recommendation`, after the tracks merge | `docs/modules/forecast/`, `docs/modules/item/slices-todo.md`, `docs/prd/README.md`, Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
 | qa | QA | `feature/item-s3b-rm-recommendation`, after the records commit | `docs/qa/2026-12-09-item-s3b1-rm-recommendation.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -119,7 +119,7 @@ Notes:
 - Team mode: team
 - Positions: `SA=mikaeladityan.99@gmail.com; ARC=mikaeladityan.99@gmail.com; BE=mikaeladityan.99@gmail.com; FE=mikaeladityan.99@gmail.com; QA=mikaeladityan.99@gmail.com`
 - QA report: `docs/qa/2026-12-09-item-s3b1-rm-recommendation.md` (black box AC1–AC26; white box BR1–BR21)
-- Contract SHA: `PENDING`
+- Contract SHA: `96c433cd0`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `25de6dc41` (merge of `origin/staging` 42c003da8 after the back-merge #854, 2026-12-09)
 - Environment per track (O3, 2026-12-09; Redis 6382 started for this job without persistence, because 6379 indexes 3–15 hold data, L105): contract = `flamboyan_s3b_contract` / `flamboyan_s3b_contract_test`, Redis 6382 DB 0 / 1, API 3310 (feature worktree); be = `flamboyan_s3b_be` / `flamboyan_s3b_be_test`, Redis 6382 DB 3 / 2, API 3311 (be worktree, set up at O5); fe = no database, Vite 3013 for browser QA. Parallel suite: test Redis 6380 by worker index (ADR 0011). One runner per slot
@@ -142,3 +142,7 @@ Notes:
 | review-PLAN | r1 | codex:gpt-6-luna medium | `9fab84ab8` | `codex exec -s read-only` | REVISE (2 medium) | `docs/reviews/2026-12-09-item-s3b-rm-recommendation-plan-r1.md`; lesson L520 |
 | review-PLAN | r2 | codex:gpt-6-luna medium | `126ea0d70` | `codex exec -s read-only` (delta) | APPROVED (0 open) | `docs/reviews/2026-12-09-item-s3b-rm-recommendation-plan-r2.md` |
 | readiness | O3 | claude:opus-5.5 | `1106707df` | probes: codex luna read-only (4 review rounds this session); orca claude sonnet worker (probe 2026-12-05, Claude 2.1.332, `docs/testing/agent-transport-probes.md:53`) | PASS | DBs created and migrated (contract); Redis 6382 PONG |
+| launch | T4 phase A | claude:sonnet (orca) | `3c9d0dbf3` → uncommitted | `worker-start` run `run_20f7b195a0a7`, dispatch `ctx_3aedbd5dad47` | checkpoint | schema.prisma valid; 83 type errors in 16 N3 files |
+| migration | T4 | claude:opus-5.5 (orchestrator) | – | `prisma migrate diff --from-config-datasource --to-schema` → `20261209120000_rm_planning_item_key` | 0 | 4 unintended `DROP INDEX` of other modules found, removed in phase B |
+| launch | T4 phase B | claude:sonnet (orca) | `3c9d0dbf3` → `96c433cd0` | dispatch `ctx_eef0b3ca3975`; migrate deploy dev + test, generate, shared tests, shared gate, parity, typecheck | succeeded | RED 28 fail → GREEN 163 pass; shared gate 3111 pass; parity 0 error; checksum of the migration equals `_prisma_migrations` on both DBs (orchestrator, shasum); no UPDATE/INSERT/DELETE; 12 CHECKs; orchestrator reran `bun test src/forecast/rm` 163 pass |
+| hand-off | T6 | claude:opus-5.5 | `96c433cd0` | contract SHA recorded; N3 callers listed | PASS | next BE, FE |
