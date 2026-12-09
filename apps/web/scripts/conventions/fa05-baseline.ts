@@ -391,5 +391,4 @@ export const FA05_BASELINE: readonly string[] = [
     "src/features/warehouse/stock-opname/components/list/index.tsx::../../use.stock-opname",
     "src/features/warehouse/stock-opname/components/plan-dialog/index.tsx::../../stock-opname.schema",
     "src/features/warehouse/stock-opname/components/plan-dialog/index.tsx::../../use.stock-opname",
-    "src/features/warehouse/stock/components/stock-section.tsx::../../warehouse.constants",
 ];

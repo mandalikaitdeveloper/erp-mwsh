@@ -1,20 +1,20 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { QueryQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
-import { QueryWarehouseStockSchema } from "@erp/shared/warehouse/stock/stock.schema";
+import { QueryOutletStockSchema } from "@erp/shared/outlet/stock/stock.schema";
 import { parseListSearch } from "@/lib/list-search";
 
 describe("parseListSearch", () => {
     test("keeps valid keys", () => {
-        expect(parseListSearch(QueryWarehouseStockSchema, { take: "500", sortBy: "name" })).toMatchObject({ take: 500, sortBy: "name" });
+        expect(parseListSearch(QueryOutletStockSchema, { take: "500", sortBy: "name" })).toMatchObject({ take: 500, sortBy: "name" });
     });
 
     test("defaults a bad key and keeps valid keys", () => {
-        expect(parseListSearch(QueryWarehouseStockSchema, { take: "900", sortBy: "name" })).toMatchObject({ take: 25, sortBy: "name" });
+        expect(parseListSearch(QueryOutletStockSchema, { take: "900", sortBy: "name" })).toMatchObject({ take: 25, sortBy: "name" });
     });
 
     test("drops page when the list window is exceeded", () => {
-        expect(parseListSearch(QueryWarehouseStockSchema, { page: "21", take: "500" })).toMatchObject({ page: 1, take: 500 });
+        expect(parseListSearch(QueryOutletStockSchema, { page: "21", take: "500" })).toMatchObject({ page: 1, take: 500 });
     });
 
     test("keeps incoming status when take is invalid", () => {
@@ -22,7 +22,7 @@ describe("parseListSearch", () => {
     });
 
     test("keeps sort after successive invalid take and page", () => {
-        expect(parseListSearch(QueryWarehouseStockSchema, { take: "900", page: "500", sortBy: "name" })).toMatchObject({ take: 25, page: 1, sortBy: "name" });
+        expect(parseListSearch(QueryOutletStockSchema, { take: "900", page: "500", sortBy: "name" })).toMatchObject({ take: 25, page: 1, sortBy: "name" });
     });
 
     test("retries when a later parse reveals another invalid key", () => {
