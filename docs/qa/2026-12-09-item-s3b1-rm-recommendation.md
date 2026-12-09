@@ -2,11 +2,12 @@
 
 Date: 2026-12-09 · Branch: `feature/item-s3b-rm-recommendation` · Plan: [2026-12-09-item-s3b1-rm-recommendation](../plans/2026-12-09-item-s3b1-rm-recommendation.md)
 Modules: [forecast rm-items](../modules/forecast/rm-items/README.md)
-Head commit: `73a89ace0` · Team mode: team · QA holder: Mikael (mikaeladityan.99@gmail.com)
+Head commit: `7a35b1b5d` · Team mode: team · QA holder: Mikael (mikaeladityan.99@gmail.com)
 Result: PASS · Sign-off: Mikael (QA, through the O7b QA session), 2026-12-09
 
-Head commit is the last code commit (merge of the Q2 fix `c8fced0f9`). The first QA run tested `0ce3b1e58` (tree `588d9aeec`).
-`0ce3b1e58..73a89ace0` changes only the sidebar title (`sidebar.config.ts`, `sidebar-nav.tsx`, and their test). The rerun at `a8fab973a` covers BB2, BB11, BB15, and Q2 (BB36, BB37).
+Head commit is the last code commit (merge of `e14443cab`, which follows the Q2 fix `c8fced0f9`). The first QA run tested `0ce3b1e58` (tree `588d9aeec`).
+`0ce3b1e58..7a35b1b5d` changes only the sidebar title and its tests (`sidebar.config.ts`, `sidebar.permissions.test.ts`); `sidebar-nav.tsx` ends unchanged.
+`e14443cab` restored the staging key `item.title ?? idx` after CODE branch r3 F1 (FT08). The rerun at `a8fab973a` covers BB2, BB11, BB15, and Q2 (BB36, BB37).
 Scope: S3b-1 = black box AC1–AC26 with AC17b and AC26b, white box BR1–BR21. AC27–AC32 and BR22–BR27 are S3b-2
 (own PR and own report, README → QA scope) and are out of scope here.
 
@@ -65,7 +66,7 @@ Shots live in `.design-board/qa/item-s3b1-rm-recommendation/`.
 | BB34 | AC1, BR1 | negative | GET detail of non-planned FG `QA3B-B`; of R1 | 404; 200 | 404; 200 | PASS | `api-checks.txt` |
 | BB35 | – | permission | GET `/forecast/rm` without a token | 401 | 401 | PASS | `api-checks.txt` |
 | BB36 | – (Q2) | main | Rerun at `a8fab973a`, FG Forecast active: open the sidebar | groups "Rekomendasi" and "Rekomendasi Sementara"; no two groups share a title | both titles present once per sidebar (DOM text) | PASS | `rerun/R4-sidebar.png`, `rerun/screens.md` R4; `apps/web/src/test/layout/sidebar.permissions.test.ts:594` |
-| BB37 | – (Q2) | negative | Rerun: console after login and four page loads | no "Encountered two children with the same key" | 12 entries, 0 errors or warnings | PASS | `rerun/console-r5.json` |
+| BB37 | – (Q2) | negative | Rerun: console after login and four page loads | no "Encountered two children with the same key" | 12 entries, 0 errors or warnings | PASS | `rerun/console-r5.json` (at `a8fab973a`); at `7a35b1b5d` the key is `item.title ?? idx` again, and unique sibling titles keep it unique: `sidebar.permissions.test.ts:969` "keeps titles unique among siblings with FG Forecast active and every permission" |
 
 Rerun of BB2, BB11, and BB15 at `a8fab973a` against the new BR8 and `ui.md` wording (`dad37466e`), shots in `.design-board/qa/item-s3b1-rm-recommendation/rerun/`:
 - BB2: `/forecast/rm` redirects to `group=FFO`; first header "SKU"; QA3B-R3 shows the chip "RM" (`R1-ffo.png`). PASS.
@@ -126,7 +127,7 @@ QA final security review (flow §3, QA final review), delta `af3e2dae0..0ce3b1e5
 - `<Can>` keys of the panel are unchanged; the backend bucket check decides (`rm-forecast.service.ts:425-466`). `check:security` passed at `0ce3b1e58`.
 Result: no finding.
 
-Q2 fix delta `0ce3b1e58..73a89ace0` (`sidebar.config.ts`, `sidebar-nav.tsx`, test): only the group title and the React key change. No permission gate, `<Can>`, URL, or data path changes, so it has no security surface. Its CODE delta review runs under the orchestrator.
+Q2 fix delta `0ce3b1e58..7a35b1b5d` (`sidebar.config.ts`, tests): only the group title changes; the React key ends as on `staging`. No permission gate, `<Can>`, URL, or data path changes, so it has no security surface. Its CODE delta review runs under the orchestrator.
 
 `check:security`: PASS at `0ce3b1e58` (268 files, ledger "verify after r1 fixes").
 CODE review (another model family): Codex gpt-6-luna medium. Tracks: fe r1 REVISE → r2 APPROVED; be r1 REVISE → r2 APPROVED.
@@ -138,7 +139,7 @@ Records: `docs/reviews/2026-12-09-item-s3b1-rm-recommendation-code-branch-r1.md`
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | medium | BB2 (live S1(c)), QA final review r1 F1 and r2 F1 | BR8 (README:159) and the `ui.md` wireframes (Kertas Tester: "… Safety \| Stok \| Total Need …") name one "Stok" column. In FG mode `/forecast/rm` redirects to FFO (`planning-navigation.ts:6`, unchanged). The group tables show the stock only as a "Stok: n" line in the Net Stock cell, beside "Net Stock" and "Stok + Open PO", as before S3b without "Di QC". AC10 passes. Decision: (a) FE adds a "Stok" column to the group tables, or (b) SA/ARC reword BR8 and `ui.md` to "one Stok value (in the Net Stock cell); no Di QC column". `ui.md` also does not name the redirect, and its Screens table rows still read `planned`. | SA/ARC (decision), then FE or ARC | closed: user decision 2026-12-09, option (b) docs change in `dad37466e` (BR8, `ui.md` redirect and Screens rows; lesson L525); rerun BB2, BB11, BB15 PASS |
-| Q2 | low | live console | Sidebar gives the "Forecast RM" and "Sementara" groups the same title "Rekomendasi" when FG Forecast is active (`sidebar.config.ts:844`). React logs a duplicate key warning (`sidebar-nav.tsx:196`), and two menu groups read the same. The file is unchanged on this branch; it came from `staging` (#854). | FE | fixed in `c8fced0f9` (merged `73a89ace0`): the Sementara group reads "Rekomendasi Sementara"; rerun BB36, BB37 PASS |
+| Q2 | low | live console | Sidebar gives the "Forecast RM" and "Sementara" groups the same title "Rekomendasi" when FG Forecast is active (`sidebar.config.ts:844`). React logs a duplicate key warning (`sidebar-nav.tsx:196`), and two menu groups read the same. The file is unchanged on this branch; it came from `staging` (#854). | FE | fixed in `c8fced0f9` (merged `73a89ace0`) and `e14443cab` (stable key, merged `7a35b1b5d`): the Sementara group reads "Rekomendasi Sementara"; rerun BB36, BB37 PASS |
 | Q3 | low | Security review | The Re-review lines of both evidence files predate the CODE branch r1 fixes (`af3e2dae0..0ce3b1e58`: be-br1, be-br1b, be-br1c, fe-br1). `check:security` passed at `0ce3b1e58`, and CODE r2 approved that delta. | BE, FE | closed by the QA final security review of that delta (Security review section, QA final review r1 F2) |
 | Q4 | low | Ledger | `docs/team.md` asks for `self-review BE` and `self-review FE` ledger rows. The ledger holds that evidence in the T15 and T21 rows (stage `launch`, checkpoint, evidence files) but had no row with those stage names. | BE, FE | fixed in `dad37466e` (ledger rows `self-review BE` at `0c850066a`, `self-review FE` at `7b9ce02d9`) |
 
