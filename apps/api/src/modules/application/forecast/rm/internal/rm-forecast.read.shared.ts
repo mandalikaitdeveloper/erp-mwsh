@@ -250,8 +250,8 @@ export const getForecastRmDetail = async (
     const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(year, month, i));
     const readMonths = Array.from({ length: Math.max(horizon, 2) }, (_, i) => shiftMonth(year, month, i));
     const needs = await loadItemPlanningSource(db, { month, year, horizon: readMonths.length }, { temporaryView });
-    // BR11 (issuance-mode): an Others item outside every need source is not in Recommendation.
-    if (item.is_others && !needs.has(item.id)) throw new NotFoundError(ITEM_NOT_FOUND);
+    // BR1: an item outside the need source of the request is not in Recommendation, as in the list.
+    if (!needs.has(item.id)) throw new NotFoundError(ITEM_NOT_FOUND);
     const [row] = await buildItemRows(db, [item], {
         monthsWindow, readMonths, anchor: { month, year }, salesHistoryMonths: DISPLAY_SALES_HISTORY_MONTHS, needs,
     });
@@ -261,14 +261,16 @@ export const getForecastRmDetail = async (
 
 /**
  * Open PO drill-down of an item. An item has no Open PO until S4 (BR9), so the page is empty; the item must be a planned
- * item (404 otherwise), as the detail read.
+ * item in the need source of the period (404 otherwise), as the detail read.
  */
 export const getForecastRmOpenPo = async (
     db: ForecastRmReadDb,
     itemId: string,
     query: QueryForecastRmOpenPoDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> => {
-    await loadPlannedItem(db, itemId);
+    const item = await loadPlannedItem(db, itemId);
+    const needs = await loadItemPlanningSource(db, { month: query.month, year: query.year, horizon: DEFAULT_FORECAST_HORIZON });
+    if (!needs.has(item.id)) throw new NotFoundError(ITEM_NOT_FOUND);
     const page = Number(query.page ?? 1);
     const { take } = GetPagination(page, Number(query.take ?? 25));
     return { items: [], total: 0, page, take, query };
