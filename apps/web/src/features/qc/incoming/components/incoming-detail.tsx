@@ -18,7 +18,7 @@ import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCancel, useIncomingCorrect, useIncomingDecide, useIncomingDetail } from "../use.incoming";
-import { useQCSession } from "../../use.qc-session";
+import { useQCSession } from "@/features/qc/use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";

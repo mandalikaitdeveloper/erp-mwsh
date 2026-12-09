@@ -13,7 +13,7 @@ import { stockLineText } from "../stock.labels";
 import { formatRmQuantity, planningNeedCells, workOrderReviewState, type WorkOrderReviewState } from "../recommendation-state";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import type { getForecastRmColumns } from "./columns";
-import { ForecastModelSummary } from "../../components/forecast-model-summary";
+import { ForecastModelSummary } from "@/features/forecast/components/forecast-model-summary";
 import { FormulaHint, ItemNameCell } from "./column-cells";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";

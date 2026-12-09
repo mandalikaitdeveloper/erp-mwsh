@@ -17,8 +17,8 @@ import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { generateStrongPassword } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
-import { useFormUser, useRoleOptions } from "../../use.user";
-import { RequestUserSchema } from "../../user.schema";
+import { useFormUser, useRoleOptions } from "@/features/user/use.user";
+import { RequestUserSchema } from "@/features/user/user.schema";
 
 const CreateUserSchema = RequestUserSchema.omit({ status: true });
 type Props = { open: boolean; onClose: () => void };

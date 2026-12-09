@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { forecastQueries, normalizeForecastQuery } from "@/features/forecast/forecast.queries";
 import { QueryForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { settingsQueries } from "@/features/forecast/settings/settings.queries";
@@ -8,7 +9,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/forecast/")({
-    validateSearch: (search) => normalizeForecastQuery(QueryForecastSchema.parse(search)),
+    validateSearch: (search) => normalizeForecastQuery(parseListSearch(QueryForecastSchema, search)),
     loaderDeps: ({ search }) => ({ search }),
     // A URL horizon is this viewer's view (BR18); without one the list uses the shared horizon.
     loader: async ({ context, deps }) => {

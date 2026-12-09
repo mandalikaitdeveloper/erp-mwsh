@@ -14,6 +14,8 @@ import type {
     ResponseOutletDTO,
     QueryOutletDTO,
 } from "@erp/shared/outlet/outlet.schema";
+import { OUTLET_KEY } from "./outlet.queries";
+import { WAREHOUSE_KEY } from "@/features/warehouse/warehouse.queries";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -68,8 +70,8 @@ export function useFgWarehouseOptions(enabled = true) {
 function useInvalidateOutletCaches() {
     const qc = useQueryClient();
     return () => {
-        qc.invalidateQueries({ queryKey: ["outlets"], type: "all" });
-        qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" });
+        qc.invalidateQueries({ queryKey: [OUTLET_KEY], type: "all" });
+        qc.invalidateQueries({ queryKey: [WAREHOUSE_KEY], type: "all" });
     };
 }
 

@@ -5,6 +5,7 @@ import type { ApiClientError } from "@/lib/api";
 import { inventoryRmImportQueries } from "./import.queries";
 import * as rmImportService from "./import.service";
 import type { ResponseRMImportDTO as ResponseRMImport, ResponseEnqueueRMImportDTO as ResponseEnqueueRMImport, ImportMode } from "@erp/shared/inventory/rm/import/import.schema";
+import { INVENTORY_RM_KEY } from "../rm.queries";
 
 export function useRMImportActions() {
     const setNotif = useSetAtom(notificationAtom);
@@ -29,7 +30,7 @@ export function useRMImportActions() {
     return {
         preview,
         execute,
-        invalidateRM: () => qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" }),
+        invalidateRM: () => qc.invalidateQueries({ queryKey: [INVENTORY_RM_KEY], type: "all" }),
     };
 }
 

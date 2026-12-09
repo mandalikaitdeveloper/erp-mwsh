@@ -3,7 +3,7 @@ import { ResponseItemSchema } from "@erp/shared/item/item.schema";
 import prisma from "../../config/prisma.js";
 import { ConflictError, ValidationError } from "../../lib/errors.js";
 import * as conversionService from "../../modules/application/master/unit-conversion/unit-conversion.service.js";
-import { createItem, getItem, listItems, updateItem } from "../../modules/application/item/shared/item.shared.js";
+import { createItem, getItem, listItems, updateItem } from "../../modules/application/item/item.service.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 
 // Unit conversion on an item (docs/modules/master/unit-conversion): BR7, BR8, BR14, BR16, AB3.

@@ -4011,7 +4011,7 @@ describe("Others mutation lifecycle recheck", () => {
         const safety = await prisma.fGSafetyStock.create({ data: { item_id: fg.id, item_type: "FG", year: 2026, month: 1, mean_absolute_error: 1, safety_stock_quantity: 2, safety_stock_ratio: 3, z_value_used: 1.65, need_produce: 3 } });
         const param = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: fg.id, item_type: "FG" } });
         const historyCount = await prisma.forecastConfigHistory.count();
-        const { trashItem } = await import("../../modules/application/item/shared/item-trash.shared.js");
+        const { trashItem } = await import("../../modules/application/item/item-trash.service.js");
         let deletedAfterLookup = false;
         // The service awaits its eligible lookup before invoking $transaction.
         // This pass-through boundary commits the real lifecycle mutation just

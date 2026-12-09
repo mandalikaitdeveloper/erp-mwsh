@@ -2,7 +2,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { arrivalFiles, jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";

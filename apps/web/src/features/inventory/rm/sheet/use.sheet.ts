@@ -4,6 +4,7 @@ import { atom, useAtomValue, useSetAtom } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import * as sheetService from "./sheet.service";
+import { rmSheetQueries } from "./sheet.queries";
 import type {
     ResponseEnqueueRMSheetSyncDTO,
     ResponseResyncFailedRMSheetDTO,
@@ -70,8 +71,7 @@ export function useRMResyncAll(open = false) {
     const [polling, setPolling] = useState(false);
 
     const status = useQuery<ResponseResyncAllStatusRMSheetDTO, ApiClientError>({
-        queryKey: ["inventory.rm.sheet", "resyncAllStatus"],
-        queryFn: () => sheetService.getResyncAllStatus(),
+        ...rmSheetQueries.resyncAllStatus(),
         enabled: open || polling,
         retry: false,
         staleTime: 0,

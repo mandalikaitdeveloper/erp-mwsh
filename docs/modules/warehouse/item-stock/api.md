@@ -1,5 +1,7 @@
 # Item stock — API
 
+Changed on 2026-12-08 for the stock module refactor (ARC; plan [2026-12-08-stock-module-refactor](../../../plans/2026-12-08-stock-module-refactor.md), BR1–BR3, BR16, BR19; status `implemented`): every path under `/api/app/warehouse/item-stock` becomes `/api/app/warehouse/stock`, and the Detail Gudang tab `GET /api/app/warehouse/:slug/item-stock` becomes `GET /api/app/warehouse/:slug/stock`. Methods, keys, bodies, status codes, and error codes do not change. The old paths answer 404 (no alias). See "Paths after the stock module refactor" at the end of this file. The path text of every row below follows the new paths (records task T35).
+
 Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a implemented (QA pending; plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7d implemented on branch `feature/item-stock-opening-import` (QA pending; plan [S7d](../../../plans/2026-12-02-item-stock-opening-import.md)). S7b implemented on branch `feature/item-stock-fg-reject` (QA pending; plan [S7b](../../../plans/2026-12-02-item-stock-fg-reject.md)). S7c is out.
 
 Changed on 2026-12-02 for S7d by [ADR 0024](../../../architecture/0024-csv-import-excel-sheets.md) (Accepted; merged into main in #672, into staging by the back-merge of #672) (ARC, user decision of the same day): the import preview decodes the file, detects the delimiter from the first CSV record, accepts the MIME type `application/vnd.ms-excel`, and refuses an `.xlsx` file renamed to `.csv` (`XLSX_NOT_SUPPORTED`). Only the S7d import uses these rules in this branch. See "Behavior rules → CSV rules of ADR 0024 (S7d only)"; each changed row says "changed for S7d: ADR 0024 rules (2026-12-02)".
@@ -9,11 +11,11 @@ Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock
 Changed on 2026-12-02 for S7b on the live model (ARC, `feature-design` step 6 part B; branch `feature/item-stock-fg-reject`): the six reject endpoints, the reject and reverse request rules, the response shapes, the behavior rules (reject, reverse, attachments, reads), the rate limits, the error cases, and the contract log. Each changed row says "changed for S7b on the live model (2026-12-02)". The month text of the adjust, Daftar, and Ringkasan rows stays the S7a text; [item stock live api.md](../item-stock-live/api.md) is the current design for them. No S7b endpoint takes a month, a time, or a date that moves a movement (README BR15, ADR 0023 decision 3).
 
 After the contract lock, the source of truth is `@erp/shared`
-(`packages/shared/src/warehouse/item-stock/`) and the route files in
-`apps/api/src/modules/application/warehouse/item-stock/`. This file lists endpoints, permissions, and error
+(`packages/shared/src/warehouse/stock/`) and the route files in
+`apps/api/src/modules/application/warehouse/stock/`. This file lists endpoints, permissions, and error
 cases. It does not copy Zod fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 
-Base path: `/api/app/warehouse/item-stock`. `{T}` is `fg` or `rm`. Each type has its own keys, so each type
+Base path: `/api/app/warehouse/stock` (was `/api/app/warehouse/item-stock`). `{T}` is `fg` or `rm`. Each type has its own keys, so each type
 has its own routes (as the item issuance routes). The routes of one type never accept an item of the other type:
 the service answers 404 `STOCK_ITEM_NOT_FOUND` (AB15). Item routes name an item by its `id` (an item has no slug).
 A Warehouse is named by its `slug` in the body and the query, and by `id` in the stored rows.
@@ -36,7 +38,7 @@ Warehouse access scope (ADR 0008).
 | POST | `/{T}/report/print` | Table JSON of Daftar for the print window (BR36) | `read` | 200 | 400, 401, 403, 413, 422, 429 | implemented (S7a) |
 | POST | `/{T}/summary/report/csv` | CSV of Ringkasan (BR36) | `read` | 200 `text/csv` | 400, 401, 403, 413, 422, 429 | implemented (S7a) |
 | POST | `/{T}/summary/report/print` | Table JSON of Ringkasan (BR36) | `read` | 200 | 400, 401, 403, 413, 422, 429 | implemented (S7a) |
-| GET | `/api/app/warehouse/:slug/item-stock` | Detail Gudang tab: items of both types in one Warehouse, one month (BR20, BR24, BR33) | `warehouse:stock:read` + Warehouse scope | 200 | 401, 403, 404, 422, 429 | implemented (S7a) |
+| GET | `/api/app/warehouse/:slug/stock` | Detail Gudang tab: items of both types in one Warehouse, one month (BR20, BR24, BR33) | `warehouse:stock:read` + Warehouse scope | 200 | 401, 403, 404, 422, 429 | implemented (S7a) |
 | GET | `/fg/reject` | Riwayat Reject: documents, search, page (BR37, A28, A29). Consumer: the list of `ui.md` → Riwayat Reject | `fg:read` and `fg:reject` | 200 | 401, 403, 422, 429 | implemented (S7b branch; changed for S7b on the live model (2026-12-02): query, 429) |
 | POST | `/fg/reject` | Reject: GOOD → REJECT with a condition document (BR15). The body limit is 16 KB. Consumer: "Simpan" of the Reject panel | `fg:reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 413, 422, 429 | implemented (S7b branch; changed for S7b on the live model (2026-12-02): body, 413) |
 | GET | `/fg/reject/:slug` | One document with its balance change, posting time, links, and attachments (BR37, A27). Consumer: the document page | `fg:read` and `fg:reject` | 200 | 401, 403, 404, 429 | implemented (S7b branch; changed for S7b on the live model (2026-12-02): `posted_at`, 429) |
@@ -71,8 +73,9 @@ path with a parameter. The router has no `/{T}/:id`. The module mounts at `/item
 that no existing Warehouse has the slug `item-stock`.
 
 The old routes stay: `GET /api/app/warehouse/:slug/stock`, the `inventory/*/stock` routes, and their keys
-(BR30). The Detail Gudang tab moves to the new path `GET /:slug/item-stock`, so the old route, its contract,
+(BR30). The Detail Gudang tab moves to the new path `GET /:slug/stock`, so the old route, its contract,
 and its tests do not change (AC23). The old route has no web consumer after S7a; the last slice removes it.
+(Changed on 2026-12-08, stock module refactor: the old route `GET /api/app/warehouse/:slug/stock`, its backend module, its contract, and its tests are removed now, not in the last slice. The tab takes the path `GET /api/app/warehouse/:slug/stock` and keeps the key `warehouse:stock:read`. The `inventory/*/stock` routes and their keys stay.)
 
 ## Request rules
 
@@ -380,7 +383,7 @@ Decisions:
 | 400 | `WAREHOUSE_STOCK_ROLE_LOCKED` | the role change of a Warehouse that has item stock (BR18, existing code) | implemented (S7a) |
 | 413 | `PAYLOAD_TOO_LARGE` | an adjust body is above 16 KB (`ITEM_STOCK_ADJUST_MAX_BODY_BYTES`, `stock.route.ts`, S06), or a report body is above 16 MiB. Planned (S7b, S7d): the import body is above 5 MiB plus the multipart overhead, the file is above 5 MiB, the file has more than 10,000 data rows (S7d, BR46, AC71). Changed for S7b on the live model (2026-12-02): a reject or reverse body is above 16 KB (`ITEM_STOCK_REJECT_MAX_BODY_BYTES`) | implemented (S7a, adjust and reports; S7d branch; S7b branch, reject and reverse bodies) |
 | 413 | `DOCUMENT_FILE_TOO_LARGE` | the upload body is above 50 MiB plus 1 MiB (the route `bodyLimit`, before the body is read, L404), or the file is above 50 MiB (`assertDocumentFile`). Message "Ukuran file maksimal 50 MB". New for S7b on the live model (2026-12-02) | implemented (S7b branch) |
-| 422 | `VALIDATION_ERROR` | an unknown field, a missing field, a bad UUID, a bad month, a qty above the limit, an FG qty that is not whole, or a qty with more than 2 decimals on an RM item, or `HOLD` in an adjust or reject body (AB8), or a reject body with `period_month` or another unknown field (AC98). The locked shared schema checks the qty with `int()` for FG, so a non-whole FG qty answers 422 at the route (`packages/shared/src/warehouse/item-stock/stock/stock.schema.ts:89`) | implemented (S7a) |
+| 422 | `VALIDATION_ERROR` | an unknown field, a missing field, a bad UUID, a bad month, a qty above the limit, an FG qty that is not whole, or a qty with more than 2 decimals on an RM item, or `HOLD` in an adjust or reject body (AB8), or a reject body with `period_month` or another unknown field (AC98). The locked shared schema checks the qty with `int()` for FG, so a non-whole FG qty answers 422 at the route (`packages/shared/src/warehouse/stock/stock/stock.schema.ts:89`) | implemented (S7a) |
 | 429 | `RATE_LIMITED` | over the rate limit of the route | implemented (S7a) |
 
 The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 there). New codes in this module:
@@ -397,11 +400,11 @@ exist in the old stock or the item module.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-30 | New module contract `@erp/shared/warehouse/item-stock` (S7a, S7b, S7d). Six new permission keys. New route `GET /api/app/warehouse/:slug/item-stock`. `item-stock` reserved as a Warehouse slug. The old stock routes, schemas, and keys do not change | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
+| 2026-11-30 | New module contract `@erp/shared/warehouse/stock` (S7a, S7b, S7d). Six new permission keys. New route `GET /api/app/warehouse/:slug/stock`. `item-stock` reserved as a Warehouse slug. The old stock routes, schemas, and keys do not change | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
 | 2026-11-30 | `DELETE /api/app/warehouse/clean` answers `{ deleted, skipped }` (BR48). The field `skipped` is new; the response had no shared schema, and the web service reads `deleted` only, so the change is additive. The plan adds `ResponseCleanWarehouseSchema` and updates the web toast in the same change (H06) | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
-| 2026-12-02 | S7d on the live model: the import contract of the 2026-11-30 design loses `period_month` from the preview response and the stored preview, and the status gains `failed_reason`. The import has no code yet (`packages/shared/src/warehouse/item-stock/` holds `stock` and `tab` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/item-stock/import/` (`import.schema.ts`, `import-qty.ts`). Five new error codes (`IMPORT_FILE_EMPTY` added by design review r1), three new rate-limit namespaces. No new key. The preview request has no month or date field | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) |
+| 2026-12-02 | S7d on the live model: the import contract of the 2026-11-30 design loses `period_month` from the preview response and the stored preview, and the status gains `failed_reason`. The import has no code yet (`packages/shared/src/warehouse/stock/` holds `stock` and `tab` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/stock/import/` (`import.schema.ts`, `import-qty.ts`). Five new error codes (`IMPORT_FILE_EMPTY` added by design review r1), three new rate-limit namespaces. No new key. The preview request has no month or date field | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) |
 | 2026-12-02 | S7d takes the CSV rules of ADR 0024 (user decision, README A25). `@erp/shared` gains the pure function `parseCsvNumber` in `packages/shared/src/lib/csv-number.ts` (a new file, copied verbatim from the ADR branch; the first source was the commit `2026a8d07`, the copy of T30 is the final commit `9b0a0a97a`, which also maps `-0` to 0) and `parseItemStockImportQty` calls it. No DTO, no schema field, no cause, and no Indonesian text of the import changes, so the wire shape is the same. The server gains one code, `XLSX_NOT_SUPPORTED`, and the option `excelCompat` of `GetUploadedFile`; `IMPORT_FILE_INVALID` stays the code of a malformed file. No new key | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) (T30–T33) |
-| 2026-12-02 | S7b on the live model (ARC design): the reject contract of the 2026-11-30 design changes before any code exists (`packages/shared/src/warehouse/item-stock/` holds `stock`, `tab`, and `import` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/item-stock/reject/` (`reject.schema.ts`: request, response, query, and param pairs for create, reverse, list, and detail; `reject-attachment.schema.ts`; `reject-date.ts` with the pure function `rejectDateBounds`). The schemas import the primitives of `inventory/stock-condition` and `inventory/document-attachment` (date, reason, notes, FG quantity, size and type constants), never their DTOs or the old document shapes (BR21). The reject body has no month, no time, no `location_type`, and no item slug; the response has `posted_at` and no `created_at`, `posting_group_id`, or `deleted_at`. The upload has no `expected_version` and no version bump. `ItemStockContext` of `lib/item-stock-ledger.ts` gains the optional field `condition_document_id` (`data.md` → Link from a movement to its document); adjust and import do not send it. One migration (additive: two tables, the column `condition_document_id` with its foreign key, index, and CHECK on `item_stock_movements`, the enum values `IRJ` and `IRR`). No new error code name (`STOCK_DATE_INVALID` now covers the window), no new permission key, two new rate-limit uses (the upload namespace `warehouse-item-stock-reject-upload`, and the reject routes on the existing read and write namespaces) | no | TBD (`feature-plan`) |
+| 2026-12-02 | S7b on the live model (ARC design): the reject contract of the 2026-11-30 design changes before any code exists (`packages/shared/src/warehouse/stock/` holds `stock`, `tab`, and `import` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/stock/reject/` (`reject.schema.ts`: request, response, query, and param pairs for create, reverse, list, and detail; `reject-attachment.schema.ts`; `reject-date.ts` with the pure function `rejectDateBounds`). The schemas import the primitives of `inventory/stock-condition` and `inventory/document-attachment` (date, reason, notes, FG quantity, size and type constants), never their DTOs or the old document shapes (BR21). The reject body has no month, no time, no `location_type`, and no item slug; the response has `posted_at` and no `created_at`, `posting_group_id`, or `deleted_at`. The upload has no `expected_version` and no version bump. `ItemStockContext` of `lib/item-stock-ledger.ts` gains the optional field `condition_document_id` (`data.md` → Link from a movement to its document); adjust and import do not send it. One migration (additive: two tables, the column `condition_document_id` with its foreign key, index, and CHECK on `item_stock_movements`, the enum values `IRJ` and `IRR`). No new error code name (`STOCK_DATE_INVALID` now covers the window), no new permission key, two new rate-limit uses (the upload namespace `warehouse-item-stock-reject-upload`, and the reject routes on the existing read and write namespaces) | no | TBD (`feature-plan`) |
 | 2026-12-02 | S7d contract fix I8 (commit `02b720dc8`, found by the BE security checkpoint): `row_number` of the preview rows and the status rows is the physical line of the file, so empty lines count. The bound moves from 10,001 to `ITEM_STOCK_IMPORT_MAX_LINE_NUMBER`, equal to the byte limit. The preview of a file with 9,000 data rows and 1,500 empty lines between them answers 200 and not 500. The change loosens a bound on a response, and no client existed before this branch | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) |
 
 ## S7c1 delta (implemented)
@@ -413,7 +416,7 @@ Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md). This section lis
 | Endpoint | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|
 | GET `/{T}` (Daftar) | Each row adds `good_reserved_qty`, `good_available_qty`, and `good_shortage_qty`. Each `locations[].balances` entry adds the same three. A row adds the per-Warehouse values of the listed STANDARD Warehouses (BR51). QC and IN_TRANSIT Warehouses add 0 | `read` | 200 | 401, 403, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
-| GET `/api/app/warehouse/:slug/item-stock` (Detail Gudang tab) | Each row adds the same three fields | `warehouse:stock:read` and Warehouse scope | 200 | 401, 403, 404, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| GET `/api/app/warehouse/:slug/stock` (Detail Gudang tab) | Each row adds the same three fields | `warehouse:stock:read` and Warehouse scope | 200 | 401, 403, 404, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 | POST `/{T}/report/csv` and POST `/{T}/report/print` (Daftar) | The columns "Good", "Good Dipesan", "Good Tersedia", and "Good Kurang" (BR55). The Print PDF uses the same columns | `read` | 200 | 400, 401, 403, 413, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 | GET `/{T}/summary` (Ringkasan) | "Tersedia" is the current Tersedia when the range ends in the current Asia/Jakarta month. For a range that ends before the current month, the value is `null` (`available_qty` is `number | null`). Reservation history is not stored (ADR 0025) | `read` | 200 | 401, 403, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 | Row order of the reads above (decision k) | The query `sortBy` takes the new key `group`, the default of the Daftar, the Ringkasan, the Detail Gudang tab, and the reports (`stock.schema.ts`, `tab.schema.ts`). FG: item name A–Z, then the Forecast category rank, size descending, parfum before EXT, SKU. RM: category A–Z, then name, then SKU. The keys `sku` and `name` stay. The report keeps the order of the Daftar it exports. Rule: [ui.md](ui.md) → S7c1 Screen design decisions | `read`, unchanged | 200 | unchanged | implemented (docs/plans/2026-12-04-item-stock-s7c1.md, T31 `d5cda837e`) |
@@ -438,8 +441,8 @@ The field name of the Ringkasan value is set by the contract lock.
 
 Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 
-- `packages/shared/src/warehouse/item-stock/stock/stock.schema.ts`: the three GOOD fields on each Daftar row and each `locations[].balances` entry, and the report column list.
-- `packages/shared/src/warehouse/item-stock/tab/tab.schema.ts`: the three GOOD fields on each tab row.
+- `packages/shared/src/warehouse/stock/stock/stock.schema.ts`: the three GOOD fields on each Daftar row and each `locations[].balances` entry, and the report column list.
+- `packages/shared/src/warehouse/stock/tab/tab.schema.ts`: the three GOOD fields on each tab row.
 - The `details` shape of `STOCK_INSUFFICIENT` names the three fields above.
 - The enum `StockDomain` is in `data.md` → S7c1: reservations on item stock (implemented).
 - The item options query and response, and the transfer fields, are in the transfer `api.md`.
@@ -494,7 +497,7 @@ Clean Trash of items and the retention job skip such an item. They answer no err
 
 ## S7e delta: condition documents, outlet return receipts, disposals, transfer conditions (implemented, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
 
-Decisions: ADR 0027. Requirements: README BR65–BR75, AC124–AC143. Base path `/api/app/warehouse/item-stock`. Every route has `validate(...)` and `requirePerm(...)` before its handler, the existing limiters (`warehouse-item-stock-read` 60/min, `warehouse-item-stock-write` 30/min, `warehouse-item-stock-reject-upload` 10/min, renamed `…-document-upload`), and writes the activity log on every non-replayed write (BR74).
+Decisions: ADR 0027. Requirements: README BR65–BR75, AC124–AC143. Base path `/api/app/warehouse/stock`. Every route has `validate(...)` and `requirePerm(...)` before its handler, the existing limiters (`warehouse-item-stock-read` 60/min, `warehouse-item-stock-write` 30/min, `warehouse-item-stock-reject-upload` 10/min, renamed `…-document-upload`), and writes the activity log on every non-replayed write (BR74).
 
 ### Keys (`packages/shared/src/rbac/permissions.ts`, group "Gudang — Stok Item")
 
@@ -536,7 +539,7 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 
 | Endpoint | Change | AC |
 |---|---|---|
-| GET `/fg`, `/rm`, report CSV and print, GET `/api/app/warehouse/:slug/item-stock` | add per item, per balance, and in totals: `return_qty`, `reject_reserved_qty`, `reject_available_qty`, `return_reserved_qty`, `return_available_qty` (FG; RM rows carry 0); `total_qty` adds RETURN; filter `stock_condition` accepts `RETURN`; report labels "Gudang Reject Saldo", "Gudang Reject Dipesan", "Gudang Return Saldo", "Gudang Return Dipesan" | AC124, AC142 |
+| GET `/fg`, `/rm`, report CSV and print, GET `/api/app/warehouse/:slug/stock` | add per item, per balance, and in totals: `return_qty`, `reject_reserved_qty`, `reject_available_qty`, `return_reserved_qty`, `return_available_qty` (FG; RM rows carry 0); `total_qty` adds RETURN; filter `stock_condition` accepts `RETURN`; report labels "Gudang Reject Saldo", "Gudang Reject Dipesan", "Gudang Return Saldo", "Gudang Return Dipesan" | AC124, AC142 |
 | Kartu Stok query | `stock_condition` accepts `RETURN` for FG items (new `ItemFGStockCondition`) | AC142 |
 | POST, PUT `/api/app/warehouse/transfer` | line `stock_condition`: `GOOD` (default), `REJECT`, `RETURN`; REJECT and RETURN only on an FG document; HOLD refused | AC137, AC138 |
 | GET `/api/app/warehouse/transfer/item-options` | query `stock_condition` (default GOOD); answers `qty`, `reserved_qty`, `available_qty` of that condition (the `good_*` fields stay for compatibility) | AC137 |
@@ -573,13 +576,13 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 ### Contract (`packages/shared`)
 
 - `enums.ts`: `StockCondition` adds `RETURN` (it mirrors Prisma for `check:parity`). `FGStockCondition` and `RMStockCondition` stay unchanged: the old FG and RM stock screens and the old stock condition schema read them (`apps/web/src/features/inventory/{fg,rm}/stock/`, `packages/shared/src/inventory/stock-condition/stock-condition.schema.ts:112-125`, `apps/web/src/test/inventory/stock-condition/stock-contract.test.ts:61-63`). New `ItemFGStockCondition` = GOOD, REJECT, RETURN for item stock FG filters, the Kartu Stok, and transfer lines. New `ItemStockOutletReturnStatus`, `ItemStockDisposalStatus`.
-- `warehouse/item-stock/condition/` replaces `reject/` (schemas renamed `…ItemStockCondition…`); new `warehouse/item-stock/outlet-return/` and `warehouse/item-stock/disposal/`.
+- `warehouse/stock/condition/` replaces `reject/` (schemas renamed `…ItemStockCondition…`); new `warehouse/stock/outlet-return/` and `warehouse/stock/disposal/`.
 - `warehouse/transfer/transfer.schema.ts`: `StockTransferItemConditionSchema` = GOOD, REJECT, RETURN; `STOCK_TRANSFER_CONDITIONS` adds RETURN; item options query and response; destination option `route`.
 - Additive for every read; breaking for the reject write and read paths (web only, same branch).
 
 ## S7f delta: outlet item stock and outlet transfers (implemented, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
 
-Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path `/api/app/warehouse/item-stock/outlet` (backend in `warehouse/item-stock/outlet/`, design Q1). Every route has `validate(...)` and `requirePerm(...)` before its handler, the item stock limiters, and the activity log on every non-replayed write (BR85).
+Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path `/api/app/warehouse/stock/outlet` (backend in `warehouse/stock/outlet/`, design Q1). Every route has `validate(...)` and `requirePerm(...)` before its handler, the item stock limiters, and the activity log on every non-replayed write (BR85).
 
 ### Keys (`packages/shared/src/rbac/permissions.ts`, group "Outlet — Stok Item")
 
@@ -617,7 +620,7 @@ Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path 
 | GET `/transfer/warehouse-options?purpose=destination` | adds outlet rows supplied by the source with `route: "OUTLET"` | AC146, AC148 |
 | GET `/transfer/outlet-warehouse-options` (new) | `outlet:item-stock:transfer`; `outlet_slug` | Warehouses that supply the outlet | AC149, AC152 |
 | GET `/transfer/outlet-item-options` (new; changed at the contract lock, 2026-12-06: `source_warehouse_slug` of `/item-options` stays required, so the outlet source gets its own additive query) | `outlet:item-stock:transfer`; `source_outlet_slug`, `search`, `take` ≤ 100 | FG items with RETURN Sisa > 0 at the outlet: `item_id`, `sku`, `name`, `qty`, `reserved_qty`, `available_qty` | AC149 |
-| POST `/api/app/warehouse/item-stock/fg/outlet-return` | 409 `STOCK_OUTLET_RETURN_RETIRED` (BR83); reads and reverse unchanged | AC158 |
+| POST `/api/app/warehouse/stock/fg/outlet-return` | 409 `STOCK_OUTLET_RETURN_RETIRED` (BR83); reads and reverse unchanged | AC158 |
 | Outlet DELETE (soft delete) | 409 `OUTLET_ITEM_STOCK_EXISTS` (A34) | – |
 
 ### Error cases
@@ -635,14 +638,14 @@ Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path 
 ### Contract (`packages/shared`)
 
 - `enums.ts`: `StockTransferLocationKind` (`WAREHOUSE`, `OUTLET`), `StockTransferOutletDirection` (`SHIPMENT`, `RETURN`).
-- `warehouse/item-stock/outlet/` (new): list, report, options, card query, adjust, condition, reverse schemas.
+- `warehouse/stock/outlet/` (new): list, report, options, card query, adjust, condition, reverse schemas.
 - `warehouse/transfer/transfer.schema.ts`: the source and destination fields, the location reference, the list query, the outlet receipt request, the outlet item options query, and the destination option row with `route: OUTLET` (`ResponseStockTransferDestinationOptionSchema`; the existing warehouse option route enum stays unchanged, as built at the lock `93dad1b12`). The create body keeps `RequestStockTransferSchema` unrefined; `validateStockTransferEnds` is the refine (L397).
 - `rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`: the four keys.
 - Additive for reads; the transfer create body gains optional fields with a refine (the web is the only consumer).
 
 ## S7g delta: daily sales import per outlet (implemented, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
 
-Requirements: README BR88–BR96, AC164–AC176. Base path `/api/app/warehouse/item-stock/outlet/sales-import` (backend in `warehouse/item-stock/outlet-sales/`, a new feature folder beside `outlet/` and `import/`). Every route has `validate(...)` and `requirePerm(...)` before its handler. Preview, execute, and cancel write the activity log. Rate limits as S7d (BR47): template 30 per minute; preview, execute, and cancel 10 per minute in one budget; status and preview reload under the S7d read limit.
+Requirements: README BR88–BR96, AC164–AC176. Base path `/api/app/warehouse/stock/outlet/sales-import` (backend in `warehouse/stock/outlet-sales/`, a new feature folder beside `outlet/` and `import/`). Every route has `validate(...)` and `requirePerm(...)` before its handler. Preview, execute, and cancel write the activity log. Rate limits as S7d (BR47): template 30 per minute; preview, execute, and cancel 10 per minute in one budget; status and preview reload under the S7d read limit.
 
 ### Keys (`packages/shared/src/rbac/permissions.ts`, group "Outlet — Stok Item")
 
@@ -670,7 +673,7 @@ No grant migration: no role gets the key by default (ADR 0028 D8 pattern).
 
 | Endpoint | Change | AC |
 |---|---|---|
-| GET `/api/app/warehouse/item-stock/outlet/:itemId/card` | each row adds `sales_import` (`slug`, `document_number`, `sales_date`) or null; additive | AC164, AC167 |
+| GET `/api/app/warehouse/stock/outlet/:itemId/card` | each row adds `sales_import` (`slug`, `document_number`, `sales_date`) or null; additive | AC164, AC167 |
 
 ### Response shapes
 
@@ -695,6 +698,24 @@ No grant migration: no role gets the key by default (ADR 0028 D8 pattern).
 ### Contract (`packages/shared`)
 
 - `enums.ts`: `ItemStockSalesImportStatus` (`POSTED`, `CANCELLED`), `ItemStockSalesImportLineKind` (`SALE`, `CUSTOMER_RETURN`), `ItemStockSalesImportState` (`QUEUED`, `RUNNING`, `DONE`, `FAILED`).
-- `warehouse/item-stock/outlet-sales/` (new): preview form fields, preview, execute, status, list query and row, detail, lines query and row, cancel request.
-- `warehouse/item-stock/outlet/`: the card row gains `sales_import` (additive).
+- `warehouse/stock/outlet-sales/` (new): preview form fields, preview, execute, status, list query and row, detail, lines query and row, cancel request.
+- `warehouse/stock/outlet/`: the card row gains `sales_import` (additive).
 - `rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`: the key.
+
+## Paths after the stock module refactor (2026-12-08, implemented)
+
+Plan: [2026-12-08-stock-module-refactor](../../../plans/2026-12-08-stock-module-refactor.md) (BR1–BR3, BR11, BR16, BR19, AC1–AC10, AB1–AB7). The module moves from `warehouse/stock` to `warehouse/stock`. Nothing else in the contract changes.
+
+| Before | After | Key (unchanged) |
+|---|---|---|
+| `/api/app/warehouse/stock/{fg,rm}` (list, summary, locations, adjust, report, `/:itemId/card`) | `/api/app/warehouse/stock/{fg,rm}/...` | `warehouse:item-stock:{fg,rm}:*` |
+| `/api/app/warehouse/stock/fg/condition`, `/fg/disposal`, `/fg/outlet-return`, `/{fg,rm}/import/*` | `/api/app/warehouse/stock/fg/condition`, `.../fg/disposal`, `.../fg/outlet-return`, `.../{fg,rm}/import/*` | the same keys |
+| `/api/app/warehouse/stock/outlet/*`, `/outlet/sales-import/*` | `/api/app/warehouse/stock/outlet/*`, `.../outlet/sales-import/*` | `outlet:item-stock:*` |
+| `GET /api/app/warehouse/:slug/stock` (Detail Gudang tab) | `GET /api/app/warehouse/:slug/stock` | `warehouse:stock:read` + Warehouse scope |
+| `GET /api/app/warehouse/:slug/stock` (old tab, removed) | answered by the new tab | – |
+
+- Mount: `warehouse.route.ts` mounts the module at `/stock` before the `/:slug` routes (Hono runs handlers in registration order). The tab route `/:slug/stock` registers once. `RESERVED_WAREHOUSE_SLUGS` holds `stock` and keeps `item-stock` (BR16). The development database has no Warehouse with either slug (orchestrator check, 2026-12-08). The check on a production clone is a Rollout note for the user.
+- Old paths: `/api/app/warehouse/item-stock/...` and `GET /api/app/warehouse/:slug/item-stock` answer 404 `NOT_FOUND`. No alias, no redirect (user, Q1).
+- Stored identifiers do not change (BR12): the queue names `ITEM_STOCK_IMPORT` and `ITEM_STOCK_SALES_IMPORT`, the Redis key prefixes `item-stock-import:*`, the rate-limit namespaces `warehouse-item-stock-*`, the hash namespace `item-stock-outlet-return-attachment`, and the S3 key prefix `item-stock/outlet-return`.
+- Clients: the web app is the only client. The integration API (`/api/integration/v1`) has no such path, and no client outside this repository calls these paths (user, Q4). The Postman collection of this repository shows the new paths.
+- Backend files (design): the content of `item-stock/stock/` moves to the module root (`stock.service.ts`, `stock.controller.ts`, `stock.schema.ts`, `stock-read.shared.ts`, `stock-report.shared.ts`, `stock-write.shared.ts`). The former `stock/stock.route.ts` becomes `stock-list.route.ts`. The former `item-stock.route.ts` becomes the module aggregator `stock.route.ts`. `shared/document-attachment.shared.ts` becomes `stock-document-attachment.service.ts` and `shared/document-date.shared.ts` becomes `stock-document-date.utils.ts`, both at the module root.

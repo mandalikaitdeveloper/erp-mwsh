@@ -18,7 +18,7 @@ import {
     type ItemStockReservationEntry,
     type ItemStockReservationResult,
 } from "../../lib/item-stock-ledger.js";
-import { createItem } from "../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../modules/application/item/item.service.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { countingTx } from "../fixtures/counting-tx.js";
 import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "../warehouse/stock-opname/fixtures.js";

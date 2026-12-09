@@ -1,6 +1,8 @@
 # Item stock — UI
 
-Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Feature code: `apps/web/src/features/warehouse/item-stock/` (S7a, implemented). Routes: `apps/web/src/app/(application)/warehouse/item-stock/` (S7a, implemented). QA report (black box per AC): `docs/qa/2026-11-30-item-stock-s7a.md`, planned (T30).
+Changed on 2026-12-08 for the stock module refactor (SA; plan [2026-12-08-stock-module-refactor](../../../plans/2026-12-08-stock-module-refactor.md), BR5, BR6, BR19, BR33; status `implemented`). Routes only; no screen, element, or message changes. Every web route `/warehouse/item-stock/...` becomes `/warehouse/stock/...` (17 route files): `/warehouse/stock/fg`, `/warehouse/stock/fg/import`, `/warehouse/stock/fg/$itemId/kartu-stok`, `/warehouse/stock/fg/condition`, `/warehouse/stock/fg/reject`, `/warehouse/stock/fg/disposal`, `/warehouse/stock/fg/outlet-return`, and the same for `rm` (index, import, Kartu Stok). The sidebar items "Stok Finish Goods" and "Stok Raw Material", every link, and every route id follow. The outlet routes `/outlet/item-stock/...` do not change (slice S10). An old bookmark `/warehouse/item-stock/...` shows the app not-found page; there is no redirect (user, Q1). Search params on every list route use one lenient parser: a bad or unknown URL value falls back to its default and the page still renders (BR33, AC47). **Path text in this file:** the rows follow the new routes (records task T35).
+
+Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Feature code: `apps/web/src/features/warehouse/stock/` (was `features/warehouse/item-stock/`, S7a, implemented). Routes: `apps/web/src/app/(application)/warehouse/stock/` (was `.../warehouse/item-stock/`, S7a, implemented). QA report (black box per AC): `docs/qa/2026-11-30-item-stock-s7a.md`, planned (T30).
 
 Status of every item: S7a items are implemented (plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7d items are implemented on branch `feature/item-stock-opening-import` (records written 2026-12-02, status `qa`; [the S7d plan](../../../plans/2026-12-02-item-stock-opening-import.md)); S7b items are implemented on branch `feature/item-stock-fg-reject` (records written 2026-12-02, status `qa`; QA pending; [the S7b plan](../../../plans/2026-12-02-item-stock-fg-reject.md)). A row is marked S7a, S7b, or S7d (README → Slices). S7c (transfer, opname, carry) keeps its own screens and adds none here. The texts in this file for S7a are the texts of the code (checked on 2026-12-01).
 
@@ -24,12 +26,12 @@ Entry: the menu group "Gudang", entries "Stok FG Item" and "Stok RM Item" (S7a).
 
 ```mermaid
 flowchart LR
-  menu["Menu Gudang: Stok FG Item"] --> fg["/warehouse/item-stock/fg Daftar"]
+  menu["Menu Gudang: Stok FG Item"] --> fg["/warehouse/stock/fg Daftar"]
   fg -->|"tab Ringkasan"| sum["Ringkasan"]
   fg -->|"Filter"| flt{{"Dialog Filter"}}
   fg -->|"CSV, Print PDF"| rep["File atau jendela cetak"]
   sum -->|"CSV, Print PDF"| rep
-  fg -->|"Lainnya, Import Saldo Awal"| imp["/warehouse/item-stock/fg/import"]
+  fg -->|"Lainnya, Import Saldo Awal"| imp["/warehouse/stock/fg/import"]
   sum -->|"Lainnya, Import Saldo Awal"| imp
   imp -->|"Kembali ke Daftar"| fg
   fg -->|"Pilih aksi, Adjust Stok"| adj{{"Panel Adjust"}}
@@ -67,11 +69,11 @@ Roles: warehouse staff enter by the second flow. Inventory users enter by the fi
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse/item-stock/fg` (tab Daftar, Ringkasan) | FG item stock, per Warehouse | `warehouse:item-stock:fg:read` | CSV, Print PDF (read); Adjust Stok (`…:fg:write`); Reject Stok (`…:fg:reject`); Riwayat Reject (read and reject) | implemented (S7a: Daftar, Ringkasan, CSV, Print PDF, Adjust Stok), implemented (S7b branch: Reject Stok, Riwayat Reject) |
-| `/warehouse/item-stock/rm` (tab Daftar, Ringkasan) | RM item stock, per Warehouse | `warehouse:item-stock:rm:read` | CSV, Print PDF (read); Adjust (`…:rm:write`) | implemented (S7a) |
-| `/warehouse/item-stock/fg/import`, `/warehouse/item-stock/rm/import` | Import "Saldo Awal" of one item type into one Warehouse (wizard page) | `warehouse:item-stock:{fg,rm}:write` (every step, the preview reload included, README BR47) | Unduh Template, Pilih File, Jalankan Import (`…:write`); entry: "Import Saldo Awal" in the menu "Lainnya" of Daftar and Ringkasan (README AC85) | implemented (S7d branch; changed for S7d on the live model (2026-12-02)) |
-| `/warehouse/item-stock/fg/reject` | Riwayat Reject, list of reject documents | `warehouse:item-stock:fg:read` and `…:fg:reject` | open a document (same keys) | implemented (S7b branch; changed for S7b on the live model (2026-12-02): search, paged, columns) |
-| `/warehouse/item-stock/fg/reject/$slug` | One reject document | `warehouse:item-stock:fg:read` and `…:fg:reject` | download attachment (same keys); Balik Dokumen (`…:fg:reverse-reject`, on top of the two page keys) | implemented (S7b branch; changed for S7b on the live model (2026-12-02): document date and posting time, no upload) |
+| `/warehouse/stock/fg` (tab Daftar, Ringkasan) | FG item stock, per Warehouse | `warehouse:item-stock:fg:read` | CSV, Print PDF (read); Adjust Stok (`…:fg:write`); Reject Stok (`…:fg:reject`); Riwayat Reject (read and reject) | implemented (S7a: Daftar, Ringkasan, CSV, Print PDF, Adjust Stok), implemented (S7b branch: Reject Stok, Riwayat Reject) |
+| `/warehouse/stock/rm` (tab Daftar, Ringkasan) | RM item stock, per Warehouse | `warehouse:item-stock:rm:read` | CSV, Print PDF (read); Adjust (`…:rm:write`) | implemented (S7a) |
+| `/warehouse/stock/fg/import`, `/warehouse/stock/rm/import` | Import "Saldo Awal" of one item type into one Warehouse (wizard page) | `warehouse:item-stock:{fg,rm}:write` (every step, the preview reload included, README BR47) | Unduh Template, Pilih File, Jalankan Import (`…:write`); entry: "Import Saldo Awal" in the menu "Lainnya" of Daftar and Ringkasan (README AC85) | implemented (S7d branch; changed for S7d on the live model (2026-12-02)) |
+| `/warehouse/stock/fg/reject` | Riwayat Reject, list of reject documents | `warehouse:item-stock:fg:read` and `…:fg:reject` | open a document (same keys) | implemented (S7b branch; changed for S7b on the live model (2026-12-02): search, paged, columns) |
+| `/warehouse/stock/fg/reject/$slug` | One reject document | `warehouse:item-stock:fg:read` and `…:fg:reject` | download attachment (same keys); Balik Dokumen (`…:fg:reverse-reject`, on top of the two page keys) | implemented (S7b branch; changed for S7b on the live model (2026-12-02): document date and posting time, no upload) |
 | `/warehouse/$slug` (existing), tab "Stok" | Stock of one Warehouse, both item types | `warehouse:stock:read` | none (read only) | implemented (S7a) |
 | `/warehouse` (existing), the Sampah view | Empty the Warehouse Trash. The result and the confirmation text change (README BR48) | `warehouse:read` | Kosongkan Sampah (`warehouse:delete`) | implemented (S7a) |
 | `/item/fg`, `/item/rm` (existing), the Sampah view | Empty the item Trash and delete one item for good. Only the wording of the confirmation, the toast, and the 409 text changes (README BR19, AC21; section "Item screens: Sampah wording" below) | the existing item keys | Kosongkan Sampah, Hapus Permanen (the existing item keys) | implemented (S7a) |
@@ -103,7 +105,7 @@ These decisions follow `docs/DESIGN.md` → Screen Patterns, the item screens of
 
 ## Elements
 
-### Item stock screens, tab Daftar: `/warehouse/item-stock/fg` and `/warehouse/item-stock/rm` (S7a)
+### Item stock screens, tab Daftar: `/warehouse/stock/fg` and `/warehouse/stock/rm` (S7a)
 
 Floorplan: list report.
 
@@ -118,15 +120,15 @@ SKU | Nama | gfg-sby | gfg-cbb | Kondisi | Total | Aksi @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `sku`, `name`, per Warehouse (`locations[]`, `balances[]` with `good_qty`, `hold_qty`, `reject_qty`, `total_qty`), `good_qty`, `hold_qty`, `reject_qty`, `total_qty`, `last_balance` | list → `GET /api/app/warehouse/item-stock/{fg,rm}?search&period_month&location_slug&stock_condition&page&take&sortBy&sortOrder` | `warehouse:item-stock:{fg,rm}:read` | AC1, AC8, AC27, AC59, AC60 |
+| Table row | `sku`, `name`, per Warehouse (`locations[]`, `balances[]` with `good_qty`, `hold_qty`, `reject_qty`, `total_qty`), `good_qty`, `hold_qty`, `reject_qty`, `total_qty`, `last_balance` | list → `GET /api/app/warehouse/stock/{fg,rm}?search&period_month&location_slug&stock_condition&page&take&sortBy&sortOrder` | `warehouse:item-stock:{fg,rm}:read` | AC1, AC8, AC27, AC59, AC60 |
 | Search, month | – | filter → the same `GET` | read | AC1, AC8 |
-| "Filter" button, dialog | Lokasi, Kondisi | "Terapkan", "Reset Semua", "Batal" → the same `GET`; the lookup of Warehouses → `GET /api/app/warehouse/item-stock/{fg,rm}/locations` | read | AC63 |
-| "CSV" | the visible columns, all filtered rows | download → `POST /api/app/warehouse/item-stock/{fg,rm}/report/csv` | read | AC49, AC51, AC52, AC53, AC54 |
-| "Print PDF" | the visible columns, all filtered rows | print window → `POST /api/app/warehouse/item-stock/{fg,rm}/report/print` | read | AC50, AC53, AC54 |
-| Riwayat Reject (FG only) | – | → `/warehouse/item-stock/fg/reject` | `…:fg:read` and `…:fg:reject` | AC56 |
+| "Filter" button, dialog | Lokasi, Kondisi | "Terapkan", "Reset Semua", "Batal" → the same `GET`; the lookup of Warehouses → `GET /api/app/warehouse/stock/{fg,rm}/locations` | read | AC63 |
+| "CSV" | the visible columns, all filtered rows | download → `POST /api/app/warehouse/stock/{fg,rm}/report/csv` | read | AC49, AC51, AC52, AC53, AC54 |
+| "Print PDF" | the visible columns, all filtered rows | print window → `POST /api/app/warehouse/stock/{fg,rm}/report/print` | read | AC50, AC53, AC54 |
+| Riwayat Reject (FG only) | – | → `/warehouse/stock/fg/reject` | `…:fg:read` and `…:fg:reject` | AC56 |
 | "Pilih aksi" (FG row) | – | "Adjust Stok" → Adjust panel, "Reject Stok" (S7b) → Reject panel. With one key only, that action is a direct button (changed for S7b on the live model (2026-12-02), Screen design decisions → Row actions) | `…:fg:write`, `…:fg:reject` | AC16, AC17 |
 | "Adjust" (RM row) | – | → Adjust panel | `…:rm:write` | AC16 |
-| "Lainnya" menu | – | the group "Kelola Data" with the link "Import Saldo Awal" → `/warehouse/item-stock/{fg,rm}/import` (S7d). Changed for S7d on the live model (2026-12-02): the button shows at every width when the user has the write key; without the key there is no link | `…:fg:write`, `…:rm:write` | AC72, AC76, AC85 |
+| "Lainnya" menu | – | the group "Kelola Data" with the link "Import Saldo Awal" → `/warehouse/stock/{fg,rm}/import` (S7d). Changed for S7d on the live model (2026-12-02): the button shows at every width when the user has the write key; without the key there is no link | `…:fg:write`, `…:rm:write` | AC72, AC76, AC85 |
 
 ### Tab Ringkasan (S7a)
 
@@ -143,11 +145,11 @@ SKU | Nama | Okt 2026 | Nov 2026 @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `sku`, `name`, per month `total_qty`, `available_qty`, `good_qty`, `reject_qty` (`hold_qty` when held) | list → `GET /api/app/warehouse/item-stock/{fg,rm}/summary?search&period_month&period_month_to&page&take` | read | AC62 |
+| Table row | `sku`, `name`, per month `total_qty`, `available_qty`, `good_qty`, `reject_qty` (`hold_qty` when held) | list → `GET /api/app/warehouse/stock/{fg,rm}/summary?search&period_month&period_month_to&page&take` | read | AC62 |
 | Month range | – | filter → the same `GET` | read | AC62 |
-| "CSV" | the visible columns, all filtered rows | download → `POST /api/app/warehouse/item-stock/{fg,rm}/summary/report/csv` | read | AC55, AC52, AC53, AC54 |
-| "Print PDF" | the visible columns, all filtered rows | print window → `POST /api/app/warehouse/item-stock/{fg,rm}/summary/report/print` | read | AC61, AC53, AC54 |
-| "Lainnya" menu | – | the group "Kelola Data" with the link "Import Saldo Awal" → `/warehouse/item-stock/{fg,rm}/import` (S7d, changed for S7d on the live model (2026-12-02): the same link as on Daftar) | `…:fg:write`, `…:rm:write` | AC85 |
+| "CSV" | the visible columns, all filtered rows | download → `POST /api/app/warehouse/stock/{fg,rm}/summary/report/csv` | read | AC55, AC52, AC53, AC54 |
+| "Print PDF" | the visible columns, all filtered rows | print window → `POST /api/app/warehouse/stock/{fg,rm}/summary/report/print` | read | AC61, AC53, AC54 |
+| "Lainnya" menu | – | the group "Kelola Data" with the link "Import Saldo Awal" → `/warehouse/stock/{fg,rm}/import` (S7d, changed for S7d on the live model (2026-12-02): the same link as on Daftar) | `…:fg:write`, `…:rm:write` | AC85 |
 
 ### Filter dialog (S7a)
 
@@ -185,7 +187,7 @@ Batal @muted | Simpan @primary
 | Mode | IN, OUT | pick | write | AC5, AC6 |
 | Qty | FG whole number, RM two decimals | enter; Enter saves | write | AC3, AC5, AC6 |
 | Alasan | text, required, free text (many first entries use the import, whose reason is "Impor saldo awal", README BR41, A22). Changed for S7d on the live model (2026-12-02): the hint no longer offers "Saldo awal" as a reason, because that term means the balance at the start of a range in Ringkasan and Kartu Stok | enter | write | AC4 |
-| "Simpan" | `item_id`, `location_slug`, `period_month`, `mode`, `qty`, `reason`, `idempotency_key` | save → `POST /api/app/warehouse/item-stock/{fg,rm}/adjust` | `…:fg:write`, `…:rm:write` | AC2, AC4, AC5, AC10, AC24 |
+| "Simpan" | `item_id`, `location_slug`, `period_month`, `mode`, `qty`, `reason`, `idempotency_key` | save → `POST /api/app/warehouse/stock/{fg,rm}/adjust` | `…:fg:write`, `…:rm:write` | AC2, AC4, AC5, AC10, AC24 |
 | Close (Batal, Esc, outside, navigation) | – | "Buang perubahan?" when changed | write | AC16 |
 
 #### Adjust panel texts (S7a, as built)
@@ -231,13 +233,13 @@ Batal @muted | Simpan @primary
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Item | `item_id`, `sku`, `name` of the chosen row (read only) | – | `warehouse:item-stock:fg:reject` | AC17 |
-| "Lokasi" | `locations[]` (`slug`, `name`): live STANDARD Warehouses | pick → `GET /api/app/warehouse/item-stock/fg/locations` (the lookup of the panel; the reject key depends on the read key, `permission-dependencies.ts:128`) | `…:fg:read` | AC17 |
+| "Lokasi" | `locations[]` (`slug`, `name`): live STANDARD Warehouses | pick → `GET /api/app/warehouse/stock/fg/locations` (the lookup of the panel; the reject key depends on the read key, `permission-dependencies.ts:128`) | `…:fg:read` | AC17 |
 | "Tanggal Kejadian" | `occurred_on`: today by default; maximum today; minimum the first day of the month six months before the current month | enter | `…:fg:reject` | AC98 |
 | "Jumlah Reject", "Alasan", "Catatan" | `qty` (whole number, above 0), `reason` (1 to 500), `notes` (optional, 2,000 at most) | enter | `…:fg:reject` | AC17 |
 | "Lampiran" | one optional file: PDF, JPEG, PNG, or WebP, 50 MB at most. The web checks the size and the type before "Simpan" (`reject-guards.ts` `validateRejectAttachment`) and shows the file name with a remove action that only clears the choice | choose a file | `…:fg:reject` | AC97 |
-| "Simpan" | the fields and `idempotency_key` | save → `POST /api/app/warehouse/item-stock/fg/reject`; then, when a file was chosen, the upload (`file`, `title` = the file name cut to 120 characters, and its own `idempotency_key`) → `POST /api/app/warehouse/item-stock/fg/reject/:slug/attachments`. A failed upload leaves the saved document and shows the toast of Messages; the document page still opens | `…:fg:reject` | AC17, AC57, AC97, AC98 |
+| "Simpan" | the fields and `idempotency_key` | save → `POST /api/app/warehouse/stock/fg/reject`; then, when a file was chosen, the upload (`file`, `title` = the file name cut to 120 characters, and its own `idempotency_key`) → `POST /api/app/warehouse/stock/fg/reject/:slug/attachments`. A failed upload leaves the saved document and shows the toast of Messages; the document page still opens | `…:fg:reject` | AC17, AC57, AC97, AC98 |
 
-### Riwayat Reject `/warehouse/item-stock/fg/reject` (S7b)
+### Riwayat Reject `/warehouse/stock/fg/reject` (S7b)
 
 Floorplan: list report. Changed for S7b on the live model (2026-12-02): search only, the columns, and the paged mode (A28, A29).
 
@@ -251,12 +253,12 @@ No. Dokumen | Item | Lokasi | Jumlah | Status | Tanggal Kejadian @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `document_number`, item `sku` and `name`, location `name`, `qty`, `status` (pill "Terposting" or "Dibalik"), `occurred_on` | open → `/warehouse/item-stock/fg/reject/$slug` | `…:fg:read` and `…:fg:reject` | AC56 |
-| Search | – | filter → `GET /api/app/warehouse/item-stock/fg/reject?search&page&take` (a part of the number, the SKU, or the name; A28) | same keys | AC56 |
+| Table row | `document_number`, item `sku` and `name`, location `name`, `qty`, `status` (pill "Terposting" or "Dibalik"), `occurred_on` | open → `/warehouse/stock/fg/reject/$slug` | `…:fg:read` and `…:fg:reject` | AC56 |
+| Search | – | filter → `GET /api/app/warehouse/stock/fg/reject?search&page&take` (a part of the number, the SKU, or the name; A28) | same keys | AC56 |
 | "Muat Ulang" | – | reload → the same `GET` | same keys | AC56 |
-| Link "Kembali ke Stok Finish Goods" | – | → `/warehouse/item-stock/fg` | `…:fg:read` | AC56 |
+| Link "Kembali ke Stok Finish Goods" | – | → `/warehouse/stock/fg` | `…:fg:read` | AC56 |
 
-### Dokumen reject `/warehouse/item-stock/fg/reject/$slug` (S7b)
+### Dokumen reject `/warehouse/stock/fg/reject/$slug` (S7b)
 
 Floorplan: object page, display mode. Changed for S7b on the live model (2026-12-02): "Waktu Posting" beside "Tanggal Kejadian" (A27), no upload action (Q2), and the refusals of the confirmation (AC96).
 
@@ -271,15 +273,15 @@ Lampiran (n)
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Header and key facts | `document_number`, `status`, item `sku` and `name`, location `name`, `occurred_on` ("Tanggal Kejadian"), `posted_at` ("Waktu Posting"), `qty`, `created_by` | open → `GET /api/app/warehouse/item-stock/fg/reject/:slug` | `…:fg:read` and `…:fg:reject` | AC57, AC98 |
+| Header and key facts | `document_number`, `status`, item `sku` and `name`, location `name`, `occurred_on` ("Tanggal Kejadian"), `posted_at` ("Waktu Posting"), `qty`, `created_by` | open → `GET /api/app/warehouse/stock/fg/reject/:slug` | `…:fg:read` and `…:fg:reject` | AC57, AC98 |
 | Rincian | `reason`, `notes` ("—" when empty) | – | same | AC57 |
 | Perubahan Saldo Kondisi | `balances.good.before`, `.after`, `balances.reject.before`, `.after` | – | same | AC57, AC58 |
 | Dokumen Terkait | `reversal_of`, `reversed_by` (`document_number`, `slug`, as a link) | open → the other document | same | AC58 |
-| Lampiran | `attachments[]` (`title`, `original_name`, `size_bytes`); "Tidak ada lampiran." when empty. No upload and no delete action | download → `GET /api/app/warehouse/item-stock/fg/reject/:slug/attachments/:attachment_slug/download` | same | AC57, AC97 |
+| Lampiran | `attachments[]` (`title`, `original_name`, `size_bytes`); "Tidak ada lampiran." when empty. No upload and no delete action | download → `GET /api/app/warehouse/stock/fg/reject/:slug/attachments/:attachment_slug/download` | same | AC57, AC97 |
 | "Balik Dokumen" | `status`, `operation`, `reversal_of`, `reversed_by` decide the visibility | opens the confirmation. Hidden when the document is reversed, is a reversal, or the user lacks the reverse key (`reject-guards.ts:90-93`). A user without the reject key never reaches the page (S7b-11) | `…:fg:reverse-reject` | AC58 |
-| Confirmation | `reason` (required), `version` (sent as `expected_version`), `idempotency_key` | "Balik Dokumen" → `POST /api/app/warehouse/item-stock/fg/reject/:slug/reverse`; "Batal" closes. After a success the page loads the reversal link and the new status | `…:fg:reverse-reject` | AC58, AC96 |
+| Confirmation | `reason` (required), `version` (sent as `expected_version`), `idempotency_key` | "Balik Dokumen" → `POST /api/app/warehouse/stock/fg/reject/:slug/reverse`; "Batal" closes. After a success the page loads the reversal link and the new status | `…:fg:reverse-reject` | AC58, AC96 |
 
-### Import page `/warehouse/item-stock/fg/import` and `/warehouse/item-stock/rm/import` (S7d)
+### Import page `/warehouse/stock/fg/import` and `/warehouse/stock/rm/import` (S7d)
 
 Floorplan: wizard page (stand-alone), as the item import page. Four steps. Changed for S7d on the live model (2026-12-02): the title, the format help text, the delimiter, the cause of each row error, and the status names. The page holds no date, month, or posting-time field (README BR44, A21).
 
@@ -312,17 +314,17 @@ Format help text of step 1 (exact wording, Indonesian, two lines, muted helper t
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Gudang | live STANDARD Warehouses (no QC, no "Dalam Perjalanan", no Trash): `locations[]` (`slug`, `name`) | pick (required) → the lookup `GET /api/app/warehouse/item-stock/{fg,rm}/locations` | `…:write` (the write key depends on the read key of the lookup, `permission-dependencies.ts:127`) | AC73 |
-| "Unduh Template" | the header `SKU,QTY` (comma-delimited) and one row per live item of the type, at most 10,000 rows; a 400 above the cap | download → `GET /api/app/warehouse/item-stock/{fg,rm}/import/template` | `…:write` | AC64, AC87 |
+| Gudang | live STANDARD Warehouses (no QC, no "Dalam Perjalanan", no Trash): `locations[]` (`slug`, `name`) | pick (required) → the lookup `GET /api/app/warehouse/stock/{fg,rm}/locations` | `…:write` (the write key depends on the read key of the lookup, `permission-dependencies.ts:127`) | AC73 |
+| "Unduh Template" | the header `SKU,QTY` (comma-delimited) and one row per live item of the type, at most 10,000 rows; a 400 above the cap | download → `GET /api/app/warehouse/stock/{fg,rm}/import/template` | `…:write` | AC64, AC87 |
 | "Aturan file CSV" (`CsvRulesAlert`) | the title and the five lines above (fixed text, no data; changed for S7d: ADR 0024 rules (2026-12-02)) | none: no button, no link, no endpoint, no permission key | `…:write` (the page needs it) | AC94 |
 | Format help text | the two lines above (fixed text, no data; changed for S7d: ADR 0024 rules (2026-12-02): three lines became two) | none (read only) | `…:write` (the page needs it) | AC67, AC71, AC88, AC94 |
-| "Pilih File" (upload) | a CSV file of at most 5 MiB and 10,000 rows, with a comma or a semicolon delimiter (the header line sets it) | upload → `POST /api/app/warehouse/item-stock/{fg,rm}/import/preview` (the Warehouse and the file) | `…:write` | AC65, AC71, AC88 |
+| "Pilih File" (upload) | a CSV file of at most 5 MiB and 10,000 rows, with a comma or a semicolon delimiter (the header line sets it) | upload → `POST /api/app/warehouse/stock/{fg,rm}/import/preview` (the Warehouse and the file) | `…:write` | AC65, AC71, AC88 |
 | Count line (step 2) | `counts` (`valid`, `skipped`, `error`) of the preview response: "<n> valid, <n> dilewati, <n> error" | the preview response | `…:write` | AC65, AC66 |
-| Preview table | `rows[]` (`row_number`, `sku`, `qty` (shown in the column "Jumlah"), `result` ("valid", "dilewati", "error"), `message` = the row error with its cause); after a reload with `import_id` in the URL → `GET /api/app/warehouse/item-stock/{fg,rm}/import/preview/:import_id` | the preview response | `…:write` | AC65, AC66, AC67, AC68, AC88 |
-| "Jalankan Import" | – (disabled while `counts.valid` is 0) | `POST /api/app/warehouse/item-stock/{fg,rm}/import/execute` (`import_id`) | `…:write` | AC65, AC69, AC70, AC73, AC76 |
-| Progress (step 3) | `state` (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), `total`, `processed`, `posted`, `skipped`, `failed` | `GET /api/app/warehouse/item-stock/{fg,rm}/import/status/:import_id` (polling) | `…:write` | AC76 |
+| Preview table | `rows[]` (`row_number`, `sku`, `qty` (shown in the column "Jumlah"), `result` ("valid", "dilewati", "error"), `message` = the row error with its cause); after a reload with `import_id` in the URL → `GET /api/app/warehouse/stock/{fg,rm}/import/preview/:import_id` | the preview response | `…:write` | AC65, AC66, AC67, AC68, AC88 |
+| "Jalankan Import" | – (disabled while `counts.valid` is 0) | `POST /api/app/warehouse/stock/{fg,rm}/import/execute` (`import_id`) | `…:write` | AC65, AC69, AC70, AC73, AC76 |
+| Progress (step 3) | `state` (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), `total`, `processed`, `posted`, `skipped`, `failed` | `GET /api/app/warehouse/stock/{fg,rm}/import/status/:import_id` (polling) | `…:write` | AC76 |
 | Result (step 4) | the counts `posted`, `skipped`, `failed`, `failed_reason` (when `state` is `FAILED`), and `rows[]` (the rows that did not post and carry a reason: `row_number`, `sku`, `result` `SKIPPED` or `FAILED`, `message`) of the status response | the same status response | `…:write` | AC65, AC69, AC70, AC76, AC86 |
-| "Kembali ke Daftar" | – | → `/warehouse/item-stock/{fg,rm}` (the Daftar tab) | read (the write key depends on it) | AC76 |
+| "Kembali ke Daftar" | – | → `/warehouse/stock/{fg,rm}` (the Daftar tab) | read (the write key depends on it) | AC76 |
 
 Data names follow `api.md` → Response shapes for the import. `period_month` is not shown: the preview response loses it (README BR46, weak point S7d-3, for `ARC`).
 
@@ -342,7 +344,7 @@ SKU | Nama | Good | Reject | Total @table
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Tabs "Item FG", "Item RM" | – | switch → the same `GET` with `item_type` | `warehouse:stock:read` | AC36 |
-| Table row | `sku`, `name`, `good_qty`, `hold_qty` (when held), `reject_qty`, `total_qty` | list → `GET /api/app/warehouse/:slug/item-stock?item_type&search&period_month&include_zero&page&take&sortBy&sortOrder` (new path; the old `GET /:slug/stock` stays unchanged, ARC SOP 15) | `warehouse:stock:read` | AC1, AC25, AC36 |
+| Table row | `sku`, `name`, `good_qty`, `hold_qty` (when held), `reject_qty`, `total_qty` | list → `GET /api/app/warehouse/:slug/stock?item_type&search&period_month&include_zero&page&take&sortBy&sortOrder` (new path; the old `GET /:slug/stock` stays unchanged, ARC SOP 15) | `warehouse:stock:read` | AC1, AC25, AC36 |
 | Month, search, switch | – | filter → the same `GET` | same | AC36 |
 
 ### Daftar Gudang, Sampah: "Kosongkan Sampah" `/warehouse` (S7a, BR48)
@@ -469,7 +471,7 @@ Loading, empty, error, and no-permission states of each screen. A state that dif
 | Reversal: Warehouse in Trash (400 `STOCK_LOCATION_INVALID`) | `Alert` in the dialog | "Gudang pada dokumen ini ada di Sampah. Pulihkan gudang lebih dulu, lalu balik dokumen." The web maps the code for this action. New for S7b on the live model (2026-12-02); AC96 |
 | Reversal: item in Trash (404 `STOCK_ITEM_NOT_FOUND`) | `Alert` in the dialog | "Item pada dokumen ini ada di Sampah. Pulihkan item lebih dulu, lalu balik dokumen." The web maps the code for this action. New for S7b on the live model (2026-12-02); AC96 |
 | Reject, reversal, or upload rate limit (429) | `errorAtom` toast | "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." The web maps the English limiter text. AC41 |
-| Reject: answer of "Simpan" lost (uncertain, DS-M07) | `MutationOutcomeNotice` in the Reject panel | Changed for S7b on the live model (2026-12-02), DESIGN r1 D2-F2: title "Status penyimpanan belum pasti", text "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali." (the wording of `docs/DESIGN.md` DS-M07, unchanged), buttons "Periksa Data" and "Kirim Ulang". The panel stays open and its fields are read only. "Kirim Ulang" sends the same payload with the same `idempotency_key`; the server answers 200 with the first document when the first request had committed (`api.md` → Behavior rules). "Periksa Data" opens Riwayat Reject (`/warehouse/item-stock/fg/reject`) in a new browser tab, so the panel and its key stay (README AC17, AB21) |
+| Reject: answer of "Simpan" lost (uncertain, DS-M07) | `MutationOutcomeNotice` in the Reject panel | Changed for S7b on the live model (2026-12-02), DESIGN r1 D2-F2: title "Status penyimpanan belum pasti", text "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali." (the wording of `docs/DESIGN.md` DS-M07, unchanged), buttons "Periksa Data" and "Kirim Ulang". The panel stays open and its fields are read only. "Kirim Ulang" sends the same payload with the same `idempotency_key`; the server answers 200 with the first document when the first request had committed (`api.md` → Behavior rules). "Periksa Data" opens Riwayat Reject (`/warehouse/stock/fg/reject`) in a new browser tab, so the panel and its key stay (README AC17, AB21) |
 | Reject: close while uncertain | `ConfirmDialog` | Changed for S7b on the live model (2026-12-02): "Tutup tanpa memastikan status?", description "Periksa Riwayat Reject sebelum mencatat reject lagi agar tidak ganda.", buttons "Tutup" and "Batal" (the question and the verbs of DS-M07; only the description names the reject) |
 | Reject: another row holds an unconfirmed reject | `MutationOutcomeNotice` in the Reject panel | Changed for S7b on the live model (2026-12-02): title "Status penyimpanan belum pasti", text "Reject <sku> belum dipastikan. Buka Reject item itu untuk memastikan lebih dulu." The fields are read only |
 | Reject: panel closed with an unconfirmed reject (DS-M07) | `MutationOutcomeNotice` above the tabs of the FG screen | Changed for S7b on the live model (2026-12-02): title "Status penyimpanan belum pasti", text "Reject <sku> belum dipastikan. Periksa Riwayat Reject untuk memastikan." The notice stays until the user reopens the panel of that item or reloads the page |
@@ -646,10 +648,10 @@ FO-AAA | Fragrance A | 10 | 8 | 2 | 3 | 13 | Adjust Stok
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Group "Good" in the Daftar | GOOD balance, GOOD Dipesan, GOOD Tersedia, GOOD Kurang (ARC field names) | `GET /api/app/warehouse/item-stock/{fg,rm}` | `warehouse:item-stock:{fg,rm}:read` | AC110 |
-| "CSV", "Print PDF" | the same four GOOD values as flat columns | `POST /api/app/warehouse/item-stock/{fg,rm}/report/csv`, `…/report/print` | `warehouse:item-stock:{fg,rm}:read` | AC110 |
-| Group "Good" in the Detail Gudang tab | the same values for this Warehouse | `GET /api/app/warehouse/:slug/item-stock` | `warehouse:stock:read`, Warehouse scope | AC110 |
-| Adjust panel, mode "Keluar": "Tersedia: n" | GOOD Tersedia at the chosen location | `POST /api/app/warehouse/item-stock/{fg,rm}/adjust` | `warehouse:item-stock:{fg,rm}:write` | AC107 |
+| Group "Good" in the Daftar | GOOD balance, GOOD Dipesan, GOOD Tersedia, GOOD Kurang (ARC field names) | `GET /api/app/warehouse/stock/{fg,rm}` | `warehouse:item-stock:{fg,rm}:read` | AC110 |
+| "CSV", "Print PDF" | the same four GOOD values as flat columns | `POST /api/app/warehouse/stock/{fg,rm}/report/csv`, `…/report/print` | `warehouse:item-stock:{fg,rm}:read` | AC110 |
+| Group "Good" in the Detail Gudang tab | the same values for this Warehouse | `GET /api/app/warehouse/:slug/stock` | `warehouse:stock:read`, Warehouse scope | AC110 |
+| Adjust panel, mode "Keluar": "Tersedia: n" | GOOD Tersedia at the chosen location | `POST /api/app/warehouse/stock/{fg,rm}/adjust` | `warehouse:item-stock:{fg,rm}:write` | AC107 |
 | Reject panel: "Tersedia: n" | GOOD Tersedia at the chosen location | the existing reject endpoint (Reject side panel above) | `warehouse:item-stock:fg:reject` | AC107 |
 
 ### Permission matrix (S7c1 delta)
@@ -896,7 +898,7 @@ Alert: Gudang ini sedang stock opname SO-202612-00002. Posting stok ditolak samp
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Panel Adjust | 409 `STOCK_WAREHOUSE_FROZEN` message in the panel; the panel stays open | `POST /api/app/warehouse/item-stock/{fg,rm}/adjust` | `warehouse:item-stock:{fg,rm}:write` | AC9 |
+| Panel Adjust | 409 `STOCK_WAREHOUSE_FROZEN` message in the panel; the panel stays open | `POST /api/app/warehouse/stock/{fg,rm}/adjust` | `warehouse:item-stock:{fg,rm}:write` | AC9 |
 | Panel Reject | 409 message in the panel; the panel stays open | existing reject endpoint | `warehouse:item-stock:fg:reject` | – |
 | "Balik" on the reject document | 409 message in the reversal dialog; the dialog stays open | existing reversal endpoint | `warehouse:item-stock:fg:reverse-reject` | – |
 | Wizard Saldo Awal | 409 message in the wizard; the wizard stays on the step | existing import execute endpoint | existing import key (S7d) | – |
@@ -985,7 +987,7 @@ Entry per role: inventory users and warehouse staff enter from "Stok FG Item"; t
 
 ```mermaid
 flowchart LR
-  fg["/warehouse/item-stock/fg Daftar"] -->|"Pilih aksi, Ubah Kondisi"| cond{{"Panel Ubah Kondisi"}}
+  fg["/warehouse/stock/fg Daftar"] -->|"Pilih aksi, Ubah Kondisi"| cond{{"Panel Ubah Kondisi"}}
   cond -->|"Simpan"| cdoc["Dokumen kondisi"]
   fg -->|"Dokumen, Riwayat Kondisi"| chist["Riwayat Kondisi"]
   chist -->|"baris"| cdoc
@@ -1007,15 +1009,15 @@ Transfer keeps its flow (S7c1). Only the step Barang and the detail change.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse/item-stock/fg/condition` | Riwayat Kondisi: every condition document | `…:fg:read` with the reject key or the return key (ARC) | open a document | implemented |
-| `/warehouse/item-stock/fg/condition/$slug` | One condition document | same keys | download attachment; "Balik Dokumen" (reversal key, A32) | implemented |
-| `/warehouse/item-stock/fg/reject`, `/warehouse/item-stock/fg/reject/$slug` | Old routes | – | redirect to the two routes above | implemented |
-| `/warehouse/item-stock/fg/outlet-return` | List of outlet return receipts | `…:fg:read` and the outlet return key (ARC) | "Terima Retur" (same keys) | implemented |
-| `/warehouse/item-stock/fg/outlet-return/new` | Create and post a receipt | same keys | "Simpan" | implemented |
-| `/warehouse/item-stock/fg/outlet-return/$slug` | One receipt | same keys | download attachment; "Balik Dokumen" (reversal key) | implemented |
-| `/warehouse/item-stock/fg/disposal` | List of disposals | `…:fg:read` with the dispose key or the approve key (ARC) | "Buat Pemusnahan" (dispose key) | implemented |
-| `/warehouse/item-stock/fg/disposal/new`, `/warehouse/item-stock/fg/disposal/$slug/edit` | Create or edit a waiting disposal | `…:fg:read` and the dispose key | "Simpan" | implemented |
-| `/warehouse/item-stock/fg/disposal/$slug` | One disposal | read with the dispose key or the approve key | "Setujui" (approve key); "Ubah", "Batalkan", upload (dispose key) | implemented |
+| `/warehouse/stock/fg/condition` | Riwayat Kondisi: every condition document | `…:fg:read` with the reject key or the return key (ARC) | open a document | implemented |
+| `/warehouse/stock/fg/condition/$slug` | One condition document | same keys | download attachment; "Balik Dokumen" (reversal key, A32) | implemented |
+| `/warehouse/stock/fg/reject`, `/warehouse/stock/fg/reject/$slug` | Old routes | – | redirect to the two routes above | implemented |
+| `/warehouse/stock/fg/outlet-return` | List of outlet return receipts | `…:fg:read` and the outlet return key (ARC) | "Terima Retur" (same keys) | implemented |
+| `/warehouse/stock/fg/outlet-return/new` | Create and post a receipt | same keys | "Simpan" | implemented |
+| `/warehouse/stock/fg/outlet-return/$slug` | One receipt | same keys | download attachment; "Balik Dokumen" (reversal key) | implemented |
+| `/warehouse/stock/fg/disposal` | List of disposals | `…:fg:read` with the dispose key or the approve key (ARC) | "Buat Pemusnahan" (dispose key) | implemented |
+| `/warehouse/stock/fg/disposal/new`, `/warehouse/stock/fg/disposal/$slug/edit` | Create or edit a waiting disposal | `…:fg:read` and the dispose key | "Simpan" | implemented |
+| `/warehouse/stock/fg/disposal/$slug` | One disposal | read with the dispose key or the approve key | "Setujui" (approve key); "Ubah", "Batalkan", upload (dispose key) | implemented |
 
 ### Elements: Stok FG Item, header and Daftar (changed)
 
@@ -1030,12 +1032,12 @@ GOR-30 | GORGEOUS 30ML | 7 | 4 | 3 | 4 | 3 | 1 | 0 | 12 | Pilih aksi
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Groups "Gudang Reject", "Gudang Return" | REJECT and RETURN balance and Dipesan per row (ARC field names; today `reject_qty` only) | `GET /api/app/warehouse/item-stock/fg` | `…:fg:read` | AC124, AC142 |
+| Groups "Gudang Reject", "Gudang Return" | REJECT and RETURN balance and Dipesan per row (ARC field names; today `reject_qty` only) | `GET /api/app/warehouse/stock/fg` | `…:fg:read` | AC124, AC142 |
 | "CSV", "Print PDF" | the same values as flat columns | the existing report endpoints | `…:fg:read` | AC142 |
 | Filter "Kondisi" | Good, Reject, Return | the same `GET` | `…:fg:read` | AC142 |
-| "Dokumen" menu | – | "Riwayat Kondisi" → `/warehouse/item-stock/fg/condition`; "Retur Outlet" → `/…/outlet-return`; "Pemusnahan" → `/…/disposal` | per item: the keys of its list (Screens) | AC132, AC134 |
+| "Dokumen" menu | – | "Riwayat Kondisi" → `/warehouse/stock/fg/condition`; "Retur Outlet" → `/…/outlet-return`; "Pemusnahan" → `/…/disposal` | per item: the keys of its list (Screens) | AC132, AC134 |
 | "Pilih aksi" | – | "Adjust Stok" → Adjust panel; "Ubah Kondisi" → panel | `…:fg:write`; the reject key or the return key | AC124, AC127 |
-| Detail Gudang tab "Stok", item FG | the same groups for one Gudang | `GET /api/app/warehouse/:slug/item-stock` | `warehouse:stock:read`, Warehouse scope | AC142 |
+| Detail Gudang tab "Stok", item FG | the same groups for one Gudang | `GET /api/app/warehouse/:slug/stock` | `warehouse:stock:read`, Warehouse scope | AC142 |
 
 ### Elements: Panel "Ubah Kondisi"
 
@@ -1057,7 +1059,7 @@ Batal @muted | Simpan @primary
 | "Jumlah" with "Tersedia: n" or "Sisa: n" | GOOD Tersedia, or Sisa of RETURN, at the chosen Lokasi (ARC field name) | enter; whole number above 0 | as the move | AC128 |
 | "Simpan" | the fields and `idempotency_key` | GOOD→REJECT: the existing reject endpoint; the other moves: ARC | as the move | AC124, AC127, AC128, AC140 |
 
-### Elements: Riwayat Kondisi `/warehouse/item-stock/fg/condition`
+### Elements: Riwayat Kondisi `/warehouse/stock/fg/condition`
 
 ```wireframe
 Riwayat Kondisi @primary | Kembali ke Stok Finish Goods @muted
@@ -1072,7 +1074,7 @@ No. Dokumen | Item | Lokasi | Perpindahan | Jumlah | Status | Tanggal Kejadian @
 | Table row | `document_number`, item `sku` and `name`, location `name`, from and to condition, `operation` (a reversal shows "Balik: Return → Good"), `qty`, `status`, `occurred_on` | open → `/…/condition/$slug` | read with the reject key or the return key | AC130 |
 | Search, "Perpindahan" | – | `GET` list (ARC: the reject list grows, or a new list) | same | AC130 |
 
-### Elements: Dokumen kondisi `/warehouse/item-stock/fg/condition/$slug`
+### Elements: Dokumen kondisi `/warehouse/stock/fg/condition/$slug`
 
 Same elements as "Dokumen reject" (S7b), with these changes:
 
@@ -1109,7 +1111,7 @@ Batal @muted | Simpan @primary
 | "Tambah barang", lines | live FG items (SKU, name); per line a whole quantity above 0 | form state | outlet return key | AC132, AC133 |
 | "Simpan" | header fields, lines, `idempotency_key` | `ConfirmDialog` "Terima {n} barang ({qty} total) ke Gudang Return {gudang}?" → post (ARC) | outlet return key | AC132, AC133, AC140 |
 
-### Elements: Dokumen retur outlet `/warehouse/item-stock/fg/outlet-return/$slug`
+### Elements: Dokumen retur outlet `/warehouse/stock/fg/outlet-return/$slug`
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -1193,7 +1195,7 @@ Key names are ARC (A32). Role columns: Pembaca (`fg:read`), Pengubah kondisi (re
 
 Written by SA on 2026-12-05 (`feature-design` step 6 part A). Requirements: README BR1, BR69, BR76–BR87; AC144–AC163; AB29, AB35–AB38; A34–A37. Design answers: README → Clarifications → Session 2026-12-05 (S7f), design Q1–Q3. The plan path is written by `feature-plan`.
 
-Field terms: at an outlet, RETURN shows as "Return" in a cell and as "Penyimpanan Return" in a column group or a title (user, round 2, Q2). GOOD keeps "Good". A Warehouse keeps "Gudang Return". API bases: `/api/app/warehouse/item-stock/outlet` (outlet item stock) and `/api/app/warehouse/transfer` (transfers). Web routes: `/outlet/item-stock` (design Q1). Field names: `api.md` → S7f.
+Field terms: at an outlet, RETURN shows as "Return" in a cell and as "Penyimpanan Return" in a column group or a title (user, round 2, Q2). GOOD keeps "Good". A Warehouse keeps "Gudang Return". API bases: `/api/app/warehouse/stock/outlet` (outlet item stock) and `/api/app/warehouse/transfer` (transfers). Web routes: `/outlet/item-stock` (design Q1). Field names: `api.md` → S7f.
 
 ### Screen design decisions (frontend-design, 2026-12-05)
 
@@ -1209,7 +1211,7 @@ Field terms: at an outlet, RETURN shows as "Return" in a cell and as "Penyimpana
 | Transfer outlet `/outlet/item-stock/transfer/$slug` | The S7c1 transfer detail component. Actions follow the outlet key: on a Retur draft "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" (no prepare step, no send approval; design Q4); on a Kiriman in transit "Terima" in one step with the received quantity per line (no receipt approval); on a Retur difference that the Gudang sends back, "Konfirmasi retur". The Gudang records differences and approvals on `/warehouse/transfer/$slug` | DS-F03, B01; README BR77, BR78 |
 | Transfer form of a Gudang, field "Tujuan" | The destination select groups its options: "Gudang" (as S7e, BR71) and "Outlet" (live outlets that the source Gudang supplies, BR77). With an outlet as destination, every line is fixed to "Good"; the condition select is hidden (design Q2) | DS-G02; README BR77, AC148 |
 | Transfer list and detail of a Gudang | A transfer with an outlet end shows the outlet name in "Asal" or "Tujuan" with the label "(Outlet)". A Retur in transit shows the S7c1 step "Catat Penerimaan" for a user with the Gudang transfer key and the scope of the destination Gudang | README BR78, AC161 |
-| Retur Outlet list (S7e) `/warehouse/item-stock/fg/outlet-return` | "Terima Retur" is removed. An Alert (info) above the table: "Retur dari outlet sekarang memakai transfer retur dari Stok Item Outlet." The list, the document page, and "Balik Dokumen" stay | DS-M02; README BR83, AC158 |
+| Retur Outlet list (S7e) `/warehouse/stock/fg/outlet-return` | "Terima Retur" is removed. An Alert (info) above the table: "Retur dari outlet sekarang memakai transfer retur dari Stok Item Outlet." The list, the document page, and "Balik Dokumen" stay | DS-M02; README BR83, AC158 |
 
 ### Screen flow (S7f delta)
 
@@ -1238,7 +1240,7 @@ flowchart LR
 | `/outlet/item-stock/transfer/$slug` | One transfer with an outlet end | `outlet:item-stock:read` | "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" (return draft), "Terima" (incoming) (`outlet:item-stock:transfer`) | implemented |
 | `/outlet/item-stock/condition/$slug` | One outlet condition document | `outlet:item-stock:read` | "Balik Dokumen" (`outlet:item-stock:return`) | implemented |
 | `/warehouse/transfer/new`, `/warehouse/transfer/$slug` | Gudang transfer (changed) | as S7c1 | outlet destination; "Terima" on a return | implemented |
-| `/warehouse/item-stock/fg/outlet-return` | S7e receipts (changed) | as S7e | "Terima Retur" removed | implemented |
+| `/warehouse/stock/fg/outlet-return` | S7e receipts (changed) | as S7e | "Terima Retur" removed | implemented |
 
 Key names (A35, ARC): `outlet:item-stock:read`, `outlet:item-stock:write` (adjust), `outlet:item-stock:return` (Good → Return and its reversal), `outlet:item-stock:transfer` (return draft, send, cancel, and receipt at an outlet). Each write key depends on the read key.
 
@@ -1255,12 +1257,12 @@ OTL-TP Tunjungan Plaza | GOR-30 | GORGEOUS 30ML | 3 | 2 | 1 | 5 | Pilih aksi
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table rows | outlet code and name, item SKU and name, GOOD on hand, RETURN on hand and reserved, total (`api.md` → S7f fields) | `GET /api/app/warehouse/item-stock/outlet` | `outlet:item-stock:read` | AC144, AC159 |
+| Table rows | outlet code and name, item SKU and name, GOOD on hand, RETURN on hand and reserved, total (`api.md` → S7f fields) | `GET /api/app/warehouse/stock/outlet` | `outlet:item-stock:read` | AC144, AC159 |
 | Search, "Outlet" | `search`, `outlet` (slug) | the same `GET` | read | AC159 |
-| "CSV", "Print PDF" | the same values as flat columns | `GET /api/app/warehouse/item-stock/outlet/report` | read | AC159 |
+| "CSV", "Print PDF" | the same values as flat columns | `GET /api/app/warehouse/stock/outlet/report` | read | AC159 |
 | "Adjust Stok" | – | opens the panel | `outlet:item-stock:write` | AC156 |
 | "Ubah Kondisi" | – | opens the panel | `outlet:item-stock:return` | AC153 |
-| "Kartu Stok" | – | `/outlet/item-stock/$itemId?outlet=<slug>`; `GET /api/app/warehouse/item-stock/outlet/:itemId/card` | read | AC147, AC156 |
+| "Kartu Stok" | – | `/outlet/item-stock/$itemId?outlet=<slug>`; `GET /api/app/warehouse/stock/outlet/:itemId/card` | read | AC147, AC156 |
 
 ### Elements: Panels at an outlet
 
@@ -1274,9 +1276,9 @@ Batal @muted | Simpan @primary
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Adjust: "Jumlah", "Alasan" | signed whole quantity, reason, `idempotency_key` (no "Catatan": the Gudang adjust has none and movements store no notes; ARC fix 1, 2026-12-06) | `POST /api/app/warehouse/item-stock/outlet/adjust` | `outlet:item-stock:write` | AC156, AC157 |
-| Ubah Kondisi: "Perpindahan" (fixed "Good → Return"), "Tanggal Kejadian", "Jumlah", "Alasan", "Catatan" | as the S7e panel; outlet instead of Gudang; no "Lampiran" at an outlet (ARC, 2026-12-05: no attachment route for outlet documents in S7f) | `POST /api/app/warehouse/item-stock/outlet/condition` | `outlet:item-stock:return` | AC153, AC154 |
-| "Balik Dokumen" on `/outlet/item-stock/condition/$slug` | reason, expected version | `POST /api/app/warehouse/item-stock/outlet/condition/:slug/reverse` | `outlet:item-stock:return` | AC155 |
+| Adjust: "Jumlah", "Alasan" | signed whole quantity, reason, `idempotency_key` (no "Catatan": the Gudang adjust has none and movements store no notes; ARC fix 1, 2026-12-06) | `POST /api/app/warehouse/stock/outlet/adjust` | `outlet:item-stock:write` | AC156, AC157 |
+| Ubah Kondisi: "Perpindahan" (fixed "Good → Return"), "Tanggal Kejadian", "Jumlah", "Alasan", "Catatan" | as the S7e panel; outlet instead of Gudang; no "Lampiran" at an outlet (ARC, 2026-12-05: no attachment route for outlet documents in S7f) | `POST /api/app/warehouse/stock/outlet/condition` | `outlet:item-stock:return` | AC153, AC154 |
+| "Balik Dokumen" on `/outlet/item-stock/condition/$slug` | reason, expected version | `POST /api/app/warehouse/stock/outlet/condition/:slug/reverse` | `outlet:item-stock:return` | AC155 |
 
 ### Elements: Tab Transfer and the outlet transfer pages
 
@@ -1342,7 +1344,7 @@ Role columns: Pembaca outlet (`outlet:item-stock:read`), Pengubah stok outlet (r
 
 Written by SA on 2026-12-06 (`feature-design` step 6 part A). Requirements: README BR88–BR96; AC164–AC176; AB39–AB43; A38–A42. Design answers: README → Clarifications → Session 2026-12-06 (S7g), design Q1–Q2. The plan path is written by `feature-plan`.
 
-Field terms: "Impor Penjualan Outlet" (the wizard), "Riwayat Impor Penjualan" (the list), "Tanggal Penjualan" (the sales date, a document date), "Penjualan" (positive QTY, GOOD out), "Retur Pelanggan" (negative QTY, RETURN in). API base: `/api/app/warehouse/item-stock/outlet/sales-import`. Web routes: `/outlet/item-stock?tab=sales-import`, `/outlet/item-stock/sales-import/new`, `/outlet/item-stock/sales-import/$slug`. Field names: `api.md` → S7g.
+Field terms: "Impor Penjualan Outlet" (the wizard), "Riwayat Impor Penjualan" (the list), "Tanggal Penjualan" (the sales date, a document date), "Penjualan" (positive QTY, GOOD out), "Retur Pelanggan" (negative QTY, RETURN in). API base: `/api/app/warehouse/stock/outlet/sales-import`. Web routes: `/outlet/item-stock?tab=sales-import`, `/outlet/item-stock/sales-import/new`, `/outlet/item-stock/sales-import/$slug`. Field names: `api.md` → S7g.
 
 ### Screen design decisions (frontend-design, 2026-12-06)
 
@@ -1391,7 +1393,7 @@ IPO-202612-00001 | 05 Des 2026 | 2 | 2 | 5 | 0 | Diposting | admin@… | 07 Des 
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table rows | `document_number`, `sales_date`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty`, `status`, `created_by`, `posted_at` | `GET /api/app/warehouse/item-stock/outlet/sales-import` | `outlet:item-stock:read` | AC176 |
+| Table rows | `document_number`, `sales_date`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty`, `status`, `created_by`, `posted_at` | `GET /api/app/warehouse/stock/outlet/sales-import` | `outlet:item-stock:read` | AC176 |
 | Filters | `sales_date_from`, `sales_date_to`, `outlet` (slug), `status`, `page`, `take` | the same `GET` | read | AC176 |
 | "Impor Penjualan" | – | `/outlet/item-stock/sales-import/new` | `outlet:item-stock:sales-import` | AC164 |
 | Row | `slug` | `/outlet/item-stock/sales-import/$slug` | read | AC172 |
@@ -1413,8 +1415,8 @@ Kembali ke Daftar @muted | Jalankan Import @primary
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | "Tanggal Penjualan" | `sales_date` (YYYY-MM-DD, not after today in Asia/Jakarta) | sent with the file | `outlet:item-stock:sales-import` | AC165 |
-| "Unduh Template" | the header `OUTLET,SKU,QTY`, no rows (A38) | `GET /api/app/warehouse/item-stock/outlet/sales-import/template` | import key | AC165 |
-| "Pilih File" | the CSV (5 MiB, 10,000 rows, comma or semicolon) and `sales_date` | `POST /api/app/warehouse/item-stock/outlet/sales-import/preview` (multipart) | import key | AC165, AC166, AC168, AC170 |
+| "Unduh Template" | the header `OUTLET,SKU,QTY`, no rows (A38) | `GET /api/app/warehouse/stock/outlet/sales-import/template` | import key | AC165 |
+| "Pilih File" | the CSV (5 MiB, 10,000 rows, comma or semicolon) and `sales_date` | `POST /api/app/warehouse/stock/outlet/sales-import/preview` (multipart) | import key | AC165, AC166, AC168, AC170 |
 | Preview table and summary | `import_id`, `sales_date`, `counts` (`valid`, `skipped`, `error`), `outlets[]` (`slug`, `code`, `sales_qty`, `customer_return_qty`), `rows[]` (`row_number`, `outlet_code`, `sku`, `qty`, `kind`, `good_qty`, `result`, `message`) | reload: `GET /…/sales-import/preview/:import_id` | import key | AC166, AC168, AC170 |
 | "Jalankan Import" | `import_id` | `POST /…/sales-import/execute` → 202 | import key | AC164, AC169, AC171 |
 | Step 3 and 4 | `state`, `counts`, `failed_reason`, `failed_rows[]`, `slug` of the posted import | `GET /…/sales-import/status/:import_id` (poll 1 s) | import key | AC164, AC169 |

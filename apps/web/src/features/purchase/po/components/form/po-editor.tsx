@@ -15,21 +15,21 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { formatCurrencyAmount } from "@/lib/utils";
 import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { useFormPurchaseOrder } from "../../use.po";
+import { useFormPurchaseOrder } from "@/features/purchase/po/use.po";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
 import { parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
-import { isOutsidePoDateRange, poDateRuleHint, woMonthsFor } from "../../po-date-rule-hint";
+import { isOutsidePoDateRange, poDateRuleHint, woMonthsFor } from "@/features/purchase/po/po-date-rule-hint";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { useSupplierCurrencySync } from "./use-supplier-currency-sync";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
-import { previewChargesFromForm } from "../../po-charge-preview";
-import { summarizeChargeScopes } from "../../po-charge-scope";
-import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-discount";
+import { previewChargesFromForm } from "@/features/purchase/po/po-charge-preview";
+import { summarizeChargeScopes } from "@/features/purchase/po/po-charge-scope";
+import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "@/features/purchase/po/po-discount";
 import { POPaymentTermsEditor } from "./po-payment-terms-editor";
 import type { PurchaseOrderEditorSection } from "./po-editor-section";
 import { PoConflictNotice } from "./po-conflict-notice";
@@ -46,7 +46,7 @@ import { WIZARD_STEP_FIELDS, nextWizardStep, previousWizardStep, wizardStepForIn
 import { useIncompleteKeys } from "./use-incomplete-keys";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
-import { type PurchaseOrderCategory } from "../../po-permissions";
+import { type PurchaseOrderCategory } from "@/features/purchase/po/po-permissions";
 
 /** Present, the editor is the four-step wizard: one step shows at a time over the same form state. */
 export type PurchaseOrderEditorWizard = {

@@ -15,7 +15,7 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import { invalidateRawMaterialQueries } from "@/lib/rm-cache";
+import { invalidateRawMaterialQueries } from "@/features/inventory/rm/rm-cache";
 import { inventoryRmQueries } from "./rm.queries";
 import * as rmService from "./rm.service";
 import type {

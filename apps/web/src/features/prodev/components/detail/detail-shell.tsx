@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ui/status-pill";
 import { QueryProdevProjectionSchema } from "@erp/shared/prodev/projection.schema";
-import { useProdevProjection } from "../../use.projection";
-import { formatLaunchPeriod, PRODEV_STATUS_LABELS } from "../../prodev.labels";
+import { useProdevProjection } from "@/features/prodev/use.projection";
+import { formatLaunchPeriod, PRODEV_STATUS_LABELS } from "@/features/prodev/prodev.labels";
 
 // The list route requires its search params; the schema defaults give a plain first page.
 export const PRODEV_LIST_SEARCH = QueryProdevProjectionSchema.parse({});

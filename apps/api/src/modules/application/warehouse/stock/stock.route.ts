@@ -1,24 +1,25 @@
 import { Hono } from "hono";
-import { requirePerm } from "../../../../middleware/permission.js";
-import { rateLimiter } from "../../../../middleware/rate.limit.js";
-import { validate } from "../../../../lib/validator.js";
-import type { RequestUser } from "../../../../types/index.js";
-import { ParamWarehouseStockSchema, QueryWarehouseStockSchema } from "./stock.schema.js";
-import { readHandler } from "./stock.controller.js";
+import importRoute from "./import/import.route.js";
+import conditionRoute from "./condition/condition.route.js";
+import disposalRoute from "./disposal/disposal.route.js";
+import outletRoute from "./outlet/outlet.route.js";
+import outletReturnRoute from "./outlet-return/outlet-return.route.js";
+import outletSalesRoute from "./outlet-sales/outlet-sales.route.js";
+import stockRoute from "./stock-list.route.js";
 
-const createStockRoute = () => {
-    const route = new Hono<{ Variables: { user: RequestUser } }>();
-    // S22: an aggregate read per request, same budget as the outlet stock view.
-    const limitReads = rateLimiter({ namespace: "warehouse-stock", maxRequests: 30, interval: 60,
-        temporaryBlockDuration: 0, enableBlocking: false });
-    // The key opens the endpoint. The service adds the Warehouse read scope and answers 404 outside it.
-    route.get("/:slug/stock",
-        requirePerm("warehouse:stock:read"),
-        limitReads,
-        validate("param", ParamWarehouseStockSchema),
-        validate("query", QueryWarehouseStockSchema),
-        readHandler,
-    );
-    return route;
-};
-export default createStockRoute;
+// Item stock module. Mounted at /stock in warehouse.route.ts, before the /:slug routes (api.md → Routes).
+// The import routes are static paths under /{fg,rm}/import; they never meet the Kartu Stok path /{fg,rm}/:itemId/card.
+// The condition, outlet return, and disposal routes mount before the stock routes: GET /fg/condition/:slug, GET /fg/outlet-return/:slug,
+// and GET /fg/disposal/:slug must not meet GET /fg/:itemId/card.
+// The outlet routes (S7f) live under the static prefix /outlet, so they never meet the /{fg,rm} routes.
+// The S7g sales import routes live under /outlet/sales-import and mount before /outlet.
+const itemStockRoute = new Hono();
+itemStockRoute.route("/outlet/sales-import", outletSalesRoute);
+itemStockRoute.route("/outlet", outletRoute);
+itemStockRoute.route("/", conditionRoute);
+itemStockRoute.route("/", outletReturnRoute);
+itemStockRoute.route("/", disposalRoute);
+itemStockRoute.route("/", stockRoute);
+itemStockRoute.route("/", importRoute);
+
+export default itemStockRoute;

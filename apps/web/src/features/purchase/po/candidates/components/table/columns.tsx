@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateRowSourceLabel } from "../../candidates.source";
+import { candidateRowSourceLabel } from "@/features/purchase/po/candidates/candidates.source";
 import {
     candidateLineTotal,
     formatCandidateAmount,
@@ -11,7 +11,7 @@ import {
     formatRateSourceLabel,
     lockStatusLabel,
     rateForRow,
-} from "../../candidates.totals";
+} from "@/features/purchase/po/candidates/candidates.totals";
 
 type Row = ResponsePurchaseRmCandidateBucketDTO;
 

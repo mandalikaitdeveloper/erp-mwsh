@@ -4,7 +4,7 @@ import {
     describeBulkOthers,
     describeBulkStatus,
     describeCleanTrash,
-} from "../../modules/application/item/shared/item-log.shared.js";
+} from "../../modules/application/item/item-log.service.js";
 import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../lib/table-report.js";
 
 // T13 F4 (S02): a bulk description stays within the 255-character column and keeps its count.

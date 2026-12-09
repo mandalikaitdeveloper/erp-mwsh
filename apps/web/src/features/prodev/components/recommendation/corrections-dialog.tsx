@@ -14,9 +14,9 @@ import {
     CorrectionsFormSchema,
     toCorrectionsRequest,
     type CorrectionsFormValues,
-} from "../../recommendation-form.schema";
-import { toastMessage } from "../../prodev.errors";
-import { useActionProdevProjection } from "../../use.projection";
+} from "@/features/prodev/recommendation-form.schema";
+import { toastMessage } from "@/features/prodev/prodev.errors";
+import { useActionProdevProjection } from "@/features/prodev/use.projection";
 
 interface Props {
     id: string;

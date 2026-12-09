@@ -2,9 +2,9 @@ import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router"
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { requirePermission } from "@/features/auth/require-permission";
-import { OutletSalesDetail } from "@/features/warehouse/item-stock/outlet-sales/components/outlet-sales-detail";
-import { outletSalesQueries } from "@/features/warehouse/item-stock/outlet-sales/outlet-sales.queries";
-import { applyOutletSalesLinesPatch, validateOutletSalesLinesSearch } from "@/features/warehouse/item-stock/outlet-sales/outlet-sales-state";
+import { OutletSalesDetail } from "@/features/warehouse/stock/outlet-sales/components/outlet-sales-detail";
+import { outletSalesQueries } from "@/features/warehouse/stock/outlet-sales/outlet-sales.queries";
+import { applyOutletSalesLinesPatch, validateOutletSalesLinesSearch } from "@/features/warehouse/stock/outlet-sales/outlet-sales-state";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/outlet/item-stock/sales-import/$slug")({

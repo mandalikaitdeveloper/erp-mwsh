@@ -160,14 +160,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           {
             title: "Stok Finish Goods",
             keywords: ["barang jadi", "finish goods"],
-            url: "/warehouse/item-stock/fg",
+            url: "/warehouse/stock/fg",
             icon: Boxes,
             perm: PERMISSIONS.warehouse.itemStockFgRead,
           },
           {
             title: "Stok Raw Material",
             keywords: ["bahan baku", "raw material"],
-            url: "/warehouse/item-stock/rm",
+            url: "/warehouse/stock/rm",
             icon: Layers,
             perm: PERMISSIONS.warehouse.itemStockRmRead,
           },
@@ -732,10 +732,10 @@ const BLOCKED_SUBMODULES = new Set([
   // or the draft history: each has its own nav item.
   "approvals",
   "deleted-drafts",
-  // "Daftar Gudang" (/warehouse) must not stay active on its /transfer, /stock-opname, and /item-stock children.
+  // "Daftar Gudang" (/warehouse) must not stay active on its /transfer and /stock-opname children.
+  // Its /stock child is covered by the "stock" entry above.
   "transfer",
   "stock-opname",
-  "item-stock",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

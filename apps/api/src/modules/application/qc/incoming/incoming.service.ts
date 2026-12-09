@@ -12,8 +12,8 @@ import {
     nextPurchaseReceiptNumber,
     toItemQuantities,
     type SupplierCoverageRow,
-} from "../../purchase/internal/purchase.coverage.shared.js";
-import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.utils.js";
+} from "../../../../lib/purchase-coverage/coverage.js";
+import { classifyOverReceipt } from "../../../../lib/purchase-coverage/coverage.utils.js";
 import { createRejectFollowups, voidRejectFollowupForDecision } from "../../purchase/internal/reject-followup.shared.js";
 import {
     assertFgWholeQuantities,

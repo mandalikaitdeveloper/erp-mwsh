@@ -1,7 +1,7 @@
 import { describe, test, expect, afterEach } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { NotFoundError } from "../../lib/errors.js";
-import { newItem, newWarehouse, postStock, cleanupItemStock } from "./item-stock/stock.fixture.js";
+import { newItem, newWarehouse, postStock, cleanupItemStock } from "./stock/stock.fixture.js";
 import * as scopedWarehouseService from "../../modules/application/warehouse/warehouse.service.js";
 import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
 import { holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";

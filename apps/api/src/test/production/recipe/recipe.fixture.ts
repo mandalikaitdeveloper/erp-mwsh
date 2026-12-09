@@ -1,7 +1,7 @@
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 

@@ -8,7 +8,7 @@ import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
 import { ensureSystemWarehouse } from "../fixtures/system-warehouse.js";
 import { transfers } from "../fixtures/transfer-api.js";
 import { MAKER, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../fixtures/transfer.js";
-import { newOutlet, postOutletStock, type OutletFixture } from "../warehouse/item-stock/outlet/outlet.fixture.js";
+import { newOutlet, postOutletStock, type OutletFixture } from "../warehouse/stock/outlet/outlet.fixture.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 

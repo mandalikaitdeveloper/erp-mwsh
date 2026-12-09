@@ -5,6 +5,7 @@ import { notificationAtom } from "@/shared/store";
 import type { RequestActAsGrantDTO, ResponseActAsGrantDTO } from "@erp/shared/user/act-as-grant.schema";
 import { ACT_AS_GRANT_KEY, actAsGrantQueries } from "./act-as-grant.queries";
 import * as grantService from "./act-as-grant.service";
+import { USER_LIST_KEY } from "@/features/rbac/rbac-keys";
 
 // READ — gated with skipToken until the dialog has an account id. A 404 means "no grant": no retry.
 export function useActAsGrant(accountId: string | undefined) {
@@ -22,7 +23,7 @@ function useInvalidateGrantViews() {
     return () =>
         Promise.all([
             qc.invalidateQueries({ queryKey: [ACT_AS_GRANT_KEY], type: "all" }),
-            qc.invalidateQueries({ queryKey: ["user.list"], type: "all" }),
+            qc.invalidateQueries({ queryKey: USER_LIST_KEY, type: "all" }),
         ]);
 }
 

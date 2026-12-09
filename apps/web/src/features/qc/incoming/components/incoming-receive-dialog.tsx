@@ -13,9 +13,9 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingReceive } from "../use.incoming";
 import { buildReceiveItems, type ReceiveRow } from "../incoming-forms";
-import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
+import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCDialogHeader, QCForm, QCFormError, QCQty } from "@/features/qc/components/qc-ui";
 
 type Values = { received_on: string; notes: string; rows: ReceiveRow[] };
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
-import { ForecastModelSummary } from "../../components/forecast-model-summary";
+import { ForecastModelSummary } from "@/features/forecast/components/forecast-model-summary";
 import { FormulaHint, ItemNameCell, RowActions, SkuCell } from "./column-cells";
 import { getPlanningColumns } from "./planning-columns";
 import { getSafetyRatioColumn } from "./safety-ratio-column";

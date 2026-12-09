@@ -1,8 +1,8 @@
 import { useFormContext, useWatch } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
 import { MonthPicker } from "@/components/ui/form/month-picker";
-import { memberKey, type ProjectionFormValues } from "../../projection-form.schema";
-import { formatPlanRange } from "../../prodev.labels";
+import { memberKey, type ProjectionFormValues } from "@/features/prodev/projection-form.schema";
+import { formatPlanRange } from "@/features/prodev/prodev.labels";
 
 interface Props {
     referenceGroupName: string;

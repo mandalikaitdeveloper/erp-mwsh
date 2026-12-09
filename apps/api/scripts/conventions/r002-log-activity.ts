@@ -28,26 +28,112 @@ const R002_EXEMPT = new Set<string>([
     "enqueueHandler",
 ]);
 
-// Collect handler identifiers registered under a mutating HTTP verb in routes,
-// e.g. `userRoute.post("/", validate(...), createHandler)` => "createHandler".
-const mutationHandlerNames = (project: Project): Set<string> => {
-    const names = new Set<string>();
+// A handler registered under a mutating HTTP verb in a route file. `name` is the identifier
+// (`createHandler`), or for a factory handler the text the route writes (`fgHandlers.save`,
+// `executeHandler("FG")`); `exemptName` is the name R002_EXEMPT matches.
+interface FactoryHandler {
+    text: string;
+    exemptName: string;
+    route: Node;
+    /** The handler functions to check; undefined when the handler cannot be resolved. */
+    bodies: Node[] | undefined;
+}
+
+const lastMutationArgs = (project: Project): Node[] => {
+    const handlers: Node[] = [];
     for (const sf of routeFiles(project)) {
         sf.forEachDescendant((node) => {
             const call = node.asKind(SyntaxKind.CallExpression);
             if (!call) return;
-            const pae = call
-                .getExpression()
-                .asKind(SyntaxKind.PropertyAccessExpression);
+            const pae = call.getExpression().asKind(SyntaxKind.PropertyAccessExpression);
             if (!pae || !MUTATION_VERBS.has(pae.getName())) return;
             const args = call.getArguments();
             const last = args[args.length - 1];
-            if (last && last.getKind() === SyntaxKind.Identifier) {
-                names.add(last.getText());
-            }
+            if (last) handlers.push(last);
         });
     }
-    return names;
+    return handlers;
+};
+
+// Collect handler identifiers registered under a mutating HTTP verb in routes,
+// e.g. `userRoute.post("/", validate(...), createHandler)` => "createHandler".
+const mutationHandlerNames = (handlers: Node[]): Set<string> =>
+    new Set(handlers.filter((h) => h.getKind() === SyntaxKind.Identifier).map((h) => h.getText()));
+
+// The declaration node behind a symbol, through an import alias.
+const declarationOf = (node: Node): Node | undefined => {
+    let symbol = node.getSymbol();
+    if (symbol?.isAlias()) symbol = symbol.getAliasedSymbol();
+    return symbol?.getDeclarations()[0];
+};
+
+// The function body to check for a declaration: an arrow or function initializer, a method, or a
+// property assignment whose initializer is a function.
+const functionOf = (decl: Node | undefined): Node | undefined => {
+    if (!decl) return undefined;
+    const init = decl.asKind(SyntaxKind.VariableDeclaration)?.getInitializer()
+        ?? decl.asKind(SyntaxKind.PropertyAssignment)?.getInitializer();
+    const candidate = init ?? decl;
+    const kind = candidate.getKind();
+    if (kind === SyntaxKind.ArrowFunction || kind === SyntaxKind.FunctionExpression
+        || kind === SyntaxKind.FunctionDeclaration || kind === SyntaxKind.MethodDeclaration) return candidate;
+    return undefined;
+};
+
+// The handlers a factory returns: an arrow body that is a function, or the function (inline or
+// named) of every `return` that belongs to the factory itself (early returns included, nested
+// functions excluded). All returns must resolve; anything else is unresolved, so R002 reports it
+// instead of reading the whole factory.
+const isFunctionLike = (node: Node): boolean => {
+    const kind = node.getKind();
+    return kind === SyntaxKind.ArrowFunction || kind === SyntaxKind.FunctionExpression
+        || kind === SyntaxKind.FunctionDeclaration || kind === SyntaxKind.MethodDeclaration;
+};
+
+const returnedHandlers = (factory: Node | undefined): Node[] | undefined => {
+    if (!factory) return undefined;
+    const body = factory.asKind(SyntaxKind.ArrowFunction)?.getBody()
+        ?? factory.asKind(SyntaxKind.FunctionDeclaration)?.getBody()
+        ?? factory.asKind(SyntaxKind.FunctionExpression)?.getBody();
+    if (!body) return undefined;
+    const asHandler = (expr: Node | undefined): Node | undefined => {
+        if (!expr) return undefined;
+        const kind = expr.getKind();
+        if (kind === SyntaxKind.ArrowFunction || kind === SyntaxKind.FunctionExpression) return expr;
+        if (kind === SyntaxKind.Identifier) return functionOf(declarationOf(expr));
+        return undefined;
+    };
+    if (body.getKind() !== SyntaxKind.Block) {
+        const handler = asHandler(body);
+        return handler ? [handler] : undefined;
+    }
+    const returns = body.getDescendantsOfKind(SyntaxKind.ReturnStatement)
+        .filter((ret) => ret.getFirstAncestor(isFunctionLike) === factory);
+    const handlers = returns.map((ret) => asHandler(ret.getExpression()));
+    if (handlers.length === 0 || handlers.some((handler) => handler === undefined)) return undefined;
+    return handlers.filter((handler): handler is Node => handler !== undefined);
+};
+
+// Handlers that the route builds from a controller factory: `fgHandlers.save` (a property of the
+// object a factory returns) and `executeHandler("FG")` (a factory call that returns the handler).
+// The type checker follows each one to its function. An unresolved handler is reported, so a new
+// handler shape cannot pass R002 unchecked.
+const factoryHandlers = (handlers: Node[]): FactoryHandler[] => {
+    const result: FactoryHandler[] = [];
+    for (const h of handlers) {
+        const pae = h.asKind(SyntaxKind.PropertyAccessExpression);
+        if (pae) {
+            const body = functionOf(declarationOf(pae.getNameNode()));
+            result.push({ text: pae.getText(), exemptName: pae.getName(), route: h, bodies: body ? [body] : undefined });
+            continue;
+        }
+        const call = h.asKind(SyntaxKind.CallExpression);
+        if (call) {
+            const callee = call.getExpression();
+            result.push({ text: call.getText(), exemptName: callee.getText(), route: h, bodies: returnedHandlers(functionOf(declarationOf(callee))) });
+        }
+    }
+    return result;
 };
 
 const callsLogActivity = (fnNode: Node): boolean => {
@@ -67,8 +153,19 @@ export const r002: ConventionRule = {
     id: "R002",
     severity: "error",
     check: (project) => {
-        const mutators = mutationHandlerNames(project);
+        const handlers = lastMutationArgs(project);
+        const mutators = mutationHandlerNames(handlers);
         const violations: Violation[] = [];
+        for (const handler of factoryHandlers(handlers)) {
+            if (R002_EXEMPT.has(handler.exemptName)) continue;
+            if (!handler.bodies) {
+                violations.push(violation("R002", "error", handler.route,
+                    `Handler mutasi '${handler.text}' tidak dapat dilacak ke fungsinya; R002 tidak bisa memeriksa logActivity`));
+            } else if (!handler.bodies.every(callsLogActivity)) {
+                violations.push(violation("R002", "error", handler.route,
+                    `Handler mutasi '${handler.text}' wajib panggil logActivity sebelum return`));
+            }
+        }
         for (const sf of controllerFiles(project)) {
             for (const fn of exportedFns(sf)) {
                 if (!mutators.has(fn.name)) continue;

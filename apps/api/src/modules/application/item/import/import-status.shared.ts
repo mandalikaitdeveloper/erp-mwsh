@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { redisClient } from "../../../../config/redis.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
-import type { ItemTypeValue } from "../shared/item.shared.js";
-import { noSupplierAccess, type SupplierReadAccess } from "../shared/item-supplier.shared.js";
+import type { ItemTypeValue } from "../item.service.js";
+import { noSupplierAccess, type SupplierReadAccess } from "../item-supplier.service.js";
 import { ItemImportCacheSchema, type ItemImportCache, type ItemImportMode, type ItemImportStatusDTO } from "./import.schema.js";
 
 // Redis keys of one import. The preview and the status stay one hour (flow.md → Import).

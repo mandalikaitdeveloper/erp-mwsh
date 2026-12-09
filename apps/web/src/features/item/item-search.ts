@@ -1,5 +1,5 @@
 import { QueryFgItemSchema } from "@erp/shared/item/item.schema";
-import { parseSearchFieldByField } from "@/lib/search-params";
+import { parseListSearch } from "@/lib/list-search";
 
 // Every list filter key, set to undefined. A parent route without validateSearch merges its raw search
 // into the child result, so an invalid key must be present here to override the raw value (A16).
@@ -17,7 +17,7 @@ export function validateItemListSearch(raw: Record<string, unknown>) {
   // QueryFgItemSchema holds every list filter. The RM list leaves the FG-only fields out of its request (item-list-state).
   return {
     ...UNSET_FILTERS,
-    ...parseSearchFieldByField(QueryFgItemSchema, raw, { textKeys: ["search", "supplier_slug"] }),
+    ...parseListSearch(QueryFgItemSchema, raw, { textKeys: ["search", "supplier_slug"] }),
   };
 }
 

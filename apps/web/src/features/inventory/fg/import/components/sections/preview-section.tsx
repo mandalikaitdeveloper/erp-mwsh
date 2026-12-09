@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { ImportMode } from "../../import.schema";
+import type { ImportMode } from "@/features/inventory/fg/import/import.schema";
 
 interface PreviewRow {
     code: string;

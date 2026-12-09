@@ -14,30 +14,32 @@ import {
     describeItemUpdate,
     describePermanentDelete,
     activityDescriptionBudget,
-} from "../shared/item-log.shared.js";
-import { describeItemPrint, reportItemCsv, reportItemRows } from "../shared/item-report.shared.js";
-import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
-import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
-import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem } from "../shared/item-trash.shared.js";
-import * as itemService from "../shared/item.shared.js";
+} from "../item-log.service.js";
+import { describeItemPrint, reportItemCsv, reportItemRows } from "../item-report.service.js";
+import { bulkChangeItemOthers } from "../item-others.service.js";
+import { bulkChangeItemStatus } from "../item-status.service.js";
+import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem } from "../item-trash.service.js";
+import * as itemService from "../item.service.js";
 import type { BulkOthersItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryRmItemDTO, RequestReportRmItemDTO, RequestCreateRmItemDTO, RequestUpdateRmItemDTO } from "./rm.schema.js";
-import { supplierAccess } from "../shared/item-supplier.shared.js";
+import { supplierAccess } from "../item-supplier.service.js";
+
+const requestUser = (c: Context): RequestUser | undefined => c.get("user") as RequestUser | undefined;
 
 export const listRMItemsHandler = async (c: Context) => {
     const query = getValidated<QueryRmItemDTO>(c, "query");
     // BR8: the list returns only the supplier rows the actor can read, and its filters follow that.
-    return sendSuccess(c, await itemService.listItems("RM", query, supplierAccess(c)), 200);
+    return sendSuccess(c, await itemService.listItems("RM", query, supplierAccess(requestUser(c))), 200);
 };
 
 export const detailRMItemHandler = async (c: Context) => {
     const { id } = getValidated<ParamItemDTO>(c, "param");
-    return sendSuccess(c, await itemService.getItem("RM", id, supplierAccess(c)), 200);
+    return sendSuccess(c, await itemService.getItem("RM", id, supplierAccess(requestUser(c))), 200);
 };
 
 export const createRMItemHandler = async (c: Context) => {
     const data = getValidated<RequestCreateRmItemDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const created = await itemService.createItem({ type: "RM", data }, actorEmail, supplierAccess(c));
+    const created = await itemService.createItem({ type: "RM", data }, actorEmail, supplierAccess(requestUser(c)));
     await logActivity(c, "CREATE", describeItemCreate(created));
     return sendSuccess(c, created, 201);
 };
@@ -47,8 +49,8 @@ export const updateRMItemHandler = async (c: Context) => {
     const data = getValidated<RequestUpdateRmItemDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     // The read before the write gives the old values for the log. A wrong type or a deleted row is 404 here.
-    const before = await itemService.getItem("RM", id, supplierAccess(c));
-    const updated = await itemService.updateItem({ type: "RM", id, data }, actorEmail, supplierAccess(c));
+    const before = await itemService.getItem("RM", id, supplierAccess(requestUser(c)));
+    const updated = await itemService.updateItem({ type: "RM", id, data }, actorEmail, supplierAccess(requestUser(c)));
     // W2-1: the act-as prefix counts against the 255-character description, so the composer
     // keeps the supplier count whole inside what remains.
     const user = c.get("user") as RequestUser | undefined;
@@ -89,14 +91,14 @@ export const bulkStatusRMItemHandler = async (c: Context) => {
 
 export const reportCsvRMItemHandler = async (c: Context) => {
     const request = getValidated<RequestReportRmItemDTO>(c, "json");
-    const data = await reportItemCsv("RM", request, supplierAccess(c));
+    const data = await reportItemCsv("RM", request, supplierAccess(requestUser(c)));
     await logActivity(c, "CREATE", describeItemReport("RM", request));
     return csvResponse(data, "rm-item-report.csv");
 };
 
 export const reportPrintRMItemHandler = async (c: Context) => {
     const request = getValidated<RequestReportRmItemDTO>(c, "json");
-    const data = await reportItemRows("RM", request, supplierAccess(c));
+    const data = await reportItemRows("RM", request, supplierAccess(requestUser(c)));
     await logActivity(c, "CREATE", describeItemPrint("RM", request));
     return sendSuccess(c, data, 200);
 };

@@ -5,6 +5,7 @@ import type {
     QueryRMIssuanceRekapDTO,
 } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 
+// Root key of every RM issuance query. A cache helper addresses it by this constant (FA06).
 export const RM_ISSUANCE_QUERY_ROOT = ["inventory", "issuance", "rm"] as const;
 
 export const rmIssuanceQueries = {

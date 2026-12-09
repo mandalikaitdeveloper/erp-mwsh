@@ -12,7 +12,7 @@ import type { QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/
 import { useOutletSafetyStockDetail, useOutletSafetyStockSummary } from "../use.safety-stock";
 import { DEFAULT_SAFETY_STOCK_PREFS, readPreferences, writePreferences, type SafetyStockPrefs } from "../safety-stock-preferences";
 import { changeSafetyStockQuery, normalizeSafetyStockSearch, prefsFromQuery, toSearchStrings, resetSafetyStockQuery } from "../safety-stock-state";
-import { validPage } from "../../view/view-state";
+import { validPage } from "@/features/outlet/view/view-state";
 import { SafetyStockScopePanel } from "./scope-panel";
 import { SafetyStockFrame } from "./frame";
 import { SafetyStockPending, SafetyStockRouteError } from "./pending";

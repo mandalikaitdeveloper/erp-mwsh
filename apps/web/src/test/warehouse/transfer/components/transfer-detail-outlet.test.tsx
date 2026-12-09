@@ -4,14 +4,14 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransferDetail } from "@/features/warehouse/transfer/components/transfer-detail";
-import { returnFixture, shipmentFixture } from "../../item-stock/outlet/outlet-transfer-fixtures";
+import { returnFixture, shipmentFixture } from "../../stock/outlet/outlet-transfer-fixtures";
 
 const api = vi.hoisted(() => ({ transfer: undefined as unknown }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useNavigate: () => vi.fn(),
-  Link: (await import("../../item-stock/card/link-mock")).MockLink,
+  Link: (await import("../../stock/card/link-mock")).MockLink,
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 vi.mock("@/features/auth/use.permissions", () => ({

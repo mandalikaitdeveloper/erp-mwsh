@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseListSearch } from "@/lib/list-search";
 import { zQueryNumber } from "@erp/shared/lib/boundary";
 import { QueryPurchaseOrderFieldsSchema } from "@erp/shared/purchase/po/po.schema";
 
@@ -13,11 +14,7 @@ export const PurchaseOrderListSearchSchema = QueryPurchaseOrderFieldsSchema.omit
 }).strict();
 export type PurchaseOrderListSearchDTO = z.infer<typeof PurchaseOrderListSearchSchema>;
 
-/** Keys that old bookmarks still carry (the removed "WO Siap Dibeli" section, paging keys), so the route drops them before the strict parse. */
-const REMOVED_SEARCH_KEYS = ["wo_search", "wo_page", "page", "take"] as const;
-
 export function parsePurchaseOrderListSearch(search: unknown): PurchaseOrderListSearchDTO {
-    if (typeof search !== "object" || search === null) return PurchaseOrderListSearchSchema.parse(search);
-    const kept = Object.fromEntries(Object.entries(search).filter(([key]) => !(REMOVED_SEARCH_KEYS as readonly string[]).includes(key)));
-    return PurchaseOrderListSearchSchema.parse(kept);
+    // Old bookmarks still carry removed keys (`wo_search`, `wo_page`, paging keys); the helper drops every key the schema does not name.
+    return parseListSearch(PurchaseOrderListSearchSchema, typeof search === "object" && search !== null ? Object.fromEntries(Object.entries(search)) : {});
 }

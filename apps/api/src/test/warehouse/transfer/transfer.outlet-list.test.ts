@@ -5,7 +5,7 @@ import type { QueryStockTransferDTO, RequestStockTransferDTO } from "../../../mo
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { MAKER, TRF_PREFIX, actorOf, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { newOutlet, postOutletStock, type OutletFixture } from "../item-stock/outlet/outlet.fixture.js";
+import { newOutlet, postOutletStock, type OutletFixture } from "../stock/outlet/outlet.fixture.js";
 import { cleanupOpnames } from "../stock-opname/fixtures.js";
 
 // S7f list filter `has_outlet_end` (ARC fix 2, api.md → Changed endpoints GET /transfer): true keeps the transfers with an outlet source or

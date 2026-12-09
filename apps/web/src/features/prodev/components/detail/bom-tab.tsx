@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
-import { useProdevBom } from "../../use.projection";
+import { useProdevBom } from "@/features/prodev/use.projection";
 import { TabState } from "./tab-state";
 
 interface Props {

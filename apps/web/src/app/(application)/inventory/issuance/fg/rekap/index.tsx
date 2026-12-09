@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { AlertTriangle } from "lucide-react";
 import { QueryFGIssuanceRekapSchema } from "@erp/shared/inventory/issuance/fg/issuance.schema";
 import { issuanceQueries } from "@/features/inventory/issuance/fg/issuance.queries";
@@ -13,11 +14,7 @@ import { startQuery } from "@/lib/loader-prefetch";
 export const Route = createFileRoute("/(application)/inventory/issuance/fg/rekap/")({
     validateSearch: (search) => {
         const now = new Date();
-        return QueryFGIssuanceRekapSchema.parse({
-            year: now.getFullYear(),
-            month: now.getMonth() + 1,
-            ...search,
-        });
+        return parseListSearch(QueryFGIssuanceRekapSchema, search, { defaults: { year: now.getFullYear(), month: now.getMonth() + 1 } });
     },
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) =>

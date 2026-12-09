@@ -1,5 +1,5 @@
 import { ParamItemSchema } from "@erp/shared/item/item.schema";
-import { validateItemListSearch } from "../../item-search";
+import { validateItemListSearch } from "@/features/item/item-search";
 
 /** The FG Builder side panel of the FG list (ui.md → FG Builder). `create` has no item; `edit` names one. */
 export interface FgPanelSearch {

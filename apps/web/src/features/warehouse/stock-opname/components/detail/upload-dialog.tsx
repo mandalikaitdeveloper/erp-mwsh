@@ -23,7 +23,7 @@ import { ApiClientError } from "@/lib/api";
 import type { ResponseStockOpnameCountsPreviewDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useActionSaveReturnedStockOpnameCounts, useActionStockOpname, useStockOpname, type StockOpnameReturnedSaveSlot } from "../../use.stock-opname";
+import { useActionSaveReturnedStockOpnameCounts, useActionStockOpname, useStockOpname, type StockOpnameReturnedSaveSlot } from "@/features/warehouse/stock-opname/use.stock-opname";
 
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";

@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
-import { optionalNumber, type RMFormValues } from "../../rm.schema";
+import { optionalNumber, type RMFormValues } from "@/features/inventory/rm/rm.schema";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { RMSupplierTable } from "../rm-supplier-table";

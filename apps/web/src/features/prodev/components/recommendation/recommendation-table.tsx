@@ -3,7 +3,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
-import { formatLaunchPeriod, PRODEV_WORK_ORDER_STATUS_LABELS } from "../../prodev.labels";
+import { formatLaunchPeriod, PRODEV_WORK_ORDER_STATUS_LABELS } from "@/features/prodev/prodev.labels";
 import { DiscardDraft } from "./discard-draft";
 
 interface Props {

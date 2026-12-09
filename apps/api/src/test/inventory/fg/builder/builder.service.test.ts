@@ -3,7 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import { resetDatabase } from "../../../setup.js";
 import * as builderService from "../../../../modules/application/inventory/fg/builder/builder.service.js";
 
-import * as supplierQueue from "../../../../modules/application/suppliers/sheet/sheet.queue.js";
+import * as supplierQueue from "../../../../queues/supplier-sheet.queue.js";
 import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
 const ACTOR = "tester@example.com";

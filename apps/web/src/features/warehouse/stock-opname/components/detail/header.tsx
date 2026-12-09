@@ -9,9 +9,9 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { cn, formatQuantity, formatWib } from "@/lib/utils";
 import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import type { WarehouseNextStepDTO } from "@erp/shared/warehouse/next-step.schema";
-import { STOCK_OPNAME_STATUS_LABELS, STOCK_OPNAME_STATUS_STYLES } from "../../stock-opname.labels";
-import { formatYearMonthLabel } from "../../stock-opname.schema";
-import { formatOpnameDate } from "../../stock-opname.format";
+import { STOCK_OPNAME_STATUS_LABELS, STOCK_OPNAME_STATUS_STYLES } from "@/features/warehouse/stock-opname/stock-opname.labels";
+import { formatYearMonthLabel } from "@/features/warehouse/stock-opname/stock-opname.schema";
+import { formatOpnameDate } from "@/features/warehouse/stock-opname/stock-opname.format";
 import type { StockOpnameDetailModal } from "./dialogs";
 
 interface Props {

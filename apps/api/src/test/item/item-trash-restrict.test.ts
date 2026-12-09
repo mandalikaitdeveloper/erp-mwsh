@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
-import { isItemRestrictViolation } from "../../modules/application/item/shared/item-trash.shared.js";
+import { isItemRestrictViolation } from "../../modules/application/item/item-trash.service.js";
 
 // Security F1 (E04, D13): the Restrict FK refusal is detected by SQLSTATE, never by message text (BR13, AB7).
 

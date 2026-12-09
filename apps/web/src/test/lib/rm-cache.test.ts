@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { invalidateRawMaterialListQueries, invalidateRawMaterialQueries } from "@/lib/rm-cache";
+import { invalidateRawMaterialListQueries, invalidateRawMaterialQueries } from "@/features/inventory/rm/rm-cache";
 
 describe("invalidateRawMaterialListQueries", () => {
     it("invalidates only the RM list and RM issuance keys with type all", () => {

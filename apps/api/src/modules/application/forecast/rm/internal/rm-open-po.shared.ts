@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { supplierCoverageCtes } from "../../../purchase/internal/purchase.coverage.shared.js";
+import { supplierCoverageCtes } from "../../../../../lib/purchase-coverage/coverage.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
 type OpenPoAggregateRow = {

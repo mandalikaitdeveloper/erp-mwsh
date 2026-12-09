@@ -12,8 +12,8 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useWarehouse } from "@/features/warehouse/use.warehouse";
 import type { StockOpnameStatusDTO } from "@erp/shared";
-import { useStockOpnameQuery, useStockOpnameTableState } from "../../use.stock-opname";
-import { STOCK_OPNAME_STATUS_OPTIONS } from "../../stock-opname.labels";
+import { useStockOpnameQuery, useStockOpnameTableState } from "@/features/warehouse/stock-opname/use.stock-opname";
+import { STOCK_OPNAME_STATUS_OPTIONS } from "@/features/warehouse/stock-opname/stock-opname.labels";
 import { getStockOpnameListColumns } from "./columns";
 import { StockOpnamePlanDialog } from "../plan-dialog";
 

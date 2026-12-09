@@ -2,9 +2,9 @@ import { describe, test, expect, beforeEach, afterEach, afterAll, spyOn } from "
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { resyncOne, resyncFailed, processResyncAll, resyncAll, getResyncAllStatus } from "../../../modules/application/suppliers/sheet/sheet.service.js";
-import * as sheetQueue from "../../../modules/application/suppliers/sheet/sheet.queue.js";
+import * as sheetQueue from "../../../queues/supplier-sheet.queue.js";
 import { GoogleSheetsClient } from "../../../lib/google-sheets.js";
-import * as sheetQueueModule from "../../../modules/application/suppliers/sheet/sheet.queue.js";
+import * as sheetQueueModule from "../../../queues/supplier-sheet.queue.js";
 
 const writeRangeSpy = spyOn(GoogleSheetsClient.prototype, "writeRange").mockResolvedValue(undefined);
 const clearRangeSpy = spyOn(GoogleSheetsClient.prototype, "clearRange").mockResolvedValue(undefined);

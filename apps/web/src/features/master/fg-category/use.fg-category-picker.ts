@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import * as service from "./fg-category.service";
+import { fgCategoryPickerQueries } from "./fg-category.queries";
 import type { QueryFGCategoryDTO } from "./fg-category.schema";
 
 // Read-only selector hook. Feeds the FG category combobox (select existing
@@ -7,8 +7,7 @@ import type { QueryFGCategoryDTO } from "./fg-category.schema";
 // by name).
 export function useFGCategorySelector(params: QueryFGCategoryDTO = { take: 100 }) {
     const query = useQuery({
-        queryKey: ["master.fg-category", params],
-        queryFn: () => service.list(params),
+        ...fgCategoryPickerQueries.list(params),
         staleTime: 5 * 60_000,
     });
 

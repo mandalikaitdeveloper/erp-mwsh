@@ -4,8 +4,8 @@ import { ParseCSV } from "../../../../../lib/csv.js";
 import { BadRequestError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { assertReportSize } from "../../../../../lib/table-report.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
-import { escapeCell } from "../../shared/item-report.shared.js";
-import type { ItemTypeValue } from "../../shared/item.shared.js";
+import { escapeCell } from "../../item-report.service.js";
+import type { ItemTypeValue } from "../../item.service.js";
 import { assertRmIssuanceEnabledPlain } from "../internal/rm-issuance-mode.shared.js";
 import { assertIssuancePeriodClosed } from "../issuance-period.shared.js";
 import {

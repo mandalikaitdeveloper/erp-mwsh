@@ -4,7 +4,7 @@ import { ITEM_FG_REPORT_COLUMN_KEYS } from "@erp/shared/item/item.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // T10: lifecycle of the item supplier rows (docs/modules/item/purchase/ BR14, BR16, AC25, AC26, AC28).

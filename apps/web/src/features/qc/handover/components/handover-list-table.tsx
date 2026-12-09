@@ -3,8 +3,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
 import type { ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
-import { HANDOVER_STATUS } from "../../components/qc-labels";
-import { QCQty, QCStatusBadge, formatBusinessDate } from "../../components/qc-ui";
+import { HANDOVER_STATUS } from "@/features/qc/components/qc-labels";
+import { QCQty, QCStatusBadge, formatBusinessDate } from "@/features/qc/components/qc-ui";
 
 type Row = ResponseQCHandoverDTO;
 

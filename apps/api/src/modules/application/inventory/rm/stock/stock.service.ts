@@ -207,7 +207,13 @@ async function loadLastBalances(
         .map((row) => [row.rm_id, { period_month: row.period_month, physical_qty: Number(row.physical_qty) }]));
 }
 
-const RM_STOCK_SORT_KEYS = new Set(["updated_at", "barcode", "name"]);
+// D05: the keys are the shared enum of the list query and of the summary query; each key names its column.
+const RM_STOCK_SORT_COLUMN: Record<NonNullable<QueryRMStockDTO["sortBy"]>, keyof Prisma.RawMaterialOrderByWithRelationInput> = {
+    updated_at: "updated_at", barcode: "barcode", name: "name",
+};
+const RM_SUMMARY_SORT_COLUMN: Record<NonNullable<QueryRMStockSummaryDTO["sortBy"]>, keyof Prisma.RawMaterialOrderByWithRelationInput> = {
+    barcode: "barcode", name: "name",
+};
 
 export const list = async (
     query: QueryRMStockDTO,
@@ -275,7 +281,7 @@ export const list = async (
         rmWhere.id = { in: rmIdsAtLocation.map((s) => s.rm_id) };
     }
 
-    const sortKey = RM_STOCK_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortKey = RM_STOCK_SORT_COLUMN[query.sortBy ?? "updated_at"];
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
     const orderBy: Record<string, "asc" | "desc"> = { [sortKey]: sortDir };
 
@@ -371,7 +377,7 @@ export const summary = async (
     // Validate the range before any query (S09 resource limit).
     const months = summaryMonths(query);
 
-    const sortKey2 = RM_STOCK_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "barcode";
+    const sortKey2 = RM_SUMMARY_SORT_COLUMN[query.sortBy ?? "barcode"];
     const sortDir2 = query.sortOrder === "asc" ? "asc" : "desc";
     const orderBy2: Record<string, "asc" | "desc"> = { [sortKey2]: sortDir2 };
 
