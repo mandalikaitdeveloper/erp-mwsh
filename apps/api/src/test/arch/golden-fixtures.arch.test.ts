@@ -265,6 +265,8 @@ describe("golden fixture shape check", () => {
             "model-switch-margin.json",
             "rm-model-safety.golden.test.ts",
             "rm-model-safety.json",
+            "sampling-iso-matrix.golden.test.ts",
+            "sampling-iso-matrix.json",
             "sampling-plan.golden.test.ts",
             "sampling-plan.json",
         ]);
