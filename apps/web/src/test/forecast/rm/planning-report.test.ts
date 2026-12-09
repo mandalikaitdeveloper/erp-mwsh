@@ -199,7 +199,7 @@ describe("RM planning report", () => {
   expect(html).toContain("Laporan Rekomendasi Pengadaan Material");
  });
 
- it("prints material name above barcode and CUKUP for zero recommendation like Legacy", () => {
+ it("prints the material name only in the name column, and CUKUP for zero recommendation", () => {
   const input: ResponseForecastRmReportDTO = {
    title: "Rekomendasi FFO", group: "FFO", total: 1, periods: [], history_periods: [], po_periods: [],
    columns: [{ key: "name", label: "Material" }, { key: "recommendation", label: "Rekomendasi" }],
@@ -207,9 +207,14 @@ describe("RM planning report", () => {
    presentation: [{ sku:"RM-001", effective_horizon: 1, need_purchase_sign: "zero", forecast_cells: [] }],
   };
   const html = renderRmPlanningTableReport(input);
-  expect(html).toContain("<strong>Oil</strong>RM-001");
+  expect(html).toContain("<strong>Oil</strong>");
+  expect(html).not.toContain("RM-001");
   expect(html).toContain("CUKUP</span></td>");
-  expect(html).toContain("Material / SKU</th>");
+  expect(html).toContain("Nama</th>");
+  expect(html).not.toContain("Material / SKU");
+  const withSku = renderRmPlanningTableReport({ ...input, columns: [{ key: "sku", label: "SKU" }, ...input.columns], rows: [{ sku: "RM-001", name: "Oil", recommendation: 0 }] });
+  expect(withSku).toContain("<strong>RM-001</strong>");
+  expect(withSku).toContain("SKU</th>");
  });
 
 });

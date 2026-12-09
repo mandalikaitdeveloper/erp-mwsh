@@ -139,7 +139,7 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
     const report = ResponseForecastRmPrintReportSchema.parse(input);
     const tones: Record<string, string> = { name: "name", sku: "code", total_forecast: "total-forecast", safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
-    const legacyLabels: Record<string, string> = { name: "Material / SKU", recipe_safety_stock_avg: "Safety", net_stock: "Net Stock", current_stock_open_po: "Current Stock + Open PO", lead_time: "LT", total_need: "Total Need (Horizon)", recommendation: "Rekomendasi", total_po: "Total Open PO", workorder: "Work Order" };
+    const legacyLabels: Record<string, string> = { name: "Nama", recipe_safety_stock_avg: "Safety", net_stock: "Net Stock", current_stock_open_po: "Current Stock + Open PO", lead_time: "LT", total_need: "Total Need (Horizon)", recommendation: "Rekomendasi", total_po: "Total Open PO", workorder: "Work Order" };
     const legacyLabel = (key: string): string | undefined => legacyLabels[key];
     const columns = report.columns.filter(column => column.key !== "model_used");
     const headers = columns.map(column => ({ value: report.group ? legacyLabel(column.key) ?? (column.key === "current_stock" ? "Stok Fisik" : column.label) : column.label, className: tone(column.key) }));
@@ -152,7 +152,6 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
             if (report.group || model) {
                 const parts: NonNullable<PrintReportCell["parts"]> = [{ value, bold: Boolean(report.group) }];
                 if (model) parts.push({ value: model, modelLabel: true });
-                if (report.group) parts.push({ value: presentation?.sku ?? "—" });
                 return { className: "name", parts };
             }
         }
