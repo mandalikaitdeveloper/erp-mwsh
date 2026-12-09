@@ -64,6 +64,10 @@ Shots live in `.design-board/qa/item-s3b1-rm-recommendation/`.
 | BB34 | AC1, BR1 | negative | GET detail of non-planned FG `QA3B-B`; of R1 | 404; 200 | 404; 200 | PASS | `api-checks.txt` |
 | BB35 | – | permission | GET `/forecast/rm` without a token | 401 | 401 | PASS | `api-checks.txt` |
 
+`screens.md` S1(c) reads FAIL. That case expected a header named "Stok" on the FFO group table, which was a wrong expectation of the live script.
+In FG mode Master redirects to FFO (`planning-navigation.ts:6`, unchanged). The group table never had a "Stok" header; before S3b it showed the stock line in the Net Stock cell beside a "Di QC" column (`git show ae86ce964:apps/web/src/features/forecast/rm/components/recommendation-columns.tsx:183-184`).
+BR8 changes that pair into one value: the Net Stock cell shows "Stok: 70", and "Di QC" is gone. AC10, the acceptance case of BR8, passes (BB11). The wording gap is Q1.
+
 States (L192): the RM_ENGINE Alert and the empty table are covered by `item-identity.test.tsx` and the run refusal test (`rm-forecast.run.refusal.test.ts`); the live QA ran FG mode only.
 Screens are captured in a narrow split pane (mobile layout); table facts come from the DOM read in `screens.md`, not only the pixels.
 
@@ -100,8 +104,17 @@ Code paths without a prefix are under `apps/api/src/modules/application/`. The s
 
 | Track | Evidence file | High/medium open | Result |
 |---|---|---|---|
-| be | `docs/reviews/2026-12-09-item-s3b1-rm-recommendation-be-security.md` (Status PASS, Re-review after `ae86ce964` and the F1 fix, F1 closed) | 0 | PASS (see Q3) |
-| fe | `docs/reviews/2026-12-09-item-s3b1-rm-recommendation-fe-security.md` (Status PASS, Re-review after the N1 fix and fe-r1) | 0 | PASS (see Q3) |
+| be | `docs/reviews/2026-12-09-item-s3b1-rm-recommendation-be-security.md` (Status PASS, Re-review after `ae86ce964` and the F1 fix, F1 closed) | 0 | PASS |
+| fe | `docs/reviews/2026-12-09-item-s3b1-rm-recommendation-fe-security.md` (Status PASS, Re-review after the N1 fix and fe-r1) | 0 | PASS |
+| qa | QA final security review of the delta `af3e2dae0..0ce3b1e58` (this report, below) | 0 | PASS |
+
+QA final security review (flow §3, QA final review), delta `af3e2dae0..0ce3b1e58`, 13 production files:
+- API: the item detail answers 404 for every item outside the need source (`rm-forecast.read.shared.ts:253-254`). It was 404 for Others only, so the change narrows what a reader sees. `recommendation_base` leaves the report headers and values. No route, `requirePerm`, query, or raw SQL changed.
+- Contract: `recommendation_base` leaves `RmPlanningColumnSchema` (`packages/shared/src/forecast/rm/rm-planning.schema.ts:21-26`). An old client that sends it gets 422 on the strict enum.
+- Web: the correction form moved to react-hook-form with a schema derived from the shared request schema (`recommendation-correction-form.schema.ts`). The delete runs through `ConfirmDialog`, and the rm-tmp print columns use the shared helper. Other changes are wording only.
+- Added lines hold no `dangerouslySetInnerHTML`, `innerHTML`, Web Storage, `window.open`, `$queryRawUnsafe`, or permission-key change (grep of the added lines).
+- `<Can>` keys of the panel are unchanged; the backend bucket check decides (`rm-forecast.service.ts:425-466`). `check:security` passed at `0ce3b1e58`.
+Result: no finding.
 
 `check:security`: PASS at `0ce3b1e58` (268 files, ledger "verify after r1 fixes").
 CODE review (another model family): Codex gpt-6-luna medium. Tracks: fe r1 REVISE → r2 APPROVED; be r1 REVISE → r2 APPROVED.
@@ -114,9 +127,10 @@ Records: `docs/reviews/2026-12-09-item-s3b1-rm-recommendation-code-branch-r1.md`
 |---|---|---|---|---|---|
 | Q1 | low | BB2 (live S1) | `ui.md` describes `/forecast/rm` Master with one "Stok" column. In FG mode Master redirects to FFO (`planning-navigation.ts:6`, unchanged), and the group table shows "Stok: n" as a line in the Net Stock cell beside "Net Stock" and "Stok + Open PO". The behavior matches BR8 and its tests. `ui.md` does not name the redirect. The Screens table rows still read `planned`. | ARC | open (docs only) |
 | Q2 | low | live console | Sidebar gives the "Forecast RM" and "Sementara" groups the same title "Rekomendasi" when FG Forecast is active (`sidebar.config.ts:844`). React logs a duplicate key warning (`sidebar-nav.tsx:196`), and two menu groups read the same. The file is unchanged on this branch; it came from `staging` (#854). | FE | open (pre-existing) |
-| Q3 | low | Security review | The Re-review lines of both evidence files predate the CODE branch r1 fixes (`af3e2dae0..0ce3b1e58`: be-br1, be-br1b, be-br1c, fe-br1). `check:security` passed at `0ce3b1e58`, and CODE r2 approved that delta. No written security re-review names it. | BE, FE | open |
+| Q3 | low | Security review | The Re-review lines of both evidence files predate the CODE branch r1 fixes (`af3e2dae0..0ce3b1e58`: be-br1, be-br1b, be-br1c, fe-br1). `check:security` passed at `0ce3b1e58`, and CODE r2 approved that delta. | BE, FE | closed by the QA final security review of that delta (Security review section, QA final review r1 F2) |
 | Q4 | low | Ledger | `docs/team.md` asks for `self-review BE` and `self-review FE` ledger rows. The ledger holds that evidence in the T15 and T21 rows (stage `launch`, checkpoint, evidence files) but has no row with those stage names. | BE, FE | open |
-| Q5 | info | BB16 | KA need includes non-flagged KTL (ACTIVE FG whose recipe uses KA): 0.431 KG. BR4 sums every ACTIVE FG, so this is the rule, not a defect. | – | no action |
+
+Note (not a finding): the KA need in BB16 includes non-flagged KTL (an ACTIVE FG whose recipe uses KA), 0.431 KG. BR4 sums every ACTIVE FG, so this follows the rule.
 
 ## Sign-off
 
