@@ -151,14 +151,24 @@ export const insertStandard = async (client: Client, input: StandardInput = {}):
 
 /**
  * A draft from before plan 2026-12-09 (BR19): `iso_based` false. Only the data migration leaves such a row, so the
- * insert lifts the insert guard for this one statement. The caller holds an open transaction: the ALTER TABLE
- * commits or rolls back with it (L214), and the guard is on again before the next statement.
+ * insert lifts the insert guard for this one statement, inside its own savepoint (L214). PostgreSQL refuses a
+ * savepoint outside a transaction block (25P01), so a caller without an open transaction gets that error before any
+ * trigger change. A refused statement rolls back to the savepoint: the guard is on again, and the caller's
+ * transaction stays usable.
  */
 export const insertLegacyStandard = async (client: Client, input: Omit<StandardInput, "iso_based"> = {}): Promise<StandardRow> => {
-    await client.query(sql`ALTER TABLE "qc_sampling_standards" DISABLE TRIGGER "qc_sampling_standards_insert_guard"`);
-    const row = await insertStandard(client, { ...input, iso_based: false });
-    await client.query(sql`ALTER TABLE "qc_sampling_standards" ENABLE TRIGGER "qc_sampling_standards_insert_guard"`);
-    return row;
+    await client.query(sql`SAVEPOINT legacy_insert`);
+    try {
+        await client.query(sql`ALTER TABLE "qc_sampling_standards" DISABLE TRIGGER "qc_sampling_standards_insert_guard"`);
+        const row = await insertStandard(client, { ...input, iso_based: false });
+        await client.query(sql`ALTER TABLE "qc_sampling_standards" ENABLE TRIGGER "qc_sampling_standards_insert_guard"`);
+        await client.query(sql`RELEASE SAVEPOINT legacy_insert`);
+        return row;
+    } catch (error) {
+        await client.query(sql`ROLLBACK TO SAVEPOINT legacy_insert`);
+        await client.query(sql`RELEASE SAVEPOINT legacy_insert`);
+        throw error;
+    }
 };
 
 export type LotBounds = readonly [lotMin: number, lotMax: number | null];

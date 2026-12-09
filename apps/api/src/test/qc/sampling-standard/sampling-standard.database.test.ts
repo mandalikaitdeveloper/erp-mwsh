@@ -774,6 +774,38 @@ describe("T9.14 guard probe (L036)", () => {
     });
 });
 
+describe("L1 the legacy fixture keeps the insert guard on (T07, L214)", () => {
+    const insertGuardEnabled = async (): Promise<string[]> => {
+        const { rows } = await db.query<{ enabled: string }>(sql`
+            SELECT "tgenabled"::text AS "enabled" FROM pg_trigger
+             WHERE "tgrelid" = 'qc_sampling_standards'::regclass AND "tgname" = 'qc_sampling_standards_insert_guard'`);
+        return rows.map((row) => row.enabled);
+    };
+
+    test("L1 outside a transaction block, insertLegacyStandard is refused with 25P01 before any trigger change; nothing is stored and the guard still refuses an insert with iso_based false", async () => {
+        const slug = `qc-ss-l1-autocommit-${crypto.randomUUID()}`;
+        const autocommit = await connectTestClient();
+        try {
+            await expect(insertLegacyStandard(autocommit, { slug })).rejects.toMatchObject({ code: "25P01" });
+
+            expect(await insertGuardEnabled()).toEqual(["O"]);
+            expect((await db.query(sql`SELECT 1 FROM "qc_sampling_standards" WHERE "slug" = ${slug}`)).rowCount).toBe(0);
+            expect(await probe(db, standardInsert({ iso_based: false }).query)).toMatchObject(checkViolation(RULE.insertIsoBased));
+        } finally {
+            // Only a fixture without its savepoint commits this draft; remove it so later cases see no extra row.
+            await autocommit.query(sql`DELETE FROM "qc_sampling_standards" WHERE "slug" = ${slug} AND "status" = 'DRAFT'`);
+            await autocommit.end();
+        }
+    });
+
+    test("L1 inside a transaction, a refused legacy insert rolls back to the fixture savepoint: the transaction stays usable and the guard refuses an insert with iso_based false", async () => {
+        await expect(insertLegacyStandard(db, { name: "   " })).rejects.toMatchObject(checkViolation("qc_sampling_standards_name_check"));
+
+        expect(await insertGuardEnabled()).toEqual(["O"]);
+        expect(await probe(db, standardInsert({ iso_based: false }).query)).toMatchObject(checkViolation(RULE.insertIsoBased));
+    });
+});
+
 describe("T50.1 a plan row names a published version only (QA Q4, F8)", () => {
     test("T50.1 a plan row that names a draft is refused by the published standard guard; no row is stored", async () => {
         const draft = await insertDraftWithMatrix(db);

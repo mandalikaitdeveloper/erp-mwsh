@@ -752,14 +752,30 @@ describe("T13 chosen version (AC14, AC17, BR12, BR13)", () => {
         });
     });
 
-    test("T13 a chosen version that is the default under the lock stores was_default true and keeps the reason (BR13: the default at the decision)", async () => {
+    test("L2 a decision that names the default version with a reason stores was_default true and chosen_reason null (BR13, data.md → chosen_reason, api.md → stored plan)", async () => {
         const { umum } = await publishUmumAndKritis();
         const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
         const chosen = await chosenPlanOf(seeded, umum);
 
         await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: umum.slug, sampling_reason: REASON, sampling_plan_key: chosen.plan_key}]));
 
-        expect((await markedPlansOf(seeded)).get(seeded.lot_slugs[0]!)).toMatchObject({ standard_id: umum.id, ac: 7, was_default: true, chosen_reason: REASON });
+        expect((await markedPlansOf(seeded)).get(seeded.lot_slugs[0]!)).toMatchObject({ standard_id: umum.id, ac: 7, was_default: true, chosen_reason: null });
+        // "Riwayat": the default mark and no reason.
+        expect(lotOf(await detailOf(seeded), seeded.lot_slugs[0]!).decisions.at(-1)?.sampling_plan).toEqual(storedFormOf(chosen, { was_default: true, chosen_reason: null }));
+    });
+
+    test("L2 the request hash keeps the reason of a decision that names the default: a resend with another reason answers 409 IDEMPOTENCY_CONFLICT, the same resend replays (T13 hash rule, L464)", async () => {
+        const { umum } = await publishUmumAndKritis();
+        const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
+        const chosen = await chosenPlanOf(seeded, umum);
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: umum.slug, sampling_reason: REASON, sampling_plan_key: chosen.plan_key}]);
+        expect((await decide(seeded, request)).replayed).toBe(false);
+        const after = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, withFirstItem(request, (item) => ({ ...item, sampling_reason: "Supplier baru" })))).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(after);
+        expect((await decide(seeded, request)).replayed).toBe(true);
     });
 });
 

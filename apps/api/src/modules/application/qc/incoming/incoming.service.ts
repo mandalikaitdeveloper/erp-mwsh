@@ -1728,12 +1728,13 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
             })),
         });
         // S10, AB5: the stored plan is the server plan of a lot in row 6, never a value of the request. BR13: it keeps
-        // whether its version was the default read under the table lock, and the reason of an item that named its version.
+        // whether its version was the default read under the table lock. The reason stays only for a named version
+        // other than that default (data.md → chosen_reason); the request hash still holds it (L464).
         const planRows = planned.flatMap(({ id, row, plan, version }) => (plan.state === "APPLICABLE" && version ? [{
             decision_id: id,
             standard_id: version.id,
             was_default: version.id === active?.id,
-            chosen_reason: row.sampling_standard_slug === undefined ? null : row.sampling_reason?.trim() ?? null,
+            chosen_reason: row.sampling_standard_slug === undefined || version.id === active?.id ? null : row.sampling_reason?.trim() ?? null,
             level: plan.level,
             lot_min: plan.lot_min,
             lot_max: plan.lot_max,
