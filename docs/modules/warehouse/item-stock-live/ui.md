@@ -1,6 +1,6 @@
 # Item stock live balance — UI
 
-Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Parent screens: [item stock ui.md](../item-stock/ui.md). Feature code: `apps/web/src/features/warehouse/stock/` (planned; was `.../item-stock/`). Routes: `apps/web/src/app/(application)/warehouse/stock/` (planned; was `.../item-stock/`). Changed on 2026-12-08 by the stock module refactor ([plan](../../../plans/2026-12-08-stock-module-refactor.md)): read `/warehouse/item-stock/` in a route of this file as `/warehouse/stock/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-stock-live.md`, planned.
+Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Parent screens: [item stock ui.md](../item-stock/ui.md). Feature code: `apps/web/src/features/warehouse/stock/` (was `.../item-stock/`). Routes: `apps/web/src/app/(application)/warehouse/stock/` (was `.../item-stock/`). Changed on 2026-12-08 by the stock module refactor ([plan](../../../plans/2026-12-08-stock-module-refactor.md)): the route text of this file follows the new paths (records task T35). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-stock-live.md`, planned.
 
 This file is the delta of this change. Every item is `planned` (plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md), approved 2026-12-01). A screen or text that this file does not name keeps the parent `ui.md`. `feature-design` part B copies the final state into the parent `ui.md` in the records task.
 
@@ -12,10 +12,10 @@ Entry: the menu group "Gudang", entries "Stok Finish Goods" and "Stok Raw Materi
 
 ```mermaid
 flowchart LR
-  menu["Menu Gudang: Stok Finish Goods"] --> fg["/warehouse/item-stock/fg Daftar"]
+  menu["Menu Gudang: Stok Finish Goods"] --> fg["/warehouse/stock/fg Daftar"]
   fg -->|"tab Ringkasan"| sum["Ringkasan (laporan mutasi)"]
   fg -->|"Filter"| flt{{"Dialog Filter"}}
-  fg -->|"klik SKU"| card["/warehouse/item-stock/fg/$itemId/kartu-stok"]
+  fg -->|"klik SKU"| card["/warehouse/stock/fg/$itemId/kartu-stok"]
   fg -->|"Pilih aksi, Adjust Stok"| adj{{"Panel Adjust"}}
   card -->|"Kembali ke Stok Finish Goods"| fg
   wh["/warehouse/$slug tab Stok"] -->|"klik SKU (punya key read item)"| card
@@ -27,8 +27,8 @@ The RM screen is the same flow with "Stok Raw Material" and the direct row butto
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse/item-stock/fg`, `/warehouse/item-stock/rm` (tabs Daftar, Ringkasan) | The live stock of all Warehouses, and the stock movement report of a month range | `warehouse:item-stock:{fg,rm}:read` | CSV, Print PDF (read); Adjust (`…:write`); SKU link → Kartu Stok (read) | planned (changes the S7a screens) |
-| `/warehouse/item-stock/fg/$itemId/kartu-stok`, `/warehouse/item-stock/rm/$itemId/kartu-stok` | Kartu Stok: the movements of one item at one Warehouse and one condition, with the running balance | `warehouse:item-stock:{fg,rm}:read`, every Warehouse, like Daftar (README BR18) | none (read only) | planned (new) |
+| `/warehouse/stock/fg`, `/warehouse/stock/rm` (tabs Daftar, Ringkasan) | The live stock of all Warehouses, and the stock movement report of a month range | `warehouse:item-stock:{fg,rm}:read` | CSV, Print PDF (read); Adjust (`…:write`); SKU link → Kartu Stok (read) | planned (changes the S7a screens) |
+| `/warehouse/stock/fg/$itemId/kartu-stok`, `/warehouse/stock/rm/$itemId/kartu-stok` | Kartu Stok: the movements of one item at one Warehouse and one condition, with the running balance | `warehouse:item-stock:{fg,rm}:read`, every Warehouse, like Daftar (README BR18) | none (read only) | planned (new) |
 | `/warehouse/$slug` (existing), tab "Stok" | The live stock of one Warehouse, both item types | `warehouse:stock:read` | SKU link → Kartu Stok, only with the read key of the item type | planned (changes S7a) |
 | Sidebar group "Gudang" | Menu entries "Stok Finish Goods" and "Stok Raw Material" | the read key of each type | – | planned (renames S7a entries) |
 
@@ -85,8 +85,8 @@ SKU (link) | Nama | gfg-sby | gfg-cbb | Good | Reject | Total | Aksi @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `item_id`, `sku`, `name`, per Warehouse (`locations[]`, `balances[]` with `good_qty`, `hold_qty`, `reject_qty`, `total_qty`), `good_qty`, `hold_qty`, `reject_qty`, `total_qty` (live; no `period_month`, no `last_balance`) | list → `GET /api/app/warehouse/item-stock/{fg,rm}?search&location_slug&stock_condition&page&take&sortBy&sortOrder` | `warehouse:item-stock:{fg,rm}:read` | AC6 |
-| SKU link | `sku` | → `/warehouse/item-stock/{fg,rm}/$itemId/kartu-stok` | read | AC19 |
+| Table row | `item_id`, `sku`, `name`, per Warehouse (`locations[]`, `balances[]` with `good_qty`, `hold_qty`, `reject_qty`, `total_qty`), `good_qty`, `hold_qty`, `reject_qty`, `total_qty` (live; no `period_month`, no `last_balance`) | list → `GET /api/app/warehouse/stock/{fg,rm}?search&location_slug&stock_condition&page&take&sortBy&sortOrder` | `warehouse:item-stock:{fg,rm}:read` | AC6 |
+| SKU link | `sku` | → `/warehouse/stock/{fg,rm}/$itemId/kartu-stok` | read | AC19 |
 | Search | – | filter → the same `GET` | read | AC6, AC24 |
 | "Filter" button, dialog | Lokasi, Kondisi (unchanged) | → the same `GET` | read | AC24 |
 | "CSV", "Print PDF" | the visible columns, all filtered rows, live balance | → the report endpoints of the parent (no month in the body) | read | AC16 |
@@ -107,14 +107,14 @@ SKU (link) | Nama | Saldo Awal | Masuk | Keluar | Saldo Akhir | Tersedia @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `item_id`, `sku`, `name`, `opening_qty`, `in_qty`, `out_qty`, `closing_qty`, `available_qty` | list → `GET /api/app/warehouse/item-stock/{fg,rm}/summary?search&period_month&period_month_to&page&take&sortBy&sortOrder` | read | AC8, AC9, AC10, AC11, AC14, AC18 |
+| Table row | `item_id`, `sku`, `name`, `opening_qty`, `in_qty`, `out_qty`, `closing_qty`, `available_qty` | list → `GET /api/app/warehouse/stock/{fg,rm}/summary?search&period_month&period_month_to&page&take&sortBy&sortOrder` | read | AC8, AC9, AC10, AC11, AC14, AC18 |
 | SKU link | `sku` | → Kartu Stok | read | AC19 |
 | Search, month range | – | filter → the same `GET` | read | AC8, AC24 |
 | "CSV", "Print PDF" | the visible columns, all filtered rows, the range | → the summary report endpoints of the parent | read | AC16 |
 
 The data names are fixed in [api.md](api.md).
 
-### Kartu Stok `/warehouse/item-stock/{fg,rm}/$itemId/kartu-stok`
+### Kartu Stok `/warehouse/stock/{fg,rm}/$itemId/kartu-stok`
 
 Floorplan: list report on its own page.
 
@@ -130,14 +130,14 @@ Waktu | Jenis | Keterangan | Oleh | Masuk | Keluar | Saldo @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Header | `sku`, `name` of the item | load → `GET /api/app/warehouse/item-stock/{fg,rm}/:itemId/card?location_slug&stock_condition&period_month&period_month_to&page&take` | `warehouse:item-stock:{fg,rm}:read` | AC19 |
+| Header | `sku`, `name` of the item | load → `GET /api/app/warehouse/stock/{fg,rm}/:itemId/card?location_slug&stock_condition&period_month&period_month_to&page&take` | `warehouse:item-stock:{fg,rm}:read` | AC19 |
 | "Gudang" select | `locations[]`, `location`: the live Warehouses with a balance row of the item, and the chosen one | pick → the same `GET` | read | AC22 |
 | "Kondisi" select | GOOD, REJECT, HOLD (always) | pick → the same `GET` | read | AC19 |
 | Month range | at most 12 months | pick → the same `GET`; over 12 months shows the field error | read | AC21 |
 | Summary line | `summary` (`opening_qty`, `in_qty`, `out_qty`, `closing_qty`) of the range | – | read | AC19, AC20 |
 | Table row | `created_at`, `movement_type`, `reason`, `actor`, `in_qty`, `out_qty`, `balance_qty` | – | read | AC19, AC21 |
 | Pager | `page`, `take` | → the same `GET` | read | AC21 |
-| "Kembali ke Stok …" | – | → `/warehouse/item-stock/{fg,rm}` | read | – |
+| "Kembali ke Stok …" | – | → `/warehouse/stock/{fg,rm}` | read | – |
 
 The endpoint and the data names are fixed in [api.md](api.md).
 
@@ -155,7 +155,7 @@ SKU (link) | Nama | Good | Reject | Total @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `item_id`, `sku`, `name`, `good_qty`, `hold_qty` (when held), `reject_qty`, `total_qty` (live) | list → `GET /api/app/warehouse/:slug/item-stock?item_type&search&include_zero&page&take&sortBy&sortOrder` | `warehouse:stock:read` | AC7 |
+| Table row | `item_id`, `sku`, `name`, `good_qty`, `hold_qty` (when held), `reject_qty`, `total_qty` (live) | list → `GET /api/app/warehouse/:slug/stock?item_type&search&include_zero&page&take&sortBy&sortOrder` | `warehouse:stock:read` | AC7 |
 | SKU link | `sku` | → Kartu Stok with `location_slug` of this Warehouse | `warehouse:item-stock:{fg,rm}:read`; plain text without it | AC7, AC19 |
 | Search, switch | – | filter → the same `GET` | same | AC7 |
 
@@ -173,7 +173,7 @@ Batal @muted | Simpan @primary
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Lokasi, Mode, Qty, Alasan | unchanged (parent) | – | write | AC1, AC3 |
-| "Simpan" | `item_id`, `location_slug`, `mode`, `qty`, `reason`, `idempotency_key` (no `period_month`) | save → `POST /api/app/warehouse/item-stock/{fg,rm}/adjust` | `…:fg:write`, `…:rm:write` | AC1, AC4, AC5, AC15 |
+| "Simpan" | `item_id`, `location_slug`, `mode`, `qty`, `reason`, `idempotency_key` (no `period_month`) | save → `POST /api/app/warehouse/stock/{fg,rm}/adjust` | `…:fg:write`, `…:rm:write` | AC1, AC4, AC5, AC15 |
 
 The texts of the parent "Adjust panel texts" stay, except the row "Past month chosen", which goes away.
 
@@ -181,8 +181,8 @@ The texts of the parent "Adjust panel texts" stay, except the row "Past month ch
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| "Stok Finish Goods" | – | → `/warehouse/item-stock/fg` | `warehouse:item-stock:fg:read` | AC23 |
-| "Stok Raw Material" | – | → `/warehouse/item-stock/rm` | `warehouse:item-stock:rm:read` | AC23 |
+| "Stok Finish Goods" | – | → `/warehouse/stock/fg` | `warehouse:item-stock:fg:read` | AC23 |
+| "Stok Raw Material" | – | → `/warehouse/stock/rm` | `warehouse:item-stock:rm:read` | AC23 |
 
 ## Permission matrix
 

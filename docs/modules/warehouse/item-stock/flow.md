@@ -1,6 +1,6 @@
 # Item stock — Flows
 
-Changed on 2026-12-08 for the stock module refactor (ARC; plan [2026-12-08-stock-module-refactor](../../../plans/2026-12-08-stock-module-refactor.md); status `planned`): the code paths and URLs in this file move from `item-stock` to `stock` (`apps/api/src/modules/application/warehouse/stock/`, `packages/shared/src/warehouse/stock/`, `apps/web/src/features/warehouse/stock/`, `/api/app/warehouse/stock/...`). No flow, lock order, or ledger rule changes. The helpers under `item/shared/` that this file cites move to `item/item-<topic>.service.ts` and `inventory/shared/` to `inventory/{fg,rm}/` ([item README](../../item/README.md) → "Code paths after the SOP architecture refactor"). Read the old path text of this file as history. The two document helpers of the module move to the module root: `stock-document-attachment.service.ts` and `stock-document-date.utils.ts`. The file `lib/item-stock-ledger.ts` and the table names do not change.
+Changed on 2026-12-08 for the stock module refactor (ARC; plan [2026-12-08-stock-module-refactor](../../../plans/2026-12-08-stock-module-refactor.md); status `implemented`): the code paths and URLs in this file move from `item-stock` to `stock` (`apps/api/src/modules/application/warehouse/stock/`, `packages/shared/src/warehouse/stock/`, `apps/web/src/features/warehouse/stock/`, `/api/app/warehouse/stock/...`). No flow, lock order, or ledger rule changes. The helpers under `item/shared/` that this file cites move to `item/item-<topic>.service.ts` and `inventory/shared/` to `inventory/{fg,rm}/` ([item README](../../item/README.md) → "Code paths after the SOP architecture refactor"). The path text of this file follows the new paths (records task T35). The two document helpers of the module move to the module root: `stock-document-attachment.service.ts` and `stock-document-date.utils.ts`. The file `lib/item-stock-ledger.ts` and the table names do not change.
 
 Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (the ledger, adjust, the reads, the reports, the tab, and the guards). The S7d flow (import) is implemented on branch `feature/item-stock-opening-import` (records written 2026-12-02, status `qa`). The S7b flows (reject, reverse, attachments) are implemented on branch `feature/item-stock-fg-reject` (records written 2026-12-02, status `qa`; QA pending; plan [S7b](../../../plans/2026-12-02-item-stock-fg-reject.md)). S7c is out (Notes for S7c).
 
@@ -141,7 +141,7 @@ sequenceDiagram
     participant A as apps/api
     participant D as Postgres
     U->>W: Simpan (Adjust panel)
-    W->>A: POST /api/app/warehouse/item-stock/{T}/adjust
+    W->>A: POST /api/app/warehouse/stock/{T}/adjust
     A->>A: requirePerm write, rate limit, validate body
     A->>D: replay lookup by (scope, key, request hash with item_type)
     A->>D: BEGIN; Warehouse FOR SHARE; items FOR UPDATE
@@ -246,8 +246,8 @@ sequenceDiagram
 
 Changed for S7d on the live model (2026-12-02). The import runs on the live ledger of [item stock live](../item-stock-live/flow.md): it posts at the posting time, it sends no month, and it keeps the lock order of the live ledger.
 
-Contract: `packages/shared/src/warehouse/item-stock/import/` (the folder does not exist yet). Backend:
-`apps/api/src/modules/application/warehouse/item-stock/import/import.{schema,service,controller,route}.ts` and
+Contract: `packages/shared/src/warehouse/stock/import/` (the folder does not exist yet). Backend:
+`apps/api/src/modules/application/warehouse/stock/import/import.{schema,service,controller,route}.ts` and
 `queue/item-stock-import.{queue,worker}.ts`, mounted by `item-stock.route.ts`. Lib changes (changed for S7d: ADR 0024 rules (2026-12-02)):
 `apps/api/src/lib/csv.ts` (Delimiter below) and `apps/api/src/lib/get.file.ts` (the opt-in `excelCompat`; CSV rules of ADR 0024 below).
 Shared change: `packages/shared/src/lib/csv-number.ts` (new; a verbatim copy of the file of the ADR branch final commit `9b0a0a97a`).
@@ -433,7 +433,7 @@ add no carry job and no repeatable job (L238).
 | `apps/api/src/test/setup.ts` (`:137-138`, `:151`) | delete item stock rows before `items` and `warehouses`. Changed for S7b on the live model (2026-12-02): the order is the attachments, all movements, the reversal documents, all documents, then the balances (a movement points to its document with a Restrict key, and a reversal points to its original). The live reset already deletes movements then balances (`:137-138`) | L290 |
 | a new migration | tables, CHECKs, foreign keys, the two enum values, the six keys granted to roles (S7a). Changed for S7b on the live model (2026-12-02): the S7b migration adds the two tables, the nullable column `condition_document_id` with its foreign key, index, and CHECK on `item_stock_movements`, and the enum values `IRJ` and `IRR`. The keys exist already | `data.md` |
 | `apps/api/src/lib/item-stock-ledger.ts` (S7b, changed for S7b on the live model (2026-12-02)) | `ItemStockContext` gains the optional `condition_document_id`; `insertMovements` writes it; a context whose `condition_document_id` differs from its `posting_group_id` throws `RangeError`. Adjust and import send nothing new | `data.md` → Link from a movement to its document |
-| `apps/api/src/modules/application/warehouse/item-stock/item-stock.route.ts` (S7b, new routes) | mount the reject routes before any parameter route (`/fg/reject` is a static path, `api.md` → Route order) | new routes |
+| `apps/api/src/modules/application/warehouse/stock/item-stock.route.ts` (S7b, new routes) | mount the reject routes before any parameter route (`/fg/reject` is a static path, `api.md` → Route order) | new routes |
 | `apps/api/prisma/schema.prisma` | add `ItemStockConditionDocument`, `ItemStockDocumentAttachment`, the relation fields on `Item` and `Warehouse`, the enum values, and the column and relation on `ItemStockMovement` (`schema.prisma:4015` says the column belongs to S7b) | `data.md` |
 | `apps/api/src/lib/csv.ts` (T31, ADR 0024; changed for S7d: ADR 0024 rules (2026-12-02)) | add `DecodeCsv`; change `DetectCsvDelimiter` to `(text)` returning a comma or a semicolon. `ParseCSV` does not change, so its other callers do not change | BR46, A25 |
 | `apps/api/src/lib/get.file.ts` (T31, ADR 0024; changed for S7d: ADR 0024 rules (2026-12-02)) | superseded by the back-merge of #672: the option was removed and the gate is always on (ADR 0024 §8). As built in S7d: a third argument `options: { excelCompat?: boolean }` with the default `false`: the MIME type `application/vnd.ms-excel` and the ZIP signature check (`XLSX_NOT_SUPPORTED`) apply only when it is `true`. The S7d import controller passes `true`; every other caller passes nothing and does not change | BR46, A25 |
@@ -613,7 +613,7 @@ No cycle exists between the transfer row (level 1 of S7c1) and the opname row. E
 1. The preview and the execute check the freeze with a plain read. Both answer 409 on a match (`api.md` → S7c2). These checks are advice.
 2. Each chunk takes the Warehouse `FOR SHARE` (Import Chunk b). It then runs the key lookup. The lookup keeps rows that already have a stored movement. A row that needs a new movement goes to the ledger.
 3. The ledger refuses a new movement under a freeze with 409 `STOCK_WAREHOUSE_FROZEN`. The chunk then writes nothing more.
-4. The code joins the codes that end the job without retry. It is added to `UNRECOVERABLE_CODES` (`apps/api/src/modules/application/warehouse/item-stock/import/queue/item-stock-import.worker.ts:50`). `toItemStockImportFailure` (`:53-59`) then wraps it as an `UnrecoverableError`. The job does not retry.
+4. The code joins the codes that end the job without retry. It is added to `UNRECOVERABLE_CODES` (`apps/api/src/modules/application/warehouse/stock/import/queue/item-stock-import.worker.ts:50`). `toItemStockImportFailure` (`:53-59`) then wraps it as an `UnrecoverableError`. The job does not retry.
 5. The failed reason for this code is the fixed text of `api.md` → S7c2. The function `failedReasonOf` (`:179-180`) returns it for this code.
 6. The chunks that committed stay posted. The `posted` count keeps them, as the existing failure handler does. The Redis lock is freed by compare-and-delete (L364).
 7. A chunk with only replays writes nothing. A job of replays can reach `DONE` during a freeze. That state is correct, because no new row was posted. [Kemungkinan Besar]
@@ -797,7 +797,7 @@ stateDiagram-v2
 
 ## S7g delta: daily sales import per outlet (implemented, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
 
-Requirements: README BR88–BR96. Neighbor: the S7d import (`flow.md` → Import "Saldo Awal" (S7d), `warehouse/item-stock/import/`). S7g reuses its CSV parsing (ADR 0024), the Redis preview and status, the owner check, and the queue pattern, in its own feature folder and its own queue `ITEM_STOCK_SALES_IMPORT` (one job at a time).
+Requirements: README BR88–BR96. Neighbor: the S7d import (`flow.md` → Import "Saldo Awal" (S7d), `warehouse/stock/import/`). S7g reuses its CSV parsing (ADR 0024), the Redis preview and status, the owner check, and the queue pattern, in its own feature folder and its own queue `ITEM_STOCK_SALES_IMPORT` (one job at a time).
 
 ### Ledger changes (`lib/item-stock-ledger.ts`)
 

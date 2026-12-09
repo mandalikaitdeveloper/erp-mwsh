@@ -1,6 +1,6 @@
 # Item stock live balance — Flows
 
-Changed on 2026-12-08 by the stock module refactor ([plan](../../../plans/2026-12-08-stock-module-refactor.md)): read a path with `item-stock` in this file as `stock` (`.../warehouse/stock/`, `/api/app/warehouse/stock/...`). No flow changes. `lib/item-stock-ledger.ts` keeps its name.
+Changed on 2026-12-08 by the stock module refactor ([plan](../../../plans/2026-12-08-stock-module-refactor.md)): the path text of this file follows the new paths (`.../warehouse/stock/`, `/api/app/warehouse/stock/...`). No flow changes. `lib/item-stock-ledger.ts` keeps its name.
 
 Status: implemented on branch `feature/live-stock` (records 2026-12-01; designed by ARC 2026-12-01). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md) (approved 2026-12-01). This file is the delta of the parent
 [item stock flow.md](../item-stock/flow.md). A flow, lock, or rule that this file does not name keeps the parent.
@@ -99,7 +99,7 @@ sequenceDiagram
     participant A as apps/api
     participant D as Postgres
     U->>W: klik SKU (Daftar, Ringkasan, or tab Stok)
-    W->>A: GET /api/app/warehouse/item-stock/{T}/:itemId/card?location_slug&stock_condition&period_month&period_month_to&page&take
+    W->>A: GET /api/app/warehouse/stock/{T}/:itemId/card?location_slug&stock_condition&period_month&period_month_to&page&take
     A->>A: requirePerm read, rate limit, validate query
     A->>D: item (live, type), Warehouses with a balance row, default Warehouse
     A->>D: summary (opening as-of, in, out)

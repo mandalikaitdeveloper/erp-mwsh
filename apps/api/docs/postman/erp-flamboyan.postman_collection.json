@@ -3557,7 +3557,7 @@
         },
         {
           "name": "Item Stock",
-          "description": "Item stock (docs/modules/warehouse/item-stock/api.md, docs/modules/warehouse/item-stock-live/api.md). Base path: /api/app/warehouse/item-stock/{fg,rm}. One live balance per item, Warehouse, and condition; the ledger is the history (ADR 0023). Own tables and ledger, no link to the old stock. FG reject (S7b) has six requests under /fg/reject: list, create, detail, reverse, attachment upload, and attachment download (the 4xx cases are saved as examples). The import Saldo Awal (S7d) has five requests per type under /import: template, preview, preview reload, execute, and status (the 4xx cases are saved as examples). Set item_stock_import_id from the preview answer.",
+          "description": "Item stock (docs/modules/warehouse/item-stock/api.md, docs/modules/warehouse/item-stock-live/api.md). Base path: /api/app/warehouse/stock/{fg,rm}. One live balance per item, Warehouse, and condition; the ledger is the history (ADR 0023). Own tables and ledger, no link to the old stock. FG reject (S7b) has six requests under /fg/reject: list, create, detail, reverse, attachment upload, and attachment download (the 4xx cases are saved as examples). The import Saldo Awal (S7d) has five requests per type under /import: template, preview, preview reload, execute, and status (the 4xx cases are saved as examples). Set item_stock_import_id from the preview answer.",
           "item": [
             {
               "name": "List Item Stock FG (Daftar)",
@@ -3570,7 +3570,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg?page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg?page=1&take=25&sortBy=sku&sortOrder=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3578,7 +3578,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg"
                   ],
                   "query": [
@@ -3633,7 +3633,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/summary?period_month=2026-10&period_month_to=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/summary?period_month=2026-10&period_month_to=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3641,7 +3641,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "summary"
                   ],
@@ -3694,7 +3694,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/00000000-0000-4000-8000-000000000001/card?stock_condition=GOOD&period_month=2026-11&period_month_to=2026-12&page=1&take=25",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/00000000-0000-4000-8000-000000000001/card?stock_condition=GOOD&period_month=2026-11&period_month_to=2026-12&page=1&take=25",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3702,7 +3702,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "00000000-0000-4000-8000-000000000001",
                     "card"
@@ -3753,7 +3753,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/locations",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/locations",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3761,7 +3761,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "locations"
                   ]
@@ -3788,7 +3788,7 @@
                   "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"mode\": \"IN\",\n  \"qty\": 5,\n  \"reason\": \"Saldo awal\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-0000000000aa\"\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/adjust",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/adjust",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3796,7 +3796,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "adjust"
                   ]
@@ -3819,7 +3819,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/condition?search=DOC&move=GOOD_REJECT&page=1&take=25&sortBy=created_at&sortOrder=desc",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/condition?search=DOC&move=GOOD_REJECT&page=1&take=25&sortBy=created_at&sortOrder=desc",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -3827,7 +3827,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "condition"
                       ],
@@ -3878,7 +3878,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/condition",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/condition",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -3886,7 +3886,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "condition"
                       ]
@@ -3913,7 +3913,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/condition",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/condition",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -3921,7 +3921,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "condition"
                       ]
@@ -3948,7 +3948,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/condition",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/condition",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -3956,7 +3956,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "condition"
                       ]
@@ -3979,7 +3979,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/condition/{{item_stock_condition_slug}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/condition/{{item_stock_condition_slug}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -3987,7 +3987,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "condition",
                         "{{item_stock_condition_slug}}"
@@ -4011,7 +4011,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/condition/{{item_stock_condition_slug}}/reverse",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/condition/{{item_stock_condition_slug}}/reverse",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4019,7 +4019,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "condition",
                         "{{item_stock_condition_slug}}",
@@ -4044,7 +4044,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/condition/{{item_stock_condition_slug}}/attachments",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/condition/{{item_stock_condition_slug}}/attachments",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4052,7 +4052,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "condition",
                         "{{item_stock_condition_slug}}",
@@ -4093,7 +4093,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/condition/{{item_stock_condition_slug}}/attachments/{{item_stock_condition_attachment_slug}}/download",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/condition/{{item_stock_condition_slug}}/attachments/{{item_stock_condition_attachment_slug}}/download",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4101,7 +4101,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "condition",
                         "{{item_stock_condition_slug}}",
@@ -4130,7 +4130,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/outlet-return?search=RET&page=1&take=25",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/outlet-return?search=RET&page=1&take=25",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4138,7 +4138,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "outlet-return"
                       ],
@@ -4172,7 +4172,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/outlet-return/outlet-options?location_slug=gudang-jakarta-pusat",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/outlet-return/outlet-options?location_slug=gudang-jakarta-pusat",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4180,7 +4180,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "outlet-return",
                         "outlet-options"
@@ -4210,7 +4210,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/outlet-return",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/outlet-return",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4218,7 +4218,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "outlet-return"
                       ]
@@ -4241,7 +4241,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/outlet-return/{{item_stock_outlet_return_slug}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/outlet-return/{{item_stock_outlet_return_slug}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4249,7 +4249,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "outlet-return",
                         "{{item_stock_outlet_return_slug}}"
@@ -4273,7 +4273,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/outlet-return/{{item_stock_outlet_return_slug}}/reverse",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/outlet-return/{{item_stock_outlet_return_slug}}/reverse",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4281,7 +4281,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "outlet-return",
                         "{{item_stock_outlet_return_slug}}",
@@ -4306,7 +4306,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/outlet-return/{{item_stock_outlet_return_slug}}/attachments",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/outlet-return/{{item_stock_outlet_return_slug}}/attachments",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4314,7 +4314,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "outlet-return",
                         "{{item_stock_outlet_return_slug}}",
@@ -4355,7 +4355,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/outlet-return/{{item_stock_outlet_return_slug}}/attachments/{{item_stock_outlet_return_attachment_slug}}/download",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/outlet-return/{{item_stock_outlet_return_slug}}/attachments/{{item_stock_outlet_return_attachment_slug}}/download",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4363,7 +4363,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "outlet-return",
                         "{{item_stock_outlet_return_slug}}",
@@ -4392,7 +4392,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/disposal?search=DSP&status=WAITING_APPROVAL&page=1&take=25",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/disposal?search=DSP&status=WAITING_APPROVAL&page=1&take=25",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4400,7 +4400,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "disposal"
                       ],
@@ -4439,7 +4439,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/disposal/item-options?location_slug=gudang-jakarta-pusat&search=GOR&take=25",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/disposal/item-options?location_slug=gudang-jakarta-pusat&search=GOR&take=25",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4447,7 +4447,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "disposal",
                         "item-options"
@@ -4486,7 +4486,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/disposal",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/disposal",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4494,7 +4494,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "disposal"
                       ]
@@ -4517,7 +4517,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/disposal/{{item_stock_disposal_slug}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/disposal/{{item_stock_disposal_slug}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4525,7 +4525,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "disposal",
                         "{{item_stock_disposal_slug}}"
@@ -4549,7 +4549,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/disposal/{{item_stock_disposal_slug}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/disposal/{{item_stock_disposal_slug}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4557,7 +4557,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "disposal",
                         "{{item_stock_disposal_slug}}"
@@ -4585,7 +4585,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/disposal/{{item_stock_disposal_slug}}/cancel",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/disposal/{{item_stock_disposal_slug}}/cancel",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4593,7 +4593,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "disposal",
                         "{{item_stock_disposal_slug}}",
@@ -4622,7 +4622,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/disposal/{{item_stock_disposal_slug}}/approve",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/disposal/{{item_stock_disposal_slug}}/approve",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4630,7 +4630,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "disposal",
                         "{{item_stock_disposal_slug}}",
@@ -4655,7 +4655,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/disposal/{{item_stock_disposal_slug}}/attachments",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/disposal/{{item_stock_disposal_slug}}/attachments",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4663,7 +4663,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "disposal",
                         "{{item_stock_disposal_slug}}",
@@ -4704,7 +4704,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/disposal/{{item_stock_disposal_slug}}/attachments/{{item_stock_disposal_attachment_slug}}/download",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/disposal/{{item_stock_disposal_slug}}/attachments/{{item_stock_disposal_attachment_slug}}/download",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -4712,7 +4712,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "disposal",
                         "{{item_stock_disposal_slug}}",
@@ -4745,7 +4745,7 @@
                   "raw": "{\n  \"query\": {\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/report/csv",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/report/csv",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -4753,7 +4753,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "report",
                     "csv"
@@ -4781,7 +4781,7 @@
                   "raw": "{\n  \"query\": {\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/report/print",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/report/print",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -4789,7 +4789,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "report",
                     "print"
@@ -4817,7 +4817,7 @@
                   "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"opening\",\n    \"in\",\n    \"out\",\n    \"closing\",\n    \"available\"\n  ]\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/summary/report/csv",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/summary/report/csv",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -4825,7 +4825,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "summary",
                     "report",
@@ -4854,7 +4854,7 @@
                   "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"opening\",\n    \"in\",\n    \"out\",\n    \"closing\",\n    \"available\"\n  ]\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/summary/report/print",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/summary/report/print",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -4862,7 +4862,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "summary",
                     "report",
@@ -4883,7 +4883,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm?page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm?page=1&take=25&sortBy=sku&sortOrder=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -4891,7 +4891,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm"
                   ],
                   "query": [
@@ -4946,7 +4946,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/summary?period_month=2026-10&period_month_to=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/summary?period_month=2026-10&period_month_to=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -4954,7 +4954,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "summary"
                   ],
@@ -5007,7 +5007,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/00000000-0000-4000-8000-000000000001/card?stock_condition=GOOD&period_month=2026-11&period_month_to=2026-12&page=1&take=25",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/00000000-0000-4000-8000-000000000001/card?stock_condition=GOOD&period_month=2026-11&period_month_to=2026-12&page=1&take=25",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5015,7 +5015,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "00000000-0000-4000-8000-000000000001",
                     "card"
@@ -5066,7 +5066,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/locations",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/locations",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5074,7 +5074,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "locations"
                   ]
@@ -5101,7 +5101,7 @@
                   "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"mode\": \"IN\",\n  \"qty\": 2.5,\n  \"reason\": \"Saldo awal\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-0000000000aa\"\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/adjust",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/adjust",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5109,7 +5109,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "adjust"
                   ]
@@ -5136,7 +5136,7 @@
                   "raw": "{\n  \"query\": {\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/report/csv",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/report/csv",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5144,7 +5144,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "report",
                     "csv"
@@ -5172,7 +5172,7 @@
                   "raw": "{\n  \"query\": {\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/report/print",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/report/print",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5180,7 +5180,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "report",
                     "print"
@@ -5208,7 +5208,7 @@
                   "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"opening\",\n    \"in\",\n    \"out\",\n    \"closing\",\n    \"available\"\n  ]\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/summary/report/csv",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/summary/report/csv",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5216,7 +5216,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "summary",
                     "report",
@@ -5245,7 +5245,7 @@
                   "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"opening\",\n    \"in\",\n    \"out\",\n    \"closing\",\n    \"available\"\n  ]\n}"
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/summary/report/print",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/summary/report/print",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5253,7 +5253,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "summary",
                     "report",
@@ -5274,7 +5274,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat/item-stock?item_type=FG&include_zero=false&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat/stock?item_type=FG&include_zero=false&page=1&take=25&sortBy=sku&sortOrder=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5283,7 +5283,7 @@
                     "app",
                     "warehouse",
                     "gudang-jakarta-pusat",
-                    "item-stock"
+                    "stock"
                   ],
                   "query": [
                     {
@@ -5334,7 +5334,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/template",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/template",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5342,7 +5342,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "import",
                     "template"
@@ -5362,7 +5362,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/template",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/template",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5370,7 +5370,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "template"
@@ -5398,7 +5398,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/template",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/template",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5406,7 +5406,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "template"
@@ -5451,7 +5451,7 @@
                   ]
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5459,7 +5459,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "import",
                     "preview"
@@ -5479,7 +5479,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5487,7 +5487,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview"
@@ -5530,7 +5530,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5538,7 +5538,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview"
@@ -5581,7 +5581,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5589,7 +5589,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview"
@@ -5632,7 +5632,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5640,7 +5640,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview"
@@ -5683,7 +5683,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5691,7 +5691,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview"
@@ -5734,7 +5734,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5742,7 +5742,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview"
@@ -5785,7 +5785,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5793,7 +5793,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview"
@@ -5836,7 +5836,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5844,7 +5844,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview"
@@ -5889,7 +5889,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview/{{item_stock_import_id}}",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview/{{item_stock_import_id}}",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -5897,7 +5897,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "import",
                     "preview",
@@ -5918,7 +5918,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview/{{item_stock_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview/{{item_stock_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5926,7 +5926,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview",
@@ -5955,7 +5955,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview/{{item_stock_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/preview/{{item_stock_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -5963,7 +5963,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "preview",
@@ -6007,7 +6007,7 @@
                   }
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/execute",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -6015,7 +6015,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "import",
                     "execute"
@@ -6039,7 +6039,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/execute",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6047,7 +6047,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "execute"
@@ -6088,7 +6088,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/execute",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6096,7 +6096,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "execute"
@@ -6137,7 +6137,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/execute",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6145,7 +6145,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "execute"
@@ -6182,7 +6182,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/execute",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6190,7 +6190,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "execute"
@@ -6229,7 +6229,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/status/{{item_stock_import_id}}",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/status/{{item_stock_import_id}}",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -6237,7 +6237,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "fg",
                     "import",
                     "status",
@@ -6258,7 +6258,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/status/{{item_stock_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/status/{{item_stock_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6266,7 +6266,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "status",
@@ -6295,7 +6295,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/status/{{item_stock_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/fg/import/status/{{item_stock_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6303,7 +6303,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "fg",
                         "import",
                         "status",
@@ -6334,7 +6334,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/template",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/template",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -6342,7 +6342,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "import",
                     "template"
@@ -6362,7 +6362,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/template",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/template",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6370,7 +6370,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "template"
@@ -6398,7 +6398,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/template",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/template",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6406,7 +6406,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "template"
@@ -6451,7 +6451,7 @@
                   ]
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -6459,7 +6459,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "import",
                     "preview"
@@ -6479,7 +6479,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6487,7 +6487,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview"
@@ -6530,7 +6530,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6538,7 +6538,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview"
@@ -6581,7 +6581,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6589,7 +6589,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview"
@@ -6632,7 +6632,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6640,7 +6640,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview"
@@ -6683,7 +6683,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6691,7 +6691,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview"
@@ -6734,7 +6734,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6742,7 +6742,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview"
@@ -6785,7 +6785,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6793,7 +6793,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview"
@@ -6836,7 +6836,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6844,7 +6844,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview"
@@ -6889,7 +6889,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview/{{item_stock_import_id}}",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview/{{item_stock_import_id}}",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -6897,7 +6897,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "import",
                     "preview",
@@ -6918,7 +6918,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview/{{item_stock_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview/{{item_stock_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6926,7 +6926,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview",
@@ -6955,7 +6955,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview/{{item_stock_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/preview/{{item_stock_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -6963,7 +6963,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "preview",
@@ -7007,7 +7007,7 @@
                   }
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/execute",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -7015,7 +7015,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "import",
                     "execute"
@@ -7039,7 +7039,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/execute",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7047,7 +7047,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "execute"
@@ -7088,7 +7088,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/execute",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7096,7 +7096,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "execute"
@@ -7137,7 +7137,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/execute",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7145,7 +7145,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "execute"
@@ -7182,7 +7182,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/execute",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7190,7 +7190,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "execute"
@@ -7229,7 +7229,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/status/{{item_stock_import_id}}",
+                  "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/status/{{item_stock_import_id}}",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -7237,7 +7237,7 @@
                     "api",
                     "app",
                     "warehouse",
-                    "item-stock",
+                    "stock",
                     "rm",
                     "import",
                     "status",
@@ -7258,7 +7258,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/status/{{item_stock_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/status/{{item_stock_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7266,7 +7266,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "status",
@@ -7295,7 +7295,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/status/{{item_stock_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/rm/import/status/{{item_stock_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7303,7 +7303,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "rm",
                         "import",
                         "status",
@@ -7337,7 +7337,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet?search=GOR&outlet=otl-tp&page=1&take=25",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet?search=GOR&outlet=otl-tp&page=1&take=25",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7345,7 +7345,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet"
                       ],
                       "query": [
@@ -7381,7 +7381,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/report?format=csv",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/report?format=csv",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7389,7 +7389,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "report"
                       ],
@@ -7414,7 +7414,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/options?take=500",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/options?take=500",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7422,7 +7422,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "options"
                       ],
@@ -7447,7 +7447,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/:itemId/card?outlet=otl-tp",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/:itemId/card?outlet=otl-tp",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7455,7 +7455,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         ":itemId",
                         "card"
@@ -7485,7 +7485,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/adjust",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/adjust",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7493,7 +7493,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "adjust"
                       ]
@@ -7525,7 +7525,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/condition",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/condition",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7533,7 +7533,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "condition"
                       ]
@@ -7561,7 +7561,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/condition/:slug",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/condition/:slug",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7569,7 +7569,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "condition",
                         ":slug"
@@ -7593,7 +7593,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/condition/:slug/reverse",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/condition/:slug/reverse",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7601,7 +7601,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "condition",
                         ":slug",
@@ -7636,7 +7636,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/template",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/sales-import/template",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7644,7 +7644,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "sales-import",
                         "template"
@@ -7664,7 +7664,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/preview",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/sales-import/preview",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7672,7 +7672,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "sales-import",
                         "preview"
@@ -7707,7 +7707,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/preview/{{sales_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/sales-import/preview/{{sales_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7715,7 +7715,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "sales-import",
                         "preview",
@@ -7740,7 +7740,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/execute",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/sales-import/execute",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7748,7 +7748,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "sales-import",
                         "execute"
@@ -7772,7 +7772,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/status/{{sales_import_id}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/sales-import/status/{{sales_import_id}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7780,7 +7780,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "sales-import",
                         "status",
@@ -7801,7 +7801,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import?sales_date_from=2026-12-01&sales_date_to=2026-12-31&outlet=otl-tp&status=POSTED&page=1&take=25",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/sales-import?sales_date_from=2026-12-01&sales_date_to=2026-12-31&outlet=otl-tp&status=POSTED&page=1&take=25",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7809,7 +7809,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "sales-import"
                       ],
@@ -7854,7 +7854,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/{{sales_import_slug}}",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/sales-import/{{sales_import_slug}}",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7862,7 +7862,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "sales-import",
                         "{{sales_import_slug}}"
@@ -7882,7 +7882,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/{{sales_import_slug}}/lines?search=GOR&outlet=otl-tp&page=1&take=25",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/sales-import/{{sales_import_slug}}/lines?search=GOR&outlet=otl-tp&page=1&take=25",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7890,7 +7890,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "sales-import",
                         "{{sales_import_slug}}",
@@ -7933,7 +7933,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/{{sales_import_slug}}/cancel",
+                      "raw": "{{base_url}}/api/app/warehouse/stock/outlet/sales-import/{{sales_import_slug}}/cancel",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7941,7 +7941,7 @@
                         "api",
                         "app",
                         "warehouse",
-                        "item-stock",
+                        "stock",
                         "outlet",
                         "sales-import",
                         "{{sales_import_slug}}",

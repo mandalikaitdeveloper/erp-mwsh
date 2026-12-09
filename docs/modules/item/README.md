@@ -270,7 +270,7 @@ Ready: 2026-11-27, user. A1–A7 accepted as defaults. Next: SA (`ui.md` require
 
 - Executor roster: Main executor `claude:haiku` (the agent advised `claude:opus` or `claude:sonnet`), FE executor `PENDING` — owner: user, blocks: execution.
 
-## Code paths after the SOP architecture refactor (2026-12-08, planned)
+## Code paths after the SOP architecture refactor (2026-12-08, implemented)
 
 Plan: [2026-12-08-stock-module-refactor](../../plans/2026-12-08-stock-module-refactor.md) (BR13, BR14, BR15, AC21–AC24). Decision: the user, 2026-12-08 (answer 2 of the Ready record). No behavior, wire, or table changes. Gate N1 refuses a `shared/` folder, and a new `internal/` folder, under `apps/api/src/modules`. Docs in `docs/modules/` that cite a `shared/` file (with a line number) cite history: use this map to find the file.
 
