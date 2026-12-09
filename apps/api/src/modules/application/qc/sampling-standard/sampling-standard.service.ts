@@ -2,11 +2,11 @@ import { QCInspectionLevel as INSPECTION_LEVELS } from "@erp/shared/enums";
 import { Prisma, type QCSamplingStandardStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
-import { isPrismaCheckViolationOn, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
+import { isPrismaCheckViolationOn, isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
+import { escapeLike } from "../../../../lib/sql-like.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
-    dateOnly,
     idempotencyConflict,
     jakartaToday,
     qcRequestHash,
@@ -16,11 +16,12 @@ import {
     type QCClient,
     type QCIdempotency,
 } from "../internal/qc.shared.js";
+import { samplingIsoMatrix } from "../internal/sampling-iso.shared.js";
 import {
     businessDateValue,
     insertSamplingMatrix,
+    isSamplingIsoRanges,
     loadStandard,
-    readActiveSamplingStandard,
     samplingStandardInclude,
     toDetail,
     toListItem,
@@ -33,20 +34,29 @@ import {
     ResponseQCSamplingStandardSchema,
     type QueryQCSamplingStandardDeleteDTO,
     type QueryQCSamplingStandardDTO,
+    type QueryQCSamplingStandardIsoMatrixDTO,
+    type RequestQCSamplingStandardArchiveDTO,
     type RequestQCSamplingStandardCreateDTO,
+    type RequestQCSamplingStandardCreateLegacyDTO,
     type RequestQCSamplingStandardPublishDTO,
+    type RequestQCSamplingStandardRestoreDTO,
     type RequestQCSamplingStandardSaveDTO,
+    type RequestQCSamplingStandardSaveLegacyDTO,
+    type RequestQCSamplingStandardSetDefaultDTO,
+    type ResponseQCSamplingIsoMatrixDTO,
     type ResponseQCSamplingStandardDTO,
     type ResponseQCSamplingStandardListItemDTO,
 } from "./sampling-standard.schema.js";
 
-// QC sampling standard: versions of the AQL matrix (docs/modules/qc/sampling-standard/). A draft is created, saved
-// whole, deleted, and published here. Lock order of each write (flow.md → Status lifecycle, D14): the advisory lock
-// of the idempotency key, then the replay read, then the table lock (create) or the standard row lock (save, publish,
-// delete), then the standard row, the ranges, and the cells. Each write is one READ COMMITTED transaction: the
-// database guards refuse another isolation level (data.md → Data rules). Each read is one read-only REPEATABLE READ
-// transaction with its statements in sequence: a save or a delete replaces or removes the rows of a draft, so a read of
-// several statements needs one snapshot (D12, L389). The guards check writes only, so they allow this read.
+// QC sampling standard: versions of the AQL matrix (docs/modules/qc/sampling-standard/ and its change
+// docs/modules/qc/sampling-standard-simplify/). A draft is created from the ISO matrix, saved whole, deleted, and
+// published; a published version takes the default mark, is archived, and is restored. Lock order of each write
+// (sampling-standard-simplify/flow.md → Locks, D14): the advisory lock of the idempotency key, the replay read, the
+// table lock in SHARE ROW EXCLUSIVE mode, then the standard rows FOR UPDATE in id order, then the ranges and the cells.
+// Each write is one READ COMMITTED transaction: the database guards refuse another isolation level (data.md → Data
+// rules). Each read is one read-only REPEATABLE READ transaction with its statements in sequence: a save or a delete
+// replaces or removes the rows of a draft, so a read of several statements needs one snapshot (D12, L389). The guards
+// check writes only, so they allow this read.
 
 export type SamplingStandardResult = ResponseQCSamplingStandardDTO & { replayed: boolean };
 
@@ -58,13 +68,43 @@ const READ_TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.Repea
 const samplingStandardNotFound = () => new NotFoundError("Standar sampling tidak ditemukan", "SAMPLING_STANDARD_NOT_FOUND");
 const draftExists = () => new ConflictError("Draft standar sampling sudah ada", "SAMPLING_STANDARD_DRAFT_EXISTS");
 const publishedVersion = () => new ConflictError("Versi standar sampling sudah terbit dan tidak dapat diubah", "SAMPLING_STANDARD_PUBLISHED");
+const nameTaken = () => new ConflictError("Nama standar sampling sudah dipakai versi lain. Pakai nama lain.", "SAMPLING_STANDARD_NAME_TAKEN");
+const notPublished = () => new ConflictError("Versi standar sampling tidak berstatus terbit", "SAMPLING_STANDARD_NOT_PUBLISHED");
+const notArchived = () => new ConflictError("Versi standar sampling tidak berstatus arsip", "SAMPLING_STANDARD_NOT_ARCHIVED");
+const isDefaultVersion = () =>
+    new ConflictError("Versi default tidak dapat diarsipkan. Jadikan versi lain default lebih dulu.", "SAMPLING_STANDARD_IS_DEFAULT");
+// BR20: the first send may have had an effect, so this code is not a post-replay code (flow.md → Post-replay codes).
+const replayUnavailable = () =>
+    new ConflictError("Hasil kiriman sebelumnya tidak tersedia. Muat ulang halaman untuk melihat data terbaru.", "IDEMPOTENCY_REPLAY_UNAVAILABLE");
+const legacyShape = () => new ValidationError("Format permintaan lama tidak didukung. Muat ulang halaman.");
+const notIsoRanges = () =>
+    new ValidationError("Rentang lot harus 15 rentang ISO 2859-1. Isi ulang matriks dari tabel ISO.", [
+        { path: ["ranges"], message: "Rentang lot harus 15 rentang ISO 2859-1. Isi ulang matriks dari tabel ISO." },
+    ]);
+
+// The unique expression index on lower(btrim(name)) (data.md → Column decisions, BR2).
+const NAME_INDEX = "qc_sampling_standards_name_key";
+
+/**
+ * A refusal of the name index. adapter-pg reports an expression index without a column name, so the quoted index
+ * name in the driver message is the carrier, as the CHECK names are for `violatesCheckConstraint`.
+ */
+const violatesNameIndex = (err: unknown): boolean => {
+    if (!isPrismaUniqueError(err)) return false;
+    const meta = (err as { meta?: { driverAdapterError?: { cause?: { originalMessage?: unknown } } } }).meta;
+    const message = meta?.driverAdapterError?.cause?.originalMessage;
+    return typeof message === "string" && message.includes(`"${NAME_INDEX}"`);
+};
 
 // ─── Idempotency and events (flow.md → Idempotency, S11, S14) ────────────────
 type SamplingStandardOperation =
     | "QC_SAMPLING_STANDARD_CREATE"
     | "QC_SAMPLING_STANDARD_SAVE"
     | "QC_SAMPLING_STANDARD_PUBLISH"
-    | "QC_SAMPLING_STANDARD_DELETE";
+    | "QC_SAMPLING_STANDARD_DELETE"
+    | "QC_SAMPLING_STANDARD_SET_DEFAULT"
+    | "QC_SAMPLING_STANDARD_ARCHIVE"
+    | "QC_SAMPLING_STANDARD_RESTORE";
 
 /**
  * Scope per operation and actor. The key is turned into lower case once: the lock, the read, the stored row, and
@@ -79,68 +119,99 @@ const idempotencyOf = (operation: SamplingStandardOperation, actor: QCActor, key
 /**
  * Steps 1 to 3 of flow.md → Idempotency: the advisory lock on scope and key, then the replay read. A parallel send of
  * the same key waits on the lock, so its read sees the committed event. The replay runs before every state guard (L232).
+ * An event stored before plan 2026-12-09 (`result_version` 1) holds an answer of the old shape: it answers 409
+ * IDEMPOTENCY_REPLAY_UNAVAILABLE before the hash check, and nothing is written (BR20).
  */
 async function lockKeyAndReplay(tx: QCClient, idempotency: QCIdempotency): Promise<SamplingStandardResult | null> {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${idempotency.scope}:${idempotency.key}`}::text, 0))`;
     const event = await tx.qCSamplingStandardEvent.findUnique({
         where: { idempotency_scope_idempotency_key: { idempotency_scope: idempotency.scope, idempotency_key: idempotency.key } },
-        select: { request_hash: true, result: true },
+        select: { request_hash: true, result: true, result_version: true },
     });
     if (!event) return null;
+    if (event.result_version === 1) throw replayUnavailable();
     if (event.request_hash !== idempotency.hash) throw idempotencyConflict();
     return { ...ResponseQCSamplingStandardSchema.parse(event.result), replayed: true };
 }
 
-// ─── Locks and matrix ────────────────────────────────────────────────────────
+/**
+ * Steps 1 and 2 of flow.md → Locks for every standard write: the key lock and the replay read, then the table lock in
+ * SHARE ROW EXCLUSIVE mode. Two standard writes never interleave; a decision (SHARE) waits for a standard write in
+ * progress, and a standard write waits for open decisions. `work` then takes its row locks and checks the state.
+ */
+const standardWrite = (idempotency: QCIdempotency, work: (tx: QCClient) => Promise<ResponseQCSamplingStandardDTO>): Promise<SamplingStandardResult> =>
+    prisma.$transaction(async (tx): Promise<SamplingStandardResult> => {
+        const replay = await lockKeyAndReplay(tx, idempotency);
+        if (replay) return replay;
+        await tx.$executeRaw`LOCK TABLE qc_sampling_standards IN SHARE ROW EXCLUSIVE MODE`;
+        return { ...(await work(tx)), replayed: false };
+    }, TX_OPTIONS);
+
+/**
+ * api.md → Old request shape (BR20): a create or save body from before this change only reads the event of its key.
+ * A `result_version` 1 event answers 409 IDEMPOTENCY_REPLAY_UNAVAILABLE; any other case answers 422 VALIDATION_ERROR.
+ * An old shape never writes, so it takes no lock.
+ */
+async function refuseLegacyShape(operation: SamplingStandardOperation, actor: QCActor, key: string): Promise<never> {
+    const event = await prisma.qCSamplingStandardEvent.findUnique({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: qcScope(operation, actor.id), idempotency_key: key.toLowerCase() } },
+        select: { result_version: true },
+    });
+    if (event?.result_version === 1) throw replayUnavailable();
+    throw legacyShape();
+}
+
+// ─── Locks ───────────────────────────────────────────────────────────────────
 type LockedStandard = { id: string; slug: string; status: QCSamplingStandardStatus; version: number };
+type LockedVersion = LockedStandard & { is_default: boolean };
 
 /**
  * Locks the standard row (FOR UPDATE, D14), then checks its state under that lock (D12): no row → 404, a published
- * version → 409 SAMPLING_STANDARD_PUBLISHED, another row version → 409 STALE_VERSION.
+ * or archived version → 409 SAMPLING_STANDARD_PUBLISHED (AC12), another row version → 409 STALE_VERSION.
  */
 async function lockDraft(tx: QCClient, slug: string, expectedVersion: number): Promise<LockedStandard> {
     const [row] = await tx.$queryRaw<LockedStandard[]>`
         SELECT id, slug, status::text AS status, version FROM qc_sampling_standards WHERE slug = ${slug} FOR UPDATE
     `;
     if (!row) throw samplingStandardNotFound();
-    if (row.status === "PUBLISHED") throw publishedVersion();
+    if (row.status !== "DRAFT") throw publishedVersion();
     if (row.version !== expectedVersion) throw staleVersion();
     return row;
 }
 
-/** BR3, BR15: the active version, else the latest published version (the highest number), else none: the template. */
-async function readCopySource(tx: QCClient, today: string): Promise<SamplingStandardRow | null> {
-    const active = await readActiveSamplingStandard(tx, today);
-    if (active) return active;
-    return tx.qCSamplingStandard.findFirst({ where: { status: "PUBLISHED" }, orderBy: { version_number: "desc" }, include: samplingStandardInclude });
+/**
+ * Step 3 of flow.md → Locks: the target row, and with `withDefault` the current default too, FOR UPDATE in id order.
+ * ORDER BY runs before the row locks, so two writers lock the two rows in one order.
+ */
+async function lockVersions(tx: QCClient, slug: string, withDefault: boolean): Promise<{ target?: LockedVersion; current?: LockedVersion }> {
+    const rows = withDefault
+        ? await tx.$queryRaw<LockedVersion[]>`
+            SELECT id, slug, status::text AS status, version, is_default FROM qc_sampling_standards
+             WHERE slug = ${slug} OR is_default ORDER BY id FOR UPDATE`
+        : await tx.$queryRaw<LockedVersion[]>`
+            SELECT id, slug, status::text AS status, version, is_default FROM qc_sampling_standards WHERE slug = ${slug} FOR UPDATE`;
+    return { target: rows.find((row) => row.slug === slug), current: rows.find((row) => row.is_default) };
 }
 
-/** The header of a new draft: the settings of the source, or the defaults of the template (BR15, T10.5). */
-const draftHeaderOf = (source: SamplingStandardRow | null) => {
-    const header = source ?? SAMPLING_TEMPLATE;
-    return {
-        document_code: header.document_code,
-        revision: header.revision,
-        basis: header.basis,
-        aql: header.aql,
-        default_level: header.default_level,
-        full_inspection_limit: header.full_inspection_limit,
-        notes: header.notes,
-    };
-};
+/** The checks of a transition under its row lock (D12): no row → 404, another status → `refusal`, another row version → STALE_VERSION. */
+function checkTransition(target: LockedVersion | undefined, status: QCSamplingStandardStatus, refusal: () => ConflictError, expectedVersion: number): LockedVersion {
+    if (!target) throw samplingStandardNotFound();
+    if (target.status !== status) throw refusal();
+    if (target.version !== expectedVersion) throw staleVersion();
+    return target;
+}
 
-// ─── Publish rules (BR5, api.md → Error cases) ───────────────────────────────
+// ─── Publish rules (BR5, BR8, api.md → Error cases) ──────────────────────────
 // The service checks the stored draft under its row lock and names the first cause. The database guards repeat the
 // rules (data.md → Data rules): they are the second line, for a writer that skips the service.
 
 /** The field or the range of a refused publish, and the text that names the cause. */
 type PublishCause = { path: Array<string | number>; message: string };
-type PublishRefusalCode = "SAMPLING_STANDARD_INCOMPLETE" | "SAMPLING_STANDARD_EFFECTIVE_DATE_PAST";
 type StoredRange = SamplingStandardRow["ranges"][number];
 
 /** 422 with the cause in the message and in `details`; the page shows it above "Info Umum" (ui.md → States). */
-const publishRefused = (code: PublishRefusalCode, cause: PublishCause): ValidationError =>
-    new ValidationError(`Standar tidak dapat diterbitkan. ${cause.message}`, [cause], 422, code);
+const publishRefused = (cause: PublishCause): ValidationError =>
+    new ValidationError(`Standar tidak dapat diterbitkan. ${cause.message}`, [cause], 422, "SAMPLING_STANDARD_INCOMPLETE");
 
 const LOT_NUMBER = new Intl.NumberFormat("id-ID");
 const lotsLabel = (from: number, to: number): string =>
@@ -174,29 +245,25 @@ function boundsCause(range: StoredRange, next: StoredRange | undefined, index: n
     return null;
 }
 
-/** BR5 on the stored draft, in the order of the page: the document fields, then the ranges in lot order. */
+/**
+ * BR5 and BR8 on the stored draft, in the order of the page: the name, then the ranges in lot order. The document
+ * code and the revision are no longer causes (AC6). An ISO draft needs the 15 ISO ranges (BR4); a legacy draft
+ * (iso_based false, BR19) keeps the old range policy.
+ */
 function incompleteCause(standard: SamplingStandardRow): PublishCause | null {
     // A value of white space only is blank, as for the CHECK rule `~ '[^[:space:]]'` (data.md → Column decisions).
-    if (standard.document_code.trim() === "") return { path: ["document_code"], message: "Kode Dokumen masih kosong. Isi Kode Dokumen." };
-    if (standard.revision.trim() === "") return { path: ["revision"], message: "Revisi masih kosong. Isi Revisi." };
+    if (standard.name.trim() === "") return { path: ["name"], message: "Nama masih kosong. Isi Nama." };
     const { ranges } = standard;
     if (ranges.length === 0) return { path: ["ranges"], message: "Belum ada rentang lot. Tambah minimal 1 rentang." };
     if (ranges.length > QC_SAMPLING_MAX_RANGES) {
         return { path: ["ranges"], message: `Rentang lot ada ${ranges.length}, paling banyak ${QC_SAMPLING_MAX_RANGES}. Gabungkan rentang.` };
     }
+    if (standard.iso_based && !isSamplingIsoRanges(ranges)) {
+        return { path: ["ranges"], message: "Rentang lot harus 15 rentang ISO 2859-1. Isi ulang matriks dari tabel ISO." };
+    }
     for (const [index, range] of ranges.entries()) {
         const cause = cellsCause(range, index) ?? boundsCause(range, ranges[index + 1], index);
         if (cause) return cause;
-    }
-    return null;
-}
-
-/** The first refusal of a publish: BR5, then the effective date against `today`, the business date in Asia/Jakarta. */
-function publishRefusal(standard: SamplingStandardRow, today: string): ValidationError | null {
-    const incomplete = incompleteCause(standard);
-    if (incomplete) return publishRefused("SAMPLING_STANDARD_INCOMPLETE", incomplete);
-    if (dateOnly(standard.effective_from) < today) {
-        return publishRefused("SAMPLING_STANDARD_EFFECTIVE_DATE_PAST", { path: ["effective_from"], message: "Tanggal berlaku sudah lewat. Ubah tanggal berlaku." });
     }
     return null;
 }
@@ -215,36 +282,61 @@ const violatesCheckConstraint = (err: unknown, constraint: string): boolean =>
 /** A refusal of a publish guard as the 422 of the service rule that it repeats; null for any other error. */
 function publishGuardRefusal(err: unknown): ValidationError | null {
     if (isPrismaCheckViolationOn(err, PUBLISH_RANGES_RULE)) {
-        return publishRefused("SAMPLING_STANDARD_INCOMPLETE", {
+        return publishRefused({
             path: ["ranges"],
-            message: "Rentang lot harus bersambung, hanya rentang terakhir terbuka, dan setiap rentang punya 7 sel.",
+            message: "Rentang lot harus 15 rentang ISO 2859-1 (versi lama: bersambung, hanya rentang terakhir terbuka), dan setiap rentang punya 7 sel.",
         });
     }
     if (violatesCheckConstraint(err, PUBLISHED_FIELDS_RULE)) {
-        return publishRefused("SAMPLING_STANDARD_INCOMPLETE", { path: [], message: "Kode Dokumen atau Revisi masih kosong. Isi keduanya." });
+        return publishRefused({ path: [], message: "Nomor versi atau data terbit masih kosong." });
     }
     return null;
 }
 
 // ─── Read ────────────────────────────────────────────────────────────────────
-// The draft first, then the versions by number, newest first; id is the last tie-break (api.md → List query, D10).
-const LIST_ORDER = [{ version_number: { sort: "desc", nulls: "first" } }, { id: "asc" }] satisfies Prisma.QCSamplingStandardOrderByWithRelationInput[];
-
 /** Marks the read transaction read-only; the snapshot starts at the first read after it (backend-database, L389). */
 const beginRead = async (tx: QCClient): Promise<void> => {
     await tx.$executeRaw`SET TRANSACTION READ ONLY`;
 };
 
+/**
+ * The filter of the list: the status, and a part of the name with case ignored (N5). `escapeLike` makes `%` and `_`
+ * of the search term literal.
+ */
+const listWhere = (status: QCSamplingStandardStatus | undefined, search: string | null): Prisma.Sql => {
+    const conditions: Prisma.Sql[] = [];
+    if (status) conditions.push(Prisma.sql`status = ${status}::"QCSamplingStandardStatus"`);
+    if (search !== null) conditions.push(Prisma.sql`name ILIKE ${`%${escapeLike(search)}%`} ESCAPE '\\'`);
+    return conditions.length === 0 ? Prisma.empty : Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
+};
+
+/**
+ * Fixed order (api.md → List query, D10): with a search, the exact name first (case and outer spaces ignored, as the
+ * name index), so every version is reachable inside the list window; then the draft, the default, the published
+ * versions by number newest first, and the archived ones. The enum order is DRAFT, PUBLISHED, ARCHIVED; id is the last tie-break.
+ */
+const listOrder = (search: string | null): Prisma.Sql => Prisma.sql`ORDER BY ${
+    search === null ? Prisma.empty : Prisma.sql`(lower(btrim(name)) = lower(${search})) DESC,`
+} status, is_default DESC, version_number DESC NULLS FIRST, id`;
+
 export const list = async (query: QueryQCSamplingStandardDTO): Promise<PaginatedResponse<ResponseQCSamplingStandardListItemDTO, QueryQCSamplingStandardDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
-    const where: Prisma.QCSamplingStandardWhereInput = query.status ? { status: query.status } : {};
-    // Two reads for any page size, in sequence on one snapshot: the page and the count (D09). The default mark is a
-    // column of the row (BR9), so no read selects a version by date. One connection runs one statement at a time.
+    const search = query.search?.trim() || null;
+    const where = listWhere(query.status, search);
+    // Three reads for any page size, in sequence on one snapshot: the ids of the page, its rows, and the count (D09).
+    // The default mark is a column of the row (BR9), so no read selects a version by date.
     return prisma.$transaction(async (tx) => {
         await beginRead(tx);
-        const rows = await tx.qCSamplingStandard.findMany({ where, orderBy: LIST_ORDER, skip, take });
-        const total = await tx.qCSamplingStandard.count({ where });
-        return { items: rows.map((row) => toListItem(row)), total, page: query.page, take, query };
+        const page = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM qc_sampling_standards ${where} ${listOrder(search)} OFFSET ${skip} LIMIT ${take}`;
+        const rows = await tx.qCSamplingStandard.findMany({ where: { id: { in: page.map((row) => row.id) } } });
+        const [{ total }] = await tx.$queryRaw<[{ total: number }]>`SELECT count(*)::int AS total FROM qc_sampling_standards ${where}`;
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        const items = page.flatMap(({ id }) => {
+            const row = byId.get(id);
+            return row ? [toListItem(row)] : [];
+        });
+        return { items, total, page: query.page, take, query };
     }, READ_TX_OPTIONS);
 };
 
@@ -258,109 +350,136 @@ export const detail = async (slug: string): Promise<ResponseQCSamplingStandardDT
         return toDetail(row);
     }, READ_TX_OPTIONS);
 
-// ─── Writes ──────────────────────────────────────────────────────────────────
+/** The ISO matrix of one AQL value for the edit form (BR4, BR6). Pure: no version is read. */
+export const isoMatrix = (query: QueryQCSamplingStandardIsoMatrixDTO): ResponseQCSamplingIsoMatrixDTO => ({
+    aql: query.aql,
+    ranges: samplingIsoMatrix(query.aql).map((range) => ({
+        lot_min: range.lot_min,
+        lot_max: range.lot_max,
+        cells: range.cells.map((cell) => ({ level: cell.level, sample_size: cell.sample_size, ac: cell.ac, re: cell.ac + 1 })),
+    })),
+});
+
+// ─── Draft writes ────────────────────────────────────────────────────────────
 /**
- * "Buat Versi Baru" (BR3, BR15): a draft that copies the active version, else the latest published version, else
- * the template, with today in Asia/Jakarta as its effective date. Throws 409 SAMPLING_STANDARD_DRAFT_EXISTS and
- * 409 IDEMPOTENCY_CONFLICT.
+ * "Buat Versi Baru" (BR1, BR4, AC1): a draft with the name, the AQL value, and the level of the request, the ISO matrix
+ * of that AQL value, empty document fields, and today in Asia/Jakarta as its effective date. No version is copied.
+ * Throws 409 SAMPLING_STANDARD_DRAFT_EXISTS, 409 SAMPLING_STANDARD_NAME_TAKEN, and 409 IDEMPOTENCY_CONFLICT.
  */
 export const create = async (data: RequestQCSamplingStandardCreateDTO, actor: QCActor): Promise<SamplingStandardResult> => {
-    const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_CREATE", actor, data.idempotency_key, { slug: "" });
+    const { idempotency_key: key, ...body } = data;
+    const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_CREATE", actor, key, body);
     try {
-        return await prisma.$transaction(async (tx): Promise<SamplingStandardResult> => {
-            const replay = await lockKeyAndReplay(tx, idempotency);
-            if (replay) return replay;
-            // data.md → Seed: the table lock comes before the read of the source, so the source is chosen apart
-            // from the seed and from every change of a standard row.
-            await tx.$executeRaw`LOCK TABLE qc_sampling_standards IN SHARE ROW EXCLUSIVE MODE`;
-            const today = jakartaToday();
-            const source = await readCopySource(tx, today);
+        return await standardWrite(idempotency, async (tx) => {
             const created = await tx.qCSamplingStandard.create({
                 data: {
                     slug: `qcs-${crypto.randomUUID()}`,
-                    // BR1: the name of the request. Plan 2026-12-09 T9 builds the rest from the AQL value and the level.
                     name: data.name,
-                    ...draftHeaderOf(source),
-                    effective_from: businessDateValue(today),
+                    aql: data.aql,
+                    default_level: data.default_level,
+                    // The document code, the revision, the basis, and the notes take their empty column defaults (AC6).
+                    full_inspection_limit: SAMPLING_TEMPLATE.full_inspection_limit,
+                    effective_from: businessDateValue(jakartaToday()),
                     created_by: actor.email,
                 },
                 select: { id: true, slug: true },
             });
-            await insertSamplingMatrix(tx, created.id, source?.ranges ?? SAMPLING_TEMPLATE.ranges);
+            await insertSamplingMatrix(tx, created.id, samplingIsoMatrix(data.aql));
             const draft = toDetail(await loadStandard(tx, created.id));
             await writeEvent(tx, { event_type: "CREATED", standard: created, actor, idempotency, after: draft, result: draft });
-            return { ...draft, replayed: false };
-        }, TX_OPTIONS);
+            return draft;
+        });
     } catch (err) {
-        // BR3, E03: the one-draft index decides; no read checks it first.
+        // BR3, E03: the one-draft index decides; BR2: the name index decides. No read checks either first.
         if (isPrismaUniqueErrorOn(err, "status")) throw draftExists();
+        if (violatesNameIndex(err)) throw nameTaken();
+        throw err;
+    }
+};
+
+/** The old "Buat Versi Baru" body (only the key): never writes (BR20). Throws 409 IDEMPOTENCY_REPLAY_UNAVAILABLE or 422. */
+export const createLegacy = (data: RequestQCSamplingStandardCreateLegacyDTO, actor: QCActor): Promise<never> =>
+    refuseLegacyShape("QC_SAMPLING_STANDARD_CREATE", actor, data.idempotency_key);
+
+/**
+ * "Simpan" (BR4, BR19): replaces the whole draft, its name, ranges, and cells included, and raises `version` by 1.
+ * The ranges are the 15 ISO ranges, also for a legacy draft, which keeps iso_based false. Throws 404
+ * SAMPLING_STANDARD_NOT_FOUND, 409 SAMPLING_STANDARD_PUBLISHED, 409 STALE_VERSION, 409 SAMPLING_STANDARD_NAME_TAKEN,
+ * 409 IDEMPOTENCY_CONFLICT, and 422 VALIDATION_ERROR.
+ */
+export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO, actor: QCActor): Promise<SamplingStandardResult> => {
+    const { idempotency_key: key, ...body } = data;
+    const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_SAVE", actor, key, { slug, ...body });
+    try {
+        return await standardWrite(idempotency, async (tx) => {
+            const locked = await lockDraft(tx, slug, data.expected_version);
+            // A draft rule (flow.md → Status lifecycle): a published or archived version answers its 409 first (AC12).
+            if (!isSamplingIsoRanges(data.ranges)) throw notIsoRanges();
+            // before_state is read under the row lock, before any row changes (data.md → Data rules).
+            const before = toDetail(await loadStandard(tx, locked.id));
+            await tx.qCSamplingStandard.update({
+                where: { id: locked.id },
+                data: {
+                    name: data.name,
+                    document_code: data.document_code,
+                    revision: data.revision,
+                    basis: data.basis,
+                    aql: data.aql,
+                    default_level: data.default_level,
+                    full_inspection_limit: data.full_inspection_limit,
+                    // The save body has no effective date: the draft keeps its creation date (api.md → Contract changes).
+                    notes: data.notes,
+                    version: { increment: 1 },
+                },
+            });
+            // The cells go with the cascade of their ranges.
+            await tx.qCSamplingRange.deleteMany({ where: { standard_id: locked.id } });
+            await insertSamplingMatrix(tx, locked.id, data.ranges);
+            const after = toDetail(await loadStandard(tx, locked.id));
+            await writeEvent(tx, { event_type: "UPDATED", standard: locked, actor, idempotency, before, after, result: after });
+            return after;
+        });
+    } catch (err) {
+        if (violatesNameIndex(err)) throw nameTaken();
         throw err;
     }
 };
 
 /**
- * "Simpan" (BR4): replaces the whole draft, its ranges and cells included, and raises `version` by 1. Throws 404
- * SAMPLING_STANDARD_NOT_FOUND, 409 SAMPLING_STANDARD_PUBLISHED, 409 STALE_VERSION, and 409 IDEMPOTENCY_CONFLICT.
+ * The old "Simpan" body (with effective_from, without name): never writes (BR20). The slug is not part of the key
+ * scope. Throws 409 IDEMPOTENCY_REPLAY_UNAVAILABLE or 422 VALIDATION_ERROR.
  */
-export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO, actor: QCActor): Promise<SamplingStandardResult> => {
-    const { idempotency_key: key, ...body } = data;
-    const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_SAVE", actor, key, { slug, ...body });
-    return prisma.$transaction(async (tx): Promise<SamplingStandardResult> => {
-        const replay = await lockKeyAndReplay(tx, idempotency);
-        if (replay) return replay;
-        const locked = await lockDraft(tx, slug, data.expected_version);
-        // before_state is read under the row lock, before any row changes (data.md → Data rules).
-        const before = toDetail(await loadStandard(tx, locked.id));
-        await tx.qCSamplingStandard.update({
-            where: { id: locked.id },
-            data: {
-                document_code: data.document_code,
-                revision: data.revision,
-                basis: data.basis,
-                aql: data.aql,
-                default_level: data.default_level,
-                full_inspection_limit: data.full_inspection_limit,
-                // The save body has no effective date: the draft keeps its creation date (api.md → Contract changes).
-                notes: data.notes,
-                version: { increment: 1 },
-            },
-        });
-        // The cells go with the cascade of their ranges.
-        await tx.qCSamplingRange.deleteMany({ where: { standard_id: locked.id } });
-        await insertSamplingMatrix(tx, locked.id, data.ranges);
-        const after = toDetail(await loadStandard(tx, locked.id));
-        await writeEvent(tx, { event_type: "UPDATED", standard: locked, actor, idempotency, before, after, result: after });
-        return { ...after, replayed: false };
-    }, TX_OPTIONS);
-};
+export const saveLegacy = (_slug: string, data: RequestQCSamplingStandardSaveLegacyDTO, actor: QCActor): Promise<never> =>
+    refuseLegacyShape("QC_SAMPLING_STANDARD_SAVE", actor, data.idempotency_key);
 
 /**
- * "Terbitkan" (BR2, BR5, BR6): the stored draft becomes the next version, with `version_number` = highest + 1.
- * Order (flow.md → Main flow — publish, D14): the key lock and the replay read, the row lock and its state checks,
- * then under that lock before_state, BR5, and the date; then the update, which the publish guard checks again, and
- * the event. Throws 404 SAMPLING_STANDARD_NOT_FOUND, 409 SAMPLING_STANDARD_PUBLISHED, 409 STALE_VERSION,
- * 409 IDEMPOTENCY_CONFLICT, 422 SAMPLING_STANDARD_INCOMPLETE, and 422 SAMPLING_STANDARD_EFFECTIVE_DATE_PAST.
+ * "Terbitkan" (BR2, BR5, BR6, BR8, BR9): the stored draft becomes the next version, with `version_number` = highest + 1,
+ * and takes the default mark when no default exists (AC8). No date rule: the draft keeps its creation date. Order
+ * (flow.md → Locks): the key lock and the replay read, the table lock, the row lock and its state checks, then under
+ * that lock before_state and BR5; then the update, which the publish guard checks again, and the event. Throws 404
+ * SAMPLING_STANDARD_NOT_FOUND, 409 SAMPLING_STANDARD_PUBLISHED, 409 STALE_VERSION, 409 IDEMPOTENCY_CONFLICT, and 422
+ * SAMPLING_STANDARD_INCOMPLETE.
  */
 export const publish = async (slug: string, data: RequestQCSamplingStandardPublishDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const { idempotency_key: key, ...body } = data;
     const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_PUBLISH", actor, key, { slug, ...body });
     try {
-        return await prisma.$transaction(async (tx): Promise<SamplingStandardResult> => {
-            const replay = await lockKeyAndReplay(tx, idempotency);
-            if (replay) return replay;
+        return await standardWrite(idempotency, async (tx) => {
             const locked = await lockDraft(tx, slug, data.expected_version);
             // A matrix write needs this row lock (data.md → Lock protocol), so before_state and the rules read the
             // matrix that the update publishes.
             const draft = await loadStandard(tx, locked.id);
             const before = toDetail(draft);
-            const today = jakartaToday();
-            const refusal = publishRefusal(draft, today);
-            if (refusal) throw refusal;
+            const cause = incompleteCause(draft);
+            if (cause) throw publishRefused(cause);
+            // The table lock keeps every other standard write out, so the highest number and the default are stable.
             const { _max } = await tx.qCSamplingStandard.aggregate({ _max: { version_number: true } });
+            const defaults = await tx.qCSamplingStandard.count({ where: { is_default: true } });
             await tx.qCSamplingStandard.update({
                 where: { id: locked.id },
                 data: {
                     status: "PUBLISHED",
+                    is_default: defaults === 0,
                     version_number: (_max.version_number ?? 0) + 1,
                     published_by: actor.email,
                     published_at: new Date(),
@@ -369,8 +488,8 @@ export const publish = async (slug: string, data: RequestQCSamplingStandardPubli
             });
             const after = toDetail(await loadStandard(tx, locked.id));
             await writeEvent(tx, { event_type: "PUBLISHED", standard: locked, actor, idempotency, before, after, result: after });
-            return { ...after, replayed: false };
-        }, TX_OPTIONS);
+            return after;
+        });
     } catch (err) {
         throw publishGuardRefusal(err) ?? err;
     }
@@ -383,13 +502,85 @@ export const publish = async (slug: string, data: RequestQCSamplingStandardPubli
  */
 export const remove = async (slug: string, query: QueryQCSamplingStandardDeleteDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_DELETE", actor, query.idempotency_key, { slug, expected_version: query.expected_version });
-    return prisma.$transaction(async (tx): Promise<SamplingStandardResult> => {
-        const replay = await lockKeyAndReplay(tx, idempotency);
-        if (replay) return replay;
+    return standardWrite(idempotency, async (tx) => {
         const locked = await lockDraft(tx, slug, query.expected_version);
         const before = toDetail(await loadStandard(tx, locked.id));
         await tx.qCSamplingStandard.delete({ where: { id: locked.id } });
         await writeEvent(tx, { event_type: "DELETED", standard: locked, actor, idempotency, before, result: before });
-        return { ...before, replayed: false };
-    }, TX_OPTIONS);
+        return before;
+    });
+};
+
+// ─── Status and default transitions (flow.md → Status lifecycle) ─────────────
+type TransitionInput = RequestQCSamplingStandardSetDefaultDTO | RequestQCSamplingStandardArchiveDTO | RequestQCSamplingStandardRestoreDTO;
+
+/** The hash of a transition holds the slug of the path and the row version (S11). */
+const transitionIdempotency = (operation: SamplingStandardOperation, actor: QCActor, slug: string, data: TransitionInput): QCIdempotency =>
+    idempotencyOf(operation, actor, data.idempotency_key, { slug, expected_version: data.expected_version });
+
+/**
+ * "Jadikan Default" (BR9, AC9): the mark moves from the current default to this PUBLISHED version in one transaction;
+ * each changed row raises `version` by 1. The default itself keeps its row and stores the event. The event names the
+ * old default in before_state. Throws 404 SAMPLING_STANDARD_NOT_FOUND, 409 SAMPLING_STANDARD_NOT_PUBLISHED, 409
+ * STALE_VERSION, and 409 IDEMPOTENCY_CONFLICT.
+ */
+export const setDefault = async (slug: string, data: RequestQCSamplingStandardSetDefaultDTO, actor: QCActor): Promise<SamplingStandardResult> => {
+    const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_SET_DEFAULT", actor, slug, data);
+    return standardWrite(idempotency, async (tx) => {
+        const { target, current } = await lockVersions(tx, slug, true);
+        const locked = checkTransition(target, "PUBLISHED", notPublished, data.expected_version);
+        const before = toDetail(await loadStandard(tx, locked.id));
+        if (current?.id !== locked.id) {
+            // The partial unique index allows one default at a time, so the old mark goes first (D13).
+            if (current) await tx.qCSamplingStandard.update({ where: { id: current.id }, data: { is_default: false, version: { increment: 1 } } });
+            await tx.qCSamplingStandard.update({ where: { id: locked.id }, data: { is_default: true, version: { increment: 1 } } });
+        }
+        const after = toDetail(await loadStandard(tx, locked.id));
+        await writeEvent(tx, {
+            event_type: "DEFAULT_SET",
+            standard: locked,
+            actor,
+            idempotency,
+            before,
+            after,
+            result: after,
+            previous_default_slug: current?.slug ?? null,
+        });
+        return after;
+    });
+};
+
+/**
+ * "Arsipkan" (BR10, AC10): PUBLISHED → ARCHIVED; never the default (AB7). Throws 404 SAMPLING_STANDARD_NOT_FOUND, 409
+ * SAMPLING_STANDARD_NOT_PUBLISHED, 409 STALE_VERSION, 409 SAMPLING_STANDARD_IS_DEFAULT, and 409 IDEMPOTENCY_CONFLICT.
+ */
+export const archive = async (slug: string, data: RequestQCSamplingStandardArchiveDTO, actor: QCActor): Promise<SamplingStandardResult> => {
+    const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_ARCHIVE", actor, slug, data);
+    return standardWrite(idempotency, async (tx) => {
+        const { target } = await lockVersions(tx, slug, false);
+        const locked = checkTransition(target, "PUBLISHED", notPublished, data.expected_version);
+        if (locked.is_default) throw isDefaultVersion();
+        const before = toDetail(await loadStandard(tx, locked.id));
+        await tx.qCSamplingStandard.update({ where: { id: locked.id }, data: { status: "ARCHIVED", version: { increment: 1 } } });
+        const after = toDetail(await loadStandard(tx, locked.id));
+        await writeEvent(tx, { event_type: "ARCHIVED", standard: locked, actor, idempotency, before, after, result: after });
+        return after;
+    });
+};
+
+/**
+ * "Pulihkan" (BR10, AC11): ARCHIVED → PUBLISHED, without the default mark. Throws 404 SAMPLING_STANDARD_NOT_FOUND, 409
+ * SAMPLING_STANDARD_NOT_ARCHIVED, 409 STALE_VERSION, and 409 IDEMPOTENCY_CONFLICT.
+ */
+export const restore = async (slug: string, data: RequestQCSamplingStandardRestoreDTO, actor: QCActor): Promise<SamplingStandardResult> => {
+    const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_RESTORE", actor, slug, data);
+    return standardWrite(idempotency, async (tx) => {
+        const { target } = await lockVersions(tx, slug, false);
+        const locked = checkTransition(target, "ARCHIVED", notArchived, data.expected_version);
+        const before = toDetail(await loadStandard(tx, locked.id));
+        await tx.qCSamplingStandard.update({ where: { id: locked.id }, data: { status: "PUBLISHED", version: { increment: 1 } } });
+        const after = toDetail(await loadStandard(tx, locked.id));
+        await writeEvent(tx, { event_type: "RESTORED", standard: locked, actor, idempotency, before, after, result: after });
+        return after;
+    });
 };

@@ -1,11 +1,14 @@
 import type { Prisma, QCFullInspectionReason, QCInspectionLevel, QCSamplingStandardEventType } from "@prisma/client";
 import type { QCSamplingPlanStoredDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import type {
-    ResponseQCSamplingStandardDTO,
-    ResponseQCSamplingStandardListItemDTO,
+import {
+    QC_SAMPLING_AQL_VALUES,
+    QCSamplingAqlSchema,
+    type ResponseQCSamplingStandardDTO,
+    type ResponseQCSamplingStandardListItemDTO,
 } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import type { SamplingPlanStandard } from "./sampling-plan.calc.utils.js";
 import { dateOnly, toQcResultJson, type QCActor, type QCClient, type QCIdempotency } from "./qc.shared.js";
+import { samplingIsoMatrix, type SamplingIsoCell } from "./sampling-iso.shared.js";
 
 // The active version of the sampling standard (BR6, flow.md → Status lifecycle). The sampling standard service and
 // the Incoming service both read it, so it lives in the shared folder of the qc feature (A02). Each reader takes the
@@ -167,27 +170,59 @@ export const toListItem = (row: StandardHeader): ResponseQCSamplingStandardListI
     published_at: row.published_at,
 });
 
+// ─── ISO comparison (BR4, BR5, BR19) ─────────────────────────────────────────
+
+/** The 15 lot ranges of ISO 2859-1 Table I. Table I does not depend on the AQL value, so any of the six gives them. */
+export const SAMPLING_ISO_BOUNDS: ReadonlyArray<Readonly<{ lot_min: number; lot_max: number | null }>> = samplingIsoMatrix(QC_SAMPLING_AQL_VALUES[0])
+    .map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max }));
+
+/** True when `ranges`, in any order, are the 15 ISO ranges bound for bound: the matrix of every new version (BR4). */
+export const isSamplingIsoRanges = (ranges: ReadonlyArray<{ lot_min: number; lot_max: number | null }>): boolean => {
+    if (ranges.length !== SAMPLING_ISO_BOUNDS.length) return false;
+    const sorted = [...ranges].sort((left, right) => left.lot_min - right.lot_min);
+    return sorted.every((range, index) => range.lot_min === SAMPLING_ISO_BOUNDS[index]?.lot_min && range.lot_max === SAMPLING_ISO_BOUNDS[index]?.lot_max);
+};
+
+const isoCellKey = (lotMin: number, lotMax: number | null, level: string): string => `${lotMin}:${lotMax ?? ""}:${level}`;
+
 /**
- * The detail adds the matrix; each cell carries Re = Ac + 1 (BR1). The ISO comparison of a cell (BR5) needs the ISO
- * table of every AQL value, which plan 2026-12-09 T8 adds and T9 reads here. Until then the three ISO fields are
- * empty on every version, as api.md → Version response gives them on a legacy version (BR19).
+ * The ISO cells of a version by range and level, or null for a legacy version (iso_based false, BR19). The check
+ * qc_sampling_standards_iso_check keeps the AQL value of an ISO version one of the six (BR3).
  */
-export const toDetail = (row: SamplingStandardRow): ResponseQCSamplingStandardDTO => ({
-    ...toListItem(row),
-    ranges: row.ranges.map((range) => ({
-        lot_min: range.lot_min,
-        lot_max: range.lot_max,
-        cells: range.cells.map((cell) => ({
-            level: cell.level,
-            sample_size: cell.sample_size,
-            ac: cell.ac,
-            re: cell.ac + 1,
-            iso_sample_size: null,
-            iso_ac: null,
-            is_corrected: null,
+const isoCellsOf = (row: Pick<SamplingStandardRow, "iso_based" | "aql">): Map<string, SamplingIsoCell> | null => {
+    if (!row.iso_based) return null;
+    const aql = QCSamplingAqlSchema.safeParse(row.aql.toNumber());
+    if (!aql.success) return null;
+    return new Map(samplingIsoMatrix(aql.data).flatMap((range) => range.cells.map((cell) => [isoCellKey(range.lot_min, range.lot_max, cell.level), cell] as const)));
+};
+
+/**
+ * The detail adds the matrix; each cell carries Re = Ac + 1 (BR1) and its ISO comparison (BR5, api.md → Version
+ * response): n unit and Ac of the ISO cell of the version's AQL value, and "Dikoreksi" when either differs. A legacy
+ * version (BR19) and a cell outside the ISO ranges have the three fields empty.
+ */
+export const toDetail = (row: SamplingStandardRow): ResponseQCSamplingStandardDTO => {
+    const isoCells = isoCellsOf(row);
+    return {
+        ...toListItem(row),
+        ranges: row.ranges.map((range) => ({
+            lot_min: range.lot_min,
+            lot_max: range.lot_max,
+            cells: range.cells.map((cell) => {
+                const iso = isoCells?.get(isoCellKey(range.lot_min, range.lot_max, cell.level));
+                return {
+                    level: cell.level,
+                    sample_size: cell.sample_size,
+                    ac: cell.ac,
+                    re: cell.ac + 1,
+                    iso_sample_size: iso?.sample_size ?? null,
+                    iso_ac: iso?.ac ?? null,
+                    is_corrected: iso ? iso.sample_size !== cell.sample_size || iso.ac !== cell.ac : null,
+                };
+            }),
         })),
-    })),
-});
+    };
+};
 
 /** One read of the standard, its ranges, and its cells: a statement per table, never one per range (D09). */
 export const loadStandard = (client: QCClient, id: string): Promise<SamplingStandardRow> =>
@@ -209,6 +244,14 @@ type EventInput = {
     after?: ResponseQCSamplingStandardDTO;
     /** The first answer; a replay returns it (S11). */
     result: ResponseQCSamplingStandardDTO;
+    /** A default move only: the slug of the default before the move, kept in before_state (flow.md → Status lifecycle). */
+    previous_default_slug?: string | null;
+};
+
+const beforeStateOf = (input: EventInput): Prisma.InputJsonObject | undefined => {
+    if (!input.before) return undefined;
+    const state = stateOf(input.before);
+    return input.previous_default_slug === undefined ? state : { ...state, previous_default_slug: input.previous_default_slug };
 };
 
 /** The one event row of an accepted write, in its transaction: the audit record (S14) and the replay record (S11). */
@@ -223,7 +266,7 @@ export async function writeEvent(tx: QCClient, input: EventInput): Promise<void>
             idempotency_scope: input.idempotency.scope,
             idempotency_key: input.idempotency.key,
             request_hash: input.idempotency.hash,
-            ...(input.before && { before_state: stateOf(input.before) }),
+            ...(input.before && { before_state: beforeStateOf(input) }),
             ...(input.after && { after_state: stateOf(input.after) }),
             result: toQcResultJson(input.result),
         },

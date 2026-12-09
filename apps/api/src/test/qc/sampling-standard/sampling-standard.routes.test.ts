@@ -22,6 +22,8 @@ import {
     commitTemplateVersion,
     connectTestClient,
     contiguousBounds,
+    createInputFor,
+    ISO_BOUNDS,
     matrixOf,
     samplingState,
     saveInputFrom,
@@ -86,7 +88,8 @@ const send = async (request: WriteRequest, bearer?: string): Promise<Response> =
     });
 const read = (path: string, bearer?: string): Promise<Response> => send({ method: "GET", path }, bearer);
 
-const createRequest = (key = newKey()): WriteRequest => ({ method: "POST", path: BASE, body: { idempotency_key: key } });
+// Plan 2026-12-09 T9: the create body holds the name, the AQL value, and the level (BR1, BR4).
+const createRequest = (key = newKey()): WriteRequest => ({ method: "POST", path: BASE, body: createInputFor(key) });
 const saveRequest = (draft: ResponseQCSamplingStandardDTO, overrides: Parameters<typeof saveInputFrom>[1] = {}): WriteRequest =>
     ({ method: "PUT", path: `${BASE}/${draft.slug}`, body: saveInputFrom(draft, overrides) });
 const publishRequest = (draft: ResponseQCSamplingStandardDTO, overrides: Record<string, unknown> = {}): WriteRequest =>
@@ -296,11 +299,13 @@ describe("T13.4 422 VALIDATION_ERROR through the route; nothing stored", () => {
     test("T13.4 control: a PUT whose last range has lot_max null answers 200 and stores the open range", async () => {
         const draft = await seedDraft();
 
-        const res = await send(saveRequest(draft, { ranges: matrixOf([[2, 8], [9, 15], [16, null]]) }), tokens.manager);
+        // Plan 2026-12-09 BR4: a save holds the 15 ISO ranges; the last one is open.
+        const res = await send(saveRequest(draft, { ranges: matrixOf(ISO_BOUNDS) }), tokens.manager);
 
         expect(res.status).toBe(200);
-        expect((await detailOf(res)).ranges.map((range) => range.lot_max)).toEqual([8, 15, null]);
-        expect(await storedRangesOf(draft.slug)).toEqual([{ lot_min: 2, lot_max: 8 }, { lot_min: 9, lot_max: 15 }, { lot_min: 16, lot_max: null }]);
+        expect((await detailOf(res)).ranges.map((range) => range.lot_max)).toEqual(ISO_BOUNDS.map(([, lotMax]) => lotMax));
+        expect((await storedRangesOf(draft.slug)).at(-1)).toEqual({ lot_min: 500_001, lot_max: null });
+        expect(await storedRangesOf(draft.slug)).toEqual(ISO_BOUNDS.map(([lotMin, lotMax]) => ({ lot_min: lotMin, lot_max: lotMax })));
     });
 });
 
@@ -718,8 +723,13 @@ describe("T47.1 BB2 (AC2): PUT and DELETE of a published version", () => {
     });
 });
 
-describe("T47.2 BB3 (AC3): POST create copies its source and takes today in Asia/Jakarta", () => {
-    test("T47.2 BB3 with an active version the draft copies its 105 cells and settings; effective_from is today in Asia/Jakarta", async () => {
+// Plan 2026-12-09 T9 (BR1, BR4, AC1): create no longer copies a version. The draft holds the request, empty document
+// fields, the ISO matrix of its AQL value, and today in Asia/Jakarta, whatever versions exist.
+describe("T47.2 BB3 (AC3): POST create builds from its request and takes today in Asia/Jakarta", () => {
+    /** The settings of a create from createInputFor: AQL 4,0, Level II, the template limit, empty document fields (AC6). */
+    const REQUEST_SETTINGS = { document_code: "", revision: "", basis: "", aql: 4, default_level: "II", full_inspection_limit: 0, notes: "" } as const;
+
+    test("T47.2 BB3 with an active version that has a corrected cell, the draft holds the 105 ISO cells of AQL 4,0 and the request settings, not a copy; effective_from is today in Asia/Jakarta", async () => {
         const ranges = withCell(templateRanges(), 281, "III", { sample_size: 60, ac: 6 });
         const active = await commitTemplateVersion(observer, 1, { ...SOURCE_HEADER, effective_from: "2026-07-13", ranges });
         const source = await service.detail(active.slug);
@@ -732,18 +742,16 @@ describe("T47.2 BB3 (AC3): POST create copies its source and takes today in Asia
         const draft = await detailOf(res);
         expect(draft.status).toBe("DRAFT");
         expect(draft.ranges.flatMap((range) => range.cells)).toHaveLength(105);
-        expect(draft.ranges).toEqual(source.ranges);
-        expect(settingsOf(draft)).toEqual(settingsOf(source));
+        expect(draft.ranges.flatMap((range) => range.cells).every((cell) => cell.is_corrected === false)).toBe(true);
+        expect(draft.ranges).not.toEqual(source.ranges);
+        expect(settingsOf(draft)).toEqual(REQUEST_SETTINGS);
         expect([todayBefore, todayAfter]).toContain(draft.effective_from);
-        expect(draft.effective_from).not.toBe(source.effective_from);
     });
 
-    test("T47.2 BB3 with only future published versions the draft copies the highest version number; effective_from is today in Asia/Jakarta", async () => {
-        // Opposite order (L481): version 1 starts after version 2, so a copy by date would take version 1.
+    test("T47.2 BB3 with only future published versions the draft copies none of them; effective_from is today in Asia/Jakarta", async () => {
         await commitTemplateVersion(observer, 1, { effective_from: "2099-03-01", document_code: "V-1" });
         const latestRanges = withCell(templateRanges(), 16, "III", { sample_size: 20, ac: 1 });
-        const latest = await commitTemplateVersion(observer, 2, { ...SOURCE_HEADER, document_code: "V-2", effective_from: "2099-02-01", ranges: latestRanges });
-        const source = await service.detail(latest.slug);
+        await commitTemplateVersion(observer, 2, { ...SOURCE_HEADER, document_code: "V-2", effective_from: "2099-02-01", ranges: latestRanges });
 
         const todayBefore = jakartaToday();
         const res = await send(createRequest(), tokens.manager);
@@ -751,9 +759,8 @@ describe("T47.2 BB3 (AC3): POST create copies its source and takes today in Asia
 
         expect(res.status).toBe(201);
         const draft = await detailOf(res);
-        expect(settingsOf(draft)).toEqual(settingsOf(source));
-        expect(draft.document_code).toBe("V-2");
-        expect(draft.ranges).toEqual(source.ranges);
+        expect(settingsOf(draft)).toEqual(REQUEST_SETTINGS);
+        expect(draft.ranges.map((range) => [range.lot_min, range.lot_max])).toEqual(ISO_BOUNDS.map(([lotMin, lotMax]) => [lotMin, lotMax]));
         expect([todayBefore, todayAfter]).toContain(draft.effective_from);
     });
 });

@@ -10,10 +10,13 @@ import {
     foreignKeyViolation,
     insertCells,
     insertDraftWithMatrix,
+    insertLegacyStandard,
     insertMatrix,
     insertPublishedStandard,
+    ISO_BOUNDS,
     insertRanges,
     insertStandard,
+    outcome,
     planInsert,
     probe,
     publishUpdate,
@@ -43,6 +46,9 @@ const RULE = {
     insertAsDraft: "qc_sampling_standards_insert_as_draft",
     publishedFrozen: "qc_sampling_standards_published_frozen",
     publishRanges: "qc_sampling_standards_publish_ranges",
+    insertIsoBased: "qc_sampling_standards_insert_iso_based",
+    isoBasedFixed: "qc_sampling_standards_iso_based_fixed",
+    isoCheck: "qc_sampling_standards_iso_check",
     parentMove: "qc_sampling_matrix_parent_move",
     draftParent: "qc_sampling_matrix_draft_parent",
     planFrozen: "qc_decision_sampling_plans_frozen",
@@ -200,7 +206,8 @@ describe("T9.5 parent move (N1)", () => {
     });
 });
 
-describe("T9.6 publish guard (AB10)", () => {
+describe("T9.6 publish guard (AB10, BR19)", () => {
+    // A version from before plan 2026-12-09 (iso_based false) keeps the old range policy (BR19).
     const refused: Array<{ name: string; bounds: readonly LotBounds[]; sixCells?: boolean; message: string }> = [
         { name: "no range", bounds: [], message: "has 0 ranges" },
         { name: "a gap (2–8, 10–15)", bounds: [[2, 8], [10, 15], [16, null]], message: "must be contiguous" },
@@ -212,8 +219,8 @@ describe("T9.6 publish guard (AB10)", () => {
     ];
 
     for (const row of refused) {
-        test(`T9.6 a publish with ${row.name} is refused by the publish guard; the standard stays a draft`, async () => {
-            const draft = await insertStandard(db);
+        test(`T9.6 a legacy publish with ${row.name} is refused by the publish guard; the standard stays a draft`, async () => {
+            const draft = await insertLegacyStandard(db);
             const ranges = await insertRanges(db, draft.id, row.bounds);
             await insertCells(db, ranges.map((range) => range.id));
             if (row.sixCells) await db.query(sql`DELETE FROM "qc_sampling_cells" WHERE "range_id" = ${ranges[0]!.id} AND "level" = 'III'`);
@@ -227,13 +234,179 @@ describe("T9.6 publish guard (AB10)", () => {
     }
 
     for (const count of [1, 50]) {
-        test(`T9.6 a publish with ${count} contiguous range${count === 1 ? "" : "s"} passes`, async () => {
-            const draft = await insertStandard(db);
+        test(`T9.6 a legacy publish with ${count} contiguous range${count === 1 ? "" : "s"} passes`, async () => {
+            const draft = await insertLegacyStandard(db);
             await insertMatrix(db, draft.id, contiguousBounds(count));
 
             expect(await probe(db, publishUpdate(draft.id, 1))).toBeNull();
         });
     }
+
+    // AB11, BR4: a version built from the ISO table publishes only with the 15 ISO ranges, bound for bound.
+    const movedBound: LotBounds[] = ISO_BOUNDS.map(([lotMin, lotMax], index) => {
+        if (index === 1) return [lotMin, 16] as const;
+        if (index === 2) return [17, lotMax] as const;
+        return [lotMin, lotMax] as const;
+    });
+    const isoRefused: Array<{ name: string; bounds: readonly LotBounds[] }> = [
+        { name: "two contiguous ranges", bounds: contiguousBounds(2) },
+        { name: "the 15 ranges with one contiguous bound moved", bounds: movedBound },
+        { name: "14 of the 15 ranges, the last one open", bounds: [...ISO_BOUNDS.slice(0, 13), [150001, null]] },
+    ];
+
+    for (const row of isoRefused) {
+        test(`T9.6 an ISO publish with ${row.name} is refused by the publish guard; the standard stays a draft (AB11)`, async () => {
+            const draft = await insertStandard(db);
+            await insertMatrix(db, draft.id, row.bounds);
+
+            const result = await probe(db, publishUpdate(draft.id, 1));
+
+            expect(result).toMatchObject(checkViolation(RULE.publishRanges));
+            expect(result?.message).toContain("must hold the 15 ISO 2859-1 ranges");
+            expect(await standardStatus(db, draft.id)).toBe("DRAFT");
+        });
+    }
+
+    test("T9.6 an ISO publish with a range of six cells is refused by the publish guard", async () => {
+        const draft = await insertStandard(db);
+        const ranges = await insertMatrix(db, draft.id, ISO_BOUNDS);
+        await db.query(sql`DELETE FROM "qc_sampling_cells" WHERE "range_id" = ${ranges[3]!.id} AND "level" = 'S2'`);
+
+        const result = await probe(db, publishUpdate(draft.id, 1));
+
+        expect(result).toMatchObject(checkViolation(RULE.publishRanges));
+        expect(result?.message).toContain("do not have seven cells");
+    });
+
+    test("T9.6 an ISO publish with the 15 ISO ranges passes", async () => {
+        const draft = await insertStandard(db);
+        await insertMatrix(db, draft.id, ISO_BOUNDS);
+
+        expect(await probe(db, publishUpdate(draft.id, 1))).toBeNull();
+    });
+});
+
+describe("AB11 a new version is built from the ISO table (BR3, BR4, BR19)", () => {
+    test("AB11 an insert with iso_based false is refused by the insert guard; nothing is stored", async () => {
+        const before = await samplingState(db);
+
+        expect(await probe(db, standardInsert({ iso_based: false }).query)).toMatchObject(checkViolation(RULE.insertIsoBased));
+        expect(await samplingState(db)).toBe(before);
+    });
+
+    test("AB11 an insert with AQL 3,0 is refused with 23514 qc_sampling_standards_iso_check", async () => {
+        expect(await probe(db, standardInsert({ aql: "3.000" }).query)).toMatchObject(checkViolation(RULE.isoCheck));
+    });
+
+    test("AB11 an update of a draft to AQL 3,0 is refused with 23514 qc_sampling_standards_iso_check", async () => {
+        const draft = await insertDraftWithMatrix(db, { bounds: ISO_BOUNDS });
+
+        expect(await probe(db, sql`UPDATE "qc_sampling_standards" SET "aql" = 3 WHERE "id" = ${draft.id}`)).toMatchObject(checkViolation(RULE.isoCheck));
+    });
+
+    test("AB11 a publish of a two-range draft that also sets iso_based false is refused; the standard stays an ISO draft", async () => {
+        const draft = await insertDraftWithMatrix(db);
+
+        const result = await probe(db, sql`
+            UPDATE "qc_sampling_standards"
+               SET "status" = 'PUBLISHED', "iso_based" = false, "is_default" = true, "version_number" = 1,
+                   "published_by" = 'kepala-qc@test.local', "published_at" = TIMESTAMP '2026-12-05 03:00:00'
+             WHERE "id" = ${draft.id}`);
+
+        expect(result).toMatchObject(checkViolation(RULE.isoBasedFixed));
+        const { rows } = await db.query<{ status: string; iso_based: boolean }>(sql`
+            SELECT "status"::text AS "status", "iso_based" FROM "qc_sampling_standards" WHERE "id" = ${draft.id}`);
+        expect(rows).toEqual([{ status: "DRAFT", iso_based: true }]);
+    });
+
+    test("AB11 an update of iso_based on a legacy draft is refused; the draft stays legacy (BR19)", async () => {
+        const legacy = await insertLegacyStandard(db);
+
+        expect(await probe(db, sql`UPDATE "qc_sampling_standards" SET "iso_based" = true WHERE "id" = ${legacy.id}`)).toMatchObject(
+            checkViolation(RULE.isoBasedFixed),
+        );
+    });
+
+    test("AB11 a legacy draft publishes with three ranges and an AQL outside the six (BR19)", async () => {
+        const legacy = await insertLegacyStandard(db, { aql: "3.000" });
+        await insertMatrix(db, legacy.id, [[2, 8], [9, 500], [501, null]]);
+
+        expect(await probe(db, publishUpdate(legacy.id, 1))).toBeNull();
+    });
+});
+
+describe("AB7 the default is never archived, by direct SQL (BR9, BR10, D13)", () => {
+    const DEFAULT_EXISTS = "qc_sampling_standards_default_exists";
+    // The deferred rule runs at the commit; SET CONSTRAINTS ... IMMEDIATE runs it now, inside the test transaction.
+    const checkDefaultNow = sql`SET CONSTRAINTS "qc_sampling_standards_default_exists" IMMEDIATE`;
+    const defaults = async (): Promise<Array<{ id: string; status: string }>> => {
+        const { rows } = await db.query<{ id: string; status: string }>(sql`
+            SELECT "id", "status"::text AS "status" FROM "qc_sampling_standards" WHERE "is_default"`);
+        return rows;
+    };
+
+    test("AB7 one statement that unsets the default and archives it is refused by the state guard; one PUBLISHED default stays", async () => {
+        const first = await insertPublishedStandard(db, 1);
+        await insertPublishedStandard(db, 2);
+
+        const result = await probe(db, sql`UPDATE "qc_sampling_standards" SET "is_default" = false, "status" = 'ARCHIVED' WHERE "id" = ${first.id}`);
+
+        expect(result).toMatchObject(checkViolation("qc_sampling_standards_default_archive"));
+        expect(await defaults()).toEqual([{ id: first.id, status: "PUBLISHED" }]);
+    });
+
+    test("AB7 two statements, unset the default then archive it, are refused at the check of the deferred rule", async () => {
+        const first = await insertPublishedStandard(db, 1);
+        await insertPublishedStandard(db, 2);
+        await db.query(sql`SAVEPOINT two_statements`);
+
+        await db.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = false WHERE "id" = ${first.id}`);
+        await db.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED' WHERE "id" = ${first.id}`);
+        const result = await outcome(db, checkDefaultNow);
+        await db.query(sql`ROLLBACK TO SAVEPOINT two_statements`);
+
+        expect(result).toMatchObject(checkViolation(DEFAULT_EXISTS));
+        expect(await defaults()).toEqual([{ id: first.id, status: "PUBLISHED" }]);
+    });
+
+    test("AB7 control: move the default to version 2, then archive version 1, passes the deferred rule", async () => {
+        const first = await insertPublishedStandard(db, 1);
+        const second = await insertPublishedStandard(db, 2);
+
+        await db.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = false WHERE "id" = ${first.id}`);
+        await db.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = true WHERE "id" = ${second.id}`);
+        await db.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED' WHERE "id" = ${first.id}`);
+
+        expect(await probe(db, checkDefaultNow)).toBeNull();
+        expect(await defaults()).toEqual([{ id: second.id, status: "PUBLISHED" }]);
+    });
+
+    test("AB7 a second default is refused at once on qc_sampling_standards_one_default_key (AB6)", async () => {
+        await insertPublishedStandard(db, 1);
+        const second = await insertPublishedStandard(db, 2);
+
+        expect(await probe(db, sql`UPDATE "qc_sampling_standards" SET "is_default" = true WHERE "id" = ${second.id}`)).toMatchObject(
+            uniqueViolation("qc_sampling_standards_one_default_key"),
+        );
+    });
+
+    test("AB7 guard probe (L036): with the deferred rule disabled, the two-statement archive passes; so the case above sees the rule", async () => {
+        const first = await insertPublishedStandard(db, 1);
+        await insertPublishedStandard(db, 2);
+        // An ALTER TABLE needs a table without pending trigger events: the publish of version 2 queued one.
+        await db.query(checkDefaultNow);
+        await db.query(sql`SET CONSTRAINTS "qc_sampling_standards_default_exists" DEFERRED`);
+        await db.query(sql`SAVEPOINT rule_probe`);
+        // Inside this test transaction only: the ALTER TABLE rolls back with it (L214).
+        await db.query(sql`ALTER TABLE "qc_sampling_standards" DISABLE TRIGGER "qc_sampling_standards_default_exists"`);
+
+        await db.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = false WHERE "id" = ${first.id}`);
+        await db.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED' WHERE "id" = ${first.id}`);
+        const withoutRule = await outcome(db, checkDefaultNow);
+        await db.query(sql`ROLLBACK TO SAVEPOINT rule_probe`);
+
+        expect(withoutRule).toBeNull();
+    });
 });
 
 describe("T9.7 standard CHECK rules", () => {
@@ -253,20 +426,16 @@ describe("T9.7 standard CHECK rules", () => {
         });
     }
 
-    const refusedPublishes: Array<{ name: string; draft: StandardInput; publish: Parameters<typeof publishUpdate>[2] }> = [
-        { name: "an empty document_code", draft: { document_code: "" }, publish: {} },
-        { name: "a document_code of one tab", draft: { document_code: "\t" }, publish: {} },
-        { name: "an empty revision", draft: { revision: "" }, publish: {} },
-        { name: "a revision of one line break", draft: { revision: "\n" }, publish: {} },
-        { name: "no version_number", draft: {}, publish: { version_number: null } },
-        { name: "no published_by", draft: {}, publish: { published_by: null } },
-        { name: "no published_at", draft: {}, publish: { published_at: false } },
+    const refusedPublishes: Array<{ name: string; publish: Parameters<typeof publishUpdate>[2] }> = [
+        { name: "no version_number", publish: { version_number: null } },
+        { name: "no published_by", publish: { published_by: null } },
+        { name: "no published_at", publish: { published_at: false } },
     ];
 
     for (const row of refusedPublishes) {
         test(`T9.7 a publish with ${row.name} on a matrix that passes the publish guard is refused with 23514 qc_sampling_standards_published_fields_check`, async () => {
-            const draft = await insertStandard(db, row.draft);
-            await insertMatrix(db, draft.id, contiguousBounds(2));
+            const draft = await insertStandard(db);
+            await insertMatrix(db, draft.id, ISO_BOUNDS);
 
             expect(await probe(db, publishUpdate(draft.id, 1, row.publish))).toMatchObject(
                 checkViolation("qc_sampling_standards_published_fields_check"),
@@ -275,15 +444,53 @@ describe("T9.7 standard CHECK rules", () => {
         });
     }
 
+    // BR8, AC6: the document code and the revision are no longer publish fields.
+    const blankDocumentFields: Array<{ name: string; draft: StandardInput }> = [
+        { name: "an empty document_code", draft: { document_code: "" } },
+        { name: "a document_code of one tab", draft: { document_code: "\t" } },
+        { name: "an empty revision", draft: { revision: "" } },
+        { name: "a revision of one line break", draft: { revision: "\n" } },
+    ];
+
+    for (const row of blankDocumentFields) {
+        test(`T9.7 a publish with ${row.name} passes (BR8, AC6)`, async () => {
+            const draft = await insertStandard(db, row.draft);
+            await insertMatrix(db, draft.id, ISO_BOUNDS);
+
+            expect(await probe(db, publishUpdate(draft.id, 1))).toBeNull();
+        });
+    }
+
     test("T9.7 control: the complete publish passes", async () => {
         const draft = await insertStandard(db);
-        await insertMatrix(db, draft.id, contiguousBounds(2));
+        await insertMatrix(db, draft.id, ISO_BOUNDS);
 
         expect(await probe(db, publishUpdate(draft.id, 1))).toBeNull();
     });
 
+    test("T9.7 a name of spaces only is refused with 23514 qc_sampling_standards_name_check (BR1)", async () => {
+        expect(await probe(db, standardInsert({ name: "  \t " }).query)).toMatchObject(checkViolation("qc_sampling_standards_name_check"));
+    });
+
+    test("T9.7 a name that another version holds, in other case and with outer spaces, is refused on qc_sampling_standards_name_key (BR2)", async () => {
+        const published = await insertStandard(db, { name: "Umum AQL 4,0" });
+        await insertMatrix(db, published.id, ISO_BOUNDS);
+        await db.query(publishUpdate(published.id, 1));
+
+        expect(await probe(db, standardInsert({ name: " umum aql 4,0 " }).query)).toMatchObject(uniqueViolation("qc_sampling_standards_name_key"));
+    });
+
+    test("T9.7 control: a legacy draft with aql 1.000 passes (BR19)", async () => {
+        const legacy = await insertLegacyStandard(db, { aql: "1000" });
+
+        expect(await standardStatus(db, legacy.id)).toBe("DRAFT");
+    });
+
+    test("T9.7 a new draft with aql 1.000 is refused with 23514 qc_sampling_standards_iso_check (BR3)", async () => {
+        expect(await probe(db, standardInsert({ aql: "1000" }).query)).toMatchObject(checkViolation(RULE.isoCheck));
+    });
+
     const passingInserts: Array<{ name: string; input: StandardInput }> = [
-        { name: "aql 1.000", input: { aql: "1000" } },
         { name: "full_inspection_limit 0", input: { full_inspection_limit: 0 } },
         { name: "full_inspection_limit 1.000.000", input: { full_inspection_limit: 1_000_000 } },
     ];
@@ -356,7 +563,7 @@ describe("T9.9 keys (23505)", () => {
 
     test("T9.9 a version_number twice is refused on qc_sampling_standards_version_number_key", async () => {
         await insertPublishedStandard(db, 1);
-        const draft = await insertDraftWithMatrix(db);
+        const draft = await insertDraftWithMatrix(db, { bounds: ISO_BOUNDS });
 
         expect(await probe(db, publishUpdate(draft.id, 1))).toMatchObject(uniqueViolation("qc_sampling_standards_version_number_key"));
     });

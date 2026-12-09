@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { Client } from "pg";
-import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
+import { qcRequestHash, qcScope, type QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
 import type { ResponseQCSamplingStandardDTO } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
 import * as service from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
@@ -11,6 +11,7 @@ import {
     commitTemplateVersion,
     connectTestClient,
     createInputFor,
+    eventInsert,
     isRowLockWait,
     outcome,
     publishUpdate,
@@ -519,5 +520,169 @@ describe("T11.19 events (S14)", () => {
         expect(remove).toMatchObject(checkViolation(APPEND_ONLY));
         expect(resend).toEqual({ ...first, replayed: true });
         expect(await eventsOfKey(key)).toBe(1);
+    });
+});
+
+// ─── Plan 2026-12-09 T9 (N7): idempotency of set default, archive, restore; BR20 ─
+
+type Transition = "setDefault" | "archive" | "restore";
+type TransitionInput = { expected_version: number; idempotency_key: string };
+const transitionInput = (version: { version: number }, key = newKey()): TransitionInput => ({ expected_version: version.version, idempotency_key: key });
+const transitionOf = (action: Transition) => (slug: string, input: TransitionInput, actor: QCActor) => service[action](slug, input, actor);
+
+/**
+ * Version 1 is the default; version 2 is the target: PUBLISHED for set default and archive, ARCHIVED for restore.
+ * Returns the target with its row version.
+ */
+const transitionTarget = async (action: Transition): Promise<ResponseQCSamplingStandardDTO> => {
+    await commitTemplateVersion(observer, 1);
+    const target = await commitTemplateVersion(observer, 2);
+    if (action === "restore") await observer.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED' WHERE "id" = ${target.id}`);
+    return service.detail(target.slug);
+};
+
+const EFFECTS: Record<Transition, { event: string; state: (version: ResponseQCSamplingStandardDTO) => [string, boolean] }> = {
+    setDefault: { event: "DEFAULT_SET", state: (version) => [version.status, version.is_default] },
+    archive: { event: "ARCHIVED", state: (version) => [version.status, version.is_default] },
+    restore: { event: "RESTORED", state: (version) => [version.status, version.is_default] },
+};
+const EXPECTED_STATE: Record<Transition, [string, boolean]> = { setDefault: ["PUBLISHED", true], archive: ["ARCHIVED", false], restore: ["PUBLISHED", false] };
+const eventsOfType = (type: string) => countOf(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standard_events" WHERE "event_type"::text = ${type}`);
+
+for (const action of ["setDefault", "archive", "restore"] as const) {
+    const write = transitionOf(action);
+
+    describe(`T9 ${action}: idempotency (AB9, S11, T08)`, () => {
+        test(`T9 ${action}: the first send waits for the held row lock, the resend for the key lock; the resend gets the first result, one effect (AB9)`, async () => {
+            const target = await transitionTarget(action);
+            const key = newKey();
+            await holder.query(sql`BEGIN`);
+            await holder.query(sql`SELECT "id" FROM "qc_sampling_standards" WHERE "slug" = ${target.slug} FOR UPDATE`);
+
+            const first = settle(write(target.slug, transitionInput(target, key), MANAGER));
+            const firstWait = await waitForLockWait(observer, (wait) => isRowLockWait(wait) && wait.blockers.includes(holderPid), `the first ${action} waits for the row lock`);
+            const second = settle(write(target.slug, transitionInput(target, key), MANAGER));
+            await waitForLockWait(observer, (wait) => wait.locktype === "advisory" && wait.blockers.includes(firstWait.pid), `the resend of ${action} waits for the key lock`);
+            await holder.query(sql`ROLLBACK`);
+            const [firstAnswer, secondAnswer] = [valueOf(await first), valueOf(await second)];
+
+            expect(firstAnswer.replayed).toBe(false);
+            expect(EFFECTS[action].state(firstAnswer)).toEqual(EXPECTED_STATE[action]);
+            expect(secondAnswer).toEqual({ ...firstAnswer, replayed: true });
+            expect(await eventsOfKey(key)).toBe(1);
+            expect(await eventsOfType(EFFECTS[action].event)).toBe(1);
+        });
+
+        test(`T9 ${action}: the same key with another expected_version answers 409 IDEMPOTENCY_CONFLICT before any state rule; nothing stored`, async () => {
+            const target = await transitionTarget(action);
+            const key = newKey();
+            await write(target.slug, transitionInput(target, key), MANAGER);
+            const before = await samplingState(observer);
+
+            await expect(write(target.slug, { expected_version: target.version + 5, idempotency_key: key }, MANAGER)).rejects.toMatchObject(IDEMPOTENCY_CONFLICT);
+
+            expect(await samplingState(observer)).toBe(before);
+        });
+
+        test(`T9 ${action}: the key of actor A sent by actor B is a first send of B, not the replay of A`, async () => {
+            const target = await transitionTarget(action);
+            const key = newKey();
+            const first = await write(target.slug, transitionInput(target, key), MANAGER);
+
+            const refusal = await settle(write(target.slug, transitionInput(target, key), OTHER_MANAGER));
+
+            // B sends the old row version of A's first send: a first send of B meets the changed row.
+            expect(refusal).toMatchObject({ error: { statusCode: 409 } });
+            expect(first.replayed).toBe(false);
+            expect(await eventsOfKey(key)).toBe(1);
+        });
+
+        test(`T9 ${action}: two identical parallel sends give one effect and the same answer`, async () => {
+            const target = await transitionTarget(action);
+            const key = newKey();
+
+            const answers = await Promise.all([write(target.slug, transitionInput(target, key), MANAGER), write(target.slug, transitionInput(target, key), MANAGER)]);
+
+            expect(answers.map((answer) => answer.replayed).sort()).toEqual([false, true]);
+            const { replayed: _first, ...one } = answers[0]!;
+            const { replayed: _second, ...other } = answers[1]!;
+            expect(one).toEqual(other);
+            expect(await eventsOfKey(key)).toBe(1);
+            expect(await eventsOfType(EFFECTS[action].event)).toBe(1);
+        });
+    });
+}
+
+describe("T9 a resend of a write from before the deploy is not replayed (AC32, AC33, BR20)", () => {
+    const REPLAY_UNAVAILABLE = { statusCode: 409, code: "IDEMPOTENCY_REPLAY_UNAVAILABLE" };
+    const VALIDATION = { statusCode: 422, code: "VALIDATION_ERROR" };
+    /** One event of `operation` for MANAGER, stored before plan 2026-12-09: result_version 1. */
+    const oldEvent = (operation: string, key: string, standard: { id: string; slug: string }, requestHash = "a".repeat(64)) =>
+        observer.query(eventInsert({
+            event_type: operation === "QC_SAMPLING_STANDARD_CREATE" ? "CREATED" : "PUBLISHED",
+            standard,
+            idempotency_scope: qcScope(operation, MANAGER.id),
+            idempotency_key: key,
+            request_hash: requestHash,
+            ...(operation !== "QC_SAMPLING_STANDARD_CREATE" && { before_state: { status: "DRAFT" } }),
+            after_state: { status: operation === "QC_SAMPLING_STANDARD_CREATE" ? "DRAFT" : "PUBLISHED" },
+            result_version: 1,
+        }));
+
+    test("T9 a Terbitkan resend with the hash of its first send answers 409 IDEMPOTENCY_REPLAY_UNAVAILABLE; the version is published once (AC32)", async () => {
+        const version = await commitTemplateVersion(observer, 1);
+        const key = newKey();
+        await oldEvent("QC_SAMPLING_STANDARD_PUBLISH", key, version, qcRequestHash({ slug: version.slug, expected_version: 1 }));
+        const before = await samplingState(observer);
+
+        await expect(service.publish(version.slug, { expected_version: 1, idempotency_key: key }, MANAGER)).rejects.toMatchObject(REPLAY_UNAVAILABLE);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T9 an old Buat Versi Baru body (only the key) whose event is result_version 1 answers 409 IDEMPOTENCY_REPLAY_UNAVAILABLE; one draft stays (AC33)", async () => {
+        const draft = await createDraft();
+        const key = newKey();
+        await oldEvent("QC_SAMPLING_STANDARD_CREATE", key, { id: crypto.randomUUID(), slug: draft.slug });
+        const before = await samplingState(observer);
+
+        await expect(service.createLegacy({ idempotency_key: key }, MANAGER)).rejects.toMatchObject(REPLAY_UNAVAILABLE);
+        await expect(service.create(createInputFor(key), MANAGER)).rejects.toMatchObject(REPLAY_UNAVAILABLE);
+
+        expect(await samplingState(observer)).toBe(before);
+        expect(await draftCount()).toBe(1);
+    });
+
+    test("T9 the old create body with a key that has no event answers 422 VALIDATION_ERROR and writes nothing (AC33)", async () => {
+        const before = await samplingState(observer);
+
+        await expect(service.createLegacy({ idempotency_key: newKey() }, MANAGER)).rejects.toMatchObject(VALIDATION);
+
+        expect(await samplingState(observer)).toBe(before);
+        expect(await draftCount()).toBe(0);
+    });
+
+    test("T9 the old create body with the key of a new event answers 422 VALIDATION_ERROR, not its replay", async () => {
+        const key = newKey();
+        await createDraft(key);
+        const before = await samplingState(observer);
+
+        await expect(service.createLegacy({ idempotency_key: key }, MANAGER)).rejects.toMatchObject(VALIDATION);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T9 the old save body (with effective_from, without name) answers 409 IDEMPOTENCY_REPLAY_UNAVAILABLE with a result_version 1 event, else 422; it writes nothing", async () => {
+        const draft = await createDraft();
+        const { name: _name, ...newBody } = saveInputFrom(draft);
+        const oldBody = { ...newBody, aql: 2.5, effective_from: "2026-12-09" };
+        const replayKey = newKey();
+        await oldEvent("QC_SAMPLING_STANDARD_SAVE", replayKey, { id: crypto.randomUUID(), slug: draft.slug });
+        const before = await samplingState(observer);
+
+        await expect(service.saveLegacy(draft.slug, { ...oldBody, idempotency_key: replayKey }, MANAGER)).rejects.toMatchObject(REPLAY_UNAVAILABLE);
+        await expect(service.saveLegacy(draft.slug, { ...oldBody, idempotency_key: newKey() }, MANAGER)).rejects.toMatchObject(VALIDATION);
+
+        expect(await samplingState(observer)).toBe(before);
     });
 });

@@ -507,11 +507,12 @@ describe("T37.7 the step first, then create (N3, data.md → Seed)", () => {
         expect(settingsOf(published[0]!)).toEqual(SEEDED_SETTINGS);
     });
 
-    test("T37.7 the draft of the create is a copy of version 1: its settings and its matrix", async () => {
+    test("T37.7 the draft of the create holds its request and the ISO matrix of AQL 4,0, not a copy of version 1 (plan 2026-12-09 BR1, BR4)", async () => {
         const { creating } = await stepThenCreate();
 
         const draft = valueOf(await creating);
         expect(draft.status).toBe("DRAFT");
+        // createInputFor sends AQL 4,0 and Level II; the document fields stay empty (AC6).
         expect({
             document_code: draft.document_code,
             revision: draft.revision,
@@ -520,7 +521,7 @@ describe("T37.7 the step first, then create (N3, data.md → Seed)", () => {
             basis: draft.basis,
             aql: draft.aql,
             notes: draft.notes,
-        }).toEqual(SEEDED_SETTINGS);
+        }).toEqual({ document_code: "", revision: "", default_level: "II", full_inspection_limit: SAMPLING_TEMPLATE.full_inspection_limit, basis: "", aql: 4, notes: "" });
         expect(answerMatrix(draft.ranges)).toEqual(withRe(templateRanges()));
         const standards = await storedStandards();
         expect(standards.map(({ status, version_number }) => ({ status, version_number }))).toEqual([
