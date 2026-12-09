@@ -170,6 +170,27 @@ describe("RM forecast reset skips an Others RM outside every recipe while FG For
         expect(await itemForecastCount(regular.id)).toBe(0);
     });
 
+    test("deleteForecastRmByPeriod: an old RM row of the same period stays; item rows change; Work Order Changes stay (BR3)", async () => {
+        await setFgForecastActive(true);
+        const regular = await createItem("PERIOD-OLD-REG", false);
+        const oldRm = await createRm("PERIOD-OLD", false);
+        await seedItemForecast(regular.id);
+        await seedForecast(oldRm.id);
+        const changeBase = { month: PERIOD.month, year: PERIOD.year, type: "CREATED" as const, after: { quantity: 20 }, created_by: ACTOR_EMAIL };
+        await prisma.rMWorkOrderChange.create({ data: { ...changeBase, item_id: regular.id, item_type: "RM" } });
+        await prisma.rMWorkOrderChange.create({ data: { ...changeBase, rm_id: oldRm.id } });
+
+        const result = await deleteForecastRmByPeriod(prisma, PERIOD, ACTOR);
+
+        expect(result).toMatchObject({ forecast: 1, safety_stock: 1 });
+        expect(await itemForecastCount(regular.id)).toBe(0);
+        expect(await prisma.rMSafetyStock.count({ where: { item_id: regular.id } })).toBe(0);
+        expect(await forecastCount(oldRm.id)).toBe(1);
+        expect(await prisma.rMSafetyStock.count({ where: { rm_id: oldRm.id } })).toBe(1);
+        expect(await prisma.rMWorkOrderChange.count({ where: { item_id: regular.id } })).toBe(1);
+        expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: oldRm.id } })).toBe(1);
+    });
+
     test("deleteForecastRmByPeriod: the same period delete takes both items while inactive", async () => {
         await setFgForecastActive(false);
         const other = await createItem("PERIOD-OFF-OTH", true);
