@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
+    ResponseQCSamplingIsoMatrixSchema,
     ResponseQCSamplingStandardListSchema,
     ResponseQCSamplingStandardSchema,
+    type ResponseQCSamplingIsoMatrixDTO,
     type ResponseQCSamplingStandardDTO,
 } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -11,18 +13,20 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { logger } from "../../../lib/logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { jakartaToday } from "../../../modules/application/qc/internal/qc.shared.js";
+import { jakartaToday, qcScope, type QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
 import * as service from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
-import { TEST_STAFF_ID } from "../../setup.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import {
     ALL_LEVELS,
     commitLargestPageFixture,
+    commitPublishedSeries,
     commitTemplateDraft,
     commitTemplateVersion,
     connectTestClient,
     contiguousBounds,
     createInputFor,
+    eventInsert,
     ISO_BOUNDS,
     matrixOf,
     samplingState,
@@ -34,9 +38,10 @@ import {
 } from "./sampling-standard.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.routes.test.ts
-// Cases T13.1 to T13.11 of docs/plans/2026-12-04-qc-sampling-standard.md: the six endpoints of
-// docs/modules/qc/sampling-standard/api.md through the real `app` (authenticate, requirePerm, bodyLimit, validate,
-// the controller, the request logger). The preload reset runs once per bun test run (L494), and a published
+// Cases T13.1 to T13.11 of docs/plans/2026-12-04-qc-sampling-standard.md and T10 of
+// docs/plans/2026-12-09-qc-sampling-standard-simplify.md: the ten endpoints of
+// docs/modules/qc/sampling-standard-simplify/api.md through the real `app` (authenticate, requirePerm, bodyLimit,
+// validate, the controller, the request logger). The preload reset runs once per bun test run (L494), and a published
 // version has no scoped delete (AB1). So each case starts from cleanupQcRows(), and the file ends with it.
 
 const BASE = "/api/app/qc/sampling-standard";
@@ -47,18 +52,34 @@ const ACTIVITY_MARK = "QC sampling standard";
 // One byte above the bodyLimit of 64 KiB (api.md → Request bounds).
 const OVER_LIMIT = 64 * 1024 + 1;
 
+// The three keys of BR15 (plan 2026-12-09 T10, sampling-standard-simplify/api.md): `read` sees the list and a version;
+// `write` creates, saves, and deletes the draft and reads the ISO matrix; `publish` publishes, sets the default,
+// archives, and restores.
+type StandardKey = "read" | "write" | "publish";
+const STANDARD_KEYS: readonly StandardKey[] = ["read", "write", "publish"];
+const KEY_OF: Record<StandardKey, string> = { read: P.samplingStandardRead, write: P.samplingStandardWrite, publish: P.samplingStandardPublish };
+
 // Every token is a non-system token: a system token bypasses requirePerm and proves no 403 (T02).
-const tokens = { manager: "", reader: "", manageOnly: "" };
+// `only[key]` holds that key alone; `allBut[key]` holds the two other sampling standard keys.
+const keyTokens = (): Record<StandardKey, string> => ({ read: "", write: "", publish: "" });
+const tokens = { manager: "", reader: "", incomingReader: "", only: keyTokens(), allBut: keyTokens() };
 const token = (perms: string[], email: string) =>
     encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email });
+// The actor of a service call that only prepares a case: another account, so its keys never meet a route key scope.
+const SETUP_ACTOR: QCActor = { id: TEST_SUPERADMIN_ID, email: "qc-sampling-route-setup@test.local", perms: [], is_system: false };
 
 let observer: Client;
 
 beforeAll(async () => {
-    // The write and publish keys replace qc:sampling-standard:manage (BR15); plan 2026-12-09 T10 sets a key per route.
-    tokens.manager = await token([P.incomingRead, P.samplingStandardWrite, P.samplingStandardPublish], MANAGER_EMAIL);
-    tokens.reader = await token([P.incomingRead], "qc-sampling-route-reader@test.local");
-    tokens.manageOnly = await token([P.samplingStandardWrite, P.samplingStandardPublish], "qc-sampling-route-manage-only@test.local");
+    tokens.manager = await token(STANDARD_KEYS.map((key) => KEY_OF[key]), MANAGER_EMAIL);
+    // AC21: a reader holds only qc:sampling-standard:read.
+    tokens.reader = await token([P.samplingStandardRead], "qc-sampling-route-reader@test.local");
+    // AC23: a reader of Incoming without qc:sampling-standard:read.
+    tokens.incomingReader = await token([P.incomingRead], "qc-sampling-route-incoming-reader@test.local");
+    await Promise.all(STANDARD_KEYS.map(async (key) => {
+        tokens.only[key] = await token([KEY_OF[key]], `qc-sampling-route-only-${key}@test.local`);
+        tokens.allBut[key] = await token(STANDARD_KEYS.filter((other) => other !== key).map((other) => KEY_OF[other]), `qc-sampling-route-all-but-${key}@test.local`);
+    }));
     observer = await connectTestClient();
 });
 
@@ -98,6 +119,11 @@ const deleteRequest = (draft: ResponseQCSamplingStandardDTO, query: Record<strin
     const search = new URLSearchParams({ expected_version: String(draft.version), idempotency_key: newKey(), ...query });
     return { method: "DELETE", path: `${BASE}/${draft.slug}?${search.toString()}` };
 };
+// "Jadikan Default", "Arsipkan", and "Pulihkan" (BR9, BR10): the row version and a key, as publish.
+type Transition = "set-default" | "archive" | "restore";
+const transitionRequest = (action: Transition, version: ResponseQCSamplingStandardDTO, overrides: Record<string, unknown> = {}): WriteRequest =>
+    ({ method: "POST", path: `${BASE}/${version.slug}/${action}`, body: { expected_version: version.version, idempotency_key: newKey(), ...overrides } });
+const isoMatrixPath = (aql: string): string => `${BASE}/iso-matrix?aql=${aql}`;
 
 const dataOf = async (res: Response): Promise<unknown> => ((await res.json()) as { data: unknown }).data;
 const detailOf = async (res: Response): Promise<ResponseQCSamplingStandardDTO> => ResponseQCSamplingStandardSchema.parse(await dataOf(res));
@@ -123,33 +149,64 @@ const storedRangesOf = async (slug: string): Promise<Array<{ lot_min: number; lo
     return rows;
 };
 
-// The six endpoints, each with a request that the manager token passes (api.md).
-type EndpointCase = { endpoint: string; needsDraft: boolean; request: (draft: ResponseQCSamplingStandardDTO | null) => WriteRequest };
-const withDraft = (draft: ResponseQCSamplingStandardDTO | null): ResponseQCSamplingStandardDTO => {
-    if (!draft) throw new Error("this endpoint case needs a draft");
-    return draft;
+/** The default (version 1) and a second published version, which is not the default: set default and archive accept it. */
+const seedPublished = async (): Promise<ResponseQCSamplingStandardDTO> => {
+    await commitTemplateVersion(observer, 1);
+    const second = await commitTemplateVersion(observer, 2);
+    return service.detail(second.slug);
 };
-const READS: EndpointCase[] = [
-    { endpoint: "GET list", needsDraft: false, request: () => ({ method: "GET", path: BASE }) },
-    { endpoint: "GET detail", needsDraft: true, request: (draft) => ({ method: "GET", path: `${BASE}/${withDraft(draft).slug}` }) },
-];
-const WRITES: EndpointCase[] = [
+/** The version of `seedPublished`, archived through the service (BR10): restore accepts it. */
+const seedArchived = async (): Promise<ResponseQCSamplingStandardDTO> => {
+    const published = await seedPublished();
+    await service.archive(published.slug, { expected_version: published.version, idempotency_key: newKey() }, SETUP_ACTOR);
+    return service.detail(published.slug);
+};
+
+// The ten endpoints of api.md, each with its key (BR15), the version it needs, and a request that its key passes.
+type Needs = "none" | "draft" | "published" | "archived";
+type RouteCase = {
+    endpoint: string;
+    key: StandardKey;
+    needs: Needs;
+    status: 200 | 201;
+    request: (target: ResponseQCSamplingStandardDTO | null) => WriteRequest;
+};
+const withTarget = (target: ResponseQCSamplingStandardDTO | null): ResponseQCSamplingStandardDTO => {
+    if (!target) throw new Error("this endpoint case needs a version");
+    return target;
+};
+const seedTarget = async (needs: Needs): Promise<ResponseQCSamplingStandardDTO | null> => {
+    if (needs === "draft") return seedDraft();
+    if (needs === "published") return seedPublished();
+    if (needs === "archived") return seedArchived();
+    return null;
+};
+const ROUTES: RouteCase[] = [
+    { endpoint: "GET list", key: "read", needs: "none", status: 200, request: () => ({ method: "GET", path: BASE }) },
+    // A static path before /:slug: a token with `write` alone reaches it (api.md → iso-matrix).
+    { endpoint: "GET iso-matrix", key: "write", needs: "none", status: 200, request: () => ({ method: "GET", path: isoMatrixPath("4") }) },
+    { endpoint: "GET detail", key: "read", needs: "draft", status: 200, request: (target) => ({ method: "GET", path: `${BASE}/${withTarget(target).slug}` }) },
     // Create starts without a draft: with one the manager would get 409, not 201.
-    { endpoint: "POST create", needsDraft: false, request: () => createRequest() },
-    { endpoint: "PUT save", needsDraft: true, request: (draft) => saveRequest(withDraft(draft)) },
-    { endpoint: "POST publish", needsDraft: true, request: (draft) => publishRequest(withDraft(draft)) },
-    { endpoint: "DELETE", needsDraft: true, request: (draft) => deleteRequest(withDraft(draft)) },
+    { endpoint: "POST create", key: "write", needs: "none", status: 201, request: () => createRequest() },
+    { endpoint: "PUT save", key: "write", needs: "draft", status: 200, request: (target) => saveRequest(withTarget(target)) },
+    { endpoint: "DELETE", key: "write", needs: "draft", status: 200, request: (target) => deleteRequest(withTarget(target)) },
+    { endpoint: "POST publish", key: "publish", needs: "draft", status: 200, request: (target) => publishRequest(withTarget(target)) },
+    { endpoint: "POST set-default", key: "publish", needs: "published", status: 200, request: (target) => transitionRequest("set-default", withTarget(target)) },
+    { endpoint: "POST archive", key: "publish", needs: "published", status: 200, request: (target) => transitionRequest("archive", withTarget(target)) },
+    { endpoint: "POST restore", key: "publish", needs: "archived", status: 200, request: (target) => transitionRequest("restore", withTarget(target)) },
 ];
+/** The seven writes of api.md, and the ISO matrix that only the edit form reads: none of them takes `read` (AC21). */
+const NOT_READ_ROUTES = ROUTES.filter((row) => row.key !== "read");
 
 // ─── T13.1 401 ───────────────────────────────────────────────────────────────
 
 describe("T13.1 401 without a token", () => {
-    for (const row of [...READS, ...WRITES]) {
+    for (const row of ROUTES) {
         test(`T13.1 ${row.endpoint} answers 401 without a token and stores nothing`, async () => {
-            const draft = row.needsDraft ? await seedDraft() : null;
+            const target = await seedTarget(row.needs);
             const before = await state();
 
-            const res = await send(row.request(draft));
+            const res = await send(row.request(target));
 
             expect(res.status).toBe(401);
             expect((await errorOf(res)).code).toBe("UNAUTHORIZED");
@@ -158,28 +215,44 @@ describe("T13.1 401 without a token", () => {
     }
 });
 
-// ─── T13.2 403 (AC23) ────────────────────────────────────────────────────────
+// ─── T10 the key of each route (BR15, AC21, AC22, AC23) ──────────────────────
 
-describe("T13.2 403 (AC23)", () => {
-    for (const row of READS) {
-        test(`T13.2 ${row.endpoint} answers 403 without qc:incoming:read (a token with qc:sampling-standard:manage only)`, async () => {
-            const draft = row.needsDraft ? await seedDraft() : null;
+describe("T10 403 for a token with the two other sampling standard keys (BR15, AC22)", () => {
+    for (const row of ROUTES) {
+        test(`T10 ${row.endpoint} answers 403 FORBIDDEN without qc:sampling-standard:${row.key}; nothing stored`, async () => {
+            const target = await seedTarget(row.needs);
+            const before = await state();
 
-            const res = await send(row.request(draft), tokens.manageOnly);
+            const res = await send(row.request(target), tokens.allBut[row.key]);
 
             expect(res.status).toBe(403);
             const body = await errorOf(res);
             expect(body.code).toBe("FORBIDDEN");
             expect(body).not.toHaveProperty("data");
+            expect(await state()).toBe(before);
         });
     }
+});
 
-    for (const row of WRITES) {
-        test(`T13.2 ${row.endpoint} answers 403 with qc:incoming:read and without qc:sampling-standard:manage; nothing stored`, async () => {
-            const draft = row.needsDraft ? await seedDraft() : null;
+describe("T10 success for a token with only the key of the route (BR15)", () => {
+    for (const row of ROUTES) {
+        test(`T10 ${row.endpoint} answers ${row.status} with qc:sampling-standard:${row.key} alone`, async () => {
+            const target = await seedTarget(row.needs);
+
+            const res = await send(row.request(target), tokens.only[row.key]);
+
+            expect(res.status).toBe(row.status);
+        });
+    }
+});
+
+describe("T10 a reader with only qc:sampling-standard:read (AC21)", () => {
+    for (const row of NOT_READ_ROUTES) {
+        test(`T10 AC21 ${row.endpoint} answers 403 FORBIDDEN to a reader; nothing stored`, async () => {
+            const target = await seedTarget(row.needs);
             const before = await state();
 
-            const res = await send(row.request(draft), tokens.reader);
+            const res = await send(row.request(target), tokens.reader);
 
             expect(res.status).toBe(403);
             expect((await errorOf(res)).code).toBe("FORBIDDEN");
@@ -188,9 +261,31 @@ describe("T13.2 403 (AC23)", () => {
     }
 });
 
-// ─── T13.3 reader (AC28) ─────────────────────────────────────────────────────
+describe("T10 a reader of Incoming without qc:sampling-standard:read (AC23)", () => {
+    test("T10 AC23 GET list answers 403 FORBIDDEN to a token with qc:incoming:read alone", async () => {
+        await seedDraft();
 
-describe("T13.3 a reader of Incoming sees the draft (AC28, BR14)", () => {
+        const res = await read(BASE, tokens.incomingReader);
+
+        expect(res.status).toBe(403);
+        const body = await errorOf(res);
+        expect(body.code).toBe("FORBIDDEN");
+        expect(body).not.toHaveProperty("data");
+    });
+
+    test("T10 AC23 GET detail answers 403 FORBIDDEN to a token with qc:incoming:read alone", async () => {
+        const draft = await seedDraft();
+
+        const res = await read(`${BASE}/${draft.slug}`, tokens.incomingReader);
+
+        expect(res.status).toBe(403);
+        expect((await errorOf(res)).code).toBe("FORBIDDEN");
+    });
+});
+
+// ─── T13.3 reader (AC21) ─────────────────────────────────────────────────────
+
+describe("T13.3 a reader with qc:sampling-standard:read sees the draft (AC21, BR14)", () => {
     let draft: ResponseQCSamplingStandardDTO;
     beforeEach(async () => {
         await commitTemplateVersion(observer, 1);
@@ -268,6 +363,10 @@ const REFUSALS: RefusalCase[] = [
     { clause: "a long revision, 21 characters (AB9)", request: (draft) => saveRequest(draft, { revision: "R".repeat(21) }), path: ["revision"] },
     { clause: "a long basis, 201 characters (AB9)", request: (draft) => saveRequest(draft, { basis: "B".repeat(201) }), path: ["basis"] },
     { clause: "a long note, 1.001 characters (AB9)", request: (draft) => saveRequest(draft, { notes: "N".repeat(1_001) }), path: ["notes"] },
+    // BR3, AC28: the AQL value is one of the six; 3,0 is refused on the save, the create, and the ISO matrix read.
+    { clause: "PUT save with AQL 3,0 (AC28)", request: (draft) => ({ ...saveRequest(draft), body: { ...saveInputFrom(draft), aql: 3 } }), path: ["aql"] },
+    { clause: "POST create with AQL 3,0 (AC28)", request: () => ({ method: "POST", path: BASE, body: { ...createInputFor(), aql: 3 } }), path: ["aql"] },
+    { clause: "GET iso-matrix with AQL 3,0 (AC28)", request: () => ({ method: "GET", path: isoMatrixPath("3") }), path: ["aql"] },
     {
         clause: "one lot_min twice through PUT, with a details path under ranges",
         request: (draft) => saveRequest(draft, { ranges: matrixOf([[2, 8], [2, null]]) }),
@@ -313,19 +412,23 @@ describe("T13.4 422 VALIDATION_ERROR through the route; nothing stored", () => {
 
 describe("T13.5 413 PAYLOAD_TOO_LARGE before the validation (AB9, S06)", () => {
     const padding = "x".repeat(OVER_LIMIT);
-    const OVERSIZED: EndpointCase[] = [
+    const invalidPadded = { idempotency_key: "not-a-uuid", padding };
+    const OVERSIZED: Array<Pick<RouteCase, "endpoint" | "needs" | "request">> = [
         // Each body also fails its schema: a strict object refuses `padding`, and a note above 1.000 characters is refused.
-        { endpoint: "POST create", needsDraft: false, request: () => ({ method: "POST", path: BASE, body: { idempotency_key: "not-a-uuid", padding } }) },
-        { endpoint: "PUT save", needsDraft: true, request: (draft) => saveRequest(withDraft(draft), { notes: padding }) },
-        { endpoint: "POST publish", needsDraft: true, request: (draft) => publishRequest(withDraft(draft), { idempotency_key: "not-a-uuid", padding }) },
+        { endpoint: "POST create", needs: "none", request: () => ({ method: "POST", path: BASE, body: invalidPadded }) },
+        { endpoint: "PUT save", needs: "draft", request: (target) => saveRequest(withTarget(target), { notes: padding }) },
+        { endpoint: "POST publish", needs: "draft", request: (target) => publishRequest(withTarget(target), invalidPadded) },
+        { endpoint: "POST set-default", needs: "published", request: (target) => transitionRequest("set-default", withTarget(target), invalidPadded) },
+        { endpoint: "POST archive", needs: "published", request: (target) => transitionRequest("archive", withTarget(target), invalidPadded) },
+        { endpoint: "POST restore", needs: "archived", request: (target) => transitionRequest("restore", withTarget(target), invalidPadded) },
     ];
 
     for (const row of OVERSIZED) {
         test(`T13.5 ${row.endpoint} with a body above 64 KiB that also fails validation answers 413, not 422; nothing stored`, async () => {
-            const draft = row.needsDraft ? await seedDraft() : null;
+            const target = await seedTarget(row.needs);
             const before = await state();
 
-            const res = await send(row.request(draft), tokens.manager);
+            const res = await send(row.request(target), tokens.manager);
 
             expect(res.status).toBe(413);
             expect((await errorOf(res)).code).toBe("PAYLOAD_TOO_LARGE");
@@ -344,6 +447,9 @@ describe("T13.6 404 on an unknown slug", () => {
         { endpoint: "PUT save", request: (draft) => saveRequest(unknownOf(draft)) },
         { endpoint: "POST publish", request: (draft) => publishRequest(unknownOf(draft)) },
         { endpoint: "DELETE", request: (draft) => deleteRequest(unknownOf(draft)) },
+        { endpoint: "POST set-default", request: (draft) => transitionRequest("set-default", unknownOf(draft)) },
+        { endpoint: "POST archive", request: (draft) => transitionRequest("archive", unknownOf(draft)) },
+        { endpoint: "POST restore", request: (draft) => transitionRequest("restore", unknownOf(draft)) },
     ];
 
     for (const row of UNKNOWN_SLUG) {
@@ -448,6 +554,21 @@ const ACTIVITY_CASES: ActivityCase[] = [
             return { request: deleteRequest(draft, { expected_version: String(draft.version + 1) }), code: "STALE_VERSION" };
         },
     },
+    // Plan 2026-12-09 T10: the three transitions of BR9 and BR10 are the fifth to seventh writes.
+    ...([
+        { action: "set-default", seed: seedPublished },
+        { action: "archive", seed: seedPublished },
+        { action: "restore", seed: seedArchived },
+    ] as const).map(({ action, seed }): ActivityCase => ({
+        write: action,
+        activity: "UPDATE",
+        status: 200,
+        accepted: async () => transitionRequest(action, await seed()),
+        refused: async () => {
+            const version = await seed();
+            return { request: transitionRequest(action, version, { expected_version: version.version + 1 }), code: "STALE_VERSION" };
+        },
+    })),
 ];
 
 describe("T13.8 activity log: one row per accepted write; none for a refused write or a replay", () => {
@@ -637,6 +758,26 @@ describe("T13.10 every success answer parses with its shared response schema", (
         await parsesAs(res, ResponseQCSamplingStandardSchema);
     });
 
+    test("T10 GET iso-matrix parses with ResponseQCSamplingIsoMatrixSchema", async () => {
+        const res = await read(isoMatrixPath("4"), tokens.manager);
+
+        expect(res.status).toBe(200);
+        await parsesAs(res, ResponseQCSamplingIsoMatrixSchema);
+    });
+
+    for (const { action, seed } of [
+        { action: "set-default", seed: seedPublished },
+        { action: "archive", seed: seedPublished },
+        { action: "restore", seed: seedArchived },
+    ] as const) {
+        test(`T10 POST ${action} parses with ResponseQCSamplingStandardSchema`, async () => {
+            const res = await send(transitionRequest(action, await seed()), tokens.manager);
+
+            expect(res.status).toBe(200);
+            await parsesAs(res, ResponseQCSamplingStandardSchema);
+        });
+    }
+
     test("T13.10 control: the detail of a draft with four empty text fields returns each key with the value \"\"", async () => {
         const draft = await seedDraft({ document_code: "", revision: "", basis: "", notes: "" });
 
@@ -819,4 +960,193 @@ describe("T47.4 and T47.5 POST publish of an incomplete stored draft (BR5)", () 
                 .toEqual({ status: "DRAFT", version: draft.version, version_number: null });
         });
     }
+});
+
+// ─── T10 ISO matrix (BR4, BR6, AC1, AC2) ─────────────────────────────────────
+
+describe("T10 GET iso-matrix returns the ISO cells of one AQL value (BR4, BR6)", () => {
+    const cellOf = (matrix: ResponseQCSamplingIsoMatrixDTO, lotMin: number, level: string) =>
+        matrix.ranges.find((range) => range.lot_min === lotMin)?.cells.find((cell) => cell.level === level);
+    const matrixAt = async (aql: string): Promise<ResponseQCSamplingIsoMatrixDTO> => {
+        const res = await read(isoMatrixPath(aql), tokens.only.write);
+        expect(res.status).toBe(200);
+        return ResponseQCSamplingIsoMatrixSchema.parse(await dataOf(res));
+    };
+
+    test("T10 AC2 AQL 1,0: the 15 ISO ranges; 501–1.200 × II is 80 / 2 / 3 and 91–150 × II is 13 / 0 / 1; nothing stored", async () => {
+        const before = await state();
+
+        const matrix = await matrixAt("1");
+
+        expect(matrix.aql).toBe(1);
+        expect(matrix.ranges.map((range) => [range.lot_min, range.lot_max])).toEqual(ISO_BOUNDS.map(([lotMin, lotMax]) => [lotMin, lotMax]));
+        expect(cellOf(matrix, 501, "II")).toEqual({ level: "II", sample_size: 80, ac: 2, re: 3 });
+        expect(cellOf(matrix, 91, "II")).toEqual({ level: "II", sample_size: 13, ac: 0, re: 1 });
+        expect(await state()).toBe(before);
+    });
+
+    test("T10 AC1 AQL 4,0: 3.201–10.000 × III is 315 / 21 / 22, and the 105 cells equal the template", async () => {
+        const matrix = await matrixAt("4");
+
+        expect(cellOf(matrix, 3_201, "III")).toEqual({ level: "III", sample_size: 315, ac: 21, re: 22 });
+        const withoutRe = matrix.ranges.map((range) => ({
+            lot_min: range.lot_min,
+            lot_max: range.lot_max,
+            cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })),
+        }));
+        expect(withoutRe).toEqual(templateRanges());
+    });
+});
+
+// ─── T10 list: status, order, and search (AC26, N5) ──────────────────────────
+
+describe("T10 the list: status filter, fixed order, and search (AC26, N5)", () => {
+    const archiveThroughService = async (slug: string): Promise<void> => {
+        const version = await service.detail(slug);
+        await service.archive(slug, { expected_version: version.version, idempotency_key: newKey() }, SETUP_ACTOR);
+    };
+    /** One draft, the default (version 1), one published version (2), and one archived version (3) (AC26). */
+    const seedFourStatuses = async () => {
+        const defaultVersion = await commitTemplateVersion(observer, 1);
+        const published = await commitTemplateVersion(observer, 2);
+        const archived = await commitTemplateVersion(observer, 3);
+        await archiveThroughService(archived.slug);
+        const draft = await seedDraft();
+        return { draft: draft.slug, defaultVersion: defaultVersion.slug, published: published.slug, archived: archived.slug };
+    };
+    const listAt = async (query: string) => {
+        const res = await read(`${BASE}?${query}`, tokens.reader);
+        expect(res.status).toBe(200);
+        return ResponseQCSamplingStandardListSchema.parse(await dataOf(res));
+    };
+
+    test("T10 AC26 the list orders the draft, the default, the published version, and the archived version, each with its status and default mark", async () => {
+        const slugs = await seedFourStatuses();
+
+        const list = await listAt("take=25");
+
+        expect(list.items.map((item) => [item.slug, item.status, item.is_default])).toEqual([
+            [slugs.draft, "DRAFT", false],
+            [slugs.defaultVersion, "PUBLISHED", true],
+            [slugs.published, "PUBLISHED", false],
+            [slugs.archived, "ARCHIVED", false],
+        ]);
+        expect(list.total).toBe(4);
+    });
+
+    test("T10 status=ARCHIVED returns the archived version alone", async () => {
+        const slugs = await seedFourStatuses();
+
+        const list = await listAt("status=ARCHIVED");
+
+        expect(list.items.map((item) => [item.slug, item.status])).toEqual([[slugs.archived, "ARCHIVED"]]);
+        expect(list.total).toBe(1);
+    });
+
+    // MAX_LIST_WINDOW holds 10.000 rows. The order rule, not the row count, keeps a version reachable inside it: the
+    // exact name leads page 1 although the fixed order puts every other match before it. 31 other matches prove it.
+    test("T10 N5 search: the exact name, case and outer spaces ignored, comes first ahead of 31 other matches; then the fixed order", async () => {
+        await commitPublishedSeries(observer, 30);
+        // Archived, so the fixed order puts it after the draft and the 30 published matches.
+        const exact = await commitTemplateVersion(observer, 31, { name: "QCS-Series" });
+        await archiveThroughService(exact.slug);
+        // A version whose name does not hold the term stays out of the result and its total.
+        await commitTemplateVersion(observer, 32, { name: "Versi lain" });
+        const draft = await seedDraft({ name: "Draft qcs-series baru" });
+        const search = `search=${encodeURIComponent("  qcs-series ")}`;
+
+        const first = await listAt(`${search}&take=1`);
+        const second = await listAt(`${search}&take=1&page=2`);
+
+        expect(first.items.map((item) => item.slug)).toEqual([exact.slug]);
+        expect(first.total).toBe(32);
+        expect(second.items.map((item) => item.slug)).toEqual([draft.slug]);
+    });
+
+    test("T10 N5 search matches a part of the name with case ignored and treats % as a character", async () => {
+        await commitTemplateVersion(observer, 1, { name: "Kritis AQL 1,0" });
+        await commitTemplateVersion(observer, 2, { name: "Umum AQL 4,0" });
+
+        const part = await listAt(`search=${encodeURIComponent("kritis")}`);
+        const percent = await listAt(`search=${encodeURIComponent("%")}`);
+
+        expect(part.items.map((item) => item.name)).toEqual(["Kritis AQL 1,0"]);
+        expect(percent.items).toEqual([]);
+        expect(percent.total).toBe(0);
+    });
+});
+
+// ─── T10 old request shapes (BR20, AC33) ─────────────────────────────────────
+
+describe("T10 the old request shapes of create and save through the route (BR20, AC33)", () => {
+    const CREATE = "QC_SAMPLING_STANDARD_CREATE";
+    const SAVE = "QC_SAMPLING_STANDARD_SAVE";
+    /** One event of the route actor (TEST_STAFF_ID) stored before plan 2026-12-09: result_version 1. */
+    const oldEvent = (operation: typeof CREATE | typeof SAVE, key: string, standard: { id: string; slug: string }) =>
+        observer.query(eventInsert({
+            event_type: operation === CREATE ? "CREATED" : "UPDATED",
+            standard,
+            idempotency_scope: qcScope(operation, TEST_STAFF_ID),
+            idempotency_key: key,
+            ...(operation === SAVE && { before_state: { status: "DRAFT" } }),
+            after_state: { status: "DRAFT" },
+            result_version: 1,
+        }));
+    const oldCreate = (key: string): WriteRequest => ({ method: "POST", path: BASE, body: { idempotency_key: key } });
+    const oldSave = (draft: ResponseQCSamplingStandardDTO, key: string): WriteRequest => {
+        const { name: _name, ...current } = saveInputFrom(draft, { idempotency_key: key });
+        return { method: "PUT", path: `${BASE}/${draft.slug}`, body: { ...current, aql: 2.5, effective_from: "2026-12-09" } };
+    };
+
+    test("T10 AC33 an old create body (only the key) whose event is result_version 1 answers 409 IDEMPOTENCY_REPLAY_UNAVAILABLE; one draft stays; no activity row", async () => {
+        const draft = await seedDraft();
+        const key = newKey();
+        await oldEvent(CREATE, key, { id: crypto.randomUUID(), slug: draft.slug });
+        const before = await state();
+        const logged = await activityRows();
+
+        const res = await send(oldCreate(key), tokens.manager);
+
+        expect(res.status).toBe(409);
+        expect((await errorOf(res)).code).toBe("IDEMPOTENCY_REPLAY_UNAVAILABLE");
+        expect(await state()).toBe(before);
+        expect(await draftTotal()).toBe(1);
+        expect(await activityRows()).toEqual(logged);
+    });
+
+    test("T10 AC33 an old create body with a key that has no event answers 422 VALIDATION_ERROR and writes nothing", async () => {
+        const before = await state();
+        const logged = await activityRows();
+
+        const res = await send(oldCreate(newKey()), tokens.manager);
+
+        expect(res.status).toBe(422);
+        expect((await errorOf(res)).code).toBe("VALIDATION_ERROR");
+        expect(await state()).toBe(before);
+        expect(await draftTotal()).toBe(0);
+        expect(await activityRows()).toEqual(logged);
+    });
+
+    test("T10 BR20 an old save body answers 409 IDEMPOTENCY_REPLAY_UNAVAILABLE with a result_version 1 event, else 422; the draft is unchanged", async () => {
+        const draft = await seedDraft();
+        const replayKey = newKey();
+        await oldEvent(SAVE, replayKey, { id: crypto.randomUUID(), slug: draft.slug });
+        const before = await state();
+
+        const replay = await send(oldSave(draft, replayKey), tokens.manager);
+        const fresh = await send(oldSave(draft, newKey()), tokens.manager);
+
+        expect(replay.status).toBe(409);
+        expect((await errorOf(replay)).code).toBe("IDEMPOTENCY_REPLAY_UNAVAILABLE");
+        expect(fresh.status).toBe(422);
+        expect((await errorOf(fresh)).code).toBe("VALIDATION_ERROR");
+        expect(await state()).toBe(before);
+    });
+
+    test("T10 BR20 an old body needs the key of its route: a reader gets 403 and nothing is read", async () => {
+        const res = await send(oldCreate(newKey()), tokens.reader);
+
+        expect(res.status).toBe(403);
+        expect((await errorOf(res)).code).toBe("FORBIDDEN");
+    });
 });
