@@ -677,4 +677,21 @@ describe("T18 version choice", () => {
     expect(await screen.findByRole("option", { name: "Ketat AQL 0,65" })).toBeTruthy();
     expect(listMock.mock.calls).toEqual([[listQuery()], [listQuery(2)]]);
   });
+
+  it("T18.16 FD06 sends one list read with the trimmed term after a burst of keystrokes", async () => {
+    openChoice(oneLot());
+    await waitFor(() => expect(combobox().hasAttribute("disabled")).toBe(false));
+    fireEvent.click(combobox());
+    const search = await screen.findByPlaceholderText("Cari...");
+    vi.useFakeTimers();
+    try {
+      for (const term of ["k", "kr", "kri", "kri "]) fireEvent.change(search, { target: { value: term } });
+      await act(() => vi.advanceTimersByTimeAsync(299));
+      expect(listMock.mock.calls).toEqual([[listQuery()]]);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(listMock.mock.calls).toEqual([[listQuery()], [listQuery(1, "kri")]]));
+  });
 });

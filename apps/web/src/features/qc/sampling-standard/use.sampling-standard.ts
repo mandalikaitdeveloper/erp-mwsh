@@ -64,7 +64,7 @@ export function useSamplingStandardDetail(slug: string, fromCreate: boolean) {
 /** Reads the ISO matrix of an AQL value on demand: the edit form refills its cells after the confirm (BR6). */
 export function useSamplingStandardIsoMatrix(): (aql: QCSamplingAqlDTO) => Promise<ResponseQCSamplingIsoMatrixDTO> {
     const client = useQueryClient();
-    return useCallback((aql: QCSamplingAqlDTO) => client.fetchQuery(samplingStandardQueries.isoMatrix(aql)), [client]);
+    return useCallback((aql: QCSamplingAqlDTO) => client.query(samplingStandardQueries.isoMatrix(aql)), [client]);
 }
 
 /** The PUBLISHED versions of the "Standar sampling" combobox. No request while the combobox is closed. */

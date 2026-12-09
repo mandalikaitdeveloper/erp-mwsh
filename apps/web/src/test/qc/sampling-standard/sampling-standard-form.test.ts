@@ -4,7 +4,7 @@ import {
     RequestQCSamplingStandardSaveSchema, ResponseQCSamplingIsoMatrixSchema, ResponseQCSamplingStandardSchema,
 } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import {
-    isoMatrixFormRanges, removeRange, samplingStandardFormValues, samplingStandardIssuePath, splitRange, rangeStart,
+    isoMatrixFormRanges, samplingStandardFormValues, samplingStandardIssuePath, rangeStart,
 } from "@/features/qc/sampling-standard/sampling-standard-form";
 import {
     AQL_REFILL_MESSAGE, toSamplingStandardRequest, SamplingStandardFormSchema,
@@ -13,26 +13,10 @@ import {
 const cells = QCInspectionLevel.map(level => ({ level, ac: 1, sample_size: 5 }));
 const rows = [8, 15, null].map(lot_max => ({ lot_max, cells }));
 
-it.each([
-    ["last", 2, [[2, 8], [9, null]]],
-    ["first", 0, [[2, 15], [16, null]]],
-    ["middle", 1, [[2, 8], [9, null]]],
-] as const)("T22.1 removes the %s range", (_, index, bounds) => {
-    const remaining = removeRange(rows, index);
-    expect(remaining.map((row, i) => [rangeStart(2, remaining, i), row.lot_max])).toEqual(bounds);
-});
-it("T22.2 keeps the split row cells and clears its upper bound", () => {
-    expect(splitRange(rows, 1)[1]).toEqual({ lot_max: null, cells });
-});
-it("T22.2 inserts the old upper bound with an independent copy of the cells", () => {
-    const result = splitRange(rows, 1);
-    expect(result[2]).toEqual(rows[1]);
-    expect(result[2]!.cells[0]).not.toBe(result[1]!.cells[0]);
-});
 it("T22.2 derives the next start from the edited upper bound", () => {
-    const result = splitRange(rows, 1);
+    const result = structuredClone(rows);
     result[1]!.lot_max = 10;
-    expect(result.map((_, i) => rangeStart(2, result, i))).toEqual([2, 9, 11, 16]);
+    expect(result.map((_, i) => rangeStart(2, result, i))).toEqual([2, 9, 11]);
 });
 const values = {
     first_lot_min: 2, ranges: rows, expected_version: 3, default_level: "III" as const, name: "Umum AQL 2,5",

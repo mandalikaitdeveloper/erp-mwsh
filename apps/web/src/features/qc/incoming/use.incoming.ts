@@ -137,7 +137,7 @@ export function useIncomingSamplingPlans(slug: string, standards: readonly strin
       return { ...query, queryFn: standard && scope ? query.queryFn : skipToken, refetchOnMount: false };
     }),
   });
-  const read = (standard: string) => client.fetchQuery({ ...options(standard), staleTime: 0 });
+  const read = (standard: string) => client.query({ ...options(standard), staleTime: 0 });
   return { reads, read };
 }
 

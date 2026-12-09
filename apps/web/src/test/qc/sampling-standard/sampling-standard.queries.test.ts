@@ -67,7 +67,7 @@ it("T16 published versions load page by page for one name search", async () => {
     const options = queries.published("kritis");
     expect(options.queryKey).toEqual([...keys.all, "published", "kritis"]);
     expect(options.queryKey).not.toEqual(queries.published("").queryKey);
-    await client.fetchInfiniteQuery({ ...options, pages: 2 });
+    await client.infiniteQuery({ ...options, pages: 2 });
     expect(service.list.mock.calls).toEqual([
         [{ status: "PUBLISHED", search: "kritis", page: 1, take: 25 }],
         [{ status: "PUBLISHED", search: "kritis", page: 2, take: 25 }],

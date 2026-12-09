@@ -12,18 +12,6 @@ export function rangeStart(first: number, ranges: readonly Range[], index: numbe
     return previousEnd == null ? null : previousEnd + 1;
 }
 
-export function splitRange(ranges: Range[], index: number): Range[] {
-    const row = ranges[index]!;
-    return [...ranges.slice(0, index), { ...row, lot_max: null }, structuredClone(row), ...ranges.slice(index + 1)];
-}
-
-export function removeRange(ranges: Range[], index: number): Range[] {
-    if (ranges.length === 1) return ranges;
-    const remaining = ranges.filter((_, i) => i !== index);
-    if (index === ranges.length - 1) remaining[index - 1] = { ...remaining[index - 1]!, lot_max: null };
-    return remaining;
-}
-
 type MatrixRange = Pick<ResponseQCSamplingStandardDTO["ranges"][number], "lot_min" | "lot_max"> & {
     cells: ReadonlyArray<Pick<ResponseQCSamplingStandardDTO["ranges"][number]["cells"][number], "level" | "ac" | "sample_size">>;
 };
