@@ -43,6 +43,11 @@ describe("RunForecastRmDialog", () => {
         expect(screen.queryByText(/untuk RM ini/)).toBeNull();
     });
 
+    test("the global run says all eligible items, not RM (BR1)", () => {
+        renderDialog();
+        expect(screen.getByText("Jalankan forecasting engine untuk semua item eligible.")).toBeTruthy();
+    });
+
     test("submits and calls forecastRmService.run", async () => {
         runMock.mockResolvedValue({ jobId: "job-1", state: "queued" });
         getRunStatusMock.mockResolvedValue({

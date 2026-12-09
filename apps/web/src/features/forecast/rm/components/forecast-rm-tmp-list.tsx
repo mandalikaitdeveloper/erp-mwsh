@@ -39,6 +39,7 @@ import { UNIT_LOCK_HINT, isUnitLocked } from "@/components/signature/unit-stage"
 import { useRmSignOff } from "../sign-off/use.sign-off";
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
+import { recommendationPrintColumns } from "../recommendation-state";
 import { PlanningToolbar } from "./planning-toolbar";
 import { RmFilterRow } from "./rm-filter-row";
 import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
@@ -188,15 +189,12 @@ export function ForecastRmTmpList() {
         query: { ...table.queryParams, sales_history_view: salesHistoryMonths }, columnIds: reportColumnIds, selectedItemIds: [],
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
-    // The PDF always shows physical stock after Net Stock and leaves out the Purchasing correction.
-    const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock" && id !== "recommendation_correction" && id !== "sku");
-    const netStockIndex = recommendationPrintColumns.indexOf("net_stock");
-    recommendationPrintColumns.splice(netStockIndex >= 0 ? netStockIndex + 1 : recommendationPrintColumns.length, 0, "current_stock");
+    const printColumns = recommendationPrintColumns(reportColumnIds);
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
     const unitLocked = isUnitLocked(useRmSignOff(table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null).data?.stage);
     const printReportOptions = {
         ...reportOptions,
-        columnIds: table.group ? recommendationPrintColumns : reportColumnIds,
+        columnIds: table.group ? printColumns : reportColumnIds,
         // The temporary view has no sign-off, so its print has no approver boxes.
         signOffUnit: null,
     };

@@ -99,7 +99,7 @@ export function RunForecastRmDialog({ open, onOpenChange, item_id, sku, name }: 
                             {item_id ? `Run Forecast RM — ${[sku, name].filter(Boolean).join(" · ")}` : "Run Forecast RM"}
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            {item_id ? "Jalankan forecasting engine untuk item ini." : "Jalankan forecasting engine untuk semua RM eligible."}
+                            {item_id ? "Jalankan forecasting engine untuk item ini." : "Jalankan forecasting engine untuk semua item eligible."}
                         </p>
                     </div>
                 </DialogHeader>
