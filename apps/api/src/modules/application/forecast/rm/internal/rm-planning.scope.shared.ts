@@ -1,66 +1,22 @@
 import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
-import { Prisma } from "@prisma/client";
 import type {
     RmPlanningGroupDTO,
     RmPlanningVisibilityDTO,
     RmWorkOrderReviewDTO,
 } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { EXCLUDED_FORECAST_RM_BARCODES } from "./rm-planning.legacy.shared.js";
 import { fetchPlannedItems, resolveItemPlanningGroups, type ItemPlanningGroupInfo, type PlannedItem } from "./rm-planning.item-scope.shared.js";
 import { needOfMonth, type ItemPlanningNeed } from "./rm-planning.source.shared.js";
 import { GENERAL_WORK_ORDER_WHERE } from "./rm-work-order-source.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
-import type { RmForecastBufferContext } from "../buffer/buffer.read.shared.js";
-import { monthDate } from "../../internal/forecast.period.utils.js";
+
+// S3b-1 T14: the buffered need SQL reads `rm_stocks` of the old RM key. It lives in the legacy file until S3b-2 (BR22) moves the buffer to item stock.
+export { bufferedNeedProduceSql } from "./rm-planning.buffer.legacy.shared.js";
 
 type ForecastStatusFilter = "DRAFT" | "FINALIZED" | "ADJUSTED";
-
-/**
- * BA10, N4: the buffered `need_produce` of the anchor month in SQL, the same formula as the mapper:
- * GREATEST(0, ROUND(final + base × pct ÷ 100) − operational stock) for an actionable row with a
- * non-zero base. pct is the snapshot of a FINALIZED row, else the active buffer (a parameter).
- * No pct, or a row that does not qualify, keeps `stored`. Operational stock mirrors
- * `loadOperationalRmStock` (GOOD, anchor month, outside QC_INCOMING). With the buffer disabled
- * (FG Forecast active) the result is `stored` and no join is added.
- */
-export const bufferedNeedProduceSql = (input: {
-    /** SQL alias of the `rm_forecasts` row of the anchor month, for example `Prisma.sql\`rmf\``. */
-    forecast: Prisma.Sql;
-    /** SQL column of the RM id, for example `Prisma.sql\`rm.id\``. */
-    rmId: Prisma.Sql;
-    anchor: { month: number; year: number };
-    buffer: RmForecastBufferContext | undefined;
-    stored: Prisma.Sql;
-}): { join: Prisma.Sql; expr: Prisma.Sql } => {
-    if (!input.buffer?.enabled) return { join: Prisma.empty, expr: input.stored };
-    const f = input.forecast;
-    const pct = Prisma.sql`(CASE WHEN ${f}.status = 'FINALIZED' THEN ${f}.buffer_percentage_snapshot ELSE ${input.buffer.active?.percentage ?? null}::numeric END)`;
-    const join = Prisma.sql`
-        LEFT JOIN LATERAL (
-            SELECT SUM(s.qty) AS qty
-            FROM rm_stocks s
-            WHERE s.rm_id = ${input.rmId}
-              AND s.period_month = ${monthDate(input.anchor.year, input.anchor.month)}
-              AND s.stock_condition = 'GOOD'
-              AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id AND w.stock_role = 'QC_INCOMING')
-        ) bstk ON TRUE
-    `;
-    const expr = Prisma.sql`(CASE WHEN ${f}.is_actionable AND ${f}.base_forecast <> 0 AND ${pct} IS NOT NULL
-        THEN GREATEST(0, ROUND(${f}.final_forecast + ${f}.base_forecast * ${pct} / 100) - COALESCE(bstk.qty, 0))
-        ELSE ${input.stored} END)`;
-    return { join, expr };
-};
-
 
 /** rm-category-filter BR4: the slugs of `category_slugs`; undefined keeps the filter off (BR1). */
 export const splitRmCategorySlugs = (value: string | undefined): string[] | undefined =>
     value ? value.split(",") : undefined;
-
-
-/** SQL filter of the list scope: drops the excluded barcodes. Alias `rm` is the raw material row. Shared with the sign-off content. */
-export const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
-    ? Prisma.sql`AND rm.barcode NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)})`
-    : Prisma.empty;
 
 
 export type ItemPlanningScopeInput = {
