@@ -13,6 +13,10 @@ export async function cleanupDiscontinue(): Promise<void> {
   const rmWhere = { rm: { slug: { startsWith: `${SLUG}-` } } };
   await prisma.discontinueAnchor.deleteMany({ where: { fg: { code: { startsWith: `${PREFIX}-` } } } });
   await prisma.discontinueWorkOrderBatch.deleteMany({ where: { created_by: { startsWith: "fdisc." } } });
+  // S3b-1: item Work Orders restrict their item (L290); they go before the item.
+  await prisma.rMWorkOrderChange.deleteMany({ where: { item: { sku: { startsWith: `${PREFIX}-` } } } });
+  await prisma.rMWorkOrder.deleteMany({ where: { item: { sku: { startsWith: `${PREFIX}-` } } } });
+  await prisma.item.deleteMany({ where: { sku: { startsWith: `${PREFIX}-` } } });
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { work_order: rmWhere } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: `${SLUG}-` } } } });
   await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });

@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import {
-    fetchPlanningGroupMap,
-    fetchRmPlanningScope,
-} from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
+import { fetchRmPlanningScope } from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
+import { fetchPlanningGroupMap } from "../../../modules/application/forecast/rm/internal/rm-planning.legacy.shared.js";
 import { getForecastRm } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 
 const ACTOR = "rm-planning-scope@test.local";

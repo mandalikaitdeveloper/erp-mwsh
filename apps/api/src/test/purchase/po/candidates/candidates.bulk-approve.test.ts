@@ -70,7 +70,8 @@ async function workOrderFor(key: string, supplierId = localSupplierId, status: "
     });
     // BR25: only a DIAJUKAN unit approves. Each new WO re-signs the unit, so the maker row never goes stale.
     await submitUnitsOf([created.id]);
-    return created;
+    // The row is an old RM row: rm_id is set (ADR 0029 made the column nullable).
+    return { ...created, rm_id: rmId };
 }
 async function forecastFor(rmId: string, status: "DRAFT" | "FINALIZED" = "DRAFT"): Promise<void> {
     await prisma.rMForecast.create({

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseApproversUnitDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { RequestUser } from "../../../../../types/index.js";
+import { hasKey } from "../../../../../lib/utils/has-key.js";
 import { approverKeysFor } from "../../../forecast/internal/sign-off/sign-off.approver.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import {
@@ -52,10 +53,11 @@ export const classifyOpenWorkOrders = async (
   actor: RequestUser,
 ): Promise<OpenWorkOrderUnits> => {
   if (openIds.length === 0) return { visibleIds: [], releasedIds: new Set(), units: [] };
-  const refs = await db.rMWorkOrder.findMany({
-    where: { id: { in: [...openIds] } },
+  // Old rows only (BR21, N4): an item Work Order (S3b) has no unit here and is not a candidate until S4.
+  const refs = (await db.rMWorkOrder.findMany({
+    where: { id: { in: [...openIds] }, item_id: null },
     select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true },
-  });
+  })).filter(hasKey("rm_id"));
   const unitOfRef = await unitsOfWorkOrders(db, refs);
   const legacy = await findLegacyWorkOrderIds(db, refs.map((ref) => ref.id));
   const distinct = new Map<string, SignOffUnit>();

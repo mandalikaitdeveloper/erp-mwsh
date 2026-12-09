@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { excludedBarcodeSql, fetchPlanningGroupMap } from "../../rm/internal/rm-planning.scope.shared.js";
+import { excludedBarcodeSql } from "../../rm/internal/rm-planning.scope.shared.js";
+import { fetchPlanningGroupMap } from "../../rm/internal/rm-planning.legacy.shared.js";
 
 /**
  * Unit content and fingerprint of a Recommendation sign-off (docs/modules/forecast/wo-signature/flow.md).

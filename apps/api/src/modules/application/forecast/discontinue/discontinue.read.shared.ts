@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { ResponseDiscontinueFgDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
-import { EXCLUDED_FORECAST_RM_BARCODES } from "../rm/internal/rm-planning.scope.shared.js";
+import { EXCLUDED_FORECAST_RM_BARCODES } from "../rm/internal/rm-planning.legacy.shared.js";
 import { VALID_SNAPSHOT_WHERE } from "../rm/internal/rm-work-order.shared.js";
 import { computeAnchorNeeds, effectiveQuantityByRm, NEED_DECIMALS, priceInIdr, type DiscontinueRecipeLine } from "./discontinue.calc.utils.js";
 

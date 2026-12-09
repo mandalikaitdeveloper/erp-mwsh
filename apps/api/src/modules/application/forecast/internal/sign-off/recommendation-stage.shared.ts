@@ -1,7 +1,7 @@
 import { Prisma, type RecommendationSignOff, type RecommendationSignOffRole } from "@prisma/client";
 import type { RecommendationStageDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { AppError } from "../../../../../lib/errors.js";
-import { fetchPlanningGroupMap } from "../../rm/internal/rm-planning.scope.shared.js";
+import { fetchPlanningGroupMap } from "../../rm/internal/rm-planning.legacy.shared.js";
 import { loadUnitContent, type SignOffUnit } from "./sign-off-content.shared.js";
 
 /**

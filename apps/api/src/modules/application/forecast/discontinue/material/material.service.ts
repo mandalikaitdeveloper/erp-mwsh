@@ -5,6 +5,7 @@ import { assertReportSize, assertSelectedMembership } from "../../../../../lib/t
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import { hasKey } from "../../../../../lib/utils/has-key.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import { fetchOpenPoQuantityMap } from "../../rm/internal/rm-open-po.shared.js";
@@ -55,13 +56,15 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promi
         select: { ...ANCHOR_SELECT, fg: { select: { slug: true, code: true, name: true } } },
         orderBy: { fg: { code: "asc" } },
     });
-    const [recipes, workOrders] = await Promise.all([
+    const [recipes, workOrderRows] = await Promise.all([
         loadDiscontinueRecipes(db, anchors.map((anchor) => anchor.fg_id)),
         db.rMWorkOrder.findMany({
-            where: { source: "DISCONTINUE", month: period.month, year: period.year },
+            // Old rows only (BR21, N4): a Discontinue Work Order never has an item key (CHECK rm_work_orders_item_source_check).
+            where: { source: "DISCONTINUE", month: period.month, year: period.year, item_id: null },
             select: { id: true, rm_id: true, status: true, quantity: true, version: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } } },
         }),
     ]);
+    const workOrders = workOrderRows.filter(hasKey("rm_id")).filter(hasKey("rm"));
 
     const needs = new Map<string, NeedEntry>();
     for (const anchor of anchors) {
@@ -200,7 +203,7 @@ const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], p
     const finalized = await lockFinalizedWorkOrderPeriods(tx, rmIds.map((rmId) => ({ rmId, month: period.month, year: period.year })));
     const orders = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
         SELECT id, rm_id, status, version, quantity FROM "rm_work_orders"
-        WHERE source = 'DISCONTINUE' AND month = ${period.month} AND year = ${period.year}
+        WHERE source = 'DISCONTINUE' AND item_id IS NULL AND month = ${period.month} AND year = ${period.year}
         ORDER BY id FOR UPDATE`);
     const allocations = orders.length === 0 ? [] : await tx.pOWorkOrderAllocation.findMany({
         where: { work_order_id: { in: orders.map((order) => order.id) } },
@@ -266,7 +269,7 @@ const applySave = async (tx: Prisma.TransactionClient, plan: SavePlan, period: P
     const before = new Map(plan.updates.map(({ order }) => [order.id, order]));
     const change = (order: { id: number; rm_id: string }) => ({ rm_id: order.rm_id, month: period.month, year: period.year, work_order_id: order.id, created_by: actorEmail });
     const changes = [
-        ...created.map((order) => ({ ...change(order), type: "CREATED" as const, before: Prisma.DbNull, after: snapshotOf(order) })),
+        ...created.filter(hasKey("rm_id")).map((order) => ({ ...change(order), type: "CREATED" as const, before: Prisma.DbNull, after: snapshotOf(order) })),
         ...updated.map((order) => ({ ...change(order), type: "QUANTITY_UPDATED" as const, before: snapshotOf(before.get(order.id)!), after: snapshotOf(order) })),
         ...plan.deletes.map((order) => ({ ...change(order), type: "RESET" as const, before: snapshotOf(order), after: { deleted: true } })),
     ];
@@ -361,7 +364,7 @@ export const countMaterialCandidates = async (db: DiscontinueDb, period: Period)
             UNION
             SELECT w.rm_id
             FROM rm_work_orders w
-            WHERE w.source = 'DISCONTINUE' AND w.month = ${period.month} AND w.year = ${period.year}
+            WHERE w.source = 'DISCONTINUE' AND w.item_id IS NULL AND w.month = ${period.month} AND w.year = ${period.year}
         ) candidates
     `);
     return Number(row?.total ?? 0);

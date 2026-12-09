@@ -38,8 +38,8 @@ import {
     fetchPlanningFinalizedKeys,
     fetchPlanningOverrideMap,
 } from "./rm-planning.read.shared.js";
+import { fetchPlanningGroupMap } from "./rm-planning.legacy.shared.js";
 import {
-    fetchPlanningGroupMap,
     bufferedNeedProduceSql,
     fetchRmPlanningScope,
     rmCategorySql,
