@@ -13,7 +13,7 @@ import { cleanupProdev } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
 import {
-  ACTOR, OTHER_MONTH, PERIOD, approve, cleanupSignOff, clearCorrection, createExcludedRm, createRm, deleteRm, createSigner, createWorkOrder, setCorrection, setPreferred, setQuantity,
+  ACTOR, OTHER_MONTH, PERIOD, approve, cleanupSignOff, clearCorrection, createExcludedItem, createItemRm, createRm, deleteRm, createSigner, createWorkOrder, setCorrection, setPreferred, setQuantity,
 } from "./sign-off.fixtures.js";
 
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
@@ -63,9 +63,9 @@ describe("fingerprint tuples (flow.md → Unit content and fingerprint)", () => 
 
 describe("RM_GROUP content (BR2, BR9, N3)", () => {
   test("counts the General WOs of the unit group and month only", async () => {
-    const ffo = await createRm("FFO1", "FFO");
-    const local = await createRm("LOC1", "FP_LOCAL");
-    const imp = await createRm("IMP1", "FP_IMPORT");
+    const ffo = await createItemRm("FFO1", "FFO");
+    const local = await createItemRm("LOC1", "FP_LOCAL");
+    const imp = await createItemRm("IMP1", "FP_IMPORT");
     const wo = await createWorkOrder(ffo.id, 10);
     await createWorkOrder(local.id, 20);
     await createWorkOrder(imp.id, 30);
@@ -76,32 +76,32 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
     expect(content.workOrderIds).toEqual([wo.id]);
   });
 
-  test("an RM with no preferred supplier follows the category fallback, and a hidden RM counts (BR9)", async () => {
-    const none = await createRm("NONE1", "NONE");
-    const hidden = await createRm("HID1", "FFO");
+  test("an item with no preferred supplier follows the category fallback, and a hidden item counts (BR9)", async () => {
+    const none = await createItemRm("NONE1", "NONE");
+    const hidden = await createItemRm("HID1", "FFO");
     const noneWo = await createWorkOrder(none.id, 10);
     const hiddenWo = await createWorkOrder(hidden.id, 10);
-    await prisma.rMPlanningVisibility.create({ data: { rm_id: hidden.id, ...PERIOD, hidden_by: ACTOR } });
+    await prisma.rMPlanningVisibility.create({ data: { item_id: hidden.id, item_type: "RM", ...PERIOD, hidden_by: ACTOR } });
 
     try {
       expect((await loadUnitContent(prisma, IMPORT)).workOrderIds).toEqual([noneWo.id]);
       expect((await loadUnitContent(prisma, FFO)).workOrderIds).toEqual([hiddenWo.id]);
       expect((await loadUnitContent(prisma, LOCAL)).workOrderIds).toEqual([]);
     } finally {
-      await prisma.rMPlanningVisibility.deleteMany({ where: { rm_id: hidden.id } });
+      await prisma.rMPlanningVisibility.deleteMany({ where: { item_id: hidden.id } });
     }
   });
 
-  test("ignores Discontinue and Prodev WOs of the same RM and month", async () => {
-    const ffo = await createRm("FFO2", "FFO");
+  test("ignores Discontinue WOs of the same month", async () => {
+    const ffo = await createItemRm("FFO2", "FFO");
     const general = await createWorkOrder(ffo.id, 10);
-    await createWorkOrder(ffo.id, 99, { source: "DISCONTINUE" });
+    await createWorkOrder((await createRm("FFO2D", "FFO")).id, 99, { source: "DISCONTINUE" });
 
     expect((await loadUnitContent(prisma, FFO)).workOrderIds).toEqual([general.id]);
   });
 
   test("AC14: a quantity change moves the fingerprint, and the old quantity brings it back", async () => {
-    const ffo = await createRm("FFO3", "FFO");
+    const ffo = await createItemRm("FFO3", "FFO");
     const wo = await createWorkOrder(ffo.id, 100);
     const signed = await fingerprint(FFO);
 
@@ -115,25 +115,25 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
   });
 
   test("AC14: the save service of the WO moves the fingerprint", async () => {
-    const ffo = await createRm("FFO4", "FFO");
+    const ffo = await createItemRm("FFO4", "FFO");
     const wo = await createWorkOrder(ffo.id, 100);
     const signed = await fingerprint(FFO);
 
-    await saveWorkOrder({ rm_slug: ffo.slug, ...PERIOD, work_order_quantity: 120, expected_work_order_id: wo.id, expected_version: wo.version }, ACTOR);
+    await saveWorkOrder({ item_id: ffo.id, ...PERIOD, work_order_quantity: 120, expected_work_order_id: wo.id, expected_version: wo.version }, ACTOR);
 
     expect(await fingerprint(FFO)).not.toBe(signed);
   });
 
   test("AC15: create, reset, and delete of a WO each move the fingerprint", async () => {
-    const ffo = await createRm("FFO5", "FFO");
-    const other = await createRm("FFO6", "FFO");
+    const ffo = await createItemRm("FFO5", "FFO");
+    const other = await createItemRm("FFO6", "FFO");
     const kept = await createWorkOrder(ffo.id, 100);
     const f0 = await fingerprint(FFO);
 
-    const created = await saveWorkOrder({ rm_slug: other.slug, ...PERIOD, work_order_quantity: 5, expected_work_order_id: null, expected_version: 0 }, ACTOR);
+    const created = await saveWorkOrder({ item_id: other.id, ...PERIOD, work_order_quantity: 5, expected_work_order_id: null, expected_version: 0 }, ACTOR);
     const f1 = await fingerprint(FFO);
     if (created.id === undefined || created.version === undefined) throw new Error("the save returned no WO id");
-    await resetWorkOrder(other.slug, PERIOD.month, PERIOD.year, created.id, created.version, ACTOR);
+    await resetWorkOrder(other.id, PERIOD.month, PERIOD.year, created.id, created.version, ACTOR);
     const f2 = await fingerprint(FFO);
     await prisma.rMWorkOrder.delete({ where: { id: kept.id } });
     const f3 = await fingerprint(FFO);
@@ -144,7 +144,7 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
   });
 
   test("A7, BR29: an RM correction saved, changed, or cleared leaves the RM_GROUP fingerprint unchanged", async () => {
-    const ffo = await createRm("FFO7", "FFO");
+    const ffo = await createItemRm("FFO7", "FFO");
     await createWorkOrder(ffo.id, 100);
     const f0 = await fingerprint(FFO);
 
@@ -160,7 +160,7 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
   });
 
   test("AC16: an approval does not move the fingerprint", async () => {
-    const ffo = await createRm("FFO9", "FFO");
+    const ffo = await createItemRm("FFO9", "FFO");
     const wo = await createWorkOrder(ffo.id, 100);
     const approver = await createSigner("Approver", { signature: true });
     const signed = await fingerprint(FFO);
@@ -171,7 +171,7 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
   });
 
   test("AC17: a change of another month does not move the fingerprint", async () => {
-    const ffo = await createRm("FFO10", "FFO");
+    const ffo = await createItemRm("FFO10", "FFO");
     await createWorkOrder(ffo.id, 100);
     const december = await createWorkOrder(ffo.id, 5, { period: OTHER_MONTH });
     const signed = await fingerprint(FFO);
@@ -182,7 +182,7 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
   });
 
   test("AC30: a new preferred supplier moves the RM from one unit to the other and changes both fingerprints", async () => {
-    const rm = await createRm("MOV1", "FP_LOCAL");
+    const rm = await createItemRm("MOV1", "FP_LOCAL");
     await createWorkOrder(rm.id, 100);
     const localBefore = await fingerprint(LOCAL);
     const importBefore = await fingerprint(IMPORT);
@@ -195,9 +195,9 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
     expect((await loadUnitContent(prisma, LOCAL)).workOrderIds).toHaveLength(0);
   });
 
-  test("F2: a WO and a correction of a deleted RM are not in the unit", async () => {
-    const shown = await createRm("SHOWN1", "FFO");
-    const gone = await createRm("GONE1", "FFO");
+  test("F2: a WO and a correction of a deleted item are not in the unit", async () => {
+    const shown = await createItemRm("SHOWN1", "FFO");
+    const gone = await createItemRm("GONE1", "FFO");
     const shownWo = await createWorkOrder(shown.id, 10);
     const before = await fingerprint(FFO);
     const goneWo = await createWorkOrder(gone.id, 20);
@@ -211,11 +211,11 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
     expect(content.fingerprint).toBe(before);
   });
 
-  test("F2: a WO and a correction of an RM with an excluded barcode are not in the unit", async () => {
-    const shown = await createRm("SHOWN2", "FP_IMPORT");
+  test("F2: a WO and a correction of an item with an excluded SKU are not in the unit", async () => {
+    const shown = await createItemRm("SHOWN2", "FP_IMPORT");
     const shownWo = await createWorkOrder(shown.id, 10);
     const before = await fingerprint(IMPORT);
-    const excluded = await createExcludedRm();
+    const excluded = await createExcludedItem();
 
     await createWorkOrder(excluded.id, 20);
     await setCorrection(excluded.id, 5, "x");
@@ -226,8 +226,8 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
   });
 
   test("be1 F1: a correction of an RM with no WO in the unit does not change the fingerprint", async () => {
-    const withWo = await createRm("CORR1", "FFO");
-    const noWo = await createRm("CORR2", "FFO");
+    const withWo = await createItemRm("CORR1", "FFO");
+    const noWo = await createItemRm("CORR2", "FFO");
     await createWorkOrder(withWo.id, 100);
     const before = await fingerprint(FFO);
 
@@ -241,6 +241,42 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
 
     expect(content.workOrderIds).toEqual([]);
     expect(content.fingerprint).toBe(fingerprintOf([]));
+  });
+});
+
+describe("RM_GROUP content covers item Work Orders only (BR3, BR14)", () => {
+  test("AC5: the fingerprint covers the item Work Order only, an old RM Work Order of the same month does not move it", async () => {
+    const item = await createItemRm("AC5I", "FP_LOCAL");
+    const old = await createRm("AC5O", "FP_LOCAL");
+    const itemWo = await createWorkOrder(item.id, 10);
+    const before = await fingerprint(LOCAL);
+
+    const oldWo = await createWorkOrder(old.id, 99);
+    await setQuantity(oldWo.id, 120);
+
+    const content = await loadUnitContent(prisma, LOCAL);
+    expect(content.workOrderIds).toEqual([itemWo.id]);
+    expect(content.fingerprint).toBe(before);
+    expect(content.fingerprint).toBe(fingerprintOf([workOrderTuple(itemWo.id, item.id, 10)]));
+  });
+
+  test("the tuple holds the item id: a change of the item Work Order quantity moves the fingerprint", async () => {
+    const item = await createItemRm("AC5T", "FFO");
+    const wo = await createWorkOrder(item.id, 10);
+    const before = await fingerprint(FFO);
+
+    await setQuantity(wo.id, 11);
+
+    expect(await fingerprint(FFO)).not.toBe(before);
+  });
+
+  test("BR17: a Work Order of an excluded SKU is not in the unit", async () => {
+    const shown = await createItemRm("AC5S", "FP_IMPORT");
+    const shownWo = await createWorkOrder(shown.id, 10);
+    const excluded = await createExcludedItem();
+    await createWorkOrder(excluded.id, 20);
+
+    expect((await loadUnitContent(prisma, IMPORT)).workOrderIds).toEqual([shownWo.id]);
   });
 });
 

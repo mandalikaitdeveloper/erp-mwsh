@@ -5,7 +5,6 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { loadUnitContent, type SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { lockUnits } from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { computeUnitStage } from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
-import { saveWorkOrder } from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import {
   approveWorkOrder, approveWorkOrdersBulk, deleteCorrection, saveCorrection,
 } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
@@ -14,7 +13,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import { holdLock, waitForLockWaiters } from "../../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import {
-  PERIOD, cleanupSignOff, createRm, createWorkOrder, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf,
+  PERIOD, cleanupSignOff, createItemRm, createRm, createWorkOrder, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 // BR25, BR29, BR30, AB7: approve (single and bulk) needs a DIAJUKAN unit; a correction needs DIAJUKAN too.
@@ -72,8 +71,10 @@ describe("single approve (BR25, AC39, AB7)", () => {
   test("a stale maker sign-off is DRAFT: the approve gives 422 (A8)", async () => {
     const rm = await createRm("AP4", "FP_LOCAL");
     const wo = await createWorkOrder(rm.id, 10);
+    // The unit holds item Work Orders only (BR3): a change of an item Work Order of the unit makes the maker row stale.
+    const twin = await createWorkOrder((await createItemRm("AP4I", "FP_LOCAL")).id, 10);
     await submitUnitsOf([wo.id]);
-    await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { quantity: 11, version: { increment: 1 } } });
+    await prisma.rMWorkOrder.update({ where: { id: twin.id }, data: { quantity: 11, version: { increment: 1 } } });
 
     await expect(approveWorkOrder("LOCAL", rm.slug, approveBody(await fresh(wo.id)), system, EMAIL)).rejects.toMatchObject({ code: "RECOMMENDATION_NOT_SUBMITTED" });
   });
@@ -85,7 +86,11 @@ describe("single approve (BR25, AC39, AB7)", () => {
     await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { approved_by: EMAIL, approved_at: new Date(released.getTime() - 86_400_000) } });
 
     // A planner changes the quantity (the unit is DRAFT): the WO is DRAFT with no approval time, so it is no longer legacy.
-    const changed = await saveWorkOrder({ rm_slug: rm.slug, ...PERIOD, work_order_quantity: 25, expected_work_order_id: wo.id, expected_version: wo.version }, EMAIL);
+    // The save service writes item Work Orders only (BR3), so the test writes the old row as the old save did.
+    const changed = await prisma.rMWorkOrder.update({
+      where: { id: wo.id },
+      data: { quantity: 25, status: "DRAFT", approved_by: null, approved_at: null, approved_by_name: null, approved_signature_id: null, version: { increment: 1 } },
+    });
     expect(changed.status).toBe("DRAFT");
 
     await expect(approveWorkOrder("LOCAL", rm.slug, approveBody(await fresh(wo.id)), system, EMAIL)).rejects.toMatchObject({ statusCode: 422, code: "RECOMMENDATION_NOT_SUBMITTED" });

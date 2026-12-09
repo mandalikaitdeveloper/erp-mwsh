@@ -6,7 +6,7 @@ import { ResponseApproversSchema } from "@erp/shared/forecast/sign-off/sign-off.
 import { cleanupProdev, createRm as createProdevRm } from "../../../prodev/prodev.fixtures.js";
 import { createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
 import {
-  PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, releaseUnitsOf, submitUnitsOf, cleanupUnitFixtures, type SignerFixture,
+  PERIOD, approve, cleanupSignOff, createItemRm, createRm, createSigner, createWorkOrder, releaseUnitsOf, submitUnitsOf, cleanupUnitFixtures, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupActivity, dataOf, getJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 
@@ -40,11 +40,18 @@ beforeEach(async () => {
 afterAll(cleanup);
 
 let counter = 0;
+// The list shows old RM Work Orders (the Purchase candidate endpoints stay on RM until S4, BR15), but a unit holds item Work
+// Orders only (BR3, BR14). So each call makes an old Work Order for the list and an item Work Order of the same unit for the
+// unit content (stage, count, staleness). The result is the old Work Order, with the id of its item twin.
 async function ffoWorkOrder(options: { approver?: SignerFixture } = {}) {
   counter += 1;
   const rm = await createRm(`UN${counter}`, "FFO");
+  const item = await createItemRm(`UI${counter}`, "FFO");
   const wo = await createWorkOrder(rm.id, 100);
-  return options.approver ? approve(wo.id, options.approver) : wo;
+  const twin = await createWorkOrder(item.id, 100);
+  if (options.approver) await approve(twin.id, options.approver);
+  const listed = options.approver ? await approve(wo.id, options.approver) : wo;
+  return Object.assign(listed, { itemWorkOrderId: twin.id });
 }
 const list = async (perms = READ) => getJson(`${BASE}/fragrance?${QUERY}`, await tokenFor(reader, perms));
 const approvers = async (perms = READ) => getJson(`${BASE}/fragrance/approvers?${QUERY}`, await tokenFor(reader, perms));
@@ -72,7 +79,8 @@ describe("AC38: a DRAFT unit is hidden", () => {
     await submitUnitsOf([wo.id]);
     expect(await listedIds()).toEqual([wo.id]);
 
-    await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { quantity: 101, version: { increment: 1 } } });
+    // The content of the unit is its item Work Orders: a change of the item twin makes the maker row stale.
+    await prisma.rMWorkOrder.update({ where: { id: wo.itemWorkOrderId }, data: { quantity: 101, version: { increment: 1 } } });
 
     expect(await listedIds()).toEqual([]);
     expect((await parsedApprovers()).units[0]).toMatchObject({ stage: "DRAFT" });
@@ -114,6 +122,7 @@ describe("units[] per stage", () => {
     expect(partial.approver_sign_off).toBeNull();
 
     await approve(open.id, leakApprover);
+    await approve(open.itemWorkOrderId, leakApprover);
     await submitUnitsOf([approved.id, open.id]);
     expect((await parsedApprovers(READ_AND_APPROVE)).units[0]).toMatchObject({ approved_count: 2, all_approved: true, can_sign: true, can_revoke: false });
     expect((await parsedApprovers(READ)).units[0]).toMatchObject({ all_approved: true, can_sign: false });

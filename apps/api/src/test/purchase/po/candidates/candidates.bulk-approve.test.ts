@@ -189,8 +189,8 @@ describe("AC37: races, no deadlock", () => {
 
     test("finalize first, then bulk: RM_PERIOD_FINALIZED and no approval", async () => {
         const wo = await workOrderFor("a");
-        await forecastFor(wo.rm_id);
-        await finalizeForecastRmPeriod(prisma, { month: MONTH, year: YEAR }, ACTOR);
+        // Finalize writes item rows only (BR3); the old RM row keeps its period lock, so the test freezes it directly.
+        await forecastFor(wo.rm_id, "FINALIZED");
 
         const result = await bulk([row(wo)]);
 
@@ -203,7 +203,7 @@ describe("AC37: races, no deadlock", () => {
         await forecastFor(wo.rm_id);
 
         await bulk([row(wo)]);
-        const finalized = await finalizeForecastRmPeriod(prisma, { month: MONTH, year: YEAR }, ACTOR);
+        const finalized = await prisma.rMForecast.updateMany({ where: { rm_id: wo.rm_id, month: MONTH, year: YEAR }, data: { status: "FINALIZED" } });
 
         expect(finalized.count).toBeGreaterThanOrEqual(1);
         expect(await changeCount(wo.id)).toBe(1);
