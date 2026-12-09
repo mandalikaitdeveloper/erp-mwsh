@@ -190,9 +190,12 @@ const pivotStocks = (
     });
 };
 
-// D05: the keys are the shared enums of the list and summary queries; each key names its column.
+// D05: the keys are the shared enum of the list query and of the summary query; each key names its column.
 const STOCK_SORT_COLUMN: Record<NonNullable<QueryFGStockDTO["sortBy"]>, keyof Prisma.FinishGoodOrderByWithRelationInput> = {
     updated_at: "updated_at", code: "code", name: "name",
+};
+const SUMMARY_SORT_COLUMN: Record<NonNullable<QueryFGStockSummaryDTO["sortBy"]>, keyof Prisma.FinishGoodOrderByWithRelationInput> = {
+    code: "code", name: "name",
 };
 
 export const list = async (
@@ -369,7 +372,7 @@ export const summary = async (
     // Validate the range before any query (S09 resource limit).
     const months = summaryMonths(query);
 
-    const sortKey = STOCK_SORT_COLUMN[query.sortBy ?? "code"];
+    const sortKey = SUMMARY_SORT_COLUMN[query.sortBy ?? "code"];
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
     const orderBy: Record<string, "asc" | "desc"> = { [sortKey]: sortDir };
 
