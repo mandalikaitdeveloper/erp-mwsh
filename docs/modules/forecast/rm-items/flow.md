@@ -1,6 +1,6 @@
 # RM Recommendation on items — Flows
 
-Status: planned ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md)). The forecast states (DRAFT, ADJUSTED, FINALIZED), the sign-off stages (DRAFT, DIAJUKAN, DIRILIS), the
+Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md)); rows marked S3b-2 stay planned. The forecast states (DRAFT, ADJUSTED, FINALIZED), the sign-off stages (DRAFT, DIAJUKAN, DIRILIS), the
 Work Order statuses (DRAFT, APPROVED), the RM run queue and its lock, and the recommendation formula
 (`calculatePlanning`, `rm-planning.utils.ts:21`) do not change (BR20). Only the planned items, their need source,
 their stock, and their keys change.

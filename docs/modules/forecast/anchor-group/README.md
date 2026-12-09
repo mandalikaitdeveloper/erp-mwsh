@@ -1,6 +1,7 @@
 # Forecast — Anchor groups
 
 Status: implemented ([plan](../../../plans/2026-10-21-rm-anchor-group.md))
+Removed on items (item slice S3b-1, 2026-12-09, [rm-items BR12](../rm-items/README.md)): the routes, the Settings section, and every read are gone; the tables `rm_anchor_groups` and `rm_anchor_group_items` stay untouched until S12, and the legacy group map of Purchase, Prodev, and Discontinue still reads them for old RM (BR21).
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/anchor-group/`, contract `packages/shared/src/forecast/rm/anchor-group.schema.ts`, frontend `apps/web/src/features/forecast/settings/` (settings section) and `apps/web/src/features/forecast/rm/` (Recommendation tab)
 Base path: `/api/app/forecast/rm/anchor-groups`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)

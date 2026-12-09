@@ -332,6 +332,8 @@ Foundation F2. Needs S3a-1.
 
 ### S3b — RM Recommendation reads items (migrate)
 
+Rewritten at its discovery (2026-12-09): [forecast rm-items README](../forecast/rm-items/README.md) holds the scope, BR1–BR27, the intended differences ID1–ID8, and the `staging` gaps. Split: S3b-1 FG mode ([plan](../../plans/2026-12-09-item-s3b1-rm-recommendation.md), implemented on `feature/item-s3b-rm-recommendation`), S3b-2 RM_ENGINE mode (own plan; restores the tests of plan note N6). The checklist below is history.
+
 In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
 Was S3 until 2026-11-30. Needs S3a (item recipe, module `production`) and item stock (a later slice, not yet defined). The text below uses the expand approach: rewrite it at its own discovery.

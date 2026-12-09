@@ -3,7 +3,7 @@
 Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.
 Pattern: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md); precedent: [S8 data](../fg-items/data.md).
 
-Status: planned ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md)). One migration in S3b-1 for every table of BR2 (S3b-2 adds no migration; S3b-1 already writes `total_need_horizon` of the parameter row). It is additive and
+Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md)); rows marked S3b-2 stay planned. One migration in S3b-1 for every table of BR2 (S3b-2 adds no migration; S3b-1 already writes `total_need_horizon` of the parameter row). It is additive and
 data-preserving. No table is created, renamed, or dropped. No row is inserted, updated, or deleted. The RM master
 tables, the anchor group tables, and `po_work_order_allocations` do not change.
 
@@ -44,22 +44,22 @@ and no type CHECK (both FG and RM items are planned, BR1). `rm_id` becomes nulla
 
 | Prisma model (table) | Kind | Item FK on delete | Key change | Status |
 |---|---|---|---|---|
-| `RMWorkOrder` (`rm_work_orders`) | history | Restrict | Mirror partial unique `rm_work_orders_general_item_period_key` on `(item_id, month, year) WHERE source = 'GENERAL' AND item_id IS NOT NULL`. CHECK `rm_work_orders_item_source_check`: `item_id IS NULL OR source = 'GENERAL'` (Prodev and Discontinue stay on `rm_id` until S9, BR21). Old partial uniques on `rm_id` stay | planned |
-| `RMWorkOrderChange` (`rm_work_order_changes`) | history | Restrict | New index `(item_id, year, month, created_at, id)` | planned |
-| `RMRecommendationCorrection` (`rm_recommendation_corrections`) | history | Restrict | New unique `(item_id, month, year)`; new index `(year, month, item_id)` | planned |
-| `RmPlanningNote` (`rm_planning_notes`) | history | Restrict | New unique `(item_id, month, year)` | planned |
-| `RmPlanningNoteRevision` (`rm_planning_note_revisions`) | history | Restrict | New indexes `(item_id, changed_at DESC, seq DESC)` and `(item_id, year, month)` | planned |
-| `RMForecast` (`rm_forecasts`) | history | Restrict | New unique `(item_id, month, year)` | planned |
-| `RMSafetyStock` (`rm_safety_stocks`) | history | Restrict | New unique `(item_id, month, year)` | planned |
-| `RmForecastModelDecision` (`rm_forecast_model_decisions`) | history | Restrict | New unique `(item_id, year, month)` | planned |
-| `RMNeedOverride` (`rm_need_overrides`) | configuration | Cascade (as the RM FK today) | New unique `(item_id, month, year)` | planned |
-| `RMPlanningVisibility` (`rm_planning_visibilities`) | configuration | Cascade (as today) | New unique `(item_id, month, year)` | planned |
-| `RawMaterialForecastParam` (`raw_material_forecast_params`) | configuration (L514) | Cascade | New `id SERIAL` PK (S8 step 1 pattern); `rm_id` becomes nullable and unique; new unique `item_id` | planned |
+| `RMWorkOrder` (`rm_work_orders`) | history | Restrict | Mirror partial unique `rm_work_orders_general_item_period_key` on `(item_id, month, year) WHERE source = 'GENERAL' AND item_id IS NOT NULL`. CHECK `rm_work_orders_item_source_check`: `item_id IS NULL OR source = 'GENERAL'` (Prodev and Discontinue stay on `rm_id` until S9, BR21). Old partial uniques on `rm_id` stay | implemented (S3b-1) |
+| `RMWorkOrderChange` (`rm_work_order_changes`) | history | Restrict | New index `(item_id, year, month, created_at, id)` | implemented (S3b-1) |
+| `RMRecommendationCorrection` (`rm_recommendation_corrections`) | history | Restrict | New unique `(item_id, month, year)`; new index `(year, month, item_id)` | implemented (S3b-1) |
+| `RmPlanningNote` (`rm_planning_notes`) | history | Restrict | New unique `(item_id, month, year)` | implemented (S3b-1) |
+| `RmPlanningNoteRevision` (`rm_planning_note_revisions`) | history | Restrict | New indexes `(item_id, changed_at DESC, seq DESC)` and `(item_id, year, month)` | implemented (S3b-1) |
+| `RMForecast` (`rm_forecasts`) | history | Restrict | New unique `(item_id, month, year)` | implemented (S3b-1) |
+| `RMSafetyStock` (`rm_safety_stocks`) | history | Restrict | New unique `(item_id, month, year)` | implemented (S3b-1) |
+| `RmForecastModelDecision` (`rm_forecast_model_decisions`) | history | Restrict | New unique `(item_id, year, month)` | implemented (S3b-1) |
+| `RMNeedOverride` (`rm_need_overrides`) | configuration | Cascade (as the RM FK today) | New unique `(item_id, month, year)` | implemented (S3b-1) |
+| `RMPlanningVisibility` (`rm_planning_visibilities`) | configuration | Cascade (as today) | New unique `(item_id, month, year)` | implemented (S3b-1) |
+| `RawMaterialForecastParam` (`raw_material_forecast_params`) | configuration (L514) | Cascade | New `id SERIAL` PK (S8 step 1 pattern); `rm_id` becomes nullable and unique; new unique `item_id` | implemented (S3b-1) |
 | `RecommendationSignOff` (`recommendation_sign_offs`) | – | – | none: a unit has no item key (BR14) | unchanged |
 | `PoWorkOrderAllocation` (`po_work_order_allocations`) | – | – | none: S4 | unchanged |
 | `RmAnchorGroup`, `RmAnchorGroupItem` | – | – | none; no reader after S3b-1 (BR12); dropped in S12 | unchanged |
 | `RmForecastBuffer`, `RmRecommendationSetting` | – | – | none (global) | unchanged |
-| `Item` (`items`) | – | – | back-relations only; `@@unique([id, type])` exists | planned |
+| `Item` (`items`) | – | – | back-relations only; `@@unique([id, type])` exists | implemented (S3b-1) |
 
 PostgreSQL treats NULLs as distinct in a unique constraint, so each old key and its item mirror hold only for their
 own rows. The Work Order key is partial already, so its mirror is partial too.
