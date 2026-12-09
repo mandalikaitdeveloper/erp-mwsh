@@ -1,4 +1,4 @@
-# L521 — Check a "pre-existing" failure on the PR base, not the Fork SHA
+# L523 — Check a "pre-existing" failure on the PR base, not the Fork SHA
 
 Date: 2026-12-09 · Area: process · Source: orchestrator · Status: active
 Keywords: pre-existing, failure, base, fork, contract, lock, verify
