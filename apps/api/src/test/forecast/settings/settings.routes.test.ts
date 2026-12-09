@@ -872,6 +872,33 @@ describe("forecast settings group CRUD and field permissions", () => {
         expect((await latestActivity("DELETE"))?.description).toContain("Forecast Group");
     });
 
+    // Forecast Others stores safety up to 999.99 in the same param row. A grouped FG with such a
+    // value must still load and save through the group endpoints.
+    test("reads and updates a group whose member safety is above 200", async () => {
+        const fg = await createFg("HIGH-SAFETY", { acuan: 100 });
+        const created = successEnvelope(ResponseForecastGroupSchema).parse(
+            await (await postGroup(settingsToken, "HIGH-SAFETY", fg)).json(),
+        ).data;
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: fg.id },
+            data: { safety_percentage: 250 },
+        });
+
+        const detailResponse = await app.request(`${BASE}/groups/${created.id}`, { headers: auth(readToken) });
+        expect(detailResponse.status).toBe(200);
+        const detail = successEnvelope(ResponseForecastGroupSchema).parse(await detailResponse.json()).data;
+        expect(detail.members[0]?.safety_percentage).toBe(250);
+
+        const updateResponse = await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ name: created.name, version: detail.version, members: [member(fg, 100, 100, 999.99)] }),
+        });
+        expect(updateResponse.status).toBe(200);
+        const updated = successEnvelope(ResponseForecastGroupSchema).parse(await updateResponse.json()).data;
+        expect(updated.members[0]?.safety_percentage).toBe(999.99);
+    });
+
     test("requires ACUAN permission for first grouping and rejects the whole payload", async () => {
         const fg = await createFg("NULL-ACUAN", { edar: 80, acuan: null });
         const beforeHistory = await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR } });

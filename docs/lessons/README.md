@@ -554,3 +554,4 @@ Lesson ids on staging differ from main for these lessons:
 | L515 | 2026-12-08 | process | Before a design names a new import column, read the existing header list of that import. | import, csv, column, header, collision, design | active |
 | L516 | 2026-12-08 | process | When a design renames an endpoint, list every old response field and keep or drop each one. | endpoint, rename, response, fields, design, contract | active |
 | L517 | 2026-12-08 | docs | Before you commit a generated QA table, check every row has the header cell count. | qa, report, table, pipe, markdown, generated | active |
+| L518 | 2026-12-08 | backend | When two contracts write or read the same column, give them one shared bound constant. | bound, max, percentage, decimal, zod, parse, contract, column | active |

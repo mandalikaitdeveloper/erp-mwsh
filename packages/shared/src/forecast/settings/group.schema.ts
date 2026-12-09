@@ -10,6 +10,12 @@ import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/bounda
 // Same size as the integration page cap (INTEGRATION_FORECAST_GROUP_MEMBERS_MAX); the request side owns this one.
 export const FORECAST_GROUP_MEMBERS_MAX = 500;
 
+// A member percentage fits the Decimal(5,2) column of finish_good_forecast_params. Forecast
+// Others already stores safety up to this value, so the group contract accepts it too.
+export const FORECAST_MEMBER_PERCENTAGE_MAX = 999.99;
+export const ForecastMemberPercentageSchema = z.number().min(0).max(FORECAST_MEMBER_PERCENTAGE_MAX);
+export type ForecastMemberPercentageDTO = z.infer<typeof ForecastMemberPercentageSchema>;
+
 export const ResponseForecastGroupMembershipSchema = z
   .object({
     id: z.guid(),
@@ -33,9 +39,9 @@ export const RequestForecastGroupMemberSchema = z
   .object({
     item_id: z.guid({ message: "Item FG tidak valid" }),
     role: ForecastRoleEnumSchema.nullable(),
-    reference_distribution_percentage: z.number().min(0).max(200).nullable(),
-    distribution_percentage: z.number().min(0).max(200),
-    safety_percentage: z.number().min(0).max(200),
+    reference_distribution_percentage: ForecastMemberPercentageSchema.nullable(),
+    distribution_percentage: ForecastMemberPercentageSchema,
+    safety_percentage: ForecastMemberPercentageSchema,
   })
   .strict();
 export type RequestForecastGroupMemberDTO = z.input<typeof RequestForecastGroupMemberSchema>;
@@ -45,9 +51,9 @@ const ResponseForecastGroupMemberSchema = z.object({
   sku: z.string().min(1),
   name: z.string(),
   role: ForecastRoleEnumSchema.nullable(),
-  reference_distribution_percentage: z.number().min(0).max(200).nullable(),
-  distribution_percentage: z.number().min(0).max(200),
-  safety_percentage: z.number().min(0).max(200),
+  reference_distribution_percentage: ForecastMemberPercentageSchema.nullable(),
+  distribution_percentage: ForecastMemberPercentageSchema,
+  safety_percentage: ForecastMemberPercentageSchema,
   is_forecast_eligible: z.boolean(),
 });
 export type ResponseForecastGroupMemberDTO = z.infer<typeof ResponseForecastGroupMemberSchema>;

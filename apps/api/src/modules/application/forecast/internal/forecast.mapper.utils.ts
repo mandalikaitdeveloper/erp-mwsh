@@ -104,6 +104,24 @@ const productIdentity = (fg: SelectedFG | SelectedItem) =>
         ? { item_id: fg.id, sku: fg.sku, name: fg.name }
         : { item_id: fg.id, sku: fg.code, name: fg.name };
 
+// Forecast Sementara: %Safety + 100 percentage points, on read only.
+export const TEMPORARY_SAFETY_BOOST_PERCENTAGE = 100;
+
+/**
+ * Safety Stock FC of a stored Percentage row with %Safety + 100: stored = avg × p ÷ 100, so the boost adds avg.
+ * A row without `avg_forecast` derives avg from the stored quantity and p; with p = 0 it keeps the stored quantity.
+ */
+export const boostedSafetyStockQuantity = (
+    row: Pick<NonNullable<SafetyStockRow>, "safety_stock_quantity" | "avg_forecast">,
+    safetyPercentage: number,
+): number => {
+    const stored = Number(row.safety_stock_quantity);
+    const avg = row.avg_forecast != null
+        ? Number(row.avg_forecast)
+        : safetyPercentage > 0 ? stored * 100 / safetyPercentage : 0;
+    return stored + avg * TEMPORARY_SAFETY_BOOST_PERCENTAGE / 100;
+};
+
 export function buildForecastResponse(
     fg: SelectedFG | SelectedItem,
     monthsWindow: { month: number; year: number }[],
@@ -114,6 +132,7 @@ export function buildForecastResponse(
     safetyAddition: ForecastSafetyAddition = NO_SAFETY_ADDITION,
     isOthers = false,
     forecastGroupRank?: number | null,
+    temporarySafetyBoost = false,
 ): ResponseForecastDTO {
     // Live on read, never stored (BR25): the engines and the write paths keep base and final without it.
     const addition = safetyAddition.outlet + safetyAddition.warehouse;
@@ -200,9 +219,14 @@ export function buildForecastResponse(
         anchorForecast.safety_percentage_snapshot != null
         ? Number(anchorForecast.safety_percentage_snapshot)
         : null;
+    const storedSafetyPercentage = hasPercentageSnapshot
+        ? Number(anchorForecast?.safety_percentage_snapshot)
+        : finalizedSafetySnapshot ?? Number(fg.forecast_param?.safety_percentage ?? 0);
+    // Forecast Sementara: a Top 6 Percentage FG reads %Safety + 100 (the caller decides the FG).
+    const boosted = temporarySafetyBoost && !isOthers && !!anchorSs && anchorForecast?.model_used === "PERCENTAGE";
     // An FG Others carries no safety on read (BR4); the stored rows stay (D1).
     const safetyStockQty = anchorSs && !isOthers
-        ? Number(anchorSs.safety_stock_quantity)
+        ? boosted ? boostedSafetyStockQuantity(anchorSs, storedSafetyPercentage) : Number(anchorSs.safety_stock_quantity)
         : 0;
     const addSsRatioTop = anchorSs && !isOthers ? Number(anchorSs.additional_ratio) : 0;
     // A MODEL forecast already holds FC Safety inside Forecast M1 (the engine adds the safety ratio to
@@ -240,11 +264,7 @@ export function buildForecastResponse(
         add_ss_ratio: addSsRatioTop,
         ...(isFinalizedPercentage ? { percentage_snapshot_available: hasPercentageSnapshot } : {}),
         // An FG Others reads % Safety 0 and no safety summary (BR4); the stored values stay (D1).
-        safety_percentage: isOthers
-            ? 0
-            : hasPercentageSnapshot
-                ? Number(anchorForecast?.safety_percentage_snapshot)
-                : finalizedSafetySnapshot ?? Number(fg.forecast_param?.safety_percentage ?? 0),
+        safety_percentage: isOthers ? 0 : storedSafetyPercentage + (boosted ? TEMPORARY_SAFETY_BOOST_PERCENTAGE : 0),
         distribution_percentage: hasPercentageSnapshot
             ? Number(anchorForecast?.distribution_percentage_snapshot) : Number(fg.forecast_param?.distribution_percentage ?? 0),
         reference_distribution_percentage: hasPercentageSnapshot
@@ -259,7 +279,7 @@ export function buildForecastResponse(
         monthly_data,
         safety_stock_summary: anchorSs && !isOthers
             ? {
-                  safety_stock_quantity: Number(anchorSs.safety_stock_quantity),
+                  safety_stock_quantity: safetyStockQty,
                   safety_stock_ratio: Number(anchorSs.safety_stock_ratio),
                   mean_absolute_error: Number(anchorSs.mean_absolute_error),
                   last_updated: anchorSs.updated_at,

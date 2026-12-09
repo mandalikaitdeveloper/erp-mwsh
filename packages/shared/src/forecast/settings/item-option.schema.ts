@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ITEM_STATUS } from "../../enums.js";
 import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { ForecastMemberPercentageSchema } from "./group.schema.js";
 
 export const QueryForecastItemOptionSchema = withListWindow(z.object({
   search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
@@ -15,8 +16,8 @@ export const ResponseForecastItemOptionSchema = z.object({
   sku: z.string().min(1),
   name: z.string(),
   status: z.enum(ITEM_STATUS),
-  reference_distribution_percentage: z.number().min(0).max(200).nullable(),
-  distribution_percentage: z.number().min(0).max(200),
-  safety_percentage: z.number().min(0).max(200),
+  reference_distribution_percentage: ForecastMemberPercentageSchema.nullable(),
+  distribution_percentage: ForecastMemberPercentageSchema,
+  safety_percentage: ForecastMemberPercentageSchema,
 });
 export type ResponseForecastItemOptionDTO = z.infer<typeof ResponseForecastItemOptionSchema>;

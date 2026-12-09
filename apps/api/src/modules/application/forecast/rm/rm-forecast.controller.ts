@@ -31,7 +31,7 @@ export const detailHandler = async (c: Context) => {
     const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
     const q = getValidated<
         Required<Pick<QueryForecastRmDTO, "month" | "year">> &
-            Pick<QueryForecastRmDTO, "horizon">
+            Pick<QueryForecastRmDTO, "horizon" | "temporary_view">
     >(c, "query");
     const month = Number(q.month);
     const year = Number(q.year);
@@ -40,6 +40,7 @@ export const detailHandler = async (c: Context) => {
         month,
         year,
         q.horizon !== undefined ? Number(q.horizon) : undefined,
+        q.temporary_view === true,
     );
     return sendSuccess(c, result, 200);
 };

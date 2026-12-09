@@ -69,6 +69,8 @@ export const QueryForecastFieldsSchema = z.object({
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   is_others: zQueryBool.optional(),
+  // Temporary Forecast FG view (Sementara): no Safety Stock Toko and Gudang, and the Top 6 safety boost on read.
+  temporary_view: zQueryBool.optional(),
   export_mode: ForecastExportModeEnumSchema.optional(),
   export_columns: z.string().max(500).refine((value) => {
     const ids = value.split(",");
@@ -258,6 +260,7 @@ const forecastReportQuery = z.object({
   month: z.number().int().min(1).max(12).optional(),
   year: z.number().int().min(2000).max(2100).optional(),
   is_others: z.boolean().optional(),
+  temporary_view: z.boolean().optional(),
   export_mode: QueryForecastSchema.shape.export_mode,
 }).strict().superRefine((query, context) => {
   const year = query.start_year ?? query.year;

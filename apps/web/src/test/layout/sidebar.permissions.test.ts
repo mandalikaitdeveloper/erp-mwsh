@@ -166,7 +166,7 @@ describe("sidebar permission filtering", () => {
     it("places every menu in the group of its workflow step", () => {
         const topLevel: Record<string, string[]> = {
             "Data master": ["Daftar Produk", "Daftar RM", "Finish Goods", "Raw Material", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
-            PPIC: ["Forecast FG", "Forecast RM", "Discontinue", "Pengaturan Forecast"],
+            PPIC: ["Forecast FG", "Forecast RM", "Sementara", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
             Purchasing: ["Approval PO", "Pesanan Pembelian", "Pelacakan PO", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM", "Standar Sampling"],
@@ -554,9 +554,11 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Pengaturan")).toBe(false);
         expect(titles.has("Pengaturan Forecast")).toBe(true);
         const ppic = groupNamed(groups, "PPIC");
-        expect(ppic?.items.map((item) => item.title)).toEqual(["Forecast FG", "Pengaturan Forecast"]);
-        expect(ppic?.items[1]).toEqual(expect.objectContaining({ title: "Pengaturan Forecast", url: "/forecast/settings" }));
-        expect(ppic?.items[1]?.items).toBeUndefined();
+        expect(ppic?.items.map((item) => item.title)).toEqual(["Forecast FG", "Sementara", "Pengaturan Forecast"]);
+        expect(ppic?.items[2]).toEqual(expect.objectContaining({ title: "Pengaturan Forecast", url: "/forecast/settings" }));
+        expect(ppic?.items[2]?.items).toBeUndefined();
+        // A Forecast FG reader sees only the Forecast FG copy of the Sementara group.
+        expect(ppic?.items[1]?.items?.map((item) => item.url)).toEqual(["/forecast/tmp"]);
         expect(itemsOf(groups, "Forecast FG")[0]?.items?.some((item) => item.url === "/forecast/settings")).toBe(false);
     });
 

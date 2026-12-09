@@ -13,6 +13,10 @@ describe("RM group navigation", () => {
         expect(rmPlanningNavigation("/forecast/rm", { start_year: 2026, start_month: 10, horizon: 4, visibility: "HIDDEN", page: 8 }, "TESTER"))
             .toMatchObject({ start_year: 2026, start_month: 10, horizon: 4, visibility: "HIDDEN", page: 1, group: "TESTER" });
     });
+    it("Recommendation Sementara keeps its period and filters between groups", () => {
+        expect(rmPlanningNavigation("/forecast/rm-tmp", { start_year: 2026, start_month: 10, visibility: "HIDDEN", page: 8 }, "FP_LOCAL"))
+            .toMatchObject({ start_year: 2026, start_month: 10, visibility: "HIDDEN", page: 1, group: "FP_LOCAL" });
+    });
     it("clears group for Semua RM and does not forward unrelated route filters", () => {
         expect(rmPlanningNavigation("/forecast/rm", { group: "FFO" }, "ALL").group).toBeUndefined();
         expect(rmPlanningNavigation("/suppliers", { search: "supplier", page: 9 }, "FP_LOCAL"))

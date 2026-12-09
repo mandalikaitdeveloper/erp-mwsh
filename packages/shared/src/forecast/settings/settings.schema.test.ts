@@ -135,7 +135,7 @@ describe("Forecast Settings contracts", () => {
       members: [{
         item_id: ITEM_ID,
         role: "MAIN_BOTTLE",
-        reference_distribution_percentage: 200.01,
+        reference_distribution_percentage: 1000,
         distribution_percentage: 0,
         safety_percentage: 0,
       }],
@@ -198,7 +198,7 @@ describe("Forecast Settings contracts", () => {
     expect(QueryForecastPercentageSchema.parse({ year: "2026" }).year).toBe(2026);
   });
 
-  test.each([0, 100, 125, 200])("accepts Forecast member percentage value %s", (value) => {
+  test.each([0, 100, 125, 200, 250, 999.99])("accepts Forecast member percentage value %s", (value) => {
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
       members: [{
@@ -211,7 +211,7 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(true);
   });
 
-  test.each([-0.01, 200.01])("rejects Forecast member percentage value %s", (value) => {
+  test.each([-0.01, 1000])("rejects Forecast member percentage value %s", (value) => {
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
       members: [{
@@ -224,21 +224,45 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(false);
   });
 
-  test.each(["GROUP", "BOOTSTRAP"] as const)("accepts 200 in %s history snapshots", (kind) => {
+  test.each(["GROUP", "BOOTSTRAP"] as const)("accepts 999.99 in %s history snapshots", (kind) => {
     const members = [{
       fg_slug: "fg-100",
       fg_code: "FG100",
       fg_name: "EDP 100",
       role: "MAIN_BOTTLE" as const,
-      reference_distribution_percentage: 200,
-      distribution_percentage: 200,
-      safety_percentage: 200,
+      reference_distribution_percentage: 999.99,
+      distribution_percentage: 999.99,
+      safety_percentage: 999.99,
     }];
     const snapshot = kind === "GROUP"
       ? { kind, name: "EDP 100", version: 1, members }
       : { kind, groups: [{ name: "EDP 100", members }] };
 
     expect(ForecastConfigSnapshotSchema.safeParse(snapshot).success).toBe(true);
+  });
+
+  // Forecast Others stores a safety percentage up to 999.99 (Decimal(5,2)). A group or an FG
+  // option that carries such a member must still parse, or the settings screen fails to load.
+  test("group detail and FG option responses accept a member percentage above 200", () => {
+    const member = {
+      fg_slug: "fg-100",
+      fg_code: "FG100",
+      fg_name: "EDP 100",
+      reference_distribution_percentage: 250,
+      distribution_percentage: 250,
+      safety_percentage: 999.99,
+    };
+    expect(ResponseForecastGroupSchema.safeParse({
+      id: "a1b2c3d4-0000-4000-8000-000000000000",
+      name: "EDP 100",
+      version: 1,
+      members: [{ ...member, role: "MAIN_BOTTLE", is_forecast_eligible: true }],
+      diagnostics: [],
+      totals: { edar: 250, acuan: 250 },
+      created_at: "2026-12-08T00:00:00.000Z",
+      updated_at: "2026-12-08T00:00:00.000Z",
+    }).success).toBe(true);
+    expect(ResponseForecastFgOptionSchema.safeParse({ ...member, status: "ACTIVE" }).success).toBe(true);
   });
 
   test("history member snapshots may carry display labels for UI diffs", () => {
@@ -574,7 +598,7 @@ describe("Forecast Settings contracts", () => {
     expect(parsed.kind === "GROUP" && parsed.members[0]?.safety_percentage).toBe(0);
   });
 
-  test.each(["invalid", -1, 201])("history rejects provided malformed safety percentage %s", (value) => {
+  test.each(["invalid", -1, 1000])("history rejects provided malformed safety percentage %s", (value) => {
     expect(ForecastConfigSnapshotSchema.safeParse({
       kind: "GROUP",
       name: "Malformed",
