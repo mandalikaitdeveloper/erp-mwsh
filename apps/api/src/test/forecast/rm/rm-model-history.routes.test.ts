@@ -9,13 +9,16 @@ import {
     ResponseRmModelHistorySchema,
 } from "@erp/shared/forecast/rm/rm-model-history.schema";
 import type { Prisma } from "@prisma/client";
+import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 
-// GET /forecast/rm/:rm_slug/model-history (BR10, D-3; AC16, AC23 data; AB3, AB4).
+// GET /forecast/rm/:item_id/model-history on items (S3b-1 T11, BR3, BR19; model-switch-margin BR10, D-3; AC16, AC23 data; AB3, AB4).
 
 const RM_PREFIX = "FC-RM-MH-";
+const fixture = itemPlanningFixture(RM_PREFIX);
+const NOT_FOUND_MESSAGE = "Item tidak ditemukan / tidak eligible forecast";
 const ACTOR_EMAIL = "forecast-rm-model-history@test.local";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
-const historyPath = (rmSlug: string) => `/api/app/forecast/rm/${rmSlug}/model-history`;
+const historyPath = (itemId: string) => `/api/app/forecast/rm/${itemId}/model-history`;
 
 const HistoryEnvelopeSchema = z.object({
     status: z.literal("success"),
@@ -32,26 +35,21 @@ beforeAll(async () => {
     readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ACTOR_EMAIL });
 });
 
-// Deleting the fixture RM cascades its decisions (data.md → Delete strategy).
+// The fixture removes the model decisions (Restrict FK) before its items.
 async function cleanupFixtures() {
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await fixture.cleanup();
 }
 
 beforeEach(cleanupFixtures);
 afterEach(cleanupFixtures);
 
 async function seedRm(suffix: string, deletedAt: Date | null = null) {
-    return prisma.rawMaterial.create({
-        data: {
-            barcode: `${RM_PREFIX}${suffix}`,
-            slug: `fc-rm-mh-${suffix.toLowerCase()}`,
-            name: `RM Riwayat ${suffix}`,
-            deleted_at: deletedAt,
-        },
-    });
+    const item = await fixture.createRm({ sku: `${RM_PREFIX}${suffix}` });
+    if (deletedAt) await prisma.item.update({ where: { id: item.id }, data: { deleted_at: deletedAt } });
+    return item;
 }
 
-type DecisionSeed = Omit<Prisma.RmForecastModelDecisionCreateManyInput, "rm_id">;
+type DecisionSeed = Omit<Prisma.RmForecastModelDecisionCreateManyInput, "item_id" | "item_type" | "rm_id">;
 
 // AC16: Auto in November, THETA 18.50 previous, ETS 16.00 best, chosen ETS by the margin.
 const AC16_NOVEMBER: DecisionSeed = {
@@ -64,15 +62,15 @@ const AC16_NOVEMBER: DecisionSeed = {
 
 async function seedDecisions(rmId: string, decisions: DecisionSeed[]) {
     await prisma.rmForecastModelDecision.createMany({
-        data: decisions.map((decision) => ({ ...decision, rm_id: rmId })),
+        data: decisions.map((decision) => ({ ...decision, item_id: rmId, item_type: "RM" as const })),
     });
 }
 
-describe("GET /api/app/forecast/rm/:rm_slug/model-history", () => {
+describe("GET /api/app/forecast/rm/:item_id/model-history", () => {
     test("rejects a request without a token with 401", async () => {
         const rm = await seedRm("AUTH");
 
-        const res = await app.request(historyPath(rm.slug));
+        const res = await app.request(historyPath(rm.id));
 
         expect(res.status).toBe(401);
     });
@@ -82,7 +80,7 @@ describe("GET /api/app/forecast/rm/:rm_slug/model-history", () => {
         await seedDecisions(rm.id, [AC16_NOVEMBER]);
 
         const responses = await Promise.all([noPermToken, runToken].map((token) =>
-            app.request(historyPath(rm.slug), { headers: auth(token) })));
+            app.request(historyPath(rm.id), { headers: auth(token) })));
 
         for (const res of responses) {
             expect(res.status).toBe(403);
@@ -90,24 +88,24 @@ describe("GET /api/app/forecast/rm/:rm_slug/model-history", () => {
         }
     });
 
-    test("returns 404 NOT_FOUND for an unknown RM slug (AB4)", async () => {
-        const res = await app.request(historyPath("fc-rm-mh-unknown"), { headers: auth(readToken) });
+    test("returns 404 NOT_FOUND for an unknown item id (AB4)", async () => {
+        const res = await app.request(historyPath("00000000-0000-4000-8000-000000000000"), { headers: auth(readToken) });
 
         expect(res.status).toBe(404);
-        expect(await res.json()).toMatchObject({ error: "NotFoundError", code: "NOT_FOUND", message: "RM tidak ditemukan" });
+        expect(await res.json()).toMatchObject({ error: "NotFoundError", code: "NOT_FOUND", message: NOT_FOUND_MESSAGE });
     });
 
-    test("returns 404 NOT_FOUND for a soft-deleted RM that still has decisions (AB4, D11)", async () => {
+    test("returns 404 NOT_FOUND for an item in Trash that still has decisions (AB4, D11)", async () => {
         const rm = await seedRm("DELETED", new Date("2026-11-20T00:00:00.000Z"));
         await seedDecisions(rm.id, [AC16_NOVEMBER]);
 
-        const res = await app.request(historyPath(rm.slug), { headers: auth(readToken) });
+        const res = await app.request(historyPath(rm.id), { headers: auth(readToken) });
 
         expect(res.status).toBe(404);
-        expect(await res.json()).toMatchObject({ error: "NotFoundError", code: "NOT_FOUND", message: "RM tidak ditemukan" });
+        expect(await res.json()).toMatchObject({ error: "NotFoundError", code: "NOT_FOUND", message: NOT_FOUND_MESSAGE });
     });
 
-    test("rejects an empty or too long RM slug with 422 VALIDATION_ERROR", async () => {
+    test("rejects an empty or malformed item id with 422 VALIDATION_ERROR", async () => {
         const paths = [historyPath("%20"), historyPath("x".repeat(151))];
 
         const responses = await Promise.all(paths.map((path) => app.request(path, { headers: auth(readToken) })));
@@ -140,11 +138,11 @@ describe("GET /api/app/forecast/rm/:rm_slug/model-history", () => {
         ]);
         await seedDecisions(otherRm.id, [{ ...AC16_NOVEMBER, year: 2027, month: 1 }]);
 
-        const res = await app.request(historyPath(rm.slug), { headers: auth(readToken) });
+        const res = await app.request(historyPath(rm.id), { headers: auth(readToken) });
 
         expect(res.status).toBe(200);
         const body = HistoryEnvelopeSchema.parse(await res.json());
-        expect(body.data).toMatchObject({ rm_slug: rm.slug, rm_code: `${RM_PREFIX}X`, rm_name: "RM Riwayat X" });
+        expect(body.data).toMatchObject({ item_id: rm.id, sku: `${RM_PREFIX}X`, item_type: "RM" });
         expect(body.data.items.map((item) => [item.year, item.month])).toEqual([[2026, 11], [2026, 10], [2025, 12]]);
         expect(body.data.items[0]).toMatchObject({
             year: 2026, month: 11,
@@ -166,7 +164,7 @@ describe("GET /api/app/forecast/rm/:rm_slug/model-history", () => {
             reason: "MANUAL", margin_used: "2.00", threshold_used: null,
         }]);
 
-        const res = await app.request(historyPath(rm.slug), { headers: auth(readToken) });
+        const res = await app.request(historyPath(rm.id), { headers: auth(readToken) });
 
         expect(res.status).toBe(200);
         const body = HistoryEnvelopeSchema.parse(await res.json());
@@ -180,10 +178,27 @@ describe("GET /api/app/forecast/rm/:rm_slug/model-history", () => {
         });
     });
 
-    test("returns an empty list for an RM without decisions", async () => {
+    test("BR3: an old RM decision of the same period never shows", async () => {
+        const item = await seedRm("OLD");
+        const old = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}OLD-RM`, slug: "fc-rm-mh-old-rm", name: "RM old" } });
+        await prisma.rmForecastModelDecision.create({ data: { ...AC16_NOVEMBER, rm_id: old.id } });
+        try {
+            await seedDecisions(item.id, [{ ...AC16_NOVEMBER, year: 2026, month: 10 }]);
+
+            const res = await app.request(historyPath(item.id), { headers: auth(readToken) });
+
+            const body = HistoryEnvelopeSchema.parse(await res.json());
+            expect(body.data.items.map((entry) => [entry.year, entry.month])).toEqual([[2026, 10]]);
+        } finally {
+            await prisma.rmForecastModelDecision.deleteMany({ where: { rm_id: old.id } });
+            await prisma.rawMaterial.delete({ where: { id: old.id } });
+        }
+    });
+
+    test("returns an empty list for an item without decisions", async () => {
         const rm = await seedRm("EMPTY");
 
-        const res = await app.request(historyPath(rm.slug), { headers: auth(readToken) });
+        const res = await app.request(historyPath(rm.id), { headers: auth(readToken) });
 
         expect(res.status).toBe(200);
         const body = HistoryEnvelopeSchema.parse(await res.json());
@@ -199,7 +214,7 @@ describe("GET /api/app/forecast/rm/:rm_slug/model-history", () => {
         });
         await seedDecisions(rm.id, periods.map((period) => ({ ...AC16_NOVEMBER, ...period })));
 
-        const res = await app.request(historyPath(rm.slug), { headers: auth(readToken) });
+        const res = await app.request(historyPath(rm.id), { headers: auth(readToken) });
 
         expect(res.status).toBe(200);
         const body = HistoryEnvelopeSchema.parse(await res.json());
