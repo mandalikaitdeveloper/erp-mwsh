@@ -562,3 +562,4 @@ Lesson ids on staging differ from main for these lessons:
 | L522 | 2026-12-09 | process | A contract-lock task lists no path under `apps/api/src/`, tests included; the first be task writes them. | contract, lock, plan, migration, test, ownership | active |
 | L523 | 2026-12-09 | process | Call a failure pre-existing only when it also fails on the PR base commit, not on the Fork SHA. | pre-existing, failure, base, fork, contract, lock | active |
 | L524 | 2026-12-09 | backend | Import waitForLockWaiters from src/test/fixtures/race.ts; never count pg_stat_activity without datname = current_database(). | pg_stat_activity, current_database, datname, lockWaiters, waitForLockWaiters, race, parallel, flaky, ADR-0011 | active |
+| L525 | 2026-12-09 | docs | When a business rule names a UI column, list its screens and assert that header in a UI test. | BR, column, header, wireframe, ui.md, QA, group-table, Stok | active |

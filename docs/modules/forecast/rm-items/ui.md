@@ -11,13 +11,13 @@ from `@erp/shared` after the contract lock (`api.md`).
 
 | Screen | Task | Floorplan | Create or edit | Primary action | Decision |
 |---|---|---|---|---|---|
-| `/forecast/rm` (Master RM, no group) | A planner reviews the need and the stock of every planned item per month (daily) | list report (unchanged) | – | Run (unchanged; S3b-2 mode only) | Identity: first column "SKU" (DS-G02), then "Nama" with a type chip `FG` or `RM`. Column "Di QC" removed; "Stok" is one live total (BR8). "Belum SO bulan ini" mark and the paired FG stock hover removed (ID4, ID5) |
-| `/forecast/rm?group=FFO\|FP_IMPORT\|FP_LOCAL` | A planner writes Work Orders and signs the group per month (daily) | list report (unchanged) | dialogs (unchanged) | unchanged | Same identity change. Open PO shows 0 for items until S4 (BR9); the "≠ WO" mark has no data until S4 |
+| `/forecast/rm` (Master RM, no group) | A planner reviews the need and the stock of every planned item per month (daily) | list report (unchanged) | – | Run (unchanged; S3b-2 mode only) | Identity: first column "SKU" (DS-G02), then "Nama" with a type chip `FG` or `RM`. Column "Di QC" removed; "Stok" is one live total (BR8). With FG Forecast active, `/forecast/rm` without a group opens FFO (`rmMasterRedirectGroup`, unchanged from staging). "Belum SO bulan ini" mark and the paired FG stock hover removed (ID4, ID5) |
+| `/forecast/rm?group=FFO\|FP_IMPORT\|FP_LOCAL` | A planner writes Work Orders and signs the group per month (daily) | list report (unchanged) | dialogs (unchanged) | unchanged | Same identity change. Stock: no own "Stok" column; the Net Stock cell shows "Stok: n", the one live total (BR8), next to Net Stock and "Stok + Open PO"; "Di QC" removed. Open PO shows 0 for items until S4 (BR9); the "≠ WO" mark has no data until S4 |
 | `/forecast/rm?group=TESTER` (Kertas Tester) | A planner plans KT and KA items (weekly) | list report (unchanged) | dialogs (unchanged) | unchanged | Rows: flagged FG items `KT*` and RM items `KA-*` (BR11). Anchor-first order, pack and yield columns, and the "Rekomendasi Base" column are removed (BR12). Order: KA rows first, then KT rows, each by SKU |
 | `/forecast/rm-tmp` (Recommendation Sementara) | A planner reads the Sementara numbers (daily) | list report (unchanged copy) | – | – | Same identity and stock changes as `/forecast/rm`; no Finalize, Unfinalize, or sign-off (BR18) |
 | Dialogs: Work Order, Work Order history, need override, visibility, note, note history, model history, open PO, safety ratio, total need, finalize, reset, bulk reset, run | unchanged tasks | dialog (unchanged) | dialog | unchanged | Title and body name the item by SKU and name, not by RM code |
 | `/forecast/settings` | A forecast admin edits settings | object page (unchanged) | – | unchanged | The section "Grup Anchor" is removed (BR12). The buffer section and the recommendation horizon settings stay |
-| Sidebar "Forecast RM" and "Sementara" | – | – | – | – | Labels unchanged: Master RM, FFO, FP Import, FP Local, Kertas Tester |
+| Sidebar "Forecast RM" and "Sementara" | – | – | – | – | Labels unchanged: Master RM, FFO, FP Import, FP Local, Kertas Tester. With FG Forecast active the groups read "Rekomendasi" and "Rekomendasi Sementara" (QA Q2, user 2026-12-09) |
 
 List loading mode: no new list screen. Each list keeps its current mode and page size.
 
@@ -47,9 +47,9 @@ The forecast admin enters `/forecast/settings`.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/rm` | Item need, safety, stock, recommendation; Master and group tabs | `forecast:rm:read` | unchanged keys (BR20) | planned (identity, stock, TESTER, anchor removal) |
-| `/forecast/rm-tmp` | Sementara copy | `forecast:rm:read` | the actions of `/forecast/rm` with the same keys (Run, override, visibility, note, Work Order, CSV, print), except Finalize, Unfinalize, and sign-off (BR18) | planned (identity, stock) |
-| `/forecast/settings` | Settings | `forecast:read` | buffer (`forecast:rm:buffer`), horizon (`forecast:rm:horizon-settings`) | planned (anchor section removed) |
+| `/forecast/rm` | Item need, safety, stock, recommendation; Master and group tabs | `forecast:rm:read` | unchanged keys (BR20) | implemented (S3b-1: identity, stock, TESTER, anchor removal) |
+| `/forecast/rm-tmp` | Sementara copy | `forecast:rm:read` | the actions of `/forecast/rm` with the same keys (Run, override, visibility, note, Work Order, CSV, print), except Finalize, Unfinalize, and sign-off (BR18) | implemented (S3b-1: identity, stock) |
+| `/forecast/settings` | Settings | `forecast:read` | buffer (`forecast:rm:buffer`), horizon (`forecast:rm:horizon-settings`) | implemented (S3b-1: anchor section removed) |
 
 ## Elements
 
@@ -62,6 +62,8 @@ Sidebar @sidebar | Forecast RM · Master RM @primary
 Cari SKU atau nama… | Kategori | Periode | Run @primary
 Table: SKU | Nama [FG|RM] | Riwayat | M1 … Mn | Safety | Stok | Open PO | Total Need | Rekomendasi | Work Order | Catatan @table
 ```
+
+The wireframe shows Master RM. The group tables (FFO, FP Import, FP Local, Kertas Tester, and their `/forecast/rm-tmp` copies) have no own Stok column: the Net Stock cell shows "Stok: n" (BR8).
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -87,7 +89,7 @@ Table: SKU | Nama [FG|RM] | Riwayat | M1 … Mn | Safety | Stok | Open PO | Tota
 
 ```wireframe
 Forecast RM · Kertas Tester @primary
-Table: SKU | Nama [FG|RM] | M1 … Mn | Safety | Stok | Total Need | Rekomendasi | Work Order @table
+Table: SKU | Nama [FG|RM] | M1 … Mn | Safety | Net Stock ("Stok: n") | Total Need | Rekomendasi | Work Order @table
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
