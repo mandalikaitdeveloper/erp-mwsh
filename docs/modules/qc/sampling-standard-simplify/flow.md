@@ -1,6 +1,6 @@
 # QC sampling standard simplified — Flows
 
-Status of every item in this file: planned (plan: [`docs/plans/2026-12-09-qc-sampling-standard-simplify.md`](../../../plans/2026-12-09-qc-sampling-standard-simplify.md)).
+Status of every item in this file: implemented (plan: [`docs/plans/2026-12-09-qc-sampling-standard-simplify.md`](../../../plans/2026-12-09-qc-sampling-standard-simplify.md)).
 
 This file changes `../sampling-standard/flow.md`. Its idempotency steps (S11) apply to the three
 new writes unchanged.
@@ -96,7 +96,9 @@ sequenceDiagram
 - An item with `sampling_standard_slug` on a lot whose plan is not applicable answers 409
   `SAMPLING_PLAN_CHANGED` (BR12).
 - The stored plan gets `was_default` (the chosen version is the default read under the lock) and
-  `chosen_reason` (only with a slug).
+  `chosen_reason`. `chosen_reason` is set only when the item names a version that is not that
+  default. An item whose slug names the default stores `was_default` true and `chosen_reason`
+  empty (`incoming.service.ts:1724-1725`, `data.md` → Changed columns).
 - The `sampling-plans` read loads the version once and the lots once; no query per lot (D09).
 
 ## ISO matrix

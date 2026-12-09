@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/qc/sampling
 `apps/web/src/features/qc/incoming/` (delta). Routes: `apps/web/src/app/(application)/qc/sampling-standard/`
 (existing). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-qc-sampling-standard-simplify.md`.
 
-Status of every item in this file: planned (plan: [`docs/plans/2026-12-09-qc-sampling-standard-simplify.md`](../../../plans/2026-12-09-qc-sampling-standard-simplify.md)).
+Status of every item in this file: implemented (plan: [`docs/plans/2026-12-09-qc-sampling-standard-simplify.md`](../../../plans/2026-12-09-qc-sampling-standard-simplify.md)).
 
 Pattern source: SAP Fiori for Web v1.154 through `frontend-design`. The ERP keeps Poppins, its
 palette, and shadcn/ui. This file replaces the screens of `../sampling-standard/ui.md` that it
@@ -38,9 +38,9 @@ Entry per role:
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/qc/sampling-standard` | List of versions | `qc:sampling-standard:read` | create (`write`) | planned |
-| `/qc/sampling-standard/$slug` | One version: display, and edit of the draft | `qc:sampling-standard:read` | edit, delete (`write`); publish, set default, archive, restore (`publish`) | planned |
-| `/qc/incoming/$slug` (existing) | Plan per lot, version choice in "Keputusan Kualitas" | `qc:incoming:read` + PO category grant | decide (`qc:incoming:decide`); choose a version (`qc:incoming:sampling-choose`) | planned |
+| `/qc/sampling-standard` | List of versions | `qc:sampling-standard:read` | create (`write`) | implemented |
+| `/qc/sampling-standard/$slug` | One version: display, and edit of the draft | `qc:sampling-standard:read` | edit, delete (`write`); publish, set default, archive, restore (`publish`) | implemented |
+| `/qc/incoming/$slug` (existing) | Plan per lot, version choice in "Keputusan Kualitas" | `qc:incoming:read` + PO category grant | decide (`qc:incoming:decide`); choose a version (`qc:incoming:sampling-choose`) | implemented |
 
 In this file `read`, `write`, and `publish` mean `qc:sampling-standard:read`, `:write`, and
 `:publish`.
@@ -141,7 +141,7 @@ LOT-0012 · Sampel 80 pcs · Ac 2 / Re 3 · Ubah standar
 | Rencana Sampling cell, lot with HOLD | the plan of the default version, with the version `name` | `GET /api/app/qc/incoming/:slug` (existing) | `qc:incoming:read` + PO category grant | AC13, AC23 |
 | Riwayat, decision line | adds the version `name`, the mark "Default" when `was_default` is true, and, for a chosen version, `chosen_reason` and the actor | same read | `qc:incoming:read` | AC11, AC17, AC31 |
 | Standar sampling combobox | the `PUBLISHED` versions with `name` and `is_default`, searched by name | `GET /api/app/qc/sampling-standard?status=PUBLISHED&search&page&take` | `qc:incoming:sampling-choose` (needs `read`) | AC14, AC15 |
-| Alasan memakai standar ini | required for a non-default choice, at most 500 characters | – | `qc:incoming:sampling-choose` | AC16 |
+| Alasan memakai standar ini | required for a non-default choice, at most 500 characters; the hint "Alasan tampil di Riwayat. Jangan isi data pribadi." under the field (README → Coverage C10) | – | `qc:incoming:sampling-choose` | AC16 |
 | Ubah standar (lot line) | the same combobox and the reason of one lot | `GET /api/app/qc/sampling-standard?status=PUBLISHED&search&page&take` | `qc:incoming:sampling-choose` | AC14 |
 | Plan refresh | the plan and `plan_key` of each decidable lot for the chosen version | `GET /api/app/qc/incoming/:slug/sampling-plans?standard` | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant | AC14 |
 | Simpan | per decided lot: `sampling_plan_key`; for a lot with a plan and a non-default choice also `sampling_standard_slug` and `sampling_reason` | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` (+ `qc:incoming:sampling-choose` for a choice) + PO category grant | AC14–AC20, AC29 |
@@ -173,6 +173,12 @@ the migration it also holds `read` (BR16).
 
 | Region | Empty | Loading | Error |
 |---|---|---|---|
-| List | "Belum ada standar sampling." and, with `write`, "Buat Versi Baru" | table skeleton | the page error state with "Coba Lagi" |
-| Standar sampling combobox | no `PUBLISHED` version: the text "Standar sampling belum terbit", and the lots show "Standar sampling belum berlaku" (existing BR13 reason) | combobox disabled with a spinner | inline error under the combobox with "Coba Lagi"; "Simpan" waits |
-| Plan refresh | – | busy lot lines | inline error; the previous choice and plans stay |
+| List | "Belum ada standar sampling." and, with `write`, "Buat Versi Baru" | table skeleton | the page error state "Standar sampling tidak dapat dimuat" with "Coba lagi" |
+| Standar sampling combobox | no `PUBLISHED` version: the text "Standar sampling belum terbit", and the lots show "Standar sampling belum berlaku" (existing BR13 reason) | first page: combobox disabled with a spinner. A typed search: "Memuat standar sampling..." in the open list. A read that waits offline: "Menunggu koneksi untuk memuat standar sampling..." | inline error "Standar sampling gagal dimuat." with "Coba Lagi", in the open list or under the combobox; "Simpan" waits |
+| Plan refresh | – | busy lot lines; a dialog choice whose lots show no busy line shows "Memuat rencana sampling..." under the combobox | inline error "Rencana sampling gagal dimuat." with "Coba Lagi"; the previous choice and plans stay |
+| Keputusan Kualitas: refresh after a refusal | – | "Memuat rencana sampling terbaru..." | After a 409 `SAMPLING_PLAN_CHANGED` or `STALE_VERSION`, the detail read or a chosen version read fails for a moment (for example 503): "Rencana sampling terbaru gagal dimuat." with "Coba Lagi". With a changed plan, both show inside the warning `Alert`, and "Coba Lagi" takes the place of "Tampilkan Rencana Terbaru". "Coba Lagi" runs the whole refresh again. The dialog stays open with the typed values, and "Simpan" waits. A 403 or 404 read closes the dialog and hides the detail (CODE fe r4 F6) |
+| Incoming detail after a stored decision | – | – | the refresh of the detail fails: the `Alert` "Keputusan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang", on the page; the dialog is closed |
+
+The row "Keputusan Kualitas: refresh after a refusal" replaces the State "detail reload that
+fails after a 409 `SAMPLING_PLAN_CHANGED`" of `../sampling-standard/ui.md`: its action now reads
+"Coba Lagi", not "Muat Ulang". The stored decision keeps "Muat Ulang".

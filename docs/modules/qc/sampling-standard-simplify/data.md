@@ -1,6 +1,6 @@
 # QC sampling standard simplified — Data
 
-Status of every item in this file: planned (plan: [`docs/plans/2026-12-09-qc-sampling-standard-simplify.md`](../../../plans/2026-12-09-qc-sampling-standard-simplify.md)).
+Status of every item in this file: implemented (plan: [`docs/plans/2026-12-09-qc-sampling-standard-simplify.md`](../../../plans/2026-12-09-qc-sampling-standard-simplify.md)).
 
 The models stay those of `../sampling-standard/data.md`. This file names the changed columns,
 the new rules, and the migration. `schema.prisma` and the migration are the source after the
@@ -58,7 +58,7 @@ value (`api.md` → Version response).
 | `qc_sampling_standards_iso_check` | CHECK: `iso_based` → the AQL value is one of the six (BR3) | BR3, AB11 |
 | `qc_sampling_standards_insert_guard` | Changed: an insert needs `iso_based` true. Only the migration leaves `false` on old rows | BR19, AB11 |
 | `qc_sampling_standards_state_guard` (marker part) | Added: an update never changes `iso_based` | BR19, AB11 |
-| `qc_sampling_standards_name_trgm` | GIN trigram index (`pg_trgm`, as `outlets_name_trgm`) on `lower(name)` for the list `search` | S22, D02 |
+| `qc_sampling_standards_name_trgm` | GIN trigram index (`pg_trgm`, as `outlets_name_trgm`) on `name`, not on `lower(name)`. The list `search` matches with `ILIKE`, which ignores case, so the index serves it (`sampling-standard.service.ts:315`) | S22, D02 |
 | `qc_sampling_standards_state_guard` (publish part) | Added: a row with `iso_based` true publishes only with the 15 ISO ranges, bound for bound. A legacy row keeps the old range policy | BR4, AB11 |
 | `qc_decision_sampling_plans_published_standard_guard` | Changed: it reads the standard `FOR SHARE`, not `FOR KEY SHARE`. A published version can now change status, so the guard must wait for an archive (L457) | BR12, AB2 |
 | `qc_decision_sampling_plans_chosen_reason_check` | CHECK: `chosen_reason` is empty or holds a character that is not a space | BR13 |
