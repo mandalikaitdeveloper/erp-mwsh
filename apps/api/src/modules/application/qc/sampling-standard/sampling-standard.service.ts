@@ -135,17 +135,18 @@ async function lockKeyAndReplay(tx: QCClient, idempotency: QCIdempotency): Promi
 }
 
 /**
- * Steps 1 and 2 of flow.md → Locks for every standard write: the key lock and the replay read, then the table lock in
- * SHARE ROW EXCLUSIVE mode. Two standard writes never interleave; a decision (SHARE) waits for a standard write in
- * progress, and a standard write waits for open decisions. `work` then takes its row locks and checks the state.
+ * Steps 1 and 2 of flow.md → Locks for every standard write, inside the write transaction `tx` of the caller: the key
+ * lock and the replay read, then the table lock in SHARE ROW EXCLUSIVE mode. Two standard writes never interleave; a
+ * decision (SHARE) waits for a standard write in progress, and a standard write waits for open decisions. `work` then
+ * takes its row locks on `tx` and checks the state. Each caller opens `prisma.$transaction` itself, so every write of
+ * `work` runs in a transaction that the caller shows (R003).
  */
-const standardWrite = (idempotency: QCIdempotency, work: (tx: QCClient) => Promise<ResponseQCSamplingStandardDTO>): Promise<SamplingStandardResult> =>
-    prisma.$transaction(async (tx): Promise<SamplingStandardResult> => {
-        const replay = await lockKeyAndReplay(tx, idempotency);
-        if (replay) return replay;
-        await tx.$executeRaw`LOCK TABLE qc_sampling_standards IN SHARE ROW EXCLUSIVE MODE`;
-        return { ...(await work(tx)), replayed: false };
-    }, TX_OPTIONS);
+async function standardWrite(tx: QCClient, idempotency: QCIdempotency, work: () => Promise<ResponseQCSamplingStandardDTO>): Promise<SamplingStandardResult> {
+    const replay = await lockKeyAndReplay(tx, idempotency);
+    if (replay) return replay;
+    await tx.$executeRaw`LOCK TABLE qc_sampling_standards IN SHARE ROW EXCLUSIVE MODE`;
+    return { ...(await work()), replayed: false };
+}
 
 /**
  * api.md → Old request shape (BR20): a create or save body from before this change only reads the event of its key.
@@ -370,7 +371,7 @@ export const create = async (data: RequestQCSamplingStandardCreateDTO, actor: QC
     const { idempotency_key: key, ...body } = data;
     const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_CREATE", actor, key, body);
     try {
-        return await standardWrite(idempotency, async (tx) => {
+        return await prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
             const created = await tx.qCSamplingStandard.create({
                 data: {
                     slug: `qcs-${crypto.randomUUID()}`,
@@ -388,7 +389,7 @@ export const create = async (data: RequestQCSamplingStandardCreateDTO, actor: QC
             const draft = toDetail(await loadStandard(tx, created.id));
             await writeEvent(tx, { event_type: "CREATED", standard: created, actor, idempotency, after: draft, result: draft });
             return draft;
-        });
+        }), TX_OPTIONS);
     } catch (err) {
         // BR3, E03: the one-draft index decides; BR2: the name index decides. No read checks either first.
         if (isPrismaUniqueErrorOn(err, "status")) throw draftExists();
@@ -411,7 +412,7 @@ export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO,
     const { idempotency_key: key, ...body } = data;
     const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_SAVE", actor, key, { slug, ...body });
     try {
-        return await standardWrite(idempotency, async (tx) => {
+        return await prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
             const locked = await lockDraft(tx, slug, data.expected_version);
             // A draft rule (flow.md → Status lifecycle): a published or archived version answers its 409 first (AC12).
             if (!isSamplingIsoRanges(data.ranges)) throw notIsoRanges();
@@ -438,7 +439,7 @@ export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO,
             const after = toDetail(await loadStandard(tx, locked.id));
             await writeEvent(tx, { event_type: "UPDATED", standard: locked, actor, idempotency, before, after, result: after });
             return after;
-        });
+        }), TX_OPTIONS);
     } catch (err) {
         if (violatesNameIndex(err)) throw nameTaken();
         throw err;
@@ -464,7 +465,7 @@ export const publish = async (slug: string, data: RequestQCSamplingStandardPubli
     const { idempotency_key: key, ...body } = data;
     const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_PUBLISH", actor, key, { slug, ...body });
     try {
-        return await standardWrite(idempotency, async (tx) => {
+        return await prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
             const locked = await lockDraft(tx, slug, data.expected_version);
             // A matrix write needs this row lock (data.md → Lock protocol), so before_state and the rules read the
             // matrix that the update publishes.
@@ -489,7 +490,7 @@ export const publish = async (slug: string, data: RequestQCSamplingStandardPubli
             const after = toDetail(await loadStandard(tx, locked.id));
             await writeEvent(tx, { event_type: "PUBLISHED", standard: locked, actor, idempotency, before, after, result: after });
             return after;
-        });
+        }), TX_OPTIONS);
     } catch (err) {
         throw publishGuardRefusal(err) ?? err;
     }
@@ -502,13 +503,13 @@ export const publish = async (slug: string, data: RequestQCSamplingStandardPubli
  */
 export const remove = async (slug: string, query: QueryQCSamplingStandardDeleteDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_DELETE", actor, query.idempotency_key, { slug, expected_version: query.expected_version });
-    return standardWrite(idempotency, async (tx) => {
+    return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
         const locked = await lockDraft(tx, slug, query.expected_version);
         const before = toDetail(await loadStandard(tx, locked.id));
         await tx.qCSamplingStandard.delete({ where: { id: locked.id } });
         await writeEvent(tx, { event_type: "DELETED", standard: locked, actor, idempotency, before, result: before });
         return before;
-    });
+    }), TX_OPTIONS);
 };
 
 // ─── Status and default transitions (flow.md → Status lifecycle) ─────────────
@@ -526,7 +527,7 @@ const transitionIdempotency = (operation: SamplingStandardOperation, actor: QCAc
  */
 export const setDefault = async (slug: string, data: RequestQCSamplingStandardSetDefaultDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_SET_DEFAULT", actor, slug, data);
-    return standardWrite(idempotency, async (tx) => {
+    return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
         const { target, current } = await lockVersions(tx, slug, true);
         const locked = checkTransition(target, "PUBLISHED", notPublished, data.expected_version);
         const before = toDetail(await loadStandard(tx, locked.id));
@@ -547,7 +548,7 @@ export const setDefault = async (slug: string, data: RequestQCSamplingStandardSe
             previous_default_slug: current?.slug ?? null,
         });
         return after;
-    });
+    }), TX_OPTIONS);
 };
 
 /**
@@ -556,7 +557,7 @@ export const setDefault = async (slug: string, data: RequestQCSamplingStandardSe
  */
 export const archive = async (slug: string, data: RequestQCSamplingStandardArchiveDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_ARCHIVE", actor, slug, data);
-    return standardWrite(idempotency, async (tx) => {
+    return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
         const { target } = await lockVersions(tx, slug, false);
         const locked = checkTransition(target, "PUBLISHED", notPublished, data.expected_version);
         if (locked.is_default) throw isDefaultVersion();
@@ -565,7 +566,7 @@ export const archive = async (slug: string, data: RequestQCSamplingStandardArchi
         const after = toDetail(await loadStandard(tx, locked.id));
         await writeEvent(tx, { event_type: "ARCHIVED", standard: locked, actor, idempotency, before, after, result: after });
         return after;
-    });
+    }), TX_OPTIONS);
 };
 
 /**
@@ -574,7 +575,7 @@ export const archive = async (slug: string, data: RequestQCSamplingStandardArchi
  */
 export const restore = async (slug: string, data: RequestQCSamplingStandardRestoreDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_RESTORE", actor, slug, data);
-    return standardWrite(idempotency, async (tx) => {
+    return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
         const { target } = await lockVersions(tx, slug, false);
         const locked = checkTransition(target, "ARCHIVED", notArchived, data.expected_version);
         const before = toDetail(await loadStandard(tx, locked.id));
@@ -582,5 +583,5 @@ export const restore = async (slug: string, data: RequestQCSamplingStandardResto
         const after = toDetail(await loadStandard(tx, locked.id));
         await writeEvent(tx, { event_type: "RESTORED", standard: locked, actor, idempotency, before, after, result: after });
         return after;
-    });
+    }), TX_OPTIONS);
 };
