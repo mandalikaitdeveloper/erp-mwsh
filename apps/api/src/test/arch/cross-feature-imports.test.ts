@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { compareWithBaseline, findCrossFeatureImports } from "./cross-feature-imports.js";
+import { checkS1, compareWithBaseline, findCrossFeatureImports } from "./cross-feature-imports.js";
 
 const at = (path: string, content: string) => ({ path, content });
 
@@ -56,4 +56,86 @@ test("S1 reports an import that no baseline row covers", () => {
     const hit = { file: "src/modules/application/outlet/outlet.service.ts", target: "src/modules/application/warehouse/warehouse.service.js" };
 
     expect(compareWithBaseline([hit], [])).toEqual({ unlisted: [hit], stale: [] });
+});
+
+// AC32: relative and alias specifiers reach the same feature, and the allow list (ADR 0030) covers declared edges only.
+const FEATURE_B_TARGET = "src/modules/application/billing/invoice/invoice.service.js";
+
+test("S1 resolves alias specifiers (`@/` and `src/`) to the same target as a relative one", () => {
+    const hits = findCrossFeatureImports([
+        at("src/modules/application/orders/order.service.ts",
+            `import { a } from "@/modules/application/billing/invoice/invoice.service.js";`),
+        at("src/modules/application/orders/order.controller.ts",
+            `import { a } from "src/modules/application/billing/invoice/invoice.service.js";`),
+        at("src/modules/application/orders/order.worker.ts",
+            `const m = await import("@/modules/application/billing/invoice/invoice.service.js");`),
+    ]);
+
+    expect(hits.map((hit) => hit.target)).toEqual([FEATURE_B_TARGET, FEATURE_B_TARGET, FEATURE_B_TARGET]);
+});
+
+test("S1 ignores alias imports of lib, config, and the own feature", () => {
+    const hits = findCrossFeatureImports([
+        at("src/modules/application/orders/order.service.ts",
+            `import { x } from "@/lib/errors.js";\nimport { y } from "@/config/prisma.js";\nimport { z } from "@/modules/application/orders/order.shared.js";\nimport { p } from "@prisma/client";`),
+    ]);
+
+    expect(hits).toEqual([]);
+});
+
+const EDGE = {
+    from: "src/modules/application/orders/",
+    to: "src/modules/application/billing/invoice/",
+    reason: "Orders create the invoice inside the order transaction.",
+    doc: "docs/modules/orders/README.md",
+};
+
+test("S1 allow list: a relative and an alias import outside the list fail and name the file and the target", () => {
+    const result = checkS1([
+        at("src/modules/application/orders/order.service.ts", `import { a } from "../billing/invoice/invoice.service.js";`),
+        at("src/modules/application/orders/order.controller.ts", `import { a } from "@/modules/application/billing/invoice/invoice.service.js";`),
+    ], [], []);
+
+    expect(result.violations).toEqual([
+        `[S1] new cross-feature import: src/modules/application/orders/order.service.ts -> ${FEATURE_B_TARGET}`,
+        `[S1] new cross-feature import: src/modules/application/orders/order.controller.ts -> ${FEATURE_B_TARGET}`,
+    ]);
+});
+
+test("S1 allow list: an edge passes the imports under its `from` and `to` prefixes only", () => {
+    const result = checkS1([
+        at("src/modules/application/orders/order.service.ts", `import { a } from "../billing/invoice/invoice.service.js";`),
+        at("src/modules/application/orders/order.controller.ts", `import { a } from "@/modules/application/billing/invoice/invoice.service.js";`),
+        at("src/modules/application/orders/order.shared.ts", `import { b } from "../billing/credit/credit.service.js";`),
+        at("src/modules/application/returns/return.service.ts", `import { a } from "../billing/invoice/invoice.service.js";`),
+    ], [], [EDGE]);
+
+    expect(result.violations).toEqual([
+        "[S1] new cross-feature import: src/modules/application/orders/order.shared.ts -> src/modules/application/billing/credit/credit.service.js",
+        `[S1] new cross-feature import: src/modules/application/returns/return.service.ts -> ${FEATURE_B_TARGET}`,
+    ]);
+});
+
+test("S1 allow list: an edge that matches no import is stale and fails", () => {
+    const result = checkS1([
+        at("src/modules/application/orders/order.service.ts", `import { a } from "../orders/order.shared.js";`),
+    ], [], [EDGE]);
+
+    expect(result.violations).toEqual([
+        `[S1] stale s1-allowed-edges.ts edge (no import matches; delete the edge): ${EDGE.from} -> ${EDGE.to}`,
+    ]);
+});
+
+test("S1 baseline rows still work next to the allow list, and a stale row fails", () => {
+    const row = { file: "src/modules/application/orders/order.shared.ts", target: "src/modules/application/billing/credit/credit.service.js", reason: "Known debt until the lift." };
+    const gone = { file: "src/modules/application/orders/gone.service.ts", target: FEATURE_B_TARGET, reason: "Known debt until the lift." };
+    const files = [
+        at("src/modules/application/orders/order.service.ts", `import { a } from "../billing/invoice/invoice.service.js";`),
+        at("src/modules/application/orders/order.shared.ts", `import { b } from "../billing/credit/credit.service.js";`),
+    ];
+
+    expect(checkS1(files, [row], [EDGE]).violations).toEqual([]);
+    expect(checkS1(files, [row, gone], [EDGE]).violations).toEqual([
+        `[S1] stale s1-baseline.ts row (import moved; delete the row): ${gone.file} -> ${gone.target}`,
+    ]);
 });

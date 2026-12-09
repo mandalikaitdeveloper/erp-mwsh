@@ -1,20 +1,39 @@
+import { existsSync } from "node:fs";
 import { test, expect } from "bun:test";
-import { compareWithBaseline, findCrossFeatureImports, type SourceFile } from "./cross-feature-imports.js";
+import { checkS1, findCrossFeatureImports, applyAllowedEdges, type SourceFile } from "./cross-feature-imports.js";
+import { S1_ALLOWED_EDGES } from "./s1-allowed-edges.js";
 import { S1_BASELINE } from "./s1-baseline.js";
 
 // S1 (A02): a file of one top-level feature must not import a file of another top-level feature.
 // A top-level feature = first path segment under modules/application/. Cross-feature sharing belongs
-// in src/lib/** or @erp/shared. Known hits live in s1-baseline.ts; a stale row fails, so the list only shrinks.
-test("S1: modules do not import across top-level features", async () => {
+// in src/lib/**, src/queues/**, or @erp/shared. The pairs on s1-allowed-edges.ts are the declared provider edges
+// of ADR 0030 (lane E); a stale edge fails. Known lane L hits live in s1-baseline.ts; a stale row fails, so it only shrinks.
+const scanFiles = async (): Promise<SourceFile[]> => {
     const files: SourceFile[] = [];
     for await (const path of new Bun.Glob("src/modules/application/**/*.ts").scan(".")) {
         files.push({ path, content: await Bun.file(path).text() });
     }
+    return files;
+};
 
-    const { unlisted, stale } = compareWithBaseline(findCrossFeatureImports(files), S1_BASELINE);
+test("S1: modules do not import across top-level features", async () => {
+    expect(checkS1(await scanFiles(), S1_BASELINE, S1_ALLOWED_EDGES).violations).toEqual([]);
+});
 
-    expect(unlisted.map((hit) => `[S1] new cross-feature import: ${hit.file} -> ${hit.target}`)).toEqual([]);
-    expect(stale.map((row) => `[S1] stale s1-baseline.ts row (import moved; delete the row): ${row.file} -> ${row.target}`)).toEqual([]);
+test("S1 allow list holds the five edges of ADR 0030 and covers 23 imports", async () => {
+    const hits = findCrossFeatureImports(await scanFiles());
+    const { remaining } = applyAllowedEdges(hits, S1_ALLOWED_EDGES);
+
+    expect(S1_ALLOWED_EDGES.map((edge) => edge.reason.slice(0, 2))).toEqual(["E1", "E2", "E3", "E4", "E5"]);
+    expect(hits.length - remaining.length).toBe(23);
+    expect(remaining).toHaveLength(S1_BASELINE.length);
+});
+
+test("S1 allow list edges give a reason and a doc that exists", () => {
+    for (const edge of S1_ALLOWED_EDGES) {
+        expect(edge.reason.length).toBeGreaterThan(20);
+        expect(existsSync(`../../${edge.doc}`)).toBe(true);
+    }
 });
 
 test("S1 baseline rows give a reason", () => {
