@@ -12,6 +12,7 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({
     decide: vi.fn(async () => ({ slug: "inc-1" })),
     correct: vi.fn(async () => ({ slug: "inc-1" })),
     cancel: vi.fn(async () => ({ slug: "inc-1" })),
+    samplingPlans: vi.fn(async () => ({ standard: { slug: "kritis" }, lots: [] })),
 }));
 
 import { ApiClientError } from "@/lib/api";
@@ -37,6 +38,7 @@ import {
     useIncomingList,
     useIncomingMutationSession,
     useIncomingReceive,
+    useIncomingSamplingPlans,
 } from "@/features/qc/incoming/use.incoming";
 import { invalidatedKeys, keySet, PURCHASE_KEYS, RM_STOCK_KEYS, setupQueryClient } from "../qc.render";
 
@@ -143,6 +145,74 @@ describe("incoming READ hooks", () => {
 
         expect(result.current.fetchStatus).toBe("idle");
         expect(incomingService.detail).not.toHaveBeenCalled();
+    });
+
+    it("T16 useIncomingSamplingPlans without a chosen version stays idle, also on a manual refetch", async () => {
+        const { wrapper } = signedIn();
+
+        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", [""], true), { wrapper });
+        await act(async () => {
+            await result.current.reads[0]!.refetch();
+        });
+
+        expect(result.current.reads[0]!.fetchStatus).toBe("idle");
+        expect(incomingService.samplingPlans).not.toHaveBeenCalled();
+    });
+
+    it("T16 useIncomingSamplingPlans reads the plans of the chosen version in the session scope (AC14)", async () => {
+        const { wrapper, store } = signedIn();
+
+        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", ["kritis"], true), { wrapper });
+        await waitFor(() => expect(result.current.reads[0]!.isSuccess).toBe(true));
+
+        expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual([["inc-1", "kritis", expect.any(Function)]]);
+        expect(vi.mocked(incomingService.samplingPlans).mock.calls[0]?.[2]()).toBe(true);
+        act(() => store.set(currentUserAtom, testUser([], { id: "other" })));
+        expect(vi.mocked(incomingService.samplingPlans).mock.calls[0]?.[2]()).toBe(false);
+    });
+
+    const plansOf = (slug: string) => ({ standard: { slug, version_number: 2, name: slug, is_default: false }, lots: [] });
+    it("T18 useIncomingSamplingPlans keeps one read per chosen version (ui.md → comparison)", async () => {
+        const { wrapper } = signedIn();
+        vi.mocked(incomingService.samplingPlans).mockImplementation(async (_slug, standard) => plansOf(standard));
+
+        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", ["kritis", "ketat"], true), { wrapper });
+        await waitFor(() => expect(result.current.reads.every(read => read.isSuccess)).toBe(true));
+
+        expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual([
+            ["inc-1", "kritis", expect.any(Function)], ["inc-1", "ketat", expect.any(Function)],
+        ]);
+        expect(result.current.reads.map(read => read.data?.standard.slug)).toEqual(["kritis", "ketat"]);
+    });
+
+    it("T18 read() takes a fresh read for a choice change, and the read it mounts sends no second request", async () => {
+        const { wrapper } = signedIn();
+        const first = plansOf("kritis");
+        const fresh = { ...plansOf("kritis"), standard: { ...plansOf("kritis").standard, version_number: 3 } };
+        vi.mocked(incomingService.samplingPlans).mockResolvedValueOnce(first).mockResolvedValueOnce(fresh);
+
+        const { result, rerender } = renderHook(({ standards }) => useIncomingSamplingPlans("inc-1", standards, true),
+            { wrapper, initialProps: { standards: [] as string[] } });
+        await act(async () => { expect(await result.current.read("kritis")).toEqual(first); });
+        rerender({ standards: ["kritis"] });
+        await act(async () => { expect(await result.current.read("kritis")).toEqual(fresh); });
+
+        expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual(Array(2).fill(["inc-1", "kritis", expect.any(Function)]));
+        await waitFor(() => expect(result.current.reads[0]!.data).toEqual(fresh));
+    });
+
+    it("FE-fix-r1 F6 a closed dialog keeps the chosen versions idle, also when the detail is invalidated", async () => {
+        const { wrapper, client } = signedIn();
+        vi.mocked(incomingService.samplingPlans).mockImplementation(async (_slug, standard) => plansOf(standard));
+
+        const { result, rerender } = renderHook(({ enabled }) => useIncomingSamplingPlans("inc-1", ["kritis"], enabled),
+            { wrapper, initialProps: { enabled: true } });
+        await waitFor(() => expect(result.current.reads[0]!.isSuccess).toBe(true));
+        rerender({ enabled: false });
+        await act(() => client.invalidateQueries({ queryKey: ["qc.incoming", "detail", "inc-1"] }));
+
+        expect(result.current.reads[0]!.fetchStatus).toBe("idle");
+        expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual([["inc-1", "kritis", expect.any(Function)]]);
     });
 });
 
@@ -518,4 +588,36 @@ it("T24.3 closing and reopening the dialog exposes the same page-owned attempt",
     expect(result.current!.attempt).toEqual(first);
     expect(result.current!.attempt?.payload).toEqual(decision);
     expect(incomingService.decide).toHaveBeenCalledTimes(1);
+});
+
+const chosen = {
+    expected_version: 3,
+    decision_items: [{
+        lot_slug: "lot-1", expected_lot_version: 2, good_qty: 80, reject_qty: 0, sampling_plan_key: "b".repeat(64),
+        sampling_standard_slug: "kritis", sampling_reason: "Bahan kritis",
+    }],
+};
+it("T16 a decision with a chosen version sends its slug and reason, and resends them with the same key (BR12, BR13)", async () => {
+    const { result } = mountDecide();
+    const send = vi.mocked(incomingService.decide);
+    send.mockRejectedValueOnce(new TypeError("Lost"));
+    await act(() => expect(result.current.submit(chosen)).rejects.toThrow("Lost"));
+    const key = result.current.attempt!.key;
+    await act(async () => { expect(await result.current.resend()).toMatchObject({ sent: true }); });
+    expect(send.mock.calls).toEqual(Array(2).fill(["inc-1", { ...chosen, idempotency_key: key }, expect.any(Function)]));
+});
+it("T16 FS10 another version choice after a confirmed refusal sends a new key; an uncertain choice keeps its key", async () => {
+    const { result } = mountDecide();
+    const send = vi.mocked(incomingService.decide);
+    const changed = new ApiClientError(409, "Changed", { code: "SAMPLING_PLAN_CHANGED" });
+    send.mockRejectedValueOnce(changed).mockRejectedValueOnce(new TypeError("Lost"));
+    await act(() => expect(result.current.submit(chosen)).rejects.toThrow("Changed"));
+    act(() => expect(result.current.acknowledge(result.current.firstSendFailure!.key)).toBe(true));
+    const other = { ...chosen, decision_items: [{ ...chosen.decision_items[0]!, sampling_standard_slug: "umum", sampling_plan_key: "c".repeat(64) }] };
+    await act(() => expect(result.current.submit(other)).rejects.toThrow("Lost"));
+    const [first, second] = send.mock.calls.map(([, body]) => body.idempotency_key);
+    expect(second).toMatch(UUID);
+    expect(second).not.toBe(first);
+    await act(async () => { expect(await result.current.submit(chosen)).toEqual({ sent: false, reason: "blocked" }); });
+    expect(result.current.attempt).toMatchObject({ key: second, payload: other, phase: "uncertain" });
 });

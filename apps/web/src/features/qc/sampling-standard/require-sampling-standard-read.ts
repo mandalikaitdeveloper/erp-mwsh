@@ -6,9 +6,9 @@ import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import { PERMISSIONS } from "@/shared/permissions";
 
-/** A signed-in user without the Incoming read grant may not read a sampling standard (BR14). */
+/** A signed-in user without the standard read grant may not read a sampling standard (BR15, AC23). */
 const lacksRead = (user: AuthUser | null, isSuperAdmin: boolean): boolean =>
-    user !== null && !isSuperAdmin && !user.permissions?.includes(PERMISSIONS.qc.incomingRead);
+    user !== null && !isSuperAdmin && !user.permissions?.includes(PERMISSIONS.qc.samplingStandardRead);
 
 const accessDenied = () => new ApiClientError(403, "Akses Ditolak");
 

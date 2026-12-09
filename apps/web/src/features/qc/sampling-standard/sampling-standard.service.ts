@@ -1,11 +1,17 @@
 import {
+    ResponseQCSamplingIsoMatrixSchema,
     ResponseQCSamplingStandardListSchema,
     ResponseQCSamplingStandardSchema,
+    type QCSamplingAqlDTO,
     type QueryQCSamplingStandardDeleteDTO,
     type QueryQCSamplingStandardDTO,
+    type RequestQCSamplingStandardArchiveDTO,
     type RequestQCSamplingStandardCreateDTO,
     type RequestQCSamplingStandardPublishDTO,
+    type RequestQCSamplingStandardRestoreDTO,
     type RequestQCSamplingStandardSaveDTO,
+    type RequestQCSamplingStandardSetDefaultDTO,
+    type ResponseQCSamplingIsoMatrixDTO,
     type ResponseQCSamplingStandardDTO,
     type ResponseQCSamplingStandardListDTO,
 } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
@@ -23,6 +29,11 @@ export async function list(query: Partial<QueryQCSamplingStandardDTO>): Promise<
 
 export async function detail(slug: string): Promise<ResponseQCSamplingStandardDTO> {
     return parseQCResponse(ResponseQCSamplingStandardSchema, await apiFetch<unknown>(path(slug)), INVALID);
+}
+
+// The ISO ranges and cells of one AQL value, for the refill of the edit form (BR6).
+export async function isoMatrix(aql: QCSamplingAqlDTO): Promise<ResponseQCSamplingIsoMatrixDTO> {
+    return parseQCResponse(ResponseQCSamplingIsoMatrixSchema, await apiFetch<unknown>(`${BASE}/iso-matrix`, { searchParams: { aql } }), INVALID);
 }
 
 async function write(url: string, options: RequestOptions, isCurrent: () => boolean): Promise<ResponseQCSamplingStandardDTO> {
@@ -44,4 +55,16 @@ export function publish(slug: string, body: RequestQCSamplingStandardPublishDTO,
 
 export function remove(slug: string, query: QueryQCSamplingStandardDeleteDTO, isCurrent: () => boolean): Promise<ResponseQCSamplingStandardDTO> {
     return write(path(slug), { method: "DELETE", searchParams: query }, isCurrent);
+}
+
+export function setDefault(slug: string, body: RequestQCSamplingStandardSetDefaultDTO, isCurrent: () => boolean): Promise<ResponseQCSamplingStandardDTO> {
+    return write(path(slug) + "/set-default", { method: "POST", json: body }, isCurrent);
+}
+
+export function archive(slug: string, body: RequestQCSamplingStandardArchiveDTO, isCurrent: () => boolean): Promise<ResponseQCSamplingStandardDTO> {
+    return write(path(slug) + "/archive", { method: "POST", json: body }, isCurrent);
+}
+
+export function restore(slug: string, body: RequestQCSamplingStandardRestoreDTO, isCurrent: () => boolean): Promise<ResponseQCSamplingStandardDTO> {
+    return write(path(slug) + "/restore", { method: "POST", json: body }, isCurrent);
 }

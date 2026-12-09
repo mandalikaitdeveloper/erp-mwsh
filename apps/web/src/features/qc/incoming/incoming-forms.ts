@@ -22,6 +22,9 @@ export type CountRow = {
 export type CountCorrectionRow = CountRow & { correction_reason: string };
 export type DecisionRow = {
   sampling_plan_key?: string;
+  // "Ubah standar" (sampling-standard-simplify ui.md): the lot's own version; null or absent follows the dialog choice.
+  standard?: string | null;
+  standard_reason?: string;
   lot_slug: string;
   expected_lot_version: number;
   include: boolean;
@@ -31,6 +34,8 @@ export type DecisionRow = {
   reason: string;
   notes: string;
 };
+// "Keputusan Kualitas": the lot rows, and the dialog version choice ("" = the default) with its reason.
+export type DecisionValues = { rows: DecisionRow[]; standard: string; standard_reason: string };
 
 export const isCountableLot = (lot: {
   slug: string;
@@ -226,11 +231,18 @@ export function countPathMapper<TRow extends CountRow & { correction_reason?: st
   };
 }
 
+// The plan of a decided lot as the dialog showed it, and the version chosen for it (sampling-standard-simplify BR12, BR13).
+export type DecisionPlanChoice = Pick<QCIncomingDecisionItemInputDTO, "sampling_plan_key" | "sampling_standard_slug" | "sampling_reason">;
+
 // Decision: GOOD and REJECT from the HOLD balance; the rest stays HOLD.
-export const buildDecisionItems = (rows: readonly DecisionRow[]) =>
+export const buildDecisionItems = (
+  rows: readonly DecisionRow[],
+  planOf: (row: DecisionRow) => DecisionPlanChoice = (row) => ({ sampling_plan_key: row.sampling_plan_key }),
+) =>
   keepRows(rows, (row) => row.include, (row): QCIncomingDecisionItemInputDTO => {
+    const choice = planOf(row);
     const item: QCIncomingDecisionItemInputDTO = {
-      sampling_plan_key: row.sampling_plan_key,
+      sampling_plan_key: choice.sampling_plan_key,
       lot_slug: row.lot_slug,
       expected_lot_version: row.expected_lot_version,
       good_qty: row.good_qty ?? 0,
@@ -241,6 +253,12 @@ export const buildDecisionItems = (rows: readonly DecisionRow[]) =>
     // The reject reason field shows only with a REJECT quantity.
     if (reason && item.reject_qty > 0) item.reason = reason;
     if (notes) item.notes = notes;
+    if (choice.sampling_standard_slug) {
+      item.sampling_standard_slug = choice.sampling_standard_slug;
+      // A blank reason stays out: the shared schema then reports "Alasan wajib diisi" at the reason field (AC16).
+      const samplingReason = optionalText(choice.sampling_reason);
+      if (samplingReason) item.sampling_reason = samplingReason;
+    }
     return item;
   });
 
