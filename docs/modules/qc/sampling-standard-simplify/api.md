@@ -80,7 +80,7 @@ the replay check as usual.
 | 409 | `SAMPLING_STANDARD_NOT_ARCHIVED` | Restore of a version that is not `ARCHIVED` | planned |
 | 409 | `SAMPLING_PLAN_CHANGED` | Existing, plus: the chosen version is not `PUBLISHED` (BR14, AC18, AC20) | planned |
 | 403 | `FORBIDDEN` | A decision item with `sampling_standard_slug` from a user without `qc:incoming:sampling-choose` (AB1) | planned |
-| 422 | `VALIDATION_ERROR` | An AQL value outside the six (BR3), ranges that are not the ISO ranges (also the save of a legacy draft that was not refilled, BR19), a reason without a slug or a slug without a reason, a reason above 500 characters | planned |
+| 422 | `VALIDATION_ERROR` | An AQL value outside the six (BR3), ranges that are not the ISO ranges (also the save of a legacy draft that was not refilled, or whose cells differ from the ISO cells of its AQL value, BR19), a reason without a slug or a slug without a reason, a reason above 500 characters | planned |
 | 409 | `IDEMPOTENCY_REPLAY_UNAVAILABLE` | A resend of a standard write whose event was stored before this change (`result_version` 1, BR20), also in the old request shape (below) | planned |
 | 422 | `SAMPLING_STANDARD_INCOMPLETE` | Changed: publish with a blank name or an incomplete matrix; the document code and the revision are no longer causes | planned |
 | 422 | `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST` | Removed: publish takes no date | removed |

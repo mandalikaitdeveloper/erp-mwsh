@@ -116,7 +116,7 @@ plan key) stays and gains the chosen version (BR12, BR13 here).
 | BR16 | The migration gives `read`, `write`, and `publish` to every role with `qc:sampling-standard:manage`, and `read` to every role with `qc:incoming:read`. No role loses an action it has before the deploy. No role gets `qc:incoming:sampling-choose` from the migration | user 2026-12-08 (role migration) | migration | planned |
 | BR17 | The migration names each published version "Versi <n>". The version that is active on the deploy date becomes the default. The effective date stays on old versions as read-only history. Stored plans do not change | user 2026-12-08 (data migration; production data unknown) | migration | planned |
 | BR18 | The list and the version page show one status per version, "Draft", "Terbit", or "Arsip", and the mark "Default". A user without `write` and `publish` sees who maintains the standard | user 2026-12-08 (status, who) | page | planned |
-| BR19 | A version published before this change stays valid, also with an AQL value outside BR3 or with other ranges. It can be the default and can be chosen. Its matrix shows as stored, with the note "Matriks lama, tanpa pembanding ISO" and no "Dikoreksi" mark. A draft from before this change can be saved only after a new AQL value refills its matrix (BR6) | user 2026-12-09 (review F5) | service, DB constraint, page | planned |
+| BR19 | A version published before this change stays valid, also with an AQL value outside BR3 or with other ranges. It can be the default and can be chosen. Its matrix shows as stored, with the note "Matriks lama, tanpa pembanding ISO" and no "Dikoreksi" mark. A draft from before this change can be saved only after a new AQL value refills its matrix (BR6), and its cells stay exactly the ISO cells of that value: a legacy draft has no "Dikoreksi" mark, so it takes no correction. A correction needs a new version | user 2026-12-09 (review F5; CODE be r1 F1) | service, DB constraint, page | planned |
 | BR20 | A resend of a standard write whose first send was before this change is not replayed: the answer says that the old result cannot be replayed. The page keeps the uncertain outcome and asks the user to reload the page. No write runs twice | user 2026-12-09 (review F3) | service, page | planned |
 
 ## Acceptance criteria
@@ -155,7 +155,7 @@ plan checks every one of them (T13).
 | AC27 | BR18 | Given a user with only `qc:sampling-standard:read`, when the user opens a version, then the page names the maintainer of the standard (design sets the text) | `/qc/sampling-standard/$slug` | FE UI test |
 | AC28 | BR3 | Given a draft, when a client saves the AQL value 3,0, then the API returns 422 and the draft does not change. The AQL select of the page offers only the six values | `/qc/sampling-standard/$slug` | shared schema test + FE UI test |
 | AC29 | BR12 | Given "Keputusan Kualitas" with a counted `PCS` lot A of 1.000 and a lot B with unit `ML`, when the user picks "Kritis AQL 1,0" with a reason and decides both, then A stores the plan of "Kritis AQL 1,0" with the reason, and B stores no plan, no version, and no reason. A direct request that sends a version for B returns 409 "Rencana sampling berubah" and stores nothing | `/qc/incoming/$slug` | API test + FE UI test |
-| AC30 | BR19 | Given version "Versi 1" published before this change with ranges 2–8, 9–500, and ≥ 501, when a reader opens it, then the matrix shows those three ranges, the note "Matriks lama, tanpa pembanding ISO", and no "Dikoreksi" mark; "Jadikan Default" works on it. Given a draft from before this change, when the editor clicks "Simpan" without a new AQL value, then the page shows "Pilih Nilai AQL untuk mengisi ulang matriks ISO" and nothing is saved | `/qc/sampling-standard/$slug` | API test + FE UI test |
+| AC30 | BR19 | Given version "Versi 1" published before this change with ranges 2–8, 9–500, and ≥ 501, when a reader opens it, then the matrix shows those three ranges, the note "Matriks lama, tanpa pembanding ISO", and no "Dikoreksi" mark; "Jadikan Default" works on it. Given a draft from before this change, when the editor clicks "Simpan" without a new AQL value, then the page shows "Pilih Nilai AQL untuk mengisi ulang matriks ISO" and nothing is saved. Given that draft refilled at AQL 1,0, when the API receives a save with one cell that differs from the ISO cell, then it answers 422 and nothing is saved | `/qc/sampling-standard/$slug` | API test + FE UI test |
 | AC31 | BR13 | Given the decision of AC13 stored while "Umum AQL 4,0" was the default, when the publisher sets "Kritis AQL 1,0" as the default and a reader opens "Riwayat", then the decision line still shows "Umum AQL 4,0" with the mark "Default". A decision stored before this change shows no default mark | `/qc/incoming/$slug` | API test + FE UI test |
 | AC32 | BR20 | Given a "Terbitkan" sent before the deploy whose answer was lost, when the publisher sends it again after the deploy, then the API answers 409 `IDEMPOTENCY_REPLAY_UNAVAILABLE`, the version is published once, and the page keeps the uncertain state with "Muat ulang halaman untuk memeriksa hasil" | `/qc/sampling-standard/$slug` | API test + FE logic test |
 | AC33 | BR20 | Given a "Buat Versi Baru" sent before the deploy (body with only the key) whose answer was lost, when the old page sends it again after the deploy, then the API answers 409 `IDEMPOTENCY_REPLAY_UNAVAILABLE`, one draft exists, and no second draft is created. The same old body with a key that has no event answers 422 and writes nothing | - | API test |
@@ -274,6 +274,13 @@ ranges, so the range editing of the old screen goes away (BR4, BR5: only cells a
   the uncertain state and asks for a reload (user)
 - Q: The "Default" mark in "Riwayat" (F11)? → A: the default at the decision, stored in the plan
   snapshot; older decisions show no mark (user)
+
+
+### Session 2026-12-09 — CODE be review r1
+
+- Q: Can a legacy draft (BR19) take a cell correction after its refill? It has no "Dikoreksi"
+  mark, so the deviation from ISO stays hidden from the publisher → A: No. The save needs the
+  exact ISO cells of the chosen AQL value; a correction needs a new version (user)
 
 ## Ready
 
