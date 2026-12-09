@@ -1,4 +1,5 @@
 import { createFileRoute, Navigate, redirect } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { settingsQueries } from "@/features/forecast/settings/settings.queries";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { rmMasterRedirectGroup } from "@/features/forecast/rm/planning-navigation";
@@ -10,7 +11,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/forecast/rm")({
-    validateSearch: (search) => normalizeForecastRmQuery(QueryForecastRmSchema.parse(search)),
+    validateSearch: (search) => normalizeForecastRmQuery(parseListSearch(QueryForecastRmSchema, search)),
     loaderDeps: ({ search }) => ({ search }),
     loader: async ({ context, deps }) => {
         const settings = await context.queryClient.ensureQueryData(settingsQueries.global());

@@ -1,24 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import type { jotaiStore } from "@/lib/store";
+import { parseListSearch } from "@/lib/list-search";
 import { AlertTriangle } from "lucide-react";
 import { channelQueries } from "@/features/inventory/issuance/channel/channel.queries";
 import { QueryIssuanceChannelSchema } from "@erp/shared/inventory/issuance/channel/channel.schema";
 import { ChannelManager } from "@/features/inventory/issuance/channel/components";
 import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
-import { requirePermission } from "@/features/auth/require-permission";
-import { PERMISSIONS } from "@/shared/permissions";
+import { guardIssuanceChannelsRoute } from "@/features/inventory/issuance/issuance-route-guards";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
 import { startQuery } from "@/lib/loader-prefetch";
 
-type Store = typeof jotaiStore;
-
-export function guardIssuanceChannelsRoute(store: Store): void {
-    requirePermission(store, PERMISSIONS.inventory.issuanceChannelManage);
-}
-
 export const Route = createFileRoute("/(application)/inventory/issuance/channels/")({
-    validateSearch: (search) => QueryIssuanceChannelSchema.parse(search),
+    validateSearch: (search) => parseListSearch(QueryIssuanceChannelSchema, search),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => guardIssuanceChannelsRoute(context.store),
     loader: ({ context, deps }) => {

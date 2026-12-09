@@ -108,7 +108,9 @@ describe("purchase PO route guards", () => {
         expect(parsed).toMatchObject({ category: "LOCAL", status: "ORDERED", wo_month: 11, wo_year: 2026 });
         expect(parsed).not.toHaveProperty("wo_search");
         expect(parsed).not.toHaveProperty("wo_page");
-        expect(() => validate({ wo_month: 0 })).toThrow();
+        const badMonth = validate({ wo_month: 0, category: "LOCAL" });
+        expect(badMonth).toMatchObject({ category: "LOCAL" });
+        expect(badMonth).not.toHaveProperty("wo_month");
     });
 
     it("index route rejects unreadable category with 403 (AC1, AB1)", () => {

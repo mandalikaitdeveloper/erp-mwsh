@@ -3,7 +3,7 @@ import type { ItemType, MovementEntityType, StockCondition } from "@prisma/clien
 import prisma from "../../config/prisma.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../lib/item-stock-ledger.js";
 import { nextStockDocumentNumber } from "../../lib/stock-document-number.js";
-import { createItem } from "../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../modules/application/item/item.service.js";
 import type { TransferActor } from "../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import { resolveActor, serverPeriod, transferIdempotency, writeEvent } from "../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 

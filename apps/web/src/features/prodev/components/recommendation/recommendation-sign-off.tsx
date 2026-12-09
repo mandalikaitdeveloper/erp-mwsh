@@ -3,7 +3,7 @@ import { approverSignKeys } from "@/components/signature/unit-stage";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useActionProdevApproverRevokeSignOff, useActionProdevApproverSignOff, useActionProdevRevokeSignOff, useActionProdevSignOff, useProdevSignOff } from "../../sign-off/use.sign-off";
+import { useActionProdevApproverRevokeSignOff, useActionProdevApproverSignOff, useActionProdevRevokeSignOff, useActionProdevSignOff, useProdevSignOff } from "@/features/prodev/sign-off/use.sign-off";
 
 interface Props {
     id: string;

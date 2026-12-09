@@ -23,7 +23,7 @@ import {
     RequestRMIssuanceSchema,
     type RequestRMIssuanceDTO,
 } from "@erp/shared/inventory/issuance/rm/issuance.schema";
-import { useFormRMIssuance, useActiveChannels, useRMIssuanceRekap } from "../../use.issuance";
+import { useFormRMIssuance, useActiveChannels, useRMIssuanceRekap } from "@/features/inventory/issuance/rm/use.issuance";
 import { RmIssuancePicker } from "./rm-issuance-picker";
 import { isRmIssuanceDisabledError } from "@/features/auth/rm-issuance-mode";
 

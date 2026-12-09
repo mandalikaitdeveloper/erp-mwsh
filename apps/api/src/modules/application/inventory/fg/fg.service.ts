@@ -1,6 +1,6 @@
 import type { RequestFGReportDTO, ResponseFGReportDTO } from "./fg.schema.js";
 import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
-import { assertNotOpenProdevMember, findOpenProdevMemberFgIds, prodevOpenFgError } from "../shared/prodev-member.shared.js";
+import { assertNotOpenProdevMember, findOpenProdevMemberFgIds, prodevOpenFgError } from "./prodev-member.service.js";
 import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
@@ -20,7 +20,7 @@ import {
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { FG_BULK_STATUS_BLOCKED, FG_PAIRED_RM_IN_USE, FG_PAIRED_RM_IN_USE_MAX_CODES } from "./fg.schema.js";
-import { releaseRawMaterialPair, trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
+import { releaseRawMaterialPair, trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../rm/rm-trash.service.js";
 import type {
     RequestFGDTO,
     ResponseFGDTO,
@@ -33,12 +33,15 @@ import type {
     ResponseFGBulkStatusDTO,
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
-import { assertPairConsistent, lockPairForFg, throwPairWriteError } from "../shared/pair-invariant.shared.js";
-import { pairRmInTx, throwPairRmError, type PairRmAccess, type PairRmOutcome } from "../shared/pair-rm.shared.js";
+import { assertPairConsistent, lockPairForFg, throwPairWriteError } from "../inventory-pair.service.js";
+import { pairRmInTx, throwPairRmError, type PairRmAccess, type PairRmOutcome } from "./pair-rm.service.js";
 import { enqueueRMSheetSync } from "../rm/sheet/sheet.queue.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
 
-const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "status", "gender"]);
+// D05: the keys are the shared enum of the query; each key names its column.
+const FG_SORT_COLUMN: Record<NonNullable<QueryFGDTO["sortBy"]>, keyof Prisma.FinishGoodOrderByWithRelationInput> = {
+    code: "code", name: "name", created_at: "created_at", updated_at: "updated_at",
+};
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import ExcelJS from "exceljs";
 import {
@@ -689,7 +692,7 @@ const resolveFGExportRows = async (
 
     const readItems = async (): Promise<FGWithRelations[]> => {
         if (!groupedReport) {
-            const sortKey = FG_SORT_KEYS.has(query.sortBy ?? "") ? query.sortBy! : "updated_at";
+            const sortKey = FG_SORT_COLUMN[query.sortBy ?? "updated_at"];
             const direction = query.sortOrder === "asc" ? "asc" : "desc";
             return db.finishGood.findMany({ where, include: FG_INCLUDE, orderBy: [{ [sortKey]: direction }, { slug: "asc" }] });
         }

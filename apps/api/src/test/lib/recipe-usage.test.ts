@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { ConflictError } from "../../lib/errors.js";
 import { countRecipeLines, deleteRecipeOfItem, findLineUnitUsage, findRecipeUsage, lineUnitInUseError } from "../../lib/recipe-usage.js";
-import { createItem } from "../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../modules/application/item/item.service.js";
 import { resetDatabase } from "../setup.js";
 
 // T7: the recipe usage helpers of src/lib/recipe-usage.ts (N6). They serve BR26 (usage of a

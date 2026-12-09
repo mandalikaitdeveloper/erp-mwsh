@@ -7,7 +7,7 @@ import {
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // T8: item issuance report routes, print and CSV, both tabs, FG and RM (BR10, BR11, BR17; AC17 export half, AC26; AB6; S18, S06).

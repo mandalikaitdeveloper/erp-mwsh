@@ -1,7 +1,8 @@
 import type { Context } from "hono";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
-import { getLatest, refresh } from "./exchange-rate.service.js";
+import { getLatest } from "../../../../lib/exchange-rate.js";
+import { refresh } from "./exchange-rate.service.js";
 
 export const getLatestHandler = async (c: Context) => {
   const data = await getLatest();

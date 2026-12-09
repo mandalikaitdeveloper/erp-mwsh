@@ -4,7 +4,7 @@ import type {
     RequestReturnStockOpnameDTO,
     ResponseStockOpnameDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import type { StockOpnameReturnedSaveSlot } from "../../use.stock-opname";
+import type { StockOpnameReturnedSaveSlot } from "@/features/warehouse/stock-opname/use.stock-opname";
 import { StockOpnamePlanDialog } from "../plan-dialog";
 import { StockOpnameUploadDialog } from "./upload-dialog";
 import { StockOpnameCancelDialog, StockOpnameReturnDialog } from "./note-dialog";

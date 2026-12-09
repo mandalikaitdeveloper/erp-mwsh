@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requirePermission } from "@/features/auth/require-permission";
-import { OutletSalesImportPage } from "@/features/warehouse/item-stock/outlet-sales/components/outlet-sales-import-page";
-import { validateOutletSalesImportSearch } from "@/features/warehouse/item-stock/outlet-sales/outlet-sales-state";
+import { OutletSalesImportPage } from "@/features/warehouse/stock/outlet-sales/components/outlet-sales-import-page";
+import { validateOutletSalesImportSearch } from "@/features/warehouse/stock/outlet-sales/outlet-sales-state";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/outlet/item-stock/sales-import/new")({

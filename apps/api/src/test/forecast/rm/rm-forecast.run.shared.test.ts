@@ -346,16 +346,14 @@ describe("findEligibleRmsForRun", () => {
         const db: RmRunLookupDb = {
             rawMaterial: {
                 findMany: async (args) => {
-                    const id = typeof args?.where === "object" && args.where !== null && "id" in args.where
-                        ? String(args.where.id)
+                    // The fallback reads the ids in batches (D09): `id: { in: [...] }`.
+                    const ids = typeof args?.where === "object" && args.where !== null && "id" in args.where
+                        ? (args.where.id as { in: string[] }).in
                         : undefined;
-                    if (!id) {
+                    if (!ids || ids.includes("rm-bad")) {
                         throw new Error("Invalid byte sequence");
                     }
-                    if (id === "rm-bad") {
-                        throw new Error("Invalid byte sequence");
-                    }
-                    return [rm({ id, barcode: id })];
+                    return ids.map((id) => rm({ id, barcode: id }));
                 },
             },
             $queryRaw: (() => Promise.resolve([{ id: "rm-good" }, { id: "rm-bad" }])) as RmRunLookupDb["$queryRaw"],
@@ -371,9 +369,9 @@ describe("findEligibleRmsForRun", () => {
         const db: RmRunLookupDb = {
             rawMaterial: {
                 findMany: async (args) => {
-                    const id = "id" in args.where ? String(args.where.id) : undefined;
-                    if (!id || id === "rm-bad") throw new Error("invalid BYTE sequence for encoding UTF8");
-                    return [rm({ id, barcode: id })];
+                    const ids = "id" in args.where ? (args.where.id as { in: string[] }).in : undefined;
+                    if (!ids || ids.includes("rm-bad")) throw new Error("invalid BYTE sequence for encoding UTF8");
+                    return ids.map((id) => rm({ id, barcode: id }));
                 },
             },
             $queryRaw: (() => Promise.resolve([{ id: "rm-good" }, { id: "rm-bad" }])) as RmRunLookupDb["$queryRaw"],

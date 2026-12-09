@@ -1,5 +1,5 @@
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
-import type { ItemTypeValue } from "../shared/item.shared.js";
+import type { ItemTypeValue } from "../item.service.js";
 
 // One rule for the preview and the worker (BR10): the SKU decides, and the type of the existing row
 // must match the type of the import. A SKU of the other type is a row error, live or in Trash (BR2).

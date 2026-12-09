@@ -8,9 +8,9 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RequestQCIncomingSchema, validateQCIncomingRequest, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCorrect, useIncomingMutationSession } from "../use.incoming";
 import { buildCountCorrection, canMatchSJ, countFinalQuantity, countPathMapper, countReference, shouldShowCountOverReceiptReason, validateCountCorrectionReason, validateCountRows, type CountCorrectionRow } from "../incoming-forms";
-import { applyQCIssues, showQCApiError } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
+import { applyQCIssues, showQCApiError } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCDialogHeader, QCForm, QCFormError, QCQty } from "@/features/qc/components/qc-ui";
 import type { IncomingCountCorrectionTarget } from "./incoming-lots";
 
 type CountTarget = IncomingCountCorrectionTarget;

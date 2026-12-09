@@ -12,8 +12,8 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { PurchaseOrderTermDocumentType } from "@erp/shared/enums";
 import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
 import { RequestPurchaseOrderTermDocumentSchema, type RequestPurchaseOrderTermDocumentDTO } from "@erp/shared/purchase/po/term-document/term-document.schema";
-import { useActionPurchaseOrderTermDocument } from "../../use.po";
-import { TERM_DOCUMENT_TYPE_LABELS, defaultTermDocumentTitle, defaultTermDocumentType } from "../../term-document-files";
+import { useActionPurchaseOrderTermDocument } from "@/features/purchase/po/use.po";
+import { TERM_DOCUMENT_TYPE_LABELS, defaultTermDocumentTitle, defaultTermDocumentType } from "@/features/purchase/po/term-document-files";
 import { TermDocumentDropzone } from "./term-document-dropzone";
 
 export const TERM_DOCUMENT_TYPE_OPTIONS = PurchaseOrderTermDocumentType.map((value) => ({ value, label: TERM_DOCUMENT_TYPE_LABELS[value] }));

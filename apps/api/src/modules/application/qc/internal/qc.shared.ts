@@ -332,18 +332,27 @@ export async function refreshIncomingStatuses(tx: QCClient, incomingIds: readonl
             lots: { select: { counted_at: true, hold_qty: true, loan_outstanding_qty: true, receive_corrections: { select: { id: true } } } },
         },
     });
+    // D09: the Incomings are grouped by the update they get, then each group is one `updateMany`. A group is a status plus
+    // the cancel data, so the number of statements depends on the number of statuses, never on the number of Incomings.
+    const cancelledNow = new Date();
+    const groups = new Map<string, { status: QCIncomingStatus; cancels: boolean; ids: string[] }>();
     for (const incoming of incomings) {
         const status = incoming.status === "AWAITING_RECEIPT"
             ? incoming.status
             : deriveIncomingStatus(incoming.lots.map((lot) => ({ ...lot, corrected: lot.receive_corrections.length > 0 })));
-        await tx.qCIncoming.update({
-            where: { id: incoming.id },
+        const cancels = status === "CANCELLED" && incoming.status !== "CANCELLED" && cancel !== undefined;
+        const key = `${status}:${cancels}`;
+        const group = groups.get(key) ?? { status, cancels, ids: [] };
+        group.ids.push(incoming.id);
+        groups.set(key, group);
+    }
+    for (const group of groups.values()) {
+        await tx.qCIncoming.updateMany({
+            where: { id: { in: group.ids } },
             data: {
-                status,
+                status: group.status,
                 version: { increment: 1 },
-                ...(status === "CANCELLED" && incoming.status !== "CANCELLED" && cancel && {
-                    cancel_reason: cancel.reason, cancelled_by: cancel.actorEmail, cancelled_at: new Date(),
-                }),
+                ...(group.cancels && cancel && { cancel_reason: cancel.reason, cancelled_by: cancel.actorEmail, cancelled_at: cancelledNow }),
             },
         });
     }

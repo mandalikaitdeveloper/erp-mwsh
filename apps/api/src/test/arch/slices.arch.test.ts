@@ -1,39 +1,41 @@
+import { existsSync } from "node:fs";
 import { test, expect } from "bun:test";
+import { checkS1, findCrossFeatureImports, applyAllowedEdges, S1_SOURCE_GLOB, type SourceFile } from "./cross-feature-imports.js";
+import { S1_ALLOWED_EDGES } from "./s1-allowed-edges.js";
+import { S1_BASELINE } from "./s1-baseline.js";
 
-// S1: a service must not import another top-level feature's files. A top-level
-// feature = first path segment under modules/application/. Promoted from
-// report-only to a hard assertion after the codebase was confirmed clean
-// (zero cross-feature service imports). Cross-feature sharing belongs in lib.
-test("S1: services do not import across top-level features", async () => {
-    const featureOf = (path: string): string | null => {
-        const m = path.match(/src\/modules\/application\/([^/]+)\//);
-        return m ? m[1]! : null;
-    };
-
-    const crossImports: string[] = [];
-    const glob = new Bun.Glob("src/modules/application/**/*.service.ts");
-    for await (const path of glob.scan(".")) {
-        const ownFeature = featureOf(path);
-        if (!ownFeature) continue;
-        const content = await Bun.file(path).text();
-        const importRe = /from\s+["'](\.[^"']+)["']/g;
-        for (const match of content.matchAll(importRe)) {
-            const spec = match[1]!;
-            // Resolve only the feature segment if the import reaches into
-            // modules/application/<otherFeature>/...
-            const reaches = spec.match(/modules\/application\/([^/]+)\//);
-            if (reaches && reaches[1] !== ownFeature) {
-                crossImports.push(`${path} -> ${spec}`);
-            }
-        }
+// S1 (A02): a file of one top-level feature must not import a file of another top-level feature.
+// A top-level feature = first path segment under modules/application/. Cross-feature sharing belongs
+// in src/lib/**, src/queues/**, or @erp/shared. The pairs on s1-allowed-edges.ts are the declared provider edges
+// of ADR 0030 (lane E); a stale edge fails. Known lane L hits live in s1-baseline.ts; a stale row fails, so it only shrinks.
+const scanFiles = async (): Promise<SourceFile[]> => {
+    const files: SourceFile[] = [];
+    for await (const path of new Bun.Glob(S1_SOURCE_GLOB).scan(".")) {
+        files.push({ path, content: await Bun.file(path).text() });
     }
+    return files;
+};
 
-    if (crossImports.length > 0) {
-        console.log(
-            `[S1] ${crossImports.length} cross-feature service import(s):\n  ` +
-                crossImports.join("\n  "),
-        );
+test("S1: modules do not import across top-level features", async () => {
+    expect(checkS1(await scanFiles(), S1_BASELINE, S1_ALLOWED_EDGES).violations).toEqual([]);
+});
+
+test("S1 allow list holds the five edges of ADR 0030 and covers 23 imports", async () => {
+    const hits = findCrossFeatureImports(await scanFiles());
+    const { remaining } = applyAllowedEdges(hits, S1_ALLOWED_EDGES);
+
+    expect(S1_ALLOWED_EDGES.map((edge) => edge.reason.slice(0, 2))).toEqual(["E1", "E2", "E3", "E4", "E5"]);
+    expect(hits.length - remaining.length).toBe(23);
+    expect(remaining).toHaveLength(S1_BASELINE.length);
+});
+
+test("S1 allow list edges give a reason and a doc that exists", () => {
+    for (const edge of S1_ALLOWED_EDGES) {
+        expect(edge.reason.length).toBeGreaterThan(20);
+        expect(existsSync(`../../${edge.doc}`)).toBe(true);
     }
-    // Cross-feature service imports are forbidden — share via src/lib/** instead.
-    expect(crossImports).toEqual([]);
+});
+
+test("S1 baseline rows give a reason", () => {
+    for (const row of S1_BASELINE) expect(row.reason.length).toBeGreaterThan(20);
 });

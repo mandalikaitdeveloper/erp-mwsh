@@ -8,12 +8,12 @@ import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
-import { useFormInventoryRM } from "../../use.rm";
-import { RMFormSchema, toRMRequest, type RMFormValues } from "../../rm.schema";
+import { useFormInventoryRM } from "@/features/inventory/rm/use.rm";
+import { RMFormSchema, toRMRequest, type RMFormValues } from "@/features/inventory/rm/rm.schema";
 import { RMFormFields } from "./rm-form-fields";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { withRMForecastAccess } from "../../../forecast-parameter-payload";
+import { withRMForecastAccess } from "@/features/inventory/forecast-parameter-payload";
 
 export function CreateRMBody({
     onSuccess,

@@ -6,7 +6,7 @@ import {
     formatCorrectionValue,
     liveCorrectionState,
     toCorrectionTargetFromResponse,
-} from "../../po-corrections";
+} from "@/features/purchase/po/po-corrections";
 import { usePoCorrections } from "./po-correction-context";
 
 /** True while a matching correction is not yet applied — callers use it to flag the input. */

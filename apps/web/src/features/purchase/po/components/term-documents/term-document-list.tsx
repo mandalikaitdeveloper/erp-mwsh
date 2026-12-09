@@ -8,8 +8,8 @@ import { Can } from "@/components/auth/can";
 import { errorAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { ResponsePurchaseOrderTermDocumentDTO } from "@erp/shared/purchase/po/term-document/term-document.schema";
-import { useActionPurchaseOrderTermDocument } from "../../use.po";
-import { TERM_DOCUMENT_TYPE_LABELS, formatFileSize } from "../../term-document-files";
+import { useActionPurchaseOrderTermDocument } from "@/features/purchase/po/use.po";
+import { TERM_DOCUMENT_TYPE_LABELS, formatFileSize } from "@/features/purchase/po/term-document-files";
 import { TermDocumentDeleteDialog } from "./term-document-delete-dialog";
 
 export function TermDocumentList({ poSlug, termSlug, documents, canDelete, documentPermission }: {

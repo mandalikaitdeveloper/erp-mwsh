@@ -12,8 +12,8 @@ import { readItemImportStatus } from "../../../modules/application/item/import/i
 import * as importService from "../../../modules/application/item/import/import.service.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
-import { createItem, updateItem } from "../../../modules/application/item/shared/item.shared.js";
-import type { SupplierReadAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
+import { createItem, updateItem } from "../../../modules/application/item/item.service.js";
+import type { SupplierReadAccess } from "../../../modules/application/item/item-supplier.service.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";

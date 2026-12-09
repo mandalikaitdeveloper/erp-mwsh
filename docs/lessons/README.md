@@ -557,3 +557,5 @@ Lesson ids on staging differ from main for these lessons:
 | L517 | 2026-12-08 | docs | Before you commit a generated QA table, check every row has the header cell count. | qa, report, table, pipe, markdown, generated | active |
 | L518 | 2026-12-08 | backend | When two contracts write or read the same column, give them one shared bound constant. | bound, max, percentage, decimal, zod, parse, contract, column | active |
 | L519 | 2026-12-09 | review | Create a review checkout in the session scratchpad, not in a shared `/tmp` path. | review, worktree, checkout, tmp, codex, BLOCKED, scratchpad | active |
+| L520 | 2026-12-08 | tooling | Resolve relative imports and follow factory handlers through the type checker; report a shape the gate cannot resolve. | S1, R002, BSEC005, F002, archunit, check-conventions, relative import, factory handler, processor, gate gap, audit | active |
+| L521 | 2026-12-09 | process | After a branch gets a second unapproved plan, commit no work file until it is approved; check:plan-gate reads every plan. | check:plan-gate, escalation, second-plan, plan-mini, merge-fix, branch-finish | active |

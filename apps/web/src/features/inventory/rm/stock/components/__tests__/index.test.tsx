@@ -2,14 +2,14 @@
 import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { RMStockList } from "../index";
-import * as hooks from "../../use.stock";
+import * as hooks from "@/features/inventory/rm/stock/use.stock";
 import { RootProvider } from "@/components/providers";
 
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: any) => <a>{children}</a>,
 }));
 
-vi.mock("../../use.stock", () => ({
+vi.mock("@/features/inventory/rm/stock/use.stock", () => ({
     useRMStockTableState: vi.fn(),
     useRMStockQuery: vi.fn(),
     useRMStockSummary: vi.fn(),

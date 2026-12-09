@@ -12,7 +12,7 @@ import type { RMImportPreviewRow } from "../../modules/application/inventory/rm/
 import {
     PAIR_UNIT_LOCKED_OTHERS_MESSAGE,
     PAIR_UNIT_LOCKED_UNIT_MESSAGE,
-} from "../../modules/application/inventory/shared/pair-invariant.shared.js";
+} from "../../modules/application/inventory/inventory-pair.service.js";
 import { pairTestUnitId } from "../fixtures/pair-unit.js";
 
 // FG README P12, AC15, AB17: both imports refuse a row that would break a pair; the other rows continue.

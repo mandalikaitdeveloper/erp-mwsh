@@ -13,7 +13,7 @@ import {
     CommandList,
 } from "@/components/ui/command";
 import { useDebounce } from "@/shared/hooks";
-import { rmIssuanceQueries } from "../../issuance.queries";
+import { rmIssuanceQueries } from "@/features/inventory/issuance/rm/issuance.queries";
 import type { ResponseRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 
 type PickerRow = Pick<ResponseRMIssuanceDTO, "rm_slug" | "rm_barcode" | "rm_name" | "rm_unit">;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import { loadOperationalRmStock } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
 import * as warehouseService from "../../../modules/application/warehouse/warehouse.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";

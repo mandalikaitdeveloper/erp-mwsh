@@ -27,7 +27,7 @@ import { isPoNumberTakenError } from "./po-amend-payload";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
-import { forecastRmKeys } from "../../forecast/rm/rm.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { candidatesKeys } from "./candidates/candidates.queries";
 import { useDebounce } from "@/shared/hooks";
 import { currentUserAtom } from "@/features/auth/auth.store";

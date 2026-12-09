@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { INVENTORY_FG_KEY } from "@/features/inventory/fg/fg.queries";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -36,9 +37,10 @@ describe("FG trash clean", () => {
         const { result, store, invalidate } = setup();
         await act(async () => { await result.current.clean.mutateAsync(); });
         expect(store.get(notificationAtom)).toMatchObject({ title: "Kosongkan Sampah", message });
-        for (const namespace of ["inventory.fg", "master.fg", "forecast"]) {
+        for (const namespace of [INVENTORY_FG_KEY, "forecast"]) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey: [namespace], type: "all" });
         }
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["master.fg"], type: "all" });
     });
 
     it("reports errors without a success notification or cache invalidation", async () => {

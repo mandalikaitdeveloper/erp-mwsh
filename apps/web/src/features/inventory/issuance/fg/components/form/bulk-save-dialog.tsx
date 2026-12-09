@@ -23,7 +23,7 @@ import {
     RequestFGIssuanceSchema,
     type RequestFGIssuanceDTO,
 } from "@erp/shared/inventory/issuance/fg/issuance.schema";
-import { useFormIssuance, useActiveChannels, useIssuanceRekap } from "../../use.issuance";
+import { useFormIssuance, useActiveChannels, useIssuanceRekap } from "@/features/inventory/issuance/fg/use.issuance";
 import { FgPicker } from "./fg-picker";
 
 interface Props {

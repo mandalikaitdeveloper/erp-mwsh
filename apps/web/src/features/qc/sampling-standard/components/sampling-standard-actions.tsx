@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { PERMISSIONS } from "@/shared/permissions";
-import { formatBusinessDate } from "../../components/qc-ui";
+import { formatBusinessDate } from "@/features/qc/components/qc-ui";
 import { standardNotice } from "../sampling-standard.labels";
 import type { useActionSamplingStandardPublish } from "../use.sampling-standard";
 

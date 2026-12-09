@@ -5,8 +5,8 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useIncomingList } from "../use.incoming";
-import { INCOMING_STATUS } from "../../components/qc-labels";
-import { QCStatusBadge, formatBusinessDate, qty } from "../../components/qc-ui";
+import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
+import { QCStatusBadge, formatBusinessDate, qty } from "@/features/qc/components/qc-ui";
 
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
 const num = "border border-border px-2 py-1.5 text-right font-mono text-xs tabular-nums";

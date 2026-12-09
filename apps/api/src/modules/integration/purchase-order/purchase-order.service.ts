@@ -6,8 +6,8 @@ import { nextPage } from "../../../lib/integration-catalog.js";
 // Read-only reuse of Purchase helpers; their owner is modules/application/purchase. One category rule
 // and one open-quantity rule for the ERP PO detail and this projection (module README → SOP A02, BR3, BR7).
 import { derivePurchaseOrderCategory, supplierCategoryWhere, toNumber } from "../../application/purchase/internal/purchase-order.shared.js";
-import { supplierCoverageCtes } from "../../application/purchase/internal/purchase.coverage.shared.js";
-import { deriveSupplierCoverage } from "../../application/purchase/internal/purchase.coverage.utils.js";
+import { supplierCoverageCtes } from "../../../lib/purchase-coverage/coverage.js";
+import { deriveSupplierCoverage } from "../../../lib/purchase-coverage/coverage.utils.js";
 import {
     INTEGRATION_PURCHASE_ORDER_OPEN_STATUSES, INTEGRATION_PURCHASE_ORDER_STATUSES,
     type IntegrationCatalogPage, type QueryIntegrationPurchaseOrderDTO, type ResponseIntegrationPurchaseOrderDTO,

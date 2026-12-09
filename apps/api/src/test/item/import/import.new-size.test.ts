@@ -3,7 +3,7 @@ import { ITEM_CSV_COLUMNS } from "@erp/shared/item/import/import.schema";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
 import * as importService from "../../../modules/application/item/import/import.service.js";
-import { unrestrictedSupplierAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
+import { unrestrictedSupplierAccess } from "../../../modules/application/item/item-supplier.service.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
 

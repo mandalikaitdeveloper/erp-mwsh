@@ -8,10 +8,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ApiClientError } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
 import { errorAtom } from "@/shared/store";
-import { toastMessage } from "../../prodev.errors";
-import { formatLaunchPeriod } from "../../prodev.labels";
-import { mergeMonths } from "../../prodev.months";
-import { useActionProdevProjection, useProdevForecast, useProdevProjection } from "../../use.projection";
+import { toastMessage } from "@/features/prodev/prodev.errors";
+import { formatLaunchPeriod } from "@/features/prodev/prodev.labels";
+import { mergeMonths } from "@/features/prodev/prodev.months";
+import { useActionProdevProjection, useProdevForecast, useProdevProjection } from "@/features/prodev/use.projection";
 import { ForecastAdjustDialog, type AdjustTarget } from "./forecast-adjust-dialog";
 import { TabState } from "./tab-state";
 

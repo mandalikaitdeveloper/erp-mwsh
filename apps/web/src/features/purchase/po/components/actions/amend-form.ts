@@ -1,9 +1,9 @@
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO, SupplierCurrencyDTO } from "@erp/shared";
-import type { PoChargeFlags } from "../../po-flags";
-import type { AmendCharge, AmendSnapshot } from "../../po-amend-payload";
-import type { AmendTermRow } from "../../po-amend-calc";
-import { resolveChargePair, type ChargeMasterLookup } from "../../po-charge-preview";
+import type { PoChargeFlags } from "@/features/purchase/po/po-flags";
+import type { AmendCharge, AmendSnapshot } from "@/features/purchase/po/po-amend-payload";
+import type { AmendTermRow } from "@/features/purchase/po/po-amend-calc";
+import { resolveChargePair, type ChargeMasterLookup } from "@/features/purchase/po/po-charge-preview";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { buildPurchaseOrderNumber, parsePurchaseOrderNumber, purchaseOrderNumberPreview, PurchaseOrderNumberSequenceSchema, type PurchaseOrderNumberSeriesDTO } from "@erp/shared/purchase/po/po-number-series";
 

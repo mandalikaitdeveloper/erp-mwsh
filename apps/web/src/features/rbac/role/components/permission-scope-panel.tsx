@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import type { PermissionScope } from "../../permission/permission-scopes";
+import type { PermissionScope } from "@/features/rbac/permission/permission-scopes";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { STATIC_PERMISSION_META, scopeLevelOf, type PermissionMeta, type ScopeLevel } from "../permission-selection";

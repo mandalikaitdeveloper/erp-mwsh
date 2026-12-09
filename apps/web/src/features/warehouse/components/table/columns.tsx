@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { ParseDate, cn, formatNumber } from "@/lib/utils";
-import { WAREHOUSE_STOCK_ROLE_LABELS, WAREHOUSE_TYPE_LABELS } from "../../warehouse.constants";
+import { WAREHOUSE_STOCK_ROLE_LABELS, WAREHOUSE_TYPE_LABELS } from "@/features/warehouse/warehouse.constants";
 import { WarehouseRowActions, type WarehouseRowActionsProps } from "./row-actions";
 
 interface Props extends Pick<WarehouseRowActionsProps, "isTrashMode" | "onDelete" | "onRestore" | "isRestoring"> {

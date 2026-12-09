@@ -1,9 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 import { findOrCreateItemCategories } from "../../category/category.service.js";
-import type { ItemTypeValue } from "../../shared/item.shared.js";
-import { usedComponentIds } from "../../shared/item-recipe-usage.shared.js";
-import { noSupplierAccess, type SupplierReadAccess } from "../../shared/item-supplier.shared.js";
+import type { ItemTypeValue } from "../../item.service.js";
+import { usedComponentIds } from "../../item-recipe-usage.service.js";
+import { noSupplierAccess, type SupplierReadAccess } from "../../item-supplier.service.js";
 import { classifyImportRow, SKU_TAKEN_MESSAGE, UNIT_CONVERSION_BASE_MESSAGE } from "../import-classify.shared.js";
 import { forecastRowError } from "../import-forecast.shared.js";
 import { purchaseRowError } from "../import-purchase.shared.js";

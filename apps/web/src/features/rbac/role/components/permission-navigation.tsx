@@ -1,4 +1,4 @@
-import type { PermissionScope } from "../../permission/permission-scopes";
+import type { PermissionScope } from "@/features/rbac/permission/permission-scopes";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

@@ -4,7 +4,7 @@ import { buildCountTemplate, parseCountCsv } from "../../../modules/application/
 import * as countService from "../../../modules/application/warehouse/stock-opname/count/count.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameCountsPreviewSchema, type ResponseStockOpnameCountsPreviewDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { cleanupItemStock, newItem, newWarehouse, postStock } from "../item-stock/stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, postStock } from "../stock/stock.fixture.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, type Person } from "./fixtures.js";
 
 const csv = (text: string) => Buffer.from(text, "utf8");

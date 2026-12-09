@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { INVENTORY_FG_KEY } from "@/features/inventory/fg/fg.queries";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -67,9 +68,10 @@ test.each([
 
     expect(vi.mocked(fgService.changeBulkStatus).mock.calls).toEqual([[request]]);
     expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Status Produk", message });
-    for (const queryKey of [["inventory.fg"], ["master.fg"], ["forecast"]]) {
+    for (const queryKey of [[INVENTORY_FG_KEY], ["forecast"]]) {
         expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
     }
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["master.fg"], type: "all" });
 });
 
 test("shows a confirmed row status while the list is revalidating", async () => {

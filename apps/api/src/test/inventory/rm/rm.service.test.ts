@@ -3,7 +3,7 @@ import { Client, Pool, type PoolClient } from "pg";
 import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
-import { resolveSuppliers, syncSuppliers } from "../../../modules/application/inventory/shared/rm-write.shared.js";
+import { resolveSuppliers, syncSuppliers } from "../../../modules/application/inventory/rm/rm-write.service.js";
 import { RequestSupplierMaterialSchema, ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.schema.js";
 import * as importService from "../../../modules/application/inventory/rm/import/import.service.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";

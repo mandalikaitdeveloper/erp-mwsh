@@ -6,6 +6,8 @@ import type { RequestWarehouseOutletSupplyDTO, ResponseWarehouseDTO } from "@erp
 import { warehouseQueries } from "../warehouse.queries";
 import { OUTLET_SUPPLY_KEY, outletSupplyQueries } from "./outlet-supply.queries";
 import * as outletSupplyService from "./outlet-supply.service";
+import { WAREHOUSE_KEY } from "../warehouse.queries";
+import { OUTLET_KEY } from "@/features/outlet/outlet.queries";
 
 export function useOutletSupplyOptions(enabled: boolean) {
     const options = outletSupplyQueries.options();
@@ -25,8 +27,8 @@ export function useFormWarehouseOutletSupply(slug: string) {
             await Promise.all([
                 qc.invalidateQueries({ queryKey: [OUTLET_SUPPLY_KEY], type: "all" }),
                 qc.invalidateQueries({ queryKey: warehouseQueries.detail(slug).queryKey, type: "all" }),
-                qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" }),
-                qc.invalidateQueries({ queryKey: ["outlets"], type: "all" }),
+                qc.invalidateQueries({ queryKey: [WAREHOUSE_KEY], type: "all" }),
+                qc.invalidateQueries({ queryKey: [OUTLET_KEY], type: "all" }),
             ]);
         },
         onError: async (error) => {

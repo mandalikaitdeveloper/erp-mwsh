@@ -4,7 +4,7 @@ import prisma from "../../../../../config/prisma.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { logger } from "../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
-import { noSupplierAccess } from "../../shared/item-supplier.shared.js";
+import { noSupplierAccess } from "../../item-supplier.service.js";
 import { bulkUpsertItemBatch, IMPORT_BATCH_SIZE, type ItemImportRowError } from "../bulk/bulk.upsert.js";
 import {
     ITEM_IMPORT_PREVIEW_PREFIX,

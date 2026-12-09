@@ -2,7 +2,7 @@
 import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { FGStockList } from "../index";
-import * as hooks from "../../use.stock";
+import * as hooks from "@/features/inventory/fg/stock/use.stock";
 import { RootProvider } from "@/components/providers";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -23,7 +23,7 @@ vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: any) => <a>{children}</a>,
 }));
 
-vi.mock("../../use.stock", () => ({
+vi.mock("@/features/inventory/fg/stock/use.stock", () => ({
     useFGStockTableState: vi.fn(),
     useFGStockQuery: vi.fn(),
     useFGStockSummary: vi.fn(),

@@ -8,8 +8,8 @@ import { useEffect, useRef } from "react";
 import { Form } from "@/components/ui/form/main";
 import { handleApiFormError, isPairUnitLocked } from "@/lib/utils/error";
 
-import { RequestFGSchemaForm as RequestFGSchema, toFGFormValues, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
-import { useFormInventoryFG, useInventoryFG } from "../../use.fg";
+import { RequestFGSchemaForm as RequestFGSchema, toFGFormValues, type RequestFGDTO, type ResponseFGDTO } from "@/features/inventory/fg/fg.schema";
+import { useFormInventoryFG, useInventoryFG } from "@/features/inventory/fg/use.fg";
 import { PairedRmSection } from "./paired-rm-section";
 import { RmRecommendationFields } from "./rm-recommendation-fields";
 

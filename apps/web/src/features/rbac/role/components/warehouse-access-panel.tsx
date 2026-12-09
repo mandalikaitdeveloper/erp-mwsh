@@ -6,7 +6,7 @@ import { parseWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { warehouseAccessKeys, type WarehouseAccessChoice, type WarehouseLevel, type WarehouseScope } from "@erp/shared/rbac/warehouse-access";
 import type { WarehouseRole, WarehouseRoleMatch } from "@erp/shared/rbac/warehouse-roles";
 import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
-import type { PermissionScope } from "../../permission/permission-scopes";
+import type { PermissionScope } from "@/features/rbac/permission/permission-scopes";
 import { SEGMENT_ACTIVE, WarehouseRoleControl } from "./warehouse-role-control";
 
 const SCOPES: ReadonlyArray<{ value: WarehouseScope; label: string }> = [

@@ -25,7 +25,7 @@ import {
     type StoredArrivalFile,
 } from "../../qc/incoming/internal/incoming-arrival-files.shared.js";
 import { arrivalLockKey, withArrivalLock } from "../../qc/incoming/internal/incoming-arrival-lock.shared.js";
-import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,

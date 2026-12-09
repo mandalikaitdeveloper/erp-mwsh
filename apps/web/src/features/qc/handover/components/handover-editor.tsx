@@ -13,12 +13,12 @@ import { apiErrorCode, ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RequestQCHandoverSchema, validateQCHandoverRequest, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
+import { useIncomingDetail, useIncomingList } from "@/features/qc/incoming/use.incoming";
 import { useHandoverCreate, useHandoverDestinationOptions, useHandoverEdit, useHandoverLotVersions } from "../use.handover";
 import { buildHandoverItems, fractionalFgRows, handoverDefaultDestination, handoverSource, type HandoverItemRow } from "../handover-forms";
-import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCDialogHeader, QCForm, QCFormError, qty } from "@/features/qc/components/qc-ui";
 
 // A row keeps its display data; only lot_slug, expected_lot_version, and qty go on the wire.
 type Row = HandoverItemRow & {

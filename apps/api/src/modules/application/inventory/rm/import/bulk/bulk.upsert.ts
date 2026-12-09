@@ -3,7 +3,7 @@ import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
 import { ForbiddenError } from "../../../../../../lib/errors.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../../../lib/locks.js";
 import type { ImportMode, RMImportPreviewRow } from "../import.schema.js";
-import { assertPairConsistent, lockPairsForImport } from "../../../shared/pair-invariant.shared.js";
+import { assertPairConsistent, lockPairsForImport } from "../../../inventory-pair.service.js";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {
     const chunks: T[][] = [];

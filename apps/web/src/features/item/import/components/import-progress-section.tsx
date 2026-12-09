@@ -3,8 +3,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { ItemImportStatusDTO } from "@erp/shared/item/import/import.schema";
-import { validateItemListSearch } from "../../item-search";
-import type { ItemListType } from "../../components/item-labels";
+import { validateItemListSearch } from "@/features/item/item-search";
+import type { ItemListType } from "@/features/item/components/item-labels";
 import { importProgressPercent } from "../import-view";
 
 interface ImportProgressSectionProps {

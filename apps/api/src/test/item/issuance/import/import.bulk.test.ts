@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { createItem } from "../../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../../modules/application/item/item.service.js";
 import {
     applyIssuanceImportBatch,
     ISSUANCE_IMPORT_BATCH_SIZE,

@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
-import { toastMessage } from "../../prodev.errors";
-import { useActionProdevProjection } from "../../use.projection";
+import { toastMessage } from "@/features/prodev/prodev.errors";
+import { useActionProdevProjection } from "@/features/prodev/use.projection";
 
 interface Props {
     id: string;

@@ -66,8 +66,8 @@ describe("local navigation matching", () => {
 
     it("finds the item stock menu entries under Data master › Gudang", () => {
         const results = searchNavigation(catalog(), "stok raw material");
-        expect(results.find(entry => entry.item.url === "/warehouse/item-stock/rm")?.context).toBe("Data master › Gudang");
-        expect(searchNavigation(catalog(), "stok finish goods").map(entry => entry.item.url)).toContain("/warehouse/item-stock/fg");
+        expect(results.find(entry => entry.item.url === "/warehouse/stock/rm")?.context).toBe("Data master › Gudang");
+        expect(searchNavigation(catalog(), "stok finish goods").map(entry => entry.item.url)).toContain("/warehouse/stock/fg");
     });
 
     it.each([

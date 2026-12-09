@@ -1,0 +1,15 @@
+import { QueryItemStockOutletReturnSchema, type QueryItemStockOutletReturnDTO } from "@erp/shared/warehouse/stock/outlet-return/outlet-return.schema";
+import { parseListSearch } from "@/lib/list-search";
+
+const UNSET_OUTLET_RETURN_KEYS = Object.fromEntries(Object.keys(QueryItemStockOutletReturnSchema.shape).map((key) => [key, undefined]));
+
+export function validateOutletReturnSearch(raw: Record<string, unknown>): QueryItemStockOutletReturnDTO {
+    return { ...UNSET_OUTLET_RETURN_KEYS, ...parseListSearch(QueryItemStockOutletReturnSchema, raw, { textKeys: ["search"] }) };
+}
+
+// A search or a page size change goes back to page 1 (FD04).
+const PAGE_RESET_KEYS = ["search", "take"];
+
+export function applyOutletReturnSearchPatch(prev: QueryItemStockOutletReturnDTO, patch: Partial<QueryItemStockOutletReturnDTO>): QueryItemStockOutletReturnDTO {
+    return { ...prev, ...patch, ...(PAGE_RESET_KEYS.some((key) => Object.hasOwn(patch, key)) ? { page: 1 } : {}) };
+}

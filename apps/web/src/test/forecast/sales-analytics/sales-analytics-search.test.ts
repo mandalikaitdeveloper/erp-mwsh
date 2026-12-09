@@ -45,20 +45,21 @@ describe("parseSalesAnalyticsSearch", () => {
         expect(parseSalesAnalyticsSearch({ channel_codes: "SHOPEE, TOKPED" })).toMatchObject({ channel_codes: "SHOPEE,TOKPED" });
     });
 
-    it("rejects a partial period", () => {
-        expect(() => parseSalesAnalyticsSearch({ start_year: 2026, start_month: 1 })).toThrow();
+    it("does not throw for a partial period (BR33)", () => {
+        expect(() => parseSalesAnalyticsSearch({ start_year: 2026, start_month: 1 })).not.toThrow();
     });
 
-    it("rejects an end before the start and a range over 24 months", () => {
-        expect(() => parseSalesAnalyticsSearch({ start_year: 2026, start_month: 3, end_year: 2026, end_month: 1 })).toThrow();
-        expect(() => parseSalesAnalyticsSearch({ start_year: 2024, start_month: 1, end_year: 2026, end_month: 1 })).toThrow();
+    it("does not throw for an end before the start or a range over 24 months (BR33)", () => {
+        expect(() => parseSalesAnalyticsSearch({ start_year: 2026, start_month: 3, end_year: 2026, end_month: 1 })).not.toThrow();
+        expect(() => parseSalesAnalyticsSearch({ start_year: 2024, start_month: 1, end_year: 2026, end_month: 1 })).not.toThrow();
     });
 
-    it("rejects an unknown tab, a bad sort key, a page size over 100, and an unknown param", () => {
-        expect(() => parseSalesAnalyticsSearch({ tab: "semua" })).toThrow();
-        expect(() => parseSalesAnalyticsSearch({ sort_by: "price" })).toThrow();
-        expect(() => parseSalesAnalyticsSearch({ take: 101 })).toThrow();
-        expect(() => parseSalesAnalyticsSearch({ foo: "bar" })).toThrow();
+    it("falls back to the defaults for an unknown tab, a bad sort key, and a page size over 100, and drops an unknown param (BR33)", () => {
+        const valid = parseSalesAnalyticsSearch({});
+        expect(parseSalesAnalyticsSearch({ tab: "semua" })).toEqual(valid);
+        expect(parseSalesAnalyticsSearch({ sort_by: "price" })).toEqual(valid);
+        expect(parseSalesAnalyticsSearch({ take: 101 })).toEqual(valid);
+        expect(parseSalesAnalyticsSearch({ foo: "bar" })).toEqual(valid);
     });
 });
 
