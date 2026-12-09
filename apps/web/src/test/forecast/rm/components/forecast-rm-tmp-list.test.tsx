@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-const { KAIN_ID, OTHER_ID } = vi.hoisted(() => ({ KAIN_ID: "11111111-1111-4111-8111-111111111111", OTHER_ID: "22222222-2222-4222-8222-222222222222" }));
+const { KAIN_ID } = vi.hoisted(() => ({ KAIN_ID: "11111111-1111-4111-8111-111111111111" }));
 const planningMocks = vi.hoisted(() => ({
     exportCsv: vi.fn(), printPdf: vi.fn(), visibility: vi.fn(),
     horizon: vi.fn().mockResolvedValue(undefined),
@@ -91,8 +91,6 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
     saveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(),
     listOpenPo: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
 }));
-
-import { ForecastRmList } from "@/features/forecast/rm/components";
 
 import { ForecastRmTmpList } from "@/features/forecast/rm/components/forecast-rm-tmp-list";
 
