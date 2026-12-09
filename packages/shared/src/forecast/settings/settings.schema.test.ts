@@ -243,11 +243,11 @@ describe("Forecast Settings contracts", () => {
 
   // Forecast Others stores a safety percentage up to 999.99 (Decimal(5,2)). A group or an FG
   // option that carries such a member must still parse, or the settings screen fails to load.
-  test("group detail and FG option responses accept a member percentage above 200", () => {
+  test("group detail and item option responses accept a member percentage above 200", () => {
     const member = {
-      fg_slug: "fg-100",
-      fg_code: "FG100",
-      fg_name: "EDP 100",
+      item_id: ITEM_ID,
+      sku: "FG100",
+      name: "EDP 100",
       reference_distribution_percentage: 250,
       distribution_percentage: 250,
       safety_percentage: 999.99,
@@ -262,7 +262,7 @@ describe("Forecast Settings contracts", () => {
       created_at: "2026-12-08T00:00:00.000Z",
       updated_at: "2026-12-08T00:00:00.000Z",
     }).success).toBe(true);
-    expect(ResponseForecastFgOptionSchema.safeParse({ ...member, status: "ACTIVE" }).success).toBe(true);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...member, status: "ACTIVE" }).success).toBe(true);
   });
 
   test("history member snapshots may carry display labels for UI diffs", () => {
@@ -344,11 +344,11 @@ describe("Forecast Settings contracts", () => {
       reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0,
     };
     expect(ResponseForecastItemOptionSchema.parse(option)).toEqual(option);
-    const withValues = { ...option, reference_distribution_percentage: 12.5, distribution_percentage: 200, safety_percentage: 30 };
+    const withValues = { ...option, reference_distribution_percentage: 12.5, distribution_percentage: 999.99, safety_percentage: 30 };
     expect(ResponseForecastItemOptionSchema.parse(withValues)).toEqual(withValues);
-    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, distribution_percentage: 201 }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, distribution_percentage: 1000 }).success).toBe(false);
     expect(ResponseForecastItemOptionSchema.safeParse({ ...option, safety_percentage: -1 }).success).toBe(false);
-    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, reference_distribution_percentage: 201 }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, reference_distribution_percentage: 1000 }).success).toBe(false);
     expect(ResponseForecastItemOptionSchema.safeParse({ ...option, distribution_percentage: undefined }).success).toBe(false);
     expect(ResponseForecastItemOptionSchema.safeParse({ ...option, safety_percentage: undefined }).success).toBe(false);
     expect(ResponseForecastItemOptionSchema.safeParse({ ...option, reference_distribution_percentage: undefined }).success).toBe(false);
