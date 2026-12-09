@@ -261,16 +261,14 @@ export const getForecastRmDetail = async (
 
 /**
  * Open PO drill-down of an item. An item has no Open PO until S4 (BR9), so the page is empty; the item must be a planned
- * item in the need source of the period (404 otherwise), as the detail read.
+ * item (404 otherwise), as the detail read.
  */
 export const getForecastRmOpenPo = async (
     db: ForecastRmReadDb,
     itemId: string,
     query: QueryForecastRmOpenPoDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> => {
-    const item = await loadPlannedItem(db, itemId);
-    const needs = await loadItemPlanningSource(db, { month: query.month, year: query.year, horizon: DEFAULT_FORECAST_HORIZON });
-    if (!needs.has(item.id)) throw new NotFoundError(ITEM_NOT_FOUND);
+    await loadPlannedItem(db, itemId);
     const page = Number(query.page ?? 1);
     const { take } = GetPagination(page, Number(query.take ?? 25));
     return { items: [], total: 0, page, take, query };

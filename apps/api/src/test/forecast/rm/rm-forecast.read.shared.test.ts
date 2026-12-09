@@ -284,18 +284,15 @@ describe("getForecastRmDetail (BR1, BR19)", () => {
         await expect(getForecastRmOpenPo(prisma, b.id, { month: 1, year: 2027, page: 1, take: 25 })).rejects.toBeInstanceOf(NotFoundError);
     });
 
-    test("BR1: a planned RM item without a need source answers 404 on the detail and the Open PO read; with a need it answers 200", async () => {
+    test("BR1: a planned RM item without a need source answers 404 on the detail; with a need it answers 200", async () => {
         const r1 = await fixture.createRm({ sku: `${PREFIX}R1` });
         const r2 = await fixture.createRm({ sku: `${PREFIX}R2` });
         const a = await fixture.createFg({ sku: `${PREFIX}A` });
         await fixture.setRecipe(a.id, [{ componentId: r1.id, quantity: 1 }]);
         await fixture.setForecast(a.id, 1, 2027, { base: 10 });
-        const openPoQuery = { month: 1, year: 2027, page: 1, take: 25 };
 
         await expect(getForecastRmDetail(prisma, r2.id, 1, 2027, 2)).rejects.toBeInstanceOf(NotFoundError);
-        await expect(getForecastRmOpenPo(prisma, r2.id, openPoQuery)).rejects.toBeInstanceOf(NotFoundError);
         expect((await getForecastRmDetail(prisma, r1.id, 1, 2027, 2)).item_id).toBe(r1.id);
-        expect(await getForecastRmOpenPo(prisma, r1.id, openPoQuery)).toMatchObject({ items: [], total: 0 });
     });
 
     test("an item in Trash answers 404", async () => {
