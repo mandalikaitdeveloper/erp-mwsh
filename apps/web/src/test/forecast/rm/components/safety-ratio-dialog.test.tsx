@@ -44,8 +44,8 @@ function renderDialog() {
 }
 
 describe("SafetyRatioDialog (RM)", () => {
-    test("renders the RM name in the dialog title", () => {
+    test("renders the SKU and the name in the dialog title", () => {
         renderDialog();
-        expect(screen.getByText(/Kain Katun/)).toBeTruthy();
+        expect(screen.getByText("%SAFETY RM — RM-001 · Kain Katun")).toBeTruthy();
     });
 });

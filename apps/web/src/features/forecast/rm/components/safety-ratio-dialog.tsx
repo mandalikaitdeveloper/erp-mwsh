@@ -57,7 +57,7 @@ export function SafetyRatioDialog({ open, onOpenChange, row, month, year }: Prop
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-primary/10 p-2.5"><ShieldCheck className="h-5 w-5 text-primary" /></div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-foreground">%SAFETY RM — {row.name}</DialogTitle>
+                        <DialogTitle className="text-base font-bold text-foreground">%SAFETY RM — {[row.sku, row.name].filter(Boolean).join(" · ")}</DialogTitle>
                         <p className="text-[11px] text-muted-foreground">Edit komponen manual. Rasio sistem tidak berubah.</p>
                     </div>
                 </DialogHeader>
