@@ -3,7 +3,7 @@
 Date: 2026-12-09 · Branch: `bugfix/sop-gate-gaps` · Plan: [2026-12-08-stock-module-refactor](../plans/2026-12-08-stock-module-refactor.md)
 Modules: [item stock](../modules/warehouse/item-stock/README.md), [item stock live](../modules/warehouse/item-stock-live/README.md)
 Head commit: `8fcdf5874` (last code commit that QA tested; `c9754a210` after it adds review and plan records only) · Team mode: team · QA holder: Mikael Aditya N
-Result: PASS · Sign-off: QA executor claude:sonnet-5.5 for QA holder Mikael Aditya N, 2026-12-09; holder sign-off at the end stop
+Result: PASS · Sign-off: QA holder Mikael Aditya N, 2026-12-09 (end stop, black box OK); QA executor claude:sonnet-5.5
 
 ## Environment
 
@@ -206,4 +206,6 @@ No high or medium finding exists.
 - [x] No finding is open (Q1 fixed in `1653635b2`; Q2–Q6 are info and need no action).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA executor claude:sonnet-5.5 for QA holder Mikael Aditya N, 2026-12-09; holder sign-off at the end stop. The QA final review round (T39) is the orchestrator's.
+QA executor claude:sonnet-5.5 for QA holder Mikael Aditya N, 2026-12-09. QA final review r1 (`docs/reviews/2026-12-09-stock-module-refactor-qa-final-r1.md`): QF-F1 resolved here.
+
+- [x] Holder sign-off: Mikael Aditya N, 2026-12-09, at the end stop ("Black box OK? — Ya, sign-off").
