@@ -146,7 +146,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Hide RM" }));
         const dialog = screen.getByRole("dialog");
         expect(within(dialog).queryByText(/WO periode ini/)).toBeNull();
-        expect(within(dialog).getByRole("searchbox", { name: "Cari material berdasarkan SKU atau nama" })).toBeTruthy();
+        expect(within(dialog).getByRole("searchbox", { name: "Cari item berdasarkan SKU atau nama" })).toBeTruthy();
         await waitFor(() => expect(within(dialog).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(false));
         fireEvent.click(within(dialog).getByRole("button", { name: "Pilih semua" }));
         fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut" }));
@@ -209,7 +209,7 @@ describe("ForecastRmList", () => {
         const picker = screen.getByRole("dialog");
         await within(picker).findByText("RM-002");
         fireEvent.click(within(picker).getByRole("button", { name: "Pilih semua" }));
-        expect(within(picker).getByText("2 dari 2 RM dipilih")).toBeTruthy();
+        expect(within(picker).getByText("2 dari 2 item dipilih")).toBeTruthy();
         fireEvent.click(within(picker).getByRole("button", { name: "Lanjut" }));
         fireEvent.click(screen.getByRole("button", { name: "3 bulan" }));
         fireEvent.click(screen.getByRole("button", { name: "Simpan horizon" }));

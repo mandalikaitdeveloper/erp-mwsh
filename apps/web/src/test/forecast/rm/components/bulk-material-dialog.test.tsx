@@ -9,10 +9,18 @@ const rows = [
     { item_id: "gamma", name: "Gamma Bag", sku: "SKU-003" },
 ];
 
+describe("bulk item dialog wording", () => {
+    test.each([["hide", "Sembunyikan item"], ["show", "Tampilkan item"]] as const)("the %s title says item", (action, title) => {
+        render(<BulkMaterialDialog action={action} rows={rows} onClose={vi.fn()} onChoose={vi.fn()} />);
+        expect(screen.getByText(title)).toBeDefined();
+        expect(screen.getByText("0 dari 3 item dipilih")).toBeDefined();
+    });
+});
+
 function setup() {
     const choose = vi.fn();
     render(<BulkMaterialDialog action="horizon" fullScope rows={rows} onClose={vi.fn()} onChoose={choose} />);
-    const search = screen.getByRole("searchbox", { name: "Cari material berdasarkan SKU atau nama" });
+    const search = screen.getByRole("searchbox", { name: "Cari item berdasarkan SKU atau nama" });
     return { choose, search };
 }
 
@@ -34,7 +42,7 @@ describe("bulk horizon material search", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: /Alpha Box/ }));
         fireEvent.change(search, { target: { value: "BAR-002" } });
         fireEvent.click(screen.getByRole("button", { name: "Pilih semua" }));
-        expect(screen.getByText("2 dari 3 RM dipilih")).toBeDefined();
+        expect(screen.getByText("2 dari 3 item dipilih")).toBeDefined();
         fireEvent.change(search, { target: { value: "" } });
         expect(screen.getByRole("checkbox", { name: /Alpha Box/ }).getAttribute("aria-checked")).toBe("true");
         expect(screen.getByRole("checkbox", { name: /Beta Bottle/ }).getAttribute("aria-checked")).toBe("true");
@@ -56,7 +64,7 @@ describe("bulk horizon material search", () => {
     test("shows no matches and prevents selecting an empty result", () => {
         const { search } = setup();
         fireEvent.change(search, { target: { value: "unknown sku" } });
-        expect(screen.getByText("Tidak ada material yang cocok dengan pencarian.")).toBeDefined();
+        expect(screen.getByText("Tidak ada item yang cocok dengan pencarian.")).toBeDefined();
         expect(screen.getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(true);
     });
 });
