@@ -5,7 +5,6 @@
 import type { InternalBaselineEntry, SharedBaselineEntry } from "./module-folders.js";
 
 export const SHARED_BASELINE: SharedBaselineEntry[] = [
-    { folder: "warehouse/item-stock/shared", removedBy: "T13" },
     { folder: "item/shared", removedBy: "T14" },
     { folder: "inventory/shared", removedBy: "T15" },
 ];

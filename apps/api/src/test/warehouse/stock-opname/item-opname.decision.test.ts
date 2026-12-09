@@ -6,7 +6,7 @@ import * as countModule from "../../../modules/application/warehouse/stock-opnam
 import * as decisionService from "../../../modules/application/warehouse/stock-opname/decision/decision.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponsePostStockOpnameSchema } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { cleanupItemStock, newItem, newWarehouse, postStock } from "../item-stock/stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, postStock } from "../stock/stock.fixture.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, createPlanRow, systemActor, type Person } from "./fixtures.js";
 
 // Post, approve, and return of an ITEM opname (BR20, BR58, BR60, BR61; AC114, AC116, AC117, AC118, AB26). Real Postgres. Stock enters through

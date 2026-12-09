@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { trashItem } from "../../../modules/application/item/shared/item-trash.shared.js";
-import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
+import { adjust } from "../../../modules/application/warehouse/stock/stock.service.js";
 import type { RequestStockTransferDTO, ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ResponseStockTransferSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";

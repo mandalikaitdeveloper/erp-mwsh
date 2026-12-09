@@ -4,7 +4,7 @@ import prisma from "../../../config/prisma.js";
 import * as countService from "../../../modules/application/warehouse/stock-opname/count/count.service.js";
 import * as planService from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
-import { cleanupItemStock, newItem, newWarehouse, postStock } from "../item-stock/stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, postStock } from "../stock/stock.fixture.js";
 import { cleanupOpnames, createItemOpnameRow, systemActor } from "./fixtures.js";
 
 // S7e (BR73, AC140): an ITEM opname counts GOOD only. A Warehouse with GOOD, REJECT, and RETURN of one FG item lists

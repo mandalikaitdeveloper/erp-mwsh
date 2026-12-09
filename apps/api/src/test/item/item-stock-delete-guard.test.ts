@@ -15,7 +15,7 @@ import {
     postStock,
     tokenWith,
     trashItem,
-} from "../warehouse/item-stock/stock.fixture.js";
+} from "../warehouse/stock/stock.fixture.js";
 
 // AC21 (BR19): an item with stock history cannot be deleted permanently. Clean Trash keeps it and counts it as
 // skipped. The permanent delete answers 409 ITEM_HAS_STOCK. Fixed order (N11): issuance first, then stock, then

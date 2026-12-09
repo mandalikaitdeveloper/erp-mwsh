@@ -11,7 +11,7 @@ import { ResponseWarehouseSchema } from "@erp/shared/warehouse/warehouse.schema"
 import { TEST_STAFF_ID } from "../../setup.js";
 import { jakartaToday } from "../../../modules/application/warehouse/stock-opname/stock-opname.shared.js";
 import { PERM, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, createPlanRow, type Person } from "./fixtures.js";
-import { newItem, postStock, trashItem } from "../item-stock/stock.fixture.js";
+import { newItem, postStock, trashItem } from "../stock/stock.fixture.js";
 
 const PREFIX = "sorr";
 const WH = "sorr-wh-";
