@@ -7,7 +7,7 @@ import { logActivityFor } from "../../../../lib/activity-logger.js";
 import { ITEM_RETENTION_BATCH, archiveTrashedItems, purgeItemArchive } from "./item-retention.service.js";
 import { acquireItemRetentionLock, releaseItemRetentionLock } from "./item-retention.queue.js";
 // The daily run also purges the temporary markers of recipe imports (F-c). The job is the one daily cleanup run of the BE.
-import { purgeImportMarkers } from "../../production/recipe/import/import-marker.service.js";
+import { purgeImportMarkers } from "../../../../lib/recipe-import-marker.js";
 
 // The repeatable job carries no data; reject anything else before work starts (J06).
 const ItemRetentionPayloadSchema = z.strictObject({});

@@ -4,7 +4,7 @@ import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { applyProductionRecipeChunk, chunkRecipeGroups, isWritableGroup, settledWithoutWrite } from "../bulk/bulk.upsert.js";
 import { extendImportSnapshot, getImportSnapshot } from "../import-cache.shared.js";
-import { deleteImportMarkers } from "../import-marker.service.js";
+import { deleteImportMarkers } from "../../../../../../lib/recipe-import-marker.js";
 import {
     ProductionRecipeImportJobPayloadSchema,
     type ProductionRecipeImportJobPayloadDTO,

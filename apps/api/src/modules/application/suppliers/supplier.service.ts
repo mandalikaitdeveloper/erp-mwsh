@@ -20,7 +20,7 @@ import {
     SUPPLIER_EXPORT_ALL_HEADERS,
     SUPPLIER_EXPORT_COLUMN_KEYS,
 } from "./import/import.schema.js";
-import { enqueueSupplierSheetSync } from "./sheet/sheet.queue.js";
+import { enqueueSupplierSheetSync } from "../../../queues/supplier-sheet.queue.js";
 import { buildSupplierCode } from "../../../lib/supplier-code.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../lib/locks.js";
 

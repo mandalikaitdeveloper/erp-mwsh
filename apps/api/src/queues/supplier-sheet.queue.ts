@@ -1,8 +1,13 @@
 import { Queue } from "bullmq";
-import { bullConnection, QUEUES } from "../../../../config/queue.js";
-import { env } from "../../../../config/env.js";
-import { logger } from "../../../../lib/logger.js";
-import type { SupplierSheetSyncJobDTO, SupplierSheetRecordSyncJobDTO } from "./sheet.schema.js";
+import { bullConnection, QUEUES } from "../config/queue.js";
+import { env } from "../config/env.js";
+import { logger } from "../lib/logger.js";
+
+// Own payload types, as fg-sheet.queue.ts does: a queue file imports no module. The sheet schema re-exports them.
+export type SupplierSheetRecordSyncJobDTO =
+    | { action: "upsert"; supplierId: number; slug: string }
+    | { action: "delete"; supplierId: number; slug: string };
+export type SupplierSheetSyncJobDTO = SupplierSheetRecordSyncJobDTO | { action: "resync_all" };
 
 export const RESYNC_ALL_JOB_ID = "supplier-sheet-resync-all";
 
