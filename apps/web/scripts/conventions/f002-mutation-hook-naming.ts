@@ -35,7 +35,7 @@ const localHooks = (sf: SourceFile): Map<string, Node> => {
     return map;
 };
 
-// True when the body calls a mutation wrapper directly, or through a local helper hook of the same file.
+// True when the body calls `useMutation` or a mutation wrapper, directly or through a local helper hook of the same file.
 // An unresolvable call (an import) stays unchecked. The visited set stops recursion.
 const reachesWrapper = (node: Node, helpers: Map<string, Node>, visited: Set<Node> = new Set()): boolean => {
     if (visited.has(node)) return false;
@@ -46,7 +46,7 @@ const reachesWrapper = (node: Node, helpers: Map<string, Node>, visited: Set<Nod
         const call = n.asKind(SyntaxKind.CallExpression);
         if (!call) return;
         const callee = call.getExpression().getText();
-        if (isMutationWrapper(callee)) found = true;
+        if (callee === "useMutation" || isMutationWrapper(callee)) found = true;
         else {
             const helper = helpers.get(callee);
             if (helper && reachesWrapper(helper, helpers, visited)) found = true;
@@ -76,10 +76,9 @@ const F002_EXEMPT = new Set<string>([
 /**
  * F002 enforces the frontend-api-client hook split "READ / WRITE / ACTION":
  * 1. A single exported hook must not mix useQuery and a mutation in the same body.
- * 2. A hook that calls a local `use*Mutation` wrapper is named `useForm*` or `useAction*` (FD10).
- *    Existing violations sit in `f002-baseline.ts`; a stale baseline entry fails the check.
- * A mutation is a direct `useMutation` call or a call to a wrapper. Direct `useMutation` hooks keep
- * the mixing check only: several legitimate ACTION hooks use a domain verb (useFGSheetSync).
+ * 2. A hook that calls `useMutation` or a local `use*Mutation` wrapper, directly or through a local
+ *    helper hook, is named `useForm*` or `useAction*` (FD10). Existing violations sit in
+ *    `f002-baseline.ts` (the QC wrapper hooks and the direct hooks); a stale entry fails the check.
  */
 const hookKey = (path: string, name: string): string => {
     const at = path.indexOf("src/features/");
@@ -105,7 +104,7 @@ export const createF002 = (baseline: ReadonlySet<string>): ConventionRule => ({
                             "F002",
                             "error",
                             fn.node,
-                            `Hook '${fn.name}' calls a mutation wrapper — name it useForm* or useAction* (FD10)`,
+                            `Hook '${fn.name}' calls useMutation or a mutation wrapper — name it useForm* or useAction* (FD10)`,
                         ),
                     );
                 }
