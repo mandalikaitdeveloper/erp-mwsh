@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatQuantity } from "@/lib/utils";
-import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
 import { DISCONTINUE_WORK_ORDER_STATUS_LABELS } from "../discontinue.labels";
+import { MaterialNoteText } from "./material-note-text";
 
 interface Props {
     sortBy?: string;
     order?: "asc" | "desc";
     onSort: (key: string) => void;
-    /** The view's month: the Catatan cell reads and writes the note of this period (rm-notes plan N8). */
+    /** The view's month. The Catatan cell is read-only text (BR21), so the columns do not use it. */
     period: { month: number; year: number };
 }
 
@@ -25,7 +25,7 @@ const plainHeader = (label: string) => <span className="text-[9px] uppercase">{l
 const quantityCell = (value: number) => <span className="block text-right text-sm tabular-nums">{formatQuantity(value, 4)}</span>;
 
 /** Column ids that match the CSV report keys, except `work_order` (two report keys) and `breakdown` (none). */
-export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort, period }: Props): ColumnDef<ResponseDiscontinueMaterialDTO>[] => [
+export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort }: Props): ColumnDef<ResponseDiscontinueMaterialDTO>[] => [
     {
         id: "rm_code",
         meta: { label: "KODE RM" },
@@ -87,7 +87,7 @@ export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort, period }:
         id: "note",
         meta: { label: "CATATAN" },
         header: () => plainHeader("CATATAN"),
-        cell: ({ row }) => <RmNoteCell itemId={row.original.rm_slug} sku={row.original.rm_code ?? ""} name={row.original.rm_name} period={period} note={row.original.note} />,
+        cell: ({ row }) => <MaterialNoteText note={row.original.note} />,
     },
     {
         id: "breakdown",
