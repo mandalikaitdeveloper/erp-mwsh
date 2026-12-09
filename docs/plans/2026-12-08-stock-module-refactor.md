@@ -601,10 +601,14 @@ For the user, who owns deploys (Rollout note only; no step is asked here).
 - Team mode: team
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-12-08-stock-module-refactor.md` (black box AC1–AC54, white box BR1–BR38)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING` (the contract SHA of T11)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Contract SHA: `8592d633d` (T11, 2026-12-09)
+- Fork SHA (track worktrees start here): `8592d633d`
+- Base commit: `0fef21caf` (start of execution, 2026-12-09)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+  - contract: worktree `Items-Refactory` (`bugfix/sop-gate-gaps`); `flamboyan_sopgate`, `flamboyan_sopgate_test`, test Redis port 6393 index 3; API 3000; Vite 3001. The orchestrator reuses it in O7.
+  - be: worktree `sop-stock-be` (`bugfix/sop-gate-gaps-be`); `flamboyan_sopgate_be`, `flamboyan_sopgate_be_test`, test Redis port 6393 index 4; API 3010; Vite 3011.
+  - fe: worktree `sop-stock-fe` (`bugfix/sop-gate-gaps-fe`); no database (Vitest only); Vite 3021.
+  - Parallel suite (O7 only): test Redis 6380, worker K uses index K.
 
 ## Ledger
 
@@ -625,3 +629,9 @@ Format and writer: `docs/ai-development-flow.md` §7. Each position adds its own
 | review | T6 DESIGN r1–r4 | codex:gpt-6-luna high | 7e6fb2d28, b9791195b, c035d45f4, 4c13ae9dc | `codex exec -s read-only` (cli row), delta per round | 0 | `docs/reviews/2026-12-09-stock-module-refactor-t6-design-r1-r4.md`: REVISE ×3, APPROVED r4; 5 findings accepted and fixed; no new lesson (L518) |
 | contract | T7 | claude:sonnet-5.5 (orca ctx_c365eefff1c4) | 169ddaa8e → 3464f23e1 | `NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/` (rerun by the orchestrator: 114 pass); `bun run --cwd apps/api gate`; `bun run --cwd apps/api typecheck` | 0 | S1 alias specifiers + `s1-allowed-edges.ts` (5 edges, 23 imports, stale edge fails); `s1-baseline.ts` = 7 lane L rows; `module-folders.arch.test.ts` (3 `shared/`, 10 `internal/` entries with docs); `prisma-client.arch.test.ts`; fixture tests RED first. apps/api has no path alias, so S1 treats `@/` and `src/` as aliases. tsc needs the heap flag (L067) |
 | launch | T8 | claude:sonnet-5.5 (orca ctx_ee5d8cdf0d21) | 169ddaa8e | `worker-start --worktree new-child` | – | Orca created the child worktree from `fab57cab9` (main), not the branch head. Interrupted before any edit; the orchestrator reset the clean child branch to 169ddaa8e and restarted the worker with `bun install --frozen-lockfile`. Repeat of L289; no new lesson |
+| contract | T8 | claude:sonnet-5.5 (orca ctx_ee5d8cdf0d21, child worktree `sop-t8-fe-gates`) | 169ddaa8e → a40afd732, merged 02e2c58e3 | `bun run --cwd apps/web test:logic src/test/conventions src/test/arch/feature-folders.arch.test.ts` (rerun by the orchestrator: 58 pass); `check:conventions` 0 error; web gate | 0 | FA01, FA02, FA05, FA06, FD04 checks with stale-failing baselines; F002 direct hooks; `feature-folders.arch.test.ts` (baseline 1). Counts differ from the Discovery: F002 24 direct hooks (not nine, a `[Likely]` count), FD04 27 route files, FA05 390 imports, FA01 16 entries |
+| be | T9 | claude:sonnet-5.5 (orca ctx_36d745fb2134, ctx_1e63cd73008c) | ab43482fd → 2002ef9d8 | `bun run --cwd apps/api test src/test/warehouse/ src/test/lib/sql-like.test.ts`; typecheck; arch | 1 (first launch: the item-stock readers imported `likePattern` from the legacy `stock.utils.ts`), then 0 | Legacy module, mount, and two tests removed; 404 test RED (200) → GREEN. Orchestrator decision: `likePattern` → `likeContains` in `src/lib/sql-like.ts` (reuse of `escapeLike`, test first). Local copies in forecast sales-analytics, integration forecast-group, and warehouse transfer stay (out of scope). No lesson: discovery listed the module as dead from its routes; the helper import was a non-route reader (L327 covers listing old behavior) |
+| fe | T10 | claude:sonnet-5.5 (orca ctx_e95172981ccf) | 2002ef9d8 → 170c7cab6 | `test:logic` 1326 pass, `test:ui` 97 pass, web gate | 0 | Legacy feature and three tests removed; list-search test uses `QueryOutletStockSchema`; one FA05 baseline entry removed; AC16 rg no match |
+| contract | FD10 text | claude:sonnet-5.5 (orca ctx_e95172981ccf) | 170c7cab6 → 3f3e93bde | `bun scripts/check-workflow.ts` | 0 | FD10 says "the existing direct hooks" (24 found by T8). Reviewed in the contract CODE review |
+| contract | T11 | claude:sonnet-5.5 (orca ctx_21baa2ff985b) | 3f3e93bde → 8592d633d | `bun run --cwd packages/shared gate` (3104 tests); `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0, 0, 2 (expected) | Contract SHA. 25 files moved with `git mv`; legacy contract removed; no Prisma change. Type errors only in importers: api 398 in 103 files (79 importers + 24 cascade in `warehouse/item-stock`), web 222 in 163 files (157 importers + 6 cascade); lists for T13 and T25 |
+| hand-off | T12 | claude:opus-5.5 (orchestrator, ARC holder session) | 8592d633d | – | – | Contract SHA 8592d633d; importer lists to T13 (be) and T25 (fe); next BE and FE (Mikael Aditya N); boundary question answered by mode 1. Track worktrees `sop-stock-be`, `sop-stock-fe` created at the fork SHA with `git worktree add` (L289) |
