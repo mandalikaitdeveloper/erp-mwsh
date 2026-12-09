@@ -1,10 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs } from "../sign-off/sign-off.route-helpers.js";
+import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 
 // Item Work Order routes (S3b-1 T11, docs/modules/forecast/rm-items api.md): AC17, AC24, AC25, AC17b, AB2, AB3.
@@ -82,6 +83,21 @@ describe("PUT /workorder (AC17, AC25, AB3)", () => {
         const logs = await prisma.loggingActivity.findMany({ where: { email: EMAIL } });
         expect(logs).toHaveLength(2);
         expect(logs.every((log) => JSON.stringify(log).includes(`${PREFIX}R1`) && !JSON.stringify(log).includes(itemId))).toBe(true);
+    });
+
+    test("security F1: a failing SKU lookup after the commit keeps the 200 and the log falls back to the item id", async () => {
+        const lookup = spyOn(rmForecastService, "skusOf").mockRejectedValue(new Error("pool exhausted"));
+        try {
+            const res = await call("PUT", "/workorder", tokens.writer, saveBody());
+
+            expect(res.status).toBe(200);
+            expect(await prisma.rMWorkOrder.count({ where: { item_id: itemId, month: PERIOD.month, year: PERIOD.year } })).toBe(1);
+            const logs = await prisma.loggingActivity.findMany({ where: { email: EMAIL } });
+            expect(logs).toHaveLength(1);
+            expect(JSON.stringify(logs[0])).toContain(itemId);
+        } finally {
+            lookup.mockRestore();
+        }
     });
 
     test("AB3: two parallel first saves answer one 200 and one 409, and leave one row", async () => {

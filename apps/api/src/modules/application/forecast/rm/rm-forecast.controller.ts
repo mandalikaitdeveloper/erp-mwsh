@@ -22,9 +22,12 @@ import type {
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import type { RequestUser } from "../../../../types/index.js";
 
-/** S02: the activity log names the SKU of each item; an unknown id falls back to the id. */
+/**
+ * S02: the activity log names the SKU of each item; an unknown id falls back to the id.
+ * The read runs after the write commits. A failed read falls back to the ids, so a saved write never answers 500 (F1).
+ */
 const skuLabel = async (itemIds: readonly string[]): Promise<string> => {
-    const skus = await rmForecastService.skusOf(itemIds);
+    const skus = await rmForecastService.skusOf(itemIds).catch(() => new Map<string, string>());
     return itemIds.map((id) => skus.get(id) ?? id).join(", ");
 };
 
