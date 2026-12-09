@@ -117,7 +117,7 @@ describe("BR3: item General paths never read or change an old RM Prodev or Disco
     const result = await listWorkOrders({ ...FG_PERIOD, page: 1, take: 100 });
 
     const mine = result.items.filter((row) => row.sku === "RMWOS-R1");
-    expect(mine.map((row) => row.work_order_id)).toEqual([general.id]);
+    expect(mine.map((row) => row.work_order_id)).toEqual([general.id!]);
     expect(result.items.every((row) => row.item_id !== undefined)).toBe(true);
     expect(result.items.some((row) => row.approved_qty === 100 || row.approved_qty === 50)).toBe(false);
   });
