@@ -92,9 +92,11 @@ it("preserves FG/Others/RM selection across pages and sorting, clears all pages,
 });
 
 it("preserves RM per-row horizon, overrides, shortages, purchase sign and source labels from validated metadata", () => {
-    const report = { title: "Rekomendasi FFO", columns: [{ key: "name", label: "Material" }, { key: "forecast-values:2026:10", label: "NEED Oct" }, { key: "total_need", label: "Total Need" }, { key: "need_produce", label: "Need" }], rows: [{ name: "Material", "forecast-values:2026:10": 10, total_need: 40, need_produce: "Pembelian 20" }], total: 1, periods: [{ year: 2026, month: 10 }], history_periods: [], po_periods: [], group: "FFO", visibility: "HIDDEN", source_modes: ["FG_BOM"], presentation: [{ sku: "RM001", effective_horizon: 4, need_purchase_sign: "positive", forecast_cells: [{ year: 2026, month: 10, in_horizon: true, manual_override: true, allocation_shortage: true }] }] };
+    const report = { title: "Rekomendasi FFO", columns: [{ key: "sku", label: "SKU" }, { key: "name", label: "Material" }, { key: "forecast-values:2026:10", label: "NEED Oct" }, { key: "total_need", label: "Total Need" }, { key: "need_produce", label: "Need" }], rows: [{ sku: "RM001", name: "Material", "forecast-values:2026:10": 10, total_need: 40, need_produce: "Pembelian 20" }], total: 1, periods: [{ year: 2026, month: 10 }], history_periods: [], po_periods: [], group: "FFO", visibility: "HIDDEN", source_modes: ["FG_BOM"], presentation: [{ sku: "RM001", effective_horizon: 4, need_purchase_sign: "positive", forecast_cells: [{ year: 2026, month: 10, in_horizon: true, manual_override: true, allocation_shortage: true }] }] };
     const html = renderRmPlanningTableReport(report);
-    expect(html).toContain("RM001");
+    const rmDoc = new DOMParser().parseFromString(html, "text/html");
+    expect(rmDoc.querySelector("tbody td.code")?.textContent).toContain("RM001");
+    expect(rmDoc.querySelector("tbody td.name")?.textContent).not.toContain("RM001");
     expect(html).toContain("10 *");
     expect(html).toContain("in-horizon manual-override allocation-shortage");
     expect(html).toContain("rm-need-positive");
