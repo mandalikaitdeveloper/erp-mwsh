@@ -558,3 +558,4 @@ Lesson ids on staging differ from main for these lessons:
 | L518 | 2026-12-08 | backend | When two contracts write or read the same column, give them one shared bound constant. | bound, max, percentage, decimal, zod, parse, contract, column | active |
 | L519 | 2026-12-09 | review | Create a review checkout in the session scratchpad, not in a shared `/tmp` path. | review, worktree, checkout, tmp, codex, BLOCKED, scratchpad | active |
 | L520 | 2026-12-09 | process | A contract-lock task lists no path under `apps/api/src/`, tests included; the first be task writes them. | contract, lock, plan, migration, test, ownership | active |
+| L521 | 2026-12-09 | process | Call a failure pre-existing only when it also fails on the PR base commit, not on the Fork SHA. | pre-existing, failure, base, fork, contract, lock | active |
