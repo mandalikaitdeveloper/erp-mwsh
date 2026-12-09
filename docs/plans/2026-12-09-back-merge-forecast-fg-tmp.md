@@ -39,7 +39,7 @@ Gates after T3 (not tasks): `check:security`, CODE review Codex `gpt-6-luna` med
 - fe executor: claude:sonnet (Orca worker, same worktree, after T1)
 - Code reviewer: codex:gpt-6-luna medium (`codex exec`)
 - Review cap: 3
-- Finish: stop before push
+- Finish: push + PR to `staging` (user, 2026-12-09: "lanjutkan sampai PR push")
 - Team mode: team
 - Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=n/a
 
@@ -48,10 +48,11 @@ Gates after T3 (not tasks): `check:security`, CODE review Codex `gpt-6-luna` med
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T1 | claude:sonnet | 5f184b037 → b2e8846ff | `bun run --cwd packages/shared gate`; `bun run --cwd apps/api gate` (NODE_OPTIONS 8192); `bun run --cwd apps/api test src/test/forecast --timeout 120000`; `bun scripts/check-parity.ts --strict`; `turbo run typecheck --filter=@erp/api` | 0; 0; 0; 0; 0 | shared 3118 pass; api arch 85 pass + tsc clean; forecast 1995 pass 0 fail; parity 0 error; web typecheck leaves only forecast-tmp-list.tsx and use.forecast-tmp.ts for T2 |
-| build | T2 | claude:sonnet | 1afd4e1d5 → HEAD | `bun run --cwd apps/web gate` (NODE_OPTIONS 8192); `bun run --cwd apps/web test:ui src/test/forecast src/test/layout`; `bun run --cwd apps/web build`; `bun scripts/check-parity.ts --strict`; greps group-diagnostics, fg_slug/fg_code/fg_name | 0; 0; 0; 0; empty | web logic 606 files 6206 pass; ui forecast+layout 73 files 829 pass; build ok (routeTree unchanged, main's entries already merged); parity 0 error; tmp list rebuilt from item list, hook test 3 pass |
+| build | T2 | claude:sonnet | 1afd4e1d5 → 68e223286 | `bun run --cwd apps/web gate` (NODE_OPTIONS 8192); `bun run --cwd apps/web test:ui src/test/forecast src/test/layout`; `bun run --cwd apps/web build`; `bun scripts/check-parity.ts --strict`; greps group-diagnostics, fg_slug/fg_code/fg_name | 0; 0; 0; 0; empty | web logic 606 files 6206 pass; ui forecast+layout 73 files 829 pass; build ok (routeTree unchanged, main's entries already merged); parity 0 error; tmp list rebuilt from item list, hook test 3 pass |
 
 ## Record
 
 QA report: n/a — back-merge of reviewed main PRs; live browser QA only after the user says yes.
 
-Lessons: PENDING
+Lessons: main L504 → staging L518 (renumber only); new lessons in the Record below if the gates find any
+| docs | T3 | claude:opus-5-5 (ARC) | 890e6d197 → (this commit) | `lessons.ts check`; `bun run check:workflow` | 0; 0 | L518 mapping note, fg-items BR19–BR21 + AC23–AC25 + back-merge clarifications, slices-todo §S3b row |

@@ -474,6 +474,7 @@ Lesson ids on staging differ from main for these lessons:
 - The Redis owner rule L367 from main is already folded as L378.
 - The subagent audit lesson L390 from main is L433.
 - The list search loading lessons L501–L503 from main are L502–L504.
+- The FG Grouping bound lesson L504 from main is L518 (back-merge #841/#842/#843). Main records of `forecast-group-alerts` keep L504.
 - The review spec lesson L352 from main is L359, and the whoami fetch lesson L360 from main is L371 (merged earlier with an edited rule).
 | L439 | 2026-12-05 | docs | Before discovery of a print change, read the DS-P rules in docs/DESIGN.md and the existing print colors. | print, DS-P01, grayscale, design, discovery | active |
 | L440 | 2026-12-05 | backend | Give each table-report projection value its own column; a cell holds one primitive and row keys match columns. | report, projection, ResponseTableReportSchema, ReportCellSchema, print, columns | active |
