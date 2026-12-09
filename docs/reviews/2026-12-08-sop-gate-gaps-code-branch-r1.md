@@ -38,4 +38,4 @@ Disposition: **rejected**. FD04 prescribes `validateSearch: (search) => QueryXSc
 ## Candidate lessons
 
 - Orca Codex reviewers ended 3 of 6 first turns without reading (BLOCKED or partial); a follow-up "continue to completion" message recovered two, and the `cli` row recovered the third. Existing lessons L004 and L343 cover it; no new lesson.
-- A-F1 refines the T1 gate fix under L518 (read every shape); no new lesson.
+- A-F1 refines the T1 gate fix under L520 (read every shape); no new lesson.

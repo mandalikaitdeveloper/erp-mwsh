@@ -144,6 +144,9 @@ the final release, after the release gate comparison.
 | BR16 | The old recipe screens, menu entry, routes, and recipe import under Forecast are removed. `fg_recipes` and `fg_recipe_items` stay untouched | User, 2026-12-08 | route, web | implemented |
 | BR17 | Every forecast rule that reads the FG category reads the item category with the same slug or name rule: the Hampers tab of Sales Analytics (`slug LIKE 'hampers-%'`) and the member order of the forecast list (category name patterns, size) | Key change only (user, 2026-12-08); `sales-analytics.service.ts:105`, `forecast.read.shared.ts:60-75` | service | implemented |
 | BR18 | The forecast contract identifies an FG item by `item_id` in requests and paths. Responses show `item_id`, `sku`, and the item name. The screens show "SKU" | User, 2026-12-08 | contract | implemented |
+| BR19 | Forecast FG Sementara (`/forecast/tmp`) reads the item forecast with `temporary_view`. It shows no Safety Stock Toko and Gudang. A Top 6 FG item (current rank) with role MAIN_BOTTLE, VIAL, or ATOMIZER reads %Safety + 100: Safety Stock FC = stored quantity + `avg_forecast` of its `fg_safety_stocks` row with `item_id`. Nothing is stored. The page has no Finalize and no Unfinalize | back-merge #841/#842/#843 | service, web | implemented |
+| BR20 | The Forecast FG list, Sementara included, orders groups by sales M−1 of their Main Bottle members (item parameter `forecast_role = MAIN_BOTTLE`). The Top 6 rank and its label keep the sales of every member | back-merge #841/#842/#843 | service | implemented |
+| BR21 | Member percentages ACUAN, EDAR, and Safety accept 0 to 999.99 (`FORECAST_MEMBER_PERCENTAGE_MAX`, the `Decimal(5,2)` limit) in the group, item option, and history contracts. FG Grouping shows no diagnostics panel, warning count, or "Tidak eligible" label. Eligibility stays BR1 | back-merge #841/#842/#843 | contract, web | implemented |
 
 ## Acceptance criteria
 
@@ -176,8 +179,11 @@ the final release, after the release gate comparison.
 | AC20c | BR5, BR14 | Given group G has one old FG member (param row with `fg_id`, no `item_id`) and FG item A as a member, when a client reads `forecast-groups`, then G has 1 member (A) and `member_count` = 1 | - | route test |
 | AC21 | BR15 | Given the baseline file saved before the change, when the suite runs after S8, then the wire shape (keys, types, null, envelope, status codes) matches it | - | baseline test |
 | AC22 | BR16 | Given a planner with `forecast:read`, when the planner opens the Forecast menu, then no recipe entry shows, and `GET /api/app/forecast/recipe` returns 404 | `/forecast` | route test + visual |
+| AC23 | BR19 | Given a Top 6 group with a Percentage FG item of role MAIN_BOTTLE and a Toko addition, when the planner opens `/forecast/tmp`, then Safety Stock FC = stored + `avg_forecast`, no Toko or Gudang value shows, and the stored rows do not change | `/forecast/tmp` | API test (`forecast.safety-addition.test.ts`) + hook test |
+| AC24 | BR20 | Given group A with more Main Bottle sales M−1 and group B with more sales of all members, when the list loads, then A comes before B and B keeps the higher Top 6 rank | `/forecast` | API test (`forecast.service.test.ts`) |
+| AC25 | BR21 | Given a member with Safety above 200, when the planner opens and saves the group with Safety 999.99, then the detail loads and the save succeeds; a value above 999.99 is rejected | Forecast Settings → FG Grouping | route test (`settings.routes.test.ts`) + schema test |
 
-QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20c; AC20b dropped), white box BR1–BR18.
+QA scope: report needed: black box AC1–AC25 (with AC19b–AC19d, AC20c; AC20b dropped), white box BR1–BR21.
 
 ## Abuse cases
 
@@ -238,6 +244,13 @@ QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20c; AC20b 
 - Q: Old FG master forecast parameters? → A: Removed with the group fields; the data stays. Applied: BR13, AC19.
 - Decision (ARC, during T4, 2026-12-08): the FG item import already has `LEAD TIME` for the supplier row (S2B). The forecast column is `FORECAST LEAD TIME`, so existing import files keep working. Applied: `api.md`, `ui.md`.
 - Finding (no question, key change only): Sales Analytics Hampers and the forecast list order read the FG category; they read the item category with the same rule. Applied: BR17, AC19c.
+
+### Back-merge #841/#842/#843 (2026-12-09)
+
+- Decision (user, 2026-12-09): port the Sementara pages of main to items; they stay on `staging` and survive the release. Applied: BR19, BR20.
+- Decision (user, 2026-12-09): apply the 999.99 bound of #842 to the staging schemas and hide the FG Grouping alerts. Applied: BR21.
+- Decision (user, 2026-12-09): Recommendation Sementara (`/forecast/rm-tmp`) stays on the old RM code until S3b moves it. Its BOM projection reads old FG rows (`item_id` NULL). Applied: `item/slices-todo.md` §S3b.
+- Finding (ARC): the Need Produce sort of the Sementara list drops Toko and Gudang but does not add the boost, as on main. Applied: BR19.
 
 ## Ready
 

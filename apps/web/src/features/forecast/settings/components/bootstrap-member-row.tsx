@@ -14,7 +14,7 @@ import {
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { FORECAST_ROLE, type ForecastRoleDTO } from "@erp/shared";
-import { RequestForecastGroupMemberSchema } from "@erp/shared/forecast/settings/group.schema";
+import { FORECAST_MEMBER_PERCENTAGE_MAX, RequestForecastGroupMemberSchema } from "@erp/shared/forecast/settings/group.schema";
 import type { ResponseForecastBootstrapDTO } from "@erp/shared/forecast/settings/bootstrap.schema";
 
 type BootstrapMember = ResponseForecastBootstrapDTO["groups"][number]["members"][number];
@@ -25,7 +25,7 @@ interface BootstrapMemberRowProps {
     onPatch: (patch: BootstrapMemberPatch) => void;
     onRemove: () => void;
     onValidityChange?: (
-        field: "distribution_percentage" | "safety_percentage",
+        field: "reference_distribution_percentage" | "distribution_percentage" | "safety_percentage",
         valid: boolean,
     ) => void;
 }
@@ -41,22 +41,31 @@ function memberLabel(member: BootstrapMember): string {
 }
 
 export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange }: BootstrapMemberRowProps) {
+    const [acuan, setAcuan] = useState(formatValue(member.reference_distribution_percentage));
     const [edar, setEdar] = useState(formatValue(member.distribution_percentage));
     const [safety, setSafety] = useState(formatValue(member.safety_percentage));
 
+    useEffect(
+        () => setAcuan(formatValue(member.reference_distribution_percentage)),
+        [member.reference_distribution_percentage],
+    );
     useEffect(() => setEdar(formatValue(member.distribution_percentage)), [member.distribution_percentage]);
     useEffect(() => setSafety(formatValue(member.safety_percentage)), [member.safety_percentage]);
 
+    // ACUAN is nullable: blank is valid and stores null.
     const handleAcuan = (value: string) => {
-        onPatch({
-            reference_distribution_percentage: value === "" ? null : Number(value),
-        });
+        setAcuan(value);
+        const parsed = Number(value);
+        const valid = value === "" ||
+            (Number.isFinite(parsed) && parsed >= 0 && parsed <= FORECAST_MEMBER_PERCENTAGE_MAX);
+        onValidityChange?.("reference_distribution_percentage", valid);
+        if (valid) onPatch({ reference_distribution_percentage: value === "" ? null : parsed });
     };
 
     const handleEdar = (value: string) => {
         setEdar(value);
         const parsed = Number(value);
-        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= 200;
+        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= FORECAST_MEMBER_PERCENTAGE_MAX;
         onValidityChange?.("distribution_percentage", valid);
         if (valid) onPatch({ distribution_percentage: parsed });
     };
@@ -64,7 +73,7 @@ export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange
     const handleSafety = (value: string) => {
         setSafety(value);
         const parsed = Number(value);
-        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= 200;
+        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= FORECAST_MEMBER_PERCENTAGE_MAX;
         onValidityChange?.("safety_percentage", valid);
         if (valid) onPatch({ safety_percentage: parsed });
     };
@@ -131,9 +140,9 @@ export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange
                             <InputGroupInput
                                 type="number"
                                 min={0}
-                                max={200}
+                                max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
-                                value={formatValue(member.reference_distribution_percentage)}
+                                value={acuan}
                                 onChange={(e) => handleAcuan(e.target.value)}
                                 className="h-8 text-xs"
                                 aria-label={`ACUAN ${memberLabel(member)}`}
@@ -157,7 +166,7 @@ export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange
                             <InputGroupInput
                                 type="number"
                                 min={0}
-                                max={200}
+                                max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
                                 value={edar}
                                 onChange={(e) => handleEdar(e.target.value)}
@@ -183,7 +192,7 @@ export function BootstrapMemberRow({ member, onPatch, onRemove, onValidityChange
                             <InputGroupInput
                                 type="number"
                                 min={0}
-                                max={200}
+                                max={FORECAST_MEMBER_PERCENTAGE_MAX}
                                 step={0.01}
                                 value={safety}
                                 onChange={(e) => handleSafety(e.target.value)}

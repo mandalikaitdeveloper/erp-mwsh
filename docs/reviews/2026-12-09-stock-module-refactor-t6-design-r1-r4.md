@@ -28,4 +28,4 @@ Findings: none
 Coverage: Delta T6 round 4; BR14, BR36, QR6, T7, ADR 0030 §5; pernyataan A01 pada `architecture.md` dan `03-repository.md`.
 Limitations: Tidak meninjau ulang dokumen atau berkas di luar cakupan yang diminta, dan tidak memeriksa implementasi checker maupun baseline.
 
-Candidate lessons: the plan rows BR14 (gate refuses a new `internal/`) and BR35 (`internal/` with a recorded decision) read as a conflict until the text names the baseline entry as the decision path. Same class as L518 (gate and text must name the same shape); no new lesson.
+Candidate lessons: the plan rows BR14 (gate refuses a new `internal/`) and BR35 (`internal/` with a recorded decision) read as a conflict until the text names the baseline entry as the decision path. Same class as L520 (gate and text must name the same shape); no new lesson.

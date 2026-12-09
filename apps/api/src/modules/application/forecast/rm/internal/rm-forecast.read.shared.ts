@@ -381,6 +381,7 @@ export const getForecastRm = async (
             activeMode: fgForecastActive,
             buffer: bufferContext,
             safetyContext,
+            temporaryView: query.temporary_view === true,
             others: useDirectIssuance,
             report,
             skip,
@@ -490,7 +491,7 @@ export const getForecastRm = async (
                   month: anchorMonth,
                   year: anchorYear,
                   horizon,
-              }, undefined, { safetyContext }),
+              }, undefined, { safetyContext, temporaryView: query.temporary_view === true }),
               fetchPlanningGroupMap(db, rmIds),
               loadQcRmStock(db, rmIds, anchorMonth, anchorYear),
               fetchProdevSupplyMap(db, rmIds),
@@ -587,6 +588,7 @@ export const getForecastRmDetail = async (
     month: number,
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
+    temporaryView = false,
 ): Promise<ResponseForecastRmDTO> => {
     const rm = await db.rawMaterial.findFirst({
         where: { slug: rmSlug, deleted_at: null },
@@ -705,6 +707,7 @@ export const getForecastRmDetail = async (
         fetchPlanningFinalizedKeys(db, [rm_id], readPeriods),
         loadRmPlanningSource(db, [rm_id], { month, year, horizon }, undefined, {
             safetyContext: lazyForecastSafetyContext(db, { year, month }, { settings: safetySettings }),
+            temporaryView,
         }),
         fetchPlanningGroupMap(db, [rm_id]),
         loadQcRmStock(db, [rm_id], month, year),

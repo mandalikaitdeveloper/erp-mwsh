@@ -1,4 +1,4 @@
-# L519 — A second plan on the branch blocks code commits until it is approved
+# L521 — A second plan on the branch blocks code commits until it is approved
 
 Date: 2026-12-09 · Area: process · Source: verify · Status: active
 Keywords: check:plan-gate, escalation, second-plan, plan-mini, merge-fix, branch-finish

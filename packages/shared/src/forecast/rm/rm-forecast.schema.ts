@@ -56,6 +56,8 @@ export const QueryForecastRmFieldsSchema = z.object({
   // historis di SQL, bukan oleh nilai ini. Default 3 diterapkan di FE `normalizeForecastRmQuery`.
   po_months: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   is_others: zQueryBool.optional(),
+  // Recommendation Sementara: FG needs without Safety Stock Toko and Gudang, with the Top 6 safety boost.
+  temporary_view: zQueryBool.optional(),
   ...RmPlanningQueryFields,
 });
 export type QueryForecastRmFieldsDTO = z.infer<typeof QueryForecastRmFieldsSchema>;
@@ -330,6 +332,7 @@ const rmReportQuery = z.object({
   year: z.number().int().min(2000).max(2100).optional(),
   po_months: z.number().int().min(1).max(12).optional(),
   is_others: z.boolean().optional(),
+  temporary_view: z.boolean().optional(),
 }).strict().superRefine((query, context) => {
   const year = query.start_year ?? query.year;
   const month = query.start_month ?? query.month;

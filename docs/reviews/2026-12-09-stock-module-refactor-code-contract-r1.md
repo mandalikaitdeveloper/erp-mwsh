@@ -19,4 +19,4 @@ Builder: claude:sonnet-5.5 (main executor) · Specs: `/tmp/sop-audit/specs/rev-c
 - **CB-F3 (medium, FD04)** `fd04-validate-search-parse.ts:12`: any `.parse()` in `validateSearch` is a violation, also `.parse(defaults)`. **Accepted**; fix dispatch to `fe`: flag only `.parse(<the validateSearch parameter>)`, with a fixture for another argument.
 - **CB-F4 (low, FD10)** plan T8 row said "nine direct hooks"; the baseline holds 24. **Accepted**, fixed by the orchestrator in the plan rows T8 and T31 (dated note).
 
-Candidate lessons: CA-F1 and CB-F3 are the L518 class (a gate reads every shape the code uses, without false positives); no new lesson.
+Candidate lessons: CA-F1 and CB-F3 are the L520 class (a gate reads every shape the code uses, without false positives); no new lesson.

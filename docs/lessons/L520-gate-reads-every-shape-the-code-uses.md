@@ -1,4 +1,4 @@
-# L518 — A gate reads every shape the code uses, or reports the shape it cannot read
+# L520 — A gate reads every shape the code uses, or reports the shape it cannot read
 
 Date: 2026-12-08 · Area: tooling · Source: user · Status: active
 Keywords: S1, R002, BSEC005, F002, archunit, check-conventions, relative import, factory handler, processor, gate gap, audit

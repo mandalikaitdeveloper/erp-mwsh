@@ -29,4 +29,4 @@ Limitations: Tidak memeriksa `apps/web`, menjalankan tes atau gate, atau meninja
 
 - be: new arch rule L4 (`*.service.ts` imports no `hono`). Two `.shared.ts` files (`rbac.shared.ts`, `stock-opname.shared.ts`) still import `hono`; they predate this plan and A04 names services. Reported to the user as an observation; not in the selected rule groups.
 
-- BEB2-F1 lesson candidate: a file renamed to `*.service.ts` takes on the service rules; the new L4 gate now guards it. No separate lesson (L518 class: a gate reads every shape).
+- BEB2-F1 lesson candidate: a file renamed to `*.service.ts` takes on the service rules; the new L4 gate now guards it. No separate lesson (L520 class: a gate reads every shape).

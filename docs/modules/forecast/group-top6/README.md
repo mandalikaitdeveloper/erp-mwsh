@@ -99,6 +99,7 @@ Out of scope:
 | BR7 | Groups outside the top 6 keep a background that differs from the adjacent group, from the current cycle. FG without a group have no background. | user 2026-12-05; `forecast-group-colors.ts:5` | UI | implemented |
 | BR8 | The Forecast FG print uses the same colors, badge, and boundary line as the screen (BR4–BR7). | user 2026-12-05 | print | implemented |
 | BR9 | The brand accent value is `#B8935A`. | user 2026-12-05 | `styles.css` | implemented |
+| BR10 | The Forecast FG list orders groups by the sales M−1 of their Main Bottle members (`forecast_role = MAIN_BOTTLE`, codes PP, PW, PU) only, highest first. The rank of BR1 keeps the sales of every member, so a rank label can appear out of order. | user 2026-12-08 | service (`groupSalesJoin`, `mainBottleOnly`) | implemented |
 
 ## Acceptance criteria
 

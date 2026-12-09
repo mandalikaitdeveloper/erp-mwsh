@@ -194,6 +194,20 @@ describe("BootstrapPreviewDialog", () => {
         expect(confirmState.mutate).not.toHaveBeenCalled();
     });
 
+    // Review F1 (2026-12-08): ACUAN above the shared bound blocks confirm like EDAR and SAFETY.
+    test("keeps bootstrap ACUAN above 999.99 invalid and blocks confirm", () => {
+        permissionState.permissions.add("forecast:acuan-manage");
+        const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
+        previewState.data = previewPayload;
+        rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
+        const input = screen.getByLabelText(/ACUAN Parfum A EDP 100ml/i) as HTMLInputElement;
+        fireEvent.change(input, { target: { value: "1000" } });
+        expect(input.value).toBe("1000");
+        expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: /konfirmasi/i }));
+        expect(confirmState.mutate).not.toHaveBeenCalled();
+    });
+
     test("keeps confirm blocked when another percentage field becomes valid", () => {
         const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
         previewState.data = previewPayload;

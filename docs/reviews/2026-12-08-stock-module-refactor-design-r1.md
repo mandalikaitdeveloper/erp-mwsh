@@ -88,6 +88,6 @@ All six findings accepted and fixed by the doc author in `8c1f9b28e`:
 - D1-F5: AC12 checks the generated route tree content and `git show --stat` for commit membership.
 - D1-F6: C13 cites AC1–AC54.
 
-After r1 the branch merged `origin/staging` (`dd47141ab`, S8 #840): the ADR became 0030 and the lesson L518; `c5c9a41c7` aligned the plan with S8.
+After r1 the branch merged `origin/staging` (`dd47141ab`, S8 #840): the ADR became 0030 and the lesson L520; `c5c9a41c7` aligned the plan with S8.
 
 Candidate lessons: none new (staging L513 on chunked review diffs applies to the next rounds).
