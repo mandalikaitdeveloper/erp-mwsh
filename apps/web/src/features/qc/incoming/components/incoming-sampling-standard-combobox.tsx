@@ -19,6 +19,8 @@ export const listFailedText = "Standar sampling gagal dimuat.";
  */
 export type StandardSearch = {
   term: string;
+  /** The typed text differs from the term of the list: the list answers an earlier text (FU04). */
+  typing: boolean;
   list: ReturnType<typeof useSamplingStandardPublishedSearch>;
   onSearchChange: (search: string) => void;
 };
@@ -29,10 +31,12 @@ export function useStandardSearch(enabled: boolean): StandardSearch {
   const typed = text.trim();
   const debounced = useDebounce(typed, SEARCH_DEBOUNCE_MS);
   const term = typed === "" ? "" : debounced;
-  return { term, list: useSamplingStandardPublishedSearch(term, enabled), onSearchChange: setText };
+  return { term, typing: typed !== term, list: useSamplingStandardPublishedSearch(term, enabled), onSearchChange: setText };
 }
 
-function ListFailed({ onRetry }: { onRetry: () => void }) {
+type ListFailedProps = { onRetry: () => void };
+
+function ListFailed({ onRetry }: ListFailedProps) {
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">
       {listFailedText}
@@ -41,12 +45,7 @@ function ListFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/**
- * "Standar sampling" of "Keputusan Kualitas" (ui.md → Elements). DS-O02: the PUBLISHED versions are searched on the
- * server by name, page by page, so every version is reachable. The list shows the server answer as it is (FU06). The
- * value "" is the default version of the dialog; it shows as "<nama> (Default)".
- */
-export function SamplingStandardCombobox({ id, label, value, defaultStandard, selectedName, disabled, search, onChange }: {
+type SamplingStandardComboboxProps = {
   id: string;
   label: string;
   value: string;
@@ -55,27 +54,35 @@ export function SamplingStandardCombobox({ id, label, value, defaultStandard, se
   disabled?: boolean;
   search: StandardSearch;
   onChange: (standard: string) => void;
-}) {
-  const { term, list } = search;
+};
+
+/**
+ * "Standar sampling" of "Keputusan Kualitas" (ui.md → Elements). DS-O02: the PUBLISHED versions are searched on the
+ * server by name, page by page, so every version is reachable. The list shows the server answer as it is (FU06); the
+ * trigger names the active choice apart from it. The value "" is the default version of the dialog; it shows as
+ * "<nama> (Default)".
+ */
+export function SamplingStandardCombobox({ id, label, value, defaultStandard, selectedName, disabled, search, onChange }: SamplingStandardComboboxProps) {
+  const { term, typing, list } = search;
   const defaultLabel = `${defaultStandard.name} (Default)`;
-  const selected = value || defaultStandard.slug;
-  const options = (list.data?.pages.flatMap(page => page.items) ?? [])
+  // FU04: no option of an earlier text can be chosen while the typed text waits for its own answer.
+  const holding = typing || list.isPending;
+  const options = holding ? [] : (list.data?.pages.flatMap(page => page.items) ?? [])
     .map(row => ({ value: row.slug, label: row.slug === defaultStandard.slug ? defaultLabel : row.name }));
-  // The chosen version stays visible when the loaded pages or the search do not hold it.
-  if (!options.some(option => option.value === selected)) {
-    options.unshift({ value: selected, label: value ? selectedName ?? value : defaultLabel });
-  }
   // FU04: the list of a typed term shows its load and its failure inside the open picker.
-  const searching = term !== "" && list.isFetching && !list.isFetchingNextPage;
+  const searching = typing || (term !== "" && list.isFetching && !list.isFetchingNextPage);
+  const more = !typing && list.hasNextPage;
+  // The empty answer of the active term shows "Tidak ada hasil"; a load or a failure shows only its footer line.
+  const emptyText = holding || searching || list.isError ? null : undefined;
   const retry = () => void list.refetch();
-  const footer = (searching || list.isError || list.hasNextPage) && (
+  const footer = (searching || list.isError || more) && (
     <div className="flex flex-col gap-2 border-t border-border p-2">
       {searching
         ? <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />Memuat standar sampling...
         </p>
         : list.isError && <ListFailed onRetry={retry} />}
-      {list.hasNextPage && (
+      {more && (
         <Button type="button" variant="outline" size="sm" className="w-full" disabled={list.isFetchingNextPage}
           onClick={() => void list.fetchNextPage()}>
           {list.isFetchingNextPage ? "Memuat..." : "Muat lagi"}
@@ -89,8 +96,10 @@ export function SamplingStandardCombobox({ id, label, value, defaultStandard, se
         id={id}
         aria-label={label}
         variant="outline"
-        value={selected}
+        value={value || defaultStandard.slug}
         options={options}
+        selectedLabel={value ? selectedName ?? value : defaultLabel}
+        emptyText={emptyText}
         placeholder="Pilih standar sampling"
         canSearching
         serverSearch

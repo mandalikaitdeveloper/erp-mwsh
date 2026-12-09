@@ -1,4 +1,5 @@
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
+import { Loader2 } from "lucide-react";
 import { QCInspectionLevel } from "@erp/shared";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { InputForm } from "@/components/ui/form/input";
@@ -34,13 +35,28 @@ function RangeCell({ index, last }: { index: number; last: boolean }) {
     </TableCell>;
 }
 
-export function SamplingStandardMatrixEdit({ locked }: { locked: boolean }) {
+type Props = {
+    locked: boolean;
+    /** BR6, DS-M04: a confirmed refill reads the ISO cells; the cells stay read-only, so no correction is lost to it. */
+    refilling: boolean;
+    /** BR19: a refilled legacy draft saves only the exact ISO cells of its AQL value, so its cells take no correction. */
+    isoOnly: boolean;
+};
+
+export function SamplingStandardMatrixEdit({ locked, refilling, isoOnly }: Props) {
     const { control, formState: { errors } } = useFormContext<SamplingStandardFormValues>();
     const { fields } = useFieldArray({ control, name: "ranges" });
     const level = useWatch({ control, name: "default_level" });
+    const readOnly = locked || refilling || isoOnly;
     return <Card className="min-w-0">
         <CardHeader><h2 id="sampling-matrix-edit-title" className="text-base font-semibold">Matriks AQL</h2></CardHeader>
         <CardContent className="min-w-0 overflow-x-auto">
+            {refilling && <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />Memuat matriks ISO...
+            </p>}
+            {isoOnly && !refilling && <p className="text-xs text-muted-foreground">
+                Draf lama memakai matriks ISO tanpa koreksi. Untuk mengoreksi sel, buat versi baru.
+            </p>}
             {errors.ranges?.root?.message && <p role="alert">{errors.ranges.root.message}</p>}
             <Table aria-labelledby="sampling-matrix-edit-title" className="tabular-nums [&_td]:border [&_th]:border">
                 <TableHeader><TableRow>
@@ -51,7 +67,7 @@ export function SamplingStandardMatrixEdit({ locked }: { locked: boolean }) {
                     <RangeCell index={i} last={i === fields.length - 1} />
                     {QCInspectionLevel.map(item => {
                         const index = row.cells.findIndex(cell => cell.level === item);
-                        return <TableCell key={item} className="text-right">{index >= 0 && <CellInputs row={i} index={index} locked={locked} />}</TableCell>;
+                        return <TableCell key={item} className="text-right">{index >= 0 && <CellInputs row={i} index={index} locked={readOnly} />}</TableCell>;
                     })}
                 </TableRow>)}</TableBody>
             </Table>

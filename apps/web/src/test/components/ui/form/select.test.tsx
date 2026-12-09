@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { useForm, FormProvider } from "react-hook-form";
-import { SelectForm, type Option } from "@/components/ui/form/select";
+import { SelectFilter, SelectForm, type Option } from "@/components/ui/form/select";
 
 const options: Option[] = [
     { value: "a", label: "Dodi Saputra", description: "dodi@example.com" },
@@ -59,5 +59,24 @@ describe("SelectForm search", () => {
 
         expect(onSearchChange).toHaveBeenLastCalledWith("");
         expect(screen.getByRole("combobox").textContent).toContain("Eka");
+    });
+});
+
+describe("SelectFilter server search", () => {
+    test("shows selectedLabel on the trigger when no option holds the value, and the option label when one does", () => {
+        const { rerender } = render(
+            <SelectFilter aria-label="Standar" value="kritis" options={[{ value: "umum", label: "Umum" }]} selectedLabel="Kritis" serverSearch onChange={() => {}} />,
+        );
+        expect(screen.getByRole("combobox", { name: "Standar" }).textContent).toBe("Kritis");
+        rerender(<SelectFilter aria-label="Standar" value="umum" options={[{ value: "umum", label: "Umum" }]} selectedLabel="Kritis" serverSearch onChange={() => {}} />);
+        expect(screen.getByRole("combobox", { name: "Standar" }).textContent).toBe("Umum");
+    });
+
+    test("hides the empty text with emptyText null and keeps Tidak ada hasil without it", () => {
+        const { rerender } = render(<SelectFilter aria-label="Standar" value="kritis" options={[]} emptyText={null} canSearching serverSearch onChange={() => {}} />);
+        fireEvent.click(screen.getByRole("combobox", { name: "Standar" }));
+        expect(screen.queryByText("Tidak ada hasil")).toBeNull();
+        rerender(<SelectFilter aria-label="Standar" value="kritis" options={[]} canSearching serverSearch onChange={() => {}} />);
+        expect(screen.getByText("Tidak ada hasil")).toBeTruthy();
     });
 });

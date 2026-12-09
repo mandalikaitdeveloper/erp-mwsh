@@ -25,12 +25,14 @@ type Choice = {
   onChange: (standard: string) => void;
 };
 
-function ReasonField({ name, hintId, control, disabled }: {
+type ReasonFieldProps = {
   name: "standard_reason" | `rows.${number}.standard_reason`;
   hintId: string;
   control: Control<DecisionValues>;
   disabled: boolean;
-}) {
+};
+
+function ReasonField({ name, hintId, control, disabled }: ReasonFieldProps) {
   return (
     <div>
       <InputForm name={name} control={control} label={REASON_LABEL} maxLength={REASON_MAX} required disabled={disabled} aria-describedby={hintId} />
@@ -39,7 +41,9 @@ function ReasonField({ name, hintId, control, disabled }: {
   );
 }
 
-function PlanReadError({ onRetry }: { onRetry: () => void }) {
+type PlanReadErrorProps = { onRetry: () => void };
+
+function PlanReadError({ onRetry }: PlanReadErrorProps) {
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">
       Rencana sampling gagal dimuat.
@@ -48,12 +52,14 @@ function PlanReadError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** The dialog version: a combobox with qc:incoming:sampling-choose, else plain text (AC15). */
-export function DecisionStandardField({ canChoose, defaultStandard, noStandard, ...choice }: Omit<Choice, "defaultStandard"> & {
+type DecisionStandardFieldProps = Omit<Choice, "defaultStandard"> & {
   canChoose: boolean;
   defaultStandard: DecisionStandard | null;
   noStandard: boolean;
-}) {
+};
+
+/** The dialog version: a combobox with qc:incoming:sampling-choose, else plain text (AC15). */
+export function DecisionStandardField({ canChoose, defaultStandard, noStandard, ...choice }: DecisionStandardFieldProps) {
   if (!defaultStandard) return noStandard ? <p className="text-sm text-muted-foreground">Standar sampling belum terbit</p> : null;
   if (!canChoose) return <p className="text-sm">{`Standar sampling: ${defaultStandard.name} (Default)`}</p>;
   return (
@@ -69,16 +75,19 @@ export function DecisionStandardField({ canChoose, defaultStandard, noStandard, 
   );
 }
 
-/** "Ubah standar": the same combobox and a reason for one lot; "Pakai standar dialog" returns the lot to the dialog choice. */
-export function LotStandardField({ index, lotSlug, lotCode, own, open, onOpen, onReset, ...choice }: Choice & {
+type LotStandardFieldProps = Choice & {
   index: number;
   lotSlug: string;
   lotCode: string;
+  /** null: the lot follows the dialog choice; "": the lot keeps the default on its own (BR12). */
   own: string | null;
   open: boolean;
   onOpen: () => void;
   onReset: () => void;
-}) {
+};
+
+/** "Ubah standar": the same combobox and a reason for one lot; "Pakai standar dialog" returns the lot to the dialog choice. */
+export function LotStandardField({ index, lotSlug, lotCode, own, open, onOpen, onReset, ...choice }: LotStandardFieldProps) {
   if (own === null && !open) {
     return (
       <Button type="button" variant="link" size="sm" className="h-auto w-fit px-0 text-xs" disabled={choice.disabled} onClick={onOpen}>

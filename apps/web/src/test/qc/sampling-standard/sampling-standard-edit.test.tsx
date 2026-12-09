@@ -110,12 +110,17 @@ const rows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1
 const cells = (i: number) => within(rows()[i]!).getAllByRole("cell");
 const levelCell = (row = 0, level = "III") => cells(row)[1 + QCInspectionLevel.findIndex(item => item === level)]!;
 const cellField = (label: string, row = 0, level = "III") => within(levelCell(row, level)).getByRole("spinbutton", { name: label });
-const rangeRow = (range: string) => rows().findIndex(row => within(row).getAllByRole("cell")[0]?.textContent === range);
+/** One cell of the edit matrix: the row of the range label, then its level cell. One lookup each keeps the case fast. */
+function matrixCell(range: string, level: string) {
+    const row = within(screen.getByRole("table")).getByText(range).closest("tr")!;
+    return within(row.cells[1 + QCInspectionLevel.findIndex(item => item === level)]!);
+}
 /** n, Ac and the Re preview of one cell of the edit matrix. */
 function cellOnScreen(range: string, level: string) {
-    const row = rangeRow(range);
-    return [inputValue(cellField("n", row, level)), inputValue(cellField("Ac", row, level)), within(levelCell(row, level)).getByText(/^Re /).textContent];
+    const cell = matrixCell(range, level);
+    return [inputValue(cell.getByRole("spinbutton", { name: "n" })), inputValue(cell.getByRole("spinbutton", { name: "Ac" })), cell.getByText(/^Re /).textContent];
 }
+const refillStatus = "Memuat matriks ISO...";
 async function chooseAql(label: string) {
     fireEvent.click(field("Nilai AQL"));
     fireEvent.click(await screen.findByRole("option", { name: label }));
@@ -278,14 +283,21 @@ async function refillPending() {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     return { answer: (matrix: ReturnType<typeof isoMatrix>) => act(async () => answer(matrix)), refuse: (error: Error) => act(async () => refuse(error)) };
 }
-it("FE-fix-r1 F1 AC5 Escape during a pending iso-matrix read holds Simpan, then applies AQL 1,0 with its cells together", async () => {
+it("FE-fix-r1 F1, FE-fix-r2 F5 AC5 Escape during a pending iso-matrix read holds Simpan and the matrix, then applies AQL 1,0 with its cells together", async () => {
     const read = await refillPending();
     expect(button("Simpan")).toHaveProperty("disabled", true);
     expect(cellOnScreen("281–500", "III")).toEqual(["50", "5", "Re 6"]);
+    // BR6, DS-M04: the matrix waits for the ISO cells, so a correction typed now cannot be lost to the refill.
+    const cell = matrixCell("281–500", "III");
+    expect(cell.getByRole("spinbutton", { name: "n" })).toHaveProperty("readOnly", true);
+    expect(cell.getByRole("spinbutton", { name: "Ac" })).toHaveProperty("readOnly", true);
+    expect(screen.getByText(refillStatus).getAttribute("role")).toBe("status");
     await read.answer(isoMatrix(1));
     await waitFor(() => expect(cellOnScreen("281–500", "III")).toEqual(["80", "2", "Re 3"]));
     expect(field("Nilai AQL").textContent).toContain("1,0");
     expect(button("Simpan")).toHaveProperty("disabled", false);
+    expect(matrixCell("281–500", "III").getByRole("spinbutton", { name: "Ac" })).toHaveProperty("readOnly", false);
+    expect(screen.queryByText(refillStatus)).toBeNull();
     click("Simpan");
     await waitFor(() => expect(service.save).toHaveBeenCalledOnce());
     const body = service.save.mock.calls[0]![1] as RequestQCSamplingStandardSaveDTO;
@@ -316,6 +328,31 @@ it("T17 AC1 a legacy draft refilled with AQL 4,0 shows 3.201–10.000 × III as 
     await waitFor(() => expect(cellOnScreen("3.201–10.000", "III")).toEqual(["315", "21", "Re 22"]));
     expect(rows()).toHaveLength(15);
     expect(screen.queryByText("Pilih Nilai AQL untuk mengisi ulang matriks ISO")).toBeNull();
+});
+// FE-fix-r2 BR19 (user 2026-12-09): a legacy draft saves only the exact ISO cells of its chosen AQL value.
+const legacyNote = "Draf lama memakai matriks ISO tanpa koreksi. Untuk mengoreksi sel, buat versi baru.";
+it("FE-fix-r2 BR19 AC30 a refilled legacy draft shows its ISO cells read-only with the note to make a new version", async () => {
+    version = legacyVersion({ slug, status: "DRAFT", version_number: null, published_by: null, published_at: null });
+    await edit();
+    expect(screen.queryByText(legacyNote)).toBeNull();
+    await chooseAql("1,0");
+    fireEvent.click(within(refillDialog()).getByRole("button", { name: "Isi Ulang" }));
+    await waitFor(() => expect(cellOnScreen("501–1.200", "II")).toEqual(["80", "2", "Re 3"]));
+    const cell = matrixCell("501–1.200", "II");
+    expect(cell.getByRole("spinbutton", { name: "n" })).toHaveProperty("readOnly", true);
+    expect(cell.getByRole("spinbutton", { name: "Ac" })).toHaveProperty("readOnly", true);
+    expect(screen.getByText(legacyNote)).toBeTruthy();
+    expect(button("Simpan")).toHaveProperty("disabled", false);
+});
+it("FE-fix-r2 BR19 a refilled ISO draft keeps its cells editable without the legacy note", async () => {
+    await editCorrected();
+    await chooseAql("1,0");
+    fireEvent.click(within(refillDialog()).getByRole("button", { name: "Isi Ulang" }));
+    await waitFor(() => expect(cellOnScreen("501–1.200", "II")).toEqual(["80", "2", "Re 3"]));
+    const cell = matrixCell("501–1.200", "II");
+    expect(cell.getByRole("spinbutton", { name: "n" })).toHaveProperty("readOnly", false);
+    expect(cell.getByRole("spinbutton", { name: "Ac" })).toHaveProperty("readOnly", false);
+    expect(screen.queryByText(legacyNote)).toBeNull();
 });
 it("T17 AC30 Simpan on a legacy draft without a new AQL value shows the refill message and sends nothing", async () => {
     version = legacyVersion({ slug, status: "DRAFT", version_number: null, published_by: null, published_at: null });

@@ -104,7 +104,8 @@ export function SamplingStandardEditForm({ version, uncertain, busy, stale, canR
                     </div>
                 </CardContent>
             </Card>
-            <SamplingStandardMatrixEdit locked={locked} />
+            {/* BR19: a legacy draft holds the ISO cells of its AQL value once a refill set that value. */}
+            <SamplingStandardMatrixEdit locked={locked} refilling={refilling} isoOnly={!version.iso_based && aql !== null} />
             <footer className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-background py-3">
                 <Button type="button" variant="outline" disabled={locked} onClick={guard.requestClose}>Batal</Button>
                 {uncertain ? canResend && <Button type="button" disabled={busy} onClick={() => void onSave(undefined, form.setError)}>Kirim Ulang</Button>

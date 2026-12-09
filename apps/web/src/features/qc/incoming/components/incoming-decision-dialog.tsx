@@ -8,13 +8,12 @@ import {
   validateQCIncomingRequest,
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { apiErrorCode } from "@/lib/api";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { decisionReloadMessage, decisionUncertainMessage, isDecisionPlanFieldError } from "../incoming-errors";
+import { decisionReloadMessage, isDecisionPlanFieldError } from "../incoming-errors";
 import { useIncomingSamplingPlans, type useIncomingDecide } from "../use.incoming";
 import {
   buildDecisionItems, decisionGoodAfterReject, type DecisionPlanChoice, type DecisionRow, type DecisionValues,
@@ -23,6 +22,9 @@ import {
   decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameVersionPlans, type VersionReads,
 } from "../incoming-decision-plans";
 import { DecisionStandardField, LotStandardField } from "./incoming-decision-standard";
+import { DecisionPlanAlert, DecisionStatusNotice, usePlanRefresh } from "./incoming-decision-status";
+// The detail page shows the same uncertain-outcome notice as the dialog.
+export { DecisionStatusNotice };
 import { DecisionLotFieldset } from "./incoming-decision-lot";
 import { useStandardSearch } from "./incoming-sampling-standard-combobox";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
@@ -80,12 +82,6 @@ export type DecisionRecovery = {
   reload: () => Promise<boolean>;
 };
 
-export function DecisionStatusNotice({ canResend, busy, reload }: { canResend: boolean; busy: boolean; reload: () => Promise<boolean> }) {
-  return <MutationOutcomeNotice title={decisionUncertainMessage}
-    description={canResend ? "Kirim ulang keputusan yang sama untuk memastikan statusnya." : undefined}
-    actionLabel={canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void reload()} disabled={busy} />;
-}
-
 export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, planChanged, reloadReady,
   onPlanChanged, onAccept, reload }: DecisionRecovery & {
   open: boolean; onOpenChange: (open: boolean) => void; incoming: ResponseQCIncomingDTO;
@@ -129,6 +125,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   // reads nothing (FD06); a resend uses the payload of the attempt slot.
   const inUse = [...new Set([dialogStandard, ...watched.map(row => row.standard ?? "")])].filter(standard => standard !== "");
   const versions = useIncomingSamplingPlans(incoming.slug, inUse, open && canChoose);
+  const { refresh, start: refreshPlans, reset: resetRefresh } = usePlanRefresh(versions.reads);
   const versionRead = (standard: string) => versions.reads[inUse.indexOf(standard)];
   const versionGone = (standard: string) => isSamplingVersionGone(versionRead(standard)?.error);
   const versionDiffers = inUse.some(standard => {
@@ -140,14 +137,16 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   const uncertain = Boolean(command.attempt?.replay);
   const plansDiffer = live.length !== lots.length || live.some(differs) || versionDiffers;
   const warning = !uncertain && (planChanged || needsReview || plansDiffer);
-  const readsFetching = versions.reads.some(read => read.isFetching);
+  // A read paused offline has not answered either.
+  const readsFetching = versions.reads.some(read => read.fetchStatus !== "idle");
   // BR14: a read that failed for a moment leaves its plans unknown; only a version that left PUBLISHED is an answer.
   const readsFailed = !readsFetching && versions.reads.some(read => read.isError && !isSamplingVersionGone(read.error));
-  const plansReady = reloadReady && !readsFetching && !readsFailed;
+  // A running choice read holds the plan acceptance too: its answer belongs to the snapshot that started it (BR13).
+  const plansReady = reloadReady && refresh === "idle" && pending === null && !readsFetching && !readsFailed;
   const busy = isSubmitting || command.isSaving;
-  // DS-M04: the lines wait for the plans of a choice; "Simpan" waits for them and for the version list of the active
-  // search (ui.md → States).
-  const waiting = pending !== null || (canChoose && defaultStandard !== null && search.list.isError);
+  // DS-M04: the lines wait for the plans of a choice; "Simpan" waits for them, for the refresh after a refusal, and for
+  // the version list of the active search (ui.md → States).
+  const waiting = pending !== null || refresh !== "idle" || (canChoose && defaultStandard !== null && search.list.isError);
 
   useEffect(() => {
     const opening = open && !wasOpen.current;
@@ -164,6 +163,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
       setChanged(new Set());
       setNeedsReview(false);
       choiceRun.current += 1;
+      resetRefresh();
       setReads({});
       setPending(null);
       setReadFailed(null);
@@ -223,12 +223,13 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   }
 
   // Every reload from the dialog reads the detail and each chosen version together (BR14).
-  function reloadPlans() {
-    return Promise.all([reload(), ...versions.reads.map(read => read.refetch())]).then(([fresh]) => fresh);
-  }
+  const reloadPlans = () => refreshPlans(reload());
 
   function acceptPlans() {
     if (!command.discard()) return;
+    // The plans of the new snapshot replace every choice read still running (BR13).
+    choiceRun.current += 1;
+    setPending(null);
     const values = form.getValues();
     const previous = new Map(values.rows.map(row => [row.lot_slug, row]));
     // A chosen version that left PUBLISHED falls back to the default, and its lots lose their reason (AC18).
@@ -248,8 +249,10 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
       if (!row) return fresh;
       const own = row.standard ?? null;
       const settled = own === null || own === "" || settle(own) === own;
+      // BR12: a lot's own choice that fell back to the default keeps the default as its own choice (""), so a later dialog
+      // choice does not reach it; null stays "follows the dialog".
       return { ...row, expected_lot_version: fresh.expected_lot_version, sampling_plan_key: fresh.sampling_plan_key,
-        standard: settled ? own : (dialogNext === "" ? null : ""),
+        standard: settled ? own : "",
         standard_reason: settled ? row.standard_reason ?? "" : "",
         good_qty: row.good_touched ? row.good_qty : decisionGoodAfterReject(entry.lot.hold_qty, row.reject_qty) };
     });
@@ -273,9 +276,10 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
     if (!open || !refusal || !command.acknowledge(refusal.key)) return;
     const { error } = refusal;
     if (apiErrorCode(error) === "SAMPLING_PLAN_CHANGED") {
+      // AC18, AC19: the page reloads the detail (reloadReady); the chosen versions are read again, so the dialog can
+      // compare them with the confirmed plans.
       onPlanChanged();
-      // AC18, AC19: the chosen versions are read again, so the dialog can compare them with the confirmed plans.
-      versions.reads.forEach(read => void read.refetch());
+      void refreshPlans(Promise.resolve(true));
     } else if (isDecisionPlanFieldError(error)) {
       form.setError("root", { type: "server", message: decisionReloadMessage });
     } else {
@@ -342,16 +346,8 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
         />
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={reloadPlans} />}
-          {warning && <Alert variant="warning" tabIndex={-1} ref={alert}>
-            {planChanged && <AlertTitle>Rencana sampling berubah</AlertTitle>}
-            <AlertDescription>Lot atau rencana sampling berubah sejak dialog dibuka. Periksa data terbaru sebelum menyimpan.
-              {/* The plans are taken only after every read answered: a temporary failure offers a retry (BR14). */}
-              {readsFailed && <p>Rencana sampling terbaru gagal dimuat.</p>}
-              <Button type="button" size="sm" variant="outline" onClick={plansReady ? acceptPlans : () => void reloadPlans()}>
-                {plansReady ? "Tampilkan Rencana Terbaru" : readsFailed ? "Coba Lagi" : "Muat Ulang"}
-              </Button>
-            </AlertDescription>
-          </Alert>}
+          {!uncertain && <DecisionPlanAlert alertRef={alert} warning={warning} planChanged={planChanged} refresh={refresh}
+            plansReady={plansReady} readsFailed={readsFailed} onAccept={acceptPlans} onReload={() => void reloadPlans()} />}
           <DecisionStandardField {...choiceProps} canChoose={canChoose} defaultStandard={defaultStandard} noStandard={noStandard}
             value={dialogStandard} selectedName={reads[dialogStandard]?.standard.name} readFailed={readFailed?.target === ""}
             onRetry={() => readFailed && void choose(readFailed)} onChange={standard => void choose({ target: "", standard })} />

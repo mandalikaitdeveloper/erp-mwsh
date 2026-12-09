@@ -214,6 +214,10 @@ type SelectFilterProps = {
     // Server-side search (FU06): the caller gives the options that the server returned for the search text,
     // so the list shows them as they are. Without it, the options are filtered locally by label.
     serverSearch?: boolean;
+    // The trigger text when no option holds the value, such as a chosen value outside the server answer.
+    selectedLabel?: string;
+    // The text of an empty list. null shows none, while the caller shows its own load or error state.
+    emptyText?: React.ReactNode;
 };
 
 export function SelectFilter({
@@ -235,6 +239,8 @@ export function SelectFilter({
     searchMaxLength,
     footer,
     serverSearch = false,
+    selectedLabel: fallbackLabel,
+    emptyText = "Tidak ada hasil",
 }: SelectFilterProps) {
     const [open, setOpen] = React.useState(false);
     const [search, setSearch] = React.useState("");
@@ -250,7 +256,7 @@ export function SelectFilter({
     };
 
     const selectedOption = options.find((opt) => String(opt.value) === String(value));
-    const selectedLabel = selectedOption?.label ?? "";
+    const selectedLabel = selectedOption?.label ?? fallbackLabel ?? "";
 
     const filteredOptions = canSearching && !serverSearch
         ? options.filter((opt) => opt.label.toLowerCase().includes(search.trim().toLowerCase()))
@@ -315,7 +321,7 @@ export function SelectFilter({
                         )}
 
                         <CommandList className="max-h-65 overflow-y-auto overscroll-contain">
-                            <CommandEmpty>Tidak ada hasil</CommandEmpty>
+                            {emptyText !== null && <CommandEmpty>{emptyText}</CommandEmpty>}
 
                             <CommandGroup>
                                 {isActive && onReset && (
