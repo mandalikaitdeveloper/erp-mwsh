@@ -59,7 +59,6 @@ import {
 import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
 import recommendationSettingsRoute from "./recommendation-settings/recommendation-settings.route.js";
-import anchorGroupRoute from "./anchor-group/anchor-group.route.js";
 import bufferRoute from "./buffer/buffer.route.js";
 import noteRoute from "./note/note.route.js";
 import signOffRoute from "./sign-off/sign-off.route.js";
@@ -72,7 +71,6 @@ rmForecastRoute.post("/report/csv", requirePerm("forecast:rm:read"), bodyLimit({
 // Static paths — MUST come before /:item_id
 rmForecastRoute.route("/run", runRmRoute);
 rmForecastRoute.route("/settings", recommendationSettingsRoute);
-rmForecastRoute.route("/anchor-groups", anchorGroupRoute);
 rmForecastRoute.route("/buffers", bufferRoute);
 rmForecastRoute.route("/notes", noteRoute);
 rmForecastRoute.route("/sign-off", signOffRoute);

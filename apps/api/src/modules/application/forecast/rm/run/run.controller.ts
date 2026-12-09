@@ -9,7 +9,7 @@ import * as runService from "./run.service.js";
 
 export async function enqueueHandler(c: Context) {
     const body = getValidated<
-        Pick<z.infer<typeof RequestForecastRmSchema>, "rm_slug" | "horizon" | "model_used"> &
+        Pick<z.infer<typeof RequestForecastRmSchema>, "item_id" | "horizon" | "model_used"> &
             Required<Pick<z.infer<typeof RequestForecastRmSchema>, "start_month" | "start_year">>
     >(c, "json");
     const user = c.get("user") as RequestUser;
@@ -18,7 +18,7 @@ export async function enqueueHandler(c: Context) {
     await logActivity(
         c,
         "CREATE",
-        `Forecast RM Run Enqueue: ${body.rm_slug ?? "semua RM"} untuk ${body.start_month}/${body.start_year}`,
+        `Forecast RM Run Enqueue: ${body.item_id ?? "semua RM"} untuk ${body.start_month}/${body.start_year}`,
     );
     return sendSuccess(c, result, 202);
 }

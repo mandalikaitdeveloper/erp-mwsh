@@ -41,11 +41,10 @@ import {
 import type { ForecastRmRunDb } from "./rm-forecast.db.shared.js";
 import { resolveRmUsageMap, rmUsageSourceOf, rmUsageTotal } from "./rm-usage.shared.js";
 
-export type RunForecastRmRequest = Pick<
-    RequestForecastRmDTO,
-    "rm_slug" | "horizon" | "model_used"
-> &
-    Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>;
+// The old RM engine still plans RM rows by slug (S3b-2 moves it to items, BR22). The contract request no longer has `rm_slug`.
+export type RunForecastRmRequest = Pick<RequestForecastRmDTO, "horizon" | "model_used"> & {
+    rm_slug?: string;
+} & Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>;
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const FORECAST_RUN_CHUNK_SIZE = 500;
@@ -875,7 +874,7 @@ export const runRmForecast = async (
     }
     const zValueMap = new Map<string, number>();
     for (const fp of forecastParams) {
-        if (fp.z_value !== null) zValueMap.set(fp.rm_id, Number(fp.z_value));
+        if (fp.rm_id !== null && fp.z_value !== null) zValueMap.set(fp.rm_id, Number(fp.z_value));
     }
     const selectionMetric: ForecastAccuracyMetric = setting.fg_forecast_active ? "MAE" : "MAPE";
     // BR1: only the RM mode reads the previous models (one query before scoring, BR3, D09).

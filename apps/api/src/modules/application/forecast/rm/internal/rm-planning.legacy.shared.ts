@@ -5,7 +5,6 @@ import {
     resolvePlanningGroup,
     type PreferredSupplierGroupRow,
 } from "./rm-planning.utils.js";
-import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
 /**
@@ -65,16 +64,13 @@ export const fetchPlanningGroupMap = async (
         list.push({ is_fragrance: row.supplier.is_fragrance, source: row.supplier.source });
         byRm.set(row.raw_material_id, list);
     }
-    const testerRmIds = new Set(
-        (await loadValidAnchorGroups(db, rmIds)).flatMap((group) => [group.anchorRmId, ...group.members.map((member) => member.rm_id)]),
-    );
     for (const rmId of rmIds) {
         const preferred = byRm.get(rmId) ?? [];
         const group = resolvePlanningGroup(preferred);
         const plannedGroup = preferred.length === 0 ? resolveFallbackPlanningGroup(categorySlugByRm.get(rmId)) : group;
-        // BR11: TESTER wins over the supplier group; the supplier priority flag stays true to the supplier data.
+        // BR12 (S3b-1 T13): the anchor group read is removed, so an old RM no longer gets TESTER from anchor membership.
         result.set(rmId, {
-            group: testerRmIds.has(rmId) ? "TESTER" : plannedGroup,
+            group: plannedGroup,
             supplierPriorityValid: group !== null,
             purchaseCategory: group === null ? null : PURCHASE_CATEGORY_BY_GROUP[group] ?? null,
         });

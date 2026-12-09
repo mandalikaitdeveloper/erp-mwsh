@@ -7,7 +7,6 @@ import type {
     RequestForecastRmDTO,
     QueryForecastRmDTO,
     ResponseForecastRmDTO,
-    ResponseForecastRmRunDTO,
     ResponseForecastRmResetDTO,
     ResponseForecastRmCountDTO,
     ResponseForecastRmMutationDTO,
@@ -18,7 +17,6 @@ import type {
     ResponseForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import { runRmForecast } from "./internal/rm-forecast.run.shared.js";
 import {
     getForecastRm,
     getForecastRmDetail,
@@ -97,12 +95,6 @@ const toCsv = (headers: string[], rows: Record<string, unknown>[]): Buffer => {
     for (const row of rows) lines.push(headers.map((header) => csvEscape(row[header])).join(","));
     return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };
-
-/** S3b-2 (BR22): the run still plans old RM rows. It moves to `item_id` with the run task. */
-export const run = async (
-    body: Parameters<typeof runRmForecast>[1],
-    actorEmail: string,
-): Promise<ResponseForecastRmRunDTO> => runRmForecast(prisma, body, actorEmail);
 
 export const get = async (
     request: QueryForecastRmDTO,

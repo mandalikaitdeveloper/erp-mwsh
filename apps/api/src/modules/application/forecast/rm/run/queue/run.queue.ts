@@ -37,7 +37,7 @@ export async function releaseRmGlobalLock(token: string): Promise<boolean> {
 export async function enqueueForecastRmRun(
     payload: ForecastRmRunJobPayloadDTO,
 ): Promise<string> {
-    const jobId = payload.request.rm_slug
+    const jobId = payload.request.item_id
         ? randomUUID()
         : GLOBAL_FORECAST_RM_RUN_JOB_ID;
     await getForecastRmRunQueue().add("forecast-rm-run", payload, {
