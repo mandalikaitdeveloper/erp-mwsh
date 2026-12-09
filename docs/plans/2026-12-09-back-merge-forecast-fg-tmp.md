@@ -1,0 +1,54 @@
+# Plan: back-merge main #841/#842/#843 into staging, ported to items
+
+Date: 2026-12-09 · Branch: `chore/back-merge-forecast-fg-tmp` (flow §2.0) · Tier: Fast (back-merge, plan mini by BRIEF) · Job: chore
+Modules: [forecast/fg-items](../modules/forecast/fg-items/README.md), [forecast](../modules/forecast/README.md)
+
+## Brief
+
+- Goal: bring `origin/main` fab57cab9 (#841, #842, #843) into `staging`, so the Sementara pages and the #842 fix survive the next release.
+- Expected result: `/forecast/tmp` and `/forecast/rm-tmp` work on `staging`. Forecast FG Sementara reads FG items (S8). FG Grouping hides the alerts. Member percentages accept 0–999.99.
+- Non-goals: no move of RM to items (S3b owns it, also for `/forecast/rm-tmp`). No eligibility change (ID2 stays). No change to `forecast/rm` beyond the merge resolution.
+- Input: `/tmp/back-merge-forecast-fg-tmp/BRIEF.md` (user decisions 2026-12-09). Main plans: `2026-12-08-forecast-fg-tmp.md`, `2026-12-08-forecast-group-alerts.md`.
+
+## Design
+
+1. Merge `origin/main` into the branch with a merge commit (T1). Trial merge: 14 conflicting files. Every main file is checked, not only the conflicts.
+2. API, FG part, on items: `itemGroupSalesJoin` gets the `mainBottleOnly` flag (`forecast.safety-scope.shared.ts:61`). The list order uses it; `loadForecastItemGroupRanks` does not. `hasTemporarySafetyBoost` reads the role of the item parameter row. `temporary_view` gives `NO_SAFETY_ADDITION` in the staging `loadShownNeedProduce` and page map (`forecast.read.shared.ts:220`, `:505`). The boost reads the `fg_safety_stocks` rows with `item_id` (ADR 0029).
+3. API, RM part, legacy: `recipe-bom.shared.ts` keeps the staging filter `item_id: null` and adds `avg_forecast` to the select. Main's `temporary_view` code stays on the legacy rows unchanged. The RM routes, controller, and service take main's flag plumbing.
+4. Contract: `FORECAST_MEMBER_PERCENTAGE_MAX = 999.99` in `group.schema.ts`, `history.schema.ts`, and `item-option.schema.ts` (S8 rename of `fg-option`). `temporary_view` on the forecast and RM queries.
+5. Web (T2): rebuild `forecast-tmp-list.tsx` and `use.forecast-tmp.ts` from the staging item list (SKU, `item_id`) plus main's Sementara delta. Delete `group-diagnostics.tsx` and its test; take main's alert removal in the member card, editor, list, and bootstrap row. Sidebar group "Sementara" on top of the staging sidebar.
+6. Docs (T3): main L504 becomes staging L518 (flow §8 renumber, mapping note in `docs/lessons/README.md`). Add a delta to `docs/modules/forecast/fg-items/` with source "back-merge #841/#842/#843". Add the RM Sementara page to `docs/modules/item/slices-todo.md` §S3b.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | be | BE | shared contract, endpoint, tests | merge commit: the 14 conflicting files; `packages/shared/src/forecast/`; `apps/api/src/modules/application/forecast/` (internal, recipe, rm); `apps/api/src/test/forecast/` | `backend-dev-flow`, `backend-endpoint`, `backend-testing` | `bun run --cwd packages/shared gate`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun run --cwd apps/api test src/test/forecast` (safety-addition: item Main Bottle order, boost on item rows, flag off unchanged; settings routes: 999.99) | – |
+| T2 | fe | FE | route, ui, tests | `apps/web/src/app/(application)/forecast/tmp.tsx`, `rm-tmp.tsx`; `apps/web/src/features/forecast/` (tmp list, hooks, services, settings components); `apps/web/src/components/layout/sidebar.config.ts`; `apps/web/src/routeTree.gen.ts`; `apps/web/src/test/forecast/`, `apps/web/src/test/layout/sidebar.permissions.test.ts` | `frontend-dev-flow`, `frontend-ui`, `frontend-testing` | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui src/test/forecast`; `bun run --cwd apps/web build`; grep: no `group-diagnostics` import, tmp list reads `sku` | T1 |
+| T3 | docs | ARC | docs | `docs/lessons/L518-one-bound-per-column.md`, `docs/lessons/README.md`, `docs/modules/forecast/fg-items/README.md`, `docs/modules/item/slices-todo.md`, this plan | `lessons-learned`, `module-documentation` | `bun run check:workflow`; `bun scripts/check-parity.ts --strict`; then `backend-verify` and `frontend-verify` on the final commit; hand-off: end stop to the user (PR to `staging`) | T1, T2 |
+
+Gates after T3 (not tasks): `check:security`, CODE review Codex `gpt-6-luna` medium through `codex exec`, chunks of 140 lines or less (L513).
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- be executor: PENDING
+- fe executor: PENDING
+- Code reviewer: codex:gpt-6-luna medium (`codex exec`)
+- Review cap: 3
+- Finish: stop before push
+- Team mode: team
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=n/a
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+QA report: n/a — back-merge of reviewed main PRs; live browser QA only after the user says yes.
+
+Lessons: PENDING
