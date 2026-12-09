@@ -10,7 +10,7 @@ import {
     throwPairWriteError,
     PAIR_UNIT_LOCKED_OTHERS_MESSAGE,
     PAIR_UNIT_LOCKED_UNIT_MESSAGE,
-} from "../../modules/application/inventory/shared/pair-invariant.shared.js";
+} from "../../modules/application/inventory/inventory-pair.service.js";
 
 const PREFIX = "pinv-";
 

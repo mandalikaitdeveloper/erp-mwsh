@@ -11,7 +11,7 @@ import type { RequestUser } from "../../../types/index.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 
 // Purchase data of an item (docs/modules/item/purchase/flow.md → "Edit with supplier rows").
-// The resolve and lock order copy `inventory/shared/rm-write.shared.ts:30-98`: A02 keeps every
+// The resolve and lock order copy `inventory/rm/rm-write.service.ts:30-98`: A02 keeps every
 // top-level feature to itself, and the RM module ends at T7 of the item target.
 
 export type SupplierReadAccess = { general: boolean; fragrance: boolean };

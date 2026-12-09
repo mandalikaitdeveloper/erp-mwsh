@@ -1,6 +1,6 @@
 import type { RequestFGReportDTO, ResponseFGReportDTO } from "./fg.schema.js";
 import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
-import { assertNotOpenProdevMember, findOpenProdevMemberFgIds, prodevOpenFgError } from "../shared/prodev-member.shared.js";
+import { assertNotOpenProdevMember, findOpenProdevMemberFgIds, prodevOpenFgError } from "./prodev-member.service.js";
 import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
@@ -20,7 +20,7 @@ import {
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { FG_BULK_STATUS_BLOCKED, FG_PAIRED_RM_IN_USE, FG_PAIRED_RM_IN_USE_MAX_CODES } from "./fg.schema.js";
-import { releaseRawMaterialPair, trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
+import { releaseRawMaterialPair, trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../rm/rm-trash.service.js";
 import type {
     RequestFGDTO,
     ResponseFGDTO,
@@ -33,8 +33,8 @@ import type {
     ResponseFGBulkStatusDTO,
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
-import { assertPairConsistent, lockPairForFg, throwPairWriteError } from "../shared/pair-invariant.shared.js";
-import { pairRmInTx, throwPairRmError, type PairRmAccess, type PairRmOutcome } from "../shared/pair-rm.shared.js";
+import { assertPairConsistent, lockPairForFg, throwPairWriteError } from "../inventory-pair.service.js";
+import { pairRmInTx, throwPairRmError, type PairRmAccess, type PairRmOutcome } from "./pair-rm.service.js";
 import { enqueueRMSheetSync } from "../rm/sheet/sheet.queue.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
 

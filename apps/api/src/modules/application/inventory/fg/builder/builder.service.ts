@@ -9,8 +9,8 @@ import {
 } from "../../../../../lib/get-or-create.js";
 import { generateUniqueFGSlug } from "../../../../../lib/fg-slug.js";
 import { FG_INCLUDE, mapFGResponse } from "../fg.service.js";
-import { createRMWithParams, resolveSuppliers, syncSuppliers } from "../../shared/rm-write.shared.js";
-import { assertSupplierLinkAccess, type SupplierLinkAccess } from "../../shared/supplier-resolve.shared.js";
+import { createRMWithParams, resolveSuppliers, syncSuppliers } from "../../rm/rm-write.service.js";
+import { assertSupplierLinkAccess, type SupplierLinkAccess } from "../../rm/supplier-resolve.service.js";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 export type { SupplierLinkAccess };
 import { enqueueSupplierSheetSync } from "../../../suppliers/sheet/sheet.queue.js";

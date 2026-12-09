@@ -7,7 +7,7 @@ import {
     MAX_RM_SUPPLIERS,
     type RequestSupplierMaterialDTO,
 } from "@erp/shared/inventory/rm/rm.schema";
-import { getOrCreateSupplier } from "./supplier-resolve.shared.js";
+import { getOrCreateSupplier } from "./supplier-resolve.service.js";
 
 // Slugs must be unique; collisions append an incrementing suffix. The cap
 // prevents an unbounded scan when a name is pathologically duplicated.
@@ -121,14 +121,14 @@ export const assertSupplierLinkLimit = async (
 // currency together (BR3). Returns the slugs of any suppliers resolveSuppliers
 // newly created, so composite callers can report them.
 export const syncSuppliers = async (
-    tx: Prisma.TransactionClient,
+    db: Prisma.TransactionClient,
     rawMaterialId: string,
     { rows, createdSupplierSlugs }: ResolvedSuppliers,
 ): Promise<string[]> => {
-    await tx.$queryRaw(Prisma.sql`
+    await db.$queryRaw(Prisma.sql`
         SELECT id FROM "raw_materials" WHERE id = ${rawMaterialId} FOR UPDATE
     `);
-    await tx.$queryRaw(Prisma.sql`
+    await db.$queryRaw(Prisma.sql`
         SELECT sm.id
         FROM "supplier_materials" sm
         WHERE sm.raw_material_id = ${rawMaterialId}
@@ -137,7 +137,7 @@ export const syncSuppliers = async (
     `);
 
     if ([...rows.values()].some((entry) => entry.is_preferred)) {
-        await tx.supplierMaterial.updateMany({
+        await db.supplierMaterial.updateMany({
             where: { raw_material_id: rawMaterialId, is_preferred: true },
             data: { is_preferred: false },
         });
@@ -156,7 +156,7 @@ export const syncSuppliers = async (
             ${now},
             ${now}
         )`);
-        await tx.$executeRaw`
+        await db.$executeRaw`
             INSERT INTO supplier_materials
                 (supplier_id, raw_material_id, unit_price, currency, min_buy, lead_time, is_preferred, created_at, updated_at)
             VALUES ${Prisma.join(values)}
@@ -170,7 +170,7 @@ export const syncSuppliers = async (
         `;
     }
 
-    await tx.supplierMaterial.deleteMany({
+    await db.supplierMaterial.deleteMany({
         where: { raw_material_id: rawMaterialId, supplier_id: { notIn: [...rows.keys()] } },
     });
 
@@ -193,17 +193,17 @@ export type CreateRMInput = {
 // Creates an RM plus its forecast param in one place so every caller
 // (RM module, FG builder) produces structurally identical rows.
 export const createRMWithParams = async (
-    tx: Prisma.TransactionClient,
+    db: Prisma.TransactionClient,
     input: CreateRMInput,
     actorEmail: string,
 ): Promise<{ id: string; slug: string }> => {
-    const slug = await generateRMSlug(tx, input.name);
-    const unitId = input.unit_id ?? (await getOrCreateUnit(tx, input.unit)).id;
+    const slug = await generateRMSlug(db, input.name);
+    const unitId = input.unit_id ?? (await getOrCreateUnit(db, input.unit)).id;
     const catId = input.raw_mat_category
-        ? (await getOrCreateRMCategory(tx, input.raw_mat_category)).id
+        ? (await getOrCreateRMCategory(db, input.raw_mat_category)).id
         : null;
 
-    const created = await tx.rawMaterial.create({
+    const created = await db.rawMaterial.create({
         data: {
             slug,
             barcode: input.barcode ?? null,
@@ -218,7 +218,7 @@ export const createRMWithParams = async (
         select: { id: true, slug: true },
     });
 
-    await tx.rawMaterialForecastParam.create({
+    await db.rawMaterialForecastParam.create({
         data: { rm_id: created.id, z_value: input.z_value ?? DEFAULT_RM_Z_VALUE },
     });
 

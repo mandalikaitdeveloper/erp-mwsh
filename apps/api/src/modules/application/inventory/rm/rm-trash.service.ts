@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { enqueueRMSheetSync } from "../rm/sheet/sheet.queue.js";
+import { enqueueRMSheetSync } from "./sheet/sheet.queue.js";
 
 /** The anchor group item that a soft delete removed, for the activity log (anchor group BR18). */
 export type RemovedAnchorGroupItem = { group_name: string; role: "ANCHOR" | "MEMBER"; yield_per_anchor_unit: number | null };

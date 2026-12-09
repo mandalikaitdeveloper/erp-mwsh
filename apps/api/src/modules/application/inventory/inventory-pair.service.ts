@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { PAIR_UNIT_LOCKED } from "@erp/shared/inventory/fg/fg.schema";
-import { ConflictError, ValidationError } from "../../../../lib/errors.js";
-import { isPrismaCheckViolationOn, isPrismaLockConflictError } from "../../../../lib/prisma-errors.js";
+import { ConflictError, ValidationError } from "../../../lib/errors.js";
+import { isPrismaCheckViolationOn, isPrismaLockConflictError } from "../../../lib/prisma-errors.js";
 
 // FG paired RM link P11–P14 (docs/modules/inventory/fg/README.md). The trigger of
 // 20261112090000_fg_rm_pair_invariant raises check_violation with this name as the message prefix.

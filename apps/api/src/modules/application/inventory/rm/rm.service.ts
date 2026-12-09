@@ -6,8 +6,8 @@ import { chunk } from "../../../../lib/utils/chunk.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
-import { assertSupplierLinkLimit, generateRMSlug, resolveSuppliers, syncSuppliers } from "../shared/rm-write.shared.js";
-import { trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
+import { assertSupplierLinkLimit, generateRMSlug, resolveSuppliers, syncSuppliers } from "./rm-write.service.js";
+import { trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "./rm-trash.service.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../lib/locks.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import { Prisma } from "@prisma/client";
@@ -21,7 +21,7 @@ import type {
 import { DEFAULT_RM_Z_VALUE } from "./rm.schema.js";
 import ExcelJS from "exceljs";
 import { enqueueRMSheetSync } from "./sheet/sheet.queue.js";
-import { assertPairConsistent, lockPairForRm, pairOthersLockedError, throwPairWriteError } from "../shared/pair-invariant.shared.js";
+import { assertPairConsistent, lockPairForRm, pairOthersLockedError, throwPairWriteError } from "../inventory-pair.service.js";
 import {
     RM_EXPORT_ALL_HEADERS,
     RM_EXPORT_COLUMN_KEYS,

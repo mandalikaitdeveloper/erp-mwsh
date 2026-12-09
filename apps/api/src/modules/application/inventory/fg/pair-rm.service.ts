@@ -9,9 +9,9 @@ import {
 } from "@erp/shared/inventory/fg/fg.schema";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
-import { createRMWithParams } from "./rm-write.shared.js";
-import { assertNotOpenProdevMember } from "./prodev-member.shared.js";
-import { throwPairWriteError } from "./pair-invariant.shared.js";
+import { createRMWithParams } from "../rm/rm-write.service.js";
+import { assertNotOpenProdevMember } from "./prodev-member.service.js";
+import { throwPairWriteError } from "../inventory-pair.service.js";
 
 // FG paired RM link (docs/modules/inventory/fg/README.md P2–P8): one code path for
 // `POST /inventory/fg/:slug/paired-rm` and the pair at create (PC1, PC2).
@@ -38,7 +38,7 @@ const barcodeTaken = (details?: RMBarcodeTakenDetailsDTO) =>
  * The caller holds the FG row lock and has checked P1; this locks the RM row after it (P13).
  */
 export const pairRmInTx = async (
-    tx: Prisma.TransactionClient,
+    db: Prisma.TransactionClient,
     fg: PairFg,
     data: RequestFGPairedRmDTO,
     actorEmail: string,
@@ -48,7 +48,7 @@ export const pairRmInTx = async (
     let rmBarcode: string | null;
     let created = false;
     if (data.mode === "EXISTING") {
-        const [rm] = await tx.$queryRaw<LockedRm[]>`
+        const [rm] = await db.$queryRaw<LockedRm[]>`
             SELECT id, barcode, unit_id, is_others, paired_fg_id FROM raw_materials
             WHERE slug = ${data.rm_slug} AND deleted_at IS NULL
             FOR UPDATE`;
@@ -58,7 +58,7 @@ export const pairRmInTx = async (
         if (rm.unit_id === null || fg.unit_id === null || rm.unit_id !== fg.unit_id) {
             throw new ValidationError("Unit RM harus sama dengan unit produk", undefined, 422, PAIR_UNIT_MISMATCH);
         }
-        await tx.rawMaterial.update({ where: { id: rm.id }, data: { paired_fg_id: fg.id, updated_by: actorEmail } });
+        await db.rawMaterial.update({ where: { id: rm.id }, data: { paired_fg_id: fg.id, updated_by: actorEmail } });
         rmId = rm.id;
         rmBarcode = rm.barcode;
     } else {
@@ -66,11 +66,11 @@ export const pairRmInTx = async (
         if (fg.code.length > RM_BARCODE_MAX_LENGTH) {
             throw new ValidationError("Kode produk lebih dari 50 karakter; hubungkan RM yang ada", undefined, 422);
         }
-        const taken = await tx.rawMaterial.findUnique({ where: { barcode: fg.code }, select: { slug: true, name: true, deleted_at: true } });
+        const taken = await db.rawMaterial.findUnique({ where: { barcode: fg.code }, select: { slug: true, name: true, deleted_at: true } });
         if (taken) {
             throw barcodeTaken(access.canReadRm ? { rm_slug: taken.slug, rm_name: taken.name, is_deleted: taken.deleted_at !== null } : undefined);
         }
-        const rm = await createRMWithParams(tx, {
+        const rm = await createRMWithParams(db, {
             name: fg.name, unit: fg.unit_name, unit_id: fg.unit_id, barcode: fg.code, is_others: false, paired_fg_id: fg.id,
         }, actorEmail);
         rmId = rm.id;
@@ -78,15 +78,15 @@ export const pairRmInTx = async (
         created = true;
     }
 
-    const inRecipe = await tx.fGRecipeItem.count({ where: { fg_id: fg.id, rm_id: rmId } });
+    const inRecipe = await db.fGRecipeItem.count({ where: { fg_id: fg.id, rm_id: rmId } });
     if (inRecipe === 0) {
-        await assertNotOpenProdevMember(tx, fg.id);
-        await tx.fGRecipe.upsert({
+        await assertNotOpenProdevMember(db, fg.id);
+        await db.fGRecipe.upsert({
             where: { fg_id: fg.id },
             create: { fg_id: fg.id, updated_by: actorEmail },
             update: { updated_by: actorEmail },
         });
-        await tx.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rmId, quantity: 1, use_size_calc: false } });
+        await db.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rmId, quantity: 1, use_size_calc: false } });
     }
     return { rm_id: rmId, rm_barcode: rmBarcode, created, recipe_item_added: inRecipe === 0 };
 };

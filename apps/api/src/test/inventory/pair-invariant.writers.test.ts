@@ -8,7 +8,7 @@ import * as rmSheetQueue from "../../modules/application/inventory/rm/sheet/shee
 import {
     PAIR_UNIT_LOCKED_OTHERS_MESSAGE,
     PAIR_UNIT_LOCKED_UNIT_MESSAGE,
-} from "../../modules/application/inventory/shared/pair-invariant.shared.js";
+} from "../../modules/application/inventory/inventory-pair.service.js";
 import { pairTestUnitId } from "../fixtures/pair-unit.js";
 
 // FG README P11–P13: FG edit, RM edit, and the RM Others bulk action keep every pair on one unit.
