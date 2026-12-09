@@ -5,6 +5,7 @@ import { prisma } from "../../../../../config/prisma.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { logger } from "../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
+import { assignSupplierCodes } from "../../../../../lib/supplier-code.js";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 import { bulkUpsertSuppliers, chunkArray, type BulkSupplierRow } from "../bulk/bulk.upsert.js";
 import {
@@ -63,33 +64,7 @@ export async function processSupplierImportJob(
 
     await job.updateProgress(20);
 
-    // Batch buildCode for rows without a code — group by prefix, N_prefix queries
-    const rowsNeedCode = rowsToProcess.filter((r: SupplierImportPreviewRow) => !r.code);
-    const prefixGroups = new Map<string, SupplierImportPreviewRow[]>();
-    for (const r of rowsNeedCode) {
-        const prefix = r.name
-            .replace(/[^A-Za-z0-9]/g, "")
-            .slice(0, 5)
-            .padEnd(5, "X")
-            .toUpperCase();
-        if (!prefixGroups.has(prefix)) prefixGroups.set(prefix, []);
-        prefixGroups.get(prefix)!.push(r);
-    }
-
-    for (const [prefix, group] of prefixGroups) {
-        const existing = await prisma.supplier.findMany({
-            where:  { code: { startsWith: `SUP-${prefix}-` } },
-            select: { code: true },
-        });
-        let maxSeq = existing.reduce((max: number, s: { code: string }) => {
-            const seq = parseInt(s.code.slice(-4), 10);
-            return isNaN(seq) ? max : Math.max(max, seq);
-        }, 0);
-        for (const r of group) {
-            maxSeq++;
-            r.code = `SUP-${prefix}-${String(maxSeq).padStart(4, "0")}`;
-        }
-    }
+    await assignSupplierCodes(rowsToProcess, prisma);
 
     // Map to BulkSupplierRow (code + slug guaranteed non-null now)
     const bulkRows: BulkSupplierRow[] = rowsToProcess.map((r: SupplierImportPreviewRow) => ({

@@ -38,7 +38,10 @@ import { pairRmInTx, throwPairRmError, type PairRmAccess, type PairRmOutcome } f
 import { enqueueRMSheetSync } from "../rm/sheet/sheet.queue.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
 
-const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "status", "gender"]);
+// D05: the keys are the shared enum of the query; each key names its column.
+const FG_SORT_COLUMN: Record<NonNullable<QueryFGDTO["sortBy"]>, keyof Prisma.FinishGoodOrderByWithRelationInput> = {
+    code: "code", name: "name", created_at: "created_at", updated_at: "updated_at",
+};
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import ExcelJS from "exceljs";
 import {
@@ -689,7 +692,7 @@ const resolveFGExportRows = async (
 
     const readItems = async (): Promise<FGWithRelations[]> => {
         if (!groupedReport) {
-            const sortKey = FG_SORT_KEYS.has(query.sortBy ?? "") ? query.sortBy! : "updated_at";
+            const sortKey = FG_SORT_COLUMN[query.sortBy ?? "updated_at"];
             const direction = query.sortOrder === "asc" ? "asc" : "desc";
             return db.finishGood.findMany({ where, include: FG_INCLUDE, orderBy: [{ [sortKey]: direction }, { slug: "asc" }] });
         }
