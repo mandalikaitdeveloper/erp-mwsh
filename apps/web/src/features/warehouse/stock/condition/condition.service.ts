@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api";
-import { uploadItemStockAttachment } from "../shared/item-stock-upload";
+import { uploadItemStockAttachment } from "../item-stock-attachment.service";
 import { ResponseItemStockConditionSchema, ResponseItemStockConditionListSchema, type QueryItemStockConditionDTO, type RequestItemStockConditionDTO, type RequestItemStockConditionReverseDTO, type ResponseItemStockConditionDTO, type ResponseItemStockConditionListDTO } from "@erp/shared/warehouse/stock/condition/condition.schema";
 import { ResponseItemStockConditionAttachmentUploadSchema, ResponseItemStockConditionAttachmentDownloadSchema, type ResponseItemStockConditionAttachmentUploadDTO, type ResponseItemStockConditionAttachmentDownloadDTO } from "@erp/shared/warehouse/stock/condition/condition-attachment.schema";
 const BASE = "/warehouse/stock/fg/condition";

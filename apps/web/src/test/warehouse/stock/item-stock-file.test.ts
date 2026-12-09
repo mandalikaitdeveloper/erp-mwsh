@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateItemStockFile } from "@/features/warehouse/stock/shared/item-stock-file";
+import { validateItemStockFile } from "@/features/warehouse/stock/item-stock-file";
 
 describe("item stock attachment", () => {
     it("accepts PDF and rejects unsupported files", () => {

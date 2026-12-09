@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { ITEM_STOCK_FILE_ACCEPT, validateItemStockFile } from "../../shared/item-stock-file";
+import { ITEM_STOCK_FILE_ACCEPT, validateItemStockFile } from "../../item-stock-file";
 import { disposalActionMessage } from "../disposal-errors";
 import { useActionUploadDisposalAttachment } from "../use.disposal";
 

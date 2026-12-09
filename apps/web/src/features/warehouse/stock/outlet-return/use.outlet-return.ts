@@ -6,7 +6,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { QueryItemStockOutletReturnDTO, RequestItemStockOutletReturnReverseDTO, ResponseItemStockOutletReturnDTO } from "@erp/shared/warehouse/stock/outlet-return/outlet-return.schema";
-import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, downloadItemStockAttachment, useItemStockCommit, useItemStockIdentity } from "../shared/use.item-stock-command";
+import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, downloadItemStockAttachment, useItemStockCommit, useItemStockIdentity } from "../use.item-stock-command";
 import { OUTLET_RETURN_QUERY_ROOT, outletReturnQueries } from "./outlet-return.queries";
 import * as service from "./outlet-return.service";
 

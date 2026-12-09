@@ -4,8 +4,8 @@ import { useAtomValue, useStore } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
-import { ITEM_STOCK_QUERY_ROOT } from "../stock/stock.queries";
-import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
+import { ITEM_STOCK_QUERY_ROOT } from "./stock/stock.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "./tab/tab.queries";
 import { safeItemStockDownloadUrl } from "./download-url";
 
 /** The codes of a stock write that a resend can answer for sure after the first send was lost. Each command adds its own. */

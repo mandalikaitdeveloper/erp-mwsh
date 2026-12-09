@@ -20,7 +20,7 @@ import {
 import * as service from "@/features/warehouse/stock/outlet/outlet.service";
 import { QueryItemStockOutletCardSchema, QueryItemStockOutletOptionSchema, QueryItemStockOutletSchema, ResponseItemStockOutletAdjustSchema, ResponseItemStockOutletConditionSchema, ResponseItemStockOutletListSchema } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/stock/stock.queries";
-import { describeOutcomePaths, requestKey, STOCK_REVERSE_CODES, unknownOutcome } from "../shared/outcome-paths";
+import { describeOutcomePaths, requestKey, STOCK_REVERSE_CODES, unknownOutcome } from "../outcome-paths";
 import { ITEM_ID, adjustBody, cardBody, conditionBody, listBody, outlet, tableReport } from "./outlet-fixtures";
 
 vi.mock("@/features/warehouse/stock/outlet/outlet.service", () => ({

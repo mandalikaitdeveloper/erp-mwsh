@@ -8,7 +8,7 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { QueryItemStockDisposalDTO, RequestItemStockDisposalApproveDTO, RequestItemStockDisposalCancelDTO, RequestItemStockDisposalDTO, RequestItemStockDisposalUpdateDTO, ResponseItemStockDisposalDTO } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
 import type { ResponseItemStockDisposalAttachmentUploadDTO } from "@erp/shared/warehouse/stock/disposal/disposal-attachment.schema";
-import { ITEM_STOCK_POST_REPLAY_CODES, downloadItemStockAttachment, useActionItemStockAttachmentUpload, useItemStockCommit, useItemStockIdentity } from "../shared/use.item-stock-command";
+import { ITEM_STOCK_POST_REPLAY_CODES, downloadItemStockAttachment, useActionItemStockAttachmentUpload, useItemStockCommit, useItemStockIdentity } from "../use.item-stock-command";
 import { DISPOSAL_QUERY_ROOT, disposalQueries } from "./disposal.queries";
 import * as service from "./disposal.service";
 

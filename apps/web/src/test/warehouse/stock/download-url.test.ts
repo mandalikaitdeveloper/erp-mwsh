@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "@/lib/api";
-import { safeItemStockDownloadUrl } from "@/features/warehouse/stock/shared/download-url";
+import { safeItemStockDownloadUrl } from "@/features/warehouse/stock/download-url";
 
 describe("safeItemStockDownloadUrl", () => {
     it("accepts https on any page and http only on an http page", () => {

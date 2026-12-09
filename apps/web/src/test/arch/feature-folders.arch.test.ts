@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 // FA01b — no `shared/` folder under `src/features`. A helper lives at the root of its feature or in
 // the one sub-feature that uses it. The baseline holds the folders that exist today. It only shrinks:
 // a folder that is gone but still listed fails the test, and so does a new `shared/` folder.
-const SHARED_FOLDER_BASELINE: readonly string[] = ["src/features/warehouse/stock/shared"];
+const SHARED_FOLDER_BASELINE: readonly string[] = [];
 
 const findSharedFolders = (root: string, base: string): string[] => {
     const found: string[] = [];

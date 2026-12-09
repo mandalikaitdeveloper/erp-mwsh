@@ -5,7 +5,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatQuantity } from "@/lib/utils";
 import { useDebounce } from "@/shared/hooks";
-import type { ItemLinePick } from "../../shared/components/item-lines-table";
+import type { ItemLinePick } from "./item-lines-table";
 import { useDisposalItemOptions } from "../use.disposal";
 
 interface Props {

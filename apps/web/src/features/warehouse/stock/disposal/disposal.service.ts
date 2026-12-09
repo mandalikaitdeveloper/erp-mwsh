@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apiFetch } from "@/lib/api";
-import { uploadItemStockAttachment } from "../shared/item-stock-upload";
+import { uploadItemStockAttachment } from "../item-stock-attachment.service";
 import { ResponseItemStockDisposalSchema, ResponseItemStockDisposalListSchema, ResponseItemStockDisposalItemOptionSchema, type QueryItemStockDisposalDTO, type QueryItemStockDisposalItemOptionDTO, type RequestItemStockDisposalApproveDTO, type RequestItemStockDisposalCancelDTO, type RequestItemStockDisposalDTO, type RequestItemStockDisposalUpdateDTO, type ResponseItemStockDisposalDTO, type ResponseItemStockDisposalItemOptionDTO, type ResponseItemStockDisposalListDTO } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
 import { ResponseItemStockDisposalAttachmentUploadSchema, ResponseItemStockDisposalAttachmentDownloadSchema, type ResponseItemStockDisposalAttachmentUploadDTO, type ResponseItemStockDisposalAttachmentDownloadDTO } from "@erp/shared/warehouse/stock/disposal/disposal-attachment.schema";
 const BASE = "/warehouse/stock/fg/disposal";

@@ -6,7 +6,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/stock/stock/stock.schema";
 import { conditionMoveOf, conditionSourceQty } from "../condition-moves";
-import { isItemStockDateDisabled } from "../../shared/item-stock-date";
+import { isItemStockDateDisabled } from "../../item-stock-date";
 import type { ConditionFormValues } from "../condition-form.schema";
 import { ConditionFileField } from "./condition-file-field";
 

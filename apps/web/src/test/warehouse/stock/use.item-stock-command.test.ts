@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api";
-import { downloadItemStockAttachment } from "@/features/warehouse/stock/shared/use.item-stock-command";
+import { downloadItemStockAttachment } from "@/features/warehouse/stock/use.item-stock-command";
 
 const tab = () => ({ opener: window, location: { href: "" }, close: vi.fn() });
 // reason: a stand-in for the popup window; the helper reads only opener, location.href, and close.

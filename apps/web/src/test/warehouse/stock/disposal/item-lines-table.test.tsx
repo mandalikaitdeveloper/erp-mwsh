@@ -3,8 +3,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { useForm } from "react-hook-form";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Form } from "@/components/ui/form/main";
-import { ItemLinesTable, type ItemLinePick } from "@/features/warehouse/stock/shared/components/item-lines-table";
-import type { ItemFormLine } from "@/features/warehouse/stock/shared/item-line-form.schema";
+import { ItemLinesTable, type ItemLinePick } from "@/features/warehouse/stock/disposal/components/item-lines-table";
+import type { ItemFormLine } from "@/features/warehouse/stock/disposal/item-line-form.schema";
 
 afterEach(cleanup);
 const gor30: ItemFormLine = { item_id: "item-1", sku: "GOR-30", name: "GORGEOUS 30ML", qty: "2", sisa: 5 };

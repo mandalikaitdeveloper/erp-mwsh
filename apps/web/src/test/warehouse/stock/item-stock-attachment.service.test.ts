@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { apiFetch, ApiClientError } from "@/lib/api";
-import { uploadItemStockAttachment } from "@/features/warehouse/stock/shared/item-stock-upload";
+import { uploadItemStockAttachment } from "@/features/warehouse/stock/item-stock-attachment.service";
 
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: vi.fn() }));
 afterEach(() => vi.clearAllMocks());

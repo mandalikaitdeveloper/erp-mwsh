@@ -22,7 +22,7 @@ import type {
     ResponseItemStockOutletReportDTO,
 } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
 import { isItemStockCardItemId } from "../card/card-state";
-import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, ITEM_STOCK_POST_REPLAY_CODES, useItemStockCommit, useItemStockIdentity } from "../shared/use.item-stock-command";
+import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, ITEM_STOCK_POST_REPLAY_CODES, useItemStockCommit, useItemStockIdentity } from "../use.item-stock-command";
 import { ITEM_STOCK_ADJUST_POST_REPLAY_CODES } from "../stock/use.stock";
 import { withReportRateLimitText } from "../stock/stock-report";
 import { OUTLET_ITEM_STOCK_QUERY_ROOT, outletItemStockQueries } from "./outlet.queries";

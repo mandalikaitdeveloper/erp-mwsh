@@ -22,7 +22,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { IMPORT_RATE_LIMIT_MESSAGE } from "@/features/warehouse/stock/import/import-view";
 import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/outlet/outlet.queries";
-import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, useItemStockIdentity } from "@/features/warehouse/stock/shared/use.item-stock-command";
+import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, useItemStockIdentity } from "@/features/warehouse/stock/use.item-stock-command";
 import { OUTLET_SALES_TEMPLATE_FAILED_MESSAGE, OUTLET_SALES_TEMPLATE_FILE_NAME } from "./outlet-sales.labels";
 import { OUTLET_SALES_QUERY_ROOT, outletSalesQueries } from "./outlet-sales.queries";
 import type { OutletSalesImportSearch, OutletSalesLinesSearch } from "./outlet-sales-state";

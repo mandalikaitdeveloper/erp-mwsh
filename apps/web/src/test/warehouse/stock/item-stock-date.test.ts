@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatItemStockDay, isItemStockDateDisabled } from "@/features/warehouse/stock/shared/item-stock-date";
+import { formatItemStockDay, isItemStockDateDisabled } from "@/features/warehouse/stock/item-stock-date";
 
 describe("item stock date window", () => {
     it.each([

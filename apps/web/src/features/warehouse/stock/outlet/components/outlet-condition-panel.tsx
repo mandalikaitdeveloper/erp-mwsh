@@ -13,7 +13,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import type { RequestItemStockOutletConditionDTO, ResponseItemStockOutletConditionDTO, ResponseItemStockOutletItemDTO } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
 import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
-import { isItemStockDateDisabled } from "../../shared/item-stock-date";
+import { isItemStockDateDisabled } from "../../item-stock-date";
 import { OutletConditionFormSchema, toOutletConditionCommand, type OutletConditionFormValues } from "../outlet-form.schema";
 import { OUTLET_MOVE_TEXT, outletInsufficientMessage } from "../outlet-messages";
 import type { useActionOutletCondition } from "../use.outlet";

@@ -10,7 +10,7 @@ import { downloadDisposalAttachment, useActionDisposalFG, useActionUpdateDisposa
 import { DISPOSAL_QUERY_ROOT } from "@/features/warehouse/stock/disposal/disposal.queries";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/stock/tab/tab.queries";
-import { describeOutcomePaths, requestKey, STOCK_UPLOAD_CODES, STOCK_WRITE_CODES, unknownOutcome } from "../shared/outcome-paths";
+import { describeOutcomePaths, requestKey, STOCK_UPLOAD_CODES, STOCK_WRITE_CODES, unknownOutcome } from "../outcome-paths";
 import { ResponseItemStockDisposalSchema } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
 import { ResponseItemStockDisposalAttachmentUploadSchema } from "@erp/shared/warehouse/stock/disposal/disposal-attachment.schema";
 vi.mock("@/features/warehouse/stock/disposal/disposal.service", () => ({ list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn(), approve: vi.fn(), upload: vi.fn(), download: vi.fn() }));

@@ -10,7 +10,7 @@ import { downloadConditionAttachment, useActionConditionFG, useActionReverseCond
 import { CONDITION_QUERY_ROOT } from "@/features/warehouse/stock/condition/condition.queries";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/stock/tab/tab.queries";
-import { describeOutcomePaths, requestKey, STOCK_REVERSE_CODES, STOCK_UPLOAD_CODES, STOCK_WRITE_CODES, unknownOutcome } from "../shared/outcome-paths";
+import { describeOutcomePaths, requestKey, STOCK_REVERSE_CODES, STOCK_UPLOAD_CODES, STOCK_WRITE_CODES, unknownOutcome } from "../outcome-paths";
 import { ResponseItemStockConditionSchema } from "@erp/shared/warehouse/stock/condition/condition.schema";
 import { ResponseItemStockConditionAttachmentUploadSchema } from "@erp/shared/warehouse/stock/condition/condition-attachment.schema";
 vi.mock("@/features/warehouse/stock/condition/condition.service", () => ({ list: vi.fn(), detail: vi.fn(), create: vi.fn(), reverse: vi.fn(), upload: vi.fn(), download: vi.fn() }));

@@ -13,7 +13,7 @@ import { useSingleFlight } from "@/hooks/use-single-flight";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
-import { LeaveGuard } from "../../shared/components/leave-guard";
+import { LeaveGuard } from "./leave-guard";
 import { useItemStockLocations } from "../../stock/use.stock";
 import { applyDisposalRejection } from "../disposal-errors";
 import { DisposalFormSchema, toDisposalRequest, type DisposalFormValues } from "../disposal-form.schema";

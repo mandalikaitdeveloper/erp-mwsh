@@ -9,7 +9,7 @@ import { downloadOutletReturnAttachment, useActionReverseOutletReturn } from "@/
 import { OUTLET_RETURN_QUERY_ROOT } from "@/features/warehouse/stock/outlet-return/outlet-return.queries";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/stock/tab/tab.queries";
-import { describeOutcomePaths, requestKey, STOCK_REVERSE_CODES, unknownOutcome } from "../shared/outcome-paths";
+import { describeOutcomePaths, requestKey, STOCK_REVERSE_CODES, unknownOutcome } from "../outcome-paths";
 import { ResponseItemStockOutletReturnSchema } from "@erp/shared/warehouse/stock/outlet-return/outlet-return.schema";
 vi.mock("@/features/warehouse/stock/outlet-return/outlet-return.service", () => ({ list: vi.fn(), detail: vi.fn(), reverse: vi.fn(), download: vi.fn() }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });

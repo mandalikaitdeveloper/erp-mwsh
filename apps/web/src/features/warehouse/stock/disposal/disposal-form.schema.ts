@@ -7,7 +7,7 @@ import {
     type ResponseItemStockDisposalDocumentDTO,
 } from "@erp/shared/warehouse/stock/disposal/disposal.schema";
 import { formatQuantity } from "@/lib/utils";
-import { itemFormLine } from "../shared/item-line-form.schema";
+import { itemFormLine } from "./item-line-form.schema";
 
 export const DisposalFormSchema = RequestItemStockDisposalBaseSchema.omit({ lines: true, idempotency_key: true }).extend({
     location_slug: z.string().trim().min(1, "Pilih gudang.").max(255),

@@ -7,7 +7,7 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { QueryItemStockConditionDTO, RequestItemStockConditionDTO, RequestItemStockConditionReverseDTO, ResponseItemStockConditionDTO } from "@erp/shared/warehouse/stock/condition/condition.schema";
 import type { ResponseItemStockConditionAttachmentUploadDTO } from "@erp/shared/warehouse/stock/condition/condition-attachment.schema";
-import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, ITEM_STOCK_POST_REPLAY_CODES, downloadItemStockAttachment, useActionItemStockAttachmentUpload, useItemStockCommit, useItemStockIdentity } from "../shared/use.item-stock-command";
+import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, ITEM_STOCK_POST_REPLAY_CODES, downloadItemStockAttachment, useActionItemStockAttachmentUpload, useItemStockCommit, useItemStockIdentity } from "../use.item-stock-command";
 import { CONDITION_QUERY_ROOT, conditionQueries } from "./condition.queries";
 import * as service from "./condition.service";
 
