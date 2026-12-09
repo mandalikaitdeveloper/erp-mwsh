@@ -1,11 +1,12 @@
 import { queryOptions, skipToken } from "@tanstack/react-query";
+import { RM_ISSUANCE_QUERY_ROOT } from "@/lib/query-roots";
 import * as issuanceService from "./issuance.service";
 import type {
     QueryRMIssuanceDTO,
     QueryRMIssuanceRekapDTO,
 } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 
-export const RM_ISSUANCE_QUERY_ROOT = ["inventory", "issuance", "rm"] as const;
+export { RM_ISSUANCE_QUERY_ROOT };
 
 export const rmIssuanceQueries = {
     list: (params: QueryRMIssuanceDTO) =>

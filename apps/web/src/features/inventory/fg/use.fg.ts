@@ -35,6 +35,7 @@ import {
     type RequestFGPairedRmDTO,
 } from "@erp/shared/inventory/fg/fg.schema";
 import { FG_STATUS_LABEL } from "./fg.labels";
+import { forecastKeys } from "@/features/forecast/forecast.queries";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -73,7 +74,7 @@ export function useFormInventoryFG() {
     const invalidate = () => {
         void invalidateRecipeBom(qc);
         qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
-        qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
+        qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" });
     };
 
     const create = useMutation<ResponseFGDTO, ApiClientError, RequestFGDTO>({
@@ -147,7 +148,7 @@ export function useActionInventoryFG() {
     const invalidate = () => {
         void invalidateRecipeBom(qc);
         qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
-        qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
+        qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" });
         // An FG delete or restore moves its paired RM too.
         invalidateRawMaterialListQueries(qc);
     };

@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import { FORECAST_RM_KEY } from "@/lib/query-roots";
 import * as forecastRmService from "./rm.service";
 import * as planningService from "./planning.service";
 import * as recommendationSettingsService from "./recommendation-settings.service";
@@ -10,7 +11,7 @@ import type {
 import type { QueryRmWorkOrderHistoryDTO } from "@erp/shared/forecast/rm/work-order.schema";
 
 export const forecastRmKeys = {
-    all: ["forecast-rm"] as const,
+    all: [FORECAST_RM_KEY] as const,
     list: (params: QueryForecastRmDTO) => [...forecastRmKeys.all, "list", params] as const,
     runStatus: (jobId: string) => [...forecastRmKeys.all, "run", jobId] as const,
     workOrders: (params: ForecastRmWorkOrderQueryDTO) => [...forecastRmKeys.all, "workorders", params] as const,

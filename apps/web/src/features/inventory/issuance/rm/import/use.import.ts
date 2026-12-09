@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
@@ -65,9 +65,9 @@ export function useRMIssuanceImportStatus(importId: string | undefined) {
     // handled in the query function, bound to the session that started the request: the flag turns false once per import,
     // whatever it was before (an authoritative false, N6). No effect reads the status to fetch. The query function is the only
     // handler, so every mount must run it: a cached failed status of an earlier mount or session never skips it (FT05).
-    const statusQuery = importId ? rmImportQueries.status(importId) : undefined;
+    const statusQuery = rmImportQueries.status(importId);
     const query = useQuery({
-        ...(importId && statusQuery
+        ...(importId
             ? {
                   ...statusQuery,
                   queryFn: async () => {
@@ -80,10 +80,7 @@ export function useRMIssuanceImportStatus(importId: string | undefined) {
                       return status;
                   },
               }
-            : {
-                  queryKey: ["rm-issuance-import", "status", "idle"],
-                  queryFn: skipToken,
-              }),
+            : statusQuery),
         staleTime: 0,
         refetchOnMount: "always",
         refetchInterval: (query) => {

@@ -29,6 +29,7 @@ import type {
   ResponseLogoutDTO,
   ResponseRefreshDTO,
 } from "./auth.schema";
+import { AUTH_ME_KEY } from "./auth.queries";
 
 /** READ — current user (/me), enabled when an access token exists. Reads the act-as token during act-as. */
 export const useAuth = () => {
@@ -65,7 +66,7 @@ export const useFormAuth = () => {
         return data;
       }),
     onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: ["auth.me"], type: "all" });
+      void qc.invalidateQueries({ queryKey: [AUTH_ME_KEY], type: "all" });
       // Drop any prior user's personal caches so a new login never sees stale data.
       removePersonalCaches(qc);
       // Other tabs of another account end their session (FS02: the message holds the opaque account id only).
@@ -112,7 +113,7 @@ export const useActionAuth = () => {
       }
     },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["auth.me"], type: "all" });
+      void qc.invalidateQueries({ queryKey: [AUTH_ME_KEY], type: "all" });
     },
   });
   // The caller keeps the same `mutate()` and `mutateAsync()`; the session is captured here, at the call.
@@ -141,7 +142,7 @@ export const useActionAuth = () => {
           return await authService.logout();
         } finally {
           clearSession();
-          qc.removeQueries({ queryKey: ["auth.me"] });
+          qc.removeQueries({ queryKey: [AUTH_ME_KEY] });
           // Personal caches are user-scoped only by login/logout — clear them here too.
           removePersonalCaches(qc);
         }
