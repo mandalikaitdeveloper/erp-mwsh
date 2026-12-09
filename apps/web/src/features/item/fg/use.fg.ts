@@ -30,6 +30,8 @@ import { ITEM_RM_KEY } from "../rm/rm.queries";
 import { newRecipeItemCount } from "./builder/builder-recipe";
 import { ITEM_FG_KEY, itemFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
+import { UNIT_PICKER_KEY } from "@/features/master/unit/unit.queries";
+import { SIZE_PICKER_KEY } from "@/features/master/size/size.queries";
 
 // ─── READ ──────────────────────────────────────────────────────────
 export function useFgItems(params: QueryFgItemDTO) {
@@ -57,8 +59,8 @@ function useInvalidateItemFg() {
   return () => {
     void qc.invalidateQueries({ queryKey: [ITEM_FG_KEY], type: "all" });
     void qc.invalidateQueries({ queryKey: [ITEM_CATEGORY_KEY], type: "all" });
-    void qc.invalidateQueries({ queryKey: ["master.unit"], type: "all" });
-    void qc.invalidateQueries({ queryKey: ["master.size"], type: "all" });
+    void qc.invalidateQueries({ queryKey: [UNIT_PICKER_KEY], type: "all" });
+    void qc.invalidateQueries({ queryKey: [SIZE_PICKER_KEY], type: "all" });
   };
 }
 

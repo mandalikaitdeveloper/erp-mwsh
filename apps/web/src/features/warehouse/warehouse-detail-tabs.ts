@@ -1,5 +1,6 @@
 /** Page-only tab state of the Warehouse object page; it is not part of the API contract. */
 import { z } from "zod";
+import { zQueryNumber } from "@erp/shared/lib/boundary";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 export const WAREHOUSE_DETAIL_TABS = ["stock", "transfer", "opname", "network", "info"] as const;
@@ -7,6 +8,9 @@ export type WarehouseDetailTab = (typeof WAREHOUSE_DETAIL_TABS)[number];
 
 // An unknown `tab` value in the URL falls back to the first visible tab.
 export const WarehouseDetailTabSchema = z.enum(WAREHOUSE_DETAIL_TABS).optional().catch(undefined);
+
+// F2: the history page of the tab Stock Opname. A value that is not a positive integer falls back to page 1.
+export const OpnamePageSchema = zQueryNumber.pipe(z.number().int().min(1)).catch(1);
 
 export const WAREHOUSE_DETAIL_TAB_LABELS: Record<WarehouseDetailTab, string> = {
     stock: "Stok",

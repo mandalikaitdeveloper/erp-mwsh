@@ -6,7 +6,7 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
+import { invalidateRecipeBom } from "@/features/forecast/recipe-bom-cache";
 import { OUTLET_STOCK_QUERY_ROOT } from "@/features/outlet/stock/stock.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";

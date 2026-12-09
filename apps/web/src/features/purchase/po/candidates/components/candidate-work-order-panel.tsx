@@ -12,7 +12,7 @@ import { cn, formatIdr, formatUnitPrice } from "@/lib/utils";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { poPermission } from "../../po-permissions";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import { CANDIDATE_RATE_ESTIMATE_NOTE, formatCandidateAmount, formatCandidateUnitPrice, formatRateSourceLabel, type CandidateRowRate } from "../candidates.totals";
 import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 

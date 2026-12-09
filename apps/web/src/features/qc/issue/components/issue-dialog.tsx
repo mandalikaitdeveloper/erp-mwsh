@@ -18,13 +18,13 @@ import {
   type QCIssueSourceConditionDTO,
 } from "@erp/shared/qc/issue/issue.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
+import { useIncomingDetail, useIncomingList } from "@/features/qc/incoming/use.incoming";
 import { useIssueCreate } from "../use.issue";
 import { buildIssueItems, issueLotAvailable, type IssueRow } from "../issue-forms";
-import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { ISSUE_PURPOSE, ISSUE_TYPE } from "../../components/qc-labels";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { ISSUE_PURPOSE, ISSUE_TYPE } from "@/features/qc/components/qc-labels";
+import { QCDialogHeader, QCForm, QCFormError, qty } from "@/features/qc/components/qc-ui";
 
 type Values = {
   type: QCIssueTypeDTO;

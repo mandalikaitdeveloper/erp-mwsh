@@ -4,7 +4,7 @@ import { SortableHeader } from "@/components/ui/table/sortable";
 import { StatusPill } from "@/components/ui/status-pill";
 import { cn, formatWib } from "@/lib/utils";
 import type { ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
-import { formatLaunchPeriod, PRODEV_STATUS_LABELS } from "../../prodev.labels";
+import { formatLaunchPeriod, PRODEV_STATUS_LABELS } from "@/features/prodev/prodev.labels";
 
 interface Props {
     sortBy?: string;

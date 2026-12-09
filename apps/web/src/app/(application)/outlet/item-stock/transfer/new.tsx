@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requirePermission } from "@/features/auth/require-permission";
-import { OutletTransferForm } from "@/features/warehouse/item-stock/outlet/components/outlet-transfer-form";
+import { OutletTransferForm } from "@/features/warehouse/stock/outlet/components/outlet-transfer-form";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/outlet/item-stock/transfer/new")({

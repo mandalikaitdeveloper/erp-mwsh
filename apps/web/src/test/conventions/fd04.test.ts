@@ -43,3 +43,38 @@ test("FD04: baseline hides a known route; a stale entry fails", () => {
     expect(v).toHaveLength(1);
     expect(v[0]!.message).toContain("Stale baseline entry");
 });
+
+test("FD04: passes <Schema>.parse of an argument other than the validateSearch parameter", () => {
+    const p = project({
+        [ROUTE]: route("(search) => { const base = Q.parse(defaults); return { ...base, ...parseListSearch(Q, search) }; }"),
+    });
+    expect(makeFd04([]).check(p)).toEqual([]);
+});
+
+test("FD04: flags parse of the parameter in a nested expression", () => {
+    const p = project({ [ROUTE]: route("(s) => ({ ...Q.parse(s) })") });
+    expect(makeFd04([]).check(p)).toHaveLength(1);
+});
+
+test("FD04: flags parse of a property or spread of the parameter", () => {
+    const p = project({
+        [ROUTE]: route("(search) => ({ tab: TabSchema.parse(search.tab) })"),
+        "src/app/(application)/b.tsx": route("(search) => Q.parse({ year: 1, ...search })"),
+    });
+    expect(makeFd04([]).check(p)).toHaveLength(2);
+});
+
+test("FD04: passes a property named like the parameter", () => {
+    const p = project({ [ROUTE]: route('(search) => Q.parse({ search: "literal" })') });
+    expect(makeFd04([]).check(p)).toEqual([]);
+});
+
+test("FD04: flags Q.parse(search), Q.parse(search.tab), Q.parse({ ...search }), and a shorthand property", () => {
+    const p = project({
+        [ROUTE]: route("(search) => Q.parse(search)"),
+        "src/app/(application)/b.tsx": route("(search) => Q.parse(search.tab)"),
+        "src/app/(application)/c.tsx": route("(search) => Q.parse({ ...search })"),
+        "src/app/(application)/d.tsx": route("(search) => Q.parse({ search })"),
+    });
+    expect(makeFd04([]).check(p)).toHaveLength(4);
+});

@@ -50,3 +50,22 @@ test("FA06: baseline hides a known literal key; a stale entry fails", () => {
     expect(v).toHaveLength(1);
     expect(v[0]!.message).toContain("Stale baseline entry");
 });
+
+test("FA06: flags an inline queryKey inside useQueries (array literal and .map callback)", () => {
+    const p = project({
+        [HOOK]: `
+            export const a = () => useQueries({ queries: [{ queryKey: ["x"], queryFn: f }] });
+            export const b = () => useQueries({ queries: ids.map((id) => ({ queryKey: ["x", id], queryFn: f })) });
+            export const c = () => useQueries({ queries: ids.map((id) => { return { queryKey: ["x", id], queryFn: f }; }) });`,
+    });
+    expect(makeFa06([]).check(p)).toHaveLength(3);
+});
+
+test("FA06: passes useQueries with factory options", () => {
+    const p = project({
+        [HOOK]: `
+            export const a = () => useQueries({ queries: ids.map((id) => unitQueries.detail(id)) });
+            export const b = () => useQueries({ queries: [unitQueries.list(q)] });`,
+    });
+    expect(makeFa06([]).check(p)).toEqual([]);
+});

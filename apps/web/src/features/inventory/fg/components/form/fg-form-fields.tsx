@@ -10,7 +10,7 @@ import { GENDER, FG_STATUS } from "@erp/shared";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
-import type { RequestFGDTO } from "../../fg.schema";
+import type { RequestFGDTO } from "@/features/inventory/fg/fg.schema";
 import { FGFormSection } from "./fg-form-section";
 
 export function FGProductFields({ codeReadOnly = false }: { codeReadOnly?: boolean }) {

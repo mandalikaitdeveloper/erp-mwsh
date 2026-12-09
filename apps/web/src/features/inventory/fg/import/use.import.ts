@@ -9,6 +9,7 @@ import type {
     ResponseEnqueueFGImport,
     ImportMode,
 } from "./import.schema";
+import { INVENTORY_FG_KEY } from "../fg.queries";
 
 export function useFGImportActions() {
     const setNotif = useSetAtom(notificationAtom);
@@ -46,7 +47,7 @@ export function useFGImportActions() {
     return {
         preview,
         execute,
-        invalidateFG: () => qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" }),
+        invalidateFG: () => qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" }),
     };
 }
 

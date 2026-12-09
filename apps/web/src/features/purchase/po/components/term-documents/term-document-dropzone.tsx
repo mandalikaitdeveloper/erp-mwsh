@@ -4,7 +4,7 @@ import { FileUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { TERM_DOCUMENT_ACCEPT, formatFileSize, validateTermDocumentFile } from "../../term-document-files";
+import { TERM_DOCUMENT_ACCEPT, formatFileSize, validateTermDocumentFile } from "@/features/purchase/po/term-document-files";
 
 export function TermDocumentDropzone({ file, onFileChange, error }: { file: File | null; onFileChange: (file: File | null) => void; error?: string }) {
     const inputRef = useRef<HTMLInputElement>(null);

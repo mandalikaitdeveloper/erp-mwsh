@@ -17,6 +17,7 @@ import {
     type ResponseCleanWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
 import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
+import { WAREHOUSE_KEY } from "./warehouse.queries";
 
 /**
  * The toast of Kosongkan Sampah (BR48, AC83). The kept count shows only when item stock history kept a Warehouse.
@@ -84,7 +85,7 @@ export function useWarehouseForm() {
     const invalidate = async (slug?: string) => {
         await Promise.all([
             qc.invalidateQueries({ queryKey: slug ? warehouseQueries.detail(slug).queryKey : ["warehouses"], type: "all" }),
-            ...(slug ? [qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" })] : []),
+            ...(slug ? [qc.invalidateQueries({ queryKey: [WAREHOUSE_KEY], type: "all" })] : []),
             qc.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" }),
         ]);
     };
@@ -123,7 +124,7 @@ export function useWarehouseActions() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" });
+    const invalidate = () => qc.invalidateQueries({ queryKey: [WAREHOUSE_KEY], type: "all" });
 
     // Soft-delete moves the warehouse to trash (recoverable via restore).
     const remove = useMutation<{ deleted: boolean }, ApiClientError, string>({

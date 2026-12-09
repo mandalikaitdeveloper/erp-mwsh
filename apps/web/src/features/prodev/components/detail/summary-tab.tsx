@@ -4,7 +4,7 @@ import { InfoField } from "@/components/ui/info-field";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatWib } from "@/lib/utils";
-import { formatLaunchPeriod, formatPlanRange, PRODEV_ADOPTED_GROUP_BADGE, PRODEV_CREATED_FG_BADGE } from "../../prodev.labels";
+import { formatLaunchPeriod, formatPlanRange, PRODEV_ADOPTED_GROUP_BADGE, PRODEV_CREATED_FG_BADGE } from "@/features/prodev/prodev.labels";
 
 interface Props {
     projection: ResponseProdevProjectionDTO;

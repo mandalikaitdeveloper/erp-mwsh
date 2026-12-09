@@ -12,7 +12,7 @@ import {
     type RequestPurchaseOrderTermDocumentDeleteDTO,
     type ResponsePurchaseOrderTermDocumentDTO,
 } from "@erp/shared/purchase/po/term-document/term-document.schema";
-import { useActionPurchaseOrderTermDocument } from "../../use.po";
+import { useActionPurchaseOrderTermDocument } from "@/features/purchase/po/use.po";
 
 export function TermDocumentDeleteDialog({ open, onOpenChange, poSlug, termSlug, document }: {
     open: boolean; onOpenChange: (open: boolean) => void; poSlug: string; termSlug: string; document: ResponsePurchaseOrderTermDocumentDTO;

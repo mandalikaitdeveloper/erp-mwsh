@@ -5,7 +5,7 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
-import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
+import { invalidateRecipeBom } from "@/features/forecast/recipe-bom-cache";
 import {
     QueryForecastSchema,
     type QueryForecastDTO,

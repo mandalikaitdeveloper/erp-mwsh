@@ -15,9 +15,9 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { ResponseFGDTO } from "../../fg.schema";
-import { FG_STATUS_LABEL } from "../../fg.labels";
-import { deleteDescription } from "../../fg-trash-text";
+import type { ResponseFGDTO } from "@/features/inventory/fg/fg.schema";
+import { FG_STATUS_LABEL } from "@/features/inventory/fg/fg.labels";
+import { deleteDescription } from "@/features/inventory/fg/fg-trash-text";
 
 export interface FGRowActionsProps {
     product: ResponseFGDTO;

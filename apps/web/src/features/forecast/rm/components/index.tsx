@@ -39,7 +39,7 @@ import { useActionRmPlanningReport } from "../use.planning-report";
 import { RmSignOff } from "./rm-sign-off";
 import { UNIT_LOCK_HINT, isUnitLocked } from "@/components/signature/unit-stage";
 import { useRmSignOff } from "../sign-off/use.sign-off";
-import { useSalesHistoryView } from "../../use.sales-history-view";
+import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
 import { RmFilterRow } from "./rm-filter-row";

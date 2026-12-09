@@ -24,13 +24,13 @@ describe("FG issuance list route (FD04, FD05)", () => {
     expect(parsed).toMatchObject({ page: 2, take: 25, start_year: 2026 });
   });
 
-  it("applies the schema defaults and rejects a bad value", () => {
+  it("applies the schema defaults and falls back for a bad value (BR33)", () => {
     const validate = Route.options.validateSearch;
     if (typeof validate !== "function") throw new Error("Expected validateSearch");
 
     expect(validate({})).toMatchObject({ page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc" });
-    expect(() => validate({ sortBy: "unknown" })).toThrow();
-    expect(() => validate({ take: "9999" })).toThrow();
+    expect(validate({ sortBy: "unknown" })).toMatchObject({ page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc" });
+    expect(validate({ take: "9999" })).toMatchObject({ page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc" });
   });
 
   it("passes the search to the loader and starts the list without waiting", async () => {

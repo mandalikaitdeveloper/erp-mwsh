@@ -46,6 +46,39 @@ const hasLiteralRoot = (key: Node | undefined): boolean => {
     return array !== undefined && isLiteral(array.getElements()[0]);
 };
 
+/** Query option objects of `useQueries({ queries })`: an array literal, or a `.map` callback that returns objects. */
+const useQueriesOptions = (call: Node): Node[] => {
+    const first = call.asKind(SyntaxKind.CallExpression)?.getArguments()[0];
+    const queries = first
+        ?.asKind(SyntaxKind.ObjectLiteralExpression)
+        ?.getProperty("queries")
+        ?.asKind(SyntaxKind.PropertyAssignment)
+        ?.getInitializer();
+    if (queries === undefined) return [];
+    const array = queries.asKind(SyntaxKind.ArrayLiteralExpression);
+    if (array !== undefined) return array.getElements();
+    const mapCall = queries.asKind(SyntaxKind.CallExpression);
+    const callback = mapCall?.getArguments()[0];
+    if (mapCall === undefined || calleeName(mapCall) !== "map" || callback === undefined) return [];
+    const fn = callback.asKind(SyntaxKind.ArrowFunction) ?? callback.asKind(SyntaxKind.FunctionExpression);
+    if (fn === undefined) return [];
+    const body = fn.getBody();
+    if (!Node.isBlock(body)) return [body];
+    return body.getDescendantsOfKind(SyntaxKind.ReturnStatement).flatMap((ret) => {
+        const expr = ret.getExpression();
+        return expr === undefined ? [] : [expr];
+    });
+};
+
+const queryKeyProp = (node: Node) => {
+    let target: Node = node;
+    while (Node.isParenthesizedExpression(target)) target = target.getExpression();
+    return target
+        .asKind(SyntaxKind.ObjectLiteralExpression)
+        ?.getProperty("queryKey")
+        ?.asKind(SyntaxKind.PropertyAssignment);
+};
+
 export const collectFa06 = (project: Project): Finding[] => {
     const findings: Finding[] = [];
     for (const sf of webProductionFiles(project)) {
@@ -62,7 +95,24 @@ export const collectFa06 = (project: Project): Finding[] => {
                 ?.asKind(SyntaxKind.PropertyAssignment);
             const key = keyProp?.getInitializer();
 
-            if (DEFINING.has(name) && key !== undefined) {
+            if (name === "useQueries") {
+                for (const option of useQueriesOptions(call)) {
+                    const prop = queryKeyProp(option);
+                    const init = prop?.getInitializer();
+                    if (prop === undefined || init === undefined) continue;
+                    if (init.asKind(SyntaxKind.ArrayLiteralExpression) !== undefined || isLiteral(init)) {
+                        findings.push(
+                            finding(
+                                "FA06",
+                                "error",
+                                prop,
+                                `${path}::${name}`,
+                                `'${name}' defines an inline queryKey — move queryKey and queryFn into the feature's *.queries.ts factory (FA06)`,
+                            ),
+                        );
+                    }
+                }
+            } else if (DEFINING.has(name) && key !== undefined) {
                 const array = key.asKind(SyntaxKind.ArrayLiteralExpression);
                 if (array !== undefined || isLiteral(key)) {
                     findings.push(

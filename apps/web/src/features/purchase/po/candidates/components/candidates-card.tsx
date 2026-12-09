@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
-import { poPermission } from "../../po-permissions";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import { printFailureMessage } from "@/lib/utils/print-host";
 
 export function PurchaseOrderCandidatesCard({

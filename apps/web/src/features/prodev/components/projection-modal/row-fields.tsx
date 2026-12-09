@@ -2,7 +2,7 @@ import { Controller, type Control, type FieldPath } from "react-hook-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectFilter, type Option } from "@/components/ui/form/select";
 import { Input } from "@/components/ui/input";
-import type { ProjectionFormValues } from "../../projection-form.schema";
+import type { ProjectionFormValues } from "@/features/prodev/projection-form.schema";
 
 type Name = FieldPath<ProjectionFormValues>;
 

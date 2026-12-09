@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { UseFormReturn } from "react-hook-form";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { poQueries } from "../../po.queries";
+import { poQueries } from "@/features/purchase/po/po.queries";
 import { buildDefaultValues } from "./po-editor-defaults";
 import { diffDraftValues, type DraftDiffLabels, type DraftDifference } from "./po-draft-diff";
 import type { PurchaseOrderFormValues } from "./po.form.schema";

@@ -35,7 +35,7 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
-import { useActionCorrectStockOpnameCounts, type StockOpnameCorrectionSlot } from "../../use.stock-opname";
+import { useActionCorrectStockOpnameCounts, type StockOpnameCorrectionSlot } from "@/features/warehouse/stock-opname/use.stock-opname";
 import { buildValidatedCountRows, mapCountRowServerErrors } from "./count-helpers";
 import type { CountDraftMap } from "./item-columns";
 

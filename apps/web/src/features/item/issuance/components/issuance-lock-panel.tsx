@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { RequestItemIssuanceLockDTO } from "@erp/shared/item/issuance/issuance.schema";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
-import { UNCERTAIN_MESSAGE, UNCERTAIN_TITLE } from "../../item-messages";
+import { UNCERTAIN_MESSAGE, UNCERTAIN_TITLE } from "@/features/item/item-messages";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

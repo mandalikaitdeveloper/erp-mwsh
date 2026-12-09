@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef } from "react";
-import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
@@ -9,6 +9,7 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import * as unitService from "./unit.service";
+import { INVENTORY_UNIT_KEY, inventoryUnitQueries } from "./unit.queries";
 import {
     QueryUnitSchema,
     type QueryUnitDTO,
@@ -23,14 +24,8 @@ export function useInventoryUnit(params?: QueryUnitDTO, id?: number) {
     const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
     const isListActive = !!(params && !validId);
     const isDetailActive = !!(validId && !params);
-    const list = useQuery({
-        queryKey: ["inventory.unit", params],
-        queryFn: params && !validId ? () => unitService.list(params) : skipToken,
-    });
-    const detail = useQuery({
-        queryKey: ["inventory.unit", validId ? id : "noop"],
-        queryFn: validId && !params ? () => unitService.detail(id) : skipToken,
-    });
+    const list = useQuery(inventoryUnitQueries.list(isListActive ? params : undefined));
+    const detail = useQuery(inventoryUnitQueries.detail(isDetailActive ? id : undefined));
     return {
         units: list.data,
         unit: detail.data,
@@ -76,7 +71,7 @@ export function useFormInventoryUnit(options: UnitFormOptions = {}) {
         refreshQueryKeys: () =>
             qc
                 .getQueryCache()
-                .findAll({ queryKey: ["inventory.unit"], type: "active" })
+                .findAll({ queryKey: [INVENTORY_UNIT_KEY], type: "active" })
                 .map((query) => query.queryKey)
                 .filter((key) => typeof key[1] === "object" && key[1] !== null),
         onRefreshResult: options.onRefreshResult,
@@ -90,7 +85,7 @@ export function useFormInventoryUnit(options: UnitFormOptions = {}) {
                     ? { title: "Tambah Unit", message: "Unit berhasil ditambahkan" }
                     : { title: "Ubah Unit", message: "Unit berhasil diperbarui" },
             );
-            void qc.invalidateQueries({ queryKey: ["inventory.unit"], type: "all" });
+            void qc.invalidateQueries({ queryKey: [INVENTORY_UNIT_KEY], type: "all" });
         },
     });
 
@@ -129,7 +124,7 @@ export function useActionInventoryUnit() {
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
     const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["inventory.unit"], type: "all" });
+        qc.invalidateQueries({ queryKey: [INVENTORY_UNIT_KEY], type: "all" });
 
     const deleteUnit = useMutation<{ deleted: number }, ApiClientError, number>({
         mutationFn: (id) => unitService.deleteUnit(id),

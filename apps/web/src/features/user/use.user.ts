@@ -15,6 +15,8 @@ import type {
     ResponseUserDTO,
 } from "./user.schema";
 import type { RequestUserDTO } from "./user.schema";
+import { USER_LIST_KEY } from "@/features/rbac/rbac-keys";
+import { USER_DETAIL_KEY } from "./user.queries";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -38,7 +40,7 @@ export function useFormUser(id?: string) {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: ["user.list"], type: "all" });
+    const invalidate = () => qc.invalidateQueries({ queryKey: USER_LIST_KEY, type: "all" });
 
     const create = useMutation<ResponseUserDTO, ApiClientError, Omit<RequestUserDTO, "status">>({
         mutationFn: (body) => userService.create(body),
@@ -61,7 +63,7 @@ export function useFormUser(id?: string) {
         },
         onSuccess: () => {
             setNotif({ title: "Update Profil", message: "Profil berhasil diperbarui" });
-            if (id) qc.invalidateQueries({ queryKey: ["user.detail", id], type: "all" });
+            if (id) qc.invalidateQueries({ queryKey: [USER_DETAIL_KEY, id], type: "all" });
             invalidate();
         },
         onError: (err) => setErr({ message: err.message }),
@@ -76,8 +78,8 @@ export function useActionUser(id: string) {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const invalidate = () => {
-        qc.invalidateQueries({ queryKey: ["user.list"], type: "all" });
-        qc.invalidateQueries({ queryKey: ["user.detail", id], type: "all" });
+        qc.invalidateQueries({ queryKey: USER_LIST_KEY, type: "all" });
+        qc.invalidateQueries({ queryKey: [USER_DETAIL_KEY, id], type: "all" });
     };
 
     const changeRole = useMutation<

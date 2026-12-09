@@ -1,7 +1,7 @@
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
-import type { ItemIssuanceType } from "../../issuance.service";
-import { ISSUANCE_PERMS } from "../../components/issuance-labels";
+import type { ItemIssuanceType } from "@/features/item/issuance/issuance.service";
+import { ISSUANCE_PERMS } from "@/features/item/issuance/components/issuance-labels";
 
 interface ImportExecuteSectionProps {
   type: ItemIssuanceType;

@@ -9,8 +9,11 @@ import type {
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { QueryRmWorkOrderHistoryDTO } from "@erp/shared/forecast/rm/work-order.schema";
 
+// Root key of every forecast RM query. A cache helper addresses it by this constant (FA06).
+export const FORECAST_RM_KEY = "forecast-rm";
+
 export const forecastRmKeys = {
-    all: ["forecast-rm"] as const,
+    all: [FORECAST_RM_KEY] as const,
     list: (params: QueryForecastRmDTO) => [...forecastRmKeys.all, "list", params] as const,
     runStatus: (jobId: string) => [...forecastRmKeys.all, "run", jobId] as const,
     workOrders: (params: ForecastRmWorkOrderQueryDTO) => [...forecastRmKeys.all, "workorders", params] as const,

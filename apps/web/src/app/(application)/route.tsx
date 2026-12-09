@@ -3,13 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { MenuSearch } from "@/components/layout/menu-search";
+import { SIDEBAR_COLLAPSED_KEY } from "@/components/layout/sidebar-storage";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ActAsBanner } from "@/features/me/act-as/components/act-as-banner";
 import { decideShell } from "@/features/auth/auth.shell";
 import { cn } from "@/lib/utils";
 import { isEditableTarget } from "@/lib/keyboard";
-
-const SIDEBAR_COLLAPSED_KEY = "flamboyan.sidebar.collapsed";
 
 export const Route = createFileRoute("/(application)")({
   // Shell terproteksi: gate + bootstrap token (refresh dari cookie) jalan di CLIENT saat hydration.

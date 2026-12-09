@@ -14,7 +14,7 @@ import { stockLineText } from "../paired-fg-stock.labels";
 import { formatRmQuantity, planningNeedCells, workOrderReviewState, type WorkOrderReviewState } from "../recommendation-state";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import type { getForecastRmColumns } from "./columns";
-import { ForecastModelSummary } from "../../components/forecast-model-summary";
+import { ForecastModelSummary } from "@/features/forecast/components/forecast-model-summary";
 import { FormulaHint } from "./column-cells";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
 import { formatPeriodMonthLabel } from "@/shared/period-month-options";

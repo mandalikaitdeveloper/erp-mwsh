@@ -14,12 +14,12 @@ import { Button } from "@/components/ui/button";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
-import { useActionUser } from "../../use.user";
+import { useActionUser } from "@/features/user/use.user";
 import {
     RequestUserSchema,
     STATUS_OPTIONS,
     type ResponseUserDTO,
-} from "../../user.schema";
+} from "@/features/user/user.schema";
 
 const ChangeStatusSchema = RequestUserSchema.pick({ status: true });
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };

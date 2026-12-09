@@ -23,10 +23,11 @@ import type {
 import type {
     ResponseDocumentAttachmentDTO,
 } from "@erp/shared/inventory/document-attachment/document-attachment.schema";
+import { INVENTORY_FG_STOCK_REJECT_KEY } from "./reject.queries";
 
 export const invalidateAllFGStockCaches = (qc: QueryClient) =>
     Promise.all([
-        qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" }),
+        qc.invalidateQueries({ queryKey: [INVENTORY_FG_STOCK_REJECT_KEY], type: "all" }),
         qc.invalidateQueries({ queryKey: [INVENTORY_FG_STOCK_KEY], type: "all" }),
         qc.invalidateQueries({ queryKey: [INVENTORY_FG_STOCK_SUMMARY_KEY], type: "all" }),
         qc.invalidateQueries({ queryKey: OUTLET_STOCK_QUERY_ROOT, type: "all" }),
@@ -108,7 +109,7 @@ export function useActionRejectFG(open?: boolean) {
     }, [open, resetReverseIdempotencyKey]);
 
     const invalidateRejectsOnly = () =>
-        qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" });
+        qc.invalidateQueries({ queryKey: [INVENTORY_FG_STOCK_REJECT_KEY], type: "all" });
 
     const reverse = useMutation<
         ResponseRejectFGDTO,

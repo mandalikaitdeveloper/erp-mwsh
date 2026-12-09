@@ -19,6 +19,7 @@ import type {
     QueryFragranceDTO,
     ResponseFragranceExportRowsDTO,
 } from "./fragrance.schema";
+import { FRAGRANCE_SUPPLIER_KEY } from "./fragrance.queries";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -53,7 +54,7 @@ export function useFragranceForm() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const invalidate = () => {
-        void qc.invalidateQueries({ queryKey: ["fragrance-suppliers"], type: "all" });
+        void qc.invalidateQueries({ queryKey: [FRAGRANCE_SUPPLIER_KEY], type: "all" });
         void qc.invalidateQueries({
             predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
             type: "all",
@@ -96,7 +97,7 @@ export function useFragranceActions() {
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
     const invalidate = () => {
-        void qc.invalidateQueries({ queryKey: ["fragrance-suppliers"], type: "all" });
+        void qc.invalidateQueries({ queryKey: [FRAGRANCE_SUPPLIER_KEY], type: "all" });
         void qc.invalidateQueries({
             predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
             type: "all",
