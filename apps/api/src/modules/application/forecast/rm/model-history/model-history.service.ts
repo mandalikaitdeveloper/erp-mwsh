@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
+import { EXCLUDED_FORECAST_SKUS } from "@erp/shared/forecast/rm/planning-constants";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import {
   RM_MODEL_HISTORY_MAX_ITEMS,
@@ -11,17 +12,22 @@ import {
 const decimalOrNull = (value: Prisma.Decimal | null): number | null =>
   value === null ? null : Number(value);
 
-/** Model decisions of one RM, newest run period first, at most 36 (BR10, D-3). */
-export const listModelHistory = async (rmSlug: string): Promise<ResponseRmModelHistoryDTO> => {
-  const rm = await prisma.rawMaterial.findFirst({
-    where: { slug: rmSlug, deleted_at: null },
-    select: { id: true, slug: true, barcode: true, name: true },
+/** Model decisions of one item, newest run period first, at most 36 (BR10, D-3). Old RM decisions never show (BR3). */
+export const listModelHistory = async (itemId: string): Promise<ResponseRmModelHistoryDTO> => {
+  const item = await prisma.item.findFirst({
+    where: {
+      id: itemId,
+      deleted_at: null,
+      sku: { notIn: [...EXCLUDED_FORECAST_SKUS] },
+      OR: [{ type: "RM" }, { type: "FG", plan_purchase: true }],
+    },
+    select: { id: true, sku: true, name: true, type: true },
   });
-  if (!rm) throw new NotFoundError("RM tidak ditemukan");
+  if (!item) throw new NotFoundError("Item tidak ditemukan / tidak eligible forecast");
 
-  // The unique index (rm_id, year, month) serves this read in reverse order.
+  // The unique index (item_id, year, month) serves this read in reverse order.
   const decisions = await prisma.rmForecastModelDecision.findMany({
-    where: { rm_id: rm.id },
+    where: { item_id: item.id },
     orderBy: [{ year: "desc" }, { month: "desc" }],
     take: RM_MODEL_HISTORY_MAX_ITEMS,
     select: {
@@ -35,9 +41,10 @@ export const listModelHistory = async (rmSlug: string): Promise<ResponseRmModelH
   });
 
   return ResponseRmModelHistorySchema.parse({
-    rm_slug: rm.slug,
-    rm_code: rm.barcode,
-    rm_name: rm.name,
+    item_id: item.id,
+    sku: item.sku,
+    name: item.name,
+    item_type: item.type,
     items: decisions.map((decision) => ({
       ...decision,
       previous_mape: decimalOrNull(decision.previous_mape),

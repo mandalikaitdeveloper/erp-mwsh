@@ -46,8 +46,32 @@ import {
 import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { RequestRmWorkOrderSaveDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { assertWorkOrderPeriodOpen, mapWorkOrder } from "./internal/rm-work-order.shared.js";
-import { assertRmWritable } from "./internal/rm-write-eligibility.shared.js";
-import { WRITER_GATE, assertWorkOrderUnits, lockUnitsOfRmPeriod } from "../internal/sign-off/recommendation-gate.shared.js";
+import { lockWritableItem, type WritableItem } from "./internal/rm-write-eligibility.shared.js";
+import {
+    WRITER_GATE,
+    assertWorkOrderUnits,
+    lockUnitsOfItemPeriod,
+    lockUnitsOfWorkOrderId,
+} from "../internal/sign-off/recommendation-gate.shared.js";
+import {
+    approveWorkOrderWithClient,
+    deleteCorrectionWithClient,
+    saveCorrectionWithClient,
+} from "./internal/rm-work-order.shared.js";
+import { resolveFallbackPlanningGroup, resolvePlanningGroup } from "./internal/rm-planning.utils.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import { ResponsePurchaseRmCandidateWorkOrderSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import type {
+    RequestPurchaseRmCandidateApproveDTO,
+    RequestPurchaseRmCandidateCorrectionDTO,
+    RequestPurchaseRmCandidateCorrectionDeleteDTO,
+    ResponsePurchaseRmCandidateCorrectionDTO,
+    ResponsePurchaseRmCandidateCorrectionDeleteDTO,
+    ResponsePurchaseRmCandidateWorkOrderDTO,
+} from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { ForbiddenError } from "../../../../lib/errors.js";
+import type { RequestUser } from "../../../../types/index.js";
 import { GENERAL_WORK_ORDER_WHERE, generalWorkOrderSql } from "./internal/rm-work-order-source.shared.js";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import {
@@ -56,6 +80,7 @@ import {
     getRmPlanningReport,
 } from "./internal/rm-planning.report.shared.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { applyRecommendationSettings } from "./internal/rm-recommendation-settings.shared.js";
 import { toForecastSafetySettings } from "../internal/forecast.safety-scope.shared.js";
 
@@ -73,15 +98,9 @@ const toCsv = (headers: string[], rows: Record<string, unknown>[]): Buffer => {
     return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };
 
-/**
- * T10 adapter (type level only). The wire contract names an item by `item_id` (BR19), but the write services below still
- * read the legacy slug fields until T11 and S3b-2 re-key them. The controller maps `item_id` into these fields. Remove with T11.
- */
-type LegacySlugFields = { rm_slug: string; rm_slugs: string[] };
-
+/** S3b-2 (BR22): the run still plans old RM rows. It moves to `item_id` with the run task. */
 export const run = async (
-    body: Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "horizon" | "model_used"> &
-        Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>,
+    body: Parameters<typeof runRmForecast>[1],
     actorEmail: string,
 ): Promise<ResponseForecastRmRunDTO> => runRmForecast(prisma, body, actorEmail);
 
@@ -144,20 +163,21 @@ export const listOpenPo = async (
 ): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> =>
     getForecastRmOpenPo(prisma, item_id, query);
 
+// S3b-2 boundary (BR22, BR25): the manual update, the safety ratio, the safety percentage, and the two resets write the
+// old RM forecast rows by slug. They take `item_id` on the wire now and hand it down as the slug, so an item id finds no
+// old RM row (404) and no item row changes before the run task moves them.
 export const updateManual = async (
-    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "month" | "year">> &
+    body: Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year">> &
         Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
-    updateManualRmForecast(prisma, body, actorEmail);
+    updateManualRmForecast(prisma, { ...body, rm_slug: body.item_id }, actorEmail);
 
 export const upsertSafetyRatio = async (
-    body: Required<
-        Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "month" | "year" | "add_ss_ratio">
-    >,
+    body: Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year" | "add_ss_ratio">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
-    updateSafetyRatioRm(prisma, body, actorEmail);
+    updateSafetyRatioRm(prisma, { ...body, rm_slug: body.item_id }, actorEmail);
 
 export const finalize = async (
     data: Required<Pick<RequestForecastRmDTO, "month" | "year">>,
@@ -178,129 +198,129 @@ export const deleteByPeriod = async (
     deleteForecastRmByPeriod(prisma, data, actor);
 
 export const resetByRm = async (
-    rm_slug: string,
+    item_id: string,
     month: number,
     year: number,
     actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> =>
-    resetForecastRmByRm(prisma, rm_slug, month, year, actor);
+    resetForecastRmByRm(prisma, item_id, month, year, actor);
 
 export const bulkReset = async (
-    rm_slugs: string[],
+    item_ids: string[],
     month: number,
     year: number,
     actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> =>
-    bulkResetForecastRm(prisma, rm_slugs, month, year, actor);
+    bulkResetForecastRm(prisma, item_ids, month, year, actor);
 
 export const upsertTotalNeedHorizon = async (
-    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "total_need_horizon">>,
+    body: Required<Pick<RequestForecastRmDTO, "item_id" | "total_need_horizon">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
     upsertTotalNeedHorizonRm(prisma, body, actorEmail);
 
 export const upsertSafetyPercentage = async (
-    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestForecastRmDTO, "safety_percentage">>,
+    body: Required<Pick<RequestForecastRmDTO, "item_id" | "safety_percentage">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
-    upsertSafetyPercentageRm(prisma, body, actorEmail);
+    upsertSafetyPercentageRm(prisma, { ...body, rm_slug: body.item_id }, actorEmail);
 
 export const setPlanningHorizon = async (
-    body: Required<Pick<LegacySlugFields, "rm_slugs"> & Pick<RequestRmPlanningDTO, "total_need_horizon">>,
+    body: Required<Pick<RequestRmPlanningDTO, "item_ids" | "total_need_horizon">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmCountDTO> =>
     setPlanningHorizonShared(prisma, body, actorEmail);
 
 export const savePlanningOverride = async (
-    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestRmPlanningDTO, "month" | "year" | "quantity">>,
+    body: Required<Pick<RequestRmPlanningDTO, "item_id" | "month" | "year" | "quantity">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
     savePlanningOverrideShared(prisma, body, actorEmail);
 
 export const resetPlanningOverride = async (
-    body: Required<Pick<LegacySlugFields, "rm_slug"> & Pick<RequestRmPlanningDTO, "month" | "year">>,
+    body: Required<Pick<RequestRmPlanningDTO, "item_id" | "month" | "year">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
     resetPlanningOverrideShared(prisma, body, actorEmail);
 
 export const setPlanningVisibility = async (
-    body: Required<Pick<LegacySlugFields, "rm_slugs"> & Pick<RequestRmPlanningDTO, "month" | "year" | "hidden">>,
+    body: Required<Pick<RequestRmPlanningDTO, "item_ids" | "month" | "year" | "hidden">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmCountDTO> =>
     setPlanningVisibilityShared(prisma, body, actorEmail);
 
-type WorkOrderSaveInput = RequestRmWorkOrderSaveDTO & Pick<LegacySlugFields, "rm_slug">;
-
-const lockActiveWorkOrderRm = async (tx: Prisma.TransactionClient, rmSlug: string): Promise<{ id: string }> => {
-    const rows = await tx.$queryRaw<Array<{ id: string; is_others: boolean }>>(Prisma.sql`
-        SELECT id, is_others FROM "raw_materials"
-        WHERE slug = ${rmSlug} AND deleted_at IS NULL
-        FOR UPDATE
-    `);
-    const rm = rows[0];
-    if (!rm) throw new NotFoundError("RM tidak ditemukan");
-    // BE-SEC-04: an excluded Others RM answers the same 404 as the detail read.
-    await assertRmWritable(tx, [rm]);
-    return { id: rm.id };
+/** SKU of each item for the activity log (S02). Unknown ids are left out; the log falls back to the id. */
+export const skusOf = async (itemIds: readonly string[]): Promise<Map<string, string>> => {
+    const rows = await prisma.item.findMany({ where: { id: { in: [...new Set(itemIds)] } }, select: { id: true, sku: true } });
+    return new Map(rows.map((row) => [row.id, row.sku]));
 };
 
-
 export const saveWorkOrder = async (
-    body: WorkOrderSaveInput,
+    body: RequestRmWorkOrderSaveDTO,
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     return prisma.$transaction(async (tx) => {
-        const gate = await lockUnitsOfRmPeriod(tx, body.rm_slug, body.month, body.year);
-        const rm = await lockActiveWorkOrderRm(tx, body.rm_slug);
-        await assertWorkOrderPeriodOpen(tx, rm.id, body.month, body.year);
+        // The unit lock comes before the row locks (wo-signature flow → Concurrency).
+        const gate = await lockUnitsOfItemPeriod(tx, body.item_id, body.month, body.year);
+        const item = await lockWritableItem(tx, body.item_id);
+        const owner = { id: item.id, itemType: item.type } as const;
+        await assertWorkOrderPeriodOpen(tx, owner, body.month, body.year);
         const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null }>>(Prisma.sql`
           SELECT id, version, quantity, status, approved_by, approved_at FROM "rm_work_orders"
-          WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} AND ${generalWorkOrderSql()} FOR UPDATE
+          WHERE item_id = ${item.id} AND month = ${body.month} AND year = ${body.year} AND ${generalWorkOrderSql()} FOR UPDATE
         `);
         const current = rows[0];
         // BR22: a DIAJUKAN or DIRILIS unit refuses create, change, and reset (after the unit and row locks).
-        if (gate) await assertWorkOrderUnits(tx, gate.refs, gate.units, WRITER_GATE);
+        // An item Work Order is never ungated: the unit of a live item always resolves to a group.
+        if (!gate) throw new NotFoundError("Item tidak ditemukan / tidak eligible forecast");
+        await assertWorkOrderUnits(tx, gate.refs, gate.units, WRITER_GATE);
         if ((current?.id ?? null) !== body.expected_work_order_id || (current?.version ?? 0) !== body.expected_version) {
             throw new ConflictError("Work Order berubah. Muat ulang sebelum menyimpan", "STALE_RM_WORK_ORDER");
         }
-        if (current) {
-            const allocations = await tx.pOWorkOrderAllocation.count({ where: { work_order_id: current.id } });
-            if (allocations > 0) throw new ConflictError("Work Order sudah digunakan Purchase Order", "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS");
-            const nextStatus = current.status === "APPROVED" ? "DRAFT" : current.status;
-            if (current.quantity.equals(new Prisma.Decimal(body.work_order_quantity))) return mapWorkOrder(current);
-            const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
-                quantity: body.work_order_quantity, status: nextStatus, version: { increment: 1 },
-                approved_by: nextStatus === "DRAFT" ? null : current.approved_by,
-                approved_at: nextStatus === "DRAFT" ? null : current.approved_at,
-                // BR13: a demoted Work Order also loses the approval name and signature snapshot.
-                ...(nextStatus === "DRAFT" ? { approved_by_name: null, approved_signature_id: null } : {}),
-                // A demoted Work Order loses its locked snapshot; the next approval locks afresh.
-                ...(nextStatus === "DRAFT" ? { exchange_rate_history_id: null } : {}),
-                updated_by: actorEmail,
+        try {
+            if (current) {
+                const allocations = await tx.pOWorkOrderAllocation.count({ where: { work_order_id: current.id } });
+                if (allocations > 0) throw new ConflictError("Work Order sudah digunakan Purchase Order", "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS");
+                const nextStatus = current.status === "APPROVED" ? "DRAFT" : current.status;
+                if (current.quantity.equals(new Prisma.Decimal(body.work_order_quantity))) return mapWorkOrder(current);
+                const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
+                    quantity: body.work_order_quantity, status: nextStatus, version: { increment: 1 },
+                    approved_by: nextStatus === "DRAFT" ? null : current.approved_by,
+                    approved_at: nextStatus === "DRAFT" ? null : current.approved_at,
+                    // BR13: a demoted Work Order also loses the approval name and signature snapshot.
+                    ...(nextStatus === "DRAFT" ? { approved_by_name: null, approved_signature_id: null } : {}),
+                    // A demoted Work Order loses its locked snapshot; the next approval locks afresh.
+                    ...(nextStatus === "DRAFT" ? { exchange_rate_history_id: null } : {}),
+                    updated_by: actorEmail,
+                } });
+                await tx.rMWorkOrderChange.create({ data: {
+                    item_id: item.id, item_type: item.type, month: body.month, year: body.year, work_order_id: current.id,
+                    type: "QUANTITY_UPDATED", before: { quantity: current.quantity.toNumber(), status: current.status, version: current.version },
+                    after: { quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version }, created_by: actorEmail,
+                } });
+                return mapWorkOrder(updated);
+            }
+            const created = await tx.rMWorkOrder.create({ data: {
+                item_id: item.id, item_type: item.type, month: body.month, year: body.year, quantity: body.work_order_quantity,
+                created_by: actorEmail, updated_by: actorEmail,
             } });
             await tx.rMWorkOrderChange.create({ data: {
-                rm_id: rm.id, month: body.month, year: body.year, work_order_id: current.id,
-                type: "QUANTITY_UPDATED", before: { quantity: current.quantity.toNumber(), status: current.status, version: current.version },
-                after: { quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version }, created_by: actorEmail,
+                item_id: item.id, item_type: item.type, month: body.month, year: body.year, work_order_id: created.id,
+                type: "CREATED", before: Prisma.DbNull,
+                after: { quantity: created.quantity.toNumber(), status: created.status, version: created.version }, created_by: actorEmail,
             } });
-            return mapWorkOrder(updated);
+            return mapWorkOrder(created);
+        } catch (err) {
+            // AB3: the partial unique key on (item_id, month, year) for GENERAL rows refuses a second row; the loser retries.
+            if (isPrismaUniqueError(err)) throw new ConflictError("Work Order berubah. Muat ulang sebelum menyimpan", "STALE_RM_WORK_ORDER");
+            throw err;
         }
-        const created = await tx.rMWorkOrder.create({ data: {
-            rm_id: rm.id, month: body.month, year: body.year, quantity: body.work_order_quantity,
-            created_by: actorEmail, updated_by: actorEmail,
-        } });
-        await tx.rMWorkOrderChange.create({ data: {
-            rm_id: rm.id, month: body.month, year: body.year, work_order_id: created.id,
-            type: "CREATED", before: Prisma.DbNull,
-            after: { quantity: created.quantity.toNumber(), status: created.status, version: created.version }, created_by: actorEmail,
-        } });
-        return mapWorkOrder(created);
     });
 };
 
 
 export const resetWorkOrder = async (
-    rm_slug: string,
+    item_id: string,
     month: number,
     year: number,
     expectedWorkOrderId: number,
@@ -308,13 +328,13 @@ export const resetWorkOrder = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     return prisma.$transaction(async (tx) => {
-        const gate = await lockUnitsOfRmPeriod(tx, rm_slug, month, year);
-        const rm = await lockActiveWorkOrderRm(tx, rm_slug);
-        await assertWorkOrderPeriodOpen(tx, rm.id, month, year);
+        const gate = await lockUnitsOfItemPeriod(tx, item_id, month, year);
+        const item = await lockWritableItem(tx, item_id);
+        const owner = { id: item.id, itemType: item.type } as const;
+        await assertWorkOrderPeriodOpen(tx, owner, month, year);
         const locked = await tx.$queryRaw<
             Array<{
                 id: number;
-                rm_id: string;
                 month: number;
                 year: number;
                 quantity: Prisma.Decimal;
@@ -324,13 +344,14 @@ export const resetWorkOrder = async (
                 approved_at: Date | null;
             }>
         >`
-            SELECT id, rm_id, month, year, quantity, status, version, approved_by, approved_at
+            SELECT id, month, year, quantity, status, version, approved_by, approved_at
             FROM "rm_work_orders"
-            WHERE rm_id = ${rm.id} AND month = ${month} AND year = ${year} AND ${generalWorkOrderSql()}
+            WHERE item_id = ${item.id} AND month = ${month} AND year = ${year} AND ${generalWorkOrderSql()}
             FOR UPDATE
         `;
         const row = locked[0];
-        if (gate) await assertWorkOrderUnits(tx, gate.refs, gate.units, WRITER_GATE);
+        if (!gate) throw new NotFoundError("Item tidak ditemukan / tidak eligible forecast");
+        await assertWorkOrderUnits(tx, gate.refs, gate.units, WRITER_GATE);
         if (!row) throw new NotFoundError("Workorder tidak ditemukan");
         if (row.id !== expectedWorkOrderId || row.version !== expectedVersion) throw new ConflictError("Work Order berubah. Muat ulang sebelum reset", "STALE_RM_WORK_ORDER");
 
@@ -357,13 +378,100 @@ export const resetWorkOrder = async (
         }
 
         await tx.rMWorkOrderChange.create({ data: {
-            rm_id: row.rm_id, month: row.month, year: row.year, work_order_id: row.id,
+            item_id: item.id, item_type: item.type, month: row.month, year: row.year, work_order_id: row.id,
             type: "RESET", before: { quantity: row.quantity.toNumber(), status: row.status, version: row.version },
             after: { deleted: true }, created_by: actorEmail,
         } });
         await tx.rMWorkOrder.delete({ where: { id: row.id } });
         return mapWorkOrder(row);
     });
+};
+
+type ItemPurchaseBucket = "FRAGRANCE" | "LOCAL" | "IMPORT";
+type CandidateAction = "candidate-approve" | "candidate-correction";
+
+const BUCKET_BY_GROUP: Partial<Record<RmPlanningGroupDTO, ItemPurchaseBucket>> = {
+    FFO: "FRAGRANCE", FP_IMPORT: "IMPORT", FP_LOCAL: "LOCAL",
+};
+
+const CANDIDATE_KEYS = {
+    FRAGRANCE: { "candidate-approve": PERMISSIONS.purchase.fragranceCandidateApprove, "candidate-correction": PERMISSIONS.purchase.fragranceCandidateCorrection },
+    LOCAL: { "candidate-approve": PERMISSIONS.purchase.localCandidateApprove, "candidate-correction": PERMISSIONS.purchase.localCandidateCorrection },
+    IMPORT: { "candidate-approve": PERMISSIONS.purchase.importCandidateApprove, "candidate-correction": PERMISSIONS.purchase.importCandidateCorrection },
+} as const;
+
+/**
+ * Purchase bucket of an item (BR10, BR13): its preferred `item_suppliers` bucket, before the TESTER override, so a Kertas
+ * Tester item still approves with its supplier bucket key. Without a valid preferred supplier the category default
+ * decides, as the planning group does. Read in the write transaction, after the item row lock.
+ */
+const purchaseBucketOf = async (tx: Prisma.TransactionClient, item: WritableItem): Promise<ItemPurchaseBucket> => {
+    const [preferred, row] = await Promise.all([
+        tx.itemSupplier.findMany({
+            where: { item_id: item.id, is_preferred: true, supplier: { deleted_at: null } },
+            select: { supplier: { select: { is_fragrance: true, source: true } } },
+            orderBy: { id: "asc" },
+        }),
+        tx.item.findUnique({ where: { id: item.id }, select: { category: { select: { slug: true } } } }),
+    ]);
+    const group = resolvePlanningGroup(preferred.map((entry) => entry.supplier)) ?? resolveFallbackPlanningGroup(row?.category.slug);
+    return BUCKET_BY_GROUP[group] ?? "IMPORT";
+};
+
+/** The actor needs the candidate key of the item's bucket (AC17b). A system token passes. */
+const assertBucketPermission = (actor: RequestUser, bucket: ItemPurchaseBucket, action: CandidateAction): void => {
+    const permission = CANDIDATE_KEYS[bucket][action];
+    if (actor.is_system || actor.perms.includes(permission)) return;
+    throw new ForbiddenError(`Permission required: ${permission}`);
+};
+
+/**
+ * Approves the GENERAL Work Order of an item from the Recommendation (BR13, wo-signature BR12, BR25). The rules are the
+ * ones of the Purchase candidate approve: `approveWorkOrderWithClient` runs on the item owner. The unit lock comes before
+ * the item row lock; the bucket key is checked after the lock, in the same transaction.
+ */
+export const approveItemWorkOrder = async (
+    itemId: string,
+    body: RequestPurchaseRmCandidateApproveDTO,
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<ResponsePurchaseRmCandidateWorkOrderDTO> =>
+    prisma.$transaction(async (tx) => {
+        const locked = await lockUnitsOfWorkOrderId(tx, body.work_order_id);
+        const item = await lockWritableItem(tx, itemId);
+        assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-approve");
+        return ResponsePurchaseRmCandidateWorkOrderSchema.parse(
+            await approveWorkOrderWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked),
+        );
+    });
+
+/** Saves the recommendation correction of an item (wo-signature BR29). Same rules as the Purchase candidate correction. */
+export const saveItemCorrection = async (
+    itemId: string,
+    body: RequestPurchaseRmCandidateCorrectionDTO,
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<ResponsePurchaseRmCandidateCorrectionDTO> =>
+    prisma.$transaction(async (tx) => {
+        const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
+        const item = await lockWritableItem(tx, itemId);
+        assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-correction");
+        return saveCorrectionWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked);
+    });
+
+export const deleteItemCorrection = async (
+    itemId: string,
+    body: RequestPurchaseRmCandidateCorrectionDeleteDTO,
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<ResponsePurchaseRmCandidateCorrectionDeleteDTO> => {
+    await prisma.$transaction(async (tx) => {
+        const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
+        const item = await lockWritableItem(tx, itemId);
+        assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-correction");
+        await deleteCorrectionWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked);
+    });
+    return { message: "Usulan koreksi dihapus" };
 };
 
 type WorkOrderCoverageRow = {

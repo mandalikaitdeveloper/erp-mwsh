@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { logActivityForTransaction, type AuditActor } from "../../../../../lib/activity-logger.js";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { hasKey } from "../../../../../lib/utils/has-key.js";
 import type {
     QueryForecastRmDTO,
     ResponseForecastRmResetDTO,
@@ -8,25 +9,30 @@ import type {
 import type { ForecastRmResetDb } from "./rm-forecast.db.shared.js";
 import type { ForecastRmPeriodKey } from "./rm-forecast.types.shared.js";
 import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
-import { assertRmWritable, findExcludedOthersRmIds } from "./rm-write-eligibility.shared.js";
+import { assertRmWritable, findExcludedOthersItemIds, findExcludedOthersRmIds } from "./rm-write-eligibility.shared.js";
+
+/** Which key a reset reads: old RM rows by `rm_id` (S3b-2 paths) or item rows by `item_id` (BR3). */
+type OwnerColumn = "rm_id" | "item_id";
 
 const assertNoPurchaseAllocations = async (
     tx: Prisma.TransactionClient,
     month: number,
     year: number,
-    rmIds?: string[],
+    ownerIds?: string[],
     exactPeriod = false,
-    skippedRmIds: string[] = [],
+    skippedOwnerIds: string[] = [],
+    column: OwnerColumn = "rm_id",
 ): Promise<void> => {
-    if (rmIds?.length === 0) return;
+    if (ownerIds?.length === 0) return;
+    const owner = Prisma.raw(column);
     // Share the Work Order lock with PO allocation writers before checking references.
     const orders = await tx.$queryRaw<Array<{ id: number }>>(Prisma.sql`
         SELECT id FROM rm_work_orders
-        WHERE ${generalWorkOrderSql()} AND ${exactPeriod
+        WHERE ${generalWorkOrderSql()} AND ${owner} IS NOT NULL AND ${exactPeriod
             ? Prisma.sql`year = ${year} AND month = ${month}`
             : Prisma.sql`(year > ${year} OR (year = ${year} AND month >= ${month}))`}
-        ${rmIds ? Prisma.sql`AND rm_id IN (${Prisma.join(rmIds)})` : Prisma.empty}
-        ${skippedRmIds.length > 0 ? Prisma.sql`AND rm_id NOT IN (${Prisma.join(skippedRmIds)})` : Prisma.empty}
+        ${ownerIds ? Prisma.sql`AND ${owner} IN (${Prisma.join(ownerIds)})` : Prisma.empty}
+        ${skippedOwnerIds.length > 0 ? Prisma.sql`AND ${owner} NOT IN (${Prisma.join(skippedOwnerIds)})` : Prisma.empty}
         ORDER BY id FOR UPDATE
     `);
     if (orders.length === 0) return;
@@ -100,12 +106,13 @@ const lockResetRmForecasts = async (
         select: { rm_id: true, month: true, year: true },
         orderBy: [{ rm_id: "asc" }, { year: "asc" }, { month: "asc" }],
     });
-    if (rows.length === 0) return [];
+    const keyed = rows.filter(hasKey("rm_id"));
+    if (keyed.length === 0) return [];
     return tx.$queryRaw<ForecastRmPeriodKey[]>`
         SELECT rm_id, month, year
         FROM "rm_forecasts"
         WHERE (${Prisma.join(
-            rows.map(
+            keyed.map(
                 (row) =>
                     Prisma.sql`(rm_id = ${row.rm_id} AND month = ${row.month} AND year = ${row.year})`,
             ),
@@ -122,7 +129,7 @@ const excludedRmIdsOfForecastRows = async (
     tx: Prisma.TransactionClient,
     where: Prisma.RMForecastWhereInput,
 ): Promise<string[]> => {
-    const rows = await tx.rMForecast.findMany({ where, select: { rm_id: true }, distinct: ["rm_id"] });
+    const rows = (await tx.rMForecast.findMany({ where, select: { rm_id: true }, distinct: ["rm_id"] })).filter(hasKey("rm_id"));
     if (rows.length === 0) return [];
     const others = await tx.rawMaterial.findMany({
         where: { id: { in: rows.map((row) => row.rm_id) }, is_others: true },
@@ -131,6 +138,55 @@ const excludedRmIdsOfForecastRows = async (
     return [...(await findExcludedOthersRmIds(tx, others))];
 };
 
+type ForecastItemPeriodKey = { item_id: string; month: number; year: number };
+
+const buildForecastItemKeyWhere = (keys: ForecastItemPeriodKey[]): Prisma.RMForecastWhereInput => ({
+    OR: keys.map(({ item_id, month, year }) => ({ item_id, month, year })),
+});
+
+const buildSafetyStockItemResetWhere = (keys: ForecastItemPeriodKey[]): Prisma.RMSafetyStockWhereInput => ({
+    OR: keys.map(({ item_id, month, year }) => ({ item_id, month, year })),
+});
+
+/** Locks the unfinalized item rows of `where` in item id order and returns their keys. */
+const lockResetItemForecasts = async (
+    tx: Prisma.TransactionClient,
+    where: Prisma.RMForecastWhereInput,
+): Promise<ForecastItemPeriodKey[]> => {
+    const rows = (await tx.rMForecast.findMany({
+        where,
+        select: { item_id: true, month: true, year: true },
+        orderBy: [{ item_id: "asc" }, { year: "asc" }, { month: "asc" }],
+    })).filter(hasKey("item_id"));
+    if (rows.length === 0) return [];
+    return tx.$queryRaw<ForecastItemPeriodKey[]>`
+        SELECT item_id, month, year
+        FROM "rm_forecasts"
+        WHERE (${Prisma.join(
+            rows.map((row) => Prisma.sql`(item_id = ${row.item_id} AND month = ${row.month} AND year = ${row.year})`),
+            " OR ",
+        )})
+          AND status <> 'FINALIZED'
+        ORDER BY item_id ASC, year ASC, month ASC
+        FOR UPDATE
+    `;
+};
+
+// BE-SEC-04: the excluded Others items among the items that have a forecast row for `where`. A bulk write skips them.
+const excludedItemIdsOfForecastRows = async (
+    tx: Prisma.TransactionClient,
+    where: Prisma.RMForecastWhereInput,
+): Promise<string[]> => {
+    const rows = (await tx.rMForecast.findMany({ where, select: { item_id: true }, distinct: ["item_id"] })).filter(hasKey("item_id"));
+    if (rows.length === 0) return [];
+    const others = await tx.item.findMany({
+        where: { id: { in: rows.map((row) => row.item_id) }, is_others: true },
+        select: { id: true, type: true, is_others: true },
+    });
+    return [...(await findExcludedOthersItemIds(tx, others))];
+};
+
+/** Deletes the unfinalized item forecast and safety rows of one period. Old RM rows never change (BR3, BR20). */
 export const deleteForecastRmByPeriod = async (
     db: ForecastRmResetDb,
     data: Required<Pick<QueryForecastRmDTO, "month" | "year">>,
@@ -139,28 +195,24 @@ export const deleteForecastRmByPeriod = async (
     const month = Number(data.month);
     const year = Number(data.year);
     return db.$transaction(async (tx) => {
-        const periodWhere: Prisma.RMForecastWhereInput = { month, year };
-        // An excluded Others RM stays out of the delete and counts in skipped_count, as `total` still includes it.
-        const excludedRmIds = await excludedRmIdsOfForecastRows(tx, periodWhere);
-        await assertNoPurchaseAllocations(tx, month, year, undefined, true, excludedRmIds);
+        const periodWhere: Prisma.RMForecastWhereInput = { month, year, item_id: { not: null } };
+        // An excluded Others item stays out of the delete and counts in skipped_count, as `total` still includes it.
+        const excludedItemIds = await excludedItemIdsOfForecastRows(tx, periodWhere);
+        await assertNoPurchaseAllocations(tx, month, year, undefined, true, excludedItemIds, "item_id");
         const where: Prisma.RMForecastWhereInput = {
             ...periodWhere,
-            ...(excludedRmIds.length > 0 ? { rm_id: { notIn: excludedRmIds } } : {}),
+            ...(excludedItemIds.length > 0 ? { item_id: { notIn: excludedItemIds, not: null } } : {}),
             status: { not: "FINALIZED" },
         };
         const total = await tx.rMForecast.count({ where: periodWhere });
-        const resettableRows = await lockResetRmForecasts(tx, where);
+        const resettableRows = await lockResetItemForecasts(tx, where);
         const forecastResult =
             resettableRows.length > 0
-                ? await tx.rMForecast.deleteMany({
-                      where: buildForecastRmKeyWhere(resettableRows),
-                  })
+                ? await tx.rMForecast.deleteMany({ where: buildForecastItemKeyWhere(resettableRows) })
                 : { count: 0 };
         const safetyStockResult =
             resettableRows.length > 0
-                ? await tx.rMSafetyStock.deleteMany({
-                      where: buildSafetyStockRmResetWhere(resettableRows),
-                  })
+                ? await tx.rMSafetyStock.deleteMany({ where: buildSafetyStockItemResetWhere(resettableRows) })
                 : { count: 0 };
         const result = {
             forecast: forecastResult.count,

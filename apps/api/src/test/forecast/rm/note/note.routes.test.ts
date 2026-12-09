@@ -4,12 +4,18 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
+import { itemPlanningFixture } from "../fixtures/item-planning.fixture.js";
 import { ResponseRmNoteHistoryListSchema, ResponseRmNoteSaveSchema } from "@erp/shared/forecast/rm/note.schema";
 
-// Routes of docs/modules/forecast/rm-notes/api.md. Plan T3, N2. AC5, AB1, AB5, AB7.
+// Routes of docs/modules/forecast/rm-notes/api.md on items (S3b-1 T11, BR16, BR19). AC5, AC21, AB1, AB5, AB7.
 const BASE = "/api/app/forecast/rm/notes";
 const ACTOR_EMAIL = "rm-note-routes@test.local";
-const RM_ID = "rmnote-route-rm";
+const PREFIX = "RMNR-";
+const SKU = `${PREFIX}R1`;
+const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
+const fixture = itemPlanningFixture(PREFIX);
+// The id of the item of the test; set in beforeEach (the item id is a UUID).
+let RM_ID = "";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const json = (token: string) => ({ ...auth(token), "content-type": "application/json" });
 
@@ -22,9 +28,7 @@ let readToken: string;
 let adjustToken: string;
 
 async function cleanup(): Promise<void> {
-    await prisma.rmPlanningNoteRevision.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.rmPlanningNote.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await fixture.cleanup();
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR_EMAIL } });
 }
 
@@ -37,7 +41,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     await cleanup();
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, name: "RM note route" } });
+    RM_ID = (await fixture.createRm({ sku: SKU })).id;
 });
 afterEach(cleanup);
 
@@ -60,7 +64,7 @@ describe("RM notes: authentication and authorization", () => {
     test("AC5: forecast:rm:read reads the history (200) and cannot save (403)", async () => {
         expect((await history("", readToken)).status).toBe(200);
         expect((await put(body(), readToken)).status).toBe(403);
-        expect(await prisma.rmPlanningNote.count({ where: { rm_id: RM_ID } })).toBe(0);
+        expect(await prisma.rmPlanningNote.count({ where: { item_id: RM_ID } })).toBe(0);
     });
 
     test("forecast:rm:adjust saves; a system token passes every check", async () => {
@@ -80,6 +84,8 @@ describe("RM notes: save", () => {
         const logs = await prisma.loggingActivity.findMany({ where: { email: ACTOR_EMAIL } });
         expect(logs).toHaveLength(1);
         expect(logs[0]?.activity).toBe("UPDATE");
+        // S02: the log names the SKU, not the item id.
+        expect(JSON.stringify(logs[0])).toContain(SKU);
     });
 
     test("a clear returns null; a BR6 no-op writes no activity log", async () => {
@@ -102,16 +108,28 @@ describe("RM notes: save", () => {
         expect(res.status).toBe(409);
     });
 
-    test("an unknown RM answers 404", async () => {
-        expect((await put(body(), adjustToken, "rmnote-route-missing")).status).toBe(404);
-        expect((await history("", readToken, "rmnote-route-missing")).status).toBe(404);
+    test("AC21: a stale version answers 409 and writes no revision row", async () => {
+        await put(body());
+        const before = await prisma.rmPlanningNoteRevision.count({ where: { item_id: RM_ID } });
+
+        const res = await put(body({ text: "Lain", version: 0 }));
+
+        expect(res.status).toBe(409);
+        expect(await prisma.rmPlanningNoteRevision.count({ where: { item_id: RM_ID } })).toBe(before);
+        expect(await prisma.rmPlanningNote.findFirstOrThrow({ where: { item_id: RM_ID } })).toMatchObject({ note: "Order maju", version: 1 });
+    });
+
+    test("an unknown item answers 404 and an id that is not a UUID answers 422", async () => {
+        expect((await put(body(), adjustToken, UNKNOWN_ID)).status).toBe(404);
+        expect((await history("", readToken, UNKNOWN_ID)).status).toBe(404);
+        expect((await put(body(), adjustToken, "rmnote-route-missing")).status).toBe(422);
     });
 
     test("AB1: client-set and unknown fields answer 422", async () => {
-        for (const extra of [{ created_by: "x@y.z" }, { updated_by: "x" }, { rm_id: RM_ID }, { unknown: 1 }]) {
+        for (const extra of [{ created_by: "x@y.z" }, { updated_by: "x" }, { rm_id: RM_ID }, { unknown: 1 }, { rm_slug: SKU }, { item_id: RM_ID }]) {
             expect((await put(body(extra))).status).toBe(422);
         }
-        expect(await prisma.rmPlanningNote.count({ where: { rm_id: RM_ID } })).toBe(0);
+        expect(await prisma.rmPlanningNote.count({ where: { item_id: RM_ID } })).toBe(0);
     });
 
     test("AB5: a text over 2000 characters answers 422; a body over the limit answers 413", async () => {
@@ -149,16 +167,16 @@ describe("RM notes: history", () => {
 
     test("AB7: no route changes or deletes a revision", async () => {
         await put(body());
-        const revision = await prisma.rmPlanningNoteRevision.findFirstOrThrow({ where: { rm_id: RM_ID } });
+        const revision = await prisma.rmPlanningNoteRevision.findFirstOrThrow({ where: { item_id: RM_ID } });
 
         for (const method of ["PATCH", "DELETE", "PUT"] as const) {
             const res = await app.request(`${BASE}/${RM_ID}/history/${revision.id}`, { method, headers: json(superToken), body: JSON.stringify(body()) });
             expect(res.status).toBe(404);
         }
-        expect(await prisma.rmPlanningNoteRevision.count({ where: { rm_id: RM_ID } })).toBe(1);
+        expect(await prisma.rmPlanningNoteRevision.count({ where: { item_id: RM_ID } })).toBe(1);
     });
 
-    test("the /notes paths are not caught by the /:rm_slug route", async () => {
+    test("the /notes paths are not caught by the /:item_id route", async () => {
         const res = await history();
 
         expect(HistoryEnvelopeSchema.safeParse(await res.json()).success).toBe(true);

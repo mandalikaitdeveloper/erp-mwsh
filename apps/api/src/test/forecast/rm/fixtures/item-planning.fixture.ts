@@ -217,6 +217,23 @@ export function itemPlanningFixture(prefix: string) {
         });
     }
 
+    /** A preferred supplier of an item (BR10); the supplier code carries the prefix, so cleanup is scoped. */
+    async function addSupplier(itemId: string, suffix: string, kind: { fragrance?: boolean; source: "LOCAL" | "IMPORT" }): Promise<void> {
+        const supplier = await prisma.supplier.create({
+            data: {
+                code: `${upper}S${suffix}`,
+                name: `${upper}S ${suffix}`,
+                slug: slugOf(`supplier-${suffix}`),
+                is_fragrance: kind.fragrance ?? false,
+                source: kind.source,
+            },
+            select: { id: true },
+        });
+        await prisma.itemSupplier.create({
+            data: { item_id: itemId, supplier_id: supplier.id, unit_price: 1, currency: "IDR", is_preferred: true },
+        });
+    }
+
     let warehouseId: string | undefined;
 
     /** Live GOOD stock of an item in one STANDARD Warehouse (BR8). */
@@ -258,6 +275,20 @@ export function itemPlanningFixture(prefix: string) {
     async function cleanup(): Promise<void> {
         const itemWhere = { sku: { startsWith: prefix } };
         const where = { item: itemWhere };
+        // S3b-1 planning rows of the items (Restrict FKs go before the items; configuration rows cascade).
+        await prisma.rMWorkOrderChange.deleteMany({ where });
+        await prisma.rMRecommendationCorrection.deleteMany({ where });
+        await prisma.rMWorkOrder.deleteMany({ where });
+        await prisma.rmPlanningNoteRevision.deleteMany({ where });
+        await prisma.rmPlanningNote.deleteMany({ where });
+        await prisma.rMNeedOverride.deleteMany({ where });
+        await prisma.rMPlanningVisibility.deleteMany({ where });
+        await prisma.rawMaterialForecastParam.deleteMany({ where });
+        await prisma.rMForecast.deleteMany({ where });
+        await prisma.rMSafetyStock.deleteMany({ where });
+        await prisma.rmForecastModelDecision.deleteMany({ where });
+        await prisma.itemSupplier.deleteMany({ where });
+        await prisma.supplier.deleteMany({ where: { code: { startsWith: `${upper}S` } } });
         await prisma.forecast.deleteMany({ where });
         await prisma.fGSafetyStock.deleteMany({ where });
         await prisma.finishGoodForecastParam.deleteMany({ where });
@@ -275,5 +306,5 @@ export function itemPlanningFixture(prefix: string) {
         warehouseId = undefined;
     }
 
-    return { cleanup, pinSetting, restoreSetting, createConversion, createRm, createFg, createGroup, addIssuance, setRecipe, setForecast, setSafety, setStock };
+    return { cleanup, pinSetting, restoreSetting, createConversion, createRm, createFg, createGroup, addIssuance, addSupplier, setRecipe, setForecast, setSafety, setStock };
 }

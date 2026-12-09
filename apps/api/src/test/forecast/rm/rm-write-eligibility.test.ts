@@ -12,6 +12,7 @@ import {
     setPlanningHorizon,
     setPlanningVisibility,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.mutation.shared.js";
+import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 
 // BE-SEC-04, BR11: while FG Forecast is active, an Others RM outside every BOM-eligible recipe is not in Forecast RM.
@@ -73,18 +74,14 @@ async function rowCount(rmId: string): Promise<number> {
 
 type RmWrite = { name: string; run: (slug: string) => Promise<unknown> };
 
+// S3b-2 (BR22, BR25): these three still write old RM rows by slug. The writes of S3b-1 are in the item block below.
 const WRITES: RmWrite[] = [
     { name: "updateManualRmForecast", run: (slug) => updateManualRmForecast(prisma, { rm_slug: slug, ...PERIOD, final_forecast: 150 }, ACTOR) },
     { name: "updateSafetyRatioRm", run: (slug) => updateSafetyRatioRm(prisma, { rm_slug: slug, ...PERIOD, add_ss_ratio: 5 }, ACTOR) },
-    { name: "upsertTotalNeedHorizonRm", run: (slug) => upsertTotalNeedHorizonRm(prisma, { rm_slug: slug, total_need_horizon: 4 }, ACTOR) },
     { name: "upsertSafetyPercentageRm", run: (slug) => upsertSafetyPercentageRm(prisma, { rm_slug: slug, safety_percentage: 7 }, ACTOR) },
-    { name: "setPlanningHorizon", run: (slug) => setPlanningHorizon(prisma, { rm_slugs: [slug], total_need_horizon: 4 }, ACTOR) },
-    { name: "savePlanningOverride", run: (slug) => savePlanningOverride(prisma, { rm_slug: slug, ...PERIOD, quantity: 5 }, ACTOR) },
-    { name: "resetPlanningOverride", run: (slug) => resetPlanningOverride(prisma, { rm_slug: slug, ...PERIOD }, ACTOR) },
-    { name: "setPlanningVisibility", run: (slug) => setPlanningVisibility(prisma, { rm_slugs: [slug], ...PERIOD, hidden: true }, ACTOR) },
 ];
 
-describe("RM forecast writes skip an Others RM outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
+describe("old RM writes (S3b-2) skip an Others RM outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
     for (const write of WRITES) {
         test(`${write.name}: an excluded Others RM answers 404 and changes no row while active`, async () => {
             await setFgForecastActive(true);
@@ -105,18 +102,80 @@ describe("RM forecast writes skip an Others RM outside every recipe while FG For
             await expect(write.run(rm.slug)).resolves.toBeDefined();
         });
     }
+});
 
-    test("an Others RM in an ACTIVE recipe stays writable while active", async () => {
-        await setFgForecastActive(true);
-        const rm = await createOthersRm("RECIPE");
-        const fg = await prisma.finishGood.create({
-            data: { code: `${PREFIX}FG`, slug: `${PREFIX}fg`.toLowerCase(), name: "FG write eligibility", status: "ACTIVE", updated_by: ACTOR },
+// Item writes (S3b-1, BR1, AB2): the same rule on Others RM items. The recipe is an ACTIVE FG item with a line.
+const itemFixture = itemPlanningFixture("RMWEI-");
+const ITEM_NOT_ELIGIBLE = "Item tidak ditemukan / tidak eligible forecast";
+
+async function createOthersItem(suffix: string) {
+    const item = await itemFixture.createRm({ sku: `RMWEI-${suffix}` });
+    await prisma.item.update({ where: { id: item.id }, data: { is_others: true } });
+    return item;
+}
+
+async function itemRowCount(itemId: string): Promise<number> {
+    const counts = await Promise.all([
+        prisma.rMForecast.count({ where: { item_id: itemId } }),
+        prisma.rawMaterialForecastParam.count({ where: { item_id: itemId } }),
+        prisma.rMNeedOverride.count({ where: { item_id: itemId } }),
+        prisma.rMPlanningVisibility.count({ where: { item_id: itemId } }),
+    ]);
+    return counts.reduce((sum, count) => sum + count, 0);
+}
+
+type ItemWrite = { name: string; run: (itemId: string) => Promise<unknown> };
+
+const ITEM_WRITES: ItemWrite[] = [
+    { name: "upsertTotalNeedHorizonRm", run: (id) => upsertTotalNeedHorizonRm(prisma, { item_id: id, total_need_horizon: 4 }, ACTOR) },
+    { name: "setPlanningHorizon", run: (id) => setPlanningHorizon(prisma, { item_ids: [id], total_need_horizon: 4 }, ACTOR) },
+    { name: "savePlanningOverride", run: (id) => savePlanningOverride(prisma, { item_id: id, ...PERIOD, quantity: 5 }, ACTOR) },
+    { name: "resetPlanningOverride", run: (id) => resetPlanningOverride(prisma, { item_id: id, ...PERIOD }, ACTOR) },
+    { name: "setPlanningVisibility", run: (id) => setPlanningVisibility(prisma, { item_ids: [id], ...PERIOD, hidden: true }, ACTOR) },
+];
+
+describe("item writes skip an Others RM item outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
+    beforeEach(() => itemFixture.cleanup());
+    afterEach(() => itemFixture.cleanup());
+
+    for (const write of ITEM_WRITES) {
+        test(`${write.name}: an excluded Others item answers 404 and changes no row while active`, async () => {
+            await setFgForecastActive(true);
+            const item = await createOthersItem(`ACT-${write.name}`);
+            await prisma.rMNeedOverride.create({ data: { item_id: item.id, item_type: "RM", ...PERIOD, quantity: 9, created_by: ACTOR } });
+            const before = await itemRowCount(item.id);
+
+            await expect(write.run(item.id)).rejects.toMatchObject({ statusCode: 404, message: ITEM_NOT_ELIGIBLE });
+
+            expect(await itemRowCount(item.id)).toBe(before);
+            expect(Number((await prisma.rMNeedOverride.findFirstOrThrow({ where: { item_id: item.id } })).quantity)).toBe(9);
         });
-        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
-        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: 1 } });
 
-        await setPlanningHorizon(prisma, { rm_slugs: [rm.slug], total_need_horizon: 4 }, ACTOR);
+        test(`${write.name}: the same write is unchanged while inactive`, async () => {
+            await setFgForecastActive(false);
+            const item = await createOthersItem(`OFF-${write.name}`);
 
-        expect((await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { rm_id: rm.id } })).total_need_horizon).toBe(4);
+            await expect(write.run(item.id)).resolves.toBeDefined();
+        });
+    }
+
+    test("an Others item in an ACTIVE recipe stays writable while active", async () => {
+        await setFgForecastActive(true);
+        const item = await createOthersItem("RECIPE");
+        const fg = await itemFixture.createFg({ sku: "RMWEI-FG" });
+        await itemFixture.setRecipe(fg.id, [{ componentId: item.id, quantity: 1 }]);
+
+        await setPlanningHorizon(prisma, { item_ids: [item.id], total_need_horizon: 4 }, ACTOR);
+
+        expect((await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { item_id: item.id } })).total_need_horizon).toBe(4);
+    });
+
+    test("a FG item of the recipe that is not ACTIVE does not make the Others item eligible", async () => {
+        await setFgForecastActive(true);
+        const item = await createOthersItem("INACTIVE-RECIPE");
+        const fg = await itemFixture.createFg({ sku: "RMWEI-FG-OFF", status: "DISCONTINUE" });
+        await itemFixture.setRecipe(fg.id, [{ componentId: item.id, quantity: 1 }]);
+
+        await expect(setPlanningHorizon(prisma, { item_ids: [item.id], total_need_horizon: 4 }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
     });
 });

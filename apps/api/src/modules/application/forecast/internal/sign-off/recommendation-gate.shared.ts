@@ -102,11 +102,23 @@ export const lockUnitsOfRmPeriod = async (
     return { refs, units: await lockWorkOrderUnits(tx, refs) };
 };
 
+/** The General WO unit of an item and month (BR13, BR14); an item Work Order is never ungated. Null when the item is not live. */
+export const lockUnitsOfItemPeriod = async (
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    month: number,
+    year: number,
+): Promise<LockedWorkOrderUnits | null> => {
+    const refs: WorkOrderRef[] = [{ rm_id: null, item_id: itemId, month, year, source: "GENERAL", prodev_projection_id: null }];
+    const units = await lockWorkOrderUnits(tx, refs);
+    return units[0] ? { refs, units } : null;
+};
+
 /** The unit of an existing WO, read without a lock, then locked SHARED (approve single). Null when the WO does not exist. */
 export const lockUnitsOfWorkOrderId = async (tx: Prisma.TransactionClient, workOrderId: number): Promise<LockedWorkOrderUnits | null> => {
     const wo = await tx.rMWorkOrder.findUnique({
         where: { id: workOrderId },
-        select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+        select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },
     });
     if (!wo) return null;
     const refs: WorkOrderRef[] = [wo];
@@ -123,7 +135,7 @@ export const lockUnitsOfWorkOrderIds = async (
     const refs: WorkOrderRef[] = await tx.rMWorkOrder.findMany({
         where: { id: { in: ids } },
         orderBy: { id: "asc" },
-        select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+        select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },
     });
     return { refs, units: await lockWorkOrderUnits(tx, refs) };
 };

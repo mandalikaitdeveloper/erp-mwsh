@@ -2,122 +2,150 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Pool } from "pg";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
+import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import {
     listWorkOrders,
     resetWorkOrder,
     saveWorkOrder,
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { approveWorkOrderWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
-import { loadRmPlanningSource } from "../../../modules/application/forecast/rm/internal/rm-planning.anchor-source.legacy.shared.js";
+import { loadItemBomNeeds } from "../../../modules/application/forecast/recipe/recipe-bom.item.shared.js";
 
-const RM_ID = "rm-work-order-race";
-const RM_SLUG = "rm-work-order-race";
+const PREFIX = "RMWO-";
+const fixture = itemPlanningFixture(PREFIX);
 const ACTOR = "rm-work-order-race@test.local";
-
-const WO_RM_ID = "rm-work-order-coverage";
-const WO_RM_SLUG = "rm-work-order-coverage";
 const WO_ACTOR = "rm-work-order-coverage@test.local";
 const WO_PREFIX = "PO-WO-";
+// The Purchase item of the coverage test still names an old RM (purchase_order_items.rm_id), kept for its FK until S4.
+const OLD_RM_ID = "rm-work-order-coverage-old";
+
+let ITEM_ID = "";
 
 async function cleanup() {
-    await prisma.rMForecast.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await prisma.rawMaterial.deleteMany({ where: { id: OLD_RM_ID } });
+    await fixture.cleanup();
 }
+
+const save = (body: { month: number; year: number; work_order_quantity: number; expected_work_order_id: number | null; expected_version: number }, itemId = ITEM_ID) =>
+    saveWorkOrder({ item_id: itemId, ...body }, ACTOR);
 
 beforeEach(async () => {
     await cleanup();
-    await prisma.rawMaterial.create({
-        data: { id: RM_ID, slug: RM_SLUG, barcode: "RM-WO-RACE", name: "RM WO Race", is_others: false, updated_by: ACTOR },
-    });
+    await fixture.pinSetting();
+    ITEM_ID = (await fixture.createRm({ sku: `${PREFIX}R1` })).id;
 });
-afterEach(cleanup);
+afterEach(async () => {
+    await cleanup();
+    await fixture.restoreSetting();
+});
 
-describe("saveWorkOrder concurrency", () => {
-    test("handles two concurrent creates without leaking a unique error", async () => {
+const approve = (draft: { id?: number; version?: number }, month: number, year: number) =>
+    prisma.$transaction((tx) => approveWorkOrderWithClient(
+        tx, { id: ITEM_ID, itemType: "RM" }, { month, year, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR, null,
+    ));
+
+describe("saveWorkOrder on an item (BR13)", () => {
+    test("AB3: two concurrent creates leave one row and no unique error", async () => {
         const results = await Promise.allSettled([
-            saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR),
-            saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 20, expected_work_order_id: null, expected_version: 0 }, ACTOR),
+            save({ month: 1, year: 2027, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }),
+            save({ month: 1, year: 2027, work_order_quantity: 20, expected_work_order_id: null, expected_version: 0 }),
         ]);
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-        expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
-        expect(await prisma.rMWorkOrder.count({ where: { rm_id: RM_ID, month: 1, year: 2026 } })).toBe(1);
+        const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]!.reason).toMatchObject({ statusCode: 409, code: "STALE_RM_WORK_ORDER" });
+        expect(await prisma.rMWorkOrder.count({ where: { item_id: ITEM_ID, month: 1, year: 2027 } })).toBe(1);
+    });
+
+    test("AC17: a second save changes the existing row and writes one change row with the item_id", async () => {
+        const first = await save({ month: 1, year: 2027, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 });
+        const second = await save({ month: 1, year: 2027, work_order_quantity: 25, expected_work_order_id: first.id!, expected_version: first.version! });
+
+        expect(second.id).toBe(first.id);
+        expect(await prisma.rMWorkOrder.count({ where: { item_id: ITEM_ID, month: 1, year: 2027 } })).toBe(1);
+        const created = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: first.id! } });
+        expect(created).toMatchObject({ item_id: ITEM_ID, item_type: "RM", rm_id: null, source: "GENERAL" });
+        expect(created.quantity.toNumber()).toBe(25);
+        // The change id is not ordered by write time, so the types are compared as a set.
+        const changes = await prisma.rMWorkOrderChange.findMany({ where: { item_id: ITEM_ID } });
+        expect(changes.map((change) => change.type).sort()).toEqual(["CREATED", "QUANTITY_UPDATED"]);
+        expect(changes.every((change) => change.rm_id === null && change.item_type === "RM")).toBe(true);
     });
 
     test("editing an approved row returns it to draft and requires reapproval", async () => {
-        const draft = await saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR);
-        const approved = await prisma.$transaction((tx) => approveWorkOrderWithClient(tx, { id: RM_ID }, { month: 1, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR, null));
-        const updated = await saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 20, expected_work_order_id: approved.id!, expected_version: approved.version! }, ACTOR);
+        const draft = await save({ month: 1, year: 2027, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 });
+        const approved = await approve(draft, 1, 2027);
+        const updated = await save({ month: 1, year: 2027, work_order_quantity: 20, expected_work_order_id: approved.id!, expected_version: approved.version! });
 
-        const row = await prisma.rMWorkOrder.findUniqueOrThrow({
-            where: { rm_id_month_year: { rm_id: RM_ID, month: 1, year: 2026 } },
-        });
+        const row = await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: ITEM_ID, month: 1, year: 2027 } });
         expect(row.quantity.toNumber()).toBe(20);
         expect(row.status).toBe("DRAFT");
         expect(updated.approved_by).toBeNull();
+    });
+
+    test("an old RM id, an unknown id, and an FG item without the flag answer 404 and write nothing (AB2)", async () => {
+        const fg = await fixture.createFg({ sku: `${PREFIX}FG1` });
+        const body = { month: 1, year: 2027, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 };
+
+        await expect(save(body, "00000000-0000-4000-8000-000000000000")).rejects.toMatchObject({ statusCode: 404 });
+        await expect(save(body, fg.id)).rejects.toMatchObject({ statusCode: 404 });
+        expect(await prisma.rMWorkOrder.count({ where: { item_id: { in: [ITEM_ID, fg.id] } } })).toBe(0);
+    });
+
+    test("resetWorkOrder deletes the item row and writes a RESET change row with the item_id", async () => {
+        const draft = await save({ month: 1, year: 2027, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 });
+
+        await resetWorkOrder(ITEM_ID, 1, 2027, draft.id!, draft.version!, ACTOR);
+
+        expect(await prisma.rMWorkOrder.count({ where: { item_id: ITEM_ID } })).toBe(0);
+        const reset = await prisma.rMWorkOrderChange.findFirstOrThrow({ where: { item_id: ITEM_ID, type: "RESET" } });
+        expect(reset.item_type).toBe("RM");
+        await expect(resetWorkOrder(ITEM_ID, 1, 2027, draft.id!, draft.version!, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
     });
 });
 
 describe("Work Order on a finalized period", () => {
     const finalize = (month: number, year: number) => prisma.rMForecast.create({
         data: {
-            rm_id: RM_ID, month, year, status: "FINALIZED",
+            item_id: ITEM_ID, item_type: "RM", month, year, status: "FINALIZED",
             base_forecast: 0, final_forecast: 0,
             forecast_for: new Date(Date.UTC(year, month - 1, 1)),
             generated_in: new Date(Date.UTC(year, month - 1, 1)),
         },
     });
 
-    test("save, approve, and reset are rejected while the RM period is finalized", async () => {
-        const draft = await saveWorkOrder({ rm_slug: RM_SLUG, month: 2, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR);
-        await finalize(2, 2026);
+    test("save, approve, and reset are rejected while the item period is finalized", async () => {
+        const draft = await save({ month: 2, year: 2027, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 });
+        await finalize(2, 2027);
 
-        await expect(saveWorkOrder({ rm_slug: RM_SLUG, month: 2, year: 2026, work_order_quantity: 20, expected_work_order_id: draft.id!, expected_version: draft.version! }, ACTOR)).rejects.toThrow("sudah di-finalize");
-        await expect(prisma.$transaction((tx) => approveWorkOrderWithClient(tx, { id: RM_ID }, { month: 2, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR, null))).rejects.toThrow("sudah di-finalize");
-        await expect(resetWorkOrder(RM_SLUG, 2, 2026, draft.id!, draft.version!, ACTOR)).rejects.toThrow("sudah di-finalize");
+        await expect(save({ month: 2, year: 2027, work_order_quantity: 20, expected_work_order_id: draft.id!, expected_version: draft.version! })).rejects.toThrow("sudah di-finalize");
+        await expect(approve(draft, 2, 2027)).rejects.toThrow("sudah di-finalize");
+        await expect(resetWorkOrder(ITEM_ID, 2, 2027, draft.id!, draft.version!, ACTOR)).rejects.toThrow("sudah di-finalize");
 
         const row = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: draft.id! } });
         expect(row.quantity.toNumber()).toBe(10);
         expect(row.status).toBe("DRAFT");
     });
 
-    test("a finalized period rejects a Work Order save although a FAVOURITE FG now adds RM need", async () => {
-        const fg = await prisma.finishGood.create({
-            data: { code: "RM-WO-FAV-FG", slug: "rm-wo-fav-fg", name: "RM WO FAVOURITE FG", status: "FAVOURITE", updated_by: ACTOR },
-        });
-        try {
-            await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
-            await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: RM_ID, quantity: 2 } });
-            await prisma.forecast.create({
-                data: {
-                    fg_id: fg.id, month: 3, year: 2026, base_forecast: 25, final_forecast: 25,
-                    model_used: "LINEAR_REGRESSION", status: "DRAFT",
-                    forecast_for: new Date(Date.UTC(2026, 2, 1)), generated_in: new Date(Date.UTC(2026, 2, 1)),
-                },
-            });
-            await finalize(3, 2026);
-            const source = await loadRmPlanningSource(prisma, [RM_ID], { month: 3, year: 2026, horizon: 1 });
-            expect(source.get(RM_ID)?.monthly[0]?.toNumber()).toBe(50);
+    test("a finalized period rejects a Work Order save although an ACTIVE FG item now adds need", async () => {
+        const fg = await fixture.createFg({ sku: `${PREFIX}FG-ACTIVE` });
+        await fixture.setRecipe(fg.id, [{ componentId: ITEM_ID, quantity: 2 }]);
+        await fixture.setForecast(fg.id, 3, 2027, { base: 25 });
+        await finalize(3, 2027);
+        const needs = await loadItemBomNeeds(prisma, { start_month: 3, start_year: 2027, horizon: 1 });
+        expect(needs.get(ITEM_ID)?.monthly[0]?.value).toBe(50);
 
-            await expect(saveWorkOrder({ rm_slug: RM_SLUG, month: 3, year: 2026, work_order_quantity: 50, expected_work_order_id: null, expected_version: 0 }, ACTOR))
-                .rejects.toMatchObject({ statusCode: 409, code: "RM_PERIOD_FINALIZED" });
-            expect(await prisma.rMWorkOrder.count({ where: { rm_id: RM_ID, month: 3, year: 2026 } })).toBe(0);
-        } finally {
-            await prisma.forecast.deleteMany({ where: { fg_id: fg.id } });
-            await prisma.fGRecipeItem.deleteMany({ where: { fg_id: fg.id } });
-            await prisma.fGRecipe.deleteMany({ where: { fg_id: fg.id } });
-            await prisma.finishGood.delete({ where: { id: fg.id } });
-        }
+        await expect(save({ month: 3, year: 2027, work_order_quantity: 50, expected_work_order_id: null, expected_version: 0 }))
+            .rejects.toMatchObject({ statusCode: 409, code: "RM_PERIOD_FINALIZED" });
+        expect(await prisma.rMWorkOrder.count({ where: { item_id: ITEM_ID, month: 3, year: 2027 } })).toBe(0);
     });
 
     test("review F6: a Work Order save waits for an in-flight finalize and then rejects", async () => {
         await prisma.rMForecast.create({
             data: {
-                rm_id: RM_ID, month: 4, year: 2026, status: "DRAFT", base_forecast: 0, final_forecast: 0,
-                forecast_for: new Date(Date.UTC(2026, 3, 1)), generated_in: new Date(Date.UTC(2026, 3, 1)),
+                item_id: ITEM_ID, item_type: "RM", month: 4, year: 2027, status: "DRAFT", base_forecast: 0, final_forecast: 0,
+                forecast_for: new Date(Date.UTC(2027, 3, 1)), generated_in: new Date(Date.UTC(2027, 3, 1)),
             },
         });
         const finalizer = new Pool({ connectionString: env.DATABASE_URL, max: 2 });
@@ -127,8 +155,8 @@ describe("Work Order on a finalized period", () => {
         try {
             const pid = (await connection.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
             await connection.query("BEGIN");
-            await connection.query("SELECT id FROM rm_forecasts WHERE rm_id = $1 AND month = 4 AND year = 2026 FOR UPDATE", [RM_ID]);
-            const pending = Promise.allSettled([saveWorkOrder({ rm_slug: RM_SLUG, month: 4, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR)]);
+            await connection.query("SELECT id FROM rm_forecasts WHERE item_id = $1 AND month = 4 AND year = 2027 FOR UPDATE", [ITEM_ID]);
+            const pending = Promise.allSettled([save({ month: 4, year: 2027, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 })]);
             for (let attempt = 0; attempt < 200; attempt += 1) {
                 // Only a backend blocked by this finalizer counts, not any other waiter.
                 const { rows } = await observer.query("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid]);
@@ -136,7 +164,7 @@ describe("Work Order on a finalized period", () => {
                 if (attempt === 199) throw new Error("the Work Order save never waited on the period lock");
                 await new Promise((resolve) => setTimeout(resolve, 25));
             }
-            await connection.query("UPDATE rm_forecasts SET status = 'FINALIZED' WHERE rm_id = $1 AND month = 4 AND year = 2026", [RM_ID]);
+            await connection.query("UPDATE rm_forecasts SET status = 'FINALIZED' WHERE item_id = $1 AND month = 4 AND year = 2027", [ITEM_ID]);
             await connection.query("COMMIT");
             [outcome] = await pending;
         } finally {
@@ -146,13 +174,31 @@ describe("Work Order on a finalized period", () => {
         }
         expect(outcome.status).toBe("rejected");
         expect((outcome as PromiseRejectedResult).reason).toMatchObject({ statusCode: 409, message: expect.stringContaining("sudah di-finalize") });
-        expect(await prisma.rMWorkOrder.count({ where: { rm_id: RM_ID, month: 4, year: 2026 } })).toBe(0);
+        expect(await prisma.rMWorkOrder.count({ where: { item_id: ITEM_ID, month: 4, year: 2027 } })).toBe(0);
     });
 
     test("a finalized other month does not block the Work Order", async () => {
-        await finalize(3, 2026);
-        const draft = await saveWorkOrder({ rm_slug: RM_SLUG, month: 2, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR);
+        await finalize(3, 2027);
+        const draft = await save({ month: 2, year: 2027, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 });
         expect(draft.quantity).toBe(10);
+    });
+
+    test("a finalized period of an old RM row does not block the item (BR3)", async () => {
+        const oldRm = await prisma.rawMaterial.create({
+            data: { id: OLD_RM_ID, slug: OLD_RM_ID, barcode: "RM-WO-OLD", name: "RM WO Old", is_others: false, updated_by: ACTOR },
+        });
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: oldRm.id, month: 5, year: 2027, status: "FINALIZED", base_forecast: 0, final_forecast: 0,
+                forecast_for: new Date(Date.UTC(2027, 4, 1)), generated_in: new Date(Date.UTC(2027, 4, 1)),
+            },
+        });
+        try {
+            const draft = await save({ month: 5, year: 2027, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 });
+            expect(draft.quantity).toBe(10);
+        } finally {
+            await prisma.rMForecast.deleteMany({ where: { rm_id: OLD_RM_ID } });
+        }
     });
 });
 
@@ -172,36 +218,34 @@ describe("Work Order Purchase coverage and reset guard", () => {
 
     beforeEach(async () => {
         await seedPurchaseFixtures();
-        await prisma.rMWorkOrder.deleteMany({ where: { rm_id: WO_RM_ID } });
-        await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: WO_RM_ID } });
-        await prisma.rawMaterial.deleteMany({ where: { id: WO_RM_ID } });
+        await prisma.itemSupplier.deleteMany({ where: { supplier: { slug: "po-wo-supplier" } } });
         await prisma.supplier.deleteMany({ where: { slug: "po-wo-supplier" } });
-
-        const rm = await prisma.rawMaterial.create({
-            data: { id: WO_RM_ID, slug: WO_RM_SLUG, barcode: "RM-WO-COV", name: "RM WO Coverage", is_others: false, updated_by: WO_ACTOR },
+        await prisma.rawMaterial.create({
+            data: { id: OLD_RM_ID, slug: OLD_RM_ID, barcode: "RM-WO-COV", name: "RM WO Coverage", is_others: false, updated_by: WO_ACTOR },
         });
         const supplier = await prisma.supplier.create({
             data: { code: "PO-WO-SUP", slug: "po-wo-supplier", name: "PO WO Supplier", source: "LOCAL", currency: "IDR", updated_by: WO_ACTOR },
         });
         supplierId = supplier.id;
-        await prisma.supplierMaterial.create({
-            data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+        await prisma.itemSupplier.create({
+            data: { item_id: ITEM_ID, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
         });
+        // An item Work Order of 2027-08. Allocation to a PO is blocked until S4 (BR15); the rows here prove the coverage math only.
         const wo = await prisma.rMWorkOrder.create({
-            data: { rm_id: WO_RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: WO_ACTOR, approved_at: new Date(), created_by: WO_ACTOR },
+            data: { item_id: ITEM_ID, item_type: "RM", month: 8, year: 2027, quantity: 100, status: "APPROVED", approved_by: WO_ACTOR, approved_at: new Date(), created_by: WO_ACTOR },
         });
         workOrderId = wo.id;
 
         const draft = await prisma.purchaseOrder.create({
             data: {
                 slug: `${WO_PREFIX}BLOCK-A`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER",
-                currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
+                currency: "IDR", exchange_rate: 1, po_date: new Date("2027-08-11T00:00:00.000Z"),
                 total_amount: 20000, total_amount_idr: 20000, supplier_payable_amount: 20000, supplier_payable_amount_idr: 20000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
             },
         });
         const draftItem = await prisma.purchaseOrderItem.create({
             data: {
-                slug: `${WO_PREFIX}BLOCK-A-ITEM`, po_id: draft.id, rm_id: WO_RM_ID,
+                slug: `${WO_PREFIX}BLOCK-A-ITEM`, po_id: draft.id, rm_id: OLD_RM_ID,
                 rm_name_snapshot: "RM WO Coverage", ordered_qty: 20, manual_qty: 0, unit_price: 1000,
             },
         });
@@ -211,15 +255,15 @@ describe("Work Order Purchase coverage and reset guard", () => {
 
         const ordered = await prisma.purchaseOrder.create({
             data: {
-                slug: `${WO_PREFIX}ORDER-A`, po_number: "PO-202608-0001", supplier_id: supplier.id, source: "FORECAST_WORK_ORDER",
-                status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
+                slug: `${WO_PREFIX}ORDER-A`, po_number: "PO-202708-0001", supplier_id: supplier.id, source: "FORECAST_WORK_ORDER",
+                status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: new Date("2027-08-11T00:00:00.000Z"),
                 total_amount: 50000, total_amount_idr: 50000, supplier_payable_amount: 50000, supplier_payable_amount_idr: 50000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
                 ordered_by: WO_ACTOR, ordered_at: new Date(),
             },
         });
         const orderedItem = await prisma.purchaseOrderItem.create({
             data: {
-                slug: `${WO_PREFIX}ORDER-A-ITEM`, po_id: ordered.id, rm_id: WO_RM_ID,
+                slug: `${WO_PREFIX}ORDER-A-ITEM`, po_id: ordered.id, rm_id: OLD_RM_ID,
                 rm_name_snapshot: "RM WO Coverage", ordered_qty: 50, manual_qty: 0, unit_price: 1000,
             },
         });
@@ -230,34 +274,40 @@ describe("Work Order Purchase coverage and reset guard", () => {
 
     afterEach(async () => {
         await seedPurchaseFixtures();
-        await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: WO_RM_ID } });
-        await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: WO_RM_ID } });
-        await prisma.rMWorkOrder.deleteMany({ where: { rm_id: WO_RM_ID } });
-        await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: WO_RM_ID } });
-        await prisma.rawMaterial.deleteMany({ where: { id: WO_RM_ID } });
+        await prisma.itemSupplier.deleteMany({ where: { supplier: { slug: "po-wo-supplier" } } });
         await prisma.supplier.deleteMany({ where: { slug: "po-wo-supplier" } });
     });
 
-    test("lists approved Work Orders with draft reservation and ordered coverage", async () => {
-        const result = await listWorkOrders({ status: "APPROVED", month: 8, year: 2026, page: 1, take: 25 });
+    test("AC4: lists the item Work Orders only, with draft reservation and ordered coverage", async () => {
+        // An old GENERAL Work Order of an old RM in the same month never shows (BR3).
+        await prisma.rMWorkOrder.create({
+            data: { rm_id: OLD_RM_ID, month: 8, year: 2027, quantity: 7, status: "APPROVED", approved_by: WO_ACTOR, approved_at: new Date(), created_by: WO_ACTOR },
+        });
+        const result = await listWorkOrders({ status: "APPROVED", month: 8, year: 2027, page: 1, take: 25 });
+
+        expect(result.items.filter((item) => item.item_id === ITEM_ID)).toHaveLength(1);
+        expect(result.items.every((item) => item.item_id !== undefined)).toBe(true);
         expect(result.items.find((item) => item.work_order_id === workOrderId)).toMatchObject({
+            item_id: ITEM_ID, sku: `${PREFIX}R1`, item_type: "RM",
             approved_qty: 100, draft_reserved_qty: 20, ordered_covered_qty: 50,
             reserved_qty: 70, remaining_qty: 30, coverage: "RESERVED",
         });
+        expect(result.items.some((item) => item.approved_qty === 7)).toBe(false);
+        await prisma.rMWorkOrder.deleteMany({ where: { rm_id: OLD_RM_ID } });
     });
 
     test("AC11: preferred_supplier shows the link currency, not the supplier currency", async () => {
-        await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: WO_RM_ID }, data: { currency: "USD", unit_price: 12.5 } });
+        await prisma.itemSupplier.updateMany({ where: { supplier_id: supplierId, item_id: ITEM_ID }, data: { currency: "USD", unit_price: 12.5 } });
 
-        const result = await listWorkOrders({ status: "APPROVED", month: 8, year: 2026, page: 1, take: 25 });
+        const result = await listWorkOrders({ status: "APPROVED", month: 8, year: 2027, page: 1, take: 25 });
 
         expect(result.items.find((item) => item.work_order_id === workOrderId)?.preferred_supplier).toMatchObject({ currency: "USD", unit_price: 12.5 });
     });
 
     test("rejects reset when any Purchase allocation exists", async () => {
-        await expect(resetWorkOrder(WO_RM_SLUG, 8, 2026, workOrderId, 1, WO_ACTOR)).rejects.toMatchObject({
+        await expect(resetWorkOrder(ITEM_ID, 8, 2027, workOrderId, 1, WO_ACTOR)).rejects.toMatchObject({
             statusCode: 409, code: "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS",
         });
-        await expect(resetWorkOrder(WO_RM_SLUG, 8, 2026, workOrderId, 1, WO_ACTOR)).rejects.toThrow("DRAFT:PO-WO-BLOCK-A");
+        await expect(resetWorkOrder(ITEM_ID, 8, 2027, workOrderId, 1, WO_ACTOR)).rejects.toThrow("DRAFT:PO-WO-BLOCK-A");
     });
 });

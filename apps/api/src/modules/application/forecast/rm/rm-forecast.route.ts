@@ -7,7 +7,14 @@ import { Hono } from "hono";
 import { ParamRmWorkOrderHistorySchema, QueryRmWorkOrderHistorySchema, RequestRmWorkOrderSaveSchema, QueryRmWorkOrderResetSchema } from "@erp/shared/forecast/rm/work-order.schema";
 import { listHistoryHandler } from "./history/history.controller.js";
 import { listModelHistoryHandler } from "./model-history/model-history.controller.js";
-import { requirePerm } from "../../../../middleware/permission.js";
+import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
+import { forbidActAs } from "../../../../middleware/act-as.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import {
+    RequestPurchaseRmCandidateApproveSchema,
+    RequestPurchaseRmCandidateCorrectionDeleteSchema,
+    RequestPurchaseRmCandidateCorrectionSchema,
+} from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { validate } from "../../../../lib/validator.js";
 import {
     RequestForecastRmSchema,
@@ -38,6 +45,9 @@ import {
     safetyPercentageHandler,
     saveWorkOrderHandler,
     resetWorkOrderHandler,
+    approveWorkOrderHandler,
+    saveCorrectionHandler,
+    deleteCorrectionHandler,
     listWorkOrdersHandler,
     listOpenPoHandler,
     planningHorizonHandler,
@@ -97,6 +107,32 @@ rmForecastRoute.delete(
         QueryRmWorkOrderResetSchema,
     ),
     resetWorkOrderHandler,
+);
+// Approve and correction of an item Work Order from the Recommendation (user, 2026-12-09). The route admits any of the three
+// bucket keys; the service requires the key of the item's purchase bucket. Approve refuses act-as (wo-signature BR12).
+const candidateApproveKeys = [PERMISSIONS.purchase.fragranceCandidateApprove, PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.importCandidateApprove] as const;
+const candidateCorrectionKeys = [PERMISSIONS.purchase.fragranceCandidateCorrection, PERMISSIONS.purchase.localCandidateCorrection, PERMISSIONS.purchase.importCandidateCorrection] as const;
+rmForecastRoute.post(
+    "/workorder/:item_id/approve",
+    requireAnyPerm(...candidateApproveKeys),
+    forbidActAs,
+    validate("param", ParamForecastRmSchema),
+    validate("json", RequestPurchaseRmCandidateApproveSchema),
+    approveWorkOrderHandler,
+);
+rmForecastRoute.put(
+    "/workorder/:item_id/correction",
+    requireAnyPerm(...candidateCorrectionKeys),
+    validate("param", ParamForecastRmSchema),
+    validate("json", RequestPurchaseRmCandidateCorrectionSchema),
+    saveCorrectionHandler,
+);
+rmForecastRoute.delete(
+    "/workorder/:item_id/correction",
+    requireAnyPerm(...candidateCorrectionKeys),
+    validate("param", ParamForecastRmSchema),
+    validate("json", RequestPurchaseRmCandidateCorrectionDeleteSchema),
+    deleteCorrectionHandler,
 );
 rmForecastRoute.patch(
     "/safety-ratio",

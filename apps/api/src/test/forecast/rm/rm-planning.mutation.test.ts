@@ -10,39 +10,35 @@ import {
     setPlanningVisibility,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.mutation.shared.js";
 import { finalizeForecastRmPeriod } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
-import { restoreForecastSetting, snapshotForecastSetting } from "./forecast-setting.snapshot.js";
+import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 
+// Planning writes on items (S3b-1 T11, docs/modules/forecast/rm-items BR1, BR3, BR16, BR25, AB2). The anchor-lock cases left
+// with the anchor feature (BR12).
 const ACTOR = "rm-planning-mutation@test.local";
-const RM_PREFIX = "RMMT-";
+const PREFIX = "RMMT-";
 const PERIOD = { month: 12, year: 2026 };
+const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
+const fixture = itemPlanningFixture(PREFIX);
 
-async function cleanup(): Promise<void> {
-    await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "RMMT group" } } });
-    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMPlanningVisibility.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
-}
-beforeEach(cleanup);
-afterEach(cleanup);
+beforeEach(async () => {
+    await fixture.cleanup();
+    await fixture.pinSetting();
+});
+afterEach(async () => {
+    await fixture.cleanup();
+    await fixture.restoreSetting();
+});
 
-async function createRm(suffix: string, options: { isOthers?: boolean } = {}) {
-    return prisma.rawMaterial.create({
-        data: {
-            barcode: `${RM_PREFIX}${suffix}`,
-            slug: `${RM_PREFIX}${suffix}`.toLowerCase(),
-            name: `RM ${suffix}`,
-            is_others: options.isOthers ?? false,
-        },
+const createRm = (suffix: string, options: { isOthers?: boolean } = {}) =>
+    fixture.createRm({ sku: `${PREFIX}${suffix}` }).then(async (item) => {
+        if (options.isOthers) await prisma.item.update({ where: { id: item.id }, data: { is_others: true } });
+        return item;
     });
-}
 
-async function finalize(rmId: string) {
+async function finalize(itemId: string) {
     await prisma.rMForecast.create({
         data: {
-            rm_id: rmId, month: PERIOD.month, year: PERIOD.year, status: "FINALIZED",
+            item_id: itemId, item_type: "RM", month: PERIOD.month, year: PERIOD.year, status: "FINALIZED",
             base_forecast: new Prisma.Decimal(0), final_forecast: new Prisma.Decimal(0),
             forecast_for: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
             generated_in: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
@@ -51,125 +47,104 @@ async function finalize(rmId: string) {
 }
 
 describe("setPlanningHorizon", () => {
-    test("updates horizon atomically and rejects an unknown RM without partial writes", async () => {
+    test("BR25: updates the horizon of the item parameter rows atomically and rejects an unknown id without partial writes", async () => {
         const a = await createRm("H-A");
         const b = await createRm("H-B");
-        const result = await setPlanningHorizon(
-            prisma,
-            { rm_slugs: [a.slug, b.slug], total_need_horizon: 6 },
-            ACTOR,
-        );
+        const result = await setPlanningHorizon(prisma, { item_ids: [a.id, b.id], total_need_horizon: 6 }, ACTOR);
         expect(result.count).toBe(2);
-        const params = await prisma.rawMaterialForecastParam.findMany({ where: { rm_id: { in: [a.id, b.id] } } });
+        const params = await prisma.rawMaterialForecastParam.findMany({ where: { item_id: { in: [a.id, b.id] } } });
         expect(params.map((p) => p.total_need_horizon)).toEqual([6, 6]);
+        expect(params.every((p) => p.rm_id === null && p.item_type === "RM")).toBe(true);
 
-        await expect(
-            setPlanningHorizon(prisma, { rm_slugs: [a.slug, "rm-tidak-ada"], total_need_horizon: 3 }, ACTOR),
-        ).rejects.toThrow();
-        const after = await prisma.rawMaterialForecastParam.findMany({ where: { rm_id: { in: [a.id, b.id] } } });
+        await expect(setPlanningHorizon(prisma, { item_ids: [a.id, UNKNOWN_ID], total_need_horizon: 3 }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        const after = await prisma.rawMaterialForecastParam.findMany({ where: { item_id: { in: [a.id, b.id] } } });
         expect(after.map((p) => p.total_need_horizon)).toEqual([6, 6]);
     });
 
-    test("PR #159: accepts an Others RM horizon and never creates a Work Order", async () => {
-        // BE-SEC-04: an Others RM outside every recipe is accepted only while FG Forecast is inactive.
-        // The settings singleton is saved before and restored after this test.
-        const settingBefore = await snapshotForecastSetting();
-        await prisma.forecastSetting.upsert({
-            where: { id: 1 },
-            create: { id: 1, fg_forecast_active: false },
-            update: { fg_forecast_active: false },
-        });
+    test("a second horizon save updates the same parameter row", async () => {
+        const a = await createRm("H-ONE");
+        await setPlanningHorizon(prisma, { item_ids: [a.id], total_need_horizon: 2 }, ACTOR);
+        await setPlanningHorizon(prisma, { item_ids: [a.id], total_need_horizon: 5 }, ACTOR);
+        const rows = await prisma.rawMaterialForecastParam.findMany({ where: { item_id: a.id } });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.total_need_horizon).toBe(5);
+    });
+
+    test("AB2: an FG item without the flag, a trashed item, and the excluded SKU answer 404 and write nothing", async () => {
+        const fg = await fixture.createFg({ sku: `${PREFIX}FG-NOFLAG` });
+        const trashed = await createRm("H-TRASH");
+        await prisma.item.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
+        const ok = await createRm("H-OK");
+
+        for (const id of [fg.id, trashed.id]) {
+            await expect(setPlanningHorizon(prisma, { item_ids: [ok.id, id], total_need_horizon: 4 }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        }
+        expect(await prisma.rawMaterialForecastParam.count({ where: { item_id: { in: [ok.id, fg.id, trashed.id] } } })).toBe(0);
+    });
+
+    test("an flagged FG item is accepted", async () => {
+        const fg = await fixture.createFg({ sku: `${PREFIX}FG-FLAG`, planPurchase: true });
+        expect((await setPlanningHorizon(prisma, { item_ids: [fg.id], total_need_horizon: 3 }, ACTOR)).count).toBe(1);
+        expect(await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { item_id: fg.id } })).toMatchObject({ item_type: "FG", total_need_horizon: 3 });
+    });
+
+    test("BE-SEC-04: an Others RM item outside every recipe is accepted only while FG Forecast is inactive", async () => {
+        const others = await createRm("H-OTHERS", { isOthers: true });
+        await expect(setPlanningHorizon(prisma, { item_ids: [others.id], total_need_horizon: 4 }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+
+        await fixture.pinSetting({ fgForecastActive: false });
+        expect((await setPlanningHorizon(prisma, { item_ids: [others.id], total_need_horizon: 4 }, ACTOR)).count).toBe(1);
+        expect(await prisma.rMWorkOrder.count({ where: { item_id: others.id } })).toBe(0);
+    });
+
+    test("BE-SEC-04: an Others RM item in an ACTIVE FG recipe is accepted in FG mode", async () => {
+        const others = await createRm("H-OTHERS-REC", { isOthers: true });
+        const fg = await fixture.createFg({ sku: `${PREFIX}FG-REC` });
+        await fixture.setRecipe(fg.id, [{ componentId: others.id, quantity: 1 }]);
+        expect((await setPlanningHorizon(prisma, { item_ids: [others.id], total_need_horizon: 2 }, ACTOR)).count).toBe(1);
+    });
+
+    test("BR3: an old RM parameter row never changes", async () => {
+        const old = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}OLD`, slug: `${PREFIX}old`.toLowerCase(), name: "RM old", is_others: false } });
+        await prisma.rawMaterialForecastParam.create({ data: { rm_id: old.id, total_need_horizon: 9 } });
         try {
-            const others = await createRm("H-OTHERS", { isOthers: true });
-            const result = await setPlanningHorizon(prisma, { rm_slugs: [others.slug], total_need_horizon: 4 }, ACTOR);
-            expect(result.count).toBe(1);
-            const param = await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { rm_id: others.id } });
-            expect(param.total_need_horizon).toBe(4);
-            expect(await prisma.rMWorkOrder.count({ where: { rm_id: others.id } })).toBe(0);
+            const a = await createRm("H-BR3");
+            await setPlanningHorizon(prisma, { item_ids: [a.id], total_need_horizon: 2 }, ACTOR);
+            expect((await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { rm_id: old.id } })).total_need_horizon).toBe(9);
         } finally {
-            await restoreForecastSetting(settingBefore);
+            await prisma.rawMaterialForecastParam.deleteMany({ where: { rm_id: old.id } });
+            await prisma.rawMaterial.delete({ where: { id: old.id } });
         }
     });
 });
 
 describe("savePlanningOverride / resetPlanningOverride", () => {
     test("persists override zero distinctly and reset removes only the override", async () => {
-        const rm = await createRm("O-ZERO");
-        await savePlanningOverride(prisma, { rm_slug: rm.slug, month: PERIOD.month, year: PERIOD.year, quantity: 0 }, ACTOR);
+        const item = await createRm("O-ZERO");
+        await savePlanningOverride(prisma, { item_id: item.id, month: PERIOD.month, year: PERIOD.year, quantity: 0 }, ACTOR);
         const row = await prisma.rMNeedOverride.findUniqueOrThrow({
-            where: { rm_id_month_year: { rm_id: rm.id, month: PERIOD.month, year: PERIOD.year } },
+            where: { item_id_month_year: { item_id: item.id, month: PERIOD.month, year: PERIOD.year } },
         });
         expect(Number(row.quantity)).toBe(0);
+        expect(row).toMatchObject({ item_type: "RM", rm_id: null });
 
-        await resetPlanningOverride(prisma, { rm_slug: rm.slug, month: PERIOD.month, year: PERIOD.year }, ACTOR);
-        expect(await prisma.rMNeedOverride.count({ where: { rm_id: rm.id } })).toBe(0);
+        await resetPlanningOverride(prisma, { item_id: item.id, month: PERIOD.month, year: PERIOD.year }, ACTOR);
+        expect(await prisma.rMNeedOverride.count({ where: { item_id: item.id } })).toBe(0);
         // Reset is idempotent.
-        await resetPlanningOverride(prisma, { rm_slug: rm.slug, month: PERIOD.month, year: PERIOD.year }, ACTOR);
+        await resetPlanningOverride(prisma, { item_id: item.id, month: PERIOD.month, year: PERIOD.year }, ACTOR);
     });
 
     test("rejects create/update/reset on a finalized period", async () => {
-        const rm = await createRm("O-FIN");
-        await finalize(rm.id);
+        const item = await createRm("O-FIN");
+        await finalize(item.id);
         await expect(
-            savePlanningOverride(prisma, { rm_slug: rm.slug, month: PERIOD.month, year: PERIOD.year, quantity: 5 }, ACTOR),
-        ).rejects.toThrow();
+            savePlanningOverride(prisma, { item_id: item.id, month: PERIOD.month, year: PERIOD.year, quantity: 5 }, ACTOR),
+        ).rejects.toThrow("sudah di-finalize");
         await expect(
-            resetPlanningOverride(prisma, { rm_slug: rm.slug, month: PERIOD.month, year: PERIOD.year }, ACTOR),
-        ).rejects.toThrow();
+            resetPlanningOverride(prisma, { item_id: item.id, month: PERIOD.month, year: PERIOD.year }, ACTOR),
+        ).rejects.toThrow("sudah di-finalize");
     });
 
-    test("a member override is rejected while the anchor period is finalized, and the anchor lock does not block another group", async () => {
-        const anchor = await createRm("G-ANCHOR");
-        const member = await createRm("G-MEMBER");
-        const outsider = await createRm("G-OUT");
-        await prisma.rmAnchorGroup.create({
-            data: {
-                name: "RMMT group A", anchor_unit_label: "lembar", units_per_pack: 100,
-                stock_per_anchor_unit: new Prisma.Decimal(1),
-                items: { create: [
-                    { rm_id: anchor.id, role: "ANCHOR" },
-                    { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(10) },
-                ] },
-            },
-        });
-        await finalize(anchor.id);
-
-        const body = { rm_slug: member.slug, month: PERIOD.month, year: PERIOD.year };
-        await expect(savePlanningOverride(prisma, { ...body, quantity: 5 }, ACTOR)).rejects.toThrow("sudah di-finalize");
-        await expect(resetPlanningOverride(prisma, body, ACTOR)).rejects.toThrow("sudah di-finalize");
-        expect(await prisma.rMNeedOverride.count({ where: { rm_id: member.id } })).toBe(0);
-
-        await savePlanningOverride(prisma, { rm_slug: outsider.slug, month: PERIOD.month, year: PERIOD.year, quantity: 5 }, ACTOR);
-        expect(await prisma.rMNeedOverride.count({ where: { rm_id: outsider.id } })).toBe(1);
-    });
-
-    // Review F6, r2 F3: both directions of override vs finalize, both id orders of anchor and member.
-    const createOrderedGroup = async (tag: string, anchorFirst: boolean) => {
-        const [first, second] = [await createRm(`${tag}-1`), await createRm(`${tag}-2`)];
-        const [low, high] = first.id < second.id ? [first, second] : [second, first];
-        const [anchor, member] = anchorFirst ? [low, high] : [high, low];
-        await prisma.rmAnchorGroup.create({
-            data: {
-                name: `RMMT group ${tag}`, anchor_unit_label: "lembar", units_per_pack: 100,
-                stock_per_anchor_unit: new Prisma.Decimal(1),
-                items: { create: [
-                    { rm_id: anchor.id, role: "ANCHOR" },
-                    { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(10) },
-                ] },
-            },
-        });
-        for (const rm of [anchor, member]) {
-            await prisma.rMForecast.create({
-                data: {
-                    rm_id: rm.id, month: PERIOD.month, year: PERIOD.year, status: "DRAFT",
-                    base_forecast: new Prisma.Decimal(0), final_forecast: new Prisma.Decimal(0),
-                    forecast_for: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
-                    generated_in: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
-                },
-            });
-        }
-        return { anchor, member };
-    };
     /** Waits until a backend is blocked by `blocker` (pg_blocking_pids), so any other waiter does not count. */
     const waitForBlockedBy = async (observer: PoolClient, blocker: number): Promise<void> => {
         for (let attempt = 0; attempt < 200; attempt += 1) {
@@ -179,9 +154,18 @@ describe("savePlanningOverride / resetPlanningOverride", () => {
         }
         throw new Error(`no backend waited on pid ${blocker}`);
     };
+    const createOpenForecast = (itemId: string) => prisma.rMForecast.create({
+        data: {
+            item_id: itemId, item_type: "RM", month: PERIOD.month, year: PERIOD.year, status: "DRAFT",
+            base_forecast: new Prisma.Decimal(0), final_forecast: new Prisma.Decimal(0),
+            forecast_for: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
+            generated_in: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
+        },
+    });
 
-    test.each([true, false])("review F6: an override waits for an in-flight finalize and then rejects (anchor id first: %s)", async (anchorFirst) => {
-        const { member } = await createOrderedGroup(`F6A${anchorFirst ? "a" : "m"}`, anchorFirst);
+    test("review F6: an override waits for an in-flight finalize and then rejects", async () => {
+        const item = await createRm("F6A");
+        await createOpenForecast(item.id);
         const pool = new Pool({ connectionString: env.DATABASE_URL, max: 2 });
         const finalizer = await pool.connect();
         const observer = await pool.connect();
@@ -189,11 +173,11 @@ describe("savePlanningOverride / resetPlanningOverride", () => {
         try {
             const pid = (await finalizer.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
             await finalizer.query("BEGIN");
-            // The same lock finalizeForecastRmPeriod takes: every open row of the period, in rm_id order.
-            await finalizer.query("SELECT id FROM rm_forecasts WHERE month = $1 AND year = $2 AND status IN ('DRAFT', 'ADJUSTED') ORDER BY rm_id ASC FOR UPDATE", [PERIOD.month, PERIOD.year]);
-            const pending = Promise.allSettled([savePlanningOverride(prisma, { rm_slug: member.slug, month: PERIOD.month, year: PERIOD.year, quantity: 5 }, ACTOR)]);
+            // The same lock finalizeForecastRmPeriod takes: every open item row of the period, in item_id order.
+            await finalizer.query("SELECT id FROM rm_forecasts WHERE month = $1 AND year = $2 AND status IN ('DRAFT', 'ADJUSTED') AND item_id IS NOT NULL ORDER BY item_id ASC FOR UPDATE", [PERIOD.month, PERIOD.year]);
+            const pending = Promise.allSettled([savePlanningOverride(prisma, { item_id: item.id, month: PERIOD.month, year: PERIOD.year, quantity: 5 }, ACTOR)]);
             await waitForBlockedBy(observer, pid);
-            await finalizer.query("UPDATE rm_forecasts SET status = 'FINALIZED' WHERE month = $1 AND year = $2 AND status IN ('DRAFT', 'ADJUSTED')", [PERIOD.month, PERIOD.year]);
+            await finalizer.query("UPDATE rm_forecasts SET status = 'FINALIZED' WHERE month = $1 AND year = $2 AND status IN ('DRAFT', 'ADJUSTED') AND item_id IS NOT NULL", [PERIOD.month, PERIOD.year]);
             await finalizer.query("COMMIT");
             [outcome] = await pending;
         } finally {
@@ -208,11 +192,12 @@ describe("savePlanningOverride / resetPlanningOverride", () => {
             statusCode: 409,
             message: expect.stringMatching(/sudah di-finalize|sedang diproses request lain/),
         });
-        expect(await prisma.rMNeedOverride.count({ where: { rm_id: member.id } })).toBe(0);
+        expect(await prisma.rMNeedOverride.count({ where: { item_id: item.id } })).toBe(0);
     });
 
-    test.each([true, false])("review r2 F3: finalize waits for an in-flight override and finalizes after it (anchor id first: %s)", async (anchorFirst) => {
-        const { anchor, member } = await createOrderedGroup(`F6B${anchorFirst ? "a" : "m"}`, anchorFirst);
+    test("review r2 F3: finalize waits for an in-flight override and finalizes after it", async () => {
+        const item = await createRm("F6B");
+        await createOpenForecast(item.id);
         const pool = new Pool({ connectionString: env.DATABASE_URL, max: 2 });
         const writer = await pool.connect();
         const observer = await pool.connect();
@@ -220,9 +205,9 @@ describe("savePlanningOverride / resetPlanningOverride", () => {
         try {
             const pid = (await writer.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
             await writer.query("BEGIN");
-            // The locks savePlanningOverride takes for a member: its own row and its anchor row, in id order.
-            await writer.query("SELECT id FROM rm_forecasts WHERE rm_id = ANY($1) AND month = $2 AND year = $3 ORDER BY rm_id FOR UPDATE", [[anchor.id, member.id].sort(), PERIOD.month, PERIOD.year]);
-            await writer.query("INSERT INTO rm_need_overrides (rm_id, month, year, quantity, created_by, created_at, updated_at) VALUES ($1, $2, $3, 5, $4, NOW(), NOW())", [member.id, PERIOD.month, PERIOD.year, ACTOR]);
+            // The locks savePlanningOverride takes: the item forecast row, then the override insert.
+            await writer.query("SELECT id FROM rm_forecasts WHERE item_id = $1 AND month = $2 AND year = $3 FOR UPDATE", [item.id, PERIOD.month, PERIOD.year]);
+            await writer.query("INSERT INTO rm_need_overrides (item_id, item_type, month, year, quantity, created_by, created_at, updated_at) VALUES ($1, 'RM', $2, $3, 5, $4, NOW(), NOW())", [item.id, PERIOD.month, PERIOD.year, ACTOR]);
             const pending = Promise.allSettled([finalizeForecastRmPeriod(prisma, { month: PERIOD.month, year: PERIOD.year }, ACTOR)]);
             await waitForBlockedBy(observer, pid);
             await writer.query("COMMIT");
@@ -233,62 +218,62 @@ describe("savePlanningOverride / resetPlanningOverride", () => {
             await pool.end();
         }
         expect(finalized.status).toBe("fulfilled");
-        expect(await prisma.rMNeedOverride.count({ where: { rm_id: member.id } })).toBe(1);
-        expect(await prisma.rMForecast.count({ where: { rm_id: { in: [anchor.id, member.id] }, month: PERIOD.month, year: PERIOD.year, status: "FINALIZED" } })).toBe(2);
+        expect(await prisma.rMNeedOverride.count({ where: { item_id: item.id } })).toBe(1);
+        expect(await prisma.rMForecast.count({ where: { item_id: item.id, month: PERIOD.month, year: PERIOD.year, status: "FINALIZED" } })).toBe(1);
     });
 
-    test("unknown RM is a not-found error", async () => {
+    test("unknown item is a not-found error", async () => {
         await expect(
-            savePlanningOverride(prisma, { rm_slug: "rm-tidak-ada", month: PERIOD.month, year: PERIOD.year, quantity: 1 }, ACTOR),
-        ).rejects.toThrow();
+            savePlanningOverride(prisma, { item_id: UNKNOWN_ID, month: PERIOD.month, year: PERIOD.year, quantity: 1 }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("concurrent duplicate writes resolve without partial data", async () => {
-        const rm = await createRm("O-RACE");
+        const item = await createRm("O-RACE");
         const results = await Promise.allSettled([
-            savePlanningOverride(prisma, { rm_slug: rm.slug, month: PERIOD.month, year: PERIOD.year, quantity: 10 }, ACTOR),
-            savePlanningOverride(prisma, { rm_slug: rm.slug, month: PERIOD.month, year: PERIOD.year, quantity: 20 }, ACTOR),
+            savePlanningOverride(prisma, { item_id: item.id, month: PERIOD.month, year: PERIOD.year, quantity: 10 }, ACTOR),
+            savePlanningOverride(prisma, { item_id: item.id, month: PERIOD.month, year: PERIOD.year, quantity: 20 }, ACTOR),
         ]);
         // Serializable isolation may reject one writer; at least one succeeds and
         // the invariant is a single consistent row (never partial/duplicated).
         expect(results.some((result) => result.status === "fulfilled")).toBe(true);
-        const rows = await prisma.rMNeedOverride.findMany({ where: { rm_id: rm.id } });
+        const rows = await prisma.rMNeedOverride.findMany({ where: { item_id: item.id } });
         expect(rows).toHaveLength(1);
         expect([10, 20]).toContain(Number(rows[0]!.quantity));
     });
 });
 
 describe("setPlanningVisibility", () => {
-    test("hides RMs with and without a Work Order and leaves Work Orders untouched", async () => {
+    test("hides items with and without a Work Order and leaves Work Orders untouched", async () => {
         const withWo = await createRm("V-WO");
         const withoutWo = await createRm("V-NOWO");
         const wo = await prisma.rMWorkOrder.create({
-            data: { rm_id: withWo.id, month: PERIOD.month, year: PERIOD.year, quantity: new Prisma.Decimal(1250), status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
+            data: { item_id: withWo.id, item_type: "RM", month: PERIOD.month, year: PERIOD.year, quantity: new Prisma.Decimal(1250), status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
         });
-        const body = { rm_slugs: [withWo.slug, withoutWo.slug], month: PERIOD.month, year: PERIOD.year };
+        const body = { item_ids: [withWo.id, withoutWo.id], month: PERIOD.month, year: PERIOD.year };
 
         expect((await setPlanningVisibility(prisma, { ...body, hidden: true }, ACTOR)).count).toBe(2);
-        // Idempotent: hiding again keeps one row per RM and period.
+        // Idempotent: hiding again keeps one row per item and period.
         expect((await setPlanningVisibility(prisma, { ...body, hidden: true }, ACTOR)).count).toBe(2);
-        const rows = await prisma.rMPlanningVisibility.findMany({ where: { rm_id: { in: [withWo.id, withoutWo.id] } } });
+        const rows = await prisma.rMPlanningVisibility.findMany({ where: { item_id: { in: [withWo.id, withoutWo.id] } } });
         expect(rows).toHaveLength(2);
-        expect(rows.every((row) => row.month === PERIOD.month && row.year === PERIOD.year && row.hidden_by === ACTOR)).toBe(true);
+        expect(rows.every((row) => row.month === PERIOD.month && row.year === PERIOD.year && row.hidden_by === ACTOR && row.item_type === "RM")).toBe(true);
         const untouched = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id } });
         expect(Number(untouched.quantity)).toBe(1250);
         expect(untouched.status).toBe("APPROVED");
         expect(untouched.version).toBe(wo.version);
-        // No implicit Work Order was created for the RM without one.
-        expect(await prisma.rMWorkOrder.count({ where: { rm_id: withoutWo.id } })).toBe(0);
+        // No implicit Work Order was created for the item without one.
+        expect(await prisma.rMWorkOrder.count({ where: { item_id: withoutWo.id } })).toBe(0);
 
         expect((await setPlanningVisibility(prisma, { ...body, hidden: false }, ACTOR)).count).toBe(2);
-        expect(await prisma.rMPlanningVisibility.count({ where: { rm_id: { in: [withWo.id, withoutWo.id] } } })).toBe(0);
+        expect(await prisma.rMPlanningVisibility.count({ where: { item_id: { in: [withWo.id, withoutWo.id] } } })).toBe(0);
     });
 
     test("visibility is scoped to the requested period only", async () => {
-        const rm = await createRm("V-PERIOD");
-        await setPlanningVisibility(prisma, { rm_slugs: [rm.slug], month: 12, year: 2026, hidden: true }, ACTOR);
-        await setPlanningVisibility(prisma, { rm_slugs: [rm.slug], month: 1, year: 2027, hidden: false }, ACTOR);
-        const rows = await prisma.rMPlanningVisibility.findMany({ where: { rm_id: rm.id } });
+        const item = await createRm("V-PERIOD");
+        await setPlanningVisibility(prisma, { item_ids: [item.id], month: 12, year: 2026, hidden: true }, ACTOR);
+        await setPlanningVisibility(prisma, { item_ids: [item.id], month: 1, year: 2027, hidden: false }, ACTOR);
+        const rows = await prisma.rMPlanningVisibility.findMany({ where: { item_id: item.id } });
         expect(rows.map((row) => `${row.year}-${row.month}`)).toEqual(["2026-12"]);
     });
 });

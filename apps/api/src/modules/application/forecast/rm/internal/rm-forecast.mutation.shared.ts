@@ -8,7 +8,7 @@ import type {
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import type { ForecastRmMutationDb } from "./rm-forecast.db.shared.js";
-import { assertRmWritable } from "./rm-write-eligibility.shared.js";
+import { assertRmWritable, lockWritableItem } from "./rm-write-eligibility.shared.js";
 import {
     calculateNeedProduce,
     getTrend,
@@ -19,13 +19,17 @@ import {
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 
-export type ManualForecastRmRequest = Required<
-    Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">
+// S3b-2 (BR22): the manual update, the safety ratio, and the safety percentage still write old RM rows by slug.
+// They move to `item_id` with the run. Until then the controller passes the id as `rm_slug`, so no item row changes here.
+type LegacyRmSlug = { rm_slug: string };
+
+export type ManualForecastRmRequest = LegacyRmSlug & Required<
+    Pick<RequestForecastRmDTO, "month" | "year">
 > &
     Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">;
 
-export type SafetyRatioRmRequest = Required<
-    Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">
+export type SafetyRatioRmRequest = LegacyRmSlug & Required<
+    Pick<RequestForecastRmDTO, "month" | "year" | "add_ss_ratio">
 >;
 
 type LockedForecastRmRow = {
@@ -430,7 +434,8 @@ export const finalizeForecastRmPeriod = async (
             SELECT id FROM "rm_forecasts"
             WHERE month = ${month} AND year = ${year}
               AND status IN ('DRAFT', 'ADJUSTED')
-            ORDER BY rm_id ASC
+              AND item_id IS NOT NULL
+            ORDER BY item_id ASC
             FOR UPDATE
         `;
         // N3, D14: lock order is rm_forecasts first, then the active buffer. FOR SHARE makes a concurrent
@@ -448,6 +453,7 @@ export const finalizeForecastRmPeriod = async (
                 updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
             WHERE month = ${month} AND year = ${year}
               AND status IN ('DRAFT', 'ADJUSTED')
+              AND item_id IS NOT NULL
         `;
     });
     return { count: result };
@@ -468,7 +474,8 @@ export const unfinalizeForecastRmPeriod = async (
             SELECT id FROM "rm_forecasts"
             WHERE month = ${month} AND year = ${year}
               AND status = 'FINALIZED'
-            ORDER BY rm_id ASC
+              AND item_id IS NOT NULL
+            ORDER BY item_id ASC
             FOR UPDATE
         `;
         return tx.$executeRaw`
@@ -478,18 +485,18 @@ export const unfinalizeForecastRmPeriod = async (
                 updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
             WHERE month = ${month} AND year = ${year}
               AND status = 'FINALIZED'
+              AND item_id IS NOT NULL
         `;
     });
     return { count };
 };
 
 export type TotalNeedHorizonRmRequest = Required<
-    Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">
+    Pick<RequestForecastRmDTO, "item_id" | "total_need_horizon">
 >;
 
-// Persists the per-RM Total Need horizon (mirrors recomendation-v2's
-// work_order_horizon): upserts the RM's forecast_param row so the chosen
-// horizon survives reloads. The value is capped 1..12 by the shared schema.
+// Persists the per-item Total Need horizon: upserts the item's forecast_param row so the chosen horizon survives
+// reloads (BR25: one row per item). The value is capped 1..12 by the shared schema.
 export const upsertTotalNeedHorizonRm = async (
     db: ForecastRmMutationDb,
     body: TotalNeedHorizonRmRequest,
@@ -497,24 +504,19 @@ export const upsertTotalNeedHorizonRm = async (
 ): Promise<ResponseForecastRmMutationDTO> => {
     const horizon = Number(body.total_need_horizon);
     await db.$transaction(async (tx) => {
-        const rm = await tx.rawMaterial.findFirst({
-            where: { slug: body.rm_slug, deleted_at: null },
-            select: { id: true, is_others: true },
-        });
-        if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-        // D14: the mode check runs in this transaction, before the write.
-        await assertRmWritable(tx, [rm]);
+        // D14: the eligibility check runs in this transaction, before the write.
+        const item = await lockWritableItem(tx, body.item_id);
         await tx.rawMaterialForecastParam.upsert({
-            where: { rm_id: rm.id },
-            create: { rm_id: rm.id, total_need_horizon: horizon },
+            where: { item_id: item.id },
+            create: { item_id: item.id, item_type: item.type, total_need_horizon: horizon },
             update: { total_need_horizon: horizon },
         });
     });
     return { message: "Horizon Total Need berhasil disimpan." };
 };
 
-export type SafetyPercentageRmRequest = Required<
-    Pick<RequestForecastRmDTO, "rm_slug" | "safety_percentage">
+export type SafetyPercentageRmRequest = LegacyRmSlug & Required<
+    Pick<RequestForecastRmDTO, "safety_percentage">
 >;
 
 export const upsertSafetyPercentageRm = async (

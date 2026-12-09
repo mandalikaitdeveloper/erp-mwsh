@@ -1,7 +1,9 @@
 import { Prisma, type RecommendationSignOff, type RecommendationSignOffRole } from "@prisma/client";
 import type { RecommendationStageDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { AppError } from "../../../../../lib/errors.js";
 import { fetchPlanningGroupMap } from "../../rm/internal/rm-planning.legacy.shared.js";
+import { resolveItemPlanningGroups } from "../../rm/internal/rm-planning.item-scope.shared.js";
 import { loadUnitContent, type SignOffUnit } from "./sign-off-content.shared.js";
 
 /**
@@ -72,7 +74,9 @@ export const lockUnits = async (
 /** What decides the unit of a Work Order. A Work Order that does not exist yet has no `id`. */
 export type WorkOrderRef = {
     id?: number;
-    rm_id: string;
+    /** Old Work Orders carry `rm_id`; an item Work Order (S3b-1, BR3) carries `item_id` and a null `rm_id`. */
+    rm_id: string | null;
+    item_id?: string | null;
     month: number;
     year: number;
     source: "GENERAL" | "PRODEV" | "DISCONTINUE";
@@ -87,16 +91,31 @@ export const unitsOfWorkOrders = async (
     db: Prisma.TransactionClient,
     refs: readonly WorkOrderRef[],
 ): Promise<Array<SignOffUnit | null>> => {
-    const generalRms = [...new Set(refs.filter((ref) => ref.source === "GENERAL").map((ref) => ref.rm_id))];
-    const groups = await fetchPlanningGroupMap(db, generalRms);
+    const generalRefs = refs.filter((ref) => ref.source === "GENERAL");
+    const generalRms = [...new Set(generalRefs.flatMap((ref) => (ref.item_id ? [] : ref.rm_id ? [ref.rm_id] : [])))];
+    const generalItems = [...new Set(generalRefs.flatMap((ref) => (ref.item_id ? [ref.item_id] : [])))];
+    const [groups, itemGroups] = await Promise.all([
+        fetchPlanningGroupMap(db, generalRms),
+        generalItems.length > 0 ? resolveItemGroupsOf(db, generalItems) : Promise.resolve(new Map<string, RmPlanningGroupDTO>()),
+    ]);
     return refs.map((ref): SignOffUnit | null => {
         if (ref.source === "DISCONTINUE") return { scope: "DISCONTINUE", month: ref.month, year: ref.year };
         if (ref.source === "PRODEV") {
             return ref.prodev_projection_id ? { scope: "PRODEV", projectionId: ref.prodev_projection_id, month: ref.month, year: ref.year } : null;
         }
-        const group = groups.get(ref.rm_id)?.group ?? null;
+        const group = ref.item_id ? itemGroups.get(ref.item_id) ?? null : ref.rm_id ? groups.get(ref.rm_id)?.group ?? null : null;
         return group ? { scope: "RM_GROUP", group, month: ref.month, year: ref.year } : null;
     });
+};
+
+/** Planning group of each item (BR10, BR11), in two batched reads; an item that is not live has no group. */
+const resolveItemGroupsOf = async (db: Prisma.TransactionClient, itemIds: readonly string[]): Promise<Map<string, RmPlanningGroupDTO>> => {
+    const items = await db.item.findMany({
+        where: { id: { in: [...itemIds] }, deleted_at: null },
+        select: { id: true, sku: true, type: true, plan_purchase: true },
+    });
+    const info = await resolveItemPlanningGroups(db, items);
+    return new Map(items.flatMap((item) => { const group = info.get(item.id)?.group; return group ? [[item.id, group] as const] : []; }));
 };
 
 /** Same as `unitsOfWorkOrders`, keyed by Work Order id (refs without an id are skipped). */
