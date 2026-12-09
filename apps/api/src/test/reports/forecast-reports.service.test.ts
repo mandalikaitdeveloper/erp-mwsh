@@ -168,11 +168,11 @@ test("RM report preserves Master and group projections", async () => {
         expect(master.rows[0]?.["forecast-values:2026:1"]).toBe(20);
         expect(master.rows[0]?.need_produce).toBe("Pembelian 20");
         await expect(rmForecast.reportRows({ scope: "SELECTED", selected_ids: [rm.id], query, columns: ["forecast-values", "forecast-values:2026:1"] })).rejects.toThrow("duplikasi");
-        const group = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: [rm.id], query: { ...query, group: "FFO" }, columns: ["forecast-values", "need_produce", "recommendation_base"] });
+        const group = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: [rm.id], query: { ...query, group: "FFO" }, columns: ["forecast-values", "need_produce"] });
         expect(group.title).toBe("Rekomendasi FFO");
         expect(group.columns[0]?.label).toBe("NEED Jan 2026");
         expect(group.rows[0]?.["forecast-values:2026:1"]).toBe(20);
-        expect(group.rows[0]?.recommendation_base).toBeNull();
+        expect(group.rows[0]).not.toHaveProperty("recommendation_base");
         expect(legacy.planning?.monthly[0]?.effective_need).toBe(20);
         expect(group.rows[0]?.need_produce).toBe(legacy.need_produce > 0 ? `Pembelian ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(legacy.need_produce))}` : legacy.need_produce < 0 ? `Sisa ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(Math.abs(legacy.need_produce)))}` : "0");
         expect(group.presentation?.[0]?.sku).toBe("RPTRM-A");

@@ -191,9 +191,10 @@ test("planning reports hold one Safety Stock column; the removed Outlet SS and T
   expect(RmPlanningColumnSchema.safeParse("total_safety_stock").success).toBe(false);
 });
 
-test("BR19: the report accepts the Base column next to the Final recommendation", () => {
-  expect(RmPlanningColumnSchema.safeParse("recommendation_base").success).toBe(true);
-  expect(QueryRmPlanningSchema.safeParse({ export_columns: "name,recommendation_base,recommendation" }).success).toBe(true);
+test("BR12: the removed Base column is rejected; the Final recommendation stays", () => {
+  expect(RmPlanningColumnSchema.safeParse("recommendation_base").success).toBe(false);
+  expect(QueryRmPlanningSchema.safeParse({ export_columns: "name,recommendation_base,recommendation" }).success).toBe(false);
+  expect(QueryRmPlanningSchema.safeParse({ export_columns: "name,recommendation" }).success).toBe(true);
 });
 
 describe("RM category filter (rm-category-filter BR4, AC3, AB2)", () => {

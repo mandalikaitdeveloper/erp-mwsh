@@ -63,7 +63,6 @@ const HEADERS: Record<string, string> = {
     add_ss_ratio: "ADD_SS_RATIO",
     total_need: "TOTAL_NEED",
     recommendation: "RECOMMENDATION",
-    recommendation_base: "RECOMMENDATION_BASE",
     recommendation_correction: "RECOMMENDATION_CORRECTION",
     workorder: "WORKORDER_QTY",
     current_stock: "CURRENT_STOCK",
@@ -91,8 +90,6 @@ export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue =>
         case "add_ss_ratio": return row.add_ss_ratio;
         case "total_need": return row.planning?.total_need ?? row.total_need;
         case "recommendation": return row.recommendation_quantity;
-        // The anchor group rounding is gone (BR12): the Base column has no data.
-        case "recommendation_base": return "";
         case "recommendation_correction": return row.recommendation_correction?.quantity ?? "—";
         case "workorder": return row.work_order_quantity ?? "";
         case "current_stock": return row.current_stock;

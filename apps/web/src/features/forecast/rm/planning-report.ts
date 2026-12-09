@@ -32,7 +32,7 @@ const labels: Record<RmPlanningColumnDTO, string> = {
     sku: "SKU", name: "Nama", lead_time: "Lead Time", moq: "MOQ",
     "sales-history": "Riwayat Penjualan", "forecast-values": "Kebutuhan / Bulan", mape: "MAPE",
     total_forecast: "Total Forecast", safety_stock: "Safety Stock", total_demand: "Total Demand", need_produce: "Need Produce",
-    recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_base: "Rekomendasi Base", recommendation_correction: "Koreksi Rekomendasi",
+    recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_correction: "Koreksi Rekomendasi",
     workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO",
     open_po_monthly: "Open PO / Bulan", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan",
     note: "Catatan",
@@ -52,8 +52,6 @@ function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommend
         case "total_need_two_months": return row.planning?.total_need_two_months;
         case "recommendation": return recommendation ? row.planning?.recommendation_quantity : row.recommendation_quantity;
         case "recommendation_correction": return recommendation ? row.recommendation_correction?.quantity ?? "—" : undefined;
-        // BR12: the anchor Base is gone. The column id stays in the shared enum until the anchor schema removal (T23) and has no value.
-        case "recommendation_base": return undefined;
         case "need_produce": return recommendation ? row.need_produce : formatRmEngineNeedPurchase(row);
         case "supplier_group": return row.planning?.group;
         case "source": return row.planning?.source;
