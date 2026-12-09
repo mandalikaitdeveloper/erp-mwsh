@@ -122,7 +122,7 @@ Notes:
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING` (N1: merge of `origin/staging` after the back-merge)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Environment per track (O3, 2026-12-09; Redis 6382 started for this job without persistence, because 6379 indexes 3–15 hold data, L105): contract = `flamboyan_s3b_contract` / `flamboyan_s3b_contract_test`, Redis 6382 DB 0 / 1, API 3310 (feature worktree); be = `flamboyan_s3b_be` / `flamboyan_s3b_be_test`, Redis 6382 DB 3 / 2, API 3311 (be worktree, set up at O5); fe = no database, Vite 3013 for browser QA. Parallel suite: test Redis 6380 by worker index (ADR 0011). One runner per slot
 
 ## GitHub
 
@@ -141,3 +141,4 @@ Notes:
 | self-review ARC | T5 | claude:opus-5.5 | `fb35f7577` → plan commit | plan checklist; `references/plan-checks.md` greps (N2) | PASS | Every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC26 and BR1–BR21 map to a task; no path in two tracks; every `api.md` endpoint has a `ui.md` consumer (`/export` via `use.planning-report.ts`); N2 hits assigned to T4 |
 | review-PLAN | r1 | codex:gpt-6-luna medium | `9fab84ab8` | `codex exec -s read-only` | REVISE (2 medium) | `docs/reviews/2026-12-09-item-s3b-rm-recommendation-plan-r1.md`; lesson L518 |
 | review-PLAN | r2 | codex:gpt-6-luna medium | `126ea0d70` | `codex exec -s read-only` (delta) | APPROVED (0 open) | `docs/reviews/2026-12-09-item-s3b-rm-recommendation-plan-r2.md` |
+| readiness | O3 | claude:opus-5.5 | `1106707df` | probes: codex luna read-only (4 review rounds this session); orca claude sonnet worker (probe 2026-12-05, Claude 2.1.332, `docs/testing/agent-transport-probes.md:53`) | PASS | DBs created and migrated (contract); Redis 6382 PONG |
