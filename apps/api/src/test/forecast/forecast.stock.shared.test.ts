@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
-import { loadLastOperationalRmStock, loadLiveItemStock, loadOpeningFgStock, loadOperationalRmStock, loadQcRmStock } from "../../modules/application/forecast/internal/forecast.stock.shared.js";
+import { loadLastOperationalRmStock, loadLiveItemStock, loadLiveStockOfItems, loadOpeningFgStock, loadOperationalRmStock, loadQcRmStock } from "../../modules/application/forecast/internal/forecast.stock.shared.js";
 
 const ACTOR = "forecast.stock@test.local";
 const PREFIX = "FSTK-";
@@ -230,5 +230,56 @@ describe("loadLiveItemStock — live GOOD balance at Warehouses (BR3)", () => {
         const stock = await loadLiveItemStock(prisma, [first.id, second.id]);
 
         expect(Object.fromEntries(stock)).toEqual({ [first.id]: 3, [second.id]: 8 });
+    });
+});
+
+// S3b-1 BR8 (AC10, AC11): the stock of any item (RM or FG) is its live GOOD balance over the live Warehouses.
+describe("loadLiveStockOfItems — live GOOD balance of RM and FG items (BR8)", () => {
+    const fixture = itemForecastFixture({ prefix: "FSTKA-" });
+    const cleanupAll = async () => {
+        await fixture.cleanup();
+        await prisma.itemCategory.deleteMany({ where: { slug: "fstka-rm" } });
+        await prisma.unit.deleteMany({ where: { slug: "fstka-kg" } });
+    };
+    beforeEach(cleanupAll);
+    afterEach(cleanupAll);
+
+    async function createRmItem(suffix: string) {
+        const category = await prisma.itemCategory.upsert({ where: { slug: "fstka-rm" }, create: { slug: "fstka-rm", name: "FSTKA RM" }, update: {} });
+        const unit = await prisma.unit.upsert({ where: { slug: "fstka-kg" }, create: { slug: "fstka-kg", name: "FSTKA KG" }, update: {} });
+        return prisma.item.create({
+            data: { sku: `FSTKA-${suffix}`, type: "RM", name: `RM ${suffix}`, category_id: category.id, unit_id: unit.id, updated_by: ACTOR },
+            select: { id: true },
+        });
+    }
+
+    const balance = (itemId: string, warehouseId: string, qty: number, condition: "GOOD" | "HOLD" | "REJECT") =>
+        prisma.itemStockBalance.create({ data: { item_id: itemId, item_type: "RM", warehouse_id: warehouseId, stock_condition: condition, qty } });
+
+    test("AC10: R1 = GOOD 50 + GOOD 20 at QC + GOOD 3 in transit = 73; HOLD and REJECT do not count", async () => {
+        const r1 = await createRmItem("R1");
+        const w1 = await fixture.createWarehouse("1");
+        const qc = await fixture.createWarehouse("qc", "QC_INCOMING");
+        const inTransit = await fixture.createWarehouse("transit", "IN_TRANSIT");
+        await balance(r1.id, w1.id, 50, "GOOD");
+        await balance(r1.id, qc.id, 20, "GOOD");
+        await balance(r1.id, qc.id, 7, "HOLD");
+        await balance(r1.id, inTransit.id, 3, "GOOD");
+        await balance(r1.id, w1.id, 4, "REJECT");
+
+        expect((await loadLiveStockOfItems(prisma, [r1.id])).get(r1.id)).toBe(73);
+    });
+
+    test("AC11: an item without a balance row has no entry; empty input reads nothing; FG and RM read in one call", async () => {
+        const r1 = await createRmItem("R2");
+        const fg = await fixture.createFgItem({ suffix: "F1" });
+        const w1 = await fixture.createWarehouse("1");
+        await fixture.setWarehouseStock(fg.id, w1.id, 6);
+
+        const stock = await loadLiveStockOfItems(prisma, [r1.id, fg.id]);
+
+        expect(stock.get(r1.id) ?? 0).toBe(0);
+        expect(stock.get(fg.id)).toBe(6);
+        expect((await loadLiveStockOfItems(prisma, [])).size).toBe(0);
     });
 });
