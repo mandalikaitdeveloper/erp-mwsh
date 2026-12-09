@@ -4,7 +4,7 @@ Scope: apps/api (`git diff 179dacf52..HEAD -- apps/api`, HEAD 7e6fdaa31; 60 prod
 Skill: backend-security-review
 Findings: 1 low finding (F1, S22/T10 integrity). No high or medium finding. Details below.
 Remediation: F1 is fixed in commit 9210763a7: `skuLabel` falls back to the ids when the SKU read fails. Test: `rm-forecast.work-order.routes.test.ts` → "security F1" (RED 500, GREEN 200).
-Re-review: PENDING_SCAN
+Re-review: Done after the merge of origin/staging (ae86ce964) and the F1 fix. `check:security --base ae86ce964 --head HEAD`: exit 0, "security-quality: PASS (147 changed files, 1 security scope(s))". Full API test: exit 0, 12125 pass, 0 fail, 787 files. `apps/api gate`: exit 0. F1 closed; no open finding.
 
 ## Section result (route inventory)
 
