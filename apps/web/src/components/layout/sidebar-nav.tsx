@@ -193,7 +193,7 @@ function NavItems({
                 if (item.items?.length) {
                     return (
                         <BranchItem
-                            key={`${item.title ?? "item"}-${idx}`}
+                            key={item.title ?? idx}
                             item={item}
                             pathname={pathname}
                             depth={depth}
@@ -204,7 +204,7 @@ function NavItems({
                 }
                 return (
                     <LeafItem
-                        key={`${item.title ?? "item"}-${idx}`}
+                        key={item.title ?? idx}
                         item={item}
                         pathname={pathname}
                         depth={depth}

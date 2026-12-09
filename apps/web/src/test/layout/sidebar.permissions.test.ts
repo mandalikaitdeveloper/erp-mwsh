@@ -964,3 +964,19 @@ describe("Gudang › Stok Item menu entries (N16, BR33, FS01)", () => {
         expect(groupNamed(rmOnly, "Data master")?.items.find((item) => item.title === "Gudang")?.items?.map((item) => item.title)).toEqual(["Stok Raw Material"]);
     });
 });
+
+describe("sidebar sibling titles (stable React key)", () => {
+    it("keeps titles unique among siblings with FG Forecast active and every permission", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true), true);
+        const duplicates: string[] = [];
+        const walk = (items: SidebarItemConfig[], path: string) => {
+            const titles = items.map((item) => item.title).filter((title): title is string => Boolean(title));
+            for (const title of titles) {
+                if (titles.indexOf(title) !== titles.lastIndexOf(title)) duplicates.push(`${path} > ${title}`);
+            }
+            for (const item of items) if (item.items) walk(item.items, `${path} > ${item.title ?? "?"}`);
+        };
+        groups.forEach((group) => walk(group.items, group.label ?? "group"));
+        expect([...new Set(duplicates)]).toEqual([]);
+    });
+});
