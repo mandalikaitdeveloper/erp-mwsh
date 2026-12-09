@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import { fetchPlanningGroupMap } from "../../../modules/application/forecast/rm/internal/rm-planning.legacy.shared.js";
 import { unitsOfWorkOrders } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
+import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 
 // BR21 regression (S3b-1 follow-up): the legacy `fetchPlanningGroupMap` keeps TESTER for an old RM that is the anchor or a
 // member of a valid anchor group, until S4 and S9. The anchor group tables are read only. A group is valid as before
@@ -13,6 +14,7 @@ const ACTOR = "legacy-tester@test.local";
 const RM_PREFIX = "LTR-";
 const FG_PREFIX = "LTRFG-";
 const GROUP_PREFIX = "LTR group";
+const itemFixture = itemPlanningFixture("LTRI-");
 let counter = 0;
 const next = () => (counter += 1);
 
@@ -23,6 +25,7 @@ async function cleanup(): Promise<void> {
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await itemFixture.cleanup();
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -103,6 +106,21 @@ describe("fetchPlanningGroupMap keeps TESTER for old RM in a valid anchor group 
 
         expect(map.get(anchor.id)?.group).not.toBe("TESTER");
         expect(map.get(member.id)?.group).not.toBe("TESTER");
+    });
+});
+
+describe("fetchPlanningGroupMap reads old rows only (BR21)", () => {
+    test("an RM item id sees no item supplier, and the old RM of the same call keeps its TESTER group", async () => {
+        const { member } = await validGroup();
+        const item = await itemFixture.createRm({ sku: "LTRI-RM" });
+        await itemFixture.addSupplier(item.id, "A", { fragrance: true, source: "LOCAL" });
+
+        const map = await fetchPlanningGroupMap(prisma, [member.id, item.id]);
+
+        expect(map.get(member.id)?.group).toBe("TESTER");
+        // The item supplier is fragrance and preferred, yet the old key sees no supplier: no FFO group, no valid priority.
+        expect(map.get(item.id)?.group).not.toBe("FFO");
+        expect(map.get(item.id)).toMatchObject({ supplierPriorityValid: false, purchaseCategory: null });
     });
 });
 

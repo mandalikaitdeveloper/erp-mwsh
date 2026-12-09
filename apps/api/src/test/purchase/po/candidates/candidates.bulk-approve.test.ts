@@ -11,7 +11,8 @@ import * as rmService from "../../../../modules/application/inventory/rm/rm.serv
 import { processSupplierImportJob } from "../../../../modules/application/suppliers/import/queue/supplier-import.worker.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { redisClient } from "../../../../config/redis.js";
-import { approveWorkOrder, approveWorkOrdersBulk } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
+import { createItem } from "../../../../modules/application/item/item.service.js";
+import { approveWorkOrder, approveWorkOrdersBulk, listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { finalizeForecastRmPeriod } from "../../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 import { createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { submitCompleteDraft } from "../po-gate.fixture.js";
@@ -27,6 +28,7 @@ import { holdSupplierCategoryLock, runBehindSupplierCategoryLock, supplierCatego
 const RUN = Date.now().toString(36).slice(-6);
 const PREFIX = `rm-bulk-${RUN}-`;
 const ACTOR = "bulk-approve@test.local";
+const ITEM_SKU_PREFIX = `RMBLK${RUN.toUpperCase()}-`;
 // A period no other suite uses, so a finalize here touches only these rows.
 const MONTH = 3;
 const YEAR = 2031;
@@ -39,6 +41,12 @@ let fragranceSupplierId = 0;
 
 async function cleanup(): Promise<void> {
     await cleanupUnitFixtures();
+    // S3b-1: an item Work Order restricts its item (L290); it goes first.
+    await prisma.rMWorkOrderChange.deleteMany({ where: { item: { sku: { startsWith: ITEM_SKU_PREFIX } } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { item: { sku: { startsWith: ITEM_SKU_PREFIX } } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: ITEM_SKU_PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { name: { startsWith: ITEM_SKU_PREFIX } } });
+    await prisma.unit.deleteMany({ where: { name: { startsWith: ITEM_SKU_PREFIX } } });
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.rMForecast.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
@@ -148,6 +156,30 @@ describe("BR2: set-based bulk approval", () => {
 
         expect(result.results[0]).toMatchObject({ status: "FAILED", code: "NOT_FOUND" });
     });
+});
+
+describe("BR21: an item Work Order of the same month", () => {
+  test("is not listed, not approved, and not changed; the old Work Order lists and approves as before", async () => {
+    const old = await workOrderFor("old");
+    const item = await createItem(
+      { type: "RM", data: { sku: `${ITEM_SKU_PREFIX}1`, name: "Item WO RM", category: `${ITEM_SKU_PREFIX}CAT`, unit: `${ITEM_SKU_PREFIX}UNIT` } },
+      ACTOR,
+    );
+    const itemOrder = await prisma.rMWorkOrder.create({ data: { item_id: item.id, item_type: "RM", month: MONTH, year: YEAR, quantity: 70, created_by: ACTOR } });
+
+    const listed = JSON.stringify(await listCandidates("LOCAL", { month: MONTH, year: YEAR }, system));
+    expect(listed).toContain(`"work_order_id":${old.id}`);
+    expect(listed).not.toContain(`"work_order_id":${itemOrder.id}`);
+
+    const result = await bulk([row(old), row(itemOrder)]);
+
+    expect(result).toMatchObject({ approved_count: 1, failed_count: 1 });
+    expect(result.results.find((entry) => entry.work_order_id === old.id)).toMatchObject({ status: "APPROVED" });
+    expect(result.results.find((entry) => entry.work_order_id === itemOrder.id)).toMatchObject({ status: "FAILED", code: "NOT_FOUND" });
+    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemOrder.id } })).toMatchObject({ status: "DRAFT", version: 1 });
+    expect(await prisma.rMWorkOrderChange.count({ where: { work_order_id: itemOrder.id } })).toBe(0);
+    expect(await changeCount(old.id)).toBe(1);
+  });
 });
 
 describe("AC37: races, no deadlock", () => {

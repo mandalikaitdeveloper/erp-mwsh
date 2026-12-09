@@ -60,4 +60,18 @@ describe("Purchase candidates ignore item Work Orders (BR21)", () => {
 
     await expect(prisma.$transaction((tx) => lockWorkOrders(tx, [order.id]))).rejects.toThrow("Work Order tidak ditemukan");
   });
+
+  test("an old Work Order locks as before beside an item Work Order of the same month; the pair is refused", async () => {
+    const order = await itemWorkOrder();
+    const rm = await prisma.rawMaterial.create({ data: { id: `${PREFIX}OLD`, slug: `${PREFIX}old`.toLowerCase(), barcode: `${PREFIX}OLD`, name: "Old RM" } });
+    const old = await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: MONTH, year: YEAR, quantity: 5, created_by: ACTOR } });
+    try {
+      const locked = await prisma.$transaction((tx) => lockWorkOrders(tx, [old.id]));
+      expect(locked.map((row) => row.id)).toEqual([old.id]);
+      await expect(prisma.$transaction((tx) => lockWorkOrders(tx, [old.id, order.id]))).rejects.toThrow("Work Order tidak ditemukan");
+    } finally {
+      await prisma.rMWorkOrder.deleteMany({ where: { rm_id: rm.id } });
+      await prisma.rawMaterial.delete({ where: { id: rm.id } });
+    }
+  });
 });

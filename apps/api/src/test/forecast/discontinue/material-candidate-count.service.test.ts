@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { countMaterialCandidates } from "../../../modules/application/forecast/discontinue/material/material.service.js";
-import { ACTOR, PERIOD, cleanupDiscontinue, createFg, createRm, setAnchor, setRecipe } from "./discontinue.fixtures.js";
+import { ACTOR, PERIOD, cleanupDiscontinue, createFg, createItemWorkOrder, createRm, setAnchor, setRecipe } from "./discontinue.fixtures.js";
 
 beforeEach(cleanupDiscontinue);
 afterEach(cleanupDiscontinue);
@@ -40,5 +40,19 @@ describe("S18 material candidate count (the cap upper bound)", () => {
     expect(await countMaterialCandidates(prisma, PERIOD)).toBe(3);
     expect(await countMaterialCandidates(prisma, { month: 4, year: PERIOD.year })).toBe(2);
     expect(await countMaterialCandidates(prisma, { month: 5, year: PERIOD.year })).toBe(0);
+  });
+
+  test("BR21: an item Work Order of the same month adds no candidate; the old rows count as before", async () => {
+    const anchored = await createFg("C4", { status: "DISCONTINUE" });
+    const a = await createRm("c4-a");
+    await setRecipe(anchored.id, [{ rm_id: a.id, quantity: 1 }]);
+    await setAnchor(anchored.id, a.id, 1);
+    const orderOnly = await createRm("c4-wo");
+    await workOrder(orderOnly.id, PERIOD);
+    expect(await countMaterialCandidates(prisma, PERIOD)).toBe(2);
+
+    await createItemWorkOrder("count", 7);
+
+    expect(await countMaterialCandidates(prisma, PERIOD)).toBe(2);
   });
 });

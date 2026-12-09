@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 
 // Fixtures of the forecast/discontinue tests. Every row carries the FDISC prefix, so cleanup stays scoped.
 export const PREFIX = "FDISC";
@@ -17,6 +18,8 @@ export async function cleanupDiscontinue(): Promise<void> {
   await prisma.rMWorkOrderChange.deleteMany({ where: { item: { sku: { startsWith: `${PREFIX}-` } } } });
   await prisma.rMWorkOrder.deleteMany({ where: { item: { sku: { startsWith: `${PREFIX}-` } } } });
   await prisma.item.deleteMany({ where: { sku: { startsWith: `${PREFIX}-` } } });
+  await prisma.itemCategory.deleteMany({ where: { name: { startsWith: `${PREFIX}-CAT` } } });
+  await prisma.unit.deleteMany({ where: { name: { startsWith: `${PREFIX}-UNIT` } } });
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { work_order: rmWhere } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: `${SLUG}-` } } } });
   await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });
@@ -184,4 +187,17 @@ export async function waitUntil(done: () => Promise<boolean>): Promise<void> {
     await Bun.sleep(20);
   }
   throw new Error("race setup timed out");
+}
+
+/**
+ * An RM item with a General Work Order in the same table and month (S3b-1, BR21): `rm_id` is NULL, `item_id` is set.
+ * A Discontinue, Prodev, or Purchase reader of the old key must not read it. `cleanupDiscontinue` removes it by SKU.
+ */
+export async function createItemWorkOrder(suffix: string, quantity: number, period: { month: number; year: number } = PERIOD) {
+  const item = await createItem(
+    { type: "RM", data: { sku: `${PREFIX}-ITEM-${suffix}`, name: `${PREFIX} item ${suffix}`, category: `${PREFIX}-CAT`, unit: `${PREFIX}-UNIT` } },
+    ACTOR,
+  );
+  const order = await prisma.rMWorkOrder.create({ data: { item_id: item.id, item_type: "RM", ...period, quantity, created_by: ACTOR } });
+  return { item, order };
 }
