@@ -11,8 +11,8 @@ import {
     type RequestItemForecastDTO,
     type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
-import { ConflictError, ValidationError } from "../../../../lib/errors.js";
-import { hasPerm } from "../../../../lib/validator.js";
+import { ConflictError, ValidationError } from "../../../lib/errors.js";
+import { hasPerm } from "../../../lib/validator.js";
 
 // S8 BR6, BR7, BR12: the Forecast Group and the forecast parameters of an FG item (flow.md → Forecast Group on the FG item).
 // The group rules are the ones of the old FG master, keyed by `item_id`: the version fence is `updateMany where {id, version}`,
@@ -169,6 +169,31 @@ export const prepareForecastChange = async (
 
 type ItemForRow = { id: string; status: string };
 
+const ensureForecastParam = (tx: Prisma.TransactionClient, itemId: string) =>
+    tx.finishGoodForecastParam.upsert({
+        where: { item_id: itemId },
+        update: {},
+        create: { item_id: itemId, item_type: "FG" },
+    });
+
+type StoredForecastParam = Pick<Prisma.FinishGoodForecastParamGetPayload<object>, "reference_distribution_percentage" | "distribution_percentage">;
+
+const moveForecastMembership = (
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    expectedGroupId: string | null,
+    next: PreparedForecastChange["next"],
+    param: StoredForecastParam,
+) =>
+    tx.finishGoodForecastParam.updateMany({
+        where: { item_id: itemId, forecast_group_id: expectedGroupId },
+        data: {
+            forecast_group_id: next?.id ?? null,
+            forecast_role: next?.role ?? null,
+            ...(next && { reference_distribution_percentage: param.reference_distribution_percentage ?? param.distribution_percentage }),
+        },
+    });
+
 /**
  * Step 2, after the item row lock: check the stored group against `current`, check the item is eligible for a new group,
  * move the item, and write one history row per fenced group (BR7). A stored group that is not `current` is a 409.
@@ -180,23 +205,12 @@ export const applyForecastChange = async (
     actorEmail: string,
 ): Promise<void> => {
     const { expectedGroupId, next, before } = prepared;
-    const param = await tx.finishGoodForecastParam.upsert({
-        where: { item_id: item.id },
-        update: {},
-        create: { item_id: item.id, item_type: "FG" },
-    });
+    const param = await ensureForecastParam(tx, item.id);
     if ((param.forecast_group_id ?? null) !== expectedGroupId) throw new ConflictError(MEMBERSHIP_CHANGED_MESSAGE, "CONFLICT");
     if (next && expectedGroupId !== next.id && item.status !== "ACTIVE") {
         throw groupError(NOT_ELIGIBLE_MESSAGE, ["forecast_change", "next", "id"]);
     }
-    const moved = await tx.finishGoodForecastParam.updateMany({
-        where: { item_id: item.id, forecast_group_id: expectedGroupId },
-        data: {
-            forecast_group_id: next?.id ?? null,
-            forecast_role: next?.role ?? null,
-            ...(next && { reference_distribution_percentage: param.reference_distribution_percentage ?? param.distribution_percentage }),
-        },
-    });
+    const moved = await moveForecastMembership(tx, item.id, expectedGroupId, next, param);
     if (moved.count !== 1) throw new ConflictError(MEMBERSHIP_CHANGED_MESSAGE, "CONFLICT");
     for (const [groupId, snapshot] of before) {
         await writeGroupHistory(tx, groupId, actorEmail, snapshot, await readGroupSnapshot(tx, groupId), "Grouping diubah melalui Edit item FG");
@@ -217,6 +231,23 @@ export const writeForecastScalars = async (
     });
 };
 
+const createForecastParam = (tx: Prisma.TransactionClient, itemId: string, forecast: RequestItemForecastDTO | undefined) =>
+    tx.finishGoodForecastParam.create({
+        data: {
+            item_id: itemId,
+            item_type: "FG",
+            z_value: forecast?.z_value ?? FORECAST_Z_VALUE_DEFAULT,
+            lead_time: forecast?.lead_time ?? FORECAST_LEAD_TIME_DEFAULT,
+            safety_percentage: forecast?.safety_percentage ?? FORECAST_SAFETY_PERCENTAGE_DEFAULT,
+        },
+    });
+
+const joinForecastGroup = (tx: Prisma.TransactionClient, itemId: string, group: NonNullable<RequestItemForecastDTO["group"]>) =>
+    tx.finishGoodForecastParam.update({
+        where: { item_id: itemId },
+        data: { forecast_group_id: group.id, forecast_role: group.role, reference_distribution_percentage: 0 },
+    });
+
 /**
  * Create: the parameter row is always written, with the defaults when the body has no `forecast` (AC19b). A group in the
  * body is fenced by its version and the new item joins it, with one history row (AC16).
@@ -227,23 +258,12 @@ export const writeForecastOnCreate = async (
     forecast: RequestItemForecastDTO | undefined,
     actorEmail: string,
 ): Promise<void> => {
-    await tx.finishGoodForecastParam.create({
-        data: {
-            item_id: item.id,
-            item_type: "FG",
-            z_value: forecast?.z_value ?? FORECAST_Z_VALUE_DEFAULT,
-            lead_time: forecast?.lead_time ?? FORECAST_LEAD_TIME_DEFAULT,
-            safety_percentage: forecast?.safety_percentage ?? FORECAST_SAFETY_PERCENTAGE_DEFAULT,
-        },
-    });
+    await createForecastParam(tx, item.id, forecast);
     const group = forecast?.group;
     if (!group) return;
     if (item.status !== "ACTIVE") throw groupError(NOT_ELIGIBLE_MESSAGE, ["forecast", "group", "id"]);
     const before = await fenceGroup(tx, group.id, group.version, actorEmail, ["forecast", "group", "id"]);
-    await tx.finishGoodForecastParam.update({
-        where: { item_id: item.id },
-        data: { forecast_group_id: group.id, forecast_role: group.role, reference_distribution_percentage: 0 },
-    });
+    await joinForecastGroup(tx, item.id, group);
     await writeGroupHistory(tx, group.id, actorEmail, before, await readGroupSnapshot(tx, group.id), "Item FG ditambahkan melalui Builder");
 };
 

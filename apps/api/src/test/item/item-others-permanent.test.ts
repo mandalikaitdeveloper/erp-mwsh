@@ -3,8 +3,8 @@ import { ResponseBulkOthersItemSchema, ResponseItemSchema } from "@erp/shared/it
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { createItem } from "../../modules/application/item/shared/item.shared.js";
-import { bulkChangeItemOthers } from "../../modules/application/item/shared/item-others.shared.js";
+import { createItem } from "../../modules/application/item/item.service.js";
+import { bulkChangeItemOthers } from "../../modules/application/item/item-others.service.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
 // T27: bulk Others (BR22, AC24), permanent delete (BR26, AC28), create and edit rules

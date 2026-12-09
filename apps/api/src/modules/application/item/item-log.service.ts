@@ -1,5 +1,5 @@
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
-import { withoutControlChars } from "../../../../lib/log-text.js";
+import { withoutControlChars } from "../../../lib/log-text.js";
 
 // AC20: the activity description names every changed field with its old and new value.
 // JSON.stringify quotes each value and escapes control characters from user input.

@@ -12,11 +12,11 @@ import type {
 } from "@erp/shared/item/item.schema";
 import { ITEM_PREFERRED_REQUIRED_MESSAGE } from "@erp/shared/item/item-supplier.schema";
 import type { PaginatedResponse } from "@erp/shared/types";
-import prisma from "../../../../config/prisma.js";
-import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
-import { getOrCreateSize, getOrCreateUnit } from "../../../../lib/get-or-create.js";
-import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../../lib/locks.js";
-import { isPrismaCheckViolationOn, isPrismaForeignKeyError, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
+import prisma from "../../../config/prisma.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../../lib/errors.js";
+import { getOrCreateSize, getOrCreateUnit } from "../../../lib/get-or-create.js";
+import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../lib/locks.js";
+import { isPrismaCheckViolationOn, isPrismaForeignKeyError, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
 import {
     componentRefusals,
     conversionIdsOf,
@@ -30,11 +30,11 @@ import {
     replaceRecipe,
     type LockedItem,
     type RecipeLineInput,
-} from "../../../../lib/recipe-write.js";
-import { countRecipeLines, findLineUnitUsage, lineUnitInUseError } from "../../../../lib/recipe-usage.js";
-import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
-import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { findOrCreateItemCategories, findOrCreateItemCategory } from "../category/category.service.js";
+} from "../../../lib/recipe-write.js";
+import { countRecipeLines, findLineUnitUsage, lineUnitInUseError } from "../../../lib/recipe-usage.js";
+import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
+import { GetPagination } from "../../../lib/utils/pagination.js";
+import { findOrCreateItemCategories, findOrCreateItemCategory } from "./category/category.service.js";
 import {
     applyForecastChange,
     ITEM_FORECAST_INCLUDE,
@@ -44,8 +44,8 @@ import {
     writeForecastOnCreate,
     writeForecastScalars,
     type PreparedForecastChange,
-} from "./item-forecast.shared.js";
-import { assertNotUsedInRecipe } from "./item-recipe-usage.shared.js";
+} from "./item-forecast.service.js";
+import { assertNotUsedInRecipe } from "./item-recipe-usage.service.js";
 import {
     assertFragranceSupplierChange,
     assertPlanPurchaseAllowsRows,
@@ -60,7 +60,7 @@ import {
     unrestrictedSupplierAccess,
     type ResolvedItemSuppliers,
     type SupplierReadAccess,
-} from "./item-supplier.shared.js";
+} from "./item-supplier.service.js";
 
 // One service for FG and RM items. The caller passes the type from the route path (BR1);
 // no body field ever sets or changes it. Controllers (T8) own the activity log (A04).

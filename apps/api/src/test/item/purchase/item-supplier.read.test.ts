@@ -4,8 +4,8 @@ import { ResponseItemSchema } from "@erp/shared/item/item.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { createItem, listItems } from "../../../modules/application/item/shared/item.shared.js";
-import type { SupplierReadAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
+import { createItem, listItems } from "../../../modules/application/item/item.service.js";
+import type { SupplierReadAccess } from "../../../modules/application/item/item-supplier.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // Item purchase data (docs/modules/item/purchase/): the read path of the supplier rows, the

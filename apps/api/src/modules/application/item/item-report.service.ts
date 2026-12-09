@@ -8,11 +8,11 @@ import {
     type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
-import prisma from "../../../../config/prisma.js";
-import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
-import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, serializeTableReportCsv } from "../../../../lib/table-report.js";
-import { buildOrderBy, buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.shared.js";
-import { canReadSupplier, unrestrictedSupplierAccess, type SupplierReadAccess } from "./item-supplier.shared.js";
+import prisma from "../../../config/prisma.js";
+import { BadRequestError, ConflictError } from "../../../lib/errors.js";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, serializeTableReportCsv } from "../../../lib/table-report.js";
+import { buildOrderBy, buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.service.js";
+import { canReadSupplier, unrestrictedSupplierAccess, type SupplierReadAccess } from "./item-supplier.service.js";
 
 // CSV export of FG and RM items (BR11, S18). The columns are the import columns of the type, so an
 // export file imports again. The controller owns the activity log (A04).
@@ -172,7 +172,7 @@ export const describeItemPrint = (
 
 // The formula-safe cell (S18, AB4, BR12) is shared with the other table reports (lib/table-report.ts).
 // The re-export keeps the item issuance import path working.
-export { escapeCell } from "../../../../lib/table-report.js";
+export { escapeCell } from "../../../lib/table-report.js";
 
 // Name and category carry the reversible marker (BR11, `encodeItemCsvText`); the CSV layout is the shared table report layout.
 export const reportItemCsv = async (

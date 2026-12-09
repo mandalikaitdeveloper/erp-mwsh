@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
 import type { BulkStatusItemDTO } from "@erp/shared/item/item.schema";
-import prisma from "../../../../config/prisma.js";
-import { ConflictError } from "../../../../lib/errors.js";
-import type { ItemTypeValue } from "./item.shared.js";
+import prisma from "../../../config/prisma.js";
+import { ConflictError } from "../../../lib/errors.js";
+import type { ItemTypeValue } from "./item.service.js";
 
 // Bulk status (BR7, D14, N3). The controller owns the activity log (A04).
 

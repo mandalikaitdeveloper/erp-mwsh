@@ -62,10 +62,9 @@ test("N1 folders: src/modules has no unlisted shared/ or internal/ folder and no
     expect(checkModuleFolders(folders, SHARED_BASELINE, INTERNAL_BASELINE).violations).toEqual([]);
 });
 
-test("N1 folders: the baselines hold the 2 shared/ and the 10 internal/ folders of 2026-12-09", () => {
+test("N1 folders: the baselines hold the 1 shared/ and the 10 internal/ folders of 2026-12-09", () => {
     expect(SHARED_BASELINE.map((entry) => entry.folder).sort()).toEqual([
         "inventory/shared",
-        "item/shared",
     ]);
     expect(INTERNAL_BASELINE).toHaveLength(10);
     for (const entry of INTERNAL_BASELINE) expect(existsSync(`../../${entry.doc}`)).toBe(true);

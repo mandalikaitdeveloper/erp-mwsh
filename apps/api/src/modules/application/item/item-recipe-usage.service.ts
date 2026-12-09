@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
-import { ConflictError } from "../../../../lib/errors.js";
-import { findRecipeUsage, type RecipeUsage } from "../../../../lib/recipe-usage.js";
+import { ConflictError } from "../../../lib/errors.js";
+import { findRecipeUsage, type RecipeUsage } from "../../../lib/recipe-usage.js";
 
 // BR30: the setting "Rencanakan Pembelian" turns off on an FG item only when no live recipe uses it.
 // Each caller reads the usage after it takes the item row lock (flow.md → Item write paths).

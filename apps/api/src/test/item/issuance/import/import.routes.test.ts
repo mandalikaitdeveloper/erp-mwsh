@@ -12,7 +12,7 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { itemIssuanceImportQueue } from "../../../../modules/application/item/issuance/import/queue/issuance-import.queue.js";
 import { processItemIssuanceImportJob } from "../../../../modules/application/item/issuance/import/queue/issuance-import.worker.js";
 import { rekapItemIssuance, saveItemIssuance } from "../../../../modules/application/item/issuance/issuance.service.js";
-import { createItem } from "../../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../../modules/application/item/item.service.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../../forecast/rm/forecast-setting.snapshot.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { setFgForecastActive } from "../issuance-mode.fixture.js";

@@ -5,7 +5,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries, type ItemStockEntry } from "../../../lib/item-stock-ledger.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // Fixtures for the item stock read tests (docs/modules/warehouse/item-stock/flow.md). Stock enters through the

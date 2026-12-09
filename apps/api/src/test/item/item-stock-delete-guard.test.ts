@@ -4,7 +4,7 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { transfers } from "../fixtures/transfer-api.js";
 import { archiveTrashedItems } from "../../modules/application/item/retention/item-retention.service.js";
-import { cleanItemTrash, deleteTrashedItem } from "../../modules/application/item/shared/item-trash.shared.js";
+import { cleanItemTrash, deleteTrashedItem } from "../../modules/application/item/item-trash.service.js";
 import { actorOf, cleanupTransferFixtures as cleanupTransferFixturesBase, seedItemStock, TRF_PREFIX, seedTransferFixture, type TransferFixture } from "../fixtures/transfer.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { cleanupOpnames, createItemOpnameRow } from "../warehouse/stock-opname/fixtures.js";

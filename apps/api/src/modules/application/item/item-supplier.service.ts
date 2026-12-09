@@ -4,11 +4,11 @@ import {
     type RequestItemSuppliersDTO,
     type ResponseItemSupplierDTO,
 } from "@erp/shared/item/item-supplier.schema";
-import type { Context } from "hono";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
-import { buildSupplierCode } from "../../../../lib/supplier-code.js";
-import { hasPerm } from "../../../../lib/validator.js";
-import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../lib/errors.js";
+import { buildSupplierCode } from "../../../lib/supplier-code.js";
+import { userHasPerm } from "../../../lib/validator.js";
+import type { RequestUser } from "../../../types/index.js";
+import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 
 // Purchase data of an item (docs/modules/item/purchase/flow.md → "Edit with supplier rows").
 // The resolve and lock order copy `inventory/shared/rm-write.shared.ts:30-98`: A02 keeps every
@@ -22,9 +22,10 @@ export const canReadSupplier = (isFragrance: boolean, access: SupplierReadAccess
     isFragrance ? access.fragrance : access.general;
 
 // BR8: the actor reads a supplier row only with the read key of its kind (as `inventory/rm`).
-export const supplierAccess = (c: Context): SupplierReadAccess => ({
-    general: hasPerm(c, "supplier:read"),
-    fragrance: hasPerm(c, "supplier:fragrance:read"),
+// A04: it takes the request user, not the Hono Context. No user fails closed.
+export const supplierAccess = (user: RequestUser | undefined): SupplierReadAccess => ({
+    general: userHasPerm(user, "supplier:read"),
+    fragrance: userHasPerm(user, "supplier:fragrance:read"),
 });
 
 // BR8: the row is visible only with the read key of its supplier kind; the preferred row first,
@@ -260,6 +261,10 @@ export const assertFragranceSupplierChange = async (
     if (stored > 0) throw fragranceRefused();
 };
 
+// BR4: the partial unique allows one preferred row per item, so the old flag clears first.
+const clearPreferredSupplier = (tx: Prisma.TransactionClient, itemId: string) =>
+    tx.itemSupplier.updateMany({ where: { item_id: itemId, is_preferred: true }, data: { is_preferred: false } });
+
 // Flow step 5: replace the row set under the item row lock. The dropped suppliers are deleted,
 // the kept ones updated, the new ones inserted (data.md → "Delete strategy").
 export const replaceItemSuppliers = async (
@@ -267,10 +272,7 @@ export const replaceItemSuppliers = async (
     itemId: string,
     { rows }: ResolvedItemSuppliers,
 ): Promise<void> => {
-    // BR4: the partial unique allows one preferred row per item, so the old flag clears first.
-    if ([...rows.values()].some((entry) => entry.is_preferred)) {
-        await tx.itemSupplier.updateMany({ where: { item_id: itemId, is_preferred: true }, data: { is_preferred: false } });
-    }
+    if ([...rows.values()].some((entry) => entry.is_preferred)) await clearPreferredSupplier(tx, itemId);
 
     if (rows.size > 0) {
         const now = new Date();

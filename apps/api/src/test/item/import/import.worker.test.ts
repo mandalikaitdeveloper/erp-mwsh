@@ -11,8 +11,8 @@ import type { ItemImportRecord } from "../../../modules/application/item/import/
 import { writeItemImportStatus } from "../../../modules/application/item/import/import-status.shared.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
-import { unrestrictedSupplierAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
+import { unrestrictedSupplierAccess } from "../../../modules/application/item/item-supplier.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // T11: the import worker and the bulk upsert (BR2, BR8, BR10, AC12, AC13, AC14 import half, D09, D14, N4).

@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../config/prisma.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../lib/item-stock-ledger.js";
-import { cleanItemTrash, cleanItemTrashIn, trashItem as trashItemRow, type CleanTrashResult } from "../../modules/application/item/shared/item-trash.shared.js";
+import { cleanItemTrash, cleanItemTrashIn, trashItem as trashItemRow, type CleanTrashResult } from "../../modules/application/item/item-trash.service.js";
 import { adjust } from "../../modules/application/warehouse/stock/stock.service.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 import { TEST_STAFF_ID } from "../setup.js";

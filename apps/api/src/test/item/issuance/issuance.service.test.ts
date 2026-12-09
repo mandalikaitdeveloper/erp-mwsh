@@ -14,7 +14,7 @@ import {
 } from "@erp/shared/item/issuance/issuance.schema";
 import { latestClosedPeriod, shiftYearMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../config/prisma.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import {
     getItemIssuanceEntry,
     listEligibleIssuanceItems,

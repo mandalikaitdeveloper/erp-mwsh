@@ -5,7 +5,7 @@ import { PayloadTooLargeError, ValidationError } from "../../../../../lib/errors
 import { GetUploadedFile } from "../../../../../lib/get.file.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import type { ItemTypeValue } from "../../shared/item.shared.js";
+import type { ItemTypeValue } from "../../item.service.js";
 import * as importService from "./import.service.js";
 import {
     ITEM_ISSUANCE_IMPORT_MAX_BYTES,

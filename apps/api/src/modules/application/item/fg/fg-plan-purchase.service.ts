@@ -2,8 +2,8 @@ import { Prisma } from "@prisma/client";
 import type { BulkPlanPurchaseItemDTO } from "@erp/shared/item/item.schema";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError } from "../../../../lib/errors.js";
-import type { ItemTypeValue } from "./item.shared.js";
-import { assertNotUsedInRecipe } from "./item-recipe-usage.shared.js";
+import type { ItemTypeValue } from "../item.service.js";
+import { assertNotUsedInRecipe } from "../item-recipe-usage.service.js";
 
 // Bulk "Rencanakan Pembelian" on or off (BR10, BR30, D14, N7). The controller owns the activity log (A04).
 

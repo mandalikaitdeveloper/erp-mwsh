@@ -19,16 +19,18 @@ import {
     describeItemUpdate,
     describePermanentDelete,
     activityDescriptionBudget,
-} from "../shared/item-log.shared.js";
-import { describeItemPrint, reportItemCsv, reportItemRows } from "../shared/item-report.shared.js";
-import { createSetsForecast, describeItemForecast, hasForecastAccess, updateSetsForecast } from "../shared/item-forecast.shared.js";
-import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
-import { bulkChangeItemPlanPurchase } from "../shared/item-plan-purchase.shared.js";
-import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
-import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem, trashItemWithRecipe } from "../shared/item-trash.shared.js";
-import * as itemService from "../shared/item.shared.js";
+} from "../item-log.service.js";
+import { describeItemPrint, reportItemCsv, reportItemRows } from "../item-report.service.js";
+import { createSetsForecast, describeItemForecast, hasForecastAccess, updateSetsForecast } from "../item-forecast.service.js";
+import { bulkChangeItemOthers } from "../item-others.service.js";
+import { bulkChangeItemPlanPurchase } from "./fg-plan-purchase.service.js";
+import { bulkChangeItemStatus } from "../item-status.service.js";
+import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem, trashItemWithRecipe } from "../item-trash.service.js";
+import * as itemService from "../item.service.js";
 import type { BulkOthersItemDTO, BulkPlanPurchaseItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryFgItemDTO, QueryTrashFgItemDTO, RequestReportFgItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
-import { supplierAccess } from "../shared/item-supplier.shared.js";
+import { supplierAccess } from "../item-supplier.service.js";
+
+const requestUser = (c: Context): RequestUser | undefined => c.get("user") as RequestUser | undefined;
 
 // BR36: the recipe line count of a row is readable with production:recipe:read only.
 const recipeReadAccess = (c: Context) => hasPerm(c, PERMISSIONS.production.recipeRead);
@@ -36,12 +38,12 @@ const recipeReadAccess = (c: Context) => hasPerm(c, PERMISSIONS.production.recip
 export const listFGItemsHandler = async (c: Context) => {
     const query = getValidated<QueryFgItemDTO>(c, "query");
     // BR8: the list returns only the supplier rows the actor can read, and its filters follow that.
-    return sendSuccess(c, await itemService.listItems("FG", query, supplierAccess(c), recipeReadAccess(c)), 200);
+    return sendSuccess(c, await itemService.listItems("FG", query, supplierAccess(requestUser(c)), recipeReadAccess(c)), 200);
 };
 
 export const detailFGItemHandler = async (c: Context) => {
     const { id } = getValidated<ParamItemDTO>(c, "param");
-    return sendSuccess(c, await itemService.getItem("FG", id, supplierAccess(c), recipeReadAccess(c)), 200);
+    return sendSuccess(c, await itemService.getItem("FG", id, supplierAccess(requestUser(c)), recipeReadAccess(c)), 200);
 };
 
 type FgRecipe = NonNullable<RequestCreateFgItemDTO["recipe"]>;
@@ -82,7 +84,7 @@ export const createFGItemHandler = async (c: Context) => {
     assertRecipeAccess(c, data.recipe);
     assertForecastAccess(c, createSetsForecast(data));
     const actorEmail = (c.get("user") as RequestUser).email;
-    const { item: created, recipe, forecastSaved } = await itemService.createItemWithOutcome({ type: "FG", data }, actorEmail, supplierAccess(c));
+    const { item: created, recipe, forecastSaved } = await itemService.createItemWithOutcome({ type: "FG", data }, actorEmail, supplierAccess(requestUser(c)));
     await logActivity(c, "CREATE", describeItemCreate(created));
     await logBuilderRecipe(c, created.sku, recipe);
     if (forecastSaved && created.forecast) await logActivity(c, "UPDATE", describeItemForecast(created.sku, created.forecast));
@@ -96,8 +98,8 @@ export const updateFGItemHandler = async (c: Context) => {
     assertForecastAccess(c, updateSetsForecast(data));
     const actorEmail = (c.get("user") as RequestUser).email;
     // The read before the write gives the old values for the log. A wrong type or a deleted row is 404 here.
-    const before = await itemService.getItem("FG", id, supplierAccess(c));
-    const { item: updated, recipe, forecastSaved } = await itemService.updateItemWithOutcome({ type: "FG", id, data }, actorEmail, supplierAccess(c));
+    const before = await itemService.getItem("FG", id, supplierAccess(requestUser(c)));
+    const { item: updated, recipe, forecastSaved } = await itemService.updateItemWithOutcome({ type: "FG", id, data }, actorEmail, supplierAccess(requestUser(c)));
     // W2-1: the act-as prefix counts against the 255-character description, so the composer
     // keeps the supplier count whole inside what remains.
     const user = c.get("user") as RequestUser | undefined;
@@ -150,14 +152,14 @@ export const bulkStatusFGItemHandler = async (c: Context) => {
 
 export const reportCsvFGItemHandler = async (c: Context) => {
     const request = getValidated<RequestReportFgItemDTO>(c, "json");
-    const data = await reportItemCsv("FG", request, supplierAccess(c));
+    const data = await reportItemCsv("FG", request, supplierAccess(requestUser(c)));
     await logActivity(c, "CREATE", describeItemReport("FG", request));
     return csvResponse(data, "fg-item-report.csv");
 };
 
 export const reportPrintFGItemHandler = async (c: Context) => {
     const request = getValidated<RequestReportFgItemDTO>(c, "json");
-    const data = await reportItemRows("FG", request, supplierAccess(c));
+    const data = await reportItemRows("FG", request, supplierAccess(requestUser(c)));
     await logActivity(c, "CREATE", describeItemPrint("FG", request));
     return sendSuccess(c, data, 200);
 };

@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
 import type { BulkOthersItemDTO } from "@erp/shared/item/item.schema";
-import prisma from "../../../../config/prisma.js";
-import { ConflictError } from "../../../../lib/errors.js";
-import type { ItemTypeValue } from "./item.shared.js";
+import prisma from "../../../config/prisma.js";
+import { ConflictError } from "../../../lib/errors.js";
+import type { ItemTypeValue } from "./item.service.js";
 
 // Bulk Others on or off (BR22, D14, N9). The controller owns the activity log (A04).
 

@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
-import { restoreItem } from "../../../modules/application/item/shared/item-trash.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
+import { restoreItem } from "../../../modules/application/item/item-trash.service.js";
 import {
     ITEM_RETENTION_BATCH,
     archiveItemBatch,

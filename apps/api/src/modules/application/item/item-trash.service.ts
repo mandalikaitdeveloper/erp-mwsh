@@ -1,10 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
-import prisma from "../../../../config/prisma.js";
-import { ConflictError } from "../../../../lib/errors.js";
-import { deleteRecipeOfItem, findRecipeUsage } from "../../../../lib/recipe-usage.js";
-import type { CleanTrashSkips } from "./item-log.shared.js";
-import { ITEM_INCLUDE, itemNotFound, mapItem, staleVersion, type ItemTypeValue } from "./item.shared.js";
+import prisma from "../../../config/prisma.js";
+import { ConflictError } from "../../../lib/errors.js";
+import { deleteRecipeOfItem, findRecipeUsage } from "../../../lib/recipe-usage.js";
+import type { CleanTrashSkips } from "./item-log.service.js";
+import { ITEM_INCLUDE, itemNotFound, mapItem, staleVersion, type ItemTypeValue } from "./item.service.js";
 
 // Trash, restore, and Clean Trash of items (BR9). Controllers own the activity log (A04).
 
