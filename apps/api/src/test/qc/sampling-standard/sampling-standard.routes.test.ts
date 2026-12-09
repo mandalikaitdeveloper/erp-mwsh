@@ -53,9 +53,10 @@ const token = (perms: string[], email: string) =>
 let observer: Client;
 
 beforeAll(async () => {
-    tokens.manager = await token([P.incomingRead, P.samplingStandardManage], MANAGER_EMAIL);
+    // The write and publish keys replace qc:sampling-standard:manage (BR15); plan 2026-12-09 T10 sets a key per route.
+    tokens.manager = await token([P.incomingRead, P.samplingStandardWrite, P.samplingStandardPublish], MANAGER_EMAIL);
     tokens.reader = await token([P.incomingRead], "qc-sampling-route-reader@test.local");
-    tokens.manageOnly = await token([P.samplingStandardManage], "qc-sampling-route-manage-only@test.local");
+    tokens.manageOnly = await token([P.samplingStandardWrite, P.samplingStandardPublish], "qc-sampling-route-manage-only@test.local");
     observer = await connectTestClient();
 });
 
@@ -215,7 +216,7 @@ describe("T13.3 a reader of Incoming sees the draft (AC28, BR14)", () => {
 
         expect(res.status).toBe(200);
         const detail = await detailOf(res);
-        expect(detail).toMatchObject({ slug: draft.slug, status: "DRAFT", is_active: false, version: draft.version });
+        expect(detail).toMatchObject({ slug: draft.slug, status: "DRAFT", is_default: false, version: draft.version });
         expect(detail.ranges).toEqual(draft.ranges);
     });
 });

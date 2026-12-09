@@ -56,12 +56,6 @@ export async function readActiveSamplingStandard(client: QCClient, businessDate:
     return client.qCSamplingStandard.findFirst({ where: activeWhere(businessDate), orderBy: ACTIVE_ORDER, include: samplingStandardInclude });
 }
 
-/** The id of the version that is active on `businessDate`: one statement, for the `is_active` mark of a read. */
-export async function findActiveSamplingStandardId(client: QCClient, businessDate: string): Promise<string | null> {
-    const active = await client.qCSamplingStandard.findFirst({ where: activeWhere(businessDate), orderBy: ACTIVE_ORDER, select: { id: true } });
-    return active?.id ?? null;
-}
-
 /** A published version always has its number (CHECK of qc_sampling_standards); only a draft has none, and it is never active (BR6). */
 const publishedNumber = (slug: string, versionNumber: number | null): number => {
     if (versionNumber === null) throw new Error(`the sampling standard ${slug} has no version number: a draft holds no plan`);
@@ -146,12 +140,17 @@ export async function readStoredSamplingPlans(client: QCClient, decisionIds: rea
 
 type StandardHeader = Omit<SamplingStandardRow, "ranges">;
 
-/** The version fields of a list row and of the detail. `is_active` is computed by the server (BR6); a draft is never active. */
-export const toListItem = (row: StandardHeader, activeId: string | null): ResponseQCSamplingStandardListItemDTO => ({
+/**
+ * The version fields of a list row and of the detail (api.md → Version response). The default mark is the stored
+ * `is_default` of the row (BR9); no read selects a version by its effective date (BR11).
+ */
+export const toListItem = (row: StandardHeader): ResponseQCSamplingStandardListItemDTO => ({
     slug: row.slug,
+    name: row.name,
     status: row.status,
+    is_default: row.is_default,
+    iso_based: row.iso_based,
     version_number: row.version_number,
-    is_active: row.status === "PUBLISHED" && row.id === activeId,
     document_code: row.document_code,
     revision: row.revision,
     basis: row.basis,
@@ -168,13 +167,25 @@ export const toListItem = (row: StandardHeader, activeId: string | null): Respon
     published_at: row.published_at,
 });
 
-/** The detail adds the matrix; each cell carries Re = Ac + 1 (BR1). */
-export const toDetail = (row: SamplingStandardRow, activeId: string | null): ResponseQCSamplingStandardDTO => ({
-    ...toListItem(row, activeId),
+/**
+ * The detail adds the matrix; each cell carries Re = Ac + 1 (BR1). The ISO comparison of a cell (BR5) needs the ISO
+ * table of every AQL value, which plan 2026-12-09 T8 adds and T9 reads here. Until then the three ISO fields are
+ * empty on every version, as api.md → Version response gives them on a legacy version (BR19).
+ */
+export const toDetail = (row: SamplingStandardRow): ResponseQCSamplingStandardDTO => ({
+    ...toListItem(row),
     ranges: row.ranges.map((range) => ({
         lot_min: range.lot_min,
         lot_max: range.lot_max,
-        cells: range.cells.map((cell) => ({ level: cell.level, sample_size: cell.sample_size, ac: cell.ac, re: cell.ac + 1 })),
+        cells: range.cells.map((cell) => ({
+            level: cell.level,
+            sample_size: cell.sample_size,
+            ac: cell.ac,
+            re: cell.ac + 1,
+            iso_sample_size: null,
+            iso_ac: null,
+            is_corrected: null,
+        })),
     })),
 });
 
@@ -182,9 +193,9 @@ export const toDetail = (row: SamplingStandardRow, activeId: string | null): Res
 export const loadStandard = (client: QCClient, id: string): Promise<SamplingStandardRow> =>
     client.qCSamplingStandard.findUniqueOrThrow({ where: { id }, include: samplingStandardInclude });
 
-/** The state of a version in an event row: the version with its matrix. `is_active` is a read-time mark, not state. */
+/** The state of a version in an event row: the version with its matrix. `replayed` is a mark of the answer, not state. */
 const stateOf = (version: ResponseQCSamplingStandardDTO): Prisma.InputJsonObject => {
-    const { is_active: _readTimeMark, replayed: _replayMark, ...state } = version;
+    const { replayed: _replayMark, ...state } = version;
     return toQcResultJson(state);
 };
 

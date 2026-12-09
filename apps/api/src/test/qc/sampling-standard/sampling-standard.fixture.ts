@@ -1,11 +1,16 @@
+import { spyOn } from "bun:test";
 import { QCInspectionLevel } from "@erp/shared/enums";
-import { Client, DatabaseError, type QueryConfig } from "pg";
+import pg, { Client, DatabaseError, type QueryConfig } from "pg";
 import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
 import { SAMPLING_TEMPLATE } from "../../../modules/application/qc/internal/sampling-template.shared.js";
-import type {
-    RequestQCSamplingStandardSaveDTO,
-    ResponseQCSamplingStandardDTO,
+import {
+    QCSamplingAqlSchema,
+    type RequestQCSamplingStandardCreateDTO,
+    type RequestQCSamplingStandardSaveDTO,
+    type ResponseQCSamplingCellDTO,
+    type ResponseQCSamplingRangeDTO,
+    type ResponseQCSamplingStandardDTO,
 } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
 import { seedLegacyReceipt } from "../../purchase/receipt/receipt.fixtures.js";
 import { seedTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
@@ -95,6 +100,8 @@ export const samplingState = async (client: Client): Promise<string> => {
 
 export type StandardInput = {
     slug?: string;
+    /** Required on every row (BR1); by default the slug, so each row has its own name (BR2). */
+    name?: string;
     status?: "DRAFT" | "PUBLISHED";
     version_number?: number | null;
     document_code?: string;
@@ -119,9 +126,9 @@ export const standardInsert = (input: StandardInput = {}): { row: StandardRow; q
         row,
         query: sql`
             INSERT INTO "qc_sampling_standards"
-              ("id", "slug", "status", "version_number", "document_code", "revision", "basis", "aql", "default_level",
+              ("id", "slug", "name", "status", "version_number", "document_code", "revision", "basis", "aql", "default_level",
                "full_inspection_limit", "effective_from", "notes", "created_by", "updated_at", "published_by", "published_at")
-            VALUES (${row.id}, ${row.slug}, ${input.status ?? "DRAFT"}, ${input.version_number ?? null},
+            VALUES (${row.id}, ${row.slug}, ${input.name ?? row.slug}, ${input.status ?? "DRAFT"}, ${input.version_number ?? null},
                     ${input.document_code ?? "IK.QC.01.01"}, ${input.revision ?? "00"}, ${input.basis ?? ""}, ${input.aql ?? "1.000"},
                     ${input.default_level ?? "II"}, ${input.full_inspection_limit ?? 3}, ${input.effective_from ?? "2026-07-13"},
                     ${input.notes ?? ""}, ${SAMPLING_FIXTURE_ACTOR}, NOW() AT TIME ZONE 'UTC', ${input.published_by ?? null}, ${publishedAt})`,
@@ -168,10 +175,14 @@ export const insertMatrix = async (client: Client, standardId: string, bounds: r
 
 export type PublishInput = { version_number?: number | null; published_by?: string | null; published_at?: boolean };
 
-/** The publish transition of the service: status, number, actor, and time in one update. */
+/**
+ * The publish transition of the service: status, number, actor, and time in one update. The first published version
+ * also takes the default mark (BR9), as the deferred rule `qc_sampling_standards_default_exists` needs at the commit.
+ */
 export const publishUpdate = (standardId: string, versionNumber: number, input: PublishInput = {}): SqlQuery => sql`
     UPDATE "qc_sampling_standards"
        SET "status" = 'PUBLISHED',
+           "is_default" = NOT EXISTS (SELECT 1 FROM "qc_sampling_standards" d WHERE d."is_default"),
            "version_number" = ${input.version_number === undefined ? versionNumber : input.version_number},
            "published_by" = ${input.published_by === undefined ? SAMPLING_FIXTURE_ACTOR : input.published_by},
            "published_at" = ${input.published_at === false ? null : PUBLISHED_AT},
@@ -458,18 +469,33 @@ export const commitLargestPageFixture = async (client: Client): Promise<Standard
     return commitTemplateDraft(client);
 };
 
-/** The save body of a loaded version: every key, the matrix without Re, its row version, and a new key. */
+/**
+ * The create body of api.md: a name for each key, AQL 4,0 (the template), and level II. The name comes from the key,
+ * so a resend of one key sends one body, and two keys never share a name (BR2).
+ */
+export const createInputFor = (key: string = crypto.randomUUID()): RequestQCSamplingStandardCreateDTO => ({
+    name: `Versi ${key}`,
+    aql: 4,
+    default_level: "II",
+    idempotency_key: key,
+});
+
+/**
+ * The save body of a loaded version: every key, the matrix without Re, its row version, and a new key. The body has
+ * no effective date: the draft keeps its creation date. Its AQL value must be one of the six (BR3); the parse
+ * refuses a legacy value, which a save must replace (BR19).
+ */
 export const saveInputFrom = (
     version: ResponseQCSamplingStandardDTO,
     overrides: Partial<RequestQCSamplingStandardSaveDTO> = {},
 ): RequestQCSamplingStandardSaveDTO => ({
+    name: version.name,
     document_code: version.document_code,
     revision: version.revision,
     basis: version.basis,
-    aql: version.aql,
+    aql: QCSamplingAqlSchema.parse(version.aql),
     default_level: version.default_level,
     full_inspection_limit: version.full_inspection_limit,
-    effective_from: version.effective_from,
     notes: version.notes,
     ranges: version.ranges.map((range) => ({
         lot_min: range.lot_min,
@@ -480,6 +506,37 @@ export const saveInputFrom = (
     idempotency_key: crypto.randomUUID(),
     ...overrides,
 });
+
+/** A cell of an answer without its ISO fields: the level, n unit, Ac, and Re (BR1). */
+export const answerCell = ({ level, sample_size, ac, re }: ResponseQCSamplingCellDTO) => ({ level, sample_size, ac, re });
+
+/** The matrix of an answer without the ISO fields of its cells. */
+export const answerMatrix = (ranges: readonly ResponseQCSamplingRangeDTO[]) =>
+    ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map(answerCell) }));
+
+// ─── Statement trace (N11, L473) ─────────────────────────────────────────────
+
+/** The SQL text of a driver call: a text, or a query config with `text`. */
+export const statementText = (query: unknown): string => {
+    if (typeof query === "string") return query;
+    return typeof query === "object" && query !== null && "text" in query && typeof query.text === "string" ? query.text : "";
+};
+
+/** A Prisma read of the table: Prisma writes `FROM "public"."<table>"`. */
+export const readsFrom = (text: string, table: string): boolean => new RegExp(`FROM\\s+"public"\\."${table}"`).test(text);
+
+/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L473). */
+export const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
+    const spy = spyOn(pg.Client.prototype, "query");
+    spy.mockClear();
+    try {
+        const result = await run();
+        const statements = spy.mock.calls.map(([query]) => statementText(query));
+        return { result, statements };
+    } finally {
+        spy.mockRestore();
+    }
+};
 
 // ─── T11: lock waits (plan N3) ───────────────────────────────────────────────
 

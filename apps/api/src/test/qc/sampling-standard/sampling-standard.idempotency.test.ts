@@ -10,6 +10,7 @@ import {
     checkViolation,
     commitTemplateVersion,
     connectTestClient,
+    createInputFor,
     isRowLockWait,
     outcome,
     publishUpdate,
@@ -54,7 +55,7 @@ afterAll(async () => {
 });
 
 const newKey = (): string => crypto.randomUUID();
-const createDraft = (key = newKey(), actor: QCActor = MANAGER) => service.create({ idempotency_key: key }, actor);
+const createDraft = (key = newKey(), actor: QCActor = MANAGER) => service.create(createInputFor(key), actor);
 const deleteInput = (version: { version: number }, key = newKey()) => ({ expected_version: version.version, idempotency_key: key });
 
 const countOf = async (query: ReturnType<typeof sql>): Promise<number> => {
@@ -85,9 +86,9 @@ const json = (value: object): object => {
     const parsed: object = JSON.parse(JSON.stringify(value));
     return parsed;
 };
-/** The state of a version in an event row: the version with its matrix, without the read-time mark and the replay mark. */
+/** The state of a version in an event row: the version with its matrix, without the replay mark. */
 const stateOf = (version: ResponseQCSamplingStandardDTO): object => {
-    const { is_active: _active, replayed: _replayed, ...state } = version;
+    const { replayed: _replayed, ...state } = version;
     return json(state);
 };
 const answerOf = (version: ResponseQCSamplingStandardDTO): object => {

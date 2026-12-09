@@ -18,7 +18,6 @@ import {
 } from "../internal/qc.shared.js";
 import {
     businessDateValue,
-    findActiveSamplingStandardId,
     insertSamplingMatrix,
     loadStandard,
     readActiveSamplingStandard,
@@ -239,25 +238,24 @@ const beginRead = async (tx: QCClient): Promise<void> => {
 export const list = async (query: QueryQCSamplingStandardDTO): Promise<PaginatedResponse<ResponseQCSamplingStandardListItemDTO, QueryQCSamplingStandardDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
     const where: Prisma.QCSamplingStandardWhereInput = query.status ? { status: query.status } : {};
-    // Three reads for any page size, in sequence on one snapshot: the page, the count, and the id of the active
-    // version (D09). One connection runs one statement at a time, so the reads never run in parallel.
+    // Two reads for any page size, in sequence on one snapshot: the page and the count (D09). The default mark is a
+    // column of the row (BR9), so no read selects a version by date. One connection runs one statement at a time.
     return prisma.$transaction(async (tx) => {
         await beginRead(tx);
         const rows = await tx.qCSamplingStandard.findMany({ where, orderBy: LIST_ORDER, skip, take });
         const total = await tx.qCSamplingStandard.count({ where });
-        const activeId = await findActiveSamplingStandardId(tx, jakartaToday());
-        return { items: rows.map((row) => toListItem(row, activeId)), total, page: query.page, take, query };
+        return { items: rows.map((row) => toListItem(row)), total, page: query.page, take, query };
     }, READ_TX_OPTIONS);
 };
 
 /** One version with its matrix; a draft is readable too (BR14). Throws 404 SAMPLING_STANDARD_NOT_FOUND. */
 export const detail = async (slug: string): Promise<ResponseQCSamplingStandardDTO> =>
-    // The version with its matrix, then the id of the active version, in sequence on one snapshot.
+    // The version with its matrix on one snapshot; the default mark is a column of the row (BR9, BR11).
     prisma.$transaction(async (tx) => {
         await beginRead(tx);
         const row = await tx.qCSamplingStandard.findUnique({ where: { slug }, include: samplingStandardInclude });
         if (!row) throw samplingStandardNotFound();
-        return toDetail(row, await findActiveSamplingStandardId(tx, jakartaToday()));
+        return toDetail(row);
     }, READ_TX_OPTIONS);
 
 // ─── Writes ──────────────────────────────────────────────────────────────────
@@ -278,11 +276,18 @@ export const create = async (data: RequestQCSamplingStandardCreateDTO, actor: QC
             const today = jakartaToday();
             const source = await readCopySource(tx, today);
             const created = await tx.qCSamplingStandard.create({
-                data: { slug: `qcs-${crypto.randomUUID()}`, ...draftHeaderOf(source), effective_from: businessDateValue(today), created_by: actor.email },
+                data: {
+                    slug: `qcs-${crypto.randomUUID()}`,
+                    // BR1: the name of the request. Plan 2026-12-09 T9 builds the rest from the AQL value and the level.
+                    name: data.name,
+                    ...draftHeaderOf(source),
+                    effective_from: businessDateValue(today),
+                    created_by: actor.email,
+                },
                 select: { id: true, slug: true },
             });
             await insertSamplingMatrix(tx, created.id, source?.ranges ?? SAMPLING_TEMPLATE.ranges);
-            const draft = toDetail(await loadStandard(tx, created.id), null);
+            const draft = toDetail(await loadStandard(tx, created.id));
             await writeEvent(tx, { event_type: "CREATED", standard: created, actor, idempotency, after: draft, result: draft });
             return { ...draft, replayed: false };
         }, TX_OPTIONS);
@@ -305,7 +310,7 @@ export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO,
         if (replay) return replay;
         const locked = await lockDraft(tx, slug, data.expected_version);
         // before_state is read under the row lock, before any row changes (data.md → Data rules).
-        const before = toDetail(await loadStandard(tx, locked.id), null);
+        const before = toDetail(await loadStandard(tx, locked.id));
         await tx.qCSamplingStandard.update({
             where: { id: locked.id },
             data: {
@@ -315,7 +320,7 @@ export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO,
                 aql: data.aql,
                 default_level: data.default_level,
                 full_inspection_limit: data.full_inspection_limit,
-                effective_from: businessDateValue(data.effective_from),
+                // The save body has no effective date: the draft keeps its creation date (api.md → Contract changes).
                 notes: data.notes,
                 version: { increment: 1 },
             },
@@ -323,7 +328,7 @@ export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO,
         // The cells go with the cascade of their ranges.
         await tx.qCSamplingRange.deleteMany({ where: { standard_id: locked.id } });
         await insertSamplingMatrix(tx, locked.id, data.ranges);
-        const after = toDetail(await loadStandard(tx, locked.id), null);
+        const after = toDetail(await loadStandard(tx, locked.id));
         await writeEvent(tx, { event_type: "UPDATED", standard: locked, actor, idempotency, before, after, result: after });
         return { ...after, replayed: false };
     }, TX_OPTIONS);
@@ -347,7 +352,7 @@ export const publish = async (slug: string, data: RequestQCSamplingStandardPubli
             // A matrix write needs this row lock (data.md → Lock protocol), so before_state and the rules read the
             // matrix that the update publishes.
             const draft = await loadStandard(tx, locked.id);
-            const before = toDetail(draft, null);
+            const before = toDetail(draft);
             const today = jakartaToday();
             const refusal = publishRefusal(draft, today);
             if (refusal) throw refusal;
@@ -362,7 +367,7 @@ export const publish = async (slug: string, data: RequestQCSamplingStandardPubli
                     version: { increment: 1 },
                 },
             });
-            const after = toDetail(await loadStandard(tx, locked.id), await findActiveSamplingStandardId(tx, today));
+            const after = toDetail(await loadStandard(tx, locked.id));
             await writeEvent(tx, { event_type: "PUBLISHED", standard: locked, actor, idempotency, before, after, result: after });
             return { ...after, replayed: false };
         }, TX_OPTIONS);
@@ -382,7 +387,7 @@ export const remove = async (slug: string, query: QueryQCSamplingStandardDeleteD
         const replay = await lockKeyAndReplay(tx, idempotency);
         if (replay) return replay;
         const locked = await lockDraft(tx, slug, query.expected_version);
-        const before = toDetail(await loadStandard(tx, locked.id), null);
+        const before = toDetail(await loadStandard(tx, locked.id));
         await tx.qCSamplingStandard.delete({ where: { id: locked.id } });
         await writeEvent(tx, { event_type: "DELETED", standard: locked, actor, idempotency, before, result: before });
         return { ...before, replayed: false };

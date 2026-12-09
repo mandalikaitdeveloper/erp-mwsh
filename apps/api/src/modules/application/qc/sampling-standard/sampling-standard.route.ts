@@ -22,8 +22,9 @@ import {
     saveHandler,
 } from "./sampling-standard.controller.js";
 
-// docs/modules/qc/sampling-standard/api.md: a reader of Incoming sees every version, the draft too (BR14); only
-// qc:sampling-standard:manage creates, saves, publishes, or deletes.
+// docs/modules/qc/sampling-standard/api.md: a reader of Incoming sees every version, the draft too (BR14).
+// docs/modules/qc/sampling-standard-simplify/api.md (BR15): qc:sampling-standard:write creates, saves, and deletes
+// the draft; qc:sampling-standard:publish publishes it.
 const P = PERMISSIONS.qc;
 
 // S06, S22 (api.md → Request bounds, AB9): the largest valid save body is about 29 KB (50 ranges of seven cells with
@@ -40,7 +41,7 @@ const samplingStandardRoute = new Hono<{ Variables: { user: RequestUser } }>();
 samplingStandardRoute.get("/", requirePerm(P.incomingRead), validate("query", QueryQCSamplingStandardSchema), listHandler);
 samplingStandardRoute.post(
     "/",
-    requirePerm(P.samplingStandardManage),
+    requirePerm(P.samplingStandardWrite),
     samplingStandardBodyLimit,
     validate("json", RequestQCSamplingStandardCreateSchema),
     createHandler,
@@ -48,7 +49,7 @@ samplingStandardRoute.post(
 samplingStandardRoute.get("/:slug", requirePerm(P.incomingRead), validate("param", ParamQCSamplingStandardSchema), detailHandler);
 samplingStandardRoute.put(
     "/:slug",
-    requirePerm(P.samplingStandardManage),
+    requirePerm(P.samplingStandardWrite),
     samplingStandardBodyLimit,
     validate("param", ParamQCSamplingStandardSchema),
     validate("json", RequestQCSamplingStandardSaveSchema),
@@ -56,7 +57,7 @@ samplingStandardRoute.put(
 );
 samplingStandardRoute.post(
     "/:slug/publish",
-    requirePerm(P.samplingStandardManage),
+    requirePerm(P.samplingStandardPublish),
     samplingStandardBodyLimit,
     validate("param", ParamQCSamplingStandardSchema),
     validate("json", RequestQCSamplingStandardPublishSchema),
@@ -64,7 +65,7 @@ samplingStandardRoute.post(
 );
 samplingStandardRoute.delete(
     "/:slug",
-    requirePerm(P.samplingStandardManage),
+    requirePerm(P.samplingStandardWrite),
     validate("param", ParamQCSamplingStandardSchema),
     validate("query", QueryQCSamplingStandardDeleteSchema),
     deleteHandler,

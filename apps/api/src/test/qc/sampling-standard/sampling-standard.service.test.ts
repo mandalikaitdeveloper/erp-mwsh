@@ -10,6 +10,8 @@ import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import {
     ALL_LEVELS,
+    answerCell,
+    answerMatrix,
     backendPidOf,
     commitLargestPageFixture,
     commitPublishedSeries,
@@ -17,12 +19,16 @@ import {
     commitTemplateVersion,
     connectTestClient,
     contiguousBounds,
+    createInputFor,
     isRowLockWait,
     publishUpdate,
+    readsFrom,
     samplingState,
     saveInputFrom,
     sql,
+    statementText,
     templateRanges,
+    traceStatements,
     waitForLockWait,
     withCell,
     type MatrixRange,
@@ -64,7 +70,7 @@ afterAll(async () => {
 });
 
 const newKey = (): string => crypto.randomUUID();
-const createDraft = (actor: QCActor = MANAGER) => service.create({ idempotency_key: newKey() }, actor);
+const createDraft = (actor: QCActor = MANAGER) => service.create(createInputFor(newKey()), actor);
 
 /** The answer form of a stored matrix: every cell carries Re = Ac + 1 (BR1). */
 const withRe = (ranges: readonly MatrixRange[]) =>
@@ -115,9 +121,9 @@ describe("T11.1 create without a version (AC1, BR15)", () => {
         expect(draft.replayed).toBe(false);
         expect(draft.ranges).toHaveLength(15);
         expect(draft.ranges.flatMap((range) => range.cells)).toHaveLength(105);
-        expect(draft.ranges).toEqual(withRe(templateRanges()));
+        expect(answerMatrix(draft.ranges)).toEqual(withRe(templateRanges()));
         const cell = draft.ranges.find((range) => range.lot_min === 3201)?.cells.find((candidate) => candidate.level === "III");
-        expect(cell).toEqual({ level: "III", sample_size: 315, ac: 21, re: 22 });
+        expect(cell && answerCell(cell)).toEqual({ level: "III", sample_size: 315, ac: 21, re: 22 });
     });
 
     test("T11.1 the draft holds the defaults of T10.5: AQL 4, the basis text, Level II, limit 0, an empty document code and revision", async () => {
@@ -131,7 +137,7 @@ describe("T11.1 create without a version (AC1, BR15)", () => {
             default_level: "II", full_inspection_limit: 0, notes: "",
         });
         expect(draft.version_number).toBeNull();
-        expect(draft.is_active).toBe(false);
+        expect(draft.is_default).toBe(false);
         expect(draft.version).toBe(1);
         expect(draft.created_by).toBe(MANAGER.email);
         expect(draft.published_by).toBeNull();
@@ -169,7 +175,7 @@ describe("T11.2 create with an active version (AC3)", () => {
         const draft = await createDraft();
 
         expect(draft.ranges.flatMap((range) => range.cells)).toHaveLength(105);
-        expect(draft.ranges).toEqual(withRe(activeRanges));
+        expect(answerMatrix(draft.ranges)).toEqual(withRe(activeRanges));
     });
 
     test("T11.2 the draft copies the settings of the active version: document code, revision, basis, AQL, level, limit, notes", async () => {
@@ -202,7 +208,7 @@ describe("T11.3 create without an active version (BR15, flow.md → Status lifec
         const draft = await createDraft();
 
         expect(settingsOf(draft)).toEqual({ ...ACTIVE_HEADER, document_code: "V-2", aql: 2.5 });
-        expect(draft.ranges).toEqual(withRe(latestRanges));
+        expect(answerMatrix(draft.ranges)).toEqual(withRe(latestRanges));
     });
 
     test("T11.3 the copy of the latest published version takes today in Asia/Jakarta as its effective date, not the date of its source (F7)", async () => {
@@ -236,7 +242,8 @@ describe("T11.4 list (AC24, AC27)", () => {
         expect(page.total).toBe(4);
     });
 
-    test("T11.4 is_active marks one row only: the version with the latest effective date on or before today, never the draft", async () => {
+    test("T11.4 is_default marks one row only: the stored default, never the draft, whatever the effective dates (BR9, BR11)", async () => {
+        // Version 3 is published first, so it takes the default mark (publishUpdate); versions 1 and 2 have later dates.
         await commitTemplateVersion(observer, 3, { effective_from: "2026-01-01" });
         await commitTemplateVersion(observer, 1, { effective_from: "2026-03-01" });
         await commitTemplateVersion(observer, 2, { effective_from: "2026-02-01" });
@@ -244,7 +251,7 @@ describe("T11.4 list (AC24, AC27)", () => {
 
         const page = await listAll();
 
-        expect(page.items.filter((item) => item.is_active).map((item) => item.version_number)).toEqual([1]);
+        expect(page.items.filter((item) => item.is_default).map((item) => item.version_number)).toEqual([3]);
     });
 
     test("T11.4 26 rows give 25 on page 1 (the draft, then versions 25 to 2) and version 1 on page 2", async () => {
@@ -271,26 +278,6 @@ describe("T11.4 list (AC24, AC27)", () => {
     });
 });
 
-/** The SQL text of a driver call: a text, or a query config with `text`. */
-const statementText = (query: unknown): string => {
-    if (typeof query === "string") return query;
-    return typeof query === "object" && query !== null && "text" in query && typeof query.text === "string" ? query.text : "";
-};
-/** A Prisma read of the table: Prisma writes `FROM "public"."<table>"`. */
-const readsFrom = (text: string, table: string): boolean => new RegExp(`FROM\\s+"public"\\."${table}"`).test(text);
-
-/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L473). */
-const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
-    const spy = spyOn(pg.Client.prototype, "query");
-    spy.mockClear();
-    try {
-        const result = await run();
-        const statements = spy.mock.calls.map(([query]) => statementText(query));
-        return { result, statements };
-    } finally {
-        spy.mockRestore();
-    }
-};
 const readsOf = (statements: readonly string[], table: string): number =>
     statements.filter((text) => readsFrom(text, table)).length;
 
@@ -383,8 +370,8 @@ describe("T11.8 save (AC5, BR4)", () => {
 
         const saved = await service.save(draft.slug, saveInputFrom(draft, { ranges: AC5_RANGES(draft) }), MANAGER);
 
-        expect(saved.ranges.find((range) => range.lot_min === 281)?.cells.find((cell) => cell.level === "III")).toEqual({ level: "III", sample_size: 50, ac: 5, re: 6 });
-        expect((await service.detail(draft.slug)).ranges.find((range) => range.lot_min === 281)?.cells.find((cell) => cell.level === "III"))
+        expect(answerMatrix(saved.ranges).find((range) => range.lot_min === 281)?.cells.find((cell) => cell.level === "III")).toEqual({ level: "III", sample_size: 50, ac: 5, re: 6 });
+        expect(answerMatrix((await service.detail(draft.slug)).ranges).find((range) => range.lot_min === 281)?.cells.find((cell) => cell.level === "III"))
             .toEqual({ level: "III", sample_size: 50, ac: 5, re: 6 });
     });
 
@@ -408,11 +395,11 @@ describe("T11.8 save (AC5, BR4)", () => {
 
         const saved = await service.save(draft.slug, saveInputFrom(draft, { ranges }), MANAGER);
 
-        expect(saved.ranges).toEqual(withRe(ranges));
+        expect(answerMatrix(saved.ranges)).toEqual(withRe(ranges));
         expect(await matrixCountsOf(draft.slug)).toEqual({ ranges: 3, cells: 21 });
         const newRangeIds = await rangeIdsOf(draft.slug);
         expect(newRangeIds.filter((id) => oldRangeIds.includes(id))).toEqual([]);
-        expect((await service.detail(draft.slug)).ranges).toEqual(withRe(ranges));
+        expect(answerMatrix((await service.detail(draft.slug)).ranges)).toEqual(withRe(ranges));
     });
 });
 
@@ -584,7 +571,7 @@ describe("T11.14 create against a held table lock (N3, data.md → Seed)", () =>
         if (!("value" in outcome)) throw outcome.error;
         expect(outcome.value.replayed).toBe(false);
         expect(outcome.value.slug).not.toBe(draft.slug);
-        expect(outcome.value.ranges).toEqual(withRe(changedRanges));
+        expect(answerMatrix(outcome.value.ranges)).toEqual(withRe(changedRanges));
         expect(await draftCount()).toBe(1);
     });
 });
@@ -617,8 +604,6 @@ describe("T11.15 delete races save, held lock (AB11, D12)", () => {
 
 /** The version row read of a detail or of a list page: it reads FROM qc_sampling_standards and takes the slug. */
 const isVersionRowRead = (text: string): boolean => readsFrom(text, "qc_sampling_standards") && text.includes(`"slug"`) && !/count\(/i.test(text);
-/** The read of the active id (findActiveSamplingStandardId): it filters on the effective date and takes no slug. */
-const isActiveIdRead = (text: string): boolean => readsFrom(text, "qc_sampling_standards") && text.includes(`"effective_from"`) && !text.includes(`"slug"`);
 const isRangesRead = (text: string): boolean => readsFrom(text, "qc_sampling_ranges");
 const isCellsRead = (text: string): boolean => readsFrom(text, "qc_sampling_cells");
 /** The count read of a list page: it counts the rows FROM qc_sampling_standards. */
@@ -733,7 +718,7 @@ describe("F1 one snapshot per read (CODE review be r1, BR4, D12)", () => {
         else expect(read.error).toMatchObject({ statusCode: 404, code: "SAMPLING_STANDARD_NOT_FOUND" });
     });
 
-    test("F1 a publish that commits between the page read and the active id read of the list: the page and the active mark come from one snapshot", async () => {
+    test("F1 a publish that commits between the page read and the count read of the list: the page, its default marks, and the total come from one snapshot", async () => {
         // 03:00 UTC is 10:00 in Asia/Jakarta: today is 2026-12-05 for the draft, the publish, and the list.
         await atInstant("2026-12-05T03:00:00.000Z", async () => {
             await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
@@ -741,17 +726,18 @@ describe("F1 one snapshot per read (CODE review be r1, BR4, D12)", () => {
 
             const { read, write: published } = await readAcrossWrite(
                 () => listAll(),
-                { after: isVersionRowRead, before: isActiveIdRead },
+                { after: isVersionRowRead, before: isCountRead },
                 () => service.publish(draft.slug, { expected_version: 1, idempotency_key: newKey() }, OTHER_MANAGER),
             );
 
-            expect({ status: published.status, version_number: published.version_number, is_active: published.is_active })
-                .toEqual({ status: "PUBLISHED", version_number: 2, is_active: true });
+            // Version 1 keeps the default mark: only the first publish sets it (BR9).
+            expect({ status: published.status, version_number: published.version_number, is_default: published.is_default })
+                .toEqual({ status: "PUBLISHED", version_number: 2, is_default: false });
             if (!("value" in read)) throw read.error;
-            type ListMark = [status: string, versionNumber: number | null, isActive: boolean];
-            const rows = read.value.items.map((item): ListMark => [item.status, item.version_number, item.is_active]);
+            type ListMark = [status: string, versionNumber: number | null, isDefault: boolean];
+            const rows = read.value.items.map((item): ListMark => [item.status, item.version_number, item.is_default]);
             const beforePublish: ListMark[] = [["DRAFT", null, false], ["PUBLISHED", 1, true]];
-            const afterPublish: ListMark[] = [["PUBLISHED", 2, true], ["PUBLISHED", 1, false]];
+            const afterPublish: ListMark[] = [["PUBLISHED", 2, false], ["PUBLISHED", 1, true]];
             expect([beforePublish, afterPublish]).toContainEqual(rows);
             expect(read.value.total).toBe(2);
         });
