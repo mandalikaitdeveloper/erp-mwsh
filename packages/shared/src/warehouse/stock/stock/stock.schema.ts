@@ -7,7 +7,7 @@ import { PeriodMonthSchema, currentPeriodMonth, periodMonthDiff } from "../../..
 import { ResponseTableReportSchema } from "../../../report/report.schema.js";
 
 // Item stock contract (docs/modules/warehouse/item-stock/api.md). One schema file for the screens
-// `/warehouse/item-stock/{fg,rm}`: Daftar, Ringkasan, Kartu Stok, the Warehouse lookup, adjust, and the reports.
+// `/warehouse/stock/{fg,rm}`: Daftar, Ringkasan, Kartu Stok, the Warehouse lookup, adjust, and the reports.
 // Live balance (docs/modules/warehouse/item-stock-live/api.md): no write or Daftar request takes a month or a date
 // (BR4, BR19). The month range of Ringkasan and Kartu Stok is a read filter only.
 // Each type has its own route, so the FG and RM adjust bodies differ only in the quantity rule (BR3).
