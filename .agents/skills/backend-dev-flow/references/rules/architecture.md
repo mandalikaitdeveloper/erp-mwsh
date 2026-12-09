@@ -14,8 +14,12 @@ apps/api/src/modules/application/<feature>/
 │  ├─ queue/<feature>-import.{queue,worker}.ts
 │  └─ bulk/bulk.upsert.ts
 ├─ sheet/                    # optional Google Sheets mirror (`sheet-sync` skill)
-└─ internal/                 # optional helpers shared inside the feature: <name>.shared.ts
+└─ internal/                 # existing folders only; a new one needs a recorded decision (ADR 0030 E1–E5 for the four that keep an edge)
 ```
+
+No `shared/` folder exists under `src/modules`. Shared code goes to its owner as
+`<topic>.service.ts` or `<topic>.utils.ts`. `module-folders.arch.test.ts` fails on a `shared/`
+folder and on a new `internal/` folder; the existing folders sit in its baselines.
 
 Tests live outside the module, in `apps/api/src/test/<feature>/` (`<feature>.service.test.ts`,
 `<feature>.routes.test.ts`).
@@ -30,13 +34,21 @@ Rules the checkers enforce:
 
 A module may add files when one grows too large (`po.lines.service.ts` style splits with an
 approved suffix). It must not add a new layer kind (`helpers.ts`, `common.ts`). Code shared by
-two or more features goes to `src/lib/` (business-agnostic, A08) or, for wire types, to
-`@erp/shared`.
+two or more features goes to `src/lib/` or `src/queues/` (lane L, A02, A08) or, for wire types,
+to `@erp/shared`. A declared provider edge of ADR 0030 (lane E) is the only other way.
 
 ## A02 — No cross-feature service import (S1)
 
-A top-level feature is the first folder under `modules/application/`. A service must not import
-a file of another top-level feature. `src/test/arch/slices.arch.test.ts` fails on the import.
+A top-level feature is the first folder under `modules/application/`. A service does not import
+a file of another top-level feature, unless the pair is a declared provider edge of ADR 0030.
+`src/test/arch/slices.arch.test.ts` (S1) fails on any other import in a non-test file.
+
+Two lanes decide where shared domain code lives (ADR 0030):
+- **Lane L (lift).** The helper and its imports belong to one top-level feature. Move it to
+  `src/lib/<topic>`, or to `src/queues/<topic>.queue.ts` for a queue helper. Consumers import it there.
+- **Lane E (declared edge).** The closure crosses features or is large. The code stays with its
+  owner. The importer reaches it through an entry of `s1-allowed-edges.ts` with `from`, `to`,
+  `reason`, and `doc`. A stale entry fails S1. A new edge needs a new entry and a recorded decision.
 
 ```ts
 // ❌ purchase service reaches into the inventory feature
@@ -45,6 +57,9 @@ import { adjust } from "../../inventory/fg/stock/stock.service.js";
 // ✅ the shared primitive lives in lib and both features call it
 import { postStockEntries } from "../../../../lib/stock-ledger.js";
 ```
+
+`s1-baseline.ts` holds only the lane L imports that still exist; each lift deletes its rows,
+and the file ends empty.
 
 Inside one top-level feature, sub-features may import each other (`purchase/po/receipt` uses
 `purchase/po`). Raw SQL or Prisma calls against another feature's tables are allowed by the
@@ -56,7 +71,7 @@ another feature's table are allowed.
 
 `src/test/arch/dependencies.arch.test.ts` fails on any import cycle in `src/modules/**` or
 `src/lib/**`. If A needs B and B needs A:
-- move the shared part into `src/lib/` (business-agnostic) or an `internal/*.shared.ts` file
+- move the shared part into `src/lib/` (A08, lane L) or an existing `internal/*.shared.ts` file
   that both import, or
 - turn one direction into a job (`backend-jobs`).
 
@@ -98,7 +113,7 @@ ERP has no repository layer (N2b). A service:
 
 | Singleton | File |
 |---|---|
-| `prisma`, `advisoryLockPrisma` | `src/config/prisma.ts` (Prisma 7 + `@prisma/adapter-pg` on a `pg` Pool) |
+| `prisma`, `advisoryLockPrisma` | `src/config/prisma.ts` (Prisma 7 + `@prisma/adapter-pg` on a `pg` Pool). `prisma` serves data. `advisoryLockPrisma` serves advisory-lock transactions. `new PrismaClient` appears in no other non-test file (`prisma-client.arch.test.ts`) |
 | `redisClient` | `src/config/redis.ts` (ioredis) |
 | `bullConnection`, `QUEUES` | `src/config/queue.ts` |
 | `env`, `corsConfig` | `src/config/env.ts` (envalid) |
@@ -121,10 +136,11 @@ An interface is allowed when two or more implementations exist in production cod
 is not a second implementation. `docs/architecture/0005-dependency-direction.md` maps each DI and
 DIP term (port, adapter, composition root, unit of work) to the form this repo uses.
 
-## A08 — `src/lib/` stays business-agnostic (B1)
+## A08 — `src/lib/` imports no module (B1)
 
-`src/lib/**` never imports `src/modules/**`. A lib helper takes plain values and returns plain
-values. Business rules belong in a service.
+`src/lib/**` never imports `src/modules/**`. B1 checks only this. A lib helper takes plain
+values or the caller's database client and returns plain values. A feature service applies the
+business rule.
 
 ```ts
 // ❌ lib calls a feature service
@@ -135,8 +151,9 @@ export const formatUserName = async (id: string) => `User: ${(await detail(id)).
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 ```
 
-Domain primitives that several features share and that hold no feature knowledge (stock
-ledger, RBAC locks, supplier code builder) are allowed in `src/lib/`.
+Domain code that two or more top-level features need (stock ledger, RBAC locks, supplier code
+builder, lane L lifts of ADR 0030) is allowed in `src/lib/`, when the caller passes the
+database client. A lib file that needs a module import goes back to lane E.
 
 ## A09 — Pure calculation files have no I/O (P1)
 
