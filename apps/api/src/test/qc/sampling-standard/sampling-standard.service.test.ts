@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn
 import pg, { type Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { jakartaToday, type QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
-import { readActiveSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
+import { readDefaultSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
 import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 import { SAMPLING_TEMPLATE } from "../../../modules/application/qc/internal/sampling-template.shared.js";
 import type { QCSamplingAqlDTO, ResponseQCSamplingStandardDTO } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
@@ -499,60 +499,55 @@ describe("T11.12 unknown slug", () => {
     });
 });
 
-// ─── T11.13: active version reader ───────────────────────────────────────────
+// ─── T11.13: default version reader ──────────────────────────────────────────
+// Plan 2026-12-09 T11: these cases proved the old BR6 (the latest effective date on or before a day selects the
+// version, the higher number on equal dates, none before every date). sampling-standard-simplify BR11 removes that
+// rule: the default selects the version and no date does (L234). The plan read of the Incoming detail uses this reader.
 
-describe("T11.13 active version reader (BR6)", () => {
-    const activeOn = async (date: string): Promise<number | null> => (await readActiveSamplingStandard(prisma, date))?.version_number ?? null;
+describe("T11.13 default version reader (BR9, BR11)", () => {
+    const defaultNumber = async (): Promise<number | null> => (await readDefaultSamplingStandard(prisma))?.version_number ?? null;
 
-    test("T11.13 2026-12-09 gives version 1 and 2026-12-10 gives version 2 (AC10)", async () => {
+    test("T11.13 the first published version is the default, also when a later version has a later effective date", async () => {
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
         await commitTemplateVersion(observer, 2, { effective_from: "2026-12-10" });
 
-        expect(await activeOn("2026-12-09")).toBe(1);
-        expect(await activeOn("2026-12-10")).toBe(2);
+        expect(await defaultNumber()).toBe(1);
     });
 
-    test("T11.13 two versions of 2026-12-10 give the higher number (AC11)", async () => {
+    test("T11.13 a default version with an effective date in the future is still the default", async () => {
+        await commitTemplateVersion(observer, 1, { effective_from: "2099-12-31" });
+
+        expect(await defaultNumber()).toBe(1);
+    });
+
+    test("T11.13 after \"Jadikan Default\" on version 3 the reader gives version 3", async () => {
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
         await commitTemplateVersion(observer, 2, { effective_from: "2026-12-10" });
-        await commitTemplateVersion(observer, 3, { effective_from: "2026-12-10" });
+        const third = await service.detail((await commitTemplateVersion(observer, 3, { effective_from: "2026-12-10" })).slug);
 
-        expect(await activeOn("2026-12-10")).toBe(3);
+        await service.setDefault(third.slug, transitionInput(third), MANAGER);
+
+        expect(await defaultNumber()).toBe(3);
     });
 
-    test("T11.13 the latest date wins, not the highest number: version 1 from 2026-12-10 and version 2 from 2026-12-01", async () => {
-        await commitTemplateVersion(observer, 1, { effective_from: "2026-12-10" });
-        await commitTemplateVersion(observer, 2, { effective_from: "2026-12-01" });
-
-        expect(await activeOn("2026-12-05")).toBe(2);
-        expect(await activeOn("2026-12-10")).toBe(1);
-    });
-
-    test("T11.13 a date before every effective date gives none", async () => {
-        await commitTemplateVersion(observer, 1, { effective_from: "2026-12-10" });
-        await commitTemplateVersion(observer, 2, { effective_from: "2026-12-12" });
-
-        expect(await activeOn("2026-12-09")).toBeNull();
-    });
-
-    test("T11.13 a draft is never active, also with the earliest effective date", async () => {
+    test("T11.13 a draft is never the default: only a draft gives none, and a draft beside version 1 leaves version 1", async () => {
         const alone = await commitTemplateDraft(observer, { effective_from: "2026-01-01" });
-        expect(await activeOn("2026-12-05")).toBeNull();
+        expect(await defaultNumber()).toBeNull();
 
         // A version passes through the one draft, so the first draft goes before version 1 is committed.
         await observer.query(sql`DELETE FROM "qc_sampling_standards" WHERE "id" = ${alone.id}`);
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
         await commitTemplateDraft(observer, { effective_from: "2026-12-05" });
-        expect(await activeOn("2026-12-05")).toBe(1);
+        expect(await defaultNumber()).toBe(1);
     });
 
-    test("T11.13 the reader returns the matrix of the active version", async () => {
+    test("T11.13 the reader returns the matrix of the default version", async () => {
         const ranges = withCell(templateRanges(), 3201, "III", { sample_size: 300, ac: 20 });
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13", ranges });
 
-        const active = await readActiveSamplingStandard(prisma, "2026-12-05");
+        const found = await readDefaultSamplingStandard(prisma);
 
-        expect(active?.ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })) })))
+        expect(found?.ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })) })))
             .toEqual(ranges);
     });
 });

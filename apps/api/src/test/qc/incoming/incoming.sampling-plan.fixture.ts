@@ -6,10 +6,15 @@ import { toQcResultJson } from "../../../modules/application/qc/internal/qc.shar
 import { seedLegacyReceipt } from "../../purchase/receipt/receipt.fixtures.js";
 import type { Client } from "pg";
 import type { TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import type { QCSamplingAqlDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
+import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 import {
     commitTemplateVersion,
+    committed,
+    sql,
     templateRanges,
     withCell,
+    type InspectionLevel,
     type MatrixRange,
     type PlanValues,
     type StandardRow,
@@ -29,8 +34,14 @@ const FIXTURE_ACTOR_ID = "qc-sampling-plan-fixture";
 /** Decisions get increasing times from here, so "the latest decision" never depends on a frozen clock (L293). */
 const DECISION_TIME_BASE = Date.parse("2026-12-05T01:00:00.000Z");
 
+/**
+ * A stored plan row. `was_default` and `chosen_reason` are the two columns of plan 2026-12-09 (BR13); absent, they stay
+ * empty, as on a plan stored before that change.
+ */
+export type StoredPlanInput = PlanValues & { was_default?: boolean | null; chosen_reason?: string | null };
+
 /** One quality decision of a lot, oldest first. `plan` stores a plan row; `corrected` adds a DECISION correction. */
-export type PlanDecisionInput = { plan?: PlanValues; corrected?: boolean };
+export type PlanDecisionInput = { plan?: StoredPlanInput; corrected?: boolean };
 
 /**
  * One lot. `received` is `received_qty`. `counted` is `accepted_qty` after the count; without it the lot is not counted.
@@ -245,20 +256,65 @@ export const cleanupPlanIncoming = async (): Promise<void> => {
 
 /**
  * Commits version n of the golden set (T10.6) on `client`: the template matrix (or `input.ranges`), Level III,
- * IK.QC.01.01 Rev 00, the full-inspection limit 3 by default, effective from 2026-07-13 by default.
+ * IK.QC.01.01 Rev 00, the full-inspection limit 3 by default, effective from 2026-07-13 by default. The first published
+ * version takes the default mark (BR9). `as_default` then moves the default to this version in its own transaction:
+ * since plan 2026-12-09 the default, not the effective date, gives the plans (BR11).
  */
-export const publishPlanVersion = (
+export const publishPlanVersion = async (
     client: Client,
     versionNumber: number,
-    input: { effective_from?: string; full_inspection_limit?: number; ranges?: readonly MatrixRange[] } = {},
-): Promise<StandardRow> =>
-    commitTemplateVersion(client, versionNumber, {
+    input: { effective_from?: string; full_inspection_limit?: number; ranges?: readonly MatrixRange[]; as_default?: boolean } = {},
+): Promise<StandardRow> => {
+    const version = await commitTemplateVersion(client, versionNumber, {
         default_level: "III",
         full_inspection_limit: input.full_inspection_limit ?? 3,
         document_code: "IK.QC.01.01",
         revision: "Rev 00",
         effective_from: input.effective_from ?? "2026-07-13",
         ...(input.ranges && { ranges: input.ranges }),
+    });
+    if (input.as_default) await commitDefaultMove(client, version);
+    return version;
+};
+
+/** The ISO 2859-1 matrix of one AQL value as fixture ranges (BR4). */
+export const isoRangesOf = (aql: QCSamplingAqlDTO): MatrixRange[] =>
+    samplingIsoMatrix(aql).map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map((cell) => ({ ...cell })) }));
+
+/**
+ * Commits version n as a named ISO version (plan 2026-12-09, BR1, BR4): the ISO matrix of `aql`, Level II by default,
+ * IK.QC.01.01 Rev 00. The first published version takes the default mark (BR9); a later one does not.
+ */
+export const publishNamedVersion = (
+    client: Client,
+    versionNumber: number,
+    input: { name: string; aql: QCSamplingAqlDTO; default_level?: InspectionLevel; effective_from?: string },
+): Promise<StandardRow> =>
+    commitTemplateVersion(client, versionNumber, {
+        name: input.name,
+        aql: String(input.aql),
+        default_level: input.default_level ?? "II",
+        document_code: "IK.QC.01.01",
+        revision: "Rev 00",
+        ...(input.effective_from && { effective_from: input.effective_from }),
+        ranges: isoRangesOf(input.aql),
+    });
+
+/**
+ * Commits a default move to `standard` as "Jadikan Default" does (BR9): the old mark goes first, as the partial unique
+ * index needs, then the target takes it; each changed row raises `version` by 1. One transaction, so the deferred
+ * rule `qc_sampling_standards_default_exists` sees one default at the commit.
+ */
+export const commitDefaultMove = (client: Client, standard: StandardRow): Promise<void> =>
+    committed(client, async () => {
+        await client.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = false, "version" = "version" + 1 WHERE "is_default" AND "id" <> ${standard.id}`);
+        await client.query(sql`UPDATE "qc_sampling_standards" SET "is_default" = true, "version" = "version" + 1 WHERE "id" = ${standard.id}`);
+    });
+
+/** Commits "Arsipkan" of a published version that is not the default (BR10). */
+export const commitArchive = (client: Client, standard: StandardRow): Promise<void> =>
+    committed(client, async () => {
+        await client.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED', "version" = "version" + 1 WHERE "id" = ${standard.id}`);
     });
 
 /** The matrix of version 2 of T15.5, T15.9, and T15.11: the template, with the Level III cell of 3201–10000 at n unit 200, Ac 14. */

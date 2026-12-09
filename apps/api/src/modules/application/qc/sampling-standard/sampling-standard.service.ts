@@ -1,7 +1,7 @@
 import { QCInspectionLevel as INSPECTION_LEVELS } from "@erp/shared/enums";
 import { Prisma, type QCSamplingStandardStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { ConflictError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaCheckViolationOn, isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
 import { escapeLike } from "../../../../lib/sql-like.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -23,6 +23,8 @@ import {
     isSamplingIsoRanges,
     loadStandard,
     samplingStandardInclude,
+    samplingStandardNotFound,
+    samplingStandardNotPublished,
     toDetail,
     toListItem,
     writeEvent,
@@ -64,12 +66,11 @@ const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommit
 const READ_TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead } as const;
 
 // ─── Errors (api.md → Error cases) ───────────────────────────────────────────
-// A domain 404 code apart from the generic NOT_FOUND of a path without a route, so a resend can trust it (flow.md).
-const samplingStandardNotFound = () => new NotFoundError("Standar sampling tidak ditemukan", "SAMPLING_STANDARD_NOT_FOUND");
+// SAMPLING_STANDARD_NOT_FOUND and SAMPLING_STANDARD_NOT_PUBLISHED live in ../internal/sampling-standard.shared.ts: the
+// plans of a chosen version in the Incoming service answer them too.
 const draftExists = () => new ConflictError("Draft standar sampling sudah ada", "SAMPLING_STANDARD_DRAFT_EXISTS");
 const publishedVersion = () => new ConflictError("Versi standar sampling sudah terbit dan tidak dapat diubah", "SAMPLING_STANDARD_PUBLISHED");
 const nameTaken = () => new ConflictError("Nama standar sampling sudah dipakai versi lain. Pakai nama lain.", "SAMPLING_STANDARD_NAME_TAKEN");
-const notPublished = () => new ConflictError("Versi standar sampling tidak berstatus terbit", "SAMPLING_STANDARD_NOT_PUBLISHED");
 const notArchived = () => new ConflictError("Versi standar sampling tidak berstatus arsip", "SAMPLING_STANDARD_NOT_ARCHIVED");
 const isDefaultVersion = () =>
     new ConflictError("Versi default tidak dapat diarsipkan. Jadikan versi lain default lebih dulu.", "SAMPLING_STANDARD_IS_DEFAULT");
@@ -529,7 +530,7 @@ export const setDefault = async (slug: string, data: RequestQCSamplingStandardSe
     const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_SET_DEFAULT", actor, slug, data);
     return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
         const { target, current } = await lockVersions(tx, slug, true);
-        const locked = checkTransition(target, "PUBLISHED", notPublished, data.expected_version);
+        const locked = checkTransition(target, "PUBLISHED", samplingStandardNotPublished, data.expected_version);
         const before = toDetail(await loadStandard(tx, locked.id));
         if (current?.id !== locked.id) {
             // The partial unique index allows one default at a time, so the old mark goes first (D13).
@@ -559,7 +560,7 @@ export const archive = async (slug: string, data: RequestQCSamplingStandardArchi
     const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_ARCHIVE", actor, slug, data);
     return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
         const { target } = await lockVersions(tx, slug, false);
-        const locked = checkTransition(target, "PUBLISHED", notPublished, data.expected_version);
+        const locked = checkTransition(target, "PUBLISHED", samplingStandardNotPublished, data.expected_version);
         if (locked.is_default) throw isDefaultVersion();
         const before = toDetail(await loadStandard(tx, locked.id));
         await tx.qCSamplingStandard.update({ where: { id: locked.id }, data: { status: "ARCHIVED", version: { increment: 1 } } });

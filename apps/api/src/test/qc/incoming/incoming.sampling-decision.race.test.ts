@@ -61,7 +61,7 @@ const holdRowLock = async (lock: Statement) => {
 /** One change of the plan source while the decision waits for the lot, without a new lot or Incoming version (T15.11). */
 type SourceChange = [label: string, change: (seeded: SeededPlanIncoming) => Promise<unknown>];
 const SOURCE_CHANGES: SourceChange[] = [
-    ["case one: another session makes version 2 active", () => publishPlanVersion(observer, 2, { ranges: versionTwoRanges() })],
+    ["case one: another session makes version 2 active", () => publishPlanVersion(observer, 2, { ranges: versionTwoRanges(), as_default: true })],
     ["case two: the RM unit name changes from PCS to ROLL, with an empty uom_snapshot", (seeded) => renameRmUnit(seeded.rm_ids[0]!, "ROLL")],
 ];
 

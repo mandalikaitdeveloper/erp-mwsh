@@ -10,6 +10,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, SYSTEM_ACTOR, seedQcContext, type QcContext } from "./incoming.fixture.js";
 import {
+    commitDefaultMove,
     countedLot,
     decisionRequestOf,
     decisionStateOf,
@@ -546,10 +547,12 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
     });
 });
 
-// ─── T47 (QA Q13): the day of the active version through GET /qc/incoming/:slug (BB10, BB11) ─
-// The same versions, lot, and instants as the service cases T14.3 (incoming.sampling-plan.test.ts), sent through `app`.
+// ─── T47 (QA Q13): the version of the plan through GET /qc/incoming/:slug ──────
+// Plan 2026-12-09 T11: these cases proved the old BR6 (the Jakarta day selects the version, BB10, BB11). The default
+// now selects it and no date does (sampling-standard-simplify BR11), as the service cases "T11 BR11" of
+// incoming.sampling-plan.test.ts, sent through `app` with the same versions, lot, and instants.
 
-describe("T47.6 to T47.8 GET /qc/incoming/:slug picks the version of the Jakarta day (AC10, AC11)", () => {
+describe("T47.6 to T47.8 GET /qc/incoming/:slug gives the plan of the default version on every Jakarta day (BR11)", () => {
     let observer: Client;
     beforeAll(async () => {
         observer = await connectTestClient();
@@ -581,7 +584,7 @@ describe("T47.6 to T47.8 GET /qc/incoming/:slug picks the version of the Jakarta
         return plan?.state === "APPLICABLE" ? plan.standard?.version_number : undefined;
     };
 
-    test("T47.6 BB10 at 2026-12-09 23:59:59 Asia/Jakarta (16:59:59 UTC) the detail plan uses version 1", async () => {
+    test("T47.6 at 2026-12-09 23:59:59 Asia/Jakarta (16:59:59 UTC) the detail plan uses the default version 1", async () => {
         await publishPlanVersion(observer, 1, { effective_from: "2026-07-13" });
         await publishPlanVersion(observer, 2, { effective_from: "2026-12-10" });
         const path = await seedLot();
@@ -589,19 +592,22 @@ describe("T47.6 to T47.8 GET /qc/incoming/:slug picks the version of the Jakarta
         expect(await versionAt(path, "2026-12-09T16:59:59.000Z")).toBe(1);
     });
 
-    test("T47.7 BB10 at 2026-12-10 00:00:00 Asia/Jakarta (2026-12-09 17:00:00 UTC) the detail plan uses version 2", async () => {
+    test("T47.7 at 2026-12-10 00:00:00 Asia/Jakarta (2026-12-09 17:00:00 UTC), the effective date of version 2, the detail plan still uses the default version 1", async () => {
         await publishPlanVersion(observer, 1, { effective_from: "2026-07-13" });
         await publishPlanVersion(observer, 2, { effective_from: "2026-12-10" });
         const path = await seedLot();
 
-        expect(await versionAt(path, "2026-12-09T17:00:00.000Z")).toBe(2);
+        expect(await versionAt(path, "2026-12-09T17:00:00.000Z")).toBe(1);
     });
 
-    test("T47.8 BB11 with versions 2 and 3 both effective 2026-12-10 the detail plan of that day uses version 3", async () => {
+    test("T47.8 with versions 2 and 3 both effective 2026-12-10, the detail plan uses version 1 until the default moves to version 3", async () => {
         await publishPlanVersion(observer, 1, { effective_from: "2026-07-13" });
         await publishPlanVersion(observer, 2, { effective_from: "2026-12-10" });
-        await publishPlanVersion(observer, 3, { effective_from: "2026-12-10" });
+        const three = await publishPlanVersion(observer, 3, { effective_from: "2026-12-10" });
         const path = await seedLot();
+        expect(await versionAt(path, "2026-12-10T03:00:00.000Z")).toBe(1);
+
+        await commitDefaultMove(observer, three);
 
         expect(await versionAt(path, "2026-12-10T03:00:00.000Z")).toBe(3);
     });

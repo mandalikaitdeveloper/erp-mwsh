@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, test 
 import type { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
-import { readActiveSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
+import { readDefaultSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
 import type {
     RequestQCSamplingStandardSaveDTO,
     ResponseQCSamplingStandardDTO,
@@ -264,7 +264,7 @@ describe("T12.3 publish (AC26, BR6)", () => {
             expect(published.ranges).toEqual(draft.ranges);
             const { replayed: _replayed, ...stored } = published;
             expect(await service.detail(draft.slug)).toEqual(stored);
-            expect((await readActiveSamplingStandard(prisma, TODAY))?.slug).toBe(draft.slug);
+            expect((await readDefaultSamplingStandard(prisma))?.slug).toBe(draft.slug);
         });
     });
 

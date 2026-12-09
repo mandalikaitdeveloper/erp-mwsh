@@ -12,6 +12,7 @@ import { decideLot } from "../../purchase/po/reject-followup.fixture.js";
 import { cleanupTracking, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import {
+    commitTemplateDraft,
     connectTestClient,
     matrixOf,
     type MatrixRange,
@@ -66,8 +67,11 @@ const lotOf = (view: ResponseQCIncomingDTO, slug: string): LotView => {
     return lot;
 };
 
-const publishVersion = (versionNumber: number, input: { effective_from?: string; full_inspection_limit?: number; ranges?: readonly MatrixRange[] } = {}): Promise<StandardRow> =>
-    publishPlanVersion(observer, versionNumber, input);
+/** `as_default` moves the default to the new version: the default gives the plans (plan 2026-12-09, BR11). */
+const publishVersion = (
+    versionNumber: number,
+    input: { effective_from?: string; full_inspection_limit?: number; ranges?: readonly MatrixRange[]; as_default?: boolean } = {},
+): Promise<StandardRow> => publishPlanVersion(observer, versionNumber, input);
 
 /** An Incoming whose lots the service can decide: the fixture writes the HOLD balance of each RM. */
 const seedDecidable = (items: readonly PlanItemInput[], options: PlanIncomingOptions = {}): Promise<SeededPlanIncoming> =>
@@ -93,12 +97,18 @@ const planRowsOf = async (seeded: SeededPlanIncoming) => {
 };
 
 /** The stored form of a live applicable plan: the same values, never provisional, without the key (api.md → state table row 1). */
+/**
+ * The stored form of a live plan. Since plan 2026-12-09 the stored plan names its version but carries no default mark
+ * of today (`is_default`); its `was_default` and `chosen_reason` read empty until the decision write stores them (T13).
+ */
 const storedFormOf = (plan: QCSamplingPlanDTO | undefined) => {
     if (plan?.state !== "APPLICABLE" || plan.plan_key === undefined) throw new Error("the lot has no live applicable plan");
+    const { is_default: _isDefault, ...standard } = plan.standard;
     return {
-        state: plan.state, standard: plan.standard, level: plan.level, lot_min: plan.lot_min, lot_max: plan.lot_max,
+        state: plan.state, standard, level: plan.level, lot_min: plan.lot_min, lot_max: plan.lot_max,
         lot_qty: plan.lot_qty, is_provisional: false, cell_sample_size: plan.cell_sample_size, cell_ac: plan.cell_ac,
         sample_size: plan.sample_size, ac: plan.ac, re: plan.re, full_inspection: plan.full_inspection,
+        was_default: null, chosen_reason: null,
     };
 };
 
@@ -141,7 +151,7 @@ describe("T15.1 stored plan (AC19, AB13 key one)", () => {
         const [key] = await planKeysOf(seeded);
         await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 10000, sampling_plan_key: key! }]));
 
-        await publishVersion(2, { ranges: versionTwoRanges() });
+        await publishVersion(2, { ranges: versionTwoRanges(), as_default: true });
 
         const lot = lotOf(await detailOf(seeded), seeded.lot_slugs[0]!);
         const versionOne = { standard: { slug: v1.slug, version_number: 1 }, sample_size: 315, ac: 21, re: 22, is_provisional: false };
@@ -164,8 +174,9 @@ describe("T15.2 decision without a plan (AC21, AC22)", () => {
         expect(await prisma.qCDecisionSamplingPlan.count()).toBe(0);
     });
 
-    test("T15.2 no active version (NO_ACTIVE_STANDARD: the only version starts on 2099-12-31): the decision succeeds and no plan row exists", async () => {
-        await publishVersion(1, { effective_from: "2099-12-31" });
+    // Plan 2026-12-09 T11: a future effective date no longer keeps a version out (BR11); only a draft gives no default.
+    test("T15.2 no default version (NO_ACTIVE_STANDARD: only a draft exists): the decision succeeds and no plan row exists", async () => {
+        await commitTemplateDraft(observer, { default_level: "III", full_inspection_limit: 3 });
         const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
         expect(lotOf(await detailOf(seeded), seeded.lot_slugs[0]!).sampling_plan).toMatchObject({ state: "NOT_APPLICABLE", reason: "NO_ACTIVE_STANDARD" });
         const [key] = await planKeysOf(seeded);
@@ -233,7 +244,7 @@ describe("T15.5 changed version (AC35, AB13 key two)", () => {
         await publishVersion(1);
         const seeded = await seedDecidable([pcsItem(countedLot("150")), pcsItem(countedLot("10000"))]);
         const request = await requestOf(seeded, twoLots(await planKeysOf(seeded)));
-        await publishVersion(2, { ranges: versionTwoRanges() });
+        await publishVersion(2, { ranges: versionTwoRanges(), as_default: true });
         const before = await decisionStateOf(seeded);
 
         await expect(decide(seeded, request)).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
@@ -245,7 +256,7 @@ describe("T15.5 changed version (AC35, AB13 key two)", () => {
         await publishVersion(1);
         const seeded = await seedDecidable([pcsItem(countedLot("150")), pcsItem(countedLot("10000"))]);
         const oldKeys = await planKeysOf(seeded);
-        const v2 = await publishVersion(2, { ranges: versionTwoRanges() });
+        const v2 = await publishVersion(2, { ranges: versionTwoRanges(), as_default: true });
         await expect(decide(seeded, await requestOf(seeded, twoLots(oldKeys)))).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED" });
         const newKeys = await planKeysOf(seeded);
         expect(newKeys.map((key, index) => key === oldKeys[index])).toEqual([false, false]);
@@ -343,7 +354,7 @@ describe("T15.9 item without the field (H06)", () => {
         const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
         const request = await requestOf(seeded, [{ lot: 0, good: 10000 }]);
         expect(request.decision_items[0]).not.toHaveProperty("sampling_plan_key");
-        const v2 = await publishVersion(2, { ranges: versionTwoRanges() });
+        const v2 = await publishVersion(2, { ranges: versionTwoRanges(), as_default: true });
 
         const { replayed } = await decide(seeded, request);
 
@@ -565,9 +576,9 @@ describe("T15.17 no N+1 (N11)", () => {
         expect(writesOf(largeReplay.statements)).toEqual([]);
     });
 
-    test("T15.17 no active version: the answer build reuses the null read; the open lot shows NO_ACTIVE_STANDARD and the request reads the version once", async () => {
-        // The only version starts on 2099-12-31, so no version is active and the read of the request returns none.
-        await publishVersion(1, { effective_from: "2099-12-31" });
+    test("T15.17 no default version: the answer build reuses the null read; the open lot shows NO_ACTIVE_STANDARD and the request reads the version once", async () => {
+        // Only a draft exists, so no version is the default and the read of the request returns none (plan 2026-12-09, BR11).
+        await commitTemplateDraft(observer, { default_level: "III", full_inspection_limit: 3 });
         // Lot 0 is decided; lot 1 stays in HOLD, so the answer build needs the active version (CODE review be r2, R2-F3).
         const seeded = await seedDecidable([pcsItem(countedLot("150"), countedLot("40"))]);
         const keys = await planKeysOf(seeded);
