@@ -72,7 +72,7 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| all | `/anchor-groups/*` (list, detail, lookup, preview, create, update, delete) | removed; the router mount goes (AC16: 404). The tables stay. Permission key `forecast:rm:anchor-groups` stays in the registry until S12 (S8 precedent for `forecast:recipe:*`) | planned |
+| all | `/anchor-groups/*` (list, detail, lookup, preview, create, update, delete) | removed; the router mount goes (AC16: the path falls to `GET /:item_id` and answers 422). The tables stay. Permission key `forecast:rm:anchor-groups` stays in the registry until S12 (S8 precedent for `forecast:recipe:*`) | planned |
 
 ## Unchanged
 

@@ -104,7 +104,7 @@ Table: SKU | Nama [FG|RM] | M1 … Mn | Safety | Stok | Total Need | Rekomendasi
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Section "Grup Anchor" | – | removed; `GET /api/app/forecast/rm/anchor-groups` → 404 | – | AC16 |
+| Section "Grup Anchor" | – | removed; `GET /api/app/forecast/rm/anchor-groups` → 422 (reads as `/:item_id`) | – | AC16 |
 
 ## Permission matrix
 
