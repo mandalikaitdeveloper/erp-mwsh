@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkS1, compareWithBaseline, findCrossFeatureImports } from "./cross-feature-imports.js";
+import { checkS1, compareWithBaseline, findCrossFeatureImports, isS1SourcePath, S1_SOURCE_GLOB } from "./cross-feature-imports.js";
 
 const at = (path: string, content: string) => ({ path, content });
 
@@ -138,4 +138,20 @@ test("S1 baseline rows still work next to the allow list, and a stale row fails"
     expect(checkS1(files, [row, gone], [EDGE]).violations).toEqual([
         `[S1] stale s1-baseline.ts row (import moved; delete the row): ${gone.file} -> ${gone.target}`,
     ]);
+});
+
+test("S1 scans ts, tsx, mts, cts, and js sources and skips test files (CA-F2)", () => {
+    const base = "src/modules/application/purchase/po/x";
+    for (const ext of ["ts", "tsx", "mts", "cts", "js"]) expect(isS1SourcePath(`${base}.${ext}`)).toBe(true);
+    for (const ext of ["ts", "tsx", "js"]) expect(isS1SourcePath(`${base}.test.${ext}`)).toBe(false);
+    expect(isS1SourcePath(`${base}.json`)).toBe(false);
+    expect(S1_SOURCE_GLOB).toBe("src/modules/application/**/*.{ts,tsx,mts,cts,js}");
+});
+
+test("S1 finds an import in a .tsx file", () => {
+    const hits = findCrossFeatureImports([
+        at("src/modules/application/purchase/po/view.tsx", `import { x } from "../../forecast/internal/y.js";`),
+    ]);
+
+    expect(hits).toHaveLength(1);
 });

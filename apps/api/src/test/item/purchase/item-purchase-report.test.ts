@@ -11,7 +11,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
 import * as importService from "../../../modules/application/item/import/import.service.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import { escapeCell } from "../../../lib/table-report.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 

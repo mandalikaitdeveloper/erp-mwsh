@@ -7,7 +7,7 @@ import { redisClient } from "../../../config/redis.js";
 import * as importService from "../../../modules/application/item/import/import.service.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
-import type { SupplierReadAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
+import type { SupplierReadAccess } from "../../../modules/application/item/item-supplier.service.js";
 
 // S8 T13: the forecast columns of the FG item import (BR12; AC18). Real Postgres and Redis; the worker runs through `processItemImportJob`.
 const PREFIX = "IFI-";

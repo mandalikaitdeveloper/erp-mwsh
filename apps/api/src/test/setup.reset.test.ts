@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import prisma from "../config/prisma.js";
-import { createItem } from "../modules/application/item/shared/item.shared.js";
+import { createItem } from "../modules/application/item/item.service.js";
 import { resetDatabase } from "./setup.js";
 
 describe("resetDatabase", () => {

@@ -3,7 +3,7 @@ import { ResponseBulkPlanPurchaseItemSchema } from "@erp/shared/item/item.schema
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";

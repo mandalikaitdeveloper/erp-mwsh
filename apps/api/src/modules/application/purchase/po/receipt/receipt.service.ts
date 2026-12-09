@@ -1,5 +1,5 @@
 import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
-import { nextPurchaseReceiptNumber } from "../../internal/purchase.coverage.shared.js";
+import { nextPurchaseReceiptNumber } from "../../../../../lib/purchase-coverage/coverage.js";
 import {
   Prisma,
   type PrismaClient,

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as ledger from "../../../lib/item-stock-ledger.js";
 import { transfers, rawTransfers } from "../../fixtures/transfer-api.js";
-import { goodReservationOf } from "../../../modules/application/warehouse/item-stock/stock/stock-read.shared.js";
+import { goodReservationOf } from "../../../modules/application/warehouse/stock/stock-read.shared.js";
 import type { RequestStockTransferDTO, ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";

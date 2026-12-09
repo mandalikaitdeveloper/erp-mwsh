@@ -4,7 +4,7 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { monthDate, monthKey, newItem, newWarehouse, postStock, cleanupItemStock } from "./item-stock/stock.fixture.js";
+import { monthDate, monthKey, newItem, newWarehouse, postStock, cleanupItemStock } from "./stock/stock.fixture.js";
 import * as scopedWarehouseService from "../../modules/application/warehouse/warehouse.service.js";
 import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
@@ -130,14 +130,14 @@ describe("AC80 (BR48): trash and restore of a Warehouse with item stock", () => 
         expect(await warehouseService.softDelete(`${PREFIX}cycle`, ACTOR)).toEqual({ deleted: true });
         expect(await stockRows(w.warehouseId)).toEqual(before);
 
-        const tab = await app.request(`/api/app/warehouse/${PREFIX}cycle/item-stock`, { headers: auth(superToken) });
+        const tab = await app.request(`/api/app/warehouse/${PREFIX}cycle/stock`, { headers: auth(superToken) });
         expect(tab.status).toBe(404);
         await expect(postStock(w.warehouseId, [{ itemId: w.itemId, itemType: "RM", delta: 1 }]))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
 
         expect(await warehouseService.restore(`${PREFIX}cycle`, ACTOR)).toEqual({ restored: true });
         expect(await stockRows(w.warehouseId)).toEqual(before);
-        const back = await app.request(`/api/app/warehouse/${PREFIX}cycle/item-stock`, { headers: auth(superToken) });
+        const back = await app.request(`/api/app/warehouse/${PREFIX}cycle/stock`, { headers: auth(superToken) });
         expect(back.status).toBe(200);
     });
 });

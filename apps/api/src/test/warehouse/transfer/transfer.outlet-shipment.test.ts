@@ -4,13 +4,13 @@ import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { adjust, card } from "../../../modules/application/warehouse/item-stock/outlet/outlet.service.js";
+import { adjust, card } from "../../../modules/application/warehouse/stock/outlet/outlet.service.js";
 import { ResponseStockTransferSchema, type RequestStockTransferDTO, type ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { rawTransfers, transfers } from "../../fixtures/transfer-api.js";
 import { MAKER, OTHER, TRF_PREFIX, actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { newOutlet, postOutletStock, type OutletFixture } from "../item-stock/outlet/outlet.fixture.js";
+import { newOutlet, postOutletStock, type OutletFixture } from "../stock/outlet/outlet.fixture.js";
 import { PERM, cleanupOpnames, cleanupRbacFixtures, createPerson, startItemOpname, type Person } from "../stock-opname/fixtures.js";
 
 // S7f Kiriman: a transfer from a Warehouse to an outlet (README BR77, BR79, BR85, BR86; AC146, AC147, AC148, AC161, AC162;

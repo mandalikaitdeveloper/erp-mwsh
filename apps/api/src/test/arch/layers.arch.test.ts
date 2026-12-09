@@ -28,6 +28,18 @@ test("L2: *.service.ts must not depend on controller/route", async () => {
     }
 });
 
+// L4 — a service never imports hono (A04): the controller reads the request and passes plain values or the request user.
+test("L4: *.service.ts must not import hono", async () => {
+    const offenders: string[] = [];
+
+    for await (const path of new Bun.Glob("src/**/*.service.ts").scan(".")) {
+        const source = await Bun.file(path).text();
+        if (/from\s+["']hono(?:\/[^"']*)?["']/.test(source)) offenders.push(path);
+    }
+
+    expect(offenders).toEqual([]);
+});
+
 // L3 — controller sits below route.
 test("L3: *.controller.ts must not depend on route", async () => {
     await expectNoViolations(

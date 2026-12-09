@@ -5,7 +5,7 @@ import { QueryStockTransferSchema, type ResponseStockTransferDTO } from "../../.
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { rawTransfers, transfers } from "../../fixtures/transfer-api.js";
 import { MAKER, OTHER, TRF_PREFIX, actorOf, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { newOutlet, type OutletFixture } from "../item-stock/outlet/outlet.fixture.js";
+import { newOutlet, type OutletFixture } from "../stock/outlet/outlet.fixture.js";
 import { cleanupOpnames } from "../stock-opname/fixtures.js";
 
 // A Kiriman to an outlet has no next step for the outlet side (README BR16, BR77; item-stock flow.md → S7f delta → My tasks, ARC 2026-12-06).

@@ -13,7 +13,7 @@ import {
     type LockedItem,
     type RecipeLineInput,
 } from "../../lib/recipe-write.js";
-import { createItem } from "../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../modules/application/item/item.service.js";
 import { resetDatabase } from "../setup.js";
 
 // T7: the recipe write steps of src/lib/recipe-write.ts (item FG builder, N2). The production recipe suites

@@ -107,8 +107,6 @@ const mapResponse = (rm: RMWithUnit, issuances: IssuanceWithChannel[]): Response
     };
 };
 
-const REKAP_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty"]);
-const LIST_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty", "updated_at"]);
 export const EXPORT_MAX_ROWS = 50_000;
 // Every non-deleted RM is eligible in both modes; `is_others` has no effect (BR1).
 const ELIGIBLE_WHERE = Prisma.sql`rm.deleted_at IS NULL`;
@@ -128,14 +126,15 @@ const rmSearchClause = (search: string): Prisma.Sql => {
     return Prisma.sql`AND (rm.name ILIKE ${pattern} ESCAPE '\\' OR rm.barcode ILIKE ${pattern} ESCAPE '\\')`;
 };
 
-const LIST_ORDER_EXPR: Record<string, Prisma.Sql> = {
+// D05: the keys are the shared enums of the list and rekap queries.
+const LIST_ORDER_EXPR: Record<NonNullable<QueryRMIssuanceDTO["sortBy"]>, Prisma.Sql> = {
     rm_barcode: Prisma.sql`rm.barcode`,
     rm_name: Prisma.sql`rm.name`,
     total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
     updated_at: Prisma.sql`MAX(iss.updated_at)`,
 };
 
-const REKAP_ORDER_EXPR: Record<string, Prisma.Sql> = {
+const REKAP_ORDER_EXPR: Record<NonNullable<QueryRMIssuanceRekapDTO["sortBy"]>, Prisma.Sql> = {
     rm_barcode: Prisma.sql`rm.barcode`,
     rm_name: Prisma.sql`rm.name`,
     total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
@@ -155,8 +154,7 @@ type ReadOptions = { paginate?: boolean; selected?: readonly string[]; countOnly
 const paginateListRmIds = async (query: QueryRMIssuanceDTO, options: ReadOptions = {}): Promise<PagedRmIds> => {
     const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 10));
-    const sortKey = LIST_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
-    const orderExpr = LIST_ORDER_EXPR[sortKey]!;
+    const orderExpr = LIST_ORDER_EXPR[query.sortBy ?? "total_qty"];
     const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
     const searchClause = query.search ? rmSearchClause(query.search) : Prisma.empty;
@@ -205,8 +203,7 @@ const paginateListRmIds = async (query: QueryRMIssuanceDTO, options: ReadOptions
 
 const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO, options: ReadOptions = {}): Promise<PagedRmIds> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
-    const sortKey = REKAP_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
-    const orderExpr = REKAP_ORDER_EXPR[sortKey]!;
+    const orderExpr = REKAP_ORDER_EXPR[query.sortBy ?? "total_qty"];
     const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
     const searchClause = query.search ? rmSearchClause(query.search) : Prisma.empty;

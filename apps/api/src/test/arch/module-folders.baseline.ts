@@ -4,11 +4,7 @@
 // A new entry is a design change; it needs a recorded decision in the owner module docs.
 import type { InternalBaselineEntry, SharedBaselineEntry } from "./module-folders.js";
 
-export const SHARED_BASELINE: SharedBaselineEntry[] = [
-    { folder: "warehouse/item-stock/shared", removedBy: "T13" },
-    { folder: "item/shared", removedBy: "T14" },
-    { folder: "inventory/shared", removedBy: "T15" },
-];
+export const SHARED_BASELINE: SharedBaselineEntry[] = [];
 
 // The four lane E folders link their owner module doc (ADR 0030 edges E1–E5, BR36). The other six link the doc that
 // names the folder today; no doc records a decision for them, they are existing structure.

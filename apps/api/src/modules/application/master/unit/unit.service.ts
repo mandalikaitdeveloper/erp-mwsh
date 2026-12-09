@@ -7,7 +7,10 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type { QueryUnitDTO, RequestUnitDTO, ResponseUnitDTO } from "./unit.schema.js";
 
-const UNIT_SORT_KEYS = new Set(["id", "name", "slug"]);
+// D05: the keys are the shared enum of the query; each key names its column.
+const UNIT_SORT_COLUMN: Record<NonNullable<QueryUnitDTO["sortBy"]>, keyof Prisma.UnitOrderByWithRelationInput> = {
+    id: "id", name: "name", slug: "slug",
+};
 
 const UNIT_IN_USE_MESSAGE = "Unit masih digunakan oleh item, Finish Good, Raw Material, atau konversi";
 
@@ -72,7 +75,7 @@ export const listUnits = async (
     const where: Prisma.UnitWhereInput = query.search
         ? { name: { contains: query.search, mode: "insensitive" } }
         : {};
-    const sortBy = UNIT_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "name";
+    const sortBy = UNIT_SORT_COLUMN[query.sortBy ?? "name"];
     const sortOrder = query.sortOrder === "desc" ? "desc" : "asc";
 
     const [items, total] = await Promise.all([

@@ -2,11 +2,11 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../config/prisma.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../lib/item-stock-ledger.js";
-import { cleanItemTrash, cleanItemTrashIn, trashItem as trashItemRow, type CleanTrashResult } from "../../modules/application/item/shared/item-trash.shared.js";
-import { adjust } from "../../modules/application/warehouse/item-stock/stock/stock.service.js";
+import { cleanItemTrash, cleanItemTrashIn, trashItem as trashItemRow, type CleanTrashResult } from "../../modules/application/item/item-trash.service.js";
+import { adjust } from "../../modules/application/warehouse/stock/stock.service.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 import { TEST_STAFF_ID } from "../setup.js";
-import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "../warehouse/item-stock/stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "../warehouse/stock/stock.fixture.js";
 
 // AB6 (BR19, D14): Clean Trash against a posting to the same item. Each test holds one lock inside a transaction,
 // starts the racer, waits until the racer blocks on that lock, then releases it (L354 pattern). The racer is the real

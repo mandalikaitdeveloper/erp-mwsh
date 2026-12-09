@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { generateUniqueFGSlugs } from "../../../../../../lib/fg-slug.js";
-import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../shared/prodev-member.shared.js";
-import { PAIR_UNIT_LOCKED_UNIT_MESSAGE, lockPairsForImport } from "../../../shared/pair-invariant.shared.js";
+import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../prodev-member.service.js";
+import { PAIR_UNIT_LOCKED_UNIT_MESSAGE, lockPairsForImport } from "../../../inventory-pair.service.js";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {
     const chunks: T[][] = [];

@@ -4,8 +4,8 @@ import { FG_PAIRED_RM_IN_USE, FGPairedRmInUseDetailsSchema, ResponseFGSchema } f
 import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
-import * as rmTrash from "../../../modules/application/inventory/shared/rm-trash.shared.js";
-import * as prodevMember from "../../../modules/application/inventory/shared/prodev-member.shared.js";
+import * as rmTrash from "../../../modules/application/inventory/rm/rm-trash.service.js";
+import * as prodevMember from "../../../modules/application/inventory/fg/prodev-member.service.js";
 import * as fgSheetQueue from "../../../queues/fg-sheet.queue.js";
 import * as rmSheetQueue from "../../../modules/application/inventory/rm/sheet/sheet.queue.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";

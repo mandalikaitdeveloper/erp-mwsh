@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as ledger from "../../../lib/stock-ledger.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import {
     balanceOf,

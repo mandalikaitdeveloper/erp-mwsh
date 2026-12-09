@@ -1,8 +1,8 @@
 import prisma from "../../../../../config/prisma.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import { FG_INCLUDE, mapFGResponse } from "../fg.service.js";
-import { lockPairForFg } from "../../shared/pair-invariant.shared.js";
-import { fgAlreadyPairedError, pairRmInTx, throwPairRmError, type PairFg, type PairRmAccess, type PairRmOutcome } from "../../shared/pair-rm.shared.js";
+import { lockPairForFg } from "../../inventory-pair.service.js";
+import { fgAlreadyPairedError, pairRmInTx, throwPairRmError, type PairFg, type PairRmAccess, type PairRmOutcome } from "../pair-rm.service.js";
 import { enqueueRMSheetSync } from "../../rm/sheet/sheet.queue.js";
 import type { RequestFGPairedRmDTO, ResponseFGDTO } from "./paired-rm.schema.js";
 
