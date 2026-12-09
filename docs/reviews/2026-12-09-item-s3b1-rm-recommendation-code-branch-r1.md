@@ -71,6 +71,7 @@ Limitations: Tidak menjalankan Git, tes, atau gate sesuai instruksi. Pemeriksaan
 ### Disposition
 
 - Slice 4 F1 (medium): accepted. The list keeps only items with a need source (`rm-planning.scope.shared.ts:64`, BR1), but the detail refuses only an Others item without a need (`rm-forecast.read.shared.ts:254`) and the Open PO read checks nothing (`:271`). `api.md:34-35` promises 404 for an item that is not planned. `QueryForecastRmOpenPoSchema` carries `month` and `year` (`rm-forecast.schema.ts:198-200`), so the Open PO read can apply the same check. Fix: be-br1.
+- Slice 4 F1, amended after the check of be-br1 `e2740c7ca`: the detail half stays accepted (the web never calls the detail; the endpoint takes `horizon` and `temporary_view` as the list does). The Open PO half is rejected with evidence: the Open PO page is empty for every item until S4 (BR9, `rm-forecast.read.shared.ts:262`), and `QueryForecastRmOpenPoSchema` has no `temporary_view` or `horizon` (`open-po-dialog.tsx:16`), so a need check gives a false 404 on `/forecast/rm-tmp`. Follow-up be-br1b restores the Open PO read.
 
 ## Slice 5
 
