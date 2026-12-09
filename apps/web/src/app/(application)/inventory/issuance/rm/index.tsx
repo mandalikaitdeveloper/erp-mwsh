@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { AlertTriangle } from "lucide-react";
 import { QueryRMIssuanceSchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { RMIssuanceList } from "@/features/inventory/issuance/rm/components";
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
 
 export const Route = createFileRoute("/(application)/inventory/issuance/rm/")({
-  validateSearch: (search) => QueryRMIssuanceSchema.parse(search),
+  validateSearch: (search) => parseListSearch(QueryRMIssuanceSchema, search),
   loaderDeps: ({ search }) => ({ search }),
   beforeLoad: ({ context }) => guardRMIssuanceRoute(context.store),
   loader: ({ context, deps }) => loadRMIssuanceList(context, deps.search),

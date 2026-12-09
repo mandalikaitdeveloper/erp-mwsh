@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { QueryPurchaseOrderDeletionAuditSchema } from "@erp/shared/purchase/po/po-deletion-audit.schema";
 import { requirePermission } from "@/features/auth/require-permission";
 import { startQuery } from "@/lib/loader-prefetch";
@@ -8,7 +9,7 @@ import { PurchaseOrderDeletionAuditPage } from "@/features/purchase/po/component
 import { PurchaseOrderRouteError } from "@/features/purchase/po/components/po-route-boundary";
 
 export const Route = createFileRoute("/(application)/purchase/po/deleted-drafts/")({
-    validateSearch: search => QueryPurchaseOrderDeletionAuditSchema.parse(search),
+    validateSearch: (search) => parseListSearch(QueryPurchaseOrderDeletionAuditSchema, search),
     beforeLoad: ({ context }) => requirePermission(context.store, PURCHASE_ORDER_READ_PERMISSIONS),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) => {

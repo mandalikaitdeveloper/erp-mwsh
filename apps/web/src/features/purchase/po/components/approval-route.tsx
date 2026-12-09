@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { parseListSearch } from "@/lib/list-search";
 import { PurchaseOrderApprovalTable } from "./po-approval-table";
 import { usePurchaseOrderApprovalQuery } from "../use.po";
 import { PurchaseApprovalFilterBar } from "./po-approval-filter-bar";
@@ -9,7 +10,7 @@ import {
 import { useQueryParams, useDebouncedUrlInput } from "@/shared/hooks";
 
 export function validatePurchaseOrderApprovalSearch(search: Record<string, unknown>): QueryPurchaseOrderApprovalDTO {
-    return QueryPurchaseOrderApprovalSchema.parse(search);
+    return parseListSearch(QueryPurchaseOrderApprovalSchema, search);
 }
 
 export function PurchaseOrderApprovalPage({ search }: { search: QueryPurchaseOrderApprovalDTO }) {

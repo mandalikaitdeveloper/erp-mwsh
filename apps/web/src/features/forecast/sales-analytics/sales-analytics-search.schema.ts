@@ -1,3 +1,4 @@
+import { parseListSearch } from "@/lib/list-search";
 import {
     QuerySalesAnalyticsSchema,
     type QuerySalesAnalyticsDTO,
@@ -10,6 +11,6 @@ import {
 export type SalesAnalyticsSearch = Omit<QuerySalesAnalyticsDTO, "channel_codes"> & { channel_codes?: string };
 
 export function parseSalesAnalyticsSearch(search: Record<string, unknown>): SalesAnalyticsSearch {
-    const { channel_codes, ...rest } = QuerySalesAnalyticsSchema.parse(search);
+    const { channel_codes, ...rest } = parseListSearch(QuerySalesAnalyticsSchema, search);
     return channel_codes ? { ...rest, channel_codes: channel_codes.join(",") } : rest;
 }

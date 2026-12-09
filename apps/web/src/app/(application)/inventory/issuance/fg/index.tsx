@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { AlertTriangle } from "lucide-react";
 import { QueryFGIssuanceSchema } from "@erp/shared/inventory/issuance/fg/issuance.schema";
 import { issuanceQueries } from "@/features/inventory/issuance/fg/issuance.queries";
@@ -10,7 +11,7 @@ import { ApiClientError } from "@/lib/api";
 import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/inventory/issuance/fg/")({
-  validateSearch: (search) => QueryFGIssuanceSchema.parse(search),
+  validateSearch: (search) => parseListSearch(QueryFGIssuanceSchema, search),
   loaderDeps: ({ search }) => ({ search }),
   beforeLoad: ({ context }) => guardFGIssuanceRoute(context.store),
   loader: ({ context, deps }) => {

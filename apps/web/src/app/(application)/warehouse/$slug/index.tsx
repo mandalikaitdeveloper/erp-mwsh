@@ -22,8 +22,7 @@ export const Route = createFileRoute("/(application)/warehouse/$slug/")({
     // `tab` and `opname_page` are page state; the Stok section owns the other keys (FD04).
     validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => ({
         ...parseListSearch(QueryItemStockTabSchema, search),
-        tab: WarehouseDetailTabSchema.parse(search.tab),
-        opname_page: OpnamePageSchema.parse(search.opname_page),
+        ...parseListSearch(z.object({ tab: WarehouseDetailTabSchema, opname_page: OpnamePageSchema }), search),
     }),
     loader: ({ context, params }) =>
         context.queryClient.ensureQueryData(warehouseQueries.detail(params.slug)),

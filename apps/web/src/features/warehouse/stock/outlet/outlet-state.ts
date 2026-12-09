@@ -11,7 +11,7 @@ import {
     type QueryItemStockOutletReportDTO,
 } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
 import { StockTransferListViewEnumSchema, type QueryStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
-import { parseSearchFieldByField } from "@/lib/search-params";
+import { parseListSearch } from "@/lib/list-search";
 import { checkMonthRangeSearch, monthRangeOf, withoutUndefined } from "../stock/stock-state";
 
 // The screen of FG item stock in outlets keeps its state in the URL (FD04, ui.md → S7f and S7g deltas). The tabs share the keys
@@ -40,7 +40,7 @@ const TEXT_KEYS = ["search", "outlet"] as const;
 
 /** The `validateSearch` of the Stok Item Outlet route. Each field falls back to its default when invalid; unknown keys are dropped. */
 export function validateOutletItemStockSearch(raw: Record<string, unknown>): OutletItemStockSearch {
-    return { ...UNSET_KEYS, ...parseSearchFieldByField(OutletItemStockRouteSearchSchema, raw, { textKeys: TEXT_KEYS }) };
+    return { ...UNSET_KEYS, ...parseListSearch(OutletItemStockRouteSearchSchema, raw, { textKeys: TEXT_KEYS }) };
 }
 
 /** The search of a typed link to the tab Transfer. The list route types its search by the validated output. */
@@ -101,7 +101,7 @@ const UNSET_CARD_KEYS = Object.fromEntries(Object.keys(OutletCardSearchSchema.sh
 
 /** The `validateSearch` of the Kartu Stok route. Each field falls back to its default when invalid; unknown keys are dropped. */
 export function validateOutletCardSearch(raw: Record<string, unknown>): OutletCardSearch {
-    return { ...UNSET_CARD_KEYS, ...parseSearchFieldByField(OutletCardSearchSchema, raw, { textKeys: ["outlet"] }) };
+    return { ...UNSET_CARD_KEYS, ...parseListSearch(OutletCardSearchSchema, raw, { textKeys: ["outlet"] }) };
 }
 
 /** A URL write of the Kartu Stok. A change returns the page to 1 unless the patch names the page. */

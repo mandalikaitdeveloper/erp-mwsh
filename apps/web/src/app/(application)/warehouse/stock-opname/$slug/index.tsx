@@ -1,4 +1,5 @@
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { AlertTriangle } from "lucide-react";
 import { QueryStockOpnameItemSchema } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,7 +14,7 @@ import { StockOpnameDetail } from "@/features/warehouse/stock-opname/components/
 export const Route = createFileRoute("/(application)/warehouse/stock-opname/$slug/")({
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.warehouse.opnameRead),
     validateSearch: (search: Record<string, unknown> & SearchSchemaInput) =>
-        QueryStockOpnameItemSchema.parse(search),
+        parseListSearch(QueryStockOpnameItemSchema, search),
     loader: ({ context, params }) =>
         context.queryClient.query({
             ...stockOpnameQueries.detail(params.slug),

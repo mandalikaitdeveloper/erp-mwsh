@@ -7,7 +7,7 @@ import {
   QueryItemIssuanceSchema,
   type QueryItemIssuanceEntryDTO,
 } from "@erp/shared/item/issuance/issuance.schema";
-import { parseSearchFieldByField } from "@/lib/search-params";
+import { parseListSearch } from "@/lib/list-search";
 
 // The `validateSearch` functions of the item issuance routes. The router passes URL values as parsed JSON, so a
 // number-like text (`123`) arrives as a number. Each field falls back to its default when its value is invalid
@@ -51,7 +51,7 @@ export function validateCatatPanelSearch(raw: Record<string, unknown>): CatatPan
 export function validateIssuanceListSearch(raw: Record<string, unknown>) {
   return {
     ...unsetKeys(QueryItemIssuanceSchema),
-    ...parseSearchFieldByField(QueryItemIssuanceSchema, raw, { textKeys: TEXT_KEYS }),
+    ...parseListSearch(QueryItemIssuanceSchema, raw, { textKeys: TEXT_KEYS }),
     ...validateCatatPanelSearch(raw),
   } as z.output<typeof QueryItemIssuanceSchema> & CatatPanelSearch;
 }
@@ -61,7 +61,7 @@ export function validateIssuanceRekapSearch(raw: Record<string, unknown>) {
   const { year, month } = latestClosedPeriod();
   return {
     ...unsetKeys(QueryItemIssuanceRekapSchema),
-    ...parseSearchFieldByField(QueryItemIssuanceRekapSchema, raw, { textKeys: TEXT_KEYS, defaults: { year, month } }),
+    ...parseListSearch(QueryItemIssuanceRekapSchema, raw, { textKeys: TEXT_KEYS, defaults: { year, month } }),
     ...validateCatatPanelSearch(raw),
   } as z.output<typeof QueryItemIssuanceRekapSchema> & CatatPanelSearch;
 }

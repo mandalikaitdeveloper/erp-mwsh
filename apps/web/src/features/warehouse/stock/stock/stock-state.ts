@@ -8,7 +8,7 @@ import {
     type QueryItemStockDTO,
     type QueryItemStockSummaryDTO,
 } from "@erp/shared/warehouse/stock/stock/stock.schema";
-import { parseSearchFieldByField } from "@/lib/search-params";
+import { parseListSearch } from "@/lib/list-search";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { ItemStockType } from "./stock.service";
 
@@ -56,7 +56,7 @@ const TEXT_KEYS = ["search", "location_slug"] as const;
 
 /** The `validateSearch` of the item stock routes. Each field falls back to its default when invalid; unknown keys are dropped. */
 export function validateItemStockSearch(raw: Record<string, unknown>): ItemStockSearch {
-    return { ...UNSET_ITEM_STOCK_KEYS, ...parseSearchFieldByField(ItemStockRouteSearchSchema, raw, { textKeys: TEXT_KEYS }) };
+    return { ...UNSET_ITEM_STOCK_KEYS, ...parseListSearch(ItemStockRouteSearchSchema, raw, { textKeys: TEXT_KEYS }) };
 }
 
 /** The page title of the item stock screen and the text of its menu entry and of the Kartu Stok back link (BR20). */

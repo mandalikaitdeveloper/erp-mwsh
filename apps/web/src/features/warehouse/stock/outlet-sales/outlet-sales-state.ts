@@ -6,7 +6,7 @@ import {
     type QueryItemStockSalesImportDTO,
     type QueryItemStockSalesImportLineDTO,
 } from "@erp/shared/warehouse/stock/outlet-sales/outlet-sales.schema";
-import { parseSearchFieldByField } from "@/lib/search-params";
+import { parseListSearch } from "@/lib/list-search";
 import type { OutletItemStockSearch } from "@/features/warehouse/stock/outlet/outlet-state";
 import { withoutUndefined } from "@/features/warehouse/stock/stock/stock-state";
 
@@ -39,7 +39,7 @@ const UNSET_LINES_KEYS = Object.fromEntries(Object.keys(QueryItemStockSalesImpor
 /** The `validateSearch` of the import page. Each field falls back to its default when invalid; unknown keys are dropped. */
 export function validateOutletSalesLinesSearch(raw: Record<string, unknown>): OutletSalesLinesSearch {
     // An outlet slug may hold digits only: the router reads a number-like value as a number.
-    return { ...UNSET_LINES_KEYS, ...parseSearchFieldByField(QueryItemStockSalesImportLineSchema, raw, { textKeys: ["search", "outlet"] }) };
+    return { ...UNSET_LINES_KEYS, ...parseListSearch(QueryItemStockSalesImportLineSchema, raw, { textKeys: ["search", "outlet"] }) };
 }
 
 /** A URL write of the lines: an undefined value removes its key. */

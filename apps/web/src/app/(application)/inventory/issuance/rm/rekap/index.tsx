@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { AlertTriangle } from "lucide-react";
 import { QueryRMIssuanceRekapSchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { RMIssuanceRekap } from "@/features/inventory/issuance/rm/components/rekap";
@@ -10,11 +11,7 @@ import { ApiClientError } from "@/lib/api";
 export const Route = createFileRoute("/(application)/inventory/issuance/rm/rekap/")({
     validateSearch: (search) => {
         const now = new Date();
-        return QueryRMIssuanceRekapSchema.parse({
-            year: now.getFullYear(),
-            month: now.getMonth() + 1,
-            ...search,
-        });
+        return parseListSearch(QueryRMIssuanceRekapSchema, search, { defaults: { year: now.getFullYear(), month: now.getMonth() + 1 } });
     },
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => guardRMIssuanceRekapRoute(context.store),

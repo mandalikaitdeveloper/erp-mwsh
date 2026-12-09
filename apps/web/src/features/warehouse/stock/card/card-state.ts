@@ -6,7 +6,7 @@ import {
     QueryItemStockCardSchema,
     type QueryItemStockCardDTO,
 } from "@erp/shared/warehouse/stock/stock/stock.schema";
-import { parseSearchFieldByField } from "@/lib/search-params";
+import { parseListSearch } from "@/lib/list-search";
 import { checkMonthRangeSearch, monthRangeOf, withoutUndefined } from "../stock/stock-state";
 
 // The URL of the Kartu Stok page (FD04, ui.md → List state in the URL): the Warehouse, the condition, the month range,
@@ -33,7 +33,7 @@ const TEXT_KEYS = ["location_slug"] as const;
 
 /** The `validateSearch` of the Kartu Stok routes. Each field falls back to its default when invalid; unknown keys are dropped. */
 export function validateItemStockCardSearch(raw: Record<string, unknown>): ItemStockCardSearch {
-    return { ...UNSET_CARD_KEYS, ...parseSearchFieldByField(ItemStockCardSearchSchema, raw, { textKeys: TEXT_KEYS }) };
+    return { ...UNSET_CARD_KEYS, ...parseListSearch(ItemStockCardSearchSchema, raw, { textKeys: TEXT_KEYS }) };
 }
 
 /**
