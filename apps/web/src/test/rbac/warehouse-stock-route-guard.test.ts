@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { Project, SyntaxKind } from "ts-morph";
 import { expect, test } from "vitest";
 
 // AB10: a route split must not drop the `beforeLoad` permission guard (UX layer; the API stays the authority).
@@ -18,13 +19,26 @@ const routeFiles = (dir: string): string[] =>
         return entry.isDirectory() ? routeFiles(path) : entry.name.endsWith(".tsx") ? [path] : [];
     });
 
+// True when the value of the `beforeLoad` property itself calls `requirePermission`. A call elsewhere in the file does not count.
+const beforeLoadCallsRequirePermission = (source: string): boolean => {
+    const file = new Project({ useInMemoryFileSystem: true }).createSourceFile("route.tsx", source);
+    return file
+        .getDescendantsOfKind(SyntaxKind.PropertyAssignment)
+        .filter((property) => property.getName() === "beforeLoad")
+        .some((property) =>
+            property
+                .getDescendantsOfKind(SyntaxKind.CallExpression)
+                .some((call) => call.getExpression().getText() === "requirePermission"),
+        );
+};
+
 const files = routeFiles(ROOT).map((path) => ({ rel: relative(ROOT, path), source: readFileSync(path, "utf8") }));
 
 test("AB10: every warehouse stock route calls requirePermission in beforeLoad", () => {
     expect(files.length).toBeGreaterThan(0);
     const unguarded = files
         .filter(({ rel }) => !(rel in REDIRECT_ONLY))
-        .filter(({ source }) => !/beforeLoad\s*:[\s\S]*?requirePermission\(/.test(source))
+        .filter(({ source }) => !beforeLoadCallsRequirePermission(source))
         .map(({ rel }) => rel);
     expect(unguarded).toEqual([]);
 });
@@ -36,4 +50,18 @@ test("AB10: a redirect-only allowlist entry exists and still only redirects", ()
         expect(source, `${rel} must redirect`).toMatch(/throw redirect\(/);
         expect(source, `${rel} has a guard now: remove it from the allowlist`).not.toMatch(/requirePermission\(/);
     }
+});
+
+test("AB10: the check reads the beforeLoad value only", () => {
+    const guarded = 'export const Route = createFileRoute("/x")({ beforeLoad: ({ context }) => { requirePermission(context.store, KEY); } });';
+    const block = 'export const Route = createFileRoute("/x")({ beforeLoad: ({ context }) => requirePermission(context.store, KEY), component: P });';
+    const noGuard = 'export const Route = createFileRoute("/x")({ beforeLoad: () => undefined, component: () => { requirePermission(store, KEY); return null; } });';
+    const laterCall = 'export const Route = createFileRoute("/x")({ beforeLoad: () => undefined }); requirePermission(store, KEY);';
+    const missing = 'export const Route = createFileRoute("/x")({ component: P }); requirePermission(store, KEY);';
+
+    expect(beforeLoadCallsRequirePermission(guarded)).toBe(true);
+    expect(beforeLoadCallsRequirePermission(block)).toBe(true);
+    expect(beforeLoadCallsRequirePermission(noGuard)).toBe(false);
+    expect(beforeLoadCallsRequirePermission(laterCall)).toBe(false);
+    expect(beforeLoadCallsRequirePermission(missing)).toBe(false);
 });
