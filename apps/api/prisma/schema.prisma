@@ -1073,10 +1073,15 @@ model RawMaterial {
   @@map("raw_materials")
 }
 
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_work_orders_owner_check (num_nonnulls(rm_id, item_id) = 1),
+// rm_work_orders_item_pair_check ((item_id IS NULL) = (item_type IS NULL)), and rm_work_orders_item_source_check
+// (item_id IS NULL OR source = 'GENERAL') are hand-written SQL in the migration (D13, ADR 0029).
 model RMWorkOrder {
   id                       Int               @id @default(autoincrement())
-  rm_id                    String            @db.VarChar(36)
-  month                    Int               @db.SmallInt
+  rm_id                    String?           @db.VarChar(36)
+  item_id                  String?           @db.VarChar(36)
+  item_type                ItemType?
+  month                   Int               @db.SmallInt
   year                     Int               @db.SmallInt
   quantity                 Decimal           @db.Decimal(18, 2)
   status                   RMWorkOrderStatus @default(DRAFT)
@@ -1099,7 +1104,9 @@ model RMWorkOrder {
   source               RMWorkOrderSource @default(GENERAL)
   prodev_projection_id String?           @db.VarChar(36)
 
-  rm                    RawMaterial          @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  rm                    RawMaterial?         @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item                  Item?                @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
   exchange_rate_history ExchangeRateHistory? @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
   prodev_projection     ProdevProjection?    @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
   approved_signature    UserSignature?       @relation(fields: [approved_signature_id], references: [id], onDelete: Restrict)
@@ -1110,6 +1117,8 @@ model RMWorkOrder {
   @@unique([rm_id, month, year], where: raw("source = 'GENERAL'"), map: "rm_work_orders_general_period_key")
   @@unique([rm_id, month, year], where: raw("source = 'DISCONTINUE'"), map: "rm_work_orders_discontinue_period_key")
   @@unique([rm_id, month, year, prodev_projection_id], where: raw("source = 'PRODEV'"), map: "rm_work_orders_prodev_period_key")
+  // One General Work Order per item and month (BR13). Item rows are GENERAL only (rm_work_orders_item_source_check).
+  @@unique([item_id, month, year], where: raw("source = 'GENERAL' AND item_id IS NOT NULL"), map: "rm_work_orders_general_item_period_key")
   @@index([year, month, status])
   @@index([exchange_rate_history_id])
   @@index([prodev_projection_id])
@@ -1160,10 +1169,14 @@ model RecommendationReleaseSetting {
   @@map("recommendation_release_settings")
 }
 
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_recommendation_corrections_owner_check
+// and rm_recommendation_corrections_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RMRecommendationCorrection {
-  id         String   @id @default(uuid())
-  rm_id      String   @db.VarChar(36)
-  month      Int      @db.SmallInt
+  id         String    @id @default(uuid())
+  rm_id      String?   @db.VarChar(36)
+  item_id    String?   @db.VarChar(36)
+  item_type  ItemType?
+  month     Int      @db.SmallInt
   year       Int      @db.SmallInt
   quantity   Decimal? @db.Decimal(18, 2)
   reason     String?  @db.VarChar(500)
@@ -1173,10 +1186,14 @@ model RMRecommendationCorrection {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([rm_id, month, year])
+  @@unique([item_id, month, year])
   @@index([year, month, rm_id])
+  @@index([year, month, item_id])
   @@map("rm_recommendation_corrections")
 }
 
@@ -1184,10 +1201,14 @@ model RMRecommendationCorrection {
 // group, and the Discontinue material view. An empty save deletes the row; the revision keeps it.
 // CHECKs (migration SQL): rm_planning_notes_month_check (1-12), _year_check (2000-2100),
 // _note_check (note has a non-space character). Docs: docs/modules/forecast/rm-notes/data.md.
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_planning_notes_owner_check
+// and rm_planning_notes_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RmPlanningNote {
-  id         String   @id @default(uuid())
-  rm_id      String   @db.VarChar(36)
-  month      Int      @db.SmallInt
+  id         String    @id @default(uuid())
+  rm_id      String?   @db.VarChar(36)
+  item_id    String?   @db.VarChar(36)
+  item_type  ItemType?
+  month     Int      @db.SmallInt
   year       Int      @db.SmallInt
   note       String   @db.VarChar(2000)
   version    Int      @default(1)
@@ -1196,19 +1217,26 @@ model RmPlanningNote {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([rm_id, month, year])
+  @@unique([item_id, month, year])
   @@map("rm_planning_notes")
 }
 
 // Append-only log of every create, change, and clear of an RmPlanningNote. Never updated or
 // deleted. note_before null = create, note_after null = clear. CHECKs (migration SQL): month and
 // year ranges, rm_planning_note_revisions_text_check (note_before or note_after is not null).
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_planning_note_revisions_owner_check
+// and rm_planning_note_revisions_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RmPlanningNoteRevision {
-  id            String   @id @default(uuid())
-  rm_id         String   @db.VarChar(36)
-  month         Int      @db.SmallInt
+  id            String    @id @default(uuid())
+  rm_id         String?   @db.VarChar(36)
+  item_id       String?   @db.VarChar(36)
+  item_type     ItemType?
+  month        Int      @db.SmallInt
   year          Int      @db.SmallInt
   note_before   String?  @db.VarChar(2000)
   note_after    String?  @db.VarChar(2000)
@@ -1218,10 +1246,14 @@ model RmPlanningNoteRevision {
   // Insert order: the tie-breaker when two revisions share one changed_at millisecond (L140).
   seq           Int      @default(autoincrement())
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([rm_id, changed_at(sort: Desc), seq(sort: Desc)])
   @@index([rm_id, year, month])
+  @@index([item_id, changed_at(sort: Desc), seq(sort: Desc)])
+  @@index([item_id, year, month])
   @@map("rm_planning_note_revisions")
 }
 
@@ -1409,10 +1441,14 @@ model DiscontinueWorkOrderBatch {
   @@map("discontinue_work_order_batches")
 }
 
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_work_order_changes_owner_check
+// and rm_work_order_changes_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RMWorkOrderChange {
   id            String                @id @default(uuid())
-  rm_id         String                @db.VarChar(36)
-  month         Int                   @db.SmallInt
+  rm_id         String?               @db.VarChar(36)
+  item_id       String?               @db.VarChar(36)
+  item_type     ItemType?
+  month        Int                   @db.SmallInt
   year          Int                   @db.SmallInt
   work_order_id Int?
   type          RMWorkOrderChangeType
@@ -1422,9 +1458,12 @@ model RMWorkOrderChange {
   created_by    String                @db.VarChar(100)
   created_at    DateTime              @default(now())
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([rm_id, year, month, created_at, id])
+  @@index([item_id, year, month, created_at, id])
   @@index([work_order_id, created_at])
   @@map("rm_work_order_changes")
 }
@@ -2611,23 +2650,34 @@ model ItemIssuance {
   @@map("item_issuances")
 }
 
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs raw_material_forecast_params_owner_check
+// and raw_material_forecast_params_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RawMaterialForecastParam {
-  rm_id              String   @id
-  z_value            Decimal? @default(1.65) @db.Decimal(5, 2)
-  total_need_horizon Int?     @db.SmallInt
-  safety_percentage  Decimal  @default(0) @db.Decimal(5, 2)
-  created_at         DateTime @default(now())
-  updated_at         DateTime @updatedAt
+  id                 Int       @id @default(autoincrement())
+  rm_id              String?   @unique
+  item_id            String?   @unique @db.VarChar(36)
+  item_type          ItemType?
+  z_value            Decimal?  @default(1.65) @db.Decimal(5, 2)
+  total_need_horizon Int?      @db.SmallInt
+  safety_percentage  Decimal   @default(0) @db.Decimal(5, 2)
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Cascade, onUpdate: Restrict)
 
   @@map("raw_material_forecast_params")
 }
 
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_forecasts_owner_check
+// and rm_forecasts_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RMForecast {
   id               Int            @id @default(autoincrement())
-  rm_id            String         @db.VarChar(36)
-  month            Int            @db.SmallInt
+  rm_id            String?        @db.VarChar(36)
+  item_id          String?        @db.VarChar(36)
+  item_type        ItemType?
+  month           Int            @db.SmallInt
   year             Int            @db.SmallInt
   trend            ForecastTrend  @default(STABLE)
   model_used       ForecastModel  @default(LINEAR_REGRESSION)
@@ -2648,9 +2698,12 @@ model RMForecast {
   created_at       DateTime       @default(now())
   updated_at       DateTime       @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([rm_id, month, year])
+  @@unique([item_id, month, year])
   @@index([status, year, month])
   @@index([year, month, need_produce])
   @@map("rm_forecasts")
@@ -2661,10 +2714,14 @@ model RMForecast {
 // MAPE columns hold the 2-decimal values the run compared (BR13).
 // CHECKs added by SQL (migration): month 1..12 and year 2000..2100, margin_used 0..100,
 // rm_forecast_model_decisions_concrete_model_check (no AUTO or PERCENTAGE), rm_forecast_model_decisions_mape_check (>= 0).
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_forecast_model_decisions_owner_check
+// and rm_forecast_model_decisions_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RmForecastModelDecision {
   id             Int                         @id @default(autoincrement())
-  rm_id          String                      @db.VarChar(36)
-  year           Int                         @db.SmallInt
+  rm_id          String?                     @db.VarChar(36)
+  item_id        String?                     @db.VarChar(36)
+  item_type      ItemType?
+  year          Int                         @db.SmallInt
   month          Int                         @db.SmallInt
   previous_model ForecastModel?
   previous_mape  Decimal?                    @db.Decimal(14, 2)
@@ -2679,17 +2736,24 @@ model RmForecastModelDecision {
   created_at     DateTime                    @default(now())
   updated_at     DateTime                    @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   // Leading rm_id also serves the FK and the history read by RM, newest first.
   @@unique([rm_id, year, month])
+  @@unique([item_id, year, month])
   @@map("rm_forecast_model_decisions")
 }
 
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_safety_stocks_owner_check
+// and rm_safety_stocks_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RMSafetyStock {
-  id                    Int      @id @default(autoincrement())
-  rm_id                 String   @db.VarChar(36)
-  month                 Int      @db.SmallInt
+  id                    Int       @id @default(autoincrement())
+  rm_id                 String?   @db.VarChar(36)
+  item_id               String?   @db.VarChar(36)
+  item_type             ItemType?
+  month                Int      @db.SmallInt
   year                  Int      @db.SmallInt
   mean_absolute_error   Decimal  @db.Decimal(18, 2)
   safety_stock_quantity Decimal  @db.Decimal(18, 2)
@@ -2703,16 +2767,23 @@ model RMSafetyStock {
   created_at            DateTime @default(now())
   updated_at            DateTime @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([rm_id, month, year])
+  @@unique([item_id, month, year])
   @@map("rm_safety_stocks")
 }
 
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_need_overrides_owner_check
+// and rm_need_overrides_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RMNeedOverride {
-  id         Int      @id @default(autoincrement())
-  rm_id      String   @db.VarChar(36)
-  month      Int      @db.SmallInt
+  id         Int       @id @default(autoincrement())
+  rm_id      String?   @db.VarChar(36)
+  item_id    String?   @db.VarChar(36)
+  item_type  ItemType?
+  month     Int      @db.SmallInt
   year       Int      @db.SmallInt
   quantity   Decimal  @db.Decimal(18, 2)
   created_by String   @db.VarChar(100)
@@ -2720,25 +2791,35 @@ model RMNeedOverride {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Cascade, onUpdate: Restrict)
 
   @@unique([rm_id, month, year])
+  @@unique([item_id, month, year])
   @@index([year, month])
   @@map("rm_need_overrides")
 }
 
 // A row means the RM is hidden from Recommendation for that period; independent of any Work Order.
+// LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_planning_visibilities_owner_check
+// and rm_planning_visibilities_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RMPlanningVisibility {
-  id        Int      @id @default(autoincrement())
-  rm_id     String   @db.VarChar(36)
-  month     Int      @db.SmallInt
+  id        Int       @id @default(autoincrement())
+  rm_id     String?   @db.VarChar(36)
+  item_id   String?   @db.VarChar(36)
+  item_type ItemType?
+  month    Int      @db.SmallInt
   year      Int      @db.SmallInt
   hidden_by String   @db.VarChar(100)
   hidden_at DateTime @default(now())
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Cascade, onUpdate: Restrict)
 
   @@unique([rm_id, month, year])
+  @@unique([item_id, month, year])
   @@index([year, month])
   @@map("rm_planning_visibilities")
 }
@@ -4174,6 +4255,18 @@ model Item {
   forecast_params           FinishGoodForecastParam[]
   forecasts                 Forecast[]
   fg_safety_stocks          FGSafetyStock[]
+  // S3b-1: RM planning rows keyed by item (docs/modules/forecast/rm-items/data.md).
+  rm_work_orders                RMWorkOrder[]
+  rm_work_order_changes         RMWorkOrderChange[]
+  rm_recommendation_corrections RMRecommendationCorrection[]
+  rm_planning_notes             RmPlanningNote[]
+  rm_planning_note_revisions    RmPlanningNoteRevision[]
+  rm_forecasts                  RMForecast[]
+  rm_safety_stocks              RMSafetyStock[]
+  rm_forecast_model_decisions   RmForecastModelDecision[]
+  rm_need_overrides             RMNeedOverride[]
+  rm_planning_visibilities      RMPlanningVisibility[]
+  rm_forecast_params            RawMaterialForecastParam[]
 
   @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])

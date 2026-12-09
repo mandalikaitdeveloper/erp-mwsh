@@ -59,10 +59,12 @@ describe("RM note save body", () => {
 });
 
 describe("RM note param", () => {
-  test("trims the slug and refuses an empty or long one", () => {
-    expect(ParamRmNoteSchema.parse({ rm_slug: " rm-1 " }).rm_slug).toBe("rm-1");
-    expect(ok(ParamRmNoteSchema, { rm_slug: " " })).toBe(false);
-    expect(ok(ParamRmNoteSchema, { rm_slug: "x".repeat(151) })).toBe(false);
+  test("takes an item_id UUID and refuses an empty value, a slug, or the old rm_slug (BR19)", () => {
+    const itemId = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
+    expect(ParamRmNoteSchema.parse({ item_id: itemId }).item_id).toBe(itemId);
+    expect(ok(ParamRmNoteSchema, { item_id: " " })).toBe(false);
+    expect(ok(ParamRmNoteSchema, { item_id: "rm-1" })).toBe(false);
+    expect(ok(ParamRmNoteSchema, { rm_slug: "rm-1" })).toBe(false);
   });
 });
 

@@ -8,6 +8,9 @@ import {
   RmPlanningGroupSchema,
 } from "./rm-planning.schema.ts";
 
+const ITEM_A = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
+const ITEM_B = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
 describe("RM planning request contract", () => {
   test("accepts large two-decimal quantities without accepting extra precision", () => {
     for (const quantity of [0, 0.01, 1234567.89, 9999999.99, Number.MAX_SAFE_INTEGER / 100]) {
@@ -19,9 +22,9 @@ describe("RM planning request contract", () => {
   });
   test("required pick accepts quantity 0 (zero is a valid present override)", () => {
     const parsed = RequestRmPlanningSchema
-      .pick({ rm_slug: true, month: true, year: true, quantity: true })
+      .pick({ item_id: true, month: true, year: true, quantity: true })
       .required()
-      .parse({ rm_slug: "oil", month: 12, year: 2026, quantity: 0 });
+      .parse({ item_id: "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f", month: 12, year: 2026, quantity: 0 });
     expect(parsed.quantity).toBe(0);
   });
 
@@ -32,14 +35,14 @@ describe("RM planning request contract", () => {
   });
 
   test("rejects duplicate slugs and empty selections", () => {
-    expect(RequestRmPlanningSchema.safeParse({ rm_slugs: ["oil", "oil"] }).success).toBe(false);
-    expect(RequestRmPlanningSchema.safeParse({ rm_slugs: [] }).success).toBe(false);
-    expect(RequestRmPlanningSchema.safeParse({ rm_slugs: ["oil", "resin"] }).success).toBe(true);
+    expect(RequestRmPlanningSchema.safeParse({ item_ids: [ITEM_A, ITEM_A] }).success).toBe(false);
+    expect(RequestRmPlanningSchema.safeParse({ item_ids: [] }).success).toBe(false);
+    expect(RequestRmPlanningSchema.safeParse({ item_ids: [ITEM_A, ITEM_B] }).success).toBe(true);
   });
 
   test("ParamRmPlanningSchema requires a non-empty slug", () => {
-    expect(ParamRmPlanningSchema.safeParse({ rm_slug: "" }).success).toBe(false);
-    expect(ParamRmPlanningSchema.parse({ rm_slug: "oil" }).rm_slug).toBe("oil");
+    expect(ParamRmPlanningSchema.safeParse({ item_id: "" }).success).toBe(false);
+    expect(ParamRmPlanningSchema.parse({ item_id: ITEM_A }).item_id).toBe(ITEM_A);
   });
 });
 
@@ -65,26 +68,28 @@ describe("RM planning query contract", () => {
   test("accepts table export mode with valid unique columns", () => {
     const parsed = QueryRmPlanningSchema.parse({
       export_mode: "table",
-      export_columns: "rm_code,rm_name,total_need",
+      export_columns: "sku,name,total_need",
     });
     expect(parsed.export_mode).toBe("table");
-    expect(parsed.export_columns).toBe("rm_code,rm_name,total_need");
+    expect(parsed.export_columns).toBe("sku,name,total_need");
   });
 
   test("rejects unknown or duplicate export columns and non-table modes", () => {
-    expect(QueryRmPlanningSchema.safeParse({ export_columns: "rm_code,not_a_column" }).success).toBe(false);
-    expect(QueryRmPlanningSchema.safeParse({ export_columns: "rm_code,rm_code" }).success).toBe(false);
+    expect(QueryRmPlanningSchema.safeParse({ export_columns: "sku,not_a_column" }).success).toBe(false);
+    expect(QueryRmPlanningSchema.safeParse({ export_columns: "sku,sku" }).success).toBe(false);
     expect(QueryRmPlanningSchema.safeParse({ export_mode: "legacy" }).success).toBe(false);
   });
 
-  test("validates comma-separated selected slugs for uniqueness", () => {
-    expect(QueryRmPlanningSchema.safeParse({ selected_rm_slugs: "oil,resin" }).success).toBe(true);
-    expect(QueryRmPlanningSchema.safeParse({ selected_rm_slugs: "oil,oil" }).success).toBe(false);
+  test("validates comma-separated selected item ids for uniqueness and UUID shape (BR19)", () => {
+    expect(QueryRmPlanningSchema.safeParse({ selected_item_ids: `${ITEM_A},${ITEM_B}` }).success).toBe(true);
+    expect(QueryRmPlanningSchema.safeParse({ selected_item_ids: `${ITEM_A},${ITEM_A}` }).success).toBe(false);
+    expect(QueryRmPlanningSchema.safeParse({ selected_item_ids: "oil,resin" }).success).toBe(false);
+    expect(QueryRmPlanningSchema.safeParse({ selected_rm_slugs: "oil,resin" }).data).not.toHaveProperty("selected_rm_slugs");
   });
 
   test("every documented export column id is a valid enum member", () => {
     for (const column of [
-      "rm_code", "rm_name", "lead_time", "moq", "sales-history", "forecast-values",
+      "sku", "name", "lead_time", "moq", "sales-history", "forecast-values",
       "mape", "total_forecast", "safety_stock", "total_demand", "need_produce",
       "recipe_safety_stock_avg", "add_ss_ratio", "total_need", "recommendation", "recommendation_correction",
       "workorder", "current_stock", "net_stock", "current_stock_open_po",
@@ -167,58 +172,18 @@ describe("RM planning response contract", () => {
     expect(RmPlanningGroupSchema.safeParse("OTHER").success).toBe(false);
   });
 
-  describe("anchor row object", () => {
-    const anchor = {
-      role: "MEMBER" as "ANCHOR" | "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 2197.27, packs: 21.97,
-      paired_fg_stock: 120, coverage_months: 1.5, anchor_overridden: false,
-      minimum_order_packs: null as number | null, minimum_order_stock_quantity: null as number | null,
-    };
-
-    test("is optional and nullable", () => {
-      expect(ResponseRmPlanningSchema.parse(valid).anchor).toBeUndefined();
-      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: null }).anchor).toBeNull();
-    });
-
-    test("parses a member and an anchor object", () => {
-      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor }).anchor).toEqual(anchor);
-      const anchorRole = {
-        ...anchor, role: "ANCHOR" as const, paired_fg_stock: null, coverage_months: null, anchor_overridden: true,
-        minimum_order_packs: 20, minimum_order_stock_quantity: 714.29,
-      };
-      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: anchorRole }).anchor).toEqual(anchorRole);
-    });
-
-    test("requires the minimum order fields and rejects a non-finite value", () => {
-      const { minimum_order_packs: _packs, ...withoutPacks } = anchor;
-      const { minimum_order_stock_quantity: _stock, ...withoutStock } = anchor;
-      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: withoutPacks }).success).toBe(false);
-      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: withoutStock }).success).toBe(false);
-      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, minimum_order_stock_quantity: Infinity } }).success).toBe(false);
-    });
-
-    test("rejects an unknown role and a non-finite number", () => {
-      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, role: "OTHER" } }).success).toBe(false);
-      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, sheets: Infinity } }).success).toBe(false);
-      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, group_id: 0 } }).success).toBe(false);
-    });
-
-    test("BR19: parses the member Base and whole sheets; both stay optional and nullable", () => {
-      const member = { ...anchor, yield_per_anchor_unit: 232, base_recommendation_quantity: 86565, recommendation_sheets: 374 };
-      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: member }).anchor).toEqual(member);
-      const anchorRole = { ...anchor, role: "ANCHOR" as const, base_recommendation_quantity: null, recommendation_sheets: null };
-      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: anchorRole }).anchor).toEqual(anchorRole);
-      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor }).anchor).toEqual(anchor);
-    });
-
-    test("BR19: rejects a negative or non-finite Base and a fractional or negative sheet count", () => {
-      for (const bad of [{ base_recommendation_quantity: -1 }, { base_recommendation_quantity: Infinity },
-        { recommendation_sheets: 1.5 }, { recommendation_sheets: -1 }]) {
-        expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, ...bad } }).success).toBe(false);
-      }
-    });
+  test("the anchor object left the response (BR12)", () => {
+    expect(ResponseRmPlanningSchema.shape).not.toHaveProperty("anchor");
+    expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: { role: "MEMBER" } })).not.toHaveProperty("anchor");
   });
 });
 
+test("report column keys: sku and name replace rm_code and rm_name; in_qc left (BR19, BR8)", () => {
+  for (const column of ["sku", "name"]) expect(RmPlanningColumnSchema.safeParse(column).success).toBe(true);
+  for (const column of ["rm_code", "rm_name", "in_qc"]) expect(RmPlanningColumnSchema.safeParse(column).success).toBe(false);
+  expect(QueryRmPlanningSchema.safeParse({ export_columns: "rm_code,total_need" }).success).toBe(false);
+  expect(QueryRmPlanningSchema.safeParse({ export_columns: "in_qc" }).success).toBe(false);
+});
 
 test("planning reports hold one Safety Stock column; the removed Outlet SS and Total SS keys are rejected", () => {
   expect(RmPlanningColumnSchema.safeParse("safety_stock").success).toBe(true);
@@ -228,7 +193,7 @@ test("planning reports hold one Safety Stock column; the removed Outlet SS and T
 
 test("BR19: the report accepts the Base column next to the Final recommendation", () => {
   expect(RmPlanningColumnSchema.safeParse("recommendation_base").success).toBe(true);
-  expect(QueryRmPlanningSchema.safeParse({ export_columns: "rm_name,recommendation_base,recommendation" }).success).toBe(true);
+  expect(QueryRmPlanningSchema.safeParse({ export_columns: "name,recommendation_base,recommendation" }).success).toBe(true);
 });
 
 describe("RM category filter (rm-category-filter BR4, AC3, AB2)", () => {

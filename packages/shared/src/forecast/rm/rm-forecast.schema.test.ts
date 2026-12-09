@@ -12,6 +12,8 @@ import {
   QueryForecastRmOpenPoSchema,
   ResponseForecastRmOpenPoSchema,
 } from "./index.ts";
+const ITEM_ID = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
+
 describe("Forecast RM prodev_reservation (BR8, H06)", () => {
   // Parse the schema through its own shape: the row needs many fields, so reuse the field schema.
   const field = ResponseForecastRmSchema.shape.prodev_reservation;
@@ -31,7 +33,7 @@ describe("Forecast RM prodev_reservation (BR8, H06)", () => {
 
   test("the row schema is not strict, so an old client keeps parsing new rows", () => {
     expect(ResponseForecastRmSchema.def.catchall).toBeUndefined();
-    expect(ResponseForecastRmSchema.shape.rm_slug).toBeDefined();
+    expect(ResponseForecastRmSchema.shape.item_id).toBeDefined();
   });
 });
 
@@ -68,9 +70,9 @@ describe("Forecast RM note (rm-notes BR1, H06)", () => {
   });
 });
 
-describe("Forecast RM paired FG stock (paired-fg-stock PS1, PS3, H06)", () => {
+describe("Forecast RM item identity and removed fields (BR8, BR19, ID5, H06)", () => {
   const row = {
-    rm_slug: "kemasan-gift", rm_code: "KEM-GIF", rm_name: "Kemasan Gift", z_value: 1.65, lead_time: null, moq: 0,
+    item_id: ITEM_ID, sku: "KEM-GIF", name: "Kemasan Gift", item_type: "RM", z_value: 1.65, lead_time: null, moq: 0,
     current_stock: 890, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
     safety_percentage: 0, mape: null, sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
     monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 0, effective_safety_stock: 0,
@@ -78,40 +80,39 @@ describe("Forecast RM paired FG stock (paired-fg-stock PS1, PS3, H06)", () => {
     open_po_quantity: 0, open_po_monthly: [], available_stock: 890, total_need_horizon: null,
     work_order_status: null, work_order_quantity: null,
   };
-  const paired = { fg_code: "GIFT-CARD", rm_stock: 0, fg_stock: 890 };
-
-  test("the row keeps paired_fg_stock when PS1 applies", () => {
-    expect(ResponseForecastRmSchema.parse({ ...row, paired_fg_stock: paired }).paired_fg_stock).toEqual(paired);
-    expect(ResponseForecastRmSchema.parse({ ...row, paired_fg_stock: { ...paired, rm_stock: 12.5, fg_stock: 0 } }).paired_fg_stock)
-      .toEqual({ ...paired, rm_stock: 12.5, fg_stock: 0 });
+  test("the row parses item identity: item_id, sku, name, item_type, uom (BR19)", () => {
+    const parsed = ResponseForecastRmSchema.parse({ ...row, uom: "KG" });
+    expect(parsed.item_id).toBe(ITEM_ID);
+    expect(parsed.sku).toBe("KEM-GIF");
+    expect(parsed.name).toBe("Kemasan Gift");
+    expect(parsed.item_type).toBe("RM");
+    expect(parsed.uom).toBe("KG");
+    expect(ResponseForecastRmSchema.parse({ ...row, item_type: "FG" }).item_type).toBe("FG");
   });
 
-  test("the row omits paired_fg_stock outside PS1, so old responses still parse", () => {
-    const parsed = ResponseForecastRmSchema.parse(row);
-    expect(parsed.paired_fg_stock).toBeUndefined();
-    expect(parsed).not.toHaveProperty("paired_fg_stock");
+  test.each(["item_id", "sku", "name", "item_type"] as const)("the row requires %s", (key) => {
+    const { [key]: _omit, ...rest } = row;
+    expect(ResponseForecastRmSchema.safeParse(rest).success).toBe(false);
   });
 
-  test.each([
-    null,
-    890,
-    "GIFT-CARD",
-    { rm_stock: 0, fg_stock: 890 },
-    { fg_code: "GIFT-CARD", fg_stock: 890 },
-    { fg_code: "GIFT-CARD", rm_stock: 0 },
-    { ...paired, fg_code: null },
-    { ...paired, rm_stock: "0" },
-    { ...paired, fg_stock: "890" },
-    { ...paired, fg_stock: Number.NaN },
-  ])("the row rejects the paired_fg_stock shape %p", (value) => {
-    expect(ResponseForecastRmSchema.safeParse({ ...row, paired_fg_stock: value }).success).toBe(false);
+  test("the row refuses a non-UUID item_id and an unknown item_type", () => {
+    expect(ResponseForecastRmSchema.safeParse({ ...row, item_id: "kemasan-gift" }).success).toBe(false);
+    expect(ResponseForecastRmSchema.safeParse({ ...row, item_type: "SERVICE" }).success).toBe(false);
+  });
+
+  test("the row no longer holds the RM identity or the removed stock fields (BR8, ID5)", () => {
+    for (const key of ["rm_slug", "rm_code", "rm_name", "in_qc_quantity", "stock_last_balance", "paired_fg_stock"]) {
+      expect(ResponseForecastRmSchema.shape).not.toHaveProperty(key);
+    }
+    expect(ResponseForecastRmSchema.parse({ ...row, paired_fg_stock: { fg_code: "X", rm_stock: 1, fg_stock: 1 } }))
+      .not.toHaveProperty("paired_fg_stock");
   });
 });
 
 describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema accepts a full run payload", () => {
     const parsed = RequestForecastRmSchema.safeParse({
-      rm_slug: "kain-katun",
+      item_id: ITEM_ID,
       start_month: 1,
       start_year: 2026,
       horizon: 4,
@@ -127,7 +128,7 @@ describe("Forecast RM contracts", () => {
 
   test("RequestForecastRmSchema accepts model_used MA3", () => {
     const parsed = RequestForecastRmSchema.parse({
-      rm_slug: "kain-katun",
+      item_id: ITEM_ID,
       start_month: 1,
       start_year: 2026,
       model_used: "MA3",
@@ -165,16 +166,29 @@ describe("Forecast RM contracts", () => {
     });
   });
 
-  test("ParamForecastRmSchema requires a non-empty rm_slug", () => {
-    expect(ParamForecastRmSchema.safeParse({ rm_slug: "" }).success).toBe(false);
-    expect(ParamForecastRmSchema.safeParse({ rm_slug: "kain-katun" }).success).toBe(true);
+  test("ParamForecastRmSchema requires an item_id UUID (BR19)", () => {
+    expect(ParamForecastRmSchema.safeParse({ item_id: "" }).success).toBe(false);
+    expect(ParamForecastRmSchema.safeParse({ item_id: "kain-katun" }).success).toBe(false);
+    expect(ParamForecastRmSchema.safeParse({ rm_slug: "kain-katun" }).success).toBe(false);
+    expect(ParamForecastRmSchema.safeParse({ item_id: ITEM_ID }).success).toBe(true);
+  });
+
+  test("RequestForecastRmSchema names items by item_id and item_ids (max 500)", () => {
+    expect(RequestForecastRmSchema.safeParse({ item_id: ITEM_ID, item_ids: [ITEM_ID] }).success).toBe(true);
+    expect(RequestForecastRmSchema.safeParse({ item_id: "not-a-uuid" }).success).toBe(false);
+    expect(RequestForecastRmSchema.safeParse({ item_ids: [] }).success).toBe(false);
+    expect(RequestForecastRmSchema.safeParse({ item_ids: Array.from({ length: 501 }, () => ITEM_ID) }).success).toBe(false);
+    expect(RequestForecastRmSchema.safeParse({ item_ids: Array.from({ length: 500 }, () => ITEM_ID) }).success).toBe(true);
+    expect(RequestForecastRmSchema.shape).not.toHaveProperty("rm_slug");
+    expect(RequestForecastRmSchema.shape).not.toHaveProperty("rm_slugs");
   });
 
   test("ResponseForecastRmSchema accepts 1-13 sales_history entries", () => {
     const base = {
-      rm_slug: "kain-katun",
-      rm_code: null,
-      rm_name: "Kain Katun",
+      item_id: ITEM_ID,
+      sku: "KAIN-KATUN",
+      name: "Kain Katun",
+      item_type: "RM",
       z_value: 1.65,
       lead_time: 14,
       moq: 0,
@@ -244,7 +258,8 @@ describe("Forecast RM contracts", () => {
   });
 
   test("QueryForecastRmSchema mirrors QueryForecastSchema's shape", () => {
-    expect(QueryForecastRmSchema.safeParse({ page: 1, take: 25, sortBy: "code" }).success).toBe(true);
+    expect(QueryForecastRmSchema.safeParse({ page: 1, take: 25, sortBy: "sku" }).success).toBe(true);
+    expect(QueryForecastRmSchema.safeParse({ page: 1, take: 25, sortBy: "code" }).success).toBe(false);
   });
 
   test("QueryForecastRmSchema parses the optional Others filter", () => {
@@ -259,9 +274,10 @@ describe("Forecast RM contracts", () => {
 
   test("ResponseForecastRmSchema requires the recipe_safety_stock_avg field", () => {
     const base = {
-      rm_slug: "kain-katun",
-      rm_code: null,
-      rm_name: "Kain Katun",
+      item_id: ITEM_ID,
+      sku: "KAIN-KATUN",
+      name: "Kain Katun",
+      item_type: "RM",
       z_value: 1.65,
       lead_time: 14,
       moq: 0,
@@ -303,9 +319,10 @@ describe("Forecast RM contracts", () => {
 
   test("ResponseForecastRmSchema accepts finite and null row-level mape", () => {
     const base = {
-      rm_slug: "kain-katun",
-      rm_code: null,
-      rm_name: "Kain Katun",
+      item_id: ITEM_ID,
+      sku: "KAIN-KATUN",
+      name: "Kain Katun",
+      item_type: "RM",
       z_value: 1.65,
       lead_time: 14,
       moq: 0,
@@ -340,7 +357,7 @@ describe("Forecast RM contracts", () => {
 
   test("buffer read fields are additive: old response parses, new fields parse, null forecast_buffer parses", () => {
     const base = {
-      rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun", z_value: 1.65, lead_time: 14, moq: 0,
+      item_id: ITEM_ID, sku: "KAIN-KATUN", name: "Kain Katun", item_type: "RM", z_value: 1.65, lead_time: 14, moq: 0,
       current_stock: 100, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
       safety_percentage: 0, mape: null, sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
       monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 0, effective_safety_stock: 0,
@@ -377,13 +394,13 @@ describe("Forecast RM contracts", () => {
 
   test("RequestForecastRmSchema validates the Workorder quantity", () => {
     expect(RequestForecastRmSchema.safeParse({
-      rm_slug: "kain-katun",
+      item_id: ITEM_ID,
       month: 1,
       year: 2026,
       work_order_quantity: 1250,
     }).success).toBe(true);
     expect(RequestForecastRmSchema.safeParse({
-      rm_slug: "kain-katun",
+      item_id: ITEM_ID,
       month: 1,
       year: 2026,
       work_order_quantity: -1,
@@ -420,9 +437,10 @@ describe("Forecast RM contracts", () => {
   test("Work Order list exposes reservation and coverage", () => {
     expect(ResponseForecastRmWorkOrderListItemSchema.safeParse({
       work_order_id: 42,
-      rm_slug: "alcohol-denatured-96p",
-      rm_code: "RM00001",
-      rm_name: "Alcohol Denatured 96%",
+      item_id: ITEM_ID,
+      sku: "RM00001",
+      name: "Alcohol Denatured 96%",
+      item_type: "RM",
       uom: "L",
       month: 8,
       year: 2026,
@@ -481,7 +499,7 @@ describe("Forecast RM contracts", () => {
 
   test("work_order_po_gaps is optional, kept when present, and bounded", () => {
     const row = {
-      rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun", z_value: 1.65, lead_time: 14, moq: 0,
+      item_id: ITEM_ID, sku: "KAIN-KATUN", name: "Kain Katun", item_type: "RM", z_value: 1.65, lead_time: 14, moq: 0,
       current_stock: 100, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0,
       add_ss_ratio: 0, safety_percentage: 0, mape: null,
       sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
@@ -543,7 +561,7 @@ describe("Forecast RM contracts", () => {
 
   test("ResponseForecastRmSchema accepts an optional planning overlay", () => {
     const base = {
-      rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun", z_value: 1.65, lead_time: null, moq: 0,
+      item_id: ITEM_ID, sku: "KAIN-KATUN", name: "Kain Katun", item_type: "RM", z_value: 1.65, lead_time: null, moq: 0,
       current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
       safety_percentage: 0, mape: null, sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
       monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 0, effective_safety_stock: 0,
@@ -561,21 +579,6 @@ describe("Forecast RM contracts", () => {
     expect(ResponseForecastRmSchema.safeParse({ ...base, planning }).success).toBe(true);
   });
 
-});
-
-describe("Forecast RM stock_last_balance (rm-stock BR9, H06)", () => {
-  const field = ResponseForecastRmSchema.shape.stock_last_balance;
-
-  test("is optional and nullable, so an older response still parses", () => {
-    expect(field.safeParse(undefined).success).toBe(true);
-    expect(field.safeParse(null).success).toBe(true);
-  });
-
-  test("holds the month and the operational quantity of the latest earlier balance", () => {
-    expect(field.parse({ period_month: "2026-10", qty: 3119 })).toEqual({ period_month: "2026-10", qty: 3119 });
-    expect(field.safeParse({ period_month: "2026-10" }).success).toBe(false);
-    expect(field.safeParse({ period_month: "10-2026", qty: 1 }).success).toBe(false);
-  });
 });
 
 describe("Forecast RM category filter (rm-category-filter BR4, AC3)", () => {

@@ -19,7 +19,7 @@ export const RequestRmNoteSaveSchema = z.object({
 }).strict();
 export type RequestRmNoteSaveDTO = z.infer<typeof RequestRmNoteSaveSchema>;
 
-export const ParamRmNoteSchema = z.object({ rm_slug: z.string().trim().min(1, "RM wajib diisi").max(150) });
+export const ParamRmNoteSchema = z.object({ item_id: z.guid("Item tidak valid") });
 export type ParamRmNoteDTO = z.infer<typeof ParamRmNoteSchema>;
 
 // One period (month and year together) or all months. The service applies `take ?? 20`, so the window counts 20.
