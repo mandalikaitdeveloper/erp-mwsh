@@ -132,7 +132,7 @@ export function buildForecastResponse(
     safetyAddition: ForecastSafetyAddition = NO_SAFETY_ADDITION,
     isOthers = false,
     forecastGroupRank?: number | null,
-    temporarySafetyBoost = false,
+    options: { temporarySafetyBoost?: boolean } = {},
 ): ResponseForecastDTO {
     // Live on read, never stored (BR25): the engines and the write paths keep base and final without it.
     const addition = safetyAddition.outlet + safetyAddition.warehouse;
@@ -223,7 +223,7 @@ export function buildForecastResponse(
         ? Number(anchorForecast?.safety_percentage_snapshot)
         : finalizedSafetySnapshot ?? Number(fg.forecast_param?.safety_percentage ?? 0);
     // Forecast Sementara: a Top 6 Percentage FG reads %Safety + 100 (the caller decides the FG).
-    const boosted = temporarySafetyBoost && !isOthers && !!anchorSs && anchorForecast?.model_used === "PERCENTAGE";
+    const boosted = options.temporarySafetyBoost === true && !isOthers && !!anchorSs && anchorForecast?.model_used === "PERCENTAGE";
     // An FG Others carries no safety on read (BR4); the stored rows stay (D1).
     const safetyStockQty = anchorSs && !isOthers
         ? boosted ? boostedSafetyStockQuantity(anchorSs, storedSafetyPercentage) : Number(anchorSs.safety_stock_quantity)

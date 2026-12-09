@@ -214,7 +214,7 @@ const loadShownNeedProduce = async (
     anchor: ForecastPeriod,
     settings: ForecastSafetySettings,
     isOthers: boolean,
-    temporaryView = false,
+    options: { temporaryView?: boolean } = {},
 ): Promise<{ itemIds: string[]; needProduce: number[] }> => {
     // The live group id and the M1 classification come in the one candidate query; no query per item row.
     const candidates = await db.$queryRaw<Array<{
@@ -240,7 +240,7 @@ const loadShownNeedProduce = async (
             fetchSalesHistory(db, batchIds, anchor.year, anchor.month, salesMonths),
         ]);
         for (const row of batch) {
-            const addition = temporaryView ? NO_SAFETY_ADDITION : resolveScopedSafetyAddition({
+            const addition = options.temporaryView ? NO_SAFETY_ADDITION : resolveScopedSafetyAddition({
                 // BR13: a FINALIZED M1 row keeps its captured classification; a later master change does not move the sort.
                 gate: { isOthers: effectiveIsOthers(row, { status: row.m1_status, is_others_snapshot: row.is_others_snapshot }), hasPercentageMonth: row.model_used === "PERCENTAGE" },
                 scope: resolveSafetyScope(row.group_id, context),
@@ -334,7 +334,7 @@ export const getForecast = async (
         if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         if (total > NEED_PRODUCE_SORT_MAX_ROWS) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
         // The stored need_produce has no Safety Stock Toko and Gudang. Order by the shown value instead.
-        const shown = await loadShownNeedProduce(db, sourceSql, { year: anchorYear, month: anchorMonth }, await loadSettings(), isOthers, query.temporary_view);
+        const shown = await loadShownNeedProduce(db, sourceSql, { year: anchorYear, month: anchorMonth }, await loadSettings(), isOthers, { temporaryView: query.temporary_view });
         pageRows = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "it"."id" AS "item_id", "it"."sku" AS "sku"
             FROM "forecasts" AS "f"
@@ -499,7 +499,7 @@ export const getForecast = async (
                 }),
                 query.is_others ?? false,
                 rankOf(item),
-                query.temporary_view === true && hasTemporarySafetyBoost(item.forecast_param?.forecast_group?.id, item.forecast_param?.forecast_role, safetyScopes.ranks),
+                { temporarySafetyBoost: query.temporary_view === true && hasTemporarySafetyBoost(item.forecast_param?.forecast_group?.id, item.forecast_param?.forecast_role, safetyScopes.ranks) },
             );
         });
 
