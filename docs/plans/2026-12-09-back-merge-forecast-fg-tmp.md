@@ -47,6 +47,7 @@ Gates after T3 (not tasks): `check:security`, CODE review Codex `gpt-6-luna` med
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:sonnet | 5f184b037 → b2e8846ff | `bun run --cwd packages/shared gate`; `bun run --cwd apps/api gate` (NODE_OPTIONS 8192); `bun run --cwd apps/api test src/test/forecast --timeout 120000`; `bun scripts/check-parity.ts --strict`; `turbo run typecheck --filter=@erp/api` | 0; 0; 0; 0; 0 | shared 3118 pass; api arch 85 pass + tsc clean; forecast 1995 pass 0 fail; parity 0 error; web typecheck leaves only forecast-tmp-list.tsx and use.forecast-tmp.ts for T2 |
 
 ## Record
 
