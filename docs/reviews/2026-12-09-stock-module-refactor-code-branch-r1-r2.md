@@ -35,3 +35,13 @@ Findings: none
 Coverage: Memeriksa `/tmp/sop-audit/br-rev/r2.diff` dan permintaan stok gudang di koleksi Postman. Satu permintaan gudang yang tersisa adalah “Item Stock of one Warehouse (tab Stok)”, sesuai instruksi untuk mempertahankannya.
 Limitations: Tidak menjalankan validasi koleksi atau memeriksa bagian branch di luar delta.
 Candidate lessons: BR-F1 — when a removed endpoint's path is reused by a moved route, grep the Postman collection for the old request by path, not only by the old prefix. Same class as L327 (list each old behavior); no new lesson.
+
+## Round 3 (delta after the O7 baseline)
+
+frontend-verify found 4 failing tests in `apps/web/src/test/outlet/outlet-list-loaders.test.ts`: the fe r1 fix `7bd0851eb` moved the outlet detail loader to `queryClient.query` (FD05), and the test double recorded only `ensureQueryData` (the worker's full-suite claim was wrong). Fix `c826f688f` (merged `8fcdf5874`); full test:logic 612 files, 6297 tests pass; web gate exit 0. Reviewed delta `27ba8052c..8fcdf5874`:
+
+Verdict: APPROVED  
+Summary: [Certain] Keempat perilaku tetap diuji, dan perubahan tidak melemahkan assertion. Test double menjalankan fungsi query outlet info, merekam pembacaan itu, lalu merekam query stock yang terpisah; loader mengikuti FD05.  
+Findings: none  
+Coverage: Delta `27ba8052c..8fcdf5874`; empat perilaku outlet detail; implementasi loader; FD05; implementasi `recordingQueryClient`.  
+Limitations: Tidak menjalankan tes atau gate, sesuai instruksi review. Tidak memeriksa bagian branch di luar delta yang diberikan.
