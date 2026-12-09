@@ -21586,7 +21586,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"version\": 1\n}",
+                  "raw": "{\n  \"work_order_id\": 1,\n  \"expected_version\": 1,\n  \"month\": 11,\n  \"year\": 2026\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -21628,7 +21628,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"quantity\": 120,\n  \"reason\": \"Koreksi supplier\",\n  \"version\": 0\n}",
+                  "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"quantity\": 120,\n  \"reason\": \"Koreksi supplier\",\n  \"expected_version\": 0\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -21670,7 +21670,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"version\": 1\n}",
+                  "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"expected_version\": 1\n}",
                   "options": {
                     "raw": {
                       "language": "json"

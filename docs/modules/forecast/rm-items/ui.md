@@ -75,6 +75,7 @@ Table: SKU | Nama [FG|RM] | Riwayat | M1 … Mn | Safety | Stok | Open PO | Tota
 | Column "Open PO" | `open_po_quantity`, `open_po_monthly` (0 and empty until S4) | open PO dialog → `GET /api/app/forecast/rm/:item_id/open-po` | `forecast:rm:read` | AC12 |
 | Column "Rekomendasi" | `recommendation_quantity`, `recommendation_correction` | – | `forecast:rm:read` | AC8, AC9, AC15 |
 | Column "Work Order" | `work_order_quantity`, `work_order_status`, `work_order_id`, `work_order_version` | Work Order dialog → `PUT /api/app/forecast/rm/workorder`, `DELETE /api/app/forecast/rm/workorder/:item_id` | `forecast:rm:workorder-write` | AC17, AC24, AC25 |
+| Work Order panel: approve and correction | `work_order_status`, `work_order_version`, the correction quantity, reason, and version | Setujui → `POST /api/app/forecast/rm/workorder/:item_id/approve`; Simpan koreksi → `PUT …/:item_id/correction`; Hapus koreksi (ConfirmDialog) → `DELETE …/:item_id/correction` | the `purchase:po:{fragrance,local,import}:candidate-approve` or `candidate-correction` key of the item's Purchase bucket (BR13; `api.md` rows 40–41) | AC17b |
 | Need override (cell action) | `planning.monthly[].override_need` | `PUT /api/app/forecast/rm/planning/override`, `DELETE …/planning/override/:item_id` | `forecast:rm:adjust` | AC4 |
 | Visibility toggle | `planning.hidden_at` | `PATCH /api/app/forecast/rm/planning/visibility` (`item_ids`) | `forecast:rm:adjust` | AC4 |
 | Column "Catatan" | `note` (text, `version`) | `PUT /api/app/forecast/rm/notes/:item_id`, history `GET …/notes/:item_id/history` | `forecast:rm:adjust` / `read` | AC21 |
@@ -112,6 +113,8 @@ Table: SKU | Nama [FG|RM] | M1 … Mn | Safety | Stok | Total Need | Rekomendasi
 |---|---|---|---|---|---|
 | Open `/forecast/rm`, `/forecast/rm-tmp` | allow | allow | deny | deny | deny |
 | Save or reset a Work Order | allow | allow | deny | deny | deny |
+| Approve an item Work Order from the Recommendation (BR13) | deny | deny | allow with the `candidate-approve` key of the item's bucket and `forecast:rm:read` | deny | deny |
+| Save or clear a recommendation correction (BR13) | deny unless the `candidate-correction` key of the item's bucket | deny unless that key | deny unless that key | deny | deny |
 | Override, visibility, note | allow | allow | deny | deny | deny |
 | Maker sign or revoke | deny | allow | deny | deny | deny |
 | Approver sign or revoke | deny | deny | allow | deny | deny |
