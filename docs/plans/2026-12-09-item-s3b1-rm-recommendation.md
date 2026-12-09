@@ -104,7 +104,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-09; executors contract, be, fe = claude:sonnet confirmed)
 - Transport: `orca` (workers through `orca worker-start`; codex reviewers through the `cli` read-only row)
 - Orchestrator: `claude:opus-5.5` (this session)
 - Doc author: `claude:opus-5.5`
@@ -126,8 +126,9 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #73
+- Phase issues: SA #844 (closed at the SA hand-off), ARC #845, BE #846, FE #847, QA #848
+- Issues: contract #849, be #850, fe #851, docs #852, qa #853
 - Branch cleanup: ask after merge (repo setting off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger

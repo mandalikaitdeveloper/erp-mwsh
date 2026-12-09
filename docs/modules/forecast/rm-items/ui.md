@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/rm
 Routes: `apps/web/src/app/(application)/forecast/rm.tsx`, `/forecast/rm-tmp` (from the back-merge of #843).
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-s3b-rm-recommendation.md` (S3b-1), a second report for S3b-2.
 
-Status: planned. This is a delta on existing screens. No new route. Labels stay (user, 2026-12-09). Data names come
+Status: planned ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md)). This is a delta on existing screens. No new route. Labels stay (user, 2026-12-09). Data names come
 from `@erp/shared` after the contract lock (`api.md`).
 
 ## Screen design decisions
