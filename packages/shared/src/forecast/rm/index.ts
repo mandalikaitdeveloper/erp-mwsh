@@ -1,4 +1,3 @@
-export * from "./anchor-group.schema.js";
 export * from "./buffer.schema.js";
 export * from "./note.schema.js";
 export * from "./planning-constants.js";
