@@ -1,4 +1,4 @@
-import { SyntaxKind, type Project } from "ts-morph";
+import { Node, SyntaxKind, type Project } from "ts-morph";
 import { type ConventionRule } from "./_shared.js";
 import { type Finding, applyBaseline, finding, relPath, webProductionFiles } from "./_baseline.js";
 import { FD04_BASELINE } from "./fd04-baseline.js";
@@ -12,11 +12,19 @@ export const collectFd04 = (project: Project): Finding[] => {
             if (prop.getName() !== "validateSearch") continue;
             const init = prop.getInitializer();
             if (init === undefined) continue;
+            // `<X>.parse(<an argument that uses the validateSearch parameter>)` is a violation: `Schema.parse(defaults)` is not.
+            const fn = init.asKind(SyntaxKind.ArrowFunction) ?? init.asKind(SyntaxKind.FunctionExpression);
+            const paramNames = new Set(fn?.getParameters().map((param) => param.getName()));
             const parses = init
                 .getDescendantsOfKind(SyntaxKind.CallExpression)
                 .filter((call) => {
                     const callee = call.getExpression().asKind(SyntaxKind.PropertyAccessExpression);
-                    return callee?.getName() === "parse" && callee.getExpression().getText() !== "JSON";
+                    if (callee?.getName() !== "parse" || callee.getExpression().getText() === "JSON") return false;
+                    const arg = call.getArguments()[0];
+                    if (arg === undefined) return false;
+                    // The argument is the parameter, or holds it (`search.tab`, `{ ...search }`).
+                    const refs = Node.isIdentifier(arg) ? [arg] : arg.getDescendantsOfKind(SyntaxKind.Identifier);
+                    return refs.some((ref) => paramNames.has(ref.getText()));
                 });
             if (init.getKind() === SyntaxKind.CallExpression) {
                 const self = init.asKindOrThrow(SyntaxKind.CallExpression).getExpression();
