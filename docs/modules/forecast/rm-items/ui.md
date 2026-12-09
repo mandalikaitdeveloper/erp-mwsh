@@ -48,7 +48,7 @@ The forecast admin enters `/forecast/settings`.
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/forecast/rm` | Item need, safety, stock, recommendation; Master and group tabs | `forecast:rm:read` | unchanged keys (BR20) | planned (identity, stock, TESTER, anchor removal) |
-| `/forecast/rm-tmp` | Sementara copy | `forecast:rm:read` | read, CSV, print | planned (identity, stock) |
+| `/forecast/rm-tmp` | Sementara copy | `forecast:rm:read` | the actions of `/forecast/rm` with the same keys (Run, override, visibility, note, Work Order, CSV, print), except Finalize, Unfinalize, and sign-off (BR18) | planned (identity, stock) |
 | `/forecast/settings` | Settings | `forecast:read` | buffer (`forecast:rm:buffer`), horizon (`forecast:rm:horizon-settings`) | planned (anchor section removed) |
 
 ## Elements
