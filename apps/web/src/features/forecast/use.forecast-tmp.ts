@@ -27,7 +27,7 @@ export function useForecastTmpTableState(sharedHorizon?: number) {
     }, [patch]);
     const { value: searchInput, setValue: setSearch } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
-    const sortBy = search.sortBy ?? "code";
+    const sortBy = search.sortBy ?? "sku";
     const sortOrder = search.sortOrder ?? "asc";
     const onSort = useCallback(
         (key: string) => {

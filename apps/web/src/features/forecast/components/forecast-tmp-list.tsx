@@ -85,7 +85,7 @@ export function ForecastTmpList() {
     const report = useActionForecastReport(false);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selectedIds = reportSelection.selectedIds;
-    const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_slug));
+    const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.item_id));
     const fgForecastActive = setting?.fg_forecast_active ?? true; // default to aktif while loading
     const groupColors = useMemo(() => getForecastGroupColors(forecasts ?? []), [forecasts]);
     const safetyWindowMonths = setting?.safety_window_months;
@@ -198,7 +198,7 @@ export function ForecastTmpList() {
                                 </InputGroupAddon>
                                 <InputGroupInput
                                     aria-label="Cari Forecast"
-                                    placeholder="Cari kode atau nama FG..."
+                                    placeholder="Cari SKU atau nama…"
                                     value={table.search}
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)}
@@ -280,7 +280,7 @@ export function ForecastTmpList() {
                                 <Alert variant="default" className="mb-4">
                                     <AlertTitle>FG Forecast Nonaktif</AlertTitle>
                                     <AlertDescription>
-                                        Hanya Kode, Nama FG, dan Sales History yang ditampilkan.
+                                        Hanya SKU, Nama, dan Sales History yang ditampilkan.
                                         Data forecast, safety stock, dan need produce tidak dihitung ulang.
                                     </AlertDescription>
                                 </Alert>
@@ -316,7 +316,7 @@ export function ForecastTmpList() {
                                 total={meta?.total ?? 0}
                                 onPageChange={table.setPage}
                                 onPageSizeChange={table.setPageSize}
-                                getRowId={(row: ResponseForecastDTO) => row.fg_slug}
+                                getRowId={(row: ResponseForecastDTO) => row.item_id}
                                 enableMultiSelect
                                 rowSelection={rowSelection}
                                 onRowSelectionChange={setRowSelection}
@@ -329,7 +329,7 @@ export function ForecastTmpList() {
 
             <RunForecastDialog
                 open={runOpen} onOpenChange={setRunOpen}
-                                fg_slug={runRow?.fg_slug} fg_name={runRow?.fg_name}
+                                item_id={runRow?.item_id} item_name={runRow?.name}
                 horizon={table.horizon} onRunCompleted={table.applyRunView}
             />
             <SafetyRatioDialog
@@ -338,12 +338,12 @@ export function ForecastTmpList() {
             />
             <ResetConfirmDialog
                 open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)}
-                                fg_slug={resetRow?.fg_slug ?? ""} fg_name={resetRow?.fg_name ?? ""}
+                                item_id={resetRow?.item_id ?? ""} item_name={resetRow?.name ?? ""}
                 month={table.start_month} year={table.start_year}
             />
             <BulkResetConfirmDialog
                 open={bulkResetOpen} onOpenChange={setBulkResetOpen}
-                                rows={selectedRows.map((r) => ({ fg_slug: r.fg_slug, fg_code: r.fg_code }))}
+                                rows={selectedRows.map((r) => ({ item_id: r.item_id, sku: r.sku }))}
                 month={table.start_month} year={table.start_year}
                 onSuccess={() => setRowSelection({})}
             />
