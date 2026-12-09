@@ -9,6 +9,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import {
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
+    QueryQCIncomingSamplingPlansSchema,
     QueryQCIncomingSchema,
     RequestQCIncomingSchema,
     validateQCIncomingRequest,
@@ -22,6 +23,7 @@ import {
     detailHandler,
     listHandler,
     receiveHandler,
+    samplingPlansHandler,
     updateHandler,
 } from "./incoming.controller.js";
 
@@ -86,6 +88,15 @@ const incomingBodyLimit = bodyLimit({
 incomingRoute.get("/", requirePerm(PERMISSIONS.qc.incomingRead), validate("query", QueryQCIncomingSchema), listHandler);
 incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBodyLimit, validate("json", CreateIncomingSchema), createHandler);
 incomingRoute.get("/:slug", requirePerm(PERMISSIONS.qc.incomingRead), validate("param", ParamQCIncomingSchema), detailHandler);
+// sampling-standard-simplify api.md: the choose key and the read key; the service checks the PO category grant (S05).
+incomingRoute.get(
+    "/:slug/sampling-plans",
+    requirePerm(PERMISSIONS.qc.incomingRead),
+    requirePerm(PERMISSIONS.qc.incomingSamplingChoose),
+    validate("param", ParamQCIncomingSchema),
+    validate("query", QueryQCIncomingSamplingPlansSchema),
+    samplingPlansHandler,
+);
 incomingRoute.patch(
     "/:slug",
     requirePerm(PERMISSIONS.qc.incomingCreate),
