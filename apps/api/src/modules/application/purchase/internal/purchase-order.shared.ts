@@ -9,8 +9,8 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, BadRequestError } from "../../../../lib/errors.js";
-import { derivePurchaseOrderStatusFromCoverage } from "./purchase.coverage.utils.js";
-import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
+import { derivePurchaseOrderStatusFromCoverage } from "../../../../lib/purchase-coverage/coverage.utils.js";
+import { loadPurchaseOrderCoverageStatus } from "../../../../lib/purchase-coverage/coverage.js";
 import { randomUUID } from "node:crypto";
 
 export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];

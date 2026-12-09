@@ -1,7 +1,7 @@
 import { Prisma, type PurchaseOrderStatus, type QCIncomingStatus } from "@prisma/client";
 import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
 import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
-import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
+import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../../../lib/purchase-coverage/coverage.js";
 import {
     nextQcNumbers,
     qcNotFound,

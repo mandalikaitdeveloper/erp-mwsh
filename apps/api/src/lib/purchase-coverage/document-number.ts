@@ -1,6 +1,6 @@
 /**
  * A03: one formatter and one cap for the monthly document sequence of Purchase. This file imports
- * neither `purchase-order.shared.ts` nor `purchase.coverage.shared.ts`: the first already imports the
+ * neither `purchase-order.shared.ts` nor `coverage.ts`: the first already imports the
  * second (`purchase-order.shared.ts:13`), so a formatter in either file closes an import cycle.
  * po-number-format (flow.md → Removed): the PO number has its own series (`purchase-order-number.shared.ts`);
  * only the Purchase receipt number stays monthly. The `PO` rows of `purchase_document_sequences` stay as history.
