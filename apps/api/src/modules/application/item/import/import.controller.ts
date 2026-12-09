@@ -20,7 +20,7 @@ const actorOf = (c: Context): string => (c.get("user") as RequestUser).email;
 export const previewHandler = (type: ItemTypeValue) => async (c: Context) => {
     const buffer = await GetUploadedFile(c, 413);
     if (buffer.length > ITEM_IMPORT_MAX_BYTES) throw new PayloadTooLargeError("File import melebihi 5 MiB");
-    return sendSuccess(c, await importService.preview(type, buffer, actorOf(c), supplierAccess(requestUser(c)), hasForecastAccess(c)), 200);
+    return sendSuccess(c, await importService.preview(type, buffer, actorOf(c), supplierAccess(requestUser(c)), hasForecastAccess(requestUser(c))), 200);
 };
 
 export const getPreviewHandler = (type: ItemTypeValue) => async (c: Context) => {
@@ -30,7 +30,7 @@ export const getPreviewHandler = (type: ItemTypeValue) => async (c: Context) => 
 
 export const executeHandler = (type: ItemTypeValue) => async (c: Context) => {
     const { import_id, mode = "update" } = getValidated<RequestExecuteItemImportDTO>(c, "json");
-    const data = await importService.execute(type, import_id, actorOf(c), mode, supplierAccess(requestUser(c)), hasForecastAccess(c));
+    const data = await importService.execute(type, import_id, actorOf(c), mode, supplierAccess(requestUser(c)), hasForecastAccess(requestUser(c)));
     await logActivity(c, "CREATE", `Queued ${type} item import ${import_id} (mode ${mode})`);
     return sendSuccess(c, data, 202);
 };

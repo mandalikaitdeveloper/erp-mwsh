@@ -64,7 +64,7 @@ const assertRecipeAccess = (c: Context, recipe: FgRecipe | undefined): void => {
 // The check runs before the transaction: a refusal saves nothing (AC17). A save without a forecast field needs no key.
 const assertForecastAccess = (c: Context, touchesForecast: boolean): void => {
     if (!touchesForecast) return;
-    if (!hasForecastAccess(c)) {
+    if (!hasForecastAccess(requestUser(c))) {
         throw new ForbiddenError("Tidak memiliki izin untuk mengubah forecast item ini.", "FORBIDDEN");
     }
 };

@@ -1,5 +1,4 @@
 import type { Prisma } from "@prisma/client";
-import type { Context } from "hono";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { ForecastConfigSnapshotDTO } from "@erp/shared/forecast/settings/history.schema";
 import { ForecastConfigSnapshotSchema } from "@erp/shared/forecast/settings/history.schema";
@@ -12,7 +11,8 @@ import {
     type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
 import { ConflictError, ValidationError } from "../../../lib/errors.js";
-import { hasPerm } from "../../../lib/validator.js";
+import { userHasPerm } from "../../../lib/validator.js";
+import type { RequestUser } from "../../../types/index.js";
 
 // S8 BR6, BR7, BR12: the Forecast Group and the forecast parameters of an FG item (flow.md → Forecast Group on the FG item).
 // The group rules are the ones of the old FG master, keyed by `item_id`: the version fence is `updateMany where {id, version}`,
@@ -37,8 +37,8 @@ export const mapItemForecast = (rows: ForecastParamRow[]): NonNullable<ResponseI
 };
 
 /** BR12, AB1: the actor may set a group or a forecast parameter: `forecast:read` and `forecast:settings`, next to the route key. */
-export const hasForecastAccess = (c: Context): boolean =>
-    hasPerm(c, PERMISSIONS.forecast.read) && hasPerm(c, PERMISSIONS.forecast.settingsManage);
+export const hasForecastAccess = (user: RequestUser | undefined): boolean =>
+    userHasPerm(user, PERMISSIONS.forecast.read) && userHasPerm(user, PERMISSIONS.forecast.settingsManage);
 
 /** True when a save body holds a forecast field. Such a save needs `forecast:read` and `forecast:settings` (BR12, AB1). */
 export const createSetsForecast = (data: { forecast?: unknown }): boolean => data.forecast !== undefined;
