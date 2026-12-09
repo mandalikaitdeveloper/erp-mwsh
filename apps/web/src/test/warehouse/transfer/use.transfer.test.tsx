@@ -30,9 +30,9 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
-import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
-import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
-import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/outlet/outlet.queries";
+import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/stock/stock.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/stock/tab/tab.queries";
+import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/outlet/outlet.queries";
 import { transferQueries, warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 
 function makeWrapper() {

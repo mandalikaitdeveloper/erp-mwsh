@@ -156,7 +156,7 @@ describe("Gudang › Stok Item links (N16, BR33, FS01)", () => {
         state.permissions = [PERMISSIONS.warehouse.itemStockFgRead];
         render(<SidebarNav />);
         fireEvent.click(screen.getByRole("button", { name: /^Gudang$/ }));
-        expect(screen.getByRole("link", { name: "Stok Finish Goods" }).getAttribute("href")).toBe("/warehouse/item-stock/fg");
+        expect(screen.getByRole("link", { name: "Stok Finish Goods" }).getAttribute("href")).toBe("/warehouse/stock/fg");
         expect(screen.queryByRole("link", { name: "Stok Raw Material" })).toBeNull();
     });
     it("shows no Stok Item link for the write key alone", () => {

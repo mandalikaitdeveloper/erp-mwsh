@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { z } from "zod";
 import { zQueryNumber } from "@erp/shared/lib/boundary";
-import { QueryItemStockTabSchema, type QueryItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
+import { QueryItemStockTabSchema, type QueryItemStockTabDTO } from "@erp/shared/warehouse/stock/tab/tab.schema";
 import { AlertTriangle } from "lucide-react";
 import { parseListSearch } from "@/lib/list-search";
 import { Card, CardContent } from "@/components/ui/card";

@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { QueryItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
+import type { QueryItemStockTabDTO } from "@erp/shared/warehouse/stock/tab/tab.schema";
 import { useWarehouse, useWarehouseActions } from "../use.warehouse";
 import {
     WAREHOUSE_DETAIL_TAB_LABELS,
@@ -13,7 +13,7 @@ import {
     visibleWarehouseDetailTabs,
     type WarehouseDetailTab,
 } from "../warehouse-detail-tabs";
-import { WarehouseItemStockTabSection } from "../item-stock/tab/components/tab-section";
+import { WarehouseItemStockTabSection } from "../stock/tab/components/tab-section";
 import { StockOpnameToleranceDialog } from "../stock-opname/components/tolerance-dialog";
 import { WarehouseTransferSection } from "../transfer/components/warehouse-transfer-section";
 import { WarehouseOpnameSection } from "../stock-opname/components/warehouse-opname-section";

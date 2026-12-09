@@ -3,7 +3,7 @@ import { MovementEntityTypeEnumSchema } from "@erp/shared/enums";
 import type { RequestStockTransferDTO, StockTransferConditionEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { RequestStockTransferSchema, StockTransferLineInputSchema, validateStockTransferLines } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { StockNotesSchema, StockSlugSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
-import { OUTLET_CONDITION_NOT_TRANSFERABLE } from "../item-stock/outlet/outlet-messages";
+import { OUTLET_CONDITION_NOT_TRANSFERABLE } from "../stock/outlet/outlet-messages";
 
 export const TransferFormSchema = RequestStockTransferSchema.omit({ idempotency_key: true }).extend({
   entity_type: MovementEntityTypeEnumSchema,
