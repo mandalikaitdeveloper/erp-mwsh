@@ -31,6 +31,7 @@ write one subfolder here (`module-documentation` → split rule).
 | Model switch margin: the Forecast RM run with Auto keeps the previous model unless the margin or the threshold says otherwise (FG Forecast inactive), 6-month MAPE window, model history per RM | implemented on the feature branch ([plan](../../plans/2026-11-30-forecast-model-switch-margin.md)) | [`model-switch-margin/`](model-switch-margin/README.md) |
 | PERCENTAGE settings per scope: Top 6 and Lainnya each get % Safety Gudang, a sales window, and application months of Toko and Gudang; regrouped settings card | implemented ([plan](../../plans/2026-12-05-forecast-percentage-settings.md)) | [`percentage-settings/`](percentage-settings/README.md) |
 | Item slice S8: Forecast FG on FG items in place (`item_id` on the forecast tables, old FG rows kept), Forecast step on the FG item, integration `forecast-groups` from items, old recipe screens removed | implemented on the feature branch ([plan](../../plans/2026-12-08-item-s8-forecast-fg.md)) | [`fg-items/`](fg-items/README.md); ADR 0029 |
+| Item slice S3b: RM Recommendation on items in place (`item_id` on the RM planning tables, old RM rows kept), BOM projection on the item recipe with unit conversion, live item stock, Kertas Tester by SKU prefix, anchor group removed; S3b-1 FG mode, S3b-2 RM_ENGINE mode | designed | [`rm-items/`](rm-items/README.md); ADR 0029 |
 
 ## Decisions
 

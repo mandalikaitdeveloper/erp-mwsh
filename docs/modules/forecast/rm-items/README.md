@@ -1,6 +1,6 @@
 # RM Recommendation on items (item slice S3b)
 
-Status: ready (discovery passed the Ready stop)
+Status: designed (module docs: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/lib/planning/recipe-bom.utils.ts`, `apps/api/src/modules/application/forecast/internal/sign-off/`; contract `packages/shared/src/forecast/rm/`; frontend `apps/web/src/features/forecast/rm/`, `apps/web/src/features/forecast/settings/` (anchor group section removed)
 Base path: `/api/app/forecast/rm`
 Branch: `feature/item-s3b-rm-recommendation` (from `staging` c7d64cd8d)
@@ -173,7 +173,7 @@ items until S4; Prodev supply = 0 until S9; RM_ENGINE mode stops between S3b-1 a
 | BR22 | S3b-2, RM_ENGINE mode (`fg_forecast_active` = false): the run plans RM items and FG items with "Rencanakan Pembelian". It writes item-keyed `rm_forecasts`, `rm_safety_stocks`, and model decisions | User, 2026-12-09 ("Dua mode") | service, worker | planned |
 | BR23 | S3b-2: the usage of an RM item in month M = its item issuance of every channel + the FG item issuance of every channel × the item recipe (issuance-mode BR8 on items) | Issuance-mode BR8 | service | planned |
 | BR24 | S3b-2: the usage of an FG item with "Rencanakan Pembelian" = its own item issuance of every channel + its usage as a component (BR23) | User, 2026-12-09 (D8 engine) | service | planned |
-| BR25 | S3b-2: each planned item has at most one forecast parameter row (z value, total need horizon, safety %). The parameter edits of the RM screen write it | ADR 0029; `schema.prisma:2614` | service, DB | planned |
+| BR25 | Each planned item has at most one forecast parameter row (z value, total need horizon, safety %). The horizon edits write it in S3b-1; the z value and safety % edits in S3b-2 | ADR 0029; `schema.prisma:2614` | service, DB | planned |
 | BR26 | S3b-2: an Others item is forecast by hand only (issuance-mode BR15). The buffer applies as today (buffer apply BA1–BA9) | Existing rules | service | planned |
 | BR27 | S3b-2: a FINALIZED item forecast row never changes on a run (as today) | Existing rule | service | planned |
 
@@ -260,6 +260,12 @@ QA scope: report needed per PR: S3b-1 black box AC1–AC26, white box BR1–BR21
 - Q: RM_ENGINE usage of a flagged FG item? → A: its own item issuance plus BOM. Applied: BR24, AC28.
 - Q: Stock of an item? → A (user text): "di QC itu untuk GOOD gabung jadi 1 column yaitu stock saja … di QC ini tidak akan ditampilkan di rekomendasi" (PO, QC, and RM Warehouse flows can change later). Applied: BR8, ID4, AC10.
 - Q: Safety of a flagged FG item in FG mode? → A: its own FG safety line plus the component safety. Applied: BR6, AC9.
+
+### Session 2026-12-09 (design)
+
+- Q: Labels after the move to items? → A: labels stay (Forecast RM, Master RM, group tabs); first column "SKU", "Nama" with an FG or RM chip. Applied: `ui.md`.
+- Decision (ARC, no question): legacy RM- and FG-keyed planning helpers stay for Prodev, Discontinue, and Purchase until S4 and S9; the item versions live beside them (S8 pattern). Applied: `flow.md`.
+- Decision (ARC, no question): the item permanent delete check counts the planning history tables (409 `ITEM_HAS_FORECAST`). Applied: `data.md`.
 - ASSUMPTION A1: HOLD in a QC Warehouse does not count as stock (the answer names GOOD only). Applied: BR8, AC10.
 - ASSUMPTION A2: the tester prefixes are FG `KT` and RM `KA-` (dev data: 63 FG `KTL-`/`KTP-`/`KTB-`, RM `KA-0.6MM`, `KA-0.4MM`). Applied: BR11.
 - ASSUMPTION A3: the contract identifies an item by `item_id` (S8 BR18 pattern). Applied: BR19, AC24.
@@ -267,3 +273,8 @@ QA scope: report needed per PR: S3b-1 black box AC1–AC26, white box BR1–BR21
 ## Ready
 
 Ready: 2026-12-09, user (SA: mikaeladityan.99@gmail.com). Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
+
+SA hand-off (2026-12-09): `ui.md` requirements written (Screen design decisions, Screen flow, Elements, Permission
+matrix). Self-review part A: PASS — every answer of the 2026-12-09 sessions is in a BR, AC, or `ui.md`; three
+ASSUMPTION rows (A1–A3); each AC is a black-box case; every screen has a Screen flow node and an Elements table; no
+empty matrix cell. Open questions for ARC: none. SA executor: claude opus 5.5 (this session). Next: ARC.
