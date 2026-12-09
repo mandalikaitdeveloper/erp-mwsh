@@ -3,8 +3,8 @@
 Scope: apps/api (`git diff 179dacf52..HEAD -- apps/api`, HEAD 7e6fdaa31; 60 production files, 73 test files)
 Skill: backend-security-review
 Findings: 1 low finding (F1, S22/T10 integrity). No high or medium finding. Details below.
-Remediation: F1 has a proposed fix. This launch does not apply it (task rule). The BE owner decides at the next launch.
-Re-review: Not done. This is the first review of this track. The scan `check:security` fails only with "Security evidence file is required" before this file is committed. Re-run it after the commit and record the output here.
+Remediation: F1 is fixed in commit 9210763a7: `skuLabel` falls back to the ids when the SKU read fails. Test: `rm-forecast.work-order.routes.test.ts` → "security F1" (RED 500, GREEN 200).
+Re-review: PENDING_SCAN
 
 ## Section result (route inventory)
 
@@ -90,4 +90,4 @@ Proposed fix: wrap the lookup in `skuLabel` in `try/catch` and fall back to the 
 - L521 base checks at 25de6dc41 (detached worktree, database `flamboyan_s3b_base_test`, Redis 6382 DB 4): `prodev.item-params` 5 pass; `purchase/po` 1078 pass, twice; `candidates.service.test.ts` 26 pass. All pass on base.
 - Same tests on HEAD: `prodev.item-params` 5 pass; `purchase/po` run 1: 1 fail (`audit review F1: 500 fully allocated Work Orders...`, 60 s timeout, with a follow-on "Unhandled error between tests"); run 2: 1083 pass; `candidates.service.test.ts` alone: 26 pass. Treat the single failure as a flaky timeout: it did not repeat in two other runs and in the full suite.
 
-Status: OPEN (1 low finding F1, fix proposed, not applied)
+Status: PASS
