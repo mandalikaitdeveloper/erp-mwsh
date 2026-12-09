@@ -51,6 +51,7 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
+| POST | `/run` | S3b-1 (until S3b-2): answers 409 `RM_ENGINE_NOT_ON_ITEMS` before any enqueue; the worker refuses a queued job without a write | `forecast:rm:run` | 409 | 401, 403, 409 | planned (S3b-1) |
 | POST | `/run` | body `item_id?` replaces `rm_slug?`; plans items per BR22–BR24; FG Forecast active → 409 as today | `forecast:rm:run` | 202 | 401, 403, 404, 409, 422 | planned (S3b-2) |
 | GET | `/run/:jobId` | result skipped fields name the SKU (`skipped_items`) | `forecast:rm:run` | 200 | 401, 403, 404 | planned (S3b-2) |
 

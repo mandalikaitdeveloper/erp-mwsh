@@ -136,7 +136,7 @@ gets the change only at the final release, after the release gate comparison.
 | ID8 | Several preferred suppliers keep an RM in "All" only | An item has at most one preferred supplier, so the case does not exist | `schema.prisma:4296` |
 
 `staging` gaps until a later slice (not release differences): Discontinue notes read-only until S9; Open PO = 0 and no Kandidat WO or PO allocation for
-items until S4; Prodev supply = 0 until S9; RM_ENGINE mode stops between S3b-1 and S3b-2.
+items until S4; Prodev supply = 0 until S9; RM_ENGINE mode stops between S3b-1 and S3b-2: the RM run answers 409 `RM_ENGINE_NOT_ON_ITEMS` ("Mode RM Issuance untuk item belum tersedia.") and writes nothing (ARC decision at T13, 2026-12-09).
 
 ## Rollout
 
