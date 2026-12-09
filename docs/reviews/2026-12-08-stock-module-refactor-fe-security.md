@@ -4,7 +4,7 @@ Skill: frontend-security-review (Standard gate, track `fe`, branch `bugfix/sop-g
 Scope: apps/web (diff `8592d633d..HEAD`, T25–T31, plus T10 `170c7cab6`): `src/app/(application)` route files, `src/features`, `src/components/layout`, `src/lib`, query-key constants, the `@/` import sweep, and the frontend gate baselines.
 Findings: 1 (SEC-FE-1, low): no test failed when a split route lost its `beforeLoad` (AB10, AC38 covered two routes only). Fixed in commit `938d94473`.
 Remediation: SEC-FE-1 fixed: test `src/test/rbac/warehouse-stock-route-guard.test.ts` (`AB10: every warehouse stock route calls requirePermission in beforeLoad`, and the allowlist check).
-Re-review: after commit `938d94473` the new test passes (2 tests). RED proof: with the guard removed from `fg/import.tsx` it failed (`expected [ 'fg/import.tsx' ] to deeply equal []`); the file was restored exactly and the test passed again. `check:conventions` 0 errors; apps/web typecheck 0 errors. The orchestrator runs `bun run check:security` in O7.
+Re-review: after the CODE review r1 fixes (HEAD `7bd0851eb`): the route guard test now reads the `beforeLoad` value with the AST (SEC-FE-1 stays fixed, `938d94473`, hardened in `9af9d3e43`); the route guard tests for issuance, unit, and outlet call `beforeLoad` with and without the key; the lenient search helper never throws for a URL value; no change to token, redirect, or request code. `test:logic` 612 files 6297 tests, `test:ui` 440 files 4991 tests, `check:conventions` 0 errors, apps/web typecheck 0 errors, `verify-greps --include-ui` no hit. The orchestrator runs `bun run check:security` in O7.
 Status: PASS
 
 ## Frontend security review
