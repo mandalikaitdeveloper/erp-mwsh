@@ -135,7 +135,7 @@ gets the change only at the final release, after the release gate comparison.
 | ID7 | Eligible FG in the BOM: ACTIVE and FAVOURITE | ACTIVE FG items (inherits S8 ID2) | S8 |
 | ID8 | Several preferred suppliers keep an RM in "All" only | An item has at most one preferred supplier, so the case does not exist | `schema.prisma:4296` |
 
-`staging` gaps until a later slice (not release differences): Open PO = 0 and no Kandidat WO or PO allocation for
+`staging` gaps until a later slice (not release differences): Discontinue notes read-only until S9; Open PO = 0 and no Kandidat WO or PO allocation for
 items until S4; Prodev supply = 0 until S9; RM_ENGINE mode stops between S3b-1 and S3b-2.
 
 ## Rollout
@@ -169,7 +169,7 @@ items until S4; Prodev supply = 0 until S9; RM_ENGINE mode stops between S3b-1 a
 | BR18 | Recommendation Sementara (`/forecast/rm-tmp`, query flag `temporary_view`) moves to items with the rest: same item rows, its FG numbers without Toko and Gudang safety and with the Top 6 boost; no Finalize, Unfinalize, or sign-off | User, 2026-12-09 (BRIEF); #843 | service, web | planned |
 | BR19 | The RM Recommendation contract identifies an item by `item_id` in requests and paths. Responses show `item_id`, `sku`, `item_type`, and the item name. The screens show "SKU" | S8 BR18 pattern | contract | planned |
 | BR20 | Permission keys stay. Finalize, unfinalize, run, adjust, horizon settings, buffer, report, CSV, and print keep their behavior on items | In place decision | route, service | planned |
-| BR21 | Readers outside this module that read RM planning rows keep the old key until their slice: Discontinue, Prodev (S9), Purchase (S4) | Decision item 7 | service | planned |
+| BR21 | Readers outside this module that read RM planning rows keep the old key until their slice: Discontinue, Prodev (S9), Purchase (S4). The note column of Forecast Discontinue shows the old RM note as read-only text until S9: no edit and no history (the note endpoints take an item) | Decision item 7; user, 2026-12-09 (build) | service, web | planned |
 | BR22 | S3b-2, RM_ENGINE mode (`fg_forecast_active` = false): the run plans RM items and FG items with "Rencanakan Pembelian". It writes item-keyed `rm_forecasts`, `rm_safety_stocks`, and model decisions | User, 2026-12-09 ("Dua mode") | service, worker | planned |
 | BR23 | S3b-2: the usage of an RM item in month M = its item issuance of every channel + the FG item issuance of every channel × the item recipe (issuance-mode BR8 on items) | Issuance-mode BR8 | service | planned |
 | BR24 | S3b-2: the usage of an FG item with "Rencanakan Pembelian" = its own item issuance of every channel + its usage as a component (BR23) | User, 2026-12-09 (D8 engine) | service | planned |
@@ -209,6 +209,7 @@ Numbers assume need horizon 1, Open PO 0, and no override, unless the row says o
 | AC24 | BR19 | Given R1 with `item_id` X, when a planner calls `DELETE /api/app/forecast/rm/workorder/X`, then R1's Work Order resets; an unknown id returns 404 | - | route test |
 | AC25 | BR20 | Given a token without `forecast:rm:workorder-write`, when it saves a Work Order, then 403 | - | route test |
 | AC26 | BR21 | Given an old Discontinue Work Order of RM X, when a planner opens Forecast Discontinue, then it still shows | `/forecast/discontinue` | service test |
+| AC26b | BR21 | Given old RM X with a note for 2027-01, when a planner opens the Discontinue material view for 2027-01, then the note text shows and no edit or history control shows | `/forecast/discontinue` | UI test |
 | AC27 | BR22, BR23 | Given FG Forecast inactive, RM item R1 with item issuance 2026-11 = 40 (channel 1) + 10 (channel 2), and FG item A issuance 2026-11 = 20 with recipe line R1 = 2, when the RM run runs, then R1 usage 2026-11 = 90 | - | service test |
 | AC28 | BR24 | Given FG Forecast inactive and flagged FG item C with issuance 2026-11 = 15 and usage 5 as a component, when the RM run runs, then C usage 2026-11 = 20 | - | service test |
 | AC29 | BR25 | Given R1 without a parameter row, when a planner sets the safety % of R1 to 10, then one parameter row with R1's `item_id` holds 10; a second save updates the same row | `/forecast/rm` | route test |
@@ -216,7 +217,7 @@ Numbers assume need horizon 1, Open PO 0, and no override, unless the row says o
 | AC31 | BR27 | Given a FINALIZED `rm_forecasts` item row of R1 for 2027-01, when the RM run runs for 2027-01, then the row does not change | - | service test |
 | AC32 | BR3, BR22 | Given an old `rm_forecasts` row of RM X and an item row of R1 for 2027-01, when the planner opens Master RM in RM_ENGINE mode, then only R1 shows and totals count only R1 | `/forecast/rm` | service test |
 
-QA scope: report needed per PR: S3b-1 black box AC1–AC26, white box BR1–BR21; S3b-2 black box AC27–AC32, white box BR22–BR27.
+QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC26b), white box BR1–BR21; S3b-2 black box AC27–AC32, white box BR22–BR27.
 
 ## Abuse cases
 
@@ -269,6 +270,10 @@ QA scope: report needed per PR: S3b-1 black box AC1–AC26, white box BR1–BR21
 - ASSUMPTION A1: HOLD in a QC Warehouse does not count as stock (the answer names GOOD only). Applied: BR8, AC10.
 - ASSUMPTION A2: the tester prefixes are FG `KT` and RM `KA-` (dev data: 63 FG `KTL-`/`KTP-`/`KTB-`, RM `KA-0.6MM`, `KA-0.4MM`). Applied: BR11.
 - ASSUMPTION A3: the contract identifies an item by `item_id` (S8 BR18 pattern). Applied: BR19, AC24.
+
+### Session 2026-12-09 (build)
+
+- Finding (T19): Forecast Discontinue reuses `RmNoteCell`, and the note endpoints now take `item_id`, so a Discontinue note edit would fail until S9. Q: Discontinue notes until S9? → A: read-only until S9 (text only, no edit or history). Applied: BR21, AC26b, `staging` gaps.
 
 ## Ready
 
