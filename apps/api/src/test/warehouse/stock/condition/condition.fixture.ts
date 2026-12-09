@@ -3,6 +3,7 @@ import { setSystemTime } from "bun:test";
 import type { StockCondition } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { create } from "../../../../modules/application/warehouse/stock/condition/condition.service.js";
+import { waitForLockWaiters } from "../../../fixtures/race.js";
 import { ensureSystemWarehouse } from "../../../fixtures/system-warehouse.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { cleanupItemStock, newItem, newWarehouse, postStock } from "../stock.fixture.js";
@@ -154,14 +155,8 @@ export async function holdGoodBalance(itemId: string, warehouseId: string): Prom
 }
 
 // Waits until one session waits on a lock. The test then knows that the posting is held behind the balance row.
-export async function waitUntilLockWaits(): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE wait_event_type = 'Lock'`;
-        if (row && row.waiting > 0) return;
-        await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    throw new Error("Posting tidak menunggu kunci");
-}
+// It counts only this database: a parallel worker has its own database on the same cluster.
+export const waitUntilLockWaits = (): Promise<void> => waitForLockWaiters(1);
 
 // The id of one document by its slug (the attachment rows point to the id).
 export async function documentIdOf(slug: string): Promise<string> {
@@ -239,11 +234,4 @@ export async function holdDocumentLock(documentId: string): Promise<{ release: (
 }
 
 // Waits until `count` sessions wait on a lock. Each upload that passed its pre-check waits here.
-export async function waitUntilLockWaiters(count: number): Promise<void> {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
-        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE wait_event_type = 'Lock'`;
-        if (row && row.waiting >= count) return;
-        await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    throw new Error("Upload tidak menunggu kunci");
-}
+export const waitUntilLockWaiters = (count: number): Promise<void> => waitForLockWaiters(count);
