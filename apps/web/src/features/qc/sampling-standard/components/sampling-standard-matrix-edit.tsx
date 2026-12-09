@@ -1,14 +1,10 @@
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
-import { MoreHorizontal } from "lucide-react";
 import { QCInspectionLevel } from "@erp/shared";
-import { QC_SAMPLING_MAX_RANGES } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { InputForm } from "@/components/ui/form/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatNumber } from "@/lib/utils";
-import { removeRange, splitRange } from "../sampling-standard-form";
+import { formatLotRange } from "../sampling-standard.labels";
 import type { SamplingStandardFormValues } from "../sampling-standard.schema";
 
 function CellInputs({ row, index, locked }: { row: number; index: number; locked: boolean }) {
@@ -24,50 +20,39 @@ function CellInputs({ row, index, locked }: { row: number; index: number; locked
     </div>;
 }
 
-function NextRangeStart({ previous }: { previous: number }) {
-    const { control } = useFormContext<SamplingStandardFormValues>();
-    const end = useWatch({ control, name: `ranges.${previous}.lot_max` });
-    return end == null ? "—" : formatNumber(end + 1);
+/** BR4: the ranges are fixed, so a range is text. A lot issue from the server shows in its range cell. */
+function RangeCell({ index, last }: { index: number; last: boolean }) {
+    const { control, formState: { errors } } = useFormContext<SamplingStandardFormValues>();
+    const first = useWatch({ control, name: "first_lot_min" });
+    const previousEnd = useWatch({ control, name: `ranges.${Math.max(index - 1, 0)}.lot_max` });
+    const end = useWatch({ control, name: `ranges.${index}.lot_max` });
+    const start = index === 0 ? first : previousEnd == null ? null : previousEnd + 1;
+    const issue = (index === 0 ? errors.first_lot_min?.message : undefined) ?? errors.ranges?.[index]?.lot_max?.message;
+    return <TableCell className="sticky left-0 z-10 min-w-28 bg-card font-bold">
+        {formatLotRange(start, last ? null : end)}
+        {issue && <p role="alert" className="text-xs font-normal text-destructive">{issue}</p>}
+    </TableCell>;
 }
 
 export function SamplingStandardMatrixEdit({ locked }: { locked: boolean }) {
-    const { control, getValues, formState: { errors } } = useFormContext<SamplingStandardFormValues>();
-    const { fields, replace } = useFieldArray({ control, name: "ranges" });
+    const { control, formState: { errors } } = useFormContext<SamplingStandardFormValues>();
+    const { fields } = useFieldArray({ control, name: "ranges" });
     const level = useWatch({ control, name: "default_level" });
     return <Card className="min-w-0">
         <CardHeader><h2 id="sampling-matrix-edit-title" className="text-base font-semibold">Matriks AQL</h2></CardHeader>
-        <CardContent className="min-w-0">
+        <CardContent className="min-w-0 overflow-x-auto">
             {errors.ranges?.root?.message && <p role="alert">{errors.ranges.root.message}</p>}
             <Table aria-labelledby="sampling-matrix-edit-title" className="tabular-nums [&_td]:border [&_th]:border">
                 <TableHeader><TableRow>
-                    <TableHead className="sticky left-0 z-10 bg-muted text-right">Dari</TableHead>
-                    <TableHead className="text-right">Sampai</TableHead>
+                    <TableHead className="sticky left-0 z-10 bg-muted">Rentang Lot</TableHead>
                     {QCInspectionLevel.map(item => <TableHead key={item} className="text-right">{item}{item === level && " · Default"}</TableHead>)}
-                    <TableHead><span className="sr-only">Aksi baris</span></TableHead>
                 </TableRow></TableHeader>
                 <TableBody>{fields.map((row, i) => <TableRow key={row.id}>
-                    <TableCell className="sticky left-0 z-10 min-w-24 bg-card text-right">
-                        {i === 0 ? <InputForm control={control} type="number" aria-label="Dari" name="first_lot_min"
-                            min={1} readOnly={locked} blankNumberValue={null} className="text-right" /> : <NextRangeStart previous={i - 1} />}
-                    </TableCell>
-                    <TableCell className="min-w-28 text-right">{i === fields.length - 1 ? "dan seterusnya"
-                        : <InputForm control={control} type="number" name={`ranges.${i}.lot_max`} aria-label="Sampai"
-                            min={1} blankNumberValue={null} readOnly={locked} className="text-right" />}</TableCell>
+                    <RangeCell index={i} last={i === fields.length - 1} />
                     {QCInspectionLevel.map(item => {
                         const index = row.cells.findIndex(cell => cell.level === item);
                         return <TableCell key={item} className="text-right">{index >= 0 && <CellInputs row={i} index={index} locked={locked} />}</TableCell>;
                     })}
-                    <TableCell><DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" disabled={locked} aria-label="Aksi baris">
-                            <MoreHorizontal aria-hidden />
-                        </Button></DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem disabled={fields.length >= QC_SAMPLING_MAX_RANGES}
-                                onSelect={() => replace(splitRange(getValues("ranges"), i))}>Pecah Rentang</DropdownMenuItem>
-                            {fields.length > 1 && <><DropdownMenuSeparator /><DropdownMenuItem
-                                onSelect={() => replace(removeRange(getValues("ranges"), i))}>Keluarkan Rentang</DropdownMenuItem></>}
-                        </DropdownMenuContent>
-                    </DropdownMenu></TableCell>
                 </TableRow>)}</TableBody>
             </Table>
         </CardContent>

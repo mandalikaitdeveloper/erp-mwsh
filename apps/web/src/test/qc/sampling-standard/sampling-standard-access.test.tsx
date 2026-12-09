@@ -21,7 +21,7 @@ const slug = "standard-1";
 const versionPath = "/qc/sampling-standard/" + slug;
 const bounds = [8, 15, 25, 50, 90, 150, 280, 500, 1200, 3200, 10000, 35000, 150000, 500000, null];
 const draft: ResponseQCSamplingStandardDTO = {
-    slug, name: "Draft", status: "DRAFT", version_number: null, version: 3, is_default: false, iso_based: false,
+    slug, name: "Umum AQL 4,0", status: "DRAFT", version_number: null, version: 3, is_default: false, iso_based: false,
     effective_from: "2026-12-05", default_level: "III", aql: 2.125, full_inspection_limit: 3,
     document_code: "", revision: "", basis: "ISO 2859", notes: "Inspeksi awal",
     created_at: new Date("2026-12-02T03:45:00Z"), created_by: "staff@example.test",
@@ -61,7 +61,7 @@ async function load() {
     const router = createRouter({ routeTree: root.addChildren([list, detail]), history: createMemoryHistory({ initialEntries: [versionPath] }) });
     await router.load();
     render(<Provider store={store}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);
-    await screen.findByRole("heading", { name: "Standar Sampling: Draft" });
+    await screen.findByRole("heading", { level: 1, name: draft.name });
 }
 
 it("T46.1 hides the draft notes and the actor email when the read grant goes while the page is open (FS01)", async () => {
@@ -77,13 +77,24 @@ it("T46.1 hides the draft notes and the actor email when the read grant goes whi
     expect(service.detail).toHaveBeenCalledTimes(1);
 });
 
-it("T46.1 keeps the page when only the manage grant goes; the read grant stays", async () => {
+it("T46.1 keeps the page when only the write and publish grants go; the read grant stays", async () => {
     await load();
 
-    act(() => store.set(currentUserAtom, { ...manager, permissions: ["qc:incoming:read"] }));
+    act(() => store.set(currentUserAtom, { ...manager, permissions: ["qc:sampling-standard:read"] }));
 
     expect(screen.queryByRole("button", { name: "Ubah" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
     expect(await screen.findByText(draft.notes)).toBeTruthy();
+});
+
+it("T17 AC23 hides the page when the standard read grant goes and only Incoming read stays (FS01)", async () => {
+    await load();
+
+    act(() => store.set(currentUserAtom, { ...manager, permissions: ["qc:incoming:read", "qc:incoming:decide"] }));
+
+    expect(screen.queryByText(draft.notes)).toBeNull();
+    expect(screen.queryByText(draft.created_by, { exact: false })).toBeNull();
+    expect(service.detail).toHaveBeenCalledTimes(1);
 });
 
 it("T46.2 a change of the session or its grants removes every cached sampling standard read", () => {
@@ -92,7 +103,7 @@ it("T46.2 a change of the session or its grants removes every cached sampling st
     client.setQueryData(samplingStandardKeys.list({ page: 2 }), { items: [] });
     client.setQueryData(["qc.incoming", "detail", "inc-1"], { slug: "inc-1" });
 
-    store.set(currentUserAtom, { ...manager, permissions: ["qc:incoming:read"] });
+    store.set(currentUserAtom, { ...manager, permissions: ["qc:sampling-standard:read"] });
 
     expect(client.getQueryData(samplingStandardKeys.detail(slug))).toBeUndefined();
     expect(client.getQueryData(samplingStandardKeys.list({ page: 2 }))).toBeUndefined();

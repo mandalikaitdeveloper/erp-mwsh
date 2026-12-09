@@ -17,15 +17,28 @@ import { useQCSession } from "../../use.qc-session";
 import { useRequireSamplingStandardRead } from "../require-sampling-standard-read";
 import { samplingStandardIssuePath } from "../sampling-standard-form";
 import type { SamplingStandardFormValues, toSamplingStandardRequest } from "../sampling-standard.schema";
-import { standardNotice, standardStatus } from "../sampling-standard.labels";
-import { useActionSamplingStandardDelete, useActionSamplingStandardPublish, useFormSamplingStandardSave, useSamplingStandardAttemptSlot, useSamplingStandardDetail } from "../use.sampling-standard";
-import { RecoveryNotice, SamplingStandardActionDialog, SamplingStandardActions, SamplingStandardRecovery, type VersionAction, type VersionConfirmation } from "./sampling-standard-actions";
+import { standardNotice, standardStatus, standardText } from "../sampling-standard.labels";
+import {
+    useActionSamplingStandardArchive, useActionSamplingStandardDelete, useActionSamplingStandardPublish,
+    useActionSamplingStandardRestore, useActionSamplingStandardSetDefault, useFormSamplingStandardSave,
+    useSamplingStandardAttemptSlot, useSamplingStandardDetail,
+} from "../use.sampling-standard";
+import {
+    SamplingStandardActionDialog, SamplingStandardActions, SamplingStandardRecovery, RecoveryNotice, writeKey,
+    type VersionAction, type VersionConfirmation, type VersionTransition,
+} from "./sampling-standard-actions";
 import { SamplingStandardEditForm } from "./sampling-standard-edit-form";
 import { SamplingStandardInfo } from "./sampling-standard-info";
 import { SamplingStandardMatrix } from "./sampling-standard-matrix";
 
 const firstListPage = { page: 1, take: LIST_TAKE_DEFAULT } as const;
 type Notice = { text: string; reload?: boolean };
+// ui.md → Elements: the toast of each reversible action names the version.
+const transitionToast: Record<VersionTransition, (name: string) => string> = {
+    "set-default": name => `${name} sekarang menjadi default`,
+    archive: name => `${name} diarsipkan`,
+    restore: name => `${name} dipulihkan`,
+};
 
 function publishCause(error: ApiClientError) {
     const body = error.body;
@@ -55,12 +68,16 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
     const detail = useSamplingStandardDetail(slug, fromCreate);
     const { scope, revision } = useQCSession();
     const [pageRevision, setPageRevision] = useState(revision);
-    const { hasAll } = usePermissions();
-    const canManage = hasAll([PERMISSIONS.qc.samplingStandardWrite, PERMISSIONS.qc.samplingStandardPublish]);
+    const { has, hasAny } = usePermissions();
+    const canWrite = has(PERMISSIONS.qc.samplingStandardWrite);
+    const readOnly = !hasAny([PERMISSIONS.qc.samplingStandardWrite, PERMISSIONS.qc.samplingStandardPublish]);
     const slot = useSamplingStandardAttemptSlot();
     const save = useFormSamplingStandardSave({ slug, slot });
     const publish = useActionSamplingStandardPublish({ slug, slot });
     const remove = useActionSamplingStandardDelete({ slug, slot });
+    const setDefault = useActionSamplingStandardSetDefault({ slug, slot });
+    const archive = useActionSamplingStandardArchive({ slug, slot });
+    const restore = useActionSamplingStandardRestore({ slug, slot });
     const notify = useSetAtom(notificationAtom);
     const [confirmation, setConfirmation] = useState<VersionConfirmation | null>(null);
     const [notice, setNotice] = useState<Notice | null>(null);
@@ -89,47 +106,42 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
     const latest = confirmed && (!detail.data || confirmed.version > detail.data.version) ? confirmed : detail.data;
     const version = waitingForCreatedVersion || status === 404 || status === 403 || status === 401
         || (detail.isError && !confirmed) ? undefined : latest;
-    const title = version
-        ? `Standar Sampling: ${version.status === "DRAFT" ? "Draft" : `Versi ${version.version_number}`}`
-        : "Standar Sampling";
-    usePageTitle(title);
+    usePageTitle(version?.name ?? "Standar Sampling");
     if (status === 403 || status === 401) throw detail.error;
-    if (fromCreate && version && !createHandled && pageRevision === revision) {
-        setCreateHandled(true);
-        if (version.status === "DRAFT" && canManage) setEdit({ version, scope });
-    }
-    if (edit && (edit.scope !== scope || !canManage)) setEdit(null);
+    // ui.md → Buat Versi Baru: a new draft opens in display mode.
+    if (fromCreate && version && !createHandled && pageRevision === revision) setCreateHandled(true);
+    if (edit && (edit.scope !== scope || !canWrite)) setEdit(null);
     if (edit?.scope === scope && version?.status === "PUBLISHED" && !saveUncertain && !save.isSaving) {
         setEdit(null);
         setNotice({ text: standardNotice.published });
     }
-    const editing = canManage && edit?.scope === scope && (status !== 404 || saveUncertain || save.isSaving) ? edit : null;
+    const editing = canWrite && edit?.scope === scope && (status !== 404 || saveUncertain || save.isSaving) ? edit : null;
 
-    const commands = { publish, delete: remove };
-    const uncertainKind = publish.status === "uncertain" || publish.resending ? "publish"
-        : remove.status === "uncertain" || remove.resending ? "delete" : null;
-    const activeDialog = confirmation && canManage && confirmation.scope === scope
+    const commands = { publish, delete: remove, "set-default": setDefault, archive, restore };
+    const kinds = ["publish", "delete", "set-default", "archive", "restore"] as const;
+    const uncertainKind = kinds.find(kind => commands[kind].status === "uncertain" || commands[kind].resending) ?? null;
+    const activeDialog = confirmation && has(writeKey(confirmation.kind)) && confirmation.scope === scope
         && (uncertainKind || slot.attempt || version?.status === "DRAFT") ? confirmation : null;
-    const savedRefreshFailed = save.status === "refresh-failed" || publish.status === "refresh-failed" || (fromCreate && detail.isError && status !== 404 && !createHandled);
+    const refreshFailed = [save, publish, setDefault, archive, restore].find(command => command.status === "refresh-failed");
+    const savedRefreshFailed = refreshFailed !== undefined || (fromCreate && detail.isError && status !== 404 && !createHandled);
     const externallyPublished = version?.status === "PUBLISHED" && fromCreate && !publishedHere;
     const pageNotice = savedRefreshFailed ? { text: standardNotice.saved, reload: true }
         : notice ?? (externallyPublished && !saveUncertain ? { text: standardNotice.published } : null);
 
     const open = (kind: VersionAction) => {
-        if (version?.status !== "DRAFT" || !canManage || slot.get() || uncertainKind) return;
+        if (version?.status !== "DRAFT" || !has(writeKey(kind)) || slot.get() || uncertainKind) return;
         setNotice(null);
-        setConfirmation({ kind, expectedVersion: version.version, effectiveFrom: version.effective_from, scope });
+        setConfirmation({ kind, expectedVersion: version.version, scope });
     };
     const reload = async () => {
-        const failed = [save, publish].find(command => command.status === "refresh-failed");
-        const fresh = failed ? await failed.checkData() : (await detail.refetch()).isSuccess;
+        const fresh = refreshFailed ? await refreshFailed.checkData() : (await detail.refetch()).isSuccess;
         if (fresh) {
             if (notice?.text === standardNotice.stale) setEdit(null);
             setNotice(null);
         }
     };
     const runSave = async (body: ReturnType<typeof toSamplingStandardRequest> | undefined, setError: UseFormSetError<SamplingStandardFormValues>) => {
-        if (!canManage || !editing || (body && notice?.text === standardNotice.stale)) return;
+        if (!canWrite || !editing || (body && notice?.text === standardNotice.stale)) return;
         try {
             const result = body ? await save.submit(body) : await save.resend();
             if (!result.sent) return;
@@ -144,6 +156,10 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
                 case "STALE_VERSION":
                     setNotice({ text: standardNotice.stale, reload: true });
                     break;
+                case "SAMPLING_STANDARD_NAME_TAKEN":
+                    // AC7: the name is unique without regard to case and spaces.
+                    setError("name", { type: "server", message: "Nama versi sudah dipakai" });
+                    break;
                 case "SAMPLING_STANDARD_PUBLISHED":
                 case "SAMPLING_STANDARD_NOT_FOUND":
                     setEdit(null);
@@ -155,9 +171,33 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
             }
         }
     };
+    /** Maps a refusal that ends the attempt to the page notice. */
+    const refuse = (error: unknown, stale: string) => {
+        switch (apiErrorCode(error)) {
+            case "STALE_VERSION":
+                return setNotice({ text: stale, reload: true });
+            case "SAMPLING_STANDARD_PUBLISHED":
+                setNotice({ text: standardNotice.published });
+                return void detail.refetch();
+            case "SAMPLING_STANDARD_IS_DEFAULT":
+                setNotice({ text: standardNotice.isDefault });
+                return void detail.refetch();
+            case "SAMPLING_STANDARD_NOT_PUBLISHED":
+            case "SAMPLING_STANDARD_NOT_ARCHIVED":
+                setNotice({ text: standardNotice.changed });
+                return void detail.refetch();
+            case "SAMPLING_STANDARD_NOT_FOUND":
+                return void detail.refetch();
+            case "SAMPLING_STANDARD_INCOMPLETE":
+                if (error instanceof ApiClientError) setNotice({ text: `Standar tidak dapat diterbitkan. ${publishCause(error)}` });
+                return;
+            default:
+                setNotice({ text: error instanceof ApiClientError ? error.message : "Permintaan tidak dapat diproses." });
+        }
+    };
     const run = async (kind: VersionAction, expectedVersion?: number) => {
         const command = commands[kind];
-        if (!canManage) return;
+        if (!has(writeKey(kind))) return;
         try {
             const result = expectedVersion === undefined
                 ? await command.resend()
@@ -167,7 +207,7 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
             setNotice(null);
             if (kind === "publish") {
                 setPublishedHere(true);
-                notify({ title: `Standar sampling versi ${result.response.version_number} diterbitkan`, message: "" });
+                notify({ title: `${result.response.name} diterbitkan`, message: "" });
             } else {
                 notify({ title: "Draft dihapus", message: "" });
                 void router.navigate(listRoute);
@@ -177,48 +217,55 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
             // Only an acknowledged refusal ends the attempt. A read or an access block keeps it.
             if (!held || !command.acknowledge(held.key)) return;
             setConfirmation(null);
-            switch (apiErrorCode(error)) {
-                case "STALE_VERSION":
-                    setNotice({ text: standardNotice.stale, reload: true });
-                    break;
-                case "SAMPLING_STANDARD_PUBLISHED":
-                    setNotice({ text: standardNotice.published });
-                    void detail.refetch();
-                    break;
-                case "SAMPLING_STANDARD_NOT_FOUND":
-                    void detail.refetch();
-                    break;
-                case "SAMPLING_STANDARD_EFFECTIVE_DATE_PAST":
-                    setNotice({ text: standardNotice.past });
-                    break;
-                case "SAMPLING_STANDARD_INCOMPLETE":
-                    if (error instanceof ApiClientError) setNotice({ text: `Standar tidak dapat diterbitkan. ${publishCause(error)}` });
-                    break;
-                default:
-                    setNotice({ text: error instanceof ApiClientError ? error.message : "Permintaan tidak dapat diproses." });
-            }
+            refuse(error, standardNotice.stale);
         }
     };
-    const canStartWrite = version?.status === "DRAFT" && !editing && !saveUncertain && !uncertainKind && !slot.attempt && !savedRefreshFailed
-        && !publishedHere && !notice?.reload && notice?.text !== standardNotice.published;
+    // Set default, archive, and restore are reversible: no confirmation, a toast after success (DS-M03).
+    const runTransition = async (kind: VersionTransition, expectedVersion?: number) => {
+        const command = commands[kind];
+        if (!has(writeKey(kind))) return;
+        if (expectedVersion !== undefined) setNotice(null);
+        try {
+            const result = expectedVersion === undefined
+                ? await command.resend()
+                : await command.submit({ expected_version: expectedVersion });
+            if (!result.sent) return;
+            setNotice(null);
+            notify({ title: transitionToast[kind](result.response.name), message: "" });
+        } catch (error) {
+            const held = slot.get();
+            if (!held || !command.acknowledge(held.key)) return;
+            refuse(error, standardNotice.staleVersion);
+        }
+    };
+    const resend = (kind: VersionAction | VersionTransition) =>
+        void (kind === "publish" || kind === "delete" ? run(kind) : runTransition(kind));
+    const canStartWrite = version !== undefined && !editing && !saveUncertain && !uncertainKind && !slot.attempt && !savedRefreshFailed
+        && !(publishedHere && version.status === "DRAFT") && !notice?.reload && notice?.text !== standardNotice.published;
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
             <Link {...listRoute} className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:underline">
                 <ArrowLeft className="size-4" aria-hidden />Standar Sampling
             </Link>
             <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-background py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
-                    {version && <QCStatusBadge {...standardStatus[version.status]} />}
-                    {version?.is_default && <QCStatusBadge label="Default" tone="success" />}
+                <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground">{version?.name ?? "Standar Sampling"}</h1>
+                        {version && <QCStatusBadge {...standardStatus[version.status]} />}
+                        {version?.is_default && <QCStatusBadge label="Default" tone="success" />}
+                    </div>
+                    {readOnly && <p className="text-sm text-muted-foreground">{standardText.maintainer}</p>}
                 </div>
-                {canStartWrite && <SamplingStandardActions onOpen={open} onEdit={() => {
-                    if (!canManage || slot.get()) return;
-                    setNotice(null);
-                    setEdit({ version, scope });
-                }} />}
+                {canStartWrite && <SamplingStandardActions version={version} onOpen={open}
+                    onTransition={kind => { if (!slot.get()) void runTransition(kind, version.version); }}
+                    onEdit={() => {
+                        if (!canWrite || slot.get() || version.status !== "DRAFT") return;
+                        setNotice(null);
+                        setEdit({ version, scope });
+                    }} />}
             </header>
-            {uncertainKind && !activeDialog && <SamplingStandardRecovery outcome={commands[uncertainKind]} onResend={() => void run(uncertainKind)} />}
+            {uncertainKind && !activeDialog && <SamplingStandardRecovery outcome={commands[uncertainKind]}
+                perm={writeKey(uncertainKind)} onResend={() => resend(uncertainKind)} />}
             {saveUncertain && <RecoveryNotice outcome={save} />}
             {pageNotice && <MutationOutcomeNotice title={pageNotice.text} actionLabel={pageNotice.reload ? "Muat Ulang" : undefined}
                 onAction={() => void reload()} disabled={detail.isFetching} />}

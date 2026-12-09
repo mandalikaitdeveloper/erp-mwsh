@@ -13,45 +13,52 @@ import * as hooks from "@/features/qc/sampling-standard/use.sampling-standard";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { formatWib } from "@/lib/utils";
 import { errorAtom, notificationAtom } from "@/shared/store";
+import { correctedVersion, isoVersion, legacyVersion } from "./sampling-standard-iso.fixture";
 
-const service = vi.hoisted(() => ({ detail: vi.fn(), publish: vi.fn(), remove: vi.fn() }));
+const service = vi.hoisted(() => ({
+    detail: vi.fn(), publish: vi.fn(), remove: vi.fn(), setDefault: vi.fn(), archive: vi.fn(), restore: vi.fn(),
+}));
 vi.mock("@/features/qc/sampling-standard/sampling-standard.service", () => service);
+const page = vi.hoisted(() => ({ reloadPage: vi.fn() }));
+vi.mock("@/features/qc/sampling-standard/reload-page", () => page);
 const slug = "standard-1";
+// The "Dikoreksi" tooltip measures its trigger.
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 const versionPath = "/qc/sampling-standard/" + slug;
-const bounds = [8, 15, 25, 50, 90, 150, 280, 500, 1200, 3200, 10000, 35000, 150000, 500000, null];
-const draft: ResponseQCSamplingStandardDTO = {
-    slug, name: "Draft", status: "DRAFT", version_number: null, version: 3, is_default: false, iso_based: false,
-    effective_from: "2026-12-05", default_level: "III", aql: 2.125, full_inspection_limit: 3,
-    document_code: "", revision: "", basis: "ISO 2859", notes: "Inspeksi awal",
+const draft = isoVersion(4, {
+    slug, version: 3, full_inspection_limit: 3, basis: "ISO 2859", notes: "Inspeksi awal",
     created_at: new Date("2026-12-02T03:45:00Z"), created_by: "staff@example.test",
-    published_at: null, published_by: null,
-    ranges: bounds.map((lot_max, i) => ({
-        lot_min: i === 0 ? 2 : Number(bounds[i - 1]) + 1, lot_max,
-        cells: [...QCInspectionLevel].reverse().map((level) => ({
-            level, ...(lot_max === 10000 && level === "III" ? { sample_size: 315, ac: 21, re: 22 } : { sample_size: 20, ac: 1, re: 2 }),
-            iso_sample_size: null, iso_ac: null, is_corrected: null,
-        })),
-    })),
-};
+});
+// AC6, AC8: the first publish of a draft with an empty document code makes it the default.
 const published: ResponseQCSamplingStandardDTO = {
     ...draft, version: 4, version_number: 1, status: "PUBLISHED", is_default: true,
-    document_code: "IK.QC.01.01", revision: "Rev 00",
     published_at: new Date("2026-12-05T02:30:00Z"), published_by: "kepala@example.test",
 };
-const manager = {
+const other = isoVersion(1, {
+    slug, status: "PUBLISHED", version_number: 2, version: 6, document_code: "IK.QC.01.02", revision: "Rev 01",
+    published_at: new Date("2026-12-06T02:30:00Z"), published_by: "kepala@example.test",
+});
+const archived: ResponseQCSamplingStandardDTO = { ...other, status: "ARCHIVED", version: 7 };
+const keys = { read: "qc:sampling-standard:read", write: "qc:sampling-standard:write", publish: "qc:sampling-standard:publish" };
+const user = (permissions: string[]) => ({
     id: "staff", role: "STAFF" as const, status: "ACTIVE" as const, email: draft.created_by,
-    permissions: ["qc:incoming:read", "qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish"], profile: { first_name: "QC", last_name: null, photo: null },
-};
+    permissions, profile: { first_name: "QC", last_name: null, photo: null },
+});
+const manager = user(["qc:incoming:read", keys.read, keys.write, keys.publish]);
+const reader = user([keys.read]);
+const editor = user([keys.read, keys.write]);
+const publisher = user([keys.read, keys.publish]);
 const refusal = (status: number, code: string) => new ApiClientError(status, "Permintaan ditolak.", {
-    code, details: [{ path: "document_code", message: "Kode dokumen wajib diisi." }],
+    code, details: [{ path: "name", message: "Nama versi wajib diisi." }],
 });
 const lost = new ApiOutcomeUnknownError("network", new TypeError("Connection lost"));
 const saved = "Standar sampling tersimpan. Data terbaru gagal dimuat.";
 const uncertain = "Status penyimpanan belum pasti";
 const stale = "Draft sudah diubah di sesi lain. Muat ulang untuk melihat data terbaru.";
 const otherSession = "Draft ini sudah diterbitkan di sesi lain.";
-const past = "Standar tidak dapat diterbitkan. Tanggal berlaku sudah lewat. Ubah tanggal berlaku.";
-const publishToast = "Standar sampling versi 1 diterbitkan";
+const replayUnavailable = "Muat ulang halaman untuk memeriksa hasil";
+const maintainer = "Standar sampling diatur oleh pengguna dengan hak Ubah atau Terbitkan Standar Sampling.";
+const publishToast = "Umum AQL 4,0 diterbitkan";
 const listRoute = { to: "/qc/sampling-standard", search: { page: 1, take: 25 } };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 let client: QueryClient;
@@ -99,7 +106,7 @@ function markCreated(href = versionPath) {
 async function load(version = draft) {
     service.detail.mockResolvedValueOnce(version);
     await mount();
-    await screen.findByRole("heading", { name: version.status === "DRAFT" ? "Standar Sampling: Draft" : "Standar Sampling: Versi 1" });
+    await screen.findByRole("heading", { level: 1, name: version.name });
 }
 const operations = [
     { kind: "publish", id: "T21.6", trigger: "Terbitkan", confirm: "Terbitkan", title: "Terbitkan standar sampling?", send: service.publish, busy: "Menerbitkan..." },
@@ -107,9 +114,18 @@ const operations = [
 ] as const;
 type Operation = typeof operations[number];
 const [publish, remove] = operations;
+const transitions = [
+    { kind: "set-default", ac: "AC9", trigger: "Jadikan Default", send: service.setDefault, from: other,
+        to: { ...other, is_default: true, version: 7 }, toast: "Kritis AQL 1,0 sekarang menjadi default", shows: "Default" },
+    { kind: "archive", ac: "AC11", trigger: "Arsipkan", send: service.archive, from: other,
+        to: { ...other, status: "ARCHIVED", version: 7 }, toast: "Kritis AQL 1,0 diarsipkan", shows: "Arsip" },
+    { kind: "restore", ac: "AC11", trigger: "Pulihkan", send: service.restore, from: archived,
+        to: { ...archived, status: "PUBLISHED", version: 8 }, toast: "Kritis AQL 1,0 dipulihkan", shows: "Terbit" },
+] as const;
 const button = (name: string) => screen.getByRole("button", { name });
 const click = (name: string) => fireEvent.click(button(name));
 const dialog = (op: Operation) => screen.getByRole("dialog", { name: op.title });
+const headerActions = () => within(screen.getByRole("banner")).queryAllByRole("button").map(el => el.textContent);
 function open(op: Operation) { click(op.trigger); return within(dialog(op)); }
 function submit(op: Operation) { fireEvent.click(open(op).getByRole("button", { name: op.confirm })); }
 async function lose(op: Operation) {
@@ -118,12 +134,13 @@ async function lose(op: Operation) {
     submit(op);
     await waitFor(() => expect(within(dialog(op)).getByRole("alert").textContent).toContain(uncertain));
 }
-function expectWrites(op: Operation, count: number, version = draft.version) {
+function expectWrites(op: Pick<Operation, "send">, count: number, version = draft.version) {
     const key: unknown = op.send.mock.calls[0]?.[1].idempotency_key;
     expect(key).toMatch(uuid);
     const args = [slug, { expected_version: version, idempotency_key: key }, expect.any(Function)];
     expect(op.send.mock.calls).toEqual(Array.from({ length: count }, () => args));
-    expect(op === publish ? service.remove : service.publish).not.toHaveBeenCalled();
+    const others = [service.publish, service.remove, service.setDefault, service.archive, service.restore].filter(send => send !== op.send);
+    for (const send of others) expect(send).not.toHaveBeenCalled();
 }
 async function closeUncertain() {
     click("Tutup");
@@ -132,17 +149,22 @@ async function closeUncertain() {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 }
 function expectNoControls() {
-    for (const label of ["Terbitkan", "Hapus Draft", "Ubah", "Simpan"]) expect(screen.queryByRole("button", { name: label })).toBeNull();
+    for (const label of ["Terbitkan", "Hapus Draft", "Ubah", "Simpan", "Jadikan Default", "Arsipkan", "Pulihkan"]) {
+        expect(screen.queryByRole("button", { name: label })).toBeNull();
+    }
 }
 function expectAlert(text: string) {
-    expect(screen.getByRole("alert").textContent).toContain(text);
+    expect(screen.getAllByRole("alert").map(el => el.textContent).join(" ")).toContain(text);
 }
+const matrixRow = (range: string) => within(screen.getByRole("table")).getAllByRole("row")
+    .find(row => within(row).queryAllByRole("cell")[0]?.textContent === range)!;
+const levelCell = (range: string, level: string) => within(matrixRow(range)).getAllByRole("cell")[1 + QCInspectionLevel.findIndex(item => item === level)]!;
 
 it.each([
-    ["Tanggal Berlaku", "05 Des 2026"], ["Level Inspeksi", "III"], ["Nilai AQL", "2,125"], ["Batas Inspeksi Penuh", "3"],
-    ["Kode Dokumen", published.document_code], ["Revisi", published.revision], ["Dasar Standar", draft.basis], ["Catatan", draft.notes],
+    ["Nama Versi", draft.name], ["Nilai AQL", "4,0"], ["Level Inspeksi", "II"], ["Batas Inspeksi Penuh", "3"],
+    ["Kode Dokumen", other.document_code], ["Revisi", other.revision], ["Dasar Standar", "ISO 2859-1"], ["Catatan", draft.notes],
 ])("T21.3 displays %s from the version", async (label, value) => {
-    await load(published);
+    await load(label === "Kode Dokumen" || label === "Revisi" || label === "Dasar Standar" ? other : draft);
     expect(screen.getByText(label).parentElement?.textContent).toContain(value);
 });
 it.each([["Dibuat oleh", draft.created_by, draft.created_at], ["Diterbitkan oleh", published.published_by!, published.published_at!]] as const)(
@@ -157,56 +179,109 @@ it.each(["Kode Dokumen", "Revisi"])("T21.3 shows an empty %s on the first draft"
     await load();
     expect(screen.getByText(label).parentElement?.textContent).toBe(label + "—");
 });
-it("T21.4 shows fifteen rows with all seven levels in order", async () => {
+it("T17 AC30 shows Tanggal berlaku (lama) only on a legacy version", async () => {
+    await load(legacyVersion());
+    expect(screen.getByText("Tanggal berlaku (lama)").parentElement?.textContent).toContain("13 Jul 2026");
+    cleanup();
+    await load();
+    expect(screen.queryByText("Tanggal berlaku (lama)")).toBeNull();
+    expect(screen.queryByText("Tanggal Berlaku")).toBeNull();
+});
+it("T21.4 shows the fifteen ISO ranges with all seven levels in order", async () => {
     await load();
     const rows = within(screen.getByRole("table")).getAllByRole("row");
     expect(rows).toHaveLength(16);
-    expect(within(rows[0]!).getAllByRole("columnheader").map(el => el.textContent)).toEqual(["Dari", "Sampai", ...QCInspectionLevel.slice(0, -1), "III · Default"]);
-    for (const row of rows.slice(1)) expect(within(row).getAllByRole("cell")).toHaveLength(9);
+    expect(within(rows[0]!).getAllByRole("columnheader").map(el => el.textContent))
+        .toEqual(["Rentang Lot", "S1", "S2", "S3", "S4", "I", "II · Default", "III"]);
+    for (const row of rows.slice(1)) expect(within(row).getAllByRole("cell")).toHaveLength(8);
 });
-it("T21.4 displays the response at 3.201–10.000 × III", async () => {
+it("T17 AC1 shows 3.201–10.000 × III as 315 · 21 / 22 under the ISO legend, with no corrected cell", async () => {
     await load();
-    const row = screen.getByRole("row", { name: /^3\.201 10\.000 / });
-    expect(within(row).getAllByRole("cell").at(-1)?.textContent).toBe("315 · 21 / 22");
+    expect(levelCell("3.201–10.000", "III").textContent).toBe("315 · 21 / 22");
+    expect(screen.getByText("Matriks dari ISO 2859-1, AQL 4,0, inspeksi normal, sampling tunggal.")).toBeTruthy();
+    expect(screen.queryByText("Dikoreksi")).toBeNull();
+    expect(screen.queryByText("Matriks lama, tanpa pembanding ISO")).toBeNull();
+});
+it.each([["draft", "DRAFT"], ["published", "PUBLISHED"]] as const)("T17 AC3 marks the corrected 281–500 × III cell on the %s with its ISO tooltip", async (_name, status) => {
+    await load(correctedVersion({ status, version_number: status === "DRAFT" ? null : 1, is_default: status === "PUBLISHED" }));
+    const cell = levelCell("281–500", "III");
+    expect(cell.textContent).toContain("50 · 5 / 6");
+    expect(screen.getAllByText("Dikoreksi")).toHaveLength(1);
+    act(() => within(cell).getByText("Dikoreksi").closest<HTMLElement>("[tabindex='0']")!.focus());
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Nilai ISO: n 80 · Ac 7");
+});
+it("T17 AC30 shows a legacy matrix as stored, with its note and without a corrected mark", async () => {
+    await load(legacyVersion());
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    expect(rows.map(row => within(row).getAllByRole("cell")[0]?.textContent)).toEqual(["2–8", "9–500", "≥ 501"]);
+    expect(screen.getByText("Matriks lama, tanpa pembanding ISO")).toBeTruthy();
+    expect(screen.queryByText(/Matriks dari ISO 2859-1/)).toBeNull();
+    expect(screen.queryByText("Dikoreksi")).toBeNull();
+    expect(screen.getByText("Nilai AQL").parentElement?.textContent).toContain("2,125");
 });
 it("T21.4 preserves server Re independently of Ac", async () => {
     const version = structuredClone(draft);
     version.ranges[0]!.cells[0]!.re = 9;
     await load(version);
-    expect(screen.getByRole("cell", { name: "20 · 1 / 9" })).toBeTruthy();
+    expect(levelCell("2–8", "S1").textContent).toBe("3 · 0 / 9");
 });
 it("T21.4 names the open end of the last range", async () => {
     await load();
-    expect(within(screen.getAllByRole("row").at(-1)!).getByRole("cell", { name: "dan seterusnya" })).toBeTruthy();
+    expect(within(screen.getAllByRole("row").at(-1)!).getAllByRole("cell")[0]?.textContent).toBe("≥ 500.001");
 });
 it("T21.4 identifies a matrix without lot ranges", async () => {
     await load({ ...draft, ranges: [] });
     expect(within(screen.getByRole("table")).getByText("Belum ada rentang lot")).toBeTruthy();
 });
 it("T21.4 marks only the default header of this version", async () => {
-    await load({ ...draft, default_level: "II" });
-    expect(screen.getByRole("columnheader", { name: "II · Default" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "III" })).toBeTruthy();
+    await load({ ...draft, default_level: "III" });
+    expect(screen.getByRole("columnheader", { name: "III · Default" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "II" })).toBeTruthy();
 });
-it("T21.5 shows the draft title, pill and all three manage controls", async () => {
+it("T21.5 shows the version name as the title with the Draft pill", async () => {
     await load();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Umum AQL 4,0");
     expect(screen.getByText("Draft")).toBeTruthy();
-    expect(button("Terbitkan")).toBeTruthy();
-    expect(button("Hapus Draft")).toBeTruthy();
-    expect(button("Ubah")).toBeTruthy();
     expect(screen.queryByText("Default")).toBeNull();
 });
-it("T21.5 lets a reader see the draft without controls", async () => {
-    store.set(currentUserAtom, { ...manager, permissions: ["qc:incoming:read"] });
-    await load();
-    expect(screen.getByText("Draft")).toBeTruthy();
-    expectNoControls();
+it.each([
+    ["Kepala QC", manager, draft, ["Terbitkan", "Ubah", "Hapus Draft"]],
+    ["editor (AC22)", editor, draft, ["Ubah", "Hapus Draft"]],
+    ["publisher", publisher, draft, ["Terbitkan"]],
+    ["reader (AC21)", reader, draft, []],
+    ["Kepala QC on the default (AC10)", manager, published, []],
+    ["Kepala QC on a published version", manager, other, ["Jadikan Default", "Arsipkan"]],
+    ["editor on a published version", editor, other, []],
+    ["reader on a published version (AC21)", reader, other, []],
+    ["Kepala QC on an archived version", manager, archived, ["Pulihkan"]],
+    ["reader on an archived version (AC21)", reader, archived, []],
+] as const)("T17 header actions for the %s", async (_name, who, version, actions) => {
+    store.set(currentUserAtom, who);
+    await load(version);
+    expect(headerActions()).toEqual(actions);
 });
-it.each([true, false])("T21.5 published page follows is_default=%s and hides draft controls", async (is_default) => {
+it.each([["without", editor, "bg-primary"], ["with", manager, "border"]] as const)("T17 AC22 Ubah is primary only %s the publish key", async (_name, who, style) => {
+    store.set(currentUserAtom, who);
+    await load();
+    expect(button("Ubah").className).toContain(style);
+    expect(button("Hapus Draft").className).toContain("bg-destructive");
+});
+it.each([["reader", reader, true], ["editor", editor, false], ["publisher", publisher, false]] as const)(
+    "T17 AC27 the maintainer note shows for the %s=%s", async (_name, who, shown) => {
+        store.set(currentUserAtom, who);
+        await load();
+        expect(Boolean(screen.queryByText(maintainer))).toBe(shown);
+    },
+);
+it.each([true, false])("T21.5 published page follows is_default=%s with the Terbit pill", async (is_default) => {
     await load({ ...published, is_default });
     expect(screen.getByText("Terbit")).toBeTruthy();
     expect(Boolean(screen.queryByText("Default"))).toBe(is_default);
-    expectNoControls();
+});
+it("T21.5 shows the Arsip pill on an archived version", async () => {
+    await load(archived);
+    expect(screen.getByText("Arsip")).toBeTruthy();
+    expect(screen.queryByText("Default")).toBeNull();
 });
 
 for (const op of operations) {
@@ -214,7 +289,7 @@ for (const op of operations) {
         await load();
         const view = open(op);
         expect(view.getByRole("heading", { name: op.title })).toBeTruthy();
-        if (op === publish) expect(view.getByText("Versi ini berlaku mulai 05 Des 2026. Versi yang terbit tidak dapat diubah atau dihapus.")).toBeTruthy();
+        expect(view.getByText(op === publish ? "Versi yang terbit tidak dapat diubah atau dihapus." : "Draft yang dihapus tidak dapat dipulihkan.")).toBeTruthy();
     });
     it(op.id + " cancels " + op.kind + " without a write", async () => {
         await load();
@@ -271,27 +346,30 @@ for (const op of operations) {
         expectWrites(op, 2);
     });
 }
-it("T21.7 confirms publish with a toast", async () => {
+it("T21.7 confirms publish with a toast that names the version", async () => {
     await load();
     submit(publish);
     await waitFor(() => expect(store.get(notificationAtom).title).toBe(publishToast));
 });
-it("T21.7 refreshes to the active published version without actions", async () => {
+it("T21.7 AC6 AC8 the first publish of a draft without a document code shows Terbit and Default without actions", async () => {
     await load();
     service.detail.mockResolvedValue(published);
     submit(publish);
     expect(await screen.findByText("Default")).toBeTruthy();
     expect(screen.getByText("Terbit")).toBeTruthy();
+    expect(screen.getByText("Kode Dokumen").parentElement?.textContent).toBe("Kode Dokumen—");
     expectNoControls();
     expect(service.detail.mock.calls).toEqual([[slug], [slug]]);
 });
+// The rule of the former EFFECTIVE_DATE_PAST row (a publish date in the past) is removed: publish takes no date
+// (api.md → Error cases). Its row now proves the post-replay code STALE_VERSION of flow.md → Post-replay codes.
 const refusals = [
-    ["SAMPLING_STANDARD_INCOMPLETE", "Kode dokumen wajib diisi."],
-    ["SAMPLING_STANDARD_EFFECTIVE_DATE_PAST", past],
+    ["SAMPLING_STANDARD_INCOMPLETE", "Standar tidak dapat diterbitkan. Nama versi wajib diisi."],
+    ["STALE_VERSION", stale],
 ] as const;
 it.each(refusals)("T21.8 shows %s with the cause above Info Umum", async (code, message) => {
     await load();
-    service.publish.mockRejectedValueOnce(refusal(422, code));
+    service.publish.mockRejectedValueOnce(refusal(code === "STALE_VERSION" ? 409 : 422, code));
     submit(publish);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(message);
@@ -303,7 +381,7 @@ it.each([["T21.8", publish], ["T21.9", remove]] as const)("%s preserves the draf
     submit(op);
     expect((await screen.findByRole("alert")).textContent).toContain(stale);
     expect(button("Muat Ulang")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Standar Sampling: Draft" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: draft.name })).toBeTruthy();
     expect(navigate).not.toHaveBeenCalled();
 });
 it("T21.8 reloads an already published version", async () => {
@@ -335,11 +413,28 @@ it("T21.9 confirms deletion with a toast and opens the list", async () => {
 });
 it.each(refusals)("T21.10 releases a refused publish resend after %s", async (code, message) => {
     await lose(publish);
-    service.publish.mockRejectedValueOnce(refusal(422, code));
+    service.publish.mockRejectedValueOnce(refusal(code === "STALE_VERSION" ? 409 : 422, code));
     click("Kirim Ulang");
     await waitFor(() => expectAlert(message));
     expect(attempt()).toBeNull();
     expect(screen.queryByText(uncertain)).toBeNull();
+});
+it("T17 AC32 a resend answered IDEMPOTENCY_REPLAY_UNAVAILABLE keeps the uncertain publish and offers only a page reload", async () => {
+    await lose(publish);
+    const original = attempt();
+    service.publish.mockRejectedValueOnce(refusal(409, "IDEMPOTENCY_REPLAY_UNAVAILABLE"));
+    click("Kirim Ulang");
+    await waitFor(() => expect(within(dialog(publish)).getByRole("alert").textContent).toContain(replayUnavailable));
+    expect(within(dialog(publish)).getByRole("alert").textContent).toContain(uncertain);
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    expect(attempt()).toMatchObject({ key: original.key, payload: original.payload, phase: "uncertain" });
+    fireEvent.click(within(dialog(publish)).getByRole("button", { name: "Muat Ulang" }));
+    expect(page.reloadPage).toHaveBeenCalledOnce();
+    await closeUncertain();
+    expectAlert(replayUnavailable);
+    expect(button("Muat Ulang")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    expectWrites(publish, 2);
 });
 it.each(operations)("T21.10 $kind survives a changed read and completes the original replay", async (op) => {
     await lose(op);
@@ -358,6 +453,71 @@ it.each(operations)("T21.10 $kind survives a changed read and completes the orig
     expectWrites(op, 2);
     if (op === remove) expect(navigate.mock.calls).toEqual([[listRoute]]);
 });
+
+for (const t of transitions) {
+    it(`T17 ${t.ac} ${t.trigger} sends one request with the shown version and no confirmation`, async () => {
+        await load(t.from);
+        t.send.mockResolvedValueOnce(t.to);
+        service.detail.mockResolvedValue(t.to);
+        click(t.trigger);
+        expect(screen.queryByRole("dialog")).toBeNull();
+        await waitFor(() => expect(store.get(notificationAtom).title).toBe(t.toast));
+        expect(await screen.findByText(t.shows)).toBeTruthy();
+        expectWrites(t, 1, t.from.version);
+        expect(service.detail.mock.calls).toEqual([[slug], [slug]]);
+    });
+    it(`T17 ${t.trigger} resends the exact request from the page after a lost answer`, async () => {
+        await load(t.from);
+        t.send.mockRejectedValueOnce(lost);
+        click(t.trigger);
+        await waitFor(() => expectAlert(uncertain));
+        expect(headerActions()).toEqual([]);
+        t.send.mockResolvedValueOnce({ ...t.to, replayed: true });
+        service.detail.mockResolvedValue(t.to);
+        click("Kirim Ulang");
+        await waitFor(() => expect(store.get(notificationAtom).title).toBe(t.toast));
+        expectWrites(t, 2, t.from.version);
+        expect(screen.queryByText(uncertain)).toBeNull();
+    });
+    it(`T17 ${t.trigger} keeps the version on a stale refusal and offers reload`, async () => {
+        await load(t.from);
+        t.send.mockRejectedValueOnce(refusal(409, "STALE_VERSION"));
+        click(t.trigger);
+        expect((await screen.findByRole("alert")).textContent).toContain("Versi ini sudah diubah di sesi lain. Muat ulang untuk melihat data terbaru.");
+        expect(button("Muat Ulang")).toBeTruthy();
+        expect(headerActions()).toEqual([]);
+    });
+}
+it("T17 AC9 Jadikan Default works on a legacy version", async () => {
+    const legacy = legacyVersion({ slug });
+    await load(legacy);
+    service.setDefault.mockResolvedValueOnce({ ...legacy, is_default: true, version: legacy.version + 1 });
+    click("Jadikan Default");
+    await waitFor(() => expect(store.get(notificationAtom).title).toBe("Versi 1 sekarang menjadi default"));
+    expectWrites(transitions[0], 1, legacy.version);
+});
+it("T17 AC10 an archive refused because the version became the default reloads it", async () => {
+    await load(other);
+    service.archive.mockRejectedValueOnce(refusal(409, "SAMPLING_STANDARD_IS_DEFAULT"));
+    service.detail.mockResolvedValue({ ...other, is_default: true, version: 7 });
+    click("Arsipkan");
+    await screen.findByText("Default");
+    expectAlert("Versi default tidak dapat diarsipkan.");
+    expect(headerActions()).toEqual([]);
+    expect(service.detail.mock.calls).toEqual([[slug], [slug]]);
+});
+it.each([["SAMPLING_STANDARD_NOT_PUBLISHED", "Jadikan Default", other], ["SAMPLING_STANDARD_NOT_ARCHIVED", "Pulihkan", archived]] as const)(
+    "T17 %s reloads the version with a notice", async (code, trigger, from) => {
+        await load(from);
+        const send = trigger === "Pulihkan" ? service.restore : service.setDefault;
+        send.mockRejectedValueOnce(refusal(409, code));
+        service.detail.mockResolvedValue({ ...from, status: trigger === "Pulihkan" ? "PUBLISHED" : "ARCHIVED", version: 9 });
+        click(trigger);
+        await waitFor(() => expect(service.detail.mock.calls).toEqual([[slug], [slug]]));
+        expectAlert("Status versi ini sudah berubah di sesi lain.");
+    },
+);
+
 it("T21.11 shows a published create result with its notice and no actions", async () => {
     markCreated();
     await load(published);
@@ -393,17 +553,22 @@ it("T21.11 offers a read-only reload after the create result fails to load", asy
     await mount();
     await screen.findByText(saved);
     click("Muat Ulang");
-    await screen.findByRole("heading", { name: "Standar Sampling: Draft" });
+    await screen.findByRole("heading", { level: 1, name: draft.name });
     expect(screen.queryByText(saved)).toBeNull();
     expect(service.detail.mock.calls).toEqual([[slug], [slug]]);
+});
+it("T17 a newly created draft opens in display mode", async () => {
+    markCreated();
+    await load();
+    expect(button("Ubah")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
 });
 it("F1 removes only the create marker from the current history entry", async () => {
     const href = versionPath + "?view=matrix#ranges";
     markCreated(href);
     const length = history.length;
-    await mount();
-    await screen.findByRole("button", { name: "Simpan" });
-    expect(history.location.state).not.toHaveProperty("samplingStandardCreatedSlug");
+    await load();
+    await waitFor(() => expect(history.location.state).not.toHaveProperty("samplingStandardCreatedSlug"));
     expect(history.location.state).toHaveProperty("source", "list");
     expect(history.location.href).toBe(href);
     expect(history.length).toBe(length);
@@ -411,31 +576,21 @@ it("F1 removes only the create marker from the current history entry", async () 
 it("F1 shows the version published here in display mode when the same entry mounts again", async () => {
     markCreated();
     const first = await mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Batal" }));
+    await screen.findByRole("heading", { level: 1, name: draft.name });
     service.detail.mockResolvedValue(published);
     submit(publish);
     await screen.findByText("Default");
     expect(store.get(notificationAtom).title).toBe(publishToast);
     first.unmount();
     await mount();
-    await screen.findByRole("heading", { name: "Standar Sampling: Versi 1" });
+    await screen.findByText("Terbit");
     expect(screen.queryByText(otherSession)).toBeNull();
     expectNoControls();
-});
-it("F1 shows the draft in display mode when the same entry mounts again", async () => {
-    markCreated();
-    const first = await mount();
-    await screen.findByRole("button", { name: "Simpan" });
-    first.unmount();
-    await mount();
-    await screen.findByRole("heading", { name: "Standar Sampling: Draft" });
-    expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
-    expect(button("Ubah")).toBeTruthy();
 });
 it("F1 shows the load error when a read fails on the next mount of the same entry", async () => {
     markCreated();
     const first = await mount();
-    await screen.findByRole("button", { name: "Simpan" });
+    await screen.findByRole("heading", { level: 1, name: draft.name });
     first.unmount();
     service.detail.mockRejectedValue(new Error("unavailable"));
     await mount();
@@ -470,6 +625,19 @@ it("T21.12 keeps the saved notice when the publish refresh cannot find the versi
     expect(button("Muat Ulang")).toBeTruthy();
     expectNoControls();
 });
+it("T17 a confirmed archive whose refresh fails shows the saved notice and retries only the read", async () => {
+    await load(other);
+    service.archive.mockResolvedValueOnce({ ...other, status: "ARCHIVED", version: 7 });
+    service.detail.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValue({ ...other, status: "ARCHIVED", version: 7 });
+    click("Arsipkan");
+    await screen.findByText(saved);
+    expect(store.get(notificationAtom).title).toBe("Kritis AQL 1,0 diarsipkan");
+    expect(headerActions()).toEqual([]);
+    click("Muat Ulang");
+    await screen.findByText("Arsip");
+    expect(screen.queryByText(saved)).toBeNull();
+    expectWrites(transitions[1], 1, other.version);
+});
 it("T21.13 drops the publish key and payload after the resend ends the act-as session", async () => {
     store.set(actAsTokenAtom, "test-act-as");
     await lose(publish);
@@ -487,7 +655,7 @@ it("T21.13 drops the publish key and payload after the resend ends the act-as se
 it.each(operations)("T21.13 $kind drops the attempt after batched returning grants", async op => {
     await lose(op);
     act(() => {
-        store.set(currentUserAtom, { ...manager, permissions: ["qc:incoming:read"] });
+        store.set(currentUserAtom, reader);
         store.set(currentUserAtom, manager);
     });
     expect(attempt()).toBeNull();
@@ -499,7 +667,7 @@ it.each(operations)("T21.13 $kind drops the attempt after batched returning gran
 it("T21.6 confirms the snapshot shown before a background read", async () => {
     await load();
     const view = open(publish);
-    act(() => client.setQueryData(samplingStandardKeys.detail(slug), { ...draft, version: 5, effective_from: "2026-12-08" }));
+    act(() => client.setQueryData(samplingStandardKeys.detail(slug), { ...draft, version: 5 }));
     fireEvent.click(view.getByRole("button", { name: "Terbitkan" }));
     await waitFor(() => expectWrites(publish, 1));
 });

@@ -1,12 +1,26 @@
 import { z } from "zod";
 import {
-    QC_SAMPLING_MAX_RANGES, QCSamplingAqlSchema, QCSamplingRangeInputSchema, RequestQCSamplingStandardSaveBaseSchema,
-    validateQCSamplingStandardSave, type QCSamplingAqlDTO, type RequestQCSamplingStandardSaveDTO,
+    QC_SAMPLING_MAX_RANGES, QCSamplingAqlSchema, QCSamplingRangeInputSchema, RequestQCSamplingStandardCreateSchema,
+    RequestQCSamplingStandardSaveBaseSchema, validateQCSamplingStandardSave, type QCSamplingAqlDTO,
+    type RequestQCSamplingStandardCreateDTO, type RequestQCSamplingStandardSaveDTO,
 } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { rangeStart } from "./sampling-standard-form";
 
 // BR19: a legacy draft opens without an AQL value. The user picks one, and the form refills the ISO matrix.
 export const AQL_REFILL_MESSAGE = "Pilih Nilai AQL untuk mengisi ulang matriks ISO";
+
+// "Buat Versi Baru" (AC1, AC28): the AQL select starts empty, so the form holds null until the user picks a value.
+const createFields = RequestQCSamplingStandardCreateSchema.omit({ idempotency_key: true });
+export const SamplingStandardCreateFormSchema = createFields.extend({ aql: QCSamplingAqlSchema.nullable() })
+    .refine(values => values.aql !== null, { path: ["aql"], message: "Nilai AQL wajib dipilih" });
+export type SamplingStandardCreateFormValues = z.input<typeof SamplingStandardCreateFormSchema>;
+
+/** A validated create form has an AQL value. The write hook adds the key. */
+export function toSamplingStandardCreateRequest(
+    values: SamplingStandardCreateFormValues & { aql: QCSamplingAqlDTO },
+): Omit<RequestQCSamplingStandardCreateDTO, "idempotency_key"> {
+    return { name: values.name, aql: values.aql, default_level: values.default_level };
+}
 
 const fields = RequestQCSamplingStandardSaveBaseSchema.extend({
     aql: QCSamplingAqlSchema.nullable(),

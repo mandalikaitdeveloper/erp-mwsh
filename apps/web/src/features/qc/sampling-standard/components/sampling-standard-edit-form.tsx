@@ -1,7 +1,9 @@
-import { useForm, type UseFormSetError } from "react-hook-form";
+import { useRef, useState } from "react";
+import { useForm, useWatch, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { QCInspectionLevel } from "@erp/shared";
-import { QC_SAMPLING_TEXT_MAX, type ResponseQCSamplingStandardDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
+import {
+    QC_SAMPLING_NAME_MAX, QC_SAMPLING_TEXT_MAX, type QCSamplingAqlDTO, type ResponseQCSamplingStandardDTO,
+} from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
@@ -11,8 +13,12 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
-import { samplingStandardFormValues } from "../sampling-standard-form";
-import { SamplingStandardFormSchema, toSamplingStandardRequest, type SamplingStandardFormValues } from "../sampling-standard.schema";
+import { isoMatrixFormRanges, samplingStandardFormValues } from "../sampling-standard-form";
+import { aqlOptions, formatAql, levelOptions } from "../sampling-standard.labels";
+import {
+    AQL_REFILL_MESSAGE, SamplingStandardFormSchema, toSamplingStandardRequest, type SamplingStandardFormValues,
+} from "../sampling-standard.schema";
+import { useSamplingStandardIsoMatrix } from "../use.sampling-standard";
 import { SamplingStandardMatrixEdit } from "./sampling-standard-matrix-edit";
 
 type Props = {
@@ -35,19 +41,52 @@ export function SamplingStandardEditForm({ version, uncertain, busy, stale, canR
     const { control, formState: { errors, isDirty } } = form;
     const guard = usePanelGuard({ dirty: isDirty || uncertain, onClose: onCancel });
     const locked = uncertain || busy;
+    const readIsoMatrix = useSamplingStandardIsoMatrix();
+    // The AQL value of the cells on screen. A new value refills them only after the confirm (BR6, AC5).
+    const [matrixAql, setMatrixAql] = useState(() => form.getValues("aql"));
+    const [pendingAql, setPendingAql] = useState<QCSamplingAqlDTO | null>(null);
+    const refillConfirmed = useRef(false);
+    const aql = useWatch({ control, name: "aql" });
+
+    const refill = async (next: QCSamplingAqlDTO) => {
+        refillConfirmed.current = true;
+        try {
+            const values = isoMatrixFormRanges(await readIsoMatrix(next));
+            form.setValue("aql", values.aql, { shouldDirty: true });
+            form.setValue("first_lot_min", values.first_lot_min, { shouldDirty: true });
+            form.setValue("ranges", values.ranges, { shouldDirty: true });
+            form.clearErrors(["aql", "first_lot_min", "ranges"]);
+            setMatrixAql(values.aql);
+        } catch {
+            form.setValue("aql", matrixAql);
+            form.setError("aql", { type: "iso-matrix", message: "Matriks ISO gagal dimuat. Pilih Nilai AQL lagi." });
+        }
+    };
+    const closeRefill = () => {
+        // "Batal" keeps the AQL value of the cells on screen, and with it every correction (AC5).
+        if (!refillConfirmed.current) form.setValue("aql", matrixAql);
+        refillConfirmed.current = false;
+        setPendingAql(null);
+    };
     return <>
         <Form methods={form} noValidate className="flex min-w-0 flex-col gap-5"
             onSubmit={form.handleSubmit(values => {
-                const { aql } = values;
-                if (!locked && !stale && aql !== null) return onSave(toSamplingStandardRequest({ ...values, aql }), form.setError);
+                const { aql: chosen } = values;
+                if (!locked && !stale && chosen !== null) return onSave(toSamplingStandardRequest({ ...values, aql: chosen }), form.setError);
             })}>
             {errors.root?.message && <MutationOutcomeNotice title={errors.root.message} />}
             <Card>
                 <CardHeader><h2 className="text-base font-semibold">Info Umum</h2></CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <InputForm control={control} name="name" label="Nama Versi" required maxLength={QC_SAMPLING_NAME_MAX} readOnly={locked} />
+                    <SelectForm control={control} name="aql" label="Nilai AQL" required placeholder="Pilih Nilai AQL" options={aqlOptions}
+                        error={errors.aql} disabled={locked} description={aql === null ? AQL_REFILL_MESSAGE : undefined}
+                        onValueChange={value => {
+                            const next = aqlOptions.find(option => String(option.value) === value)?.value;
+                            if (next !== undefined && next !== matrixAql) setPendingAql(next);
+                        }} />
                     <SelectForm control={control} name="default_level" label="Level Inspeksi" required disabled={locked}
-                        options={QCInspectionLevel.map(level => ({ value: level, label: level }))} error={errors.default_level} />
-                    <InputForm control={control} type="number" name="aql" label="Nilai AQL" required step="any" blankNumberValue={null} readOnly={locked} />
+                        options={levelOptions} error={errors.default_level} />
                     <InputForm control={control} type="number" name="full_inspection_limit" label="Batas Inspeksi Penuh" required min={0} blankNumberValue={null} readOnly={locked} />
                     <InputForm control={control} name="document_code" label="Kode Dokumen" maxLength={QC_SAMPLING_TEXT_MAX.document_code} readOnly={locked} />
                     <InputForm control={control} name="revision" label="Revisi" maxLength={QC_SAMPLING_TEXT_MAX.revision} readOnly={locked} />
@@ -65,6 +104,9 @@ export function SamplingStandardEditForm({ version, uncertain, busy, stale, canR
                     : <Button type="submit" variant="success" disabled={busy || stale}>{busy ? "Menyimpan..." : "Simpan"}</Button>}
             </footer>
         </Form>
+        <ConfirmDialog open={pendingAql !== null} onOpenChange={open => { if (!open) closeRefill(); }} title="Isi ulang matriks?"
+            description={`Semua sel diisi ulang dari tabel ISO untuk AQL ${formatAql(pendingAql ?? 0)}. Koreksi sel akan hilang.`}
+            confirmLabel="Isi Ulang" onConfirm={() => pendingAql === null ? undefined : refill(pendingAql)} />
         <ConfirmDialog {...guard.discard} title="Buang perubahan?" description="Perubahan pada draft ini akan hilang."
             confirmLabel="Buang" variant="destructive" />
         <ConfirmDialog {...guard.leave} title="Tinggalkan halaman tanpa menyimpan?" description="Perubahan pada draft ini akan hilang."
