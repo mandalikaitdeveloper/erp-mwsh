@@ -4,11 +4,13 @@ import { InputForm } from "@/components/ui/form/input";
 import { Label } from "@/components/ui/label";
 import type { DecisionStandard } from "../incoming-decision-plans";
 import type { DecisionValues } from "../incoming-forms";
-import { SamplingStandardCombobox } from "./incoming-sampling-standard-combobox";
+import { SamplingStandardCombobox, type StandardSearch } from "./incoming-sampling-standard-combobox";
 
 // ui.md → Keputusan Kualitas: version, per lot, plan refresh. The reason holds at most 500 characters (BR13).
 const REASON_LABEL = "Alasan memakai standar ini";
 const REASON_MAX = 500;
+// README → Coverage C10: "Riwayat" shows the free reason to every Incoming reader.
+const REASON_HINT = "Alasan tampil di Riwayat. Jangan isi data pribadi.";
 const labelClass = "text-[10px] font-extrabold uppercase text-muted-foreground";
 
 type Choice = {
@@ -18,9 +20,24 @@ type Choice = {
   selectedName?: string;
   disabled: boolean;
   readFailed: boolean;
+  search: StandardSearch;
   onRetry: () => void;
   onChange: (standard: string) => void;
 };
+
+function ReasonField({ name, hintId, control, disabled }: {
+  name: "standard_reason" | `rows.${number}.standard_reason`;
+  hintId: string;
+  control: Control<DecisionValues>;
+  disabled: boolean;
+}) {
+  return (
+    <div>
+      <InputForm name={name} control={control} label={REASON_LABEL} maxLength={REASON_MAX} required disabled={disabled} aria-describedby={hintId} />
+      <p id={hintId} className="mt-1 text-xs text-muted-foreground">{REASON_HINT}</p>
+    </div>
+  );
+}
 
 function PlanReadError({ onRetry }: { onRetry: () => void }) {
   return (
@@ -43,10 +60,10 @@ export function DecisionStandardField({ canChoose, defaultStandard, noStandard, 
     <div className="flex flex-col gap-2 rounded-md border border-border p-3">
       <Label htmlFor="decision-standard" className={labelClass}>Standar sampling</Label>
       <SamplingStandardCombobox id="decision-standard" label="Standar sampling" defaultStandard={defaultStandard} value={choice.value}
-        selectedName={choice.selectedName} disabled={choice.disabled} onChange={choice.onChange} />
+        selectedName={choice.selectedName} disabled={choice.disabled} search={choice.search} onChange={choice.onChange} />
       {choice.readFailed && <PlanReadError onRetry={choice.onRetry} />}
       {choice.value !== "" && (
-        <InputForm name="standard_reason" control={choice.control} label={REASON_LABEL} maxLength={REASON_MAX} required disabled={choice.disabled} />
+        <ReasonField name="standard_reason" hintId="decision-standard-reason-hint" control={choice.control} disabled={choice.disabled} />
       )}
     </div>
   );
@@ -79,11 +96,11 @@ export function LotStandardField({ index, lotSlug, lotCode, own, open, onOpen, o
         </Button>
       </div>
       <SamplingStandardCombobox id={id} label={`Standar sampling ${lotCode}`} defaultStandard={choice.defaultStandard}
-        value={own ?? choice.value} selectedName={choice.selectedName} disabled={choice.disabled} onChange={choice.onChange} />
+        value={own ?? choice.value} selectedName={choice.selectedName} disabled={choice.disabled} search={choice.search}
+        onChange={choice.onChange} />
       {choice.readFailed && <PlanReadError onRetry={choice.onRetry} />}
       {own !== null && own !== "" && (
-        <InputForm name={`rows.${index}.standard_reason`} control={choice.control} label={REASON_LABEL} maxLength={REASON_MAX} required
-          disabled={choice.disabled} />
+        <ReasonField name={`rows.${index}.standard_reason`} hintId={`${id}-reason-hint`} control={choice.control} disabled={choice.disabled} />
       )}
     </div>
   );

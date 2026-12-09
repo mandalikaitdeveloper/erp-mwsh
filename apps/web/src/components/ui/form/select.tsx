@@ -211,6 +211,9 @@ type SelectFilterProps = {
     onSearchChange?: (value: string) => void;
     searchMaxLength?: number;
     footer?: React.ReactNode;
+    // Server-side search (FU06): the caller gives the options that the server returned for the search text,
+    // so the list shows them as they are. Without it, the options are filtered locally by label.
+    serverSearch?: boolean;
 };
 
 export function SelectFilter({
@@ -231,6 +234,7 @@ export function SelectFilter({
     onSearchChange,
     searchMaxLength,
     footer,
+    serverSearch = false,
 }: SelectFilterProps) {
     const [open, setOpen] = React.useState(false);
     const [search, setSearch] = React.useState("");
@@ -248,7 +252,7 @@ export function SelectFilter({
     const selectedOption = options.find((opt) => String(opt.value) === String(value));
     const selectedLabel = selectedOption?.label ?? "";
 
-    const filteredOptions = canSearching
+    const filteredOptions = canSearching && !serverSearch
         ? options.filter((opt) => opt.label.toLowerCase().includes(search.trim().toLowerCase()))
         : options;
 

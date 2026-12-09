@@ -150,7 +150,7 @@ describe("incoming READ hooks", () => {
     it("T16 useIncomingSamplingPlans without a chosen version stays idle, also on a manual refetch", async () => {
         const { wrapper } = signedIn();
 
-        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", [""]), { wrapper });
+        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", [""], true), { wrapper });
         await act(async () => {
             await result.current.reads[0]!.refetch();
         });
@@ -162,7 +162,7 @@ describe("incoming READ hooks", () => {
     it("T16 useIncomingSamplingPlans reads the plans of the chosen version in the session scope (AC14)", async () => {
         const { wrapper, store } = signedIn();
 
-        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", ["kritis"]), { wrapper });
+        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", ["kritis"], true), { wrapper });
         await waitFor(() => expect(result.current.reads[0]!.isSuccess).toBe(true));
 
         expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual([["inc-1", "kritis", expect.any(Function)]]);
@@ -176,7 +176,7 @@ describe("incoming READ hooks", () => {
         const { wrapper } = signedIn();
         vi.mocked(incomingService.samplingPlans).mockImplementation(async (_slug, standard) => plansOf(standard));
 
-        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", ["kritis", "ketat"]), { wrapper });
+        const { result } = renderHook(() => useIncomingSamplingPlans("inc-1", ["kritis", "ketat"], true), { wrapper });
         await waitFor(() => expect(result.current.reads.every(read => read.isSuccess)).toBe(true));
 
         expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual([
@@ -191,7 +191,7 @@ describe("incoming READ hooks", () => {
         const fresh = { ...plansOf("kritis"), standard: { ...plansOf("kritis").standard, version_number: 3 } };
         vi.mocked(incomingService.samplingPlans).mockResolvedValueOnce(first).mockResolvedValueOnce(fresh);
 
-        const { result, rerender } = renderHook(({ standards }) => useIncomingSamplingPlans("inc-1", standards),
+        const { result, rerender } = renderHook(({ standards }) => useIncomingSamplingPlans("inc-1", standards, true),
             { wrapper, initialProps: { standards: [] as string[] } });
         await act(async () => { expect(await result.current.read("kritis")).toEqual(first); });
         rerender({ standards: ["kritis"] });
@@ -199,6 +199,20 @@ describe("incoming READ hooks", () => {
 
         expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual(Array(2).fill(["inc-1", "kritis", expect.any(Function)]));
         await waitFor(() => expect(result.current.reads[0]!.data).toEqual(fresh));
+    });
+
+    it("FE-fix-r1 F6 a closed dialog keeps the chosen versions idle, also when the detail is invalidated", async () => {
+        const { wrapper, client } = signedIn();
+        vi.mocked(incomingService.samplingPlans).mockImplementation(async (_slug, standard) => plansOf(standard));
+
+        const { result, rerender } = renderHook(({ enabled }) => useIncomingSamplingPlans("inc-1", ["kritis"], enabled),
+            { wrapper, initialProps: { enabled: true } });
+        await waitFor(() => expect(result.current.reads[0]!.isSuccess).toBe(true));
+        rerender({ enabled: false });
+        await act(() => client.invalidateQueries({ queryKey: ["qc.incoming", "detail", "inc-1"] }));
+
+        expect(result.current.reads[0]!.fetchStatus).toBe("idle");
+        expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual([["inc-1", "kritis", expect.any(Function)]]);
     });
 });
 

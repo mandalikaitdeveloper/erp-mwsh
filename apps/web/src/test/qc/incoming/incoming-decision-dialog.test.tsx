@@ -694,4 +694,203 @@ describe("T18 version choice", () => {
     }
     await waitFor(() => expect(listMock.mock.calls).toEqual([[listQuery()], [listQuery(1, "kri")]]));
   });
+
+  // ─── FE-fix-r1: CODE review r1 of the fe track, findings F2–F4 and F6–F9 ─────────────────────────────────────────
+  describe("FE-fix-r1", () => {
+    const ketatPlan = versionPlan(ketat, 1, "9".repeat(64));
+    const kritisDefault = { ...kritis, is_default: true };
+    const kritisDefaultKey = "8".repeat(64);
+    const kritisDefaultPlan = versionPlan(kritisDefault, 2, kritisDefaultKey);
+    const ketatDefaultKey = "7".repeat(64);
+    const ketatDefaultPlan = versionPlan({ ...ketat, is_default: true }, 1, ketatDefaultKey);
+    const unavailable = () => new ApiClientError(503, "Unavailable");
+    const hint = "Alasan tampil di Riwayat. Jangan isi data pribadi.";
+    // clearAllMocks keeps the once-queues: a case that stops early must not hand its queued answers to the next case.
+    beforeEach(() => {
+      for (const mock of [decideMock, samplingPlansMock, listMock]) mock.mockReset();
+      listMock.mockResolvedValue(listPage([umum, kritis]));
+      samplingPlansMock.mockResolvedValue(plansOf(kritis, { "lot-1": kritisPlan, "lot-2": kritisPlan }));
+    });
+    async function chooseKritis(data = oneLot()) {
+      const view = openChoice(data);
+      await pick("Kritis AQL 1,0");
+      await screen.findAllByText("Sampel 80 pcs · Ac 2 / Re 3");
+      return view;
+    }
+    async function lotChoice(option: string, code = "LOT-002") {
+      fireEvent.click(lotGroup(code).getByRole("button", { name: "Ubah standar" }));
+      await pick(option, `Standar sampling ${code}`);
+    }
+    async function reloadWith(view: ReturnType<typeof openChoice>, next: ResponseQCIncomingDTO) {
+      view.update(next);
+      await act(() => view.client.invalidateQueries({ queryKey: qcIncomingKeys.all }));
+    }
+
+    it("F2 BR14 after a 409 and a 503 read of the chosen version, offers Coba Lagi and takes the plans only after the reads end", async () => {
+      await chooseKritis();
+      select();
+      typeIn(reasonLabel, "Botol kaca, supplier baru");
+      decideMock.mockRejectedValueOnce(changed);
+      samplingPlansMock.mockRejectedValueOnce(unavailable());
+      click("Simpan");
+      await screen.findByText(warning);
+      expect(await screen.findByText("Rencana sampling terbaru gagal dimuat.")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
+      samplingPlansMock.mockRejectedValueOnce(notPublished);
+      click("Coba Lagi");
+      fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
+      expect(reload).toHaveBeenCalledTimes(2);
+      expect(samplingPlansMock).toHaveBeenCalledTimes(3);
+      expect(screen.getByText("Sampel 80 pcs · Ac 7 / Re 8")).toBeTruthy();
+      expect(combobox().textContent).toBe("Umum AQL 4,0 (Default)");
+      click("Simpan");
+      await expectSent(sent(decided("lot-1", kritisKey, chosen())), sent(decided("lot-1", umumKey)));
+    });
+
+    it("F2 another 409 reloads the detail and the chosen versions together", async () => {
+      await chooseKritis();
+      select();
+      typeIn(reasonLabel, "Botol kaca, supplier baru");
+      decideMock.mockRejectedValueOnce(new ApiClientError(409, "Data Incoming berubah", { code: "VERSION_CONFLICT" }));
+      click("Simpan");
+      await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(2));
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("F3 BR14 reads a version again when it is chosen again, and keeps the default when it left PUBLISHED", async () => {
+      await chooseKritis();
+      await pick("Umum AQL 4,0 (Default)");
+      await screen.findByText("Sampel 80 pcs · Ac 7 / Re 8");
+      samplingPlansMock.mockRejectedValueOnce(notPublished);
+      await pick("Kritis AQL 1,0");
+      expect(await screen.findByText("Rencana sampling gagal dimuat.")).toBeTruthy();
+      expect(samplingPlansMock.mock.calls).toEqual(Array(2).fill(["inc-1", "kritis", expect.any(Function)]));
+      expect(combobox().textContent).toBe("Umum AQL 4,0 (Default)");
+      expect(screen.getByText("Sampel 80 pcs · Ac 7 / Re 8")).toBeTruthy();
+      expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
+      select();
+      click("Simpan");
+      await expectSent(sent(decided("lot-1", umumKey)));
+    });
+
+    it("F3 merges a choice read with the running read of the same version", async () => {
+      const view = openChoice(planned([umumPlan, umumPlan], [1000, 1000]));
+      await lotChoice("Kritis AQL 1,0");
+      await lotGroup("LOT-002").findByText("Sampel 80 pcs · Ac 2 / Re 3");
+      let answer: (value: unknown) => void = () => undefined;
+      samplingPlansMock.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+      void view.client.invalidateQueries({ queryKey: qcIncomingKeys.all });
+      await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(2));
+      await pick("Kritis AQL 1,0");
+      await act(async () => answer(plansOf(kritis, { "lot-1": kritisPlan, "lot-2": kritisPlan })));
+      await lotGroup("LOT-001").findByText("Sampel 80 pcs · Ac 2 / Re 3");
+      expect(samplingPlansMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("F4 BR13 AC16 clears the reason when the chosen version changes, and sends the new version with its own reason", async () => {
+      listMock.mockResolvedValue(listPage([umum, kritis, ketat]));
+      await chooseKritis();
+      typeIn(reasonLabel, "Botol kaca, supplier baru");
+      samplingPlansMock.mockResolvedValueOnce(plansOf(ketat, { "lot-1": ketatPlan }));
+      await pick("Ketat AQL 0,65");
+      await screen.findByText("Sampel 80 pcs · Ac 1 / Re 2");
+      expect(screen.getByRole("textbox", { name: reasonLabel })).toHaveProperty("value", "");
+      select();
+      click("Simpan");
+      expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+      expect(decideMock).not.toHaveBeenCalled();
+      typeIn(reasonLabel, "Uji ketat supplier baru");
+      click("Simpan");
+      await expectSent(sent(decided("lot-1", ketatPlan.plan_key, { sampling_standard_slug: "ketat", sampling_reason: "Uji ketat supplier baru" })));
+    });
+
+    it("F4 BR13 a dialog choice that became the default after a reload is sent as the default, without its reason", async () => {
+      const view = await chooseKritis();
+      typeIn(reasonLabel, "Botol kaca, supplier baru");
+      samplingPlansMock.mockResolvedValue(plansOf(kritisDefault, { "lot-1": kritisDefaultPlan }));
+      await reloadWith(view, planned([kritisDefaultPlan], [1000]));
+      fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
+      expect(combobox().textContent).toBe("Kritis AQL 1,0 (Default)");
+      expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
+      select();
+      click("Simpan");
+      await expectSent(sent(decided("lot-1", kritisDefaultKey)));
+    });
+
+    it("F4 BR13 a lot choice that became the default after a reload is sent as the default, without its reason", async () => {
+      const view = openChoice(planned([umumPlan, umumPlan], [1000, 1000]));
+      await lotChoice("Kritis AQL 1,0");
+      await lotGroup("LOT-002").findByText("Sampel 80 pcs · Ac 2 / Re 3");
+      typeIn(reasonLabel, "Lot retur supplier", lotGroup("LOT-002"));
+      samplingPlansMock.mockResolvedValue(plansOf(kritisDefault, { "lot-1": kritisDefaultPlan, "lot-2": kritisDefaultPlan }));
+      await reloadWith(view, planned([kritisDefaultPlan, kritisDefaultPlan], [1000, 1000]));
+      fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
+      expect(combobox("Standar sampling LOT-002").textContent).toBe("Kritis AQL 1,0 (Default)");
+      expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
+      select(1);
+      click("Simpan");
+      await expectSent(sent(decided("lot-2", kritisDefaultKey)));
+    });
+
+    it("F6 FD06 reads no chosen version while the dialog is closed and the detail is invalidated", async () => {
+      const view = await chooseKritis();
+      expect(samplingPlansMock).toHaveBeenCalledTimes(1);
+      view.update(oneLot(), false);
+      await act(() => view.client.invalidateQueries({ queryKey: qcIncomingKeys.detail("inc-1") }));
+      expect(samplingPlansMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("F7 FU06 shows every version that the server returns for the term, without a local filter", async () => {
+      const sigma = standardOf("os", "ΟΣ", 4, false);
+      listMock.mockImplementation(async ({ search }: { search?: string }) => search ? listPage([sigma]) : listPage([umum, kritis]));
+      openChoice(oneLot());
+      await waitFor(() => expect(combobox().hasAttribute("disabled")).toBe(false));
+      fireEvent.click(combobox());
+      fireEvent.change(await screen.findByPlaceholderText("Cari..."), { target: { value: "Σ" } });
+      expect(await screen.findByRole("option", { name: "ΟΣ" })).toBeTruthy();
+      expect(listMock.mock.calls).toEqual([[listQuery()], [listQuery(1, "Σ")]]);
+    });
+
+    it("F7 FU04 shows the load and the failure of the active term, and Simpan waits for the failed term", async () => {
+      let refuse: (error: Error) => void = () => undefined;
+      listMock.mockImplementation(({ search }: { search?: string }) => search
+        ? new Promise((_, reject) => { refuse = reject; }) : Promise.resolve(listPage([umum, kritis])));
+      openChoice(oneLot());
+      await waitFor(() => expect(combobox().hasAttribute("disabled")).toBe(false));
+      fireEvent.click(combobox());
+      fireEvent.change(await screen.findByPlaceholderText("Cari..."), { target: { value: "kri" } });
+      expect(await screen.findByText("Memuat standar sampling...")).toBeTruthy();
+      await act(async () => refuse(unavailable()));
+      expect(await screen.findByText("Standar sampling gagal dimuat.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Simpan", hidden: true })).toHaveProperty("disabled", true);
+      listMock.mockImplementation(async () => listPage([kritis]));
+      click("Coba Lagi");
+      expect(await screen.findByRole("option", { name: "Kritis AQL 1,0" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Simpan", hidden: true })).toHaveProperty("disabled", false);
+    });
+
+    it("F8 marks Rencana berubah only on the lot on the default when the default moves", async () => {
+      const view = openChoice(planned([umumPlan, umumPlan], [1000, 1000]));
+      await lotChoice("Kritis AQL 1,0");
+      await lotGroup("LOT-002").findByText("Sampel 80 pcs · Ac 2 / Re 3");
+      typeIn(reasonLabel, "Lot retur supplier", lotGroup("LOT-002"));
+      await reloadWith(view, planned([ketatDefaultPlan, ketatDefaultPlan], [1000, 1000]));
+      fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
+      expect(lotGroup("LOT-001").getByText("Rencana berubah")).toBeTruthy();
+      expect(lotGroup("LOT-002").queryByText("Rencana berubah")).toBeNull();
+      select(0); select(1);
+      click("Simpan");
+      await expectSent(sent(decided("lot-1", ketatDefaultKey), decided("lot-2", kritisKey, chosen("Lot retur supplier"))));
+    });
+
+    it("F9 C10 tells the user to keep personal data out of the dialog and the lot reason", async () => {
+      await chooseKritis(planned([umumPlan, umumPlan], [1000, 1000]));
+      await lotChoice("Kritis AQL 1,0");
+      const fields = await screen.findAllByRole("textbox", { name: reasonLabel });
+      expect(fields).toHaveLength(2);
+      for (const field of fields) {
+        expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toBe(hint);
+      }
+    });
+  });
 });

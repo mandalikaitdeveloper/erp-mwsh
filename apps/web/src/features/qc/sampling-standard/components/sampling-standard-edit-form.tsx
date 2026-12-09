@@ -42,48 +42,55 @@ export function SamplingStandardEditForm({ version, uncertain, busy, stale, canR
     const guard = usePanelGuard({ dirty: isDirty || uncertain, onClose: onCancel });
     const locked = uncertain || busy;
     const readIsoMatrix = useSamplingStandardIsoMatrix();
-    // The AQL value of the cells on screen. A new value refills them only after the confirm (BR6, AC5).
-    const [matrixAql, setMatrixAql] = useState(() => form.getValues("aql"));
+    // BR6, AC5: the form "aql" is the AQL value of the cells on screen. The select holds the candidate in its own control,
+    // outside the form values, until the ISO cells of the candidate arrive; then the AQL value and the cells change together.
+    const picker = useForm<{ aql: QCSamplingAqlDTO | null }>({ defaultValues: { aql: form.getValues("aql") } });
     const [pendingAql, setPendingAql] = useState<QCSamplingAqlDTO | null>(null);
-    const refillConfirmed = useRef(false);
+    // "Simpan" waits while a confirmed refill reads the matrix, also after Escape closed the confirm.
+    const [refilling, setRefilling] = useState(false);
+    const refillRunning = useRef(false);
     const aql = useWatch({ control, name: "aql" });
+    const showFormAql = () => picker.setValue("aql", form.getValues("aql"));
 
     const refill = async (next: QCSamplingAqlDTO) => {
-        refillConfirmed.current = true;
+        refillRunning.current = true;
+        setRefilling(true);
         try {
             const values = isoMatrixFormRanges(await readIsoMatrix(next));
             form.setValue("aql", values.aql, { shouldDirty: true });
             form.setValue("first_lot_min", values.first_lot_min, { shouldDirty: true });
             form.setValue("ranges", values.ranges, { shouldDirty: true });
             form.clearErrors(["aql", "first_lot_min", "ranges"]);
-            setMatrixAql(values.aql);
         } catch {
-            form.setValue("aql", matrixAql);
             form.setError("aql", { type: "iso-matrix", message: "Matriks ISO gagal dimuat. Pilih Nilai AQL lagi." });
+        } finally {
+            refillRunning.current = false;
+            setRefilling(false);
+            showFormAql();
         }
     };
     const closeRefill = () => {
-        // "Batal" keeps the AQL value of the cells on screen, and with it every correction (AC5).
-        if (!refillConfirmed.current) form.setValue("aql", matrixAql);
-        refillConfirmed.current = false;
+        // "Batal" keeps the AQL value of the cells on screen, and with it every correction (AC5). A running refill
+        // shows its own result when its read ends.
+        if (!refillRunning.current) showFormAql();
         setPendingAql(null);
     };
     return <>
         <Form methods={form} noValidate className="flex min-w-0 flex-col gap-5"
             onSubmit={form.handleSubmit(values => {
                 const { aql: chosen } = values;
-                if (!locked && !stale && chosen !== null) return onSave(toSamplingStandardRequest({ ...values, aql: chosen }), form.setError);
+                if (!locked && !stale && !refilling && chosen !== null) return onSave(toSamplingStandardRequest({ ...values, aql: chosen }), form.setError);
             })}>
             {errors.root?.message && <MutationOutcomeNotice title={errors.root.message} />}
             <Card>
                 <CardHeader><h2 className="text-base font-semibold">Info Umum</h2></CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <InputForm control={control} name="name" label="Nama Versi" required maxLength={QC_SAMPLING_NAME_MAX} readOnly={locked} />
-                    <SelectForm control={control} name="aql" label="Nilai AQL" required placeholder="Pilih Nilai AQL" options={aqlOptions}
-                        error={errors.aql} disabled={locked} description={aql === null ? AQL_REFILL_MESSAGE : undefined}
+                    <SelectForm control={picker.control} name="aql" label="Nilai AQL" required placeholder="Pilih Nilai AQL" options={aqlOptions}
+                        error={errors.aql} disabled={locked || refilling} description={aql === null ? AQL_REFILL_MESSAGE : undefined}
                         onValueChange={value => {
                             const next = aqlOptions.find(option => String(option.value) === value)?.value;
-                            if (next !== undefined && next !== matrixAql) setPendingAql(next);
+                            if (next !== undefined && next !== form.getValues("aql")) setPendingAql(next);
                         }} />
                     <SelectForm control={control} name="default_level" label="Level Inspeksi" required disabled={locked}
                         options={levelOptions} error={errors.default_level} />
@@ -101,7 +108,7 @@ export function SamplingStandardEditForm({ version, uncertain, busy, stale, canR
             <footer className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-background py-3">
                 <Button type="button" variant="outline" disabled={locked} onClick={guard.requestClose}>Batal</Button>
                 {uncertain ? canResend && <Button type="button" disabled={busy} onClick={() => void onSave(undefined, form.setError)}>Kirim Ulang</Button>
-                    : <Button type="submit" variant="success" disabled={busy || stale}>{busy ? "Menyimpan..." : "Simpan"}</Button>}
+                    : <Button type="submit" variant="success" disabled={busy || stale || refilling}>{busy ? "Menyimpan..." : "Simpan"}</Button>}
             </footer>
         </Form>
         <ConfirmDialog open={pendingAql !== null} onOpenChange={open => { if (!open) closeRefill(); }} title="Isi ulang matriks?"

@@ -126,7 +126,8 @@ export function useIncomingDecide(slug: string, onRefreshResult?: (fresh: boolea
 // The plans of the chosen versions for "Keputusan Kualitas" (BR12, BR14), one read per version. No request without a
 // version or a session. read() takes a fresh read for a choice change; the reads stay mounted, so a reload of the detail
 // compares each chosen version with a new read (ui.md → comparison). A mounted read does not repeat read().
-export function useIncomingSamplingPlans(slug: string, standards: readonly string[]) {
+// enabled false (a closed dialog, or no choose key) keeps every read idle, also when the detail is invalidated (FD06).
+export function useIncomingSamplingPlans(slug: string, standards: readonly string[], enabled: boolean) {
   const store = useStore();
   const scope = useAuthScope();
   const client = useQueryClient();
@@ -134,7 +135,7 @@ export function useIncomingSamplingPlans(slug: string, standards: readonly strin
   const reads = useQueries({
     queries: standards.map(standard => {
       const query = options(standard);
-      return { ...query, queryFn: standard && scope ? query.queryFn : skipToken, refetchOnMount: false };
+      return { ...query, queryFn: enabled && standard && scope ? query.queryFn : skipToken, refetchOnMount: false };
     }),
   });
   const read = (standard: string) => client.query({ ...options(standard), staleTime: 0 });

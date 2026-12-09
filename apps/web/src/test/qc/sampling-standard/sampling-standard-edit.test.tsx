@@ -266,6 +266,47 @@ it("T17 keeps the AQL value and the cells when the iso-matrix read fails", async
     expect(field("Nilai AQL").textContent).toContain("4,0");
     expect(cellOnScreen("281–500", "III")).toEqual(["50", "5", "Re 6"]);
 });
+// FE-fix-r1 F1 (BR6, AC5): the candidate AQL stays out of the form until its ISO cells arrive; Simpan waits for the refill.
+async function refillPending() {
+    let answer: (matrix: ReturnType<typeof isoMatrix>) => void = () => undefined;
+    let refuse: (error: Error) => void = () => undefined;
+    service.isoMatrix.mockReturnValueOnce(new Promise((resolve, reject) => { answer = resolve; refuse = reject; }));
+    await editCorrected();
+    await chooseAql("1,0");
+    fireEvent.click(within(refillDialog()).getByRole("button", { name: "Isi Ulang" }));
+    fireEvent.keyDown(refillDialog(), { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    return { answer: (matrix: ReturnType<typeof isoMatrix>) => act(async () => answer(matrix)), refuse: (error: Error) => act(async () => refuse(error)) };
+}
+it("FE-fix-r1 F1 AC5 Escape during a pending iso-matrix read holds Simpan, then applies AQL 1,0 with its cells together", async () => {
+    const read = await refillPending();
+    expect(button("Simpan")).toHaveProperty("disabled", true);
+    expect(cellOnScreen("281–500", "III")).toEqual(["50", "5", "Re 6"]);
+    await read.answer(isoMatrix(1));
+    await waitFor(() => expect(cellOnScreen("281–500", "III")).toEqual(["80", "2", "Re 3"]));
+    expect(field("Nilai AQL").textContent).toContain("1,0");
+    expect(button("Simpan")).toHaveProperty("disabled", false);
+    click("Simpan");
+    await waitFor(() => expect(service.save).toHaveBeenCalledOnce());
+    const body = service.save.mock.calls[0]![1] as RequestQCSamplingStandardSaveDTO;
+    expect(body.aql).toBe(1);
+    expect(body.ranges).toEqual(isoMatrix(1).ranges.map(range => ({
+        lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })),
+    })));
+});
+it("FE-fix-r1 F1 AC5 a failed read after Escape keeps AQL 4,0 and the correction, and Simpan sends them", async () => {
+    const read = await refillPending();
+    expect(button("Simpan")).toHaveProperty("disabled", true);
+    await read.refuse(new Error("offline"));
+    expect(await screen.findByText("Matriks ISO gagal dimuat. Pilih Nilai AQL lagi.")).toBeTruthy();
+    expect(field("Nilai AQL").textContent).toContain("4,0");
+    expect(cellOnScreen("281–500", "III")).toEqual(["50", "5", "Re 6"]);
+    click("Simpan");
+    await waitFor(() => expect(service.save).toHaveBeenCalledOnce());
+    const body = service.save.mock.calls[0]![1] as RequestQCSamplingStandardSaveDTO;
+    expect(body.aql).toBe(4);
+    expect(body.ranges.find(range => range.lot_min === 281)?.cells.find(cell => cell.level === "III")).toEqual({ level: "III", sample_size: 50, ac: 5 });
+});
 it("T17 AC1 a legacy draft refilled with AQL 4,0 shows 3.201–10.000 × III as 315 / 21 / 22", async () => {
     version = legacyVersion({ slug, status: "DRAFT", version_number: null, published_by: null, published_at: null });
     await edit();
