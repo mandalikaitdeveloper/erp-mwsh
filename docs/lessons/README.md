@@ -555,3 +555,4 @@ Lesson ids on staging differ from main for these lessons:
 | L516 | 2026-12-08 | process | When a design renames an endpoint, list every old response field and keep or drop each one. | endpoint, rename, response, fields, design, contract | active |
 | L517 | 2026-12-08 | docs | Before you commit a generated QA table, check every row has the header cell count. | qa, report, table, pipe, markdown, generated | active |
 | L518 | 2026-12-08 | tooling | Resolve relative imports and follow factory handlers through the type checker; report a shape the gate cannot resolve. | S1, R002, BSEC005, F002, archunit, check-conventions, relative import, factory handler, processor, gate gap, audit | active |
+| L519 | 2026-12-09 | process | After a branch gets a second unapproved plan, commit no work file until it is approved; check:plan-gate reads every plan. | check:plan-gate, escalation, second-plan, plan-mini, merge-fix, branch-finish | active |
