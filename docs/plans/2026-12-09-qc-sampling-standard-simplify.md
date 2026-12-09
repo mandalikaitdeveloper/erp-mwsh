@@ -175,7 +175,7 @@ Notes:
 - Team mode: team (from `docs/team.md` at `origin/main`)
 - Positions: `SA=kujangga; ARC=kujangga; BE=kujangga; FE=kujangga; QA=kujangga`
 - QA report: `docs/qa/<YYYY-MM-DD>-qc-sampling-standard-simplify.md` (black box AC1–AC33, white box BR1–BR20)
-- Contract SHA: `PENDING`
+- Contract SHA: eb43dcb2b
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
@@ -184,6 +184,61 @@ Notes:
   - fe (worktree `cusk-fe`): Vitest only, no database and no Redis
   - Parallel API suite (`bun run --cwd apps/api test`, Redis 6380, index per worker): one runner at a time; contract first, then be, then the QA baseline
 - Fallback code reviewer: agy is not usable on Orca 1.4.284 (`agent_unconfigured`, probe 2026-12-09). If codex fails twice, the orchestrator stops and asks the user
+
+## Contract hand-off (T6)
+
+Contract SHA: eb43dcb2b (`feat(qc): contract lock for sampling standard simplify`). The type
+check of both apps fails only in these caller files (L115). T7 fixes the `apps/api` list first,
+T16 the `apps/web` list. Full compiler text: the T4 worker report (Orca message
+msg_36d21161d67b).
+
+apps/api (40):
+- src/modules/application/qc/internal/sampling-standard-seed.shared.ts:62 TS2322 create data lacks required name (QCSamplingStandardCreateInput)
+- src/modules/application/qc/internal/sampling-standard.shared.ts:154 TS2353 is_active unknown in the version DTO; :174 TS2322 cells lack iso_sample_size/iso_ac/is_corrected; :187 TS2339 is_active
+- src/modules/application/qc/sampling-standard/sampling-standard.route.ts:43,51,59,67 TS2551 PERMISSIONS.qc.samplingStandardManage gone
+- src/modules/application/qc/sampling-standard/sampling-standard.service.ts:281 TS2322 create data lacks name; :318 TS2339 effective_from not on the save DTO
+- src/test/qc/sampling-standard/sampling-standard.fixture.ts:469 TS2322 number not assignable to the six-AQL literal
+- src/test/qc/sampling-standard/sampling-standard.idempotency.test.ts:57 TS2345 old create body {idempotency_key}; :90 TS2339 is_active
+- src/test/qc/sampling-standard/sampling-standard.publish.test.ts:73 TS2345 old create body; :78,252,499 TS2353 effective_from in the save DTO; :130,239 TS2339 is_active; :414,415,416 TS2769 cells lack the ISO fields
+- src/test/qc/sampling-standard/sampling-standard.routes.test.ts:56,58 TS2551 samplingStandardManage
+- src/test/qc/sampling-standard/sampling-standard.seed.test.ts:206 TS2345 old create body; :456 TS2769 overload (cells/aql)
+- src/test/qc/sampling-standard/sampling-standard.service.test.ts:67 TS2345 old create body; :118,120,172,205,386,388,411,415,587 TS2769 cells lack the ISO fields or aql literal; :134,247,748,752 TS2339 is_active
+apps/web (31):
+- src/features/qc/sampling-standard/components/sampling-standard-actions.tsx:23,44 TS2551 samplingStandardManage
+- …/components/sampling-standard-create.tsx:18,49 TS2551 samplingStandardManage
+- …/components/sampling-standard-edit-form.tsx:51 TS2322 "effective_from" not a save field; :52 TS2339 errors.effective_from
+- …/components/sampling-standard-list-page.tsx:29 TS2551 samplingStandardManage; :95 TS7053 status map lacks ARCHIVED
+- …/components/sampling-standard-list-table.tsx:33 TS7053 status map lacks ARCHIVED; :34 TS2339 is_active
+- …/components/sampling-standard-page.tsx:59 TS2551 samplingStandardManage; :212 TS7053 status map lacks ARCHIVED; :213 TS2339 is_active
+- src/features/qc/sampling-standard/sampling-standard-form.ts:28 TS2322 number not assignable to the six-AQL literal
+- src/features/qc/sampling-standard/sampling-standard.labels.ts:7 TS1360 standardStatus misses ARCHIVED for Record<status>
+- src/features/qc/sampling-standard/use.sampling-standard.ts:76 TS2345 old create body {idempotency_key}
+- src/test/layout/sidebar.permissions.test.ts:98 TS2551 samplingStandardManage
+- src/test/qc/sampling-standard/sampling-standard-access.test.tsx:29 TS2322 cells lack the ISO fields
+- src/test/qc/sampling-standard/sampling-standard-edit.test.tsx:43,86 TS2322 cells lack the ISO fields; :53 TS2353 is_active
+- src/test/qc/sampling-standard/sampling-standard-form.test.ts:37 TS2345 form value vs new save body
+- src/test/qc/sampling-standard/sampling-standard-list-page.test.tsx:27,33 TS2353 is_active
+- src/test/qc/sampling-standard/sampling-standard-page.test.tsx:28 TS2322 cells lack the ISO fields; :36,205 TS2353 is_active
+- src/test/qc/sampling-standard/sampling-standard.service.test.ts:24 TS2353, :30 TS2339 effective_from; :53 TS2345 old create body
+- src/test/qc/sampling-standard/use.sampling-standard.test.tsx:28 TS2353 effective_from
+No incoming caller breaks: the incoming change is additive.
+
+Exact-list and narrowing hits (L148, from the T4 report):
+- Fixed in T4: packages/shared/src/rbac/permissions.test.ts (qc key count 22→25; T6.13 manage test replaced); sampling-standard.schema.test.ts (T6.5 aql range, T6.8 ARCHIVED false → true, response fixtures).
+- FE T16: apps/web/src/test/rbac/permission-scopes.test.ts:79 toHaveLength(22) fails, verified by vitest. Line :74 classifies the removed manage key by prefix and still passes; "covers the static registry" passes.
+- FE T16: apps/web/src/test/layout/sidebar.permissions.test.ts:98; apps/web/src/features/qc/sampling-standard/sampling-standard.labels.ts standardStatus Record (TS1360/TS7053).
+- BE T9, semantic, no type error: apps/api/src/modules/application/qc/sampling-standard/sampling-standard.service.ts:107. lockDraft checks only status === "PUBLISHED", so an ARCHIVED row passes as a draft. The DB guard still refuses the write with published_frozen.
+- BE T7/T9: qc/internal/sampling-standard.shared.ts computes is_active from effective_from (the old active rule). The service maps published_fields_check and publish_ranges; both names are kept (the check is recreated with the same name).
+- L137: only apps/api/prisma/seed-data/qc-sampling-standard.ts (effective_from, calls the seed shared function; BE T7). Only roles.permissions stores app keys.
+- No break: database.test.ts T9.11 lists FKs only; the qc-incoming migration test QC_ENUMS excludes the sampling enums; qc-sampling-standard.migration.test.ts runs only the old migration in a scratch schema.
+
+Deviations recorded for the records task (T21):
+- The trigram index `qc_sampling_standards_name_trgm` is on `name`, not `lower(name)`; the list
+  `search` uses `ILIKE`. `data.md` → Data rules changes to match.
+- `qc:incoming:sampling-choose` also depends on `qc:incoming:read` (rbac scope read key), on top
+  of A3. The README → Actors and permissions changes to match.
+- Deploy note: an access token keeps its permission list for up to 900 s, so a role that held
+  `qc:sampling-standard:manage` gets the three new keys at its next token refresh.
 
 ## Ledger
 
@@ -198,3 +253,6 @@ Notes:
 | review-PLAN | 1 | codex:gpt-6.1-sol high | 52bd6ca09 | Orca worker ctx_1a5f0f4bcf16 | REVISE, 8 | 8 medium, 3 low; all accepted ([r1](../reviews/2026-12-09-qc-sampling-standard-simplify-plan-r1.md)) |
 | review-PLAN | 2 | codex:gpt-6.1-sol high | a5df2da99 | Orca worker ctx_e21f3eef5fc3 | APPROVED, 0 | 2 low (F9 citations, F12 grep scope), fixed after the round ([r2](../reviews/2026-12-09-qc-sampling-standard-simplify-plan-r2.md)) |
 | launch | O3 | claude:claude-opus-5-5 | 93cbc46db | readiness probes on Orca 1.4.284 | 0 | claude opus-5-5 worker pass; codex gpt-6.2-sol reviewer pass; codex gpt-6.1-sol pass in use; agy fail (`agent_unconfigured`); `docs/testing/agent-transport-probes.md` |
+| launch | T4 (phase A) | claude:claude-opus-5-5 | 489f70981 → uncommitted | Orca ctx_12d31af077d1; then orchestrator `prisma migrate diff` into two folders | 0 | schema.prisma matches data.md; first turn lost to ENOTFOUND, resumed in the same terminal; `worker_done` lost to a host sleep, diff checked by the orchestrator; raw diff held 3 unintended DROP INDEX statements, removed in phase B |
+| task | T4 | claude:claude-opus-5-5 | 489f70981 → eb43dcb2b | Orca ctx_adbd1e37738f: migrate deploy dev and test; migrate status; prisma generate; test:migration; shared test src/qc src/rbac; shared gate; check:parity; api build; turbo typecheck api+web (8 GB heap) | 0 (build and typecheck 2: caller errors only, api 40, web 31, shared 0) | RED 7 fail + 2 load errors → GREEN 285 pass; test:migration 498 pass; migration probe 18 refusals; orchestrator rerun: shared 285 pass, check:parity 0 |
+| hand-off | T6 | claude:claude-opus-5-5 | eb43dcb2b | contract hand-off section | 0 | next BE and FE (kujangga) |
