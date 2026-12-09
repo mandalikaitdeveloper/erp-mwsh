@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn
 import pg from "pg";
 import {
     QueryQCIncomingSchema,
+    ResponseQCIncomingSamplingPlansSchema,
     ResponseQCIncomingSchema,
     type QCSamplingPlanDTO,
     type QCSamplingPlanNotApplicableDTO,
@@ -9,8 +10,10 @@ import {
     type QCSamplingPlanStoredDTO,
     type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import {
+    commitTemplateDraft,
     commitTemplateVersion,
     connectTestClient,
     matrixOf,
@@ -18,8 +21,19 @@ import {
     type PlanValues,
     type StandardRow,
 } from "../sampling-standard/sampling-standard.fixture.js";
-import { SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { cleanupPlanIncoming, seedPlanIncoming, type PlanItemInput, type PlanLotInput, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import {
+    cleanupPlanIncoming,
+    commitArchive,
+    commitDefaultMove,
+    countedLot,
+    publishNamedVersion,
+    seedPlanIncoming,
+    type PlanItemInput,
+    type PlanLotInput,
+    type SeededPlanIncoming,
+    type StoredPlanInput,
+} from "./incoming.sampling-plan.fixture.js";
 
 // T14 (plan 2026-12-04-qc-sampling-standard): the sampling plan of each lot in the Incoming detail
 // (docs/modules/qc/sampling-standard/api.md → Sampling plan in the Incoming detail, Plan key; flow.md → Main flow — plan of a lot).
@@ -64,7 +78,15 @@ const publishVersion = (versionNumber: number, input: { effective_from?: string;
     });
 
 const pcsItem = (...lots: PlanLotInput[]): PlanItemInput => ({ rm_unit: "PCS", lots });
-const label = (standard: StandardRow, versionNumber: number) => ({ slug: standard.slug, version_number: versionNumber, document_code: "IK.QC.01.01", revision: "Rev 00" });
+/**
+ * The version of a stored plan. Without `name`, the fixture name: the slug of the version (sampling-standard.fixture.ts →
+ * standardInsert).
+ */
+const label = (standard: StandardRow, versionNumber: number, name = standard.slug) => ({
+    slug: standard.slug, version_number: versionNumber, document_code: "IK.QC.01.01", revision: "Rev 00", name,
+});
+/** The version of a live plan: the stored label and the default mark of today (plan 2026-12-09, api.md → Sampling plan). */
+const liveLabel = (standard: StandardRow, versionNumber: number, isDefault = true) => ({ ...label(standard, versionNumber), is_default: isDefault });
 
 /** A stored plan row of Level III without a full inspection: n unit and Ac equal the cell values. */
 const storedRow = (standard: StandardRow, lotQty: number, range: [number, number | null], sampleSize: number, ac: number): PlanValues => ({
@@ -80,10 +102,13 @@ const storedRow = (standard: StandardRow, lotQty: number, range: [number, number
     full_inspection_reason: null,
 });
 
-/** The wire form of a stored plan row of `storedRow`. */
-const storedPlan = (standard: StandardRow, versionNumber: number, row: PlanValues): QCSamplingPlanStoredDTO => ({
+/**
+ * The wire form of a stored plan row of `storedRow`. A row without `was_default` and `chosen_reason` is a plan stored
+ * before plan 2026-12-09: both read empty, so it shows no default mark (AC31).
+ */
+const storedPlan = (standard: StandardRow, versionNumber: number, row: StoredPlanInput, name = standard.slug): QCSamplingPlanStoredDTO => ({
     state: "APPLICABLE",
-    standard: label(standard, versionNumber),
+    standard: label(standard, versionNumber, name),
     level: row.level,
     lot_min: row.lot_min,
     lot_max: row.lot_max,
@@ -95,6 +120,8 @@ const storedPlan = (standard: StandardRow, versionNumber: number, row: PlanValue
     ac: row.ac,
     re: row.ac + 1,
     full_inspection: row.full_inspection_reason,
+    was_default: row.was_default ?? null,
+    chosen_reason: row.chosen_reason ?? null,
 });
 
 /** The wire form of a NOT_APPLICABLE plan (api.md → state table rows 2 to 5): UNIT_NOT_PCS also shows the effective unit. */
@@ -114,7 +141,7 @@ describe("T14.1 provisional and counted (AC13)", () => {
 
         expect(await planOf(seeded)).toEqual({
             state: "APPLICABLE",
-            standard: label(version, 1),
+            standard: liveLabel(version, 1),
             level: "III",
             lot_min: 151,
             lot_max: 280,
@@ -136,7 +163,7 @@ describe("T14.1 provisional and counted (AC13)", () => {
 
         expect(await planOf(seeded)).toEqual({
             state: "APPLICABLE",
-            standard: label(version, 1),
+            standard: liveLabel(version, 1),
             level: "III",
             lot_min: 91,
             lot_max: 150,
@@ -168,9 +195,11 @@ describe("T14.2 ranges (AC14)", () => {
     });
 });
 
-// ─── T14.3: the day of the active version through the detail path (AC10, AC11) ─
+// ─── T11 (plan 2026-12-09): the default selects the version, the date does not (BR11) ─
+// These cases replace T14.3, which proved the old BR6 (the latest effective date on or before the Jakarta day wins,
+// and the higher number on equal dates). sampling-standard-simplify BR11 removes that rule (L234).
 
-describe("T14.3 day change through the detail path (AC10, AC11)", () => {
+describe("T11 BR11 the default version gives the lot plan, not the effective date", () => {
     const versionAt = async (seeded: SeededPlanIncoming, instant: string): Promise<number | undefined> => {
         setSystemTime(new Date(instant));
         const plan = await planOf(seeded);
@@ -178,37 +207,31 @@ describe("T14.3 day change through the detail path (AC10, AC11)", () => {
         return plan?.state === "APPLICABLE" ? plan.standard.version_number : undefined;
     };
 
-    test("T14.3 at 2026-12-09 23:59:59 Asia/Jakarta (16:59:59 UTC) the plan uses version 1", async () => {
+    test("T11 version 2 with a later effective date does not replace the default version 1, before or after that day", async () => {
         await publishVersion(1, { effective_from: "2026-07-13" });
         await publishVersion(2, { effective_from: "2026-12-10" });
-        const seeded = await seedPlanIncoming([pcsItem({ received: "150", counted: "150" })]);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("150"))]);
 
         expect(await versionAt(seeded, "2026-12-09T16:59:59.000Z")).toBe(1);
+        expect(await versionAt(seeded, "2026-12-09T17:00:00.000Z")).toBe(1);
     });
 
-    test("T14.3 at 2026-12-10 00:00:00 Asia/Jakarta (2026-12-09 17:00:00 UTC) the plan uses version 2", async () => {
-        await publishVersion(1, { effective_from: "2026-07-13" });
-        await publishVersion(2, { effective_from: "2026-12-10" });
-        const seeded = await seedPlanIncoming([pcsItem({ received: "150", counted: "150" })]);
+    test("T11 a default version whose effective date is in the future still gives the plan", async () => {
+        const version = await publishVersion(1, { effective_from: "2099-12-31" });
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("150"))]);
 
-        expect(await versionAt(seeded, "2026-12-09T17:00:00.000Z")).toBe(2);
+        expect(await planOf(seeded)).toMatchObject({ state: "APPLICABLE", standard: liveLabel(version, 1), sample_size: 32, ac: 3 });
     });
 
-    test("T14.3 with versions 2 and 3 of 2026-12-10 the plan of that day uses version 3", async () => {
-        await publishVersion(1, { effective_from: "2026-07-13" });
-        await publishVersion(2, { effective_from: "2026-12-10" });
-        await publishVersion(3, { effective_from: "2026-12-10" });
-        const seeded = await seedPlanIncoming([pcsItem({ received: "150", counted: "150" })]);
+    test("T11 after the default moves to version 2, the plan uses version 2 with its name and the default mark", async () => {
+        await publishVersion(1);
+        const two = await publishVersion(2);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("150"))]);
+        expect(await planOf(seeded)).toMatchObject({ standard: { version_number: 1, is_default: true } });
 
-        expect(await versionAt(seeded, "2026-12-10T03:00:00.000Z")).toBe(3);
-    });
+        await commitDefaultMove(observer, two);
 
-    test("T14.3 with the fixture of T11.13 (version 1 from 2026-12-10, version 2 from 2026-12-01) the plan of 2026-12-10 uses version 1", async () => {
-        await publishVersion(1, { effective_from: "2026-12-10" });
-        await publishVersion(2, { effective_from: "2026-12-01" });
-        const seeded = await seedPlanIncoming([pcsItem({ received: "150", counted: "150" })]);
-
-        expect(await versionAt(seeded, "2026-12-10T03:00:00.000Z")).toBe(1);
+        expect(await planOf(seeded)).toMatchObject({ state: "APPLICABLE", standard: liveLabel(two, 2) });
     });
 });
 
@@ -222,8 +245,10 @@ describe("T14.4 reasons on the read", () => {
         expect(await planOf(seeded)).toEqual(notApplicable("QTY_NOT_WHOLE"));
     });
 
-    test("T14.4 NO_ACTIVE_STANDARD for a PCS lot when today is before every effective date (AC22)", async () => {
-        await publishVersion(1, { effective_from: "2099-12-31" });
+    // Plan 2026-12-09 T11: NO_ACTIVE_STANDARD now means that no version is the default, so no version is PUBLISHED (BR9).
+    // The case of a future effective date moved to T11 BR11: such a default version gives a plan.
+    test("T14.4 NO_ACTIVE_STANDARD for a PCS lot when only a draft exists (AC22, BR9)", async () => {
+        await commitTemplateDraft(observer, { default_level: "III", full_inspection_limit: 3 });
         const seeded = await seedPlanIncoming([pcsItem({ received: "150", counted: "150" })]);
 
         expect(await planOf(seeded)).toEqual(notApplicable("NO_ACTIVE_STANDARD"));
@@ -333,17 +358,23 @@ describe("T14.7 plan_key", () => {
         expect(second).toEqual(first);
     });
 
-    test("T14.7 the key of an applicable plan changes after another version becomes active", async () => {
+    test("T14.7 the key of an applicable plan changes after the default moves to another version (BR14), and not after a publish alone", async () => {
         await publishVersion(1, { effective_from: "2026-07-13" });
         const seeded = await seedPlanIncoming(holdLots());
         const before = await planOf(seeded);
 
-        await publishVersion(2, { effective_from: "2026-07-14" });
+        const two = await publishVersion(2, { effective_from: "2026-07-14" });
+        const published = await planOf(seeded);
+        await commitDefaultMove(observer, two);
         const after = await planOf(seeded);
+        // The keys as text before any toMatchObject: an asymmetric matcher must not stand in for a compared key.
+        const [beforeKey, publishedKey, afterKey] = [before?.plan_key, published?.plan_key, after?.plan_key];
 
-        expect(before).toMatchObject({ state: "APPLICABLE", standard: { version_number: 1 }, plan_key: expect.stringMatching(PLAN_KEY) });
-        expect(after).toMatchObject({ state: "APPLICABLE", standard: { version_number: 2 }, plan_key: expect.stringMatching(PLAN_KEY) });
-        expect(after?.plan_key).not.toBe(before?.plan_key);
+        expect([beforeKey, publishedKey, afterKey].every((key) => typeof key === "string" && PLAN_KEY.test(key))).toBe(true);
+        expect(publishedKey).toBe(beforeKey);
+        expect(afterKey).not.toBe(beforeKey);
+        expect(before).toMatchObject({ state: "APPLICABLE", standard: { version_number: 1 } });
+        expect(after).toMatchObject({ state: "APPLICABLE", standard: { version_number: 2 } });
     });
 });
 
@@ -517,6 +548,213 @@ describe("T14.11 no N+1 (N11)", () => {
             expect(mentionsOf(trace.statements, "qc_sampling_standards")).toBe(2);
             // The RM units of all lots: one statement.
             expect(readsOf(trace.statements, "units")).toBe(1);
+        }
+    });
+});
+
+// ─── T11 (plan 2026-12-09-qc-sampling-standard-simplify): named versions, the chosen version, the stored plan ─
+// docs/modules/qc/sampling-standard-simplify/api.md → Sampling plan in the Incoming detail, Plan key; flow.md → Main flow.
+
+const UMUM = { name: "Umum AQL 4,0", aql: 4 } as const;
+const KRITIS = { name: "Kritis AQL 1,0", aql: 1 } as const;
+const CHOSEN_REASON = "Botol kaca, supplier baru";
+
+/** The default "Umum AQL 4,0" as version 1 and "Kritis AQL 1,0" as version 2, both Level II with their ISO matrix. */
+const publishUmumAndKritis = async (): Promise<{ umum: StandardRow; kritis: StandardRow }> => {
+    const umum = await publishNamedVersion(observer, 1, UMUM);
+    const kritis = await publishNamedVersion(observer, 2, KRITIS);
+    return { umum, kritis };
+};
+
+/** A stored plan row of the counted lot of 1.000 at Level II: the range 501–1.200, n unit 80, and the Ac of the version. */
+const storedLotOf1000 = (standard: StandardRow, ac: number, marks: Pick<StoredPlanInput, "was_default" | "chosen_reason"> = {}): StoredPlanInput => ({
+    ...storedRow(standard, 1000, [501, 1200], 80, ac),
+    level: "II",
+    ...marks,
+});
+
+const samplingPlansOf = (seeded: SeededPlanIncoming, standard: StandardRow, actor = SYSTEM_ACTOR) =>
+    incomingService.samplingPlans(seeded.slug, { standard: standard.slug }, actor);
+
+describe("T11 AC13 the lot plan of the default version carries its name", () => {
+    test("T11 with the default 'Umum AQL 4,0' (Level II), a counted PCS lot of 1.000 shows 80 pcs, Ac 7 / Re 8 and the name (AC13)", async () => {
+        const { umum } = await publishUmumAndKritis();
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+
+        expect(await planOf(seeded)).toEqual({
+            state: "APPLICABLE",
+            standard: { slug: umum.slug, version_number: 1, document_code: "IK.QC.01.01", revision: "Rev 00", name: "Umum AQL 4,0", is_default: true },
+            level: "II",
+            lot_min: 501,
+            lot_max: 1200,
+            lot_qty: 1000,
+            is_provisional: false,
+            cell_sample_size: 80,
+            cell_ac: 7,
+            sample_size: 80,
+            ac: 7,
+            re: 8,
+            full_inspection: null,
+            plan_key: expect.stringMatching(PLAN_KEY),
+        });
+    });
+});
+
+describe("T11 AC14 the plans of a chosen version", () => {
+    test("T11 'Kritis AQL 1,0' (Level II) gives the counted PCS lot of 1.000 80 pcs, Ac 2 / Re 3, without the default mark (AC14)", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+
+        const answer = await samplingPlansOf(seeded, kritis);
+
+        expect(ResponseQCIncomingSamplingPlansSchema.safeParse(JSON.parse(JSON.stringify(answer))).success).toBe(true);
+        expect(answer).toEqual({
+            standard: { slug: kritis.slug, version_number: 2, name: "Kritis AQL 1,0", is_default: false },
+            lots: [{
+                lot_slug: seeded.lot_slugs[0]!,
+                sampling_plan: {
+                    state: "APPLICABLE",
+                    standard: { slug: kritis.slug, version_number: 2, document_code: "IK.QC.01.01", revision: "Rev 00", name: "Kritis AQL 1,0", is_default: false },
+                    level: "II",
+                    lot_min: 501,
+                    lot_max: 1200,
+                    lot_qty: 1000,
+                    is_provisional: false,
+                    cell_sample_size: 80,
+                    cell_ac: 2,
+                    sample_size: 80,
+                    ac: 2,
+                    re: 3,
+                    full_inspection: null,
+                    plan_key: expect.stringMatching(PLAN_KEY),
+                },
+            }],
+        });
+    });
+
+    test("T11 only the decidable lots (counted, HOLD above 0) are in the answer; a decidable ML lot gets UNIT_NOT_PCS", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedPlanIncoming([
+            pcsItem(countedLot("1000"), { received: "500" }, { ...countedLot("150"), decisions: [{}] }),
+            { rm_unit: "ML", lots: [countedLot("150")] },
+        ]);
+
+        const answer = await samplingPlansOf(seeded, kritis);
+        const bySlug = new Map(answer.lots.map((lot) => [lot.lot_slug, lot.sampling_plan]));
+
+        expect([...bySlug.keys()].sort()).toEqual([seeded.lot_slugs[0]!, seeded.lot_slugs[3]!].sort());
+        expect(bySlug.get(seeded.lot_slugs[0]!)).toMatchObject({ state: "APPLICABLE", sample_size: 80, ac: 2, re: 3 });
+        expect(bySlug.get(seeded.lot_slugs[3]!)).toEqual(notApplicable("UNIT_NOT_PCS", "ML"));
+    });
+
+    test("T11 the default version gives each decidable lot the plan and the plan_key of the Incoming detail (flow.md → one calculation)", async () => {
+        const { umum } = await publishUmumAndKritis();
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), countedLot("150")), { rm_unit: "ML", lots: [countedLot("150")] }]);
+
+        const answer = await samplingPlansOf(seeded, umum);
+        const view = await detailOf(seeded.slug);
+
+        expect(answer.standard).toEqual({ slug: umum.slug, version_number: 1, name: "Umum AQL 4,0", is_default: true });
+        expect(answer.lots).toHaveLength(3);
+        for (const lot of answer.lots) expect(lot.sampling_plan).toEqual(lotOf(view, lot.lot_slug).sampling_plan as typeof lot.sampling_plan);
+    });
+
+    test("T11 an unknown version answers 404 SAMPLING_STANDARD_NOT_FOUND, and an unknown Incoming 404", async () => {
+        await publishUmumAndKritis();
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+
+        await expect(incomingService.samplingPlans(seeded.slug, { standard: "qcs-unknown" }, SYSTEM_ACTOR))
+            .rejects.toMatchObject({ statusCode: 404, code: "SAMPLING_STANDARD_NOT_FOUND" });
+        await expect(incomingService.samplingPlans("qcsp-in-unknown", { standard: "qcs-unknown" }, SYSTEM_ACTOR))
+            .rejects.toMatchObject({ statusCode: 404, code: "QC_DOCUMENT_NOT_FOUND" });
+    });
+
+    test("T11 the draft and an archived version answer 409 SAMPLING_STANDARD_NOT_PUBLISHED (BR12)", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        await commitArchive(observer, kritis);
+        const draft = await commitTemplateDraft(observer, { name: "Draft" });
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+
+        await expect(samplingPlansOf(seeded, kritis)).rejects.toMatchObject({ statusCode: 409, code: "SAMPLING_STANDARD_NOT_PUBLISHED" });
+        await expect(samplingPlansOf(seeded, draft)).rejects.toMatchObject({ statusCode: 409, code: "SAMPLING_STANDARD_NOT_PUBLISHED" });
+    });
+
+    test("T11 a reader without the PO category grant answers 403 before the version is read", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { category: "IMPORT" });
+        const localOnly = staffActor([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.purchase.localRead]);
+
+        await expect(samplingPlansOf(seeded, kritis, localOnly)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(incomingService.samplingPlans(seeded.slug, { standard: "qcs-unknown" }, localOnly)).rejects.toMatchObject({ statusCode: 403 });
+    });
+});
+
+describe("T11 AC17, AC31 the stored plan keeps its version name, its default mark, and its reason", () => {
+    test("T11 a decision on a chosen version shows 'Kritis AQL 1,0', no default mark, and the reason, on the decision and on its lot (AC17)", async () => {
+        const { kritis } = await publishUmumAndKritis();
+        const row = storedLotOf1000(kritis, 2, { was_default: false, chosen_reason: CHOSEN_REASON });
+        const seeded = await seedPlanIncoming([pcsItem({ ...countedLot("1000"), decisions: [{ plan: row }] })]);
+
+        const lot = lotOf(await detailOf(seeded.slug), seeded.lot_slugs[0]!);
+
+        expect(lot.decisions[0]!.sampling_plan).toEqual(storedPlan(kritis, 2, row, KRITIS.name));
+        expect(lot.decisions[0]!.sampling_plan).toMatchObject({
+            standard: { name: "Kritis AQL 1,0" }, sample_size: 80, ac: 2, re: 3, was_default: false, chosen_reason: CHOSEN_REASON,
+        });
+        expect(lot.sampling_plan).toEqual(storedPlan(kritis, 2, row, KRITIS.name));
+    });
+
+    test("T11 a decision stored on the default 'Umum AQL 4,0' keeps the mark Default after the default moves to 'Kritis AQL 1,0' (AC31)", async () => {
+        const { umum, kritis } = await publishUmumAndKritis();
+        const row = storedLotOf1000(umum, 7, { was_default: true });
+        const seeded = await seedPlanIncoming([pcsItem({ ...countedLot("1000"), decisions: [{ plan: row }] })]);
+
+        await commitDefaultMove(observer, kritis);
+        const lot = lotOf(await detailOf(seeded.slug), seeded.lot_slugs[0]!);
+
+        expect(lot.decisions[0]!.sampling_plan).toMatchObject({ standard: { slug: umum.slug, name: "Umum AQL 4,0" }, was_default: true, chosen_reason: null });
+    });
+
+    test("T11 a plan stored before plan 2026-12-09 shows its version name, no default mark, and no reason, and parses (AC31)", async () => {
+        const { umum } = await publishUmumAndKritis();
+        const row = storedLotOf1000(umum, 7);
+        const seeded = await seedPlanIncoming([pcsItem({ ...countedLot("1000"), decisions: [{ plan: row }] })]);
+
+        const view = await detailOf(seeded.slug);
+
+        expect(lotOf(view, seeded.lot_slugs[0]!).decisions[0]!.sampling_plan).toMatchObject({ standard: { name: "Umum AQL 4,0" }, was_default: null, chosen_reason: null });
+        expect(ResponseQCIncomingSchema.safeParse(JSON.parse(JSON.stringify(view))).success).toBe(true);
+    });
+});
+
+describe("T11 no N+1 in the plans of a chosen version (D09)", () => {
+    test("T11 samplingPlans sends an equal statement count for one lot and for ten lots of five items, with one read of the version", async () => {
+        // Small input: one item with one decidable PCS lot.
+        const small = await (async () => {
+            const { kritis } = await publishUmumAndKritis();
+            const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+            return traceStatements(() => samplingPlansOf(seeded, kritis));
+        })();
+        await cleanupPlanIncoming();
+
+        // Large input: five items of five RMs, ten lots: decidable PCS lots, an ML lot, a lot not counted, and a decided lot.
+        const { kritis } = await publishUmumAndKritis();
+        const seeded = await seedPlanIncoming([
+            pcsItem(countedLot("1000"), countedLot("150")),
+            pcsItem(countedLot("10000"), { received: "500" }),
+            pcsItem(countedLot("20"), { ...countedLot("150"), decisions: [{}] }),
+            { rm_unit: "ML", lots: [countedLot("150"), countedLot("90")] },
+            pcsItem(countedLot("2"), countedLot("600000")),
+        ]);
+        const large = await traceStatements(() => samplingPlansOf(seeded, kritis));
+
+        expect(small.result.lots).toHaveLength(1);
+        expect(large.result.lots).toHaveLength(8);
+        expect(small.statements.length).toBeGreaterThan(0);
+        expect(large.statements.length).toBe(small.statements.length);
+        for (const trace of [small, large]) {
+            expect(["qc_sampling_standards", "qc_sampling_ranges", "qc_sampling_cells"].map((table) => readsOf(trace.statements, table))).toEqual([1, 1, 1]);
+            expect(readsOf(trace.statements, "qc_decision_sampling_plans")).toBe(0);
         }
     });
 });

@@ -51,8 +51,8 @@ const samplingCounts = async () => ({
 });
 
 const EMPTY = { standards: 0, ranges: 0, cells: 0, plans: 0, events: 0, decisions: 0 };
-// One published standard with two ranges of seven cells, one event, one decision with its plan row.
-const GRAPH = { standards: 1, ranges: 2, cells: 14, plans: 1, events: 1, decisions: 1 };
+// One published standard with the 15 ISO ranges of seven cells (BR4), one event, one decision with its plan row.
+const GRAPH = { standards: 1, ranges: 15, cells: 105, plans: 1, events: 1, decisions: 1 };
 
 /** The rows of one graph by id: every one of them must stay after a failed call. */
 const graphRows = async (fixture: DecisionFixture, standardId: string) => ({
@@ -64,7 +64,7 @@ const graphRows = async (fixture: DecisionFixture, standardId: string) => ({
     decision: await prisma.qCDecision.count({ where: { id: fixture.decision_id } }),
 });
 
-const GRAPH_ROWS = { standard: 1, ranges: 2, cells: 14, event: 1, plan: 1, decision: 1 };
+const GRAPH_ROWS = { standard: 1, ranges: 15, cells: 105, event: 1, plan: 1, decision: 1 };
 
 /** Every row that seedDecisionFixture wrote, by id. */
 const fixtureRows = async (fixture: DecisionFixture) => ({

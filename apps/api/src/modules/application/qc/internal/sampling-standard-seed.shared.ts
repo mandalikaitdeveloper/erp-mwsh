@@ -1,7 +1,7 @@
 import type { QCInspectionLevelDTO } from "@erp/shared/enums";
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { jakartaToday, qcRequestHash, qcScope } from "./qc.shared.js";
-import { businessDateValue, findActiveSamplingStandardId, insertSamplingMatrix, loadStandard, toDetail, writeEvent } from "./sampling-standard.shared.js";
+import { qcRequestHash, qcScope } from "./qc.shared.js";
+import { businessDateValue, insertSamplingMatrix, loadStandard, toDetail, writeEvent } from "./sampling-standard.shared.js";
 import { SAMPLING_TEMPLATE } from "./sampling-template.shared.js";
 
 // The first version step of the sampling standard (BR15, data.md → Seed, plan N6). The development seed calls it with
@@ -11,6 +11,9 @@ import { SAMPLING_TEMPLATE } from "./sampling-template.shared.js";
 // rule "effective date today or later" does not: a seed can hold a version that was in force before the ERP held it.
 // The step writes the events CREATED and PUBLISHED, as "Buat Versi Baru" and "Terbitkan" do, so version 1 has its audit
 // record (S14; plan T43). Each event gets a new key in the seed scope: nobody sends the seed again with a key.
+// Simplified standard (docs/modules/qc/sampling-standard-simplify/, plan 2026-12-09 N2): version 1 gets a name from
+// the header (BR1), is built from the ISO table (BR19: the template is the ISO matrix of AQL 4,0), and is the default,
+// because it is the first published version (BR9). No read selects a version by its effective date (BR11).
 
 /** The client of the caller; the step opens its own transaction (qc.shared.ts: only services import config/prisma). */
 export type SamplingStandardSeedDb = Pick<PrismaClient, "$transaction">;
@@ -39,6 +42,9 @@ const FIRST_VERSION_NUMBER = 1;
 /** The actor id of the seed events: the seed runs outside an account session. */
 export const SAMPLING_STANDARD_SEED_ACTOR_ID = "seed";
 
+/** The version name of the header document: "IK.QC.01.01 Rev 00" for document code IK.QC.01.01, revision 00 (BR1). */
+const seedVersionName = (header: FirstSamplingStandardHeader): string => `${header.document_code} Rev ${header.revision}`;
+
 /** An idempotency record of one seed event: the seed scope, a new key, and the hash of the header. */
 const seedIdempotency = (header: FirstSamplingStandardHeader) => ({
     scope: qcScope("QC_SAMPLING_STANDARD_SEED", SAMPLING_STANDARD_SEED_ACTOR_ID),
@@ -61,6 +67,9 @@ export async function publishFirstSamplingStandard(db: SamplingStandardSeedDb, h
         const draft = await tx.qCSamplingStandard.create({
             data: {
                 slug: `qcs-${crypto.randomUUID()}`,
+                name: seedVersionName(header),
+                // The insert guard refuses any other value (data.md → Data rules).
+                iso_based: true,
                 document_code: header.document_code,
                 revision: header.revision,
                 basis: SAMPLING_TEMPLATE.basis,
@@ -75,20 +84,22 @@ export async function publishFirstSamplingStandard(db: SamplingStandardSeedDb, h
         });
         await insertSamplingMatrix(tx, draft.id, SAMPLING_TEMPLATE.ranges);
         const actor = { id: SAMPLING_STANDARD_SEED_ACTOR_ID, email: header.actor_email };
-        const created = toDetail(await loadStandard(tx, draft.id), null);
+        const created = toDetail(await loadStandard(tx, draft.id));
         await writeEvent(tx, { event_type: "CREATED", standard: draft, actor, idempotency: seedIdempotency(header), after: created, result: created });
-        // The publish transition of the service; the publish guard checks the stored matrix.
+        // The publish transition of the service; the publish guard checks the stored matrix. Under the table lock no
+        // other version exists, so version 1 takes the default mark (BR9, flow.md → Status lifecycle).
         await tx.qCSamplingStandard.update({
             where: { id: draft.id },
             data: {
                 status: "PUBLISHED",
+                is_default: true,
                 version_number: FIRST_VERSION_NUMBER,
                 published_by: header.actor_email,
                 published_at: new Date(),
                 version: { increment: 1 },
             },
         });
-        const published = toDetail(await loadStandard(tx, draft.id), await findActiveSamplingStandardId(tx, jakartaToday()));
+        const published = toDetail(await loadStandard(tx, draft.id));
         await writeEvent(tx, {
             event_type: "PUBLISHED", standard: draft, actor, idempotency: seedIdempotency(header), before: created, after: published, result: published,
         });

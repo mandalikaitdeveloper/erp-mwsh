@@ -12,6 +12,8 @@ const EXPLICIT_FILES = [
     "src/lib/planning/recipe-bom.utils.ts",
     "src/lib/outlet-safety-stock.ts",
     "src/modules/application/purchase/internal/purchase.coverage.utils.ts",
+    // ISO 2859-1 Tables I and II-A of the sampling standard (plan 2026-12-09 T8, T9; A09).
+    "src/modules/application/qc/internal/sampling-iso.shared.ts",
 ];
 
 const FORBIDDEN_PATH = /(?:^|\/)config\/(?:prisma|redis|queue|env)(?:\.js|\.ts)?$/;

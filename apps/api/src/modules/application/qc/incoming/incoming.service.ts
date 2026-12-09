@@ -30,7 +30,6 @@ import {
     type LockedLot,
     findQcReplay,
     isConcurrentUniqueViolation,
-    jakartaToday,
     nextQcNumbers,
     postingConflict,
     purchaseCategoryOf,
@@ -58,7 +57,13 @@ import {
 } from "../internal/qc.shared.js";
 import { effectiveLotUnit, readLotUnits } from "../internal/lot-unit.shared.js";
 import { computeSamplingPlan, type SamplingPlanStandard } from "../internal/sampling-plan.calc.utils.js";
-import { readActiveSamplingStandard, readStoredSamplingPlans, toSamplingPlanStandard } from "../internal/sampling-standard.shared.js";
+import {
+    readDefaultSamplingStandard,
+    readPublishedSamplingStandard,
+    readStoredSamplingPlans,
+    samplingStandardInclude,
+    toSamplingPlanStandard,
+} from "../internal/sampling-standard.shared.js";
 import {
     assertReceivablePo,
     invalidQcWarehouse,
@@ -71,15 +76,19 @@ import {
 } from "./internal/incoming-arrival.shared.js";
 import {
     ResponseQCIncomingSchema,
+    type QCIncomingDecisionItemInputDTO,
     type QCSamplingPlanDTO,
     type QCSamplingPlanStoredDTO,
     type QueryQCIncomingDTO,
+    type QueryQCIncomingSamplingPlansDTO,
     type ResponseQCIncomingDTO,
+    type ResponseQCIncomingSamplingPlansDTO,
 } from "./incoming.schema.js";
 
 // QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
-// counts, quality decisions, and corrections. Lock order on every path: PO, Incoming, lots,
-// then the document-number lock, the warehouse share lock, the item, and the balances (lib/stock-ledger.ts).
+// counts, quality decisions, and corrections. Lock order on every path: PO, Incoming, lots, then (decision only) the
+// sampling standard table lock in SHARE mode (sampling-standard-simplify flow.md → Locks), then the document-number
+// lock, the warehouse share lock, the item, and the balances (lib/stock-ledger.ts).
 
 export type IncomingResult = { incoming: ResponseQCIncomingDTO; replayed: boolean };
 
@@ -121,16 +130,9 @@ export type CountIncomingInput = {
 export type DecideIncomingInput = {
     expected_version: number;
     idempotency_key: string;
-    decision_items: Array<{
-        lot_slug: string;
-        expected_lot_version: number;
-        good_qty: number;
-        reject_qty: number;
-        reason?: string | undefined;
-        notes?: string | undefined;
-        /** The `plan_key` of the plan the reader saw (BR12); without it the plan check of the lot is skipped. */
-        sampling_plan_key?: string | undefined;
-    }>;
+    // The wire item of the shared contract (H01): the lot, the quantities, the plan key the reader saw (BR12), and a
+    // chosen PUBLISHED version with its reason (sampling-standard-simplify BR12, BR13).
+    decision_items: QCIncomingDecisionItemInputDTO[];
 };
 export type CorrectIncomingInput = {
     expected_version: number;
@@ -232,7 +234,7 @@ type LotRow = IncomingRow["items"][number]["lots"][number];
 
 const isActiveLot = (lot: Pick<LotRow, "receive_corrections">) => lot.receive_corrections.length === 0;
 
-/** The sources of the sampling plans of one detail: the active version, read once, and the stored plans of its decisions. */
+/** The sources of the sampling plans of one detail: the default version, read once, and the stored plans of its decisions. */
 type SamplingPlanSource = { standard: SamplingPlanStandard | null; stored: ReadonlyMap<string, QCSamplingPlanStoredDTO> };
 
 /**
@@ -421,26 +423,28 @@ async function coverageFor(client: QCClient, rows: readonly IncomingListRow[]): 
     return new Map(coverage.map((line) => [line.po_item_id, line]));
 }
 
-/** The active version on one business date: its row id, which a stored plan names, and its calculation input. */
+/**
+ * The version that gives the live plans now: the default version (sampling-standard-simplify BR11), with its row id,
+ * which a stored plan names, and its calculation input. Null when no version is PUBLISHED.
+ */
 type ActiveStandard = { id: string; standard: SamplingPlanStandard } | null;
 
-/** One read of the active version with its matrix (BR6): three statements, one per table. */
-async function readActiveStandard(client: QCClient, businessDate: string): Promise<ActiveStandard> {
-    const row = await readActiveSamplingStandard(client, businessDate);
+/** One read of the default version with its matrix (BR11): three statements, one per table. No date selects it. */
+async function readDefaultStandard(client: QCClient): Promise<ActiveStandard> {
+    const row = await readDefaultSamplingStandard(client);
     return row ? { id: row.id, standard: toSamplingPlanStandard(row) } : null;
 }
 
-/** The active version that the request already read in its transaction; the answer build then reads it no second time (T15.17). */
+/** The default version that the request already read in its transaction; the answer build then reads it no second time (T15.17). */
 type KnownActiveStandard = { active: ActiveStandard };
 
 /**
- * The plan sources of one loaded Incoming (flow.md → Main flow — plan of a lot, D09). Without `known`, the active version
- * of today in Asia/Jakarta is read once, and only when a lot has HOLD quantity; the stored plans of all decisions come in
- * one statement.
+ * The plan sources of one loaded Incoming (flow.md → Main flow — plan of a lot, D09). Without `known`, the default
+ * version is read once, and only when a lot has HOLD quantity; the stored plans of all decisions come in one statement.
  */
 async function samplingPlanSourceFor(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<SamplingPlanSource> {
     const lots = row.items.flatMap((item) => item.lots);
-    const active = known ? known.active : lots.some((lot) => lot.hold_qty.gt(0)) ? await readActiveStandard(client, jakartaToday()) : null;
+    const active = known ? known.active : lots.some((lot) => lot.hold_qty.gt(0)) ? await readDefaultStandard(client) : null;
     const stored = await readStoredSamplingPlans(client, lots.flatMap((lot) => lot.decisions.map((decision) => decision.id)));
     return { standard: active?.standard ?? null, stored };
 }
@@ -614,6 +618,55 @@ export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIn
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(actor, row.po.supplier, "read");
     return projectIncoming(prisma, row);
+};
+
+// ─── Plans of a chosen version (sampling-standard-simplify api.md, BR12) ──────
+
+/**
+ * The Incoming with only what the plans of a chosen version need: the supplier of its PO for the category grant, and
+ * per item the unit sources and the decidable lots of "Keputusan Kualitas" (active, counted, HOLD above 0), in the
+ * order of the detail.
+ */
+const samplingPlanLotsSelect = {
+    po: { select: { supplier: { select: { source: true, is_fragrance: true } } } },
+    items: {
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+        select: {
+            uom_snapshot: true,
+            po_item: { select: { rm: { select: { unit: { select: { name: true } } } } } },
+            lots: {
+                where: { receive_corrections: { none: {} }, counted_at: { not: null }, hold_qty: { gt: 0 } },
+                orderBy: { lot_code: "asc" },
+                select: { slug: true, accepted_qty: true },
+            },
+        },
+    },
+} satisfies Prisma.QCIncomingSelect;
+
+/**
+ * "Keputusan Kualitas" with a chosen version (BR12, AC14): the live plan of each decidable lot from one PUBLISHED
+ * version, at the default level of that version, with its `plan_key`. The calculation is the one of the detail and the
+ * decision (flow.md → Main flow — decision with a chosen version), so the default version gives the keys of the detail.
+ * Two reads, one statement per table and none per lot (D09): the Incoming with its decidable lots and their units, then
+ * the version with its matrix. Throws 404 QC_DOCUMENT_NOT_FOUND, 403 without the PO category grant, 404
+ * SAMPLING_STANDARD_NOT_FOUND, and 409 SAMPLING_STANDARD_NOT_PUBLISHED.
+ */
+export const samplingPlans = async (slug: string, query: QueryQCIncomingSamplingPlansDTO, actor: QCActor): Promise<ResponseQCIncomingSamplingPlansDTO> => {
+    const incoming = await prisma.qCIncoming.findUnique({ where: { slug }, select: samplingPlanLotsSelect });
+    if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
+    assertPurchaseCategory(actor, incoming.po.supplier, "read");
+    const version = await readPublishedSamplingStandard(prisma, query.standard);
+    const standard = toSamplingPlanStandard(version);
+    return {
+        standard: { slug: version.slug, version_number: standard.version_number, name: version.name, is_default: version.is_default },
+        lots: incoming.items.flatMap((item) => {
+            const unit = effectiveLotUnit(item);
+            return item.lots.map((lot) => ({
+                lot_slug: lot.slug,
+                sampling_plan: computeSamplingPlan({ unit, quantity: lot.accepted_qty.toFixed(2), is_counted: true }, standard),
+            }));
+        }),
+    };
 };
 
 // ─── Create, edit, cancel ────────────────────────────────────────────────────
@@ -1544,13 +1597,41 @@ const decisionItemsHash = (items: DecideIncomingInput["decision_items"]) =>
         // Only an item with the key carries it: the hash of an item without it stays the hash of the code before the
         // key, so the retry of an older decision still replays (AB15, L464).
         ...(item.sampling_plan_key !== undefined && { sampling_plan_key: item.sampling_plan_key }),
+        // The same for the chosen version and its reason (sampling-standard-simplify api.md → Decision item, L464).
+        ...(item.sampling_standard_slug !== undefined && { sampling_standard_slug: item.sampling_standard_slug }),
+        ...(item.sampling_reason !== undefined && { sampling_reason: item.sampling_reason.trim() }),
     })).sort((left, right) => left.lot_slug.localeCompare(right.lot_slug));
+
+/** The default version and each chosen PUBLISHED version of one decision, by slug (sampling-standard-simplify BR12). */
+type DecisionStandards = { active: ActiveStandard; chosen: ReadonlyMap<string, NonNullable<ActiveStandard>> };
+
+/**
+ * One read of the versions of a decision after its table lock (flow.md → Locks step 5): the default and each chosen
+ * slug that names a PUBLISHED version, with their matrices, one statement per table and none per lot (D09). A slug of
+ * the draft, of an archived version, or of no version has no entry in `chosen`.
+ */
+async function readDecisionStandards(tx: QCClient, chosenSlugs: readonly string[]): Promise<DecisionStandards> {
+    const rows = await tx.qCSamplingStandard.findMany({
+        where: chosenSlugs.length === 0
+            ? { is_default: true }
+            : { OR: [{ is_default: true }, { slug: { in: [...chosenSlugs] }, status: "PUBLISHED" }] },
+        include: samplingStandardInclude,
+    });
+    const versions = rows.map((row) => ({ row, version: { id: row.id, standard: toSamplingPlanStandard(row) } }));
+    return {
+        active: versions.find(({ row }) => row.is_default)?.version ?? null,
+        chosen: new Map(versions.filter(({ row }) => chosenSlugs.includes(row.slug)).map(({ row, version }) => [row.slug, version])),
+    };
+}
 
 /**
  * Moves HOLD quantities of counted lots to GOOD and REJECT in one posting group. The rest stays HOLD,
  * other lots keep their own state, and REJECT creates no supplier claim or replacement obligation.
- * After the lot locks the service computes the sampling plan of each decided lot. A `sampling_plan_key` that is not
- * the key of that plan refuses the whole request; each plan of row 6 is stored with its decision (BR12, S10).
+ * After the lot locks the service takes the table lock of the sampling standard in SHARE mode, then computes the
+ * sampling plan of each decided lot from the default version or from the version that the item chose
+ * (sampling-standard-simplify BR12, flow.md → Locks). A chosen version that is not PUBLISHED, a chosen version for a
+ * lot without a plan, or a `sampling_plan_key` that is not the key of the plan refuses the whole request; each plan of
+ * row 6 is stored with its decision, whether its version was the default, and the reason of a chosen version (BR13, S10).
  */
 export const recordDecisions = async (slug: string, data: DecideIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     const idempotency: QCIdempotency = {
@@ -1558,6 +1639,9 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, items: decisionItemsHash(data.decision_items) }),
     };
+    const chosenSlugs = [...new Set(data.decision_items.flatMap((item) => (item.sampling_standard_slug === undefined ? [] : [item.sampling_standard_slug])))];
+    // BR12, AB1: an item that names its version needs the choose key. The key check runs before any read or write.
+    if (chosenSlugs.length > 0) assertPermission(actor, PERMISSIONS.qc.incomingSamplingChoose);
     const replay = await storedReplay(idempotency, { actor, action: "read" });
     if (replay) return replay;
     const occurredOn = serverBusinessDate();
@@ -1585,17 +1669,27 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
             return { row, lot, good, reject, id: crypto.randomUUID() };
         });
 
-        // BR12, AB13: the plan of each locked lot, from one read of the active version and one read of the lot units.
-        // Both reads run after the lot locks, so a version or unit change that commits while the request waits counts.
-        const active = await readActiveStandard(tx, occurredOn.value);
+        // D14, flow.md → Locks step 4: after the lot locks, the table lock in SHARE mode waits for a standard write in
+        // progress and keeps the next one out until this commit. Two decisions do not block each other.
+        await tx.$executeRaw`LOCK TABLE qc_sampling_standards IN SHARE MODE`;
+        // Step 5, BR12, AB12, AB13: the plan of each locked lot, from one read of the default and the chosen versions and
+        // one read of the lot units. Both reads run after the locks, so a default move, an archive, or a unit change
+        // that committed while the request waited counts.
+        const { active, chosen } = await readDecisionStandards(tx, chosenSlugs);
         const units = await readLotUnits(tx, decisions.map(({ lot }) => lot.id));
-        const planned = decisions.map((decision) => ({
-            ...decision,
-            plan: computeSamplingPlan(
+        const planned = decisions.map((decision) => {
+            const chosenSlug = decision.row.sampling_standard_slug;
+            const version = chosenSlug === undefined ? active : chosen.get(chosenSlug);
+            // BR14, AC18, AC20: the chosen version is the draft, an archived version, or no version.
+            if (version === undefined) throw samplingPlanChanged();
+            const plan = computeSamplingPlan(
                 { unit: units.get(decision.lot.id) ?? null, quantity: decision.lot.accepted_qty.toFixed(2), is_counted: true },
-                active?.standard ?? null,
-            ),
-        }));
+                version?.standard ?? null,
+            );
+            // BR12, AC29: a lot without a plan carries no version.
+            if (chosenSlug !== undefined && plan.state !== "APPLICABLE") throw samplingPlanChanged();
+            return { ...decision, version, plan };
+        });
         if (planned.some(({ row, plan }) => row.sampling_plan_key !== undefined && row.sampling_plan_key !== plan.plan_key)) throw samplingPlanChanged();
 
         const postingGroupId = crypto.randomUUID();
@@ -1621,10 +1715,14 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
                 created_by_id: actor.id,
             })),
         });
-        // S10, AB5: the stored plan is the server plan of a lot in row 6, never a value of the request.
-        const planRows = planned.flatMap(({ id, plan }) => (plan.state === "APPLICABLE" && active ? [{
+        // S10, AB5: the stored plan is the server plan of a lot in row 6, never a value of the request. BR13: it keeps
+        // whether its version was the default read under the table lock. The reason stays only for a named version
+        // other than that default (data.md → chosen_reason); the request hash still holds it (L464).
+        const planRows = planned.flatMap(({ id, row, plan, version }) => (plan.state === "APPLICABLE" && version ? [{
             decision_id: id,
-            standard_id: active.id,
+            standard_id: version.id,
+            was_default: version.id === active?.id,
+            chosen_reason: row.sampling_standard_slug === undefined || version.id === active?.id ? null : row.sampling_reason?.trim() ?? null,
             level: plan.level,
             lot_min: plan.lot_min,
             lot_max: plan.lot_max,

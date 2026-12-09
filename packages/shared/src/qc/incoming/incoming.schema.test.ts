@@ -547,6 +547,13 @@ describe("sampling plan contract (QC sampling standard)", () => {
       expect(issuePaths(decide({ ...chosen, sampling_reason: "x".repeat(501) }))).toEqual(["decision_items.0.sampling_reason"]);
     });
 
+    test("CODE be r1 F2: a reason with a NUL character fails on the field; PostgreSQL text cannot store it", () => {
+      const refused = decide({ ...chosen, sampling_reason: "Botol\u0000kaca" });
+      expect(refused.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
+        ["decision_items.0.sampling_reason", "Teks tidak boleh berisi karakter NUL"],
+      ]);
+    });
+
     test("T4 a reason without a chosen version fails; the slug is a slug", () => {
       expect(issuePaths(decide({ sampling_reason: "Botol kaca" }))).toEqual(["decision_items.0.sampling_reason"]);
       expect(issuePaths(decide({ ...chosen, sampling_standard_slug: "" }))).toContain("decision_items.0.sampling_standard_slug");

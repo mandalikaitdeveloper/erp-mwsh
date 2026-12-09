@@ -31,6 +31,11 @@ export type QCVersionDTO = z.infer<typeof QCVersionSchema>;
 export const QCIdempotencyKeySchema = z.uuid("Idempotency key harus UUID");
 export type QCIdempotencyKeyDTO = z.infer<typeof QCIdempotencyKeySchema>;
 
+// PostgreSQL text cannot hold U+0000, so a QC text field refuses it with a field issue instead of a 500 at the write
+// (sampling standard QA Q5; CODE be r1 F2). The one rule of every QC text field that stores free text.
+export const refuseNulCharacter = (schema: z.ZodString): z.ZodString =>
+  schema.refine((value) => !value.includes("\u0000"), "Teks tidak boleh berisi karakter NUL");
+
 // Signed response quantity (count delta, count adjustment, difference to SJ).
 export const QCSignedQuantitySchema = z
   .number()
@@ -219,7 +224,7 @@ export const QCIncomingDecisionItemInputSchema = z.strictObject({
   // Additive (sampling-standard-simplify BR12, BR13): a PUBLISHED version other than the default for a lot with a
   // plan, and its reason. Absent: the lot uses the default. The route also needs qc:incoming:sampling-choose.
   sampling_standard_slug: StockSlugSchema.optional(),
-  sampling_reason: StockReasonSchema.optional(),
+  sampling_reason: refuseNulCharacter(StockReasonSchema).optional(),
 });
 export type QCIncomingDecisionItemInputDTO = z.input<typeof QCIncomingDecisionItemInputSchema>;
 

@@ -4,7 +4,7 @@ import { hasMaxDecimals } from "../../lib/decimal.js";
 import { zPaginated } from "../../lib/paginated.js";
 import { QCInspectionLevel, QCInspectionLevelEnumSchema, QCSamplingStandardStatusEnumSchema } from "../../enums.js";
 import { StockBusinessDateSchema, StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
-import { QCIdempotencyKeySchema, QCVersionSchema } from "../incoming/incoming.schema.js";
+import { QCIdempotencyKeySchema, QCVersionSchema, refuseNulCharacter } from "../incoming/incoming.schema.js";
 
 // QC sampling standard: named versions of the AQL matrix (docs/modules/qc/sampling-standard/api.md, changed by
 // docs/modules/qc/sampling-standard-simplify/api.md).
@@ -35,17 +35,14 @@ const lotBoundSchema = (label: string) => z.number()
 
 // An empty value is "", never null; the key is required (data.md → Column decisions). PostgreSQL text cannot hold
 // U+0000, so the boundary refuses it with a field issue instead of a 500 at the write (QA Q5).
-const textSchema = (max: number, message: string) => z.string()
-  .max(max, message)
-  .refine((value) => !value.includes("\u0000"), "Teks tidak boleh berisi karakter NUL");
+const textSchema = (max: number, message: string) => refuseNulCharacter(z.string().max(max, message));
 
 // BR1, BR2: the version name, required and at most 100 characters after the trim. The database keeps it unique
 // without case and outer spaces (qc_sampling_standards_name_key) and refuses a blank name.
-export const QCSamplingStandardNameSchema = z.string()
+export const QCSamplingStandardNameSchema = refuseNulCharacter(z.string()
   .trim()
   .min(1, "Nama versi wajib diisi")
-  .max(QC_SAMPLING_NAME_MAX, "Nama versi maksimal 100 karakter")
-  .refine((value) => !value.includes("\u0000"), "Teks tidak boleh berisi karakter NUL");
+  .max(QC_SAMPLING_NAME_MAX, "Nama versi maksimal 100 karakter"));
 export type QCSamplingStandardNameDTO = z.infer<typeof QCSamplingStandardNameSchema>;
 
 // ─── Request: draft save (PUT) ───────────────────────────────────────────────

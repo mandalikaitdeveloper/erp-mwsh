@@ -36,12 +36,14 @@ const range = (
     }),
 });
 
-/** A small active version: 2–15 (n 3, Ac 0), 16–150 (n 20, Ac 1), 151 and up (n 50, Ac 5); Level II, limit 3. */
+/** A small default version: 2–15 (n 3, Ac 0), 16–150 (n 20, Ac 1), 151 and up (n 50, Ac 5); Level II, limit 3. */
 const standard = (overrides: Partial<SamplingPlanStandard> = {}): SamplingPlanStandard => ({
     slug: "qcs-calc-version-1",
     version_number: 1,
     document_code: "DOC-CALC",
     revision: "R1",
+    name: "Umum AQL 4,0",
+    is_default: true,
     default_level: "II",
     full_inspection_limit: 3,
     ranges: [range(2, 15, [3, 0]), range(16, 150, [20, 1]), range(151, null, [50, 5])],
@@ -64,7 +66,7 @@ const applicable = (plan: QCSamplingPlanLiveDTO): QCSamplingPlanApplicableDTO =>
 /** The shown values of the plan of `lot()` under `standard()`, written by hand. */
 const BASE_CONTENT: Omit<QCSamplingPlanApplicableDTO, "plan_key"> = {
     state: "APPLICABLE",
-    standard: { slug: "qcs-calc-version-1", version_number: 1, document_code: "DOC-CALC", revision: "R1" },
+    standard: { slug: "qcs-calc-version-1", version_number: 1, document_code: "DOC-CALC", revision: "R1", name: "Umum AQL 4,0", is_default: true },
     level: "II",
     lot_min: 16,
     lot_max: 150,
@@ -115,8 +117,8 @@ describe("T10.1 plan key", () => {
     const changed: Array<[string, SamplingPlanContent]> = [
         ["version (slug)", { ...BASE_CONTENT, standard: { ...BASE_CONTENT.standard, slug: "qcs-calc-version-2" } }],
         ["version (number)", { ...BASE_CONTENT, standard: { ...BASE_CONTENT.standard, version_number: 2 } }],
-        ["version (document code)", { ...BASE_CONTENT, standard: { ...BASE_CONTENT.standard, document_code: "DOC-CALC-2" } }],
-        ["version (revision)", { ...BASE_CONTENT, standard: { ...BASE_CONTENT.standard, revision: "R2" } }],
+        ["version (name)", { ...BASE_CONTENT, standard: { ...BASE_CONTENT.standard, name: "Kritis AQL 1,0" } }],
+        ["version (default mark, BR14)", { ...BASE_CONTENT, standard: { ...BASE_CONTENT.standard, is_default: false } }],
         ["level", { ...BASE_CONTENT, level: "III" }],
         ["range (lower bound)", { ...BASE_CONTENT, lot_min: 17 }],
         ["range (upper bound)", { ...BASE_CONTENT, lot_max: 151 }],
@@ -134,6 +136,43 @@ describe("T10.1 plan key", () => {
 
     test.each(changed)("T10.1 the key differs when one shown value differs: %s", (_name, content) => {
         expect(samplingPlanKey(content)).not.toBe(samplingPlanKey(BASE_CONTENT));
+    });
+});
+
+// Plan 2026-12-09-qc-sampling-standard-simplify T11 (api.md → Plan key): the version part of the key is
+// [slug, version_number, name, is_default]. The document code and the revision no longer name a version.
+describe("T11 plan key of a named version", () => {
+    test.each([
+        ["document code", { document_code: "DOC-CALC-2" }],
+        ["revision", { revision: "R2" }],
+        ["document code and revision", { document_code: "", revision: "" }],
+    ] as const)("T11 a change of the %s keeps the key", (_name, label) => {
+        const changed: SamplingPlanContent = { ...BASE_CONTENT, standard: { ...BASE_CONTENT.standard, ...label } };
+
+        expect(samplingPlanKey(changed)).toBe(samplingPlanKey(BASE_CONTENT));
+        expect(computeSamplingPlan(lot(), standard(label)).plan_key).toBe(computeSamplingPlan(lot(), standard()).plan_key);
+    });
+
+    test("T11 a computed plan carries the name and the default mark of its version, and keeps the document code and the revision for display (AC13)", () => {
+        const plan = applicable(computeSamplingPlan(lot(), standard()));
+
+        expect(plan.standard).toEqual({
+            slug: "qcs-calc-version-1", version_number: 1, document_code: "DOC-CALC", revision: "R1", name: "Umum AQL 4,0", is_default: true,
+        });
+    });
+
+    test("T11 the plan of a chosen version that is not the default carries is_default false and another key (AC14, BR14)", () => {
+        const chosen = applicable(computeSamplingPlan(lot(), standard({ is_default: false })));
+        const onDefault = computeSamplingPlan(lot(), standard());
+
+        expect(chosen.standard.is_default).toBe(false);
+        expect(chosen.plan_key).not.toBe(onDefault.plan_key);
+    });
+
+    test("T11 a rename of the version gives another key", () => {
+        const renamed = computeSamplingPlan(lot(), standard({ name: "Umum AQL 4,0 (baru)" }));
+
+        expect(renamed.plan_key).not.toBe(computeSamplingPlan(lot(), standard()).plan_key);
     });
 });
 
