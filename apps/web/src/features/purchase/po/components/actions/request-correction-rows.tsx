@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
-import { formatCorrectionValue, type SuggestionDraft, type SuggestionDrafts } from "../../po-corrections";
+import { formatCorrectionValue, type SuggestionDraft, type SuggestionDrafts } from "@/features/purchase/po/po-corrections";
 
 // step defaults to 0.01; unit prices allow 0.0001.
 type FieldSpec = { key: string; label: string; type: "number" | "date"; step?: string };

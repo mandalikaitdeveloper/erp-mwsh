@@ -14,7 +14,7 @@ import type {
     QueryStockOpnameItemDTO,
     ResponseStockOpnameItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { STOCK_OPNAME_ITEMS_MAX_PAGES } from "../../stock-opname.queries";
+import { STOCK_OPNAME_ITEMS_MAX_PAGES } from "@/features/warehouse/stock-opname/stock-opname.queries";
 import {
     getStockOpnameItemColumns,
     StockOpnameCountContext,

@@ -17,7 +17,7 @@ import { StepMaterials } from "./step-materials";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { StepReview } from "./step-review";
-import { withRMForecastAccess } from "../../../forecast-parameter-payload";
+import { withRMForecastAccess } from "@/features/inventory/forecast-parameter-payload";
 
 const STEP_LABELS: Record<BuilderStep, string> = {
   product: "Produk",

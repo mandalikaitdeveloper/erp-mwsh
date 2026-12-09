@@ -6,8 +6,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCQty, QCStatusBadge, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
-import { QC_INCOMING_CORRECTION_KIND } from "../../components/qc-labels";
+import { QCQty, QCStatusBadge, formatAuditTime, formatBusinessDate, qty } from "@/features/qc/components/qc-ui";
+import { QC_INCOMING_CORRECTION_KIND } from "@/features/qc/components/qc-labels";
 import { canMatchSJ, countReference, countResultLabel, isCountableLot } from "../incoming-forms";
 import { IncomingSamplingPlan, SamplingDecisionSummary } from "./incoming-sampling-plan";
 

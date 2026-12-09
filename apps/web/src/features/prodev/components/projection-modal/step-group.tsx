@@ -8,14 +8,14 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatNumber } from "@/lib/utils";
 import { FORECAST_ROLE_LABEL, GENDER } from "@erp/shared";
-import { PRODEV_GENDER_LABELS } from "../../prodev.labels";
-import { defaultGender, type ProjectionFormValues } from "../../projection-form.schema";
+import { PRODEV_GENDER_LABELS } from "@/features/prodev/prodev.labels";
+import { defaultGender, type ProjectionFormValues } from "@/features/prodev/projection-form.schema";
 import {
     useProdevAdoptableGroups,
     useProdevReferenceGroups,
     useProdevReferenceMembers,
     useProdevReferenceMembersLoader,
-} from "../../use.option";
+} from "@/features/prodev/use.option";
 
 const DIRTY = { shouldDirty: true } as const;
 

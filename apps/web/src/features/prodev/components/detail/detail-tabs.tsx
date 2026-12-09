@@ -1,6 +1,6 @@
 import type { ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { parseDetailTab, PRODEV_DETAIL_TABS, type ProdevDetailTab } from "../../prodev.labels";
+import { parseDetailTab, PRODEV_DETAIL_TABS, type ProdevDetailTab } from "@/features/prodev/prodev.labels";
 import { BomTab } from "./bom-tab";
 import { useCanEditProjection } from "./can-edit";
 import { RecommendationTab } from "../recommendation";

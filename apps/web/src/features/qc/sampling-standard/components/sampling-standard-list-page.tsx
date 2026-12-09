@@ -10,8 +10,8 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
-import { QCEmpty, QCError } from "../../components/qc-ui";
-import { useQCSession } from "../../use.qc-session";
+import { QCEmpty, QCError } from "@/features/qc/components/qc-ui";
+import { useQCSession } from "@/features/qc/use.qc-session";
 import { useRequireSamplingStandardRead } from "../require-sampling-standard-read";
 import { standardNotice, standardStatus } from "../sampling-standard.labels";
 import {

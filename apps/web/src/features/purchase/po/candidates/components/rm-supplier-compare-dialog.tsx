@@ -27,7 +27,7 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import { ActivePoNote } from "./active-po-note";
 import { CandidateRefreshAlert } from "./candidate-refresh-alert";
 import { addToDraftErrorMessage, isAllocationConflict } from "../candidates.errors";
-import { formatPoNumberLabel } from "../../po-number-label";
+import { formatPoNumberLabel } from "@/features/purchase/po/po-number-label";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
@@ -42,7 +42,7 @@ import type {
     ResponsePurchaseRmCandidateCorrectionDTO,
     ResponsePurchaseRmCandidateLockedRateDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { poPermission } from "../../po-permissions";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import { candidatesNeedLiveRate, formatCandidateUnitPrice, lockStatusLabel, rateForRow, resolveRate } from "../candidates.totals";
 import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
 import { CandidateRateInputs, MergeDraftNote, useCandidateRates, type CandidateRowRateChoice, type TypedCandidateRate } from "./candidate-rate-input";

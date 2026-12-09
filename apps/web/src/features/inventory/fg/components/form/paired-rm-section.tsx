@@ -10,8 +10,8 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { ResponseFGDTO } from "../../fg.schema";
-import { useActionFGPairRm, useFGPairedRmProposal } from "../../use.fg";
+import type { ResponseFGDTO } from "@/features/inventory/fg/fg.schema";
+import { useActionFGPairRm, useFGPairedRmProposal } from "@/features/inventory/fg/use.fg";
 
 // FG paired RM link (docs/modules/inventory/fg/ui.md → RM pasangan section). The section has its own
 // action and request; the FG save button does not send the pair.

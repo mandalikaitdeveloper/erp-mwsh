@@ -4,7 +4,7 @@ import { formatWib } from "@/lib/utils";
 import type { ResponseItemStockOutletCardMovementDTO } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
 import type { ResponseItemStockCardMovementDTO } from "@erp/shared/warehouse/stock/stock/stock.schema";
 import { formatSalesDate } from "@/features/warehouse/stock/outlet-sales/outlet-sales-view";
-import { stockQtyText } from "../../stock/components/stock-columns";
+import { stockQtyText } from "@/features/warehouse/stock/stock/components/stock-columns";
 import type { ItemStockCardType } from "../card.service";
 
 // A Warehouse row never has `sales_import`; an outlet row may (S7g, BR96). The field is optional, so both answers fit one row type.

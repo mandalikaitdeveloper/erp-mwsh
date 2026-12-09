@@ -4,7 +4,7 @@ import type {
     RequestDiscontinueRevokeDTO,
     RequestDiscontinueSignOffDTO,
 } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { useActionSignOffMutation } from "../../rm/sign-off/use.sign-off";
+import { useActionSignOffMutation } from "@/features/forecast/rm/sign-off/use.sign-off";
 import { DISCONTINUE_SIGN_OFF_KEY, discontinueSignOffQueries } from "./sign-off.queries";
 import * as signOffService from "./sign-off.service";
 

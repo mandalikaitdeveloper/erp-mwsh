@@ -8,7 +8,7 @@ import { formatQuantity } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { RequestItemStockOutletAdjustDTO, ResponseItemStockOutletAdjustDTO, ResponseItemStockOutletItemDTO } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
-import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
+import { adjustOutcomeDescription } from "@/features/warehouse/stock/stock/components/stock-adjust-form";
 import { OutletAdjustFormSchema, toOutletAdjustCommand, type OutletAdjustFormValues } from "../outlet-form.schema";
 import { outletInsufficientMessage } from "../outlet-messages";
 import type { useFormOutletAdjust } from "../use.outlet";

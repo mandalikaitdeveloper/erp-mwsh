@@ -12,10 +12,10 @@ import {
     ForecastAdjustFormSchema,
     toForecastAdjustRequest,
     type ForecastAdjustFormValues,
-} from "../../forecast-adjust-form.schema";
-import { toastMessage } from "../../prodev.errors";
-import { formatLaunchPeriod } from "../../prodev.labels";
-import { useActionProdevProjection } from "../../use.projection";
+} from "@/features/prodev/forecast-adjust-form.schema";
+import { toastMessage } from "@/features/prodev/prodev.errors";
+import { formatLaunchPeriod } from "@/features/prodev/prodev.labels";
+import { useActionProdevProjection } from "@/features/prodev/use.projection";
 
 export interface AdjustTarget {
     fgSlug: string;

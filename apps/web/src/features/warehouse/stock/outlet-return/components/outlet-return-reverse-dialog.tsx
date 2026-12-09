@@ -9,9 +9,9 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { reverseInsufficientMessage } from "../../condition/condition-view";
-import { ReverseConditionForm } from "../../condition/components/reverse-condition-form";
-import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
+import { reverseInsufficientMessage } from "@/features/warehouse/stock/condition/condition-view";
+import { ReverseConditionForm } from "@/features/warehouse/stock/condition/components/reverse-condition-form";
+import { adjustOutcomeDescription } from "@/features/warehouse/stock/stock/components/stock-adjust-form";
 import type { useActionReverseOutletReturn } from "../use.outlet-return";
 
 export const OUTLET_RETURN_REVERSED_MESSAGE = "Retur outlet dibalik";

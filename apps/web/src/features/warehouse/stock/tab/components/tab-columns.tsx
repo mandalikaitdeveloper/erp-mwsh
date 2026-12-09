@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import type { QueryItemStockTabDTO, ResponseItemStockTabItemDTO } from "@erp/shared/warehouse/stock/tab/tab.schema";
-import { fgConditionColumnGroups, ItemStockSkuLink } from "../../stock/components/stock-columns";
+import { fgConditionColumnGroups, ItemStockSkuLink } from "@/features/warehouse/stock/stock/components/stock-columns";
 
 type Item = ResponseItemStockTabItemDTO;
 type SortKey = QueryItemStockTabDTO["sortBy"];

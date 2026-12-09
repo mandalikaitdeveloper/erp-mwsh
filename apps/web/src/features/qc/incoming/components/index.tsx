@@ -5,9 +5,9 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { QCIncomingStatus, type QCIncomingStatusDTO } from "@erp/shared/enums";
 import type { QueryQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingList } from "../use.incoming";
-import { INCOMING_STATUS } from "../../components/qc-labels";
-import { QCEmpty, QCError, QCPageHeader } from "../../components/qc-ui";
-import { QCFilterBar } from "../../components/qc-filter-bar";
+import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
+import { QCEmpty, QCError, QCPageHeader } from "@/features/qc/components/qc-ui";
+import { QCFilterBar } from "@/features/qc/components/qc-filter-bar";
 import { IncomingListTable } from "./incoming-list-table";
 
 export { IncomingDetailPage } from "./incoming-detail";

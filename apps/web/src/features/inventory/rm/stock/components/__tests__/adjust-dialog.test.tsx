@@ -2,7 +2,7 @@
 import { describe, test, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { RMStockAdjustDialog } from "../adjust-dialog";
-import * as hooks from "../../use.stock";
+import * as hooks from "@/features/inventory/rm/stock/use.stock";
 import { RootProvider } from "@/components/providers";
 import { last7MonthOptions } from "@/shared/period-month-options";
 
@@ -13,7 +13,7 @@ globalThis.ResizeObserver ??= class {
 } as any;
 window.HTMLElement.prototype.scrollIntoView ??= () => {};
 
-vi.mock("../../use.stock", () => ({
+vi.mock("@/features/inventory/rm/stock/use.stock", () => ({
     useFormRMStockAdjust: vi.fn(),
     useRMStockLocationOptions: vi.fn(() => ({ options: [], isLoading: false })),
     useRMStockPickerOptions: vi.fn(() => ({ options: [], isLoading: false })),

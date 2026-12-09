@@ -3,7 +3,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { closePanelSearch } from "../builder-search";
-import { useFgItem } from "../../use.fg";
+import { useFgItem } from "@/features/item/fg/use.fg";
 import { FgBuilderForm } from "./fg-builder-form";
 import { FgBuilderPanelShell } from "./fg-builder-panel-shell";
 

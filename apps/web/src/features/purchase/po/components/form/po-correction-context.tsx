@@ -8,7 +8,7 @@ import {
     type CorrectionFormPatch,
     type CorrectionFormScope,
     type CorrectionFormSlice,
-} from "../../po-corrections";
+} from "@/features/purchase/po/po-corrections";
 import type { CorrectionRowsSnapshot } from "@erp/shared/purchase/approval/correction-outcome";
 import type { UseFormSetValue } from "react-hook-form";
 import type { z } from "zod";

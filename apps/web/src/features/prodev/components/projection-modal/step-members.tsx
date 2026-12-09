@@ -8,14 +8,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FORECAST_ROLE_LABEL } from "@erp/shared";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
 import type { ResponseProdevReferenceMemberDTO } from "@erp/shared/prodev/options.schema";
-import { PRODEV_ADOPTED_GROUP_BADGE, PRODEV_CREATED_FG_BADGE } from "../../prodev.labels";
+import { PRODEV_ADOPTED_GROUP_BADGE, PRODEV_CREATED_FG_BADGE } from "@/features/prodev/prodev.labels";
 import {
     isUnsavedNewFg,
     membersRootMessages,
     type ProjectionFormMember,
     type ProjectionFormValues,
-} from "../../projection-form.schema";
-import { useProdevReferenceMembers } from "../../use.option";
+} from "@/features/prodev/projection-form.schema";
+import { useProdevReferenceMembers } from "@/features/prodev/use.option";
 import { AddFgRow } from "./add-fg-row";
 import { ConfirmOnDemand, type ConfirmOnDemandHandle } from "./confirm-on-demand";
 import { referenceOptionLabel } from "./reference-label";

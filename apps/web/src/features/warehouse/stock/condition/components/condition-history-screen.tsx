@@ -13,7 +13,7 @@ import { conditionMoveOf } from "../condition-moves";
 import { useConditionList } from "../use.condition";
 import { useConditionSearch } from "../use.condition-search";
 import { conditionHistoryColumns } from "./condition-history-columns";
-import { validateItemStockSearch } from "../../stock/stock-state";
+import { validateItemStockSearch } from "@/features/warehouse/stock/stock/stock-state";
 
 // Not a move value, so no domain code equals it (L335).
 const ALL_MOVES = "ALL";

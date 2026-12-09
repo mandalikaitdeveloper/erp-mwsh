@@ -7,10 +7,10 @@ import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { formatCurrencyAmount } from "@/lib/utils";
 import type { SupplierCurrencyDTO } from "@erp/shared";
-import { formatDeduction } from "../../po-discount";
+import { formatDeduction } from "@/features/purchase/po/po-discount";
 import type { AmendChargeRow, AmendState, AmendFormValues } from "./amend-form";
 import { PoChargeCategorySelect } from "../form/po-charge-category-select";
-import { applyChargeCategoryDefaults } from "../../po-charge-defaults";
+import { applyChargeCategoryDefaults } from "@/features/purchase/po/po-charge-defaults";
 import type { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
 
 // Client-only row ids: state rows have no id of their own and the ids never reach the request (chargesFromState).

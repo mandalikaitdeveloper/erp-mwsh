@@ -3,7 +3,7 @@ import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { isItemStockDateDisabled } from "../../item-stock-date";
+import { isItemStockDateDisabled } from "@/features/warehouse/stock/item-stock-date";
 import { ItemLinesTable } from "./item-lines-table";
 import type { DisposalFormValues } from "../disposal-form.schema";
 import { DisposalItemPicker } from "./disposal-item-picker";

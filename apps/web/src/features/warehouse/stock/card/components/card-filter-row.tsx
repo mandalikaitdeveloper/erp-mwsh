@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { ItemFGStockCondition, StockCondition, StockConditionEnumSchema, type StockConditionDTO } from "@erp/shared/enums";
 import type { ResponseItemStockCardDTO } from "@erp/shared/warehouse/stock/stock/stock.schema";
-import { useMonthRangeDraft } from "../../stock/use.month-range";
+import { useMonthRangeDraft } from "@/features/warehouse/stock/stock/use.month-range";
 import type { ItemStockCardSearch } from "../card-state";
 
 type Location = ResponseItemStockCardDTO["locations"][number];

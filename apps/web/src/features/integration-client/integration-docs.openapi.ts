@@ -1,6 +1,6 @@
 import { z } from "zod";
 // Sumber tunggal dokumentasi: file yang di-generate backend (`bun run integration:openapi`), bukan salinan teks.
-import rawOpenApi from "../../../../../docs/integration/openapi.v1.json?raw";
+import rawOpenApi from "@/../../../docs/integration/openapi.v1.json?raw";
 
 type JsonSchemaNode = {
     type?: string | string[];

@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
-import { useRbacAccounts } from "../../account/use.account";
+import { useRbacAccounts } from "@/features/rbac/account/use.account";
 import { AccountAssignPicker, accountName } from "./account-assign-picker";
 
 // QueryRbacAccountSchema caps take at 100.

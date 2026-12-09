@@ -4,7 +4,7 @@ import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { ITEM_STOCK_SORT_KEYS, type ResponseItemStockItemDTO } from "@erp/shared/warehouse/stock/stock/stock.schema";
-import { allowedConditionMoves } from "../../condition/condition-moves";
+import { allowedConditionMoves } from "@/features/warehouse/stock/condition/condition-moves";
 import { useItemStockList, useItemStockLocations, useItemStockTableState } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
 import { ImportEntryLink } from "./import-entry-link";

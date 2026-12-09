@@ -26,7 +26,7 @@ import {
 import { IssuanceColumns } from "./table/columns";
 import { BulkSaveDialog } from "./form/bulk-save-dialog";
 import { LockDialog } from "./form/lock-dialog";
-import { defaultFormPeriod, defaultListRange } from "../../issuance-period";
+import { defaultFormPeriod, defaultListRange } from "@/features/inventory/issuance/issuance-period";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import type { ResponseFGIssuanceDTO } from "@erp/shared/inventory/issuance/fg/issuance.schema";
 

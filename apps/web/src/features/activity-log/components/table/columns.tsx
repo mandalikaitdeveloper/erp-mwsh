@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { ParseDate } from "@/lib/utils";
-import type { LogActivity, ResponseActivityLogDTO } from "../../activity-log.schema";
+import type { LogActivity, ResponseActivityLogDTO } from "@/features/activity-log/activity-log.schema";
 
 const activityVariant = (
     activity: LogActivity,

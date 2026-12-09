@@ -9,7 +9,7 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseItemStockOutletItemDTO } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
-import { StockFilterRow } from "../../stock/components/stock-filter-dialog";
+import { StockFilterRow } from "@/features/warehouse/stock/stock/components/stock-filter-dialog";
 import { outletReportFiltersOf, toOutletListQuery, type OutletItemStockSearch } from "../outlet-state";
 import { useActionOutletReport, useOutletItemStockList, useOutletItemStockOptions, useOutletItemStockTableState } from "../use.outlet";
 import { getOutletDaftarColumns } from "./outlet-columns";

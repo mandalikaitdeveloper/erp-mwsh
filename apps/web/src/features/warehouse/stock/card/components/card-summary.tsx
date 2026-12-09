@@ -1,6 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ResponseItemStockCardDTO } from "@erp/shared/warehouse/stock/stock/stock.schema";
-import { stockQtyText } from "../../stock/components/stock-columns";
+import { stockQtyText } from "@/features/warehouse/stock/stock/components/stock-columns";
 import type { ItemStockCardType } from "../card.service";
 
 /**

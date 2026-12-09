@@ -12,7 +12,7 @@ import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { useActionReverseCondition } from "../use.condition";
 import { reverseInsufficientMessage } from "../condition-view";
-import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
+import { adjustOutcomeDescription } from "@/features/warehouse/stock/stock/components/stock-adjust-form";
 import { ReverseConditionForm } from "./reverse-condition-form";
 
 const schema = RequestItemStockConditionReverseSchema.pick({ reason: true });

@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { divisionPath, type DivisionNode } from "../../division/division-tree";
+import { divisionPath, type DivisionNode } from "@/features/rbac/division/division-tree";
 import { useActionRole, useRole } from "../use.role";
 import { PermissionsDialog } from "./permissions-dialog";
 import { PermissionSummary } from "./permission-summary";

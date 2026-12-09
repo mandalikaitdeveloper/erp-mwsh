@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { validateConditionSearch } from "../../condition/condition-search";
-import { validateDisposalSearch } from "../../disposal/disposal-search";
-import { validateOutletReturnSearch } from "../../outlet-return/outlet-return-search";
+import { validateConditionSearch } from "@/features/warehouse/stock/condition/condition-search";
+import { validateDisposalSearch } from "@/features/warehouse/stock/disposal/disposal-search";
+import { validateOutletReturnSearch } from "@/features/warehouse/stock/outlet-return/outlet-return-search";
 
 /**
  * The header button "Dokumen" of Stok FG Item (ui.md, S7e): one menu for the lists of condition documents, outlet returns,

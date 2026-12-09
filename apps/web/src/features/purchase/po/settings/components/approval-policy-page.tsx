@@ -17,8 +17,8 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ResponsePurchaseApprovalPolicyDTO } from "@erp/shared/purchase/po/settings.schema";
-import { isApprovalPolicyConflict } from "../../po-approval-policy";
-import { useFormPurchaseApprovalPolicy, usePurchaseApprovalPolicy } from "../../use.po";
+import { isApprovalPolicyConflict } from "@/features/purchase/po/po-approval-policy";
+import { useFormPurchaseApprovalPolicy, usePurchaseApprovalPolicy } from "@/features/purchase/po/use.po";
 import {
     APPROVAL_MODE_OPTIONS,
     ApprovalPolicyFormSchema,

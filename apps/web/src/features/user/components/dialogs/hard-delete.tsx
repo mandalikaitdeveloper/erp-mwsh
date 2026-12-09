@@ -11,8 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useActionUser } from "../../use.user";
-import type { ResponseUserDTO } from "../../user.schema";
+import { useActionUser } from "@/features/user/use.user";
+import type { ResponseUserDTO } from "@/features/user/user.schema";
 
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 

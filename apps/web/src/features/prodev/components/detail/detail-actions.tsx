@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { useActionProdevProjection } from "../../use.projection";
+import { useActionProdevProjection } from "@/features/prodev/use.projection";
 import { useCanEditProjection } from "./can-edit";
 import { PRODEV_LIST_SEARCH } from "./detail-shell";
 

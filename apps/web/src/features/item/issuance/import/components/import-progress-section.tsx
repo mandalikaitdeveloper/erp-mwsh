@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { RM_IMPORT_CANCELLED_MESSAGE, RM_ISSUANCE_DISABLED_CODE } from "@/features/auth/rm-issuance-mode";
 import type { ResponseItemIssuanceImportStatusDTO } from "@erp/shared/item/issuance/import/import.schema";
-import { ISSUANCE_LIST_SEARCH } from "../../components/issuance-labels";
-import type { ItemIssuanceType } from "../../issuance.service";
+import { ISSUANCE_LIST_SEARCH } from "@/features/item/issuance/components/issuance-labels";
+import type { ItemIssuanceType } from "@/features/item/issuance/issuance.service";
 import { importProgressPercent, importResultMessage } from "../import-view";
 
 interface ImportProgressSectionProps {

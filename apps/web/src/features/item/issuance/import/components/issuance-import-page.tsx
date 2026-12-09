@@ -7,11 +7,11 @@ import { RMIssuanceDisabled } from "@/features/auth/components/rm-issuance-disab
 import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useItemIssuanceActiveChannels } from "../../use.issuance";
+import { useItemIssuanceActiveChannels } from "@/features/item/issuance/use.issuance";
 import { apiErrorCode, ApiClientError } from "@/lib/api";
-import { ImportLoadFailedAlert } from "../../../import/components/import-load-failed-alert";
-import { ISSUANCE_LIST_SEARCH, ISSUANCE_TITLE, type IssuancePeriod } from "../../components/issuance-labels";
-import type { ItemIssuanceType } from "../../issuance.service";
+import { ImportLoadFailedAlert } from "@/features/item/import/components/import-load-failed-alert";
+import { ISSUANCE_LIST_SEARCH, ISSUANCE_TITLE, type IssuancePeriod } from "@/features/item/issuance/components/issuance-labels";
+import type { ItemIssuanceType } from "@/features/item/issuance/issuance.service";
 import { importExecutableCount, importFileHeaders, readFileHead } from "../import-view";
 import {
   INVALID_CSV_FORMAT, useActionItemIssuanceImport, useItemIssuanceImportPreview, useItemIssuanceImportStatus,

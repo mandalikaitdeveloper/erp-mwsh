@@ -3,7 +3,7 @@ import type {
   RequestCreateFgItemDTO, RequestFgRecipeDTO, RequestUpdateFgItemDTO, ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
 import type { FgBuilderFormValues } from "./builder.schema";
-import { itemSupplierBody, toItemSupplierFormRows } from "../../item-supplier-form";
+import { itemSupplierBody, toItemSupplierFormRows } from "@/features/item/item-supplier-form";
 
 // The builder steps (ui.md → FG Builder, F2, S8): Forecast follows Detail (BR12), Resep follows Forecast (BR49).
 export const FG_BUILDER_STEPS = ["identitas", "detail", "forecast", "resep", "pembelian", "tinjau"] as const;

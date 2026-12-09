@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { validateItemStockSearch } from "../../stock/stock-state";
+import { validateItemStockSearch } from "@/features/warehouse/stock/stock/stock-state";
 import { useOutletReturnList } from "../use.outlet-return";
 import { useOutletReturnSearch } from "../use.outlet-return-search";
 import { OUTLET_RETURN_MOVED_MESSAGE } from "../outlet-return.labels";

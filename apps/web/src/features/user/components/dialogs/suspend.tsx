@@ -8,8 +8,8 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useActionUser } from "../../use.user";
-import type { ResponseUserDTO } from "../../user.schema";
+import { useActionUser } from "@/features/user/use.user";
+import type { ResponseUserDTO } from "@/features/user/user.schema";
 
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 

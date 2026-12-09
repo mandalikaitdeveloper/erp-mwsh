@@ -15,8 +15,8 @@ import { notificationAtom } from "@/shared/store";
 import { useDebounce } from "@/shared/hooks";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
-import { StockOpnameAddItemFormSchema, toAddStockOpnameItemRequest, type StockOpnameAddItemFormValues } from "../../stock-opname.schema";
-import { useActionAddStockOpnameItem, useStockOpnameItemOptions, type StockOpnameAddSlot } from "../../use.stock-opname";
+import { StockOpnameAddItemFormSchema, toAddStockOpnameItemRequest, type StockOpnameAddItemFormValues } from "@/features/warehouse/stock-opname/stock-opname.schema";
+import { useActionAddStockOpnameItem, useStockOpnameItemOptions, type StockOpnameAddSlot } from "@/features/warehouse/stock-opname/use.stock-opname";
 
 const EMPTY_VALUES: StockOpnameAddItemFormValues = { item_id: "", item_type: "", counted_qty: "" };
 const SEARCH_DELAY_MS = 300;

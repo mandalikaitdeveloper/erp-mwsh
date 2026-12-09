@@ -6,7 +6,7 @@ import { SortableHeader } from "@/components/ui/table/sortable";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ParseDate, cn } from "@/lib/utils";
-import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "../../outlet.schema";
+import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "@/features/outlet/outlet.schema";
 import type { ResponseOutletDTO } from "@erp/shared/outlet/outlet.schema";
 
 interface Props {

@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { handleApiFormError } from "@/lib/utils/error";
 import { notificationAtom } from "@/shared/store";
-import { ReverseConditionForm } from "../../condition/components/reverse-condition-form";
+import { ReverseConditionForm } from "@/features/warehouse/stock/condition/components/reverse-condition-form";
 import { disposalActionMessage } from "../disposal-errors";
 import type { useActionCancelDisposal } from "../use.disposal";
 

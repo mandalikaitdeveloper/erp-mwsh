@@ -1,5 +1,5 @@
 import type { ResponseItemStockOutletReturnAttachmentDTO } from "@erp/shared/warehouse/stock/outlet-return/outlet-return-attachment.schema";
-import { ItemStockAttachmentList } from "../../components/item-stock-attachment-list";
+import { ItemStockAttachmentList } from "@/features/warehouse/stock/components/item-stock-attachment-list";
 import { downloadOutletReturnAttachment } from "../use.outlet-return";
 
 /** The attachments of a receipt. */

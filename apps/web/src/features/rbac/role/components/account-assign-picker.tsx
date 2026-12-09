@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useDebounce } from "@/shared/hooks";
 import type { ResponseRbacAccountDTO } from "@erp/shared/rbac/account/account.schema";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
-import { useActionRbacAccount, useRbacAccounts } from "../../account/use.account";
+import { useActionRbacAccount, useRbacAccounts } from "@/features/rbac/account/use.account";
 
 export const accountName = (account: Pick<ResponseRbacAccountDTO, "first_name" | "last_name">): string =>
     [account.first_name, account.last_name].filter(Boolean).join(" ");

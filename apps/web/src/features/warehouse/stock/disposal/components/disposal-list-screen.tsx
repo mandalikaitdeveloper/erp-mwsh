@@ -11,7 +11,7 @@ import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { validateItemStockSearch } from "../../stock/stock-state";
+import { validateItemStockSearch } from "@/features/warehouse/stock/stock/stock-state";
 import { DISPOSAL_STATUS_LABELS } from "../disposal.labels";
 import { useDisposalList } from "../use.disposal";
 import { useDisposalSearch } from "../use.disposal-search";

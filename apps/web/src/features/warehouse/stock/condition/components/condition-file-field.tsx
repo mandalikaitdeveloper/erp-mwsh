@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ITEM_STOCK_FILE_ACCEPT, validateItemStockFile } from "../../item-stock-file";
+import { ITEM_STOCK_FILE_ACCEPT, validateItemStockFile } from "@/features/warehouse/stock/item-stock-file";
 
 interface ConditionFileFieldProps {
     value: File | null;

@@ -14,12 +14,12 @@ import { apiErrorCode } from "@/lib/api";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { ITEM_STOCK_OUTLET_CONDITIONS, type ResponseItemStockOutletOptionDTO } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
 import type { ResponseItemStockCardMovementDTO } from "@erp/shared/warehouse/stock/stock/stock.schema";
-import { getCardColumns } from "../../card/components/card-columns";
-import { CardEmptyText } from "../../card/components/card-states";
-import { CardSummary, CardSummarySkeleton } from "../../card/components/card-summary";
-import { isItemStockCardItemId } from "../../card/card-state";
-import { StockLoadError } from "../../stock/components/stock-empty-state";
-import { useMonthRangeDraft } from "../../stock/use.month-range";
+import { getCardColumns } from "@/features/warehouse/stock/card/components/card-columns";
+import { CardEmptyText } from "@/features/warehouse/stock/card/components/card-states";
+import { CardSummary, CardSummarySkeleton } from "@/features/warehouse/stock/card/components/card-summary";
+import { isItemStockCardItemId } from "@/features/warehouse/stock/card/card-state";
+import { StockLoadError } from "@/features/warehouse/stock/stock/components/stock-empty-state";
+import { useMonthRangeDraft } from "@/features/warehouse/stock/stock/use.month-range";
 import { applyOutletCardSearchPatch, toOutletCardQuery, validateOutletItemStockSearch, type OutletCardSearch } from "../outlet-state";
 import { useOutletItemStockCard, useOutletItemStockOptions } from "../use.outlet";
 

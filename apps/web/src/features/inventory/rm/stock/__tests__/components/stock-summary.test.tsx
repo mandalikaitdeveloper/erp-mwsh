@@ -2,12 +2,12 @@
 import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RMStockSummaryPage } from "../../components/stock-summary";
-import * as stockHooks from "../../use.stock";
+import { RMStockSummaryPage } from "@/features/inventory/rm/stock/components/stock-summary";
+import * as stockHooks from "@/features/inventory/rm/stock/use.stock";
 import type { ResponseRMStockSummaryDTO } from "@erp/shared/inventory/rm/stock/stock.schema";
 
-vi.mock("../../use.stock", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("../../use.stock")>();
+vi.mock("@/features/inventory/rm/stock/use.stock", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/features/inventory/rm/stock/use.stock")>();
     return {
         ...actual,
         useRMStockSummaryQuery: vi.fn(),
