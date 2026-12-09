@@ -32,4 +32,21 @@ describe("DashboardPage KPI gating", () => {
         expect(screen.getByText("SKU finish goods terdaftar")).toBeTruthy();
         expect(screen.getAllByText("Anda tidak punya akses")).toHaveLength(1);
     });
+
+    it("enables the RM query only for the RM read permission", () => {
+        state.perms = new Set([PERMISSIONS.inventory.rmRead]);
+        render(<DashboardPage />);
+        expect(state.useQuery.mock.calls.map(([options]) => options.enabled)).toEqual([false, true]);
+        expect(screen.getByText("Item raw material terdaftar")).toBeTruthy();
+        expect(screen.getAllByText("Anda tidak punya akses")).toHaveLength(1);
+    });
+
+    it("enables both queries and shows both counts for a holder of both permissions", () => {
+        state.perms = new Set([PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead]);
+        render(<DashboardPage />);
+        expect(state.useQuery.mock.calls.map(([options]) => options.enabled)).toEqual([true, true]);
+        expect(screen.getByText("SKU finish goods terdaftar")).toBeTruthy();
+        expect(screen.getByText("Item raw material terdaftar")).toBeTruthy();
+        expect(screen.queryByText("Anda tidak punya akses")).toBeNull();
+    });
 });
