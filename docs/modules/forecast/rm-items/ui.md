@@ -80,7 +80,7 @@ Table: SKU | Nama [FG|RM] | Riwayat | M1 … Mn | Safety | Stok | Open PO | Tota
 | Column "Catatan" | `note` (text, `version`) | `PUT /api/app/forecast/rm/notes/:item_id`, history `GET …/notes/:item_id/history` | `forecast:rm:adjust` / `read` | AC21 |
 | Run (Master, FG Forecast inactive; S3b-2) | – | `POST /api/app/forecast/rm/run` (`item_id?`) | `forecast:rm:run` | AC27–AC31 |
 | Finalize, Unfinalize, period delete (not on `rm-tmp`) | – | `PATCH …/finalize`, `PATCH …/unfinalize`, `DELETE …/period` | `forecast:rm:finalize`, `unfinalize` | AC23 |
-| CSV, print | report columns (`sku`, `name` replace `rm_code`, `rm_name`; no `in_qc`) | `POST /api/app/forecast/rm/report/csv`, `/report/print`; `GET …/planning/report` | `forecast:rm:read` | AC10, AC23 |
+| CSV, print | report columns (`sku`, `name` replace `rm_code`, `rm_name`; no `in_qc`) | `GET /api/app/forecast/rm/export` (`export_mode`, `export_columns`, `selected_item_ids`; `rm.service.ts` `exportCsv` via `use.planning-report.ts`), `POST /api/app/forecast/rm/report/csv`, `/report/print`; `GET …/planning/report` | `forecast:rm:read` | AC10, AC23 |
 
 ### Kertas Tester tab `/forecast/rm?group=TESTER`
 
