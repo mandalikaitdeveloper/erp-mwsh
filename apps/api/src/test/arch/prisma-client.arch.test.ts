@@ -22,6 +22,20 @@ test("A06: a comment or a string that names `new PrismaClient` is not a call", a
     expect(checkPrismaClientCreation([{ path: "src/lib/note.ts", content }]).violations).toEqual([]);
 });
 
+test("A06: `new PrismaClient` inside a template interpolation fails (CA-F1)", async () => {
+    const content = await readFixture("template-interpolation.fixture.ts");
+
+    expect(checkPrismaClientCreation([{ path: "src/lib/hidden.ts", content }]).violations).toEqual([
+        "[A06] new PrismaClient outside src/config/prisma.ts: src/lib/hidden.ts",
+    ]);
+});
+
+test("A06: template text that names `new PrismaClient` is not a call", () => {
+    const content = "const note = `use new PrismaClient only in config`;";
+
+    expect(checkPrismaClientCreation([{ path: "src/lib/note.ts", content }]).violations).toEqual([]);
+});
+
 test("A06: test files are not checked", () => {
     const content = "const client = new PrismaClient({ adapter });";
 

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { test, expect } from "bun:test";
-import { checkS1, findCrossFeatureImports, applyAllowedEdges, type SourceFile } from "./cross-feature-imports.js";
+import { checkS1, findCrossFeatureImports, applyAllowedEdges, S1_SOURCE_GLOB, type SourceFile } from "./cross-feature-imports.js";
 import { S1_ALLOWED_EDGES } from "./s1-allowed-edges.js";
 import { S1_BASELINE } from "./s1-baseline.js";
 
@@ -10,7 +10,7 @@ import { S1_BASELINE } from "./s1-baseline.js";
 // of ADR 0030 (lane E); a stale edge fails. Known lane L hits live in s1-baseline.ts; a stale row fails, so it only shrinks.
 const scanFiles = async (): Promise<SourceFile[]> => {
     const files: SourceFile[] = [];
-    for await (const path of new Bun.Glob("src/modules/application/**/*.ts").scan(".")) {
+    for await (const path of new Bun.Glob(S1_SOURCE_GLOB).scan(".")) {
         files.push({ path, content: await Bun.file(path).text() });
     }
     return files;

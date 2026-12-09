@@ -17,6 +17,11 @@ export interface CrossFeatureImport {
     target: string;
 }
 
+// CA-F2: every source extension counts; test files are not scanned.
+export const S1_SOURCE_GLOB = "src/modules/application/**/*.{ts,tsx,mts,cts,js}";
+export const isS1SourcePath = (path: string): boolean =>
+    /\.(?:[cm]?[jt]s|tsx)$/.test(path) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path);
+
 export const featureOf = (path: string): string | null => {
     const m = path.match(/^src\/modules\/application\/([^/]+)\//);
     return m ? m[1]! : null;
@@ -35,7 +40,7 @@ const resolveSpecifier = (from: string, specifier: string): string => {
 export function findCrossFeatureImports(files: SourceFile[]): CrossFeatureImport[] {
     const hits: CrossFeatureImport[] = [];
     for (const file of files) {
-        if (file.path.endsWith(".test.ts")) continue;
+        if (!isS1SourcePath(file.path)) continue;
         const own = featureOf(file.path);
         if (!own) continue;
         for (const match of file.content.matchAll(SPECIFIER)) {
