@@ -77,15 +77,29 @@ describe("issuance index route", () => {
 });
 
 describe("issuance route files keep their permission guard (FA01, AB10)", () => {
+  // Calls the real `beforeLoad` of the route: a route that drops its guard no longer throws for a user without the key.
+  const runGuard = (route: { options: { beforeLoad?: unknown } }, permissions: PermissionKey[]) => {
+    const beforeLoad = route.options.beforeLoad;
+    if (typeof beforeLoad !== "function") throw new Error("Expected beforeLoad");
+    return beforeLoad({ context: { store: storeWith(permissions) } });
+  };
+
   it.each([
-    ["index", IssuanceIndexRoute],
-    ["fg", FGIssuanceRoute],
-    ["rm", RMIssuanceRoute],
-    ["rm/rekap", RMIssuanceRekapRoute],
-    ["rm/import", RMIssuanceImportRoute],
-    ["channels", IssuanceChannelsRoute],
-  ])("declares beforeLoad on the %s route", (_name, route) => {
-    expect(route.options.beforeLoad).toBeTypeOf("function");
+    ["fg", FGIssuanceRoute, PERMISSIONS.inventory.fgIssuanceRead],
+    ["rm", RMIssuanceRoute, PERMISSIONS.inventory.rmIssuanceRead],
+    ["rm/rekap", RMIssuanceRekapRoute, PERMISSIONS.inventory.rmIssuanceRead],
+    ["rm/import", RMIssuanceImportRoute, PERMISSIONS.inventory.rmIssuanceImport],
+    ["channels", IssuanceChannelsRoute, PERMISSIONS.inventory.issuanceChannelManage],
+  ])("the %s route redirects a user without its key and passes a user with it", (_name, route, key) => {
+    expect(() => runGuard(route, [])).toThrow();
+    expect(() => runGuard(route, [key])).not.toThrow();
+  });
+
+  it("the index route sends a user without any read key to a 403 and a user with a read key to its list", () => {
+    expect(() => runGuard(IssuanceIndexRoute, [])).toThrowError(new ApiClientError(403, "Permission required: inventory issuance read"));
+    expect(() => runGuard(IssuanceIndexRoute, [PERMISSIONS.inventory.rmIssuanceRead])).toThrowError(
+      expect.objectContaining({ options: expect.objectContaining({ to: "/inventory/issuance/rm" }) }),
+    );
   });
 });
 
