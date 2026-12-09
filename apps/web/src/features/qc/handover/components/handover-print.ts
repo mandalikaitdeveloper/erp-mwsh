@@ -1,8 +1,8 @@
 import { formatWib } from "@/lib/utils";
 import { renderDocumentPrintHtml, type PrintDocumentOptions, type PrintDocumentSignature } from "@/lib/utils/print-report";
 import type { QC_HANDOVER_SIGNATURE_POSITIONS, QC_HANDOVER_WATERMARKS, ResponseQCHandoverPrintDataDTO } from "@erp/shared/qc/handover/handover.schema";
-import { HANDOVER_STATUS } from "../../components/qc-labels";
-import { formatBusinessDate } from "../../components/qc-ui";
+import { HANDOVER_STATUS } from "@/features/qc/components/qc-labels";
+import { formatBusinessDate } from "@/features/qc/components/qc-ui";
 
 type Position = (typeof QC_HANDOVER_SIGNATURE_POSITIONS)[number];
 type Watermark = (typeof QC_HANDOVER_WATERMARKS)[number];

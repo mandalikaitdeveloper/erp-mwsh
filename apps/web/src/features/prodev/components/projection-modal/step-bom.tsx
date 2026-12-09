@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { memberKey, type ProjectionFormValues } from "../../projection-form.schema";
+import { memberKey, type ProjectionFormValues } from "@/features/prodev/projection-form.schema";
 import { BomLines } from "./bom-lines";
 import { ConfirmOnDemand, type ConfirmOnDemandHandle } from "./confirm-on-demand";
 

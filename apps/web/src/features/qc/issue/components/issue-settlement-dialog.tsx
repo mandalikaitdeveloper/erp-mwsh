@@ -7,9 +7,9 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { RequestQCIssueSchema, validateQCIssueRequest, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { useIssueSettle } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
-import { applyQCIssues, showQCApiError } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
+import { applyQCIssues, showQCApiError } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { IssueEventRows, eventRowPath, eventRows, outstandingItems, syncEventRows } from "./issue-return-dialog";
 
 type Values = { reason: string; rows: EventRow[] };

@@ -12,7 +12,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { warehouseAccessChoiceOf } from "@erp/shared/rbac/warehouse-access";
-import { getPermissionScopes, searchPermissionScopes, type PermissionScope } from "../../permission/permission-scopes";
+import { getPermissionScopes, searchPermissionScopes, type PermissionScope } from "@/features/rbac/permission/permission-scopes";
 import { buildPermissionMeta, canDelegatePermission, isRmIssuanceKey } from "../permission-selection";
 import { usePermissionEditor } from "../use.permission-editor";
 import { CopyRolePicker } from "./copy-role-picker";

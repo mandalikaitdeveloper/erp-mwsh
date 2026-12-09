@@ -6,8 +6,8 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { logActivityFor } from "../../../lib/activity-logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { activityDescriptionBudget, describeItemUpdate } from "../../../modules/application/item/shared/item-log.shared.js";
-import { createItem, updateItem } from "../../../modules/application/item/shared/item.shared.js";
+import { activityDescriptionBudget, describeItemUpdate } from "../../../modules/application/item/item-log.service.js";
+import { createItem, updateItem } from "../../../modules/application/item/item.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 

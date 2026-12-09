@@ -11,7 +11,7 @@ import {
 import prisma from "../../../../config/prisma.js";
 import * as pairedRmService from "../../../../modules/application/inventory/fg/paired-rm/paired-rm.service.js";
 import * as rmSheetQueue from "../../../../modules/application/inventory/rm/sheet/sheet.queue.js";
-import * as pairInvariant from "../../../../modules/application/inventory/shared/pair-invariant.shared.js";
+import * as pairInvariant from "../../../../modules/application/inventory/inventory-pair.service.js";
 import { pairTestUnitId } from "../../../fixtures/pair-unit.js";
 
 const ACTOR = "fpr.actor@test.local";

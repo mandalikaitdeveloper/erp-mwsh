@@ -8,7 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { isOutsidePoDateRange, type PoDateRuleHint } from "../../po-date-rule-hint";
+import { isOutsidePoDateRange, type PoDateRuleHint } from "@/features/purchase/po/po-date-rule-hint";
 import { isConformingPurchaseOrderNumber, purchaseOrderNumberPreview, PurchaseOrderNumberSequenceSchema } from "@erp/shared/purchase/po/po-number-series";
 import { poNumberChange, type AmendFormValues, type AmendState } from "./amend-form";
 

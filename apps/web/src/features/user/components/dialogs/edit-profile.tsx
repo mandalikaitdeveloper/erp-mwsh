@@ -14,8 +14,8 @@ import { Button } from "@/components/ui/button";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
-import { useFormUser } from "../../use.user";
-import { RequestUserSchema, type ResponseUserDTO } from "../../user.schema";
+import { useFormUser } from "@/features/user/use.user";
+import { RequestUserSchema, type ResponseUserDTO } from "@/features/user/user.schema";
 
 const UpdateProfileSchema = RequestUserSchema.pick({
     first_name: true,

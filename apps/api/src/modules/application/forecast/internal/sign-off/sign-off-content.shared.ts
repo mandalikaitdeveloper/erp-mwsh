@@ -37,58 +37,114 @@ export type UnitContent = {
     workOrderIds: number[];
 };
 
-type ContentRow = { kind: "wo" | "corr"; id: number | null; rm_id: string; quantity: string | null; reason: string | null };
+type ContentRow = {
+    kind: "wo" | "corr";
+    id: number | null;
+    rm_id: string;
+    quantity: string | null;
+    reason: string | null;
+    month: number;
+    year: number;
+    projection_id: string | null;
+};
 
 // A quantity prints as numeric(18,2) text, the two decimals of the tuple.
-const WO_COLUMNS = Prisma.sql`'wo' AS kind, wo.id, wo.rm_id, wo.quantity::numeric(18,2)::text AS quantity, NULL::text AS reason`;
+const WO_COLUMNS = Prisma.sql`'wo' AS kind, wo.id, wo.rm_id, wo.quantity::numeric(18,2)::text AS quantity, NULL::text AS reason, wo.month, wo.year, wo.prodev_projection_id AS projection_id`;
 
-const readRows = (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<ContentRow[]> => {
-    if (unit.scope === "RM_GROUP") {
+/** The map key of a unit: the scope, the group or Projection, and the period. The stage and the lock helpers use the same key. */
+export const unitKeyOf = (unit: SignOffUnit): string => {
+    const period = `${unit.year}-${String(unit.month).padStart(2, "0")}`;
+    if (unit.scope === "RM_GROUP") return `RM_GROUP:${unit.group}:${period}`;
+    if (unit.scope === "PRODEV") return `PRODEV:${unit.projectionId}:${period}`;
+    return `DISCONTINUE:${period}`;
+};
+
+/** One filter for the months and years of the units. It reads a superset of the pairs; each unit then keeps its own pair. */
+const periodFilter = (units: readonly SignOffUnit[]): Prisma.Sql => Prisma.sql`
+    wo.month IN (${Prisma.join([...new Set(units.map((unit) => unit.month))])})
+    AND wo.year IN (${Prisma.join([...new Set(units.map((unit) => unit.year))])})`;
+
+const inPeriod = (row: ContentRow, unit: SignOffUnit): boolean => row.month === unit.month && row.year === unit.year;
+
+/**
+ * Reads the rows of many units: one query per scope, never one per unit (D09). The result maps `unitKeyOf` to the rows
+ * of that unit, with the same rules as a read of one unit.
+ */
+const readRows = async (db: Prisma.TransactionClient, units: readonly SignOffUnit[]): Promise<Map<string, ContentRow[]>> => {
+    const rowsByUnit = new Map<string, ContentRow[]>();
+    const general = units.filter((unit): unit is Extract<SignOffUnit, { scope: "RM_GROUP" }> => unit.scope === "RM_GROUP");
+    const prodev = units.filter((unit): unit is Extract<SignOffUnit, { scope: "PRODEV" }> => unit.scope === "PRODEV");
+    const discontinue = units.filter((unit) => unit.scope === "DISCONTINUE");
+
+    if (general.length > 0) {
         // The whole month: the group of each RM is decided afterwards, from the same source as the Recommendation list.
         // Only RMs that the list can show count: not deleted, and not an excluded barcode (same filter as the list scope).
         // A hidden RM still counts. RM corrections are not in the content (A7, BR29): the approver proposes them while the
         // unit is DIAJUKAN, and the maker sign-off must stay valid. Prodev corrections stay in the content (BR22).
-        return db.$queryRaw<ContentRow[]>(Prisma.sql`
+        const rows = await db.$queryRaw<ContentRow[]>(Prisma.sql`
             SELECT ${WO_COLUMNS} FROM "rm_work_orders" wo
             JOIN "raw_materials" rm ON rm.id = wo.rm_id
-            WHERE wo.source = 'GENERAL' AND wo.month = ${unit.month} AND wo.year = ${unit.year}
+            WHERE wo.source = 'GENERAL' AND ${periodFilter(general)}
               AND rm.deleted_at IS NULL ${excludedBarcodeSql}
         `);
+        const groups = await fetchPlanningGroupMap(db, [...new Set(rows.map((row) => row.rm_id))]);
+        for (const unit of general) {
+            rowsByUnit.set(unitKeyOf(unit), rows.filter((row) => inPeriod(row, unit) && groups.get(row.rm_id)?.group === unit.group));
+        }
     }
-    if (unit.scope === "PRODEV") {
-        return db.$queryRaw<ContentRow[]>(Prisma.sql`
-            WITH wos AS (
-                SELECT wo.id, wo.rm_id, wo.quantity FROM "rm_work_orders" wo
-                WHERE wo.source = 'PRODEV' AND wo.prodev_projection_id = ${unit.projectionId}
-                  AND wo.month = ${unit.month} AND wo.year = ${unit.year}
-            )
-            SELECT 'wo' AS kind, wos.id, wos.rm_id, wos.quantity::numeric(18,2)::text AS quantity, NULL::text AS reason FROM wos
-            UNION ALL
-            SELECT 'corr', NULL, c.rm_id, c.quantity::numeric(18,2)::text, c.reason FROM "prodev_recommendation_corrections" c
-            WHERE c.projection_id = ${unit.projectionId} AND c.rm_id IN (SELECT rm_id FROM wos)
+    if (prodev.length > 0) {
+        const projectionIds = [...new Set(prodev.map((unit) => unit.projectionId))];
+        const orders = await db.$queryRaw<ContentRow[]>(Prisma.sql`
+            SELECT ${WO_COLUMNS} FROM "rm_work_orders" wo
+            WHERE wo.source = 'PRODEV' AND wo.prodev_projection_id IN (${Prisma.join(projectionIds)}) AND ${periodFilter(prodev)}
         `);
+        const corrections = await db.$queryRaw<ContentRow[]>(Prisma.sql`
+            SELECT 'corr' AS kind, NULL::int AS id, c.rm_id, c.quantity::numeric(18,2)::text AS quantity, c.reason,
+                   0 AS month, 0 AS year, c.projection_id
+            FROM "prodev_recommendation_corrections" c
+            WHERE c.projection_id IN (${Prisma.join(projectionIds)})
+        `);
+        for (const unit of prodev) {
+            const own = orders.filter((row) => row.projection_id === unit.projectionId && inPeriod(row, unit));
+            const rmIds = new Set(own.map((row) => row.rm_id));
+            // A correction counts only for an RM that has a Work Order in the unit.
+            const attached = corrections.filter((row) => row.projection_id === unit.projectionId && rmIds.has(row.rm_id));
+            rowsByUnit.set(unitKeyOf(unit), [...own, ...attached]);
+        }
     }
-    // Corrections apply to General WOs only, so a Discontinue unit has none.
-    return db.$queryRaw<ContentRow[]>(Prisma.sql`
-        SELECT ${WO_COLUMNS} FROM "rm_work_orders" wo
-        WHERE wo.source = 'DISCONTINUE' AND wo.month = ${unit.month} AND wo.year = ${unit.year}
-    `);
+    if (discontinue.length > 0) {
+        // Corrections apply to General WOs only, so a Discontinue unit has none.
+        const rows = await db.$queryRaw<ContentRow[]>(Prisma.sql`
+            SELECT ${WO_COLUMNS} FROM "rm_work_orders" wo
+            WHERE wo.source = 'DISCONTINUE' AND ${periodFilter(discontinue)}
+        `);
+        for (const unit of discontinue) rowsByUnit.set(unitKeyOf(unit), rows.filter((row) => inPeriod(row, unit)));
+    }
+    return rowsByUnit;
 };
 
-/**
- * Reads the content of one unit and its fingerprint. An RM_GROUP unit takes the General WOs of the month (no corrections, A7) whose
- * RM planning group now equals the unit group (the same grouping as the list: TESTER, preferred supplier, category
- * fallback); an RM with no group is in no unit. The group map is a batched read, never one query per RM (D09).
- */
-export const loadUnitContent = async (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<UnitContent> => {
-    let rows = await readRows(db, unit);
-    if (unit.scope === "RM_GROUP") {
-        const groups = await fetchPlanningGroupMap(db, [...new Set(rows.map((row) => row.rm_id))]);
-        rows = rows.filter((row) => groups.get(row.rm_id)?.group === unit.group);
-    }
+const contentOf = (rows: readonly ContentRow[]): UnitContent => {
     const tuples = rows.map((row) => row.kind === "wo"
         ? workOrderTuple(row.id as number, row.rm_id, row.quantity as string)
         : correctionTuple(row.rm_id, row.quantity, row.reason));
     const workOrderIds = rows.filter((row) => row.kind === "wo").map((row) => row.id as number).sort((a, b) => a - b);
     return { fingerprint: fingerprintOf(tuples), workOrderIds };
 };
+
+/**
+ * Reads the content of many units and their fingerprints, keyed by `unitKeyOf`. The number of queries depends on the
+ * scopes of the units, never on how many units there are (D09). An RM_GROUP unit takes the General WOs of the month (no
+ * corrections, A7) whose RM planning group now equals the unit group (the same grouping as the list: TESTER, preferred
+ * supplier, category fallback); an RM with no group is in no unit. The group map is one batched read.
+ */
+export const loadUnitContents = async (db: Prisma.TransactionClient, units: readonly SignOffUnit[]): Promise<Map<string, UnitContent>> => {
+    const distinct = new Map<string, SignOffUnit>();
+    for (const unit of units) distinct.set(unitKeyOf(unit), unit);
+    if (distinct.size === 0) return new Map();
+    const rowsByUnit = await readRows(db, [...distinct.values()]);
+    return new Map([...distinct.keys()].map((key) => [key, contentOf(rowsByUnit.get(key) ?? [])]));
+};
+
+/** Reads the content of one unit and its fingerprint (the batch reader with one unit). */
+export const loadUnitContent = async (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<UnitContent> =>
+    (await loadUnitContents(db, [unit])).get(unitKeyOf(unit)) as UnitContent;

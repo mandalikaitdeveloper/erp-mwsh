@@ -230,6 +230,7 @@ QA scope: black box AC1–AC48, white box BR1–BR32 and abuse cases. Apply the 
 | D12–D14, S11 | Serialize tracking changes against the PO lifecycle. Reject stale revisions and replay a committed command once. |
 | H06 | Add a separate tracking API and shared contract. Preserve existing PO and QC wire formats. |
 | D03 | Apply tracking changes directly in the request transaction. |
+| A02, A01 (declared provider edges, 2026-12-08, [ADR 0030](../../../architecture/0030-cross-feature-imports-two-lanes.md)) | Two edges stay on the S1 allow list. E4: `purchase/tracking/` → `qc/incoming/internal/` (4 imports: `tracking.service.ts` for `createArrivalIncoming`, `lockArrivalShipment`, the arrival file helpers, and the arrival lock; `tracking.controller.ts` for the file input type). Tracking creates the arrival incoming, a QC write, in the tracking transaction, so the call cannot split. E5: `qc/incoming/` → `purchase/internal/reject-followup.shared.ts` (1 import, `incoming.service.ts`: `createRejectFollowups`, `voidRejectFollowupForDecision`). The supplier coverage code (`purchase.coverage.{shared,utils}.ts`, `purchase-document-number.shared.ts`) is lifted to `src/lib/purchase-coverage/`, so QC, forecast, and the integration service no longer import `purchase/internal` for coverage. These edges are the recorded decision for the `internal/` folders `qc/incoming/internal` and `purchase/internal` (user, Ready stop QA3 and QA4, 2026-12-08) |
 
 ## Ready
 

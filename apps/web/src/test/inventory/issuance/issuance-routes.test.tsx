@@ -13,12 +13,22 @@ vi.mock("@/features/inventory/issuance/rm/issuance.service", () => ({ list: vi.f
 
 import * as rmIssuanceService from "@/features/inventory/issuance/rm/issuance.service";
 import { rmIssuanceQueries } from "@/features/inventory/issuance/rm/issuance.queries";
-import { resolveIssuanceLanding } from "@/app/(application)/inventory/issuance";
-import { guardFGIssuanceRoute } from "@/app/(application)/inventory/issuance/fg";
-import { Route as RMIssuanceRoute, guardRMIssuanceRoute, loadRMIssuanceList } from "@/app/(application)/inventory/issuance/rm";
-import { Route as RMIssuanceRekapRoute, guardRMIssuanceRekapRoute, loadRMIssuanceRekap } from "@/app/(application)/inventory/issuance/rm/rekap";
-import { guardRMIssuanceImportRoute } from "@/app/(application)/inventory/issuance/rm/import";
-import { guardIssuanceChannelsRoute } from "@/app/(application)/inventory/issuance/channels";
+import {
+  guardFGIssuanceRoute,
+  guardIssuanceChannelsRoute,
+  guardRMIssuanceImportRoute,
+  guardRMIssuanceRekapRoute,
+  guardRMIssuanceRoute,
+  loadRMIssuanceList,
+  loadRMIssuanceRekap,
+  resolveIssuanceLanding,
+} from "@/features/inventory/issuance/issuance-route-guards";
+import { Route as IssuanceIndexRoute } from "@/app/(application)/inventory/issuance";
+import { Route as FGIssuanceRoute } from "@/app/(application)/inventory/issuance/fg";
+import { Route as RMIssuanceRoute } from "@/app/(application)/inventory/issuance/rm";
+import { Route as RMIssuanceRekapRoute } from "@/app/(application)/inventory/issuance/rm/rekap";
+import { Route as RMIssuanceImportRoute } from "@/app/(application)/inventory/issuance/rm/import";
+import { Route as IssuanceChannelsRoute } from "@/app/(application)/inventory/issuance/channels";
 
 function makeUser(permissions: PermissionKey[]): AuthUser {
   return {
@@ -62,6 +72,33 @@ describe("issuance index route", () => {
 
     expect(() => resolveIssuanceLanding(store)).toThrowError(
       new ApiClientError(403, "Permission required: inventory issuance read"),
+    );
+  });
+});
+
+describe("issuance route files keep their permission guard (FA01, AB10)", () => {
+  // Calls the real `beforeLoad` of the route: a route that drops its guard no longer throws for a user without the key.
+  const runGuard = (route: { options: { beforeLoad?: unknown } }, permissions: PermissionKey[]) => {
+    const beforeLoad = route.options.beforeLoad;
+    if (typeof beforeLoad !== "function") throw new Error("Expected beforeLoad");
+    return beforeLoad({ context: { store: storeWith(permissions) } });
+  };
+
+  it.each([
+    ["fg", FGIssuanceRoute, PERMISSIONS.inventory.fgIssuanceRead],
+    ["rm", RMIssuanceRoute, PERMISSIONS.inventory.rmIssuanceRead],
+    ["rm/rekap", RMIssuanceRekapRoute, PERMISSIONS.inventory.rmIssuanceRead],
+    ["rm/import", RMIssuanceImportRoute, PERMISSIONS.inventory.rmIssuanceImport],
+    ["channels", IssuanceChannelsRoute, PERMISSIONS.inventory.issuanceChannelManage],
+  ])("the %s route redirects a user without its key and passes a user with it", (_name, route, key) => {
+    expect(() => runGuard(route, [])).toThrow();
+    expect(() => runGuard(route, [key])).not.toThrow();
+  });
+
+  it("the index route sends a user without any read key to a 403 and a user with a read key to its list", () => {
+    expect(() => runGuard(IssuanceIndexRoute, [])).toThrowError(new ApiClientError(403, "Permission required: inventory issuance read"));
+    expect(() => runGuard(IssuanceIndexRoute, [PERMISSIONS.inventory.rmIssuanceRead])).toThrowError(
+      expect.objectContaining({ options: expect.objectContaining({ to: "/inventory/issuance/rm" }) }),
     );
   });
 });

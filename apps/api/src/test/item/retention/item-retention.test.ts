@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
-import { restoreItem } from "../../../modules/application/item/shared/item-trash.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
+import { restoreItem } from "../../../modules/application/item/item-trash.service.js";
 import {
     ITEM_RETENTION_BATCH,
     archiveItemBatch,
@@ -13,7 +13,7 @@ import { ITEM_RETENTION_LOCK_KEY } from "../../../modules/application/item/reten
 import { processItemRetentionJob } from "../../../modules/application/item/retention/item-retention.worker.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
-import { newWarehouse, postStock } from "../../warehouse/item-stock/stock.fixture.js";
+import { newWarehouse, postStock } from "../../warehouse/stock/stock.fixture.js";
 
 // T12: retention of items in Trash (BR2, BR9, AC11, D11, D14, J03). S7a: an item with stock history is never archived (BR19).
 

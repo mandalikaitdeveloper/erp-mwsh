@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
@@ -42,12 +42,7 @@ export function useFGIssuanceImportStatus(importId: string | undefined) {
     const queryClient = useQueryClient();
     const invalidatedImportIds = useRef(new Set<string>());
     const query = useQuery({
-        ...(importId
-            ? importQueries.status(importId)
-            : {
-                  queryKey: ["fg-issuance-import", "status", "idle"],
-                  queryFn: skipToken,
-              }),
+        ...importQueries.status(importId),
         refetchInterval: (query) => {
             const state = query.state.data?.state;
             return state && TERMINAL_STATES.has(state) ? false : 1500;

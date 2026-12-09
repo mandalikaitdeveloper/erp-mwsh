@@ -119,10 +119,11 @@ agents cannot read it.
 Reuse has one limit: code that knows a business feature stays in its feature folder. This holds
 even when two features have the same lines.
 
-- Backend: feature code stays in `apps/api/src/modules/<area>/<module>/`. Only
-  business-agnostic code moves to `apps/api/src/lib/`. `src/lib/**` never imports
-  `src/modules/**` (A08, checked by arch rule B1). A service never imports another feature's
-  service (A02, arch S1); share through `src/lib/` or `@erp/shared`.
+- Backend: feature code stays in `apps/api/src/modules/<area>/<module>/`. Code that
+  two or more features need moves to `apps/api/src/lib/` (lane L). `src/lib/**` never imports
+  `src/modules/**` (A08, checked by arch rule B1). A service never imports another feature
+  (A02, arch S1) unless the pair is a lane E edge in `s1-allowed-edges.ts` (ADR 0030); share
+  through `src/lib/`, `src/queues/`, or `@erp/shared`.
 - Contract: a schema shared by the API and the web app goes in `packages/shared`. A helper that
   only one side uses stays on that side.
 - Frontend: feature code stays in `apps/web/src/features/<module>/`. Only business-agnostic

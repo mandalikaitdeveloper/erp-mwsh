@@ -2,7 +2,9 @@ import { Prisma, type RecommendationSignOff, type RecommendationSignOffRole } fr
 import type { RecommendationStageDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { AppError } from "../../../../../lib/errors.js";
 import { fetchPlanningGroupMap } from "../../rm/internal/rm-planning.scope.shared.js";
-import { loadUnitContent, type SignOffUnit } from "./sign-off-content.shared.js";
+import { loadUnitContents, unitKeyOf, type SignOffUnit, type UnitContent } from "./sign-off-content.shared.js";
+
+export { unitKeyOf };
 
 /**
  * Stage of a Recommendation unit (docs/modules/forecast/wo-signature/flow.md → Unit stages, BR21-BR30).
@@ -31,24 +33,46 @@ export const unitWhere = (unit: SignOffUnit, role: RecommendationSignOffRole): P
     ...(unit.scope === "PRODEV" ? { prodev_projection_id: unit.projectionId } : {}),
 });
 
-/** Computes the stage of one unit. A DIRILIS unit needs an approver row signed against the current fingerprint. */
-export const computeUnitStage = async (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<UnitState> => {
-    const content = await loadUnitContent(db, unit);
-    const [maker, approver] = await Promise.all([
-        db.recommendationSignOff.findFirst({ where: unitWhere(unit, "MAKER") }),
-        db.recommendationSignOff.findFirst({ where: unitWhere(unit, "APPROVER") }),
-    ]);
-    const makerValid = maker !== null && maker.fingerprint === content.fingerprint;
-    const stage: UnitStage = !makerValid ? "DRAFT" : approver !== null && approver.fingerprint === content.fingerprint ? "DIRILIS" : "DIAJUKAN";
-    return { stage, fingerprint: content.fingerprint, workOrderIds: content.workOrderIds, maker, approver };
-};
-
-export const unitKeyOf = (unit: SignOffUnit): string => {
-    const period = `${unit.year}-${String(unit.month).padStart(2, "0")}`;
-    if (unit.scope === "RM_GROUP") return `RM_GROUP:${unit.group}:${period}`;
-    if (unit.scope === "PRODEV") return `PRODEV:${unit.projectionId}:${period}`;
+/** The map key of the active sign-off row of a unit. It matches `unitKeyOf` of the unit that the row belongs to. */
+const unitKeyOfRow = (row: RecommendationSignOff): string => {
+    const period = `${row.year}-${String(row.month).padStart(2, "0")}`;
+    if (row.scope === "RM_GROUP") return `RM_GROUP:${row.planning_group}:${period}`;
+    if (row.scope === "PRODEV") return `PRODEV:${row.prodev_projection_id}:${period}`;
     return `DISCONTINUE:${period}`;
 };
+
+/**
+ * Computes the stage of many units, keyed by `unitKeyOf`. A DIRILIS unit needs an approver row signed against the current
+ * fingerprint. The content reads are one per scope and the active rows are one read, so the number of queries does not
+ * depend on the number of units (D09).
+ */
+export const computeUnitStages = async (db: Prisma.TransactionClient, units: readonly SignOffUnit[]): Promise<Map<string, UnitState>> => {
+    const distinct = new Map<string, SignOffUnit>();
+    for (const unit of units) distinct.set(unitKeyOf(unit), unit);
+    if (distinct.size === 0) return new Map();
+    const contents = await loadUnitContents(db, [...distinct.values()]);
+    const rows = await db.recommendationSignOff.findMany({
+        where: { OR: [...distinct.values()].flatMap((unit) => [unitWhere(unit, "MAKER"), unitWhere(unit, "APPROVER")]) },
+    });
+    const active = new Map<string, { maker: RecommendationSignOff | null; approver: RecommendationSignOff | null }>();
+    for (const row of rows) {
+        const entry = active.get(unitKeyOfRow(row)) ?? { maker: null, approver: null };
+        if (row.role === "MAKER") entry.maker = row;
+        else entry.approver = row;
+        active.set(unitKeyOfRow(row), entry);
+    }
+    return new Map([...distinct.keys()].map((key): [string, UnitState] => {
+        const content = contents.get(key) as UnitContent;
+        const { maker, approver } = active.get(key) ?? { maker: null, approver: null };
+        const makerValid = maker !== null && maker.fingerprint === content.fingerprint;
+        const stage: UnitStage = !makerValid ? "DRAFT" : approver !== null && approver.fingerprint === content.fingerprint ? "DIRILIS" : "DIAJUKAN";
+        return [key, { stage, fingerprint: content.fingerprint, workOrderIds: content.workOrderIds, maker, approver }];
+    }));
+};
+
+/** Computes the stage of one unit (the batch reader with one unit). */
+export const computeUnitStage = async (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<UnitState> =>
+    (await computeUnitStages(db, [unit])).get(unitKeyOf(unit)) as UnitState;
 
 const LOCK_NAMESPACE = "recommendation_unit";
 
@@ -110,13 +134,10 @@ export const resolveWorkOrderUnits = async (
     return result;
 };
 
-/** Stage of each distinct unit, keyed by `unitKeyOf`. One content read per unit. */
+/** Stage of each distinct unit, keyed by `unitKeyOf`. Batched: the number of queries does not depend on the number of units (D09). */
 export const loadStages = async (db: Prisma.TransactionClient, units: ReadonlyArray<SignOffUnit | null>): Promise<Map<string, UnitStage>> => {
-    const distinct = new Map<string, SignOffUnit>();
-    for (const unit of units) if (unit) distinct.set(unitKeyOf(unit), unit);
-    const stages = new Map<string, UnitStage>();
-    for (const [key, unit] of distinct) stages.set(key, (await computeUnitStage(db, unit)).stage);
-    return stages;
+    const states = await computeUnitStages(db, units.filter((unit): unit is SignOffUnit => unit !== null));
+    return new Map([...states].map(([key, state]) => [key, state.stage]));
 };
 
 /** A unit that is null (no group) cannot be signed, so it is DRAFT. */
@@ -158,16 +179,18 @@ export const findLegacyWorkOrderIds = async (db: Prisma.TransactionClient, workO
     return new Set(rows.map((row) => row.id));
 };
 
-/** True when a Work Order of the unit has a live PO allocation (BR27): quantity left and the PO not cancelled. */
-export const unitHasPoAllocation = async (db: Prisma.TransactionClient, workOrderIds: readonly number[]): Promise<boolean> => {
-    if (workOrderIds.length === 0) return false;
-    const [row] = await db.$queryRaw<Array<{ found: boolean }>>(Prisma.sql`
-        SELECT EXISTS (
-            SELECT 1 FROM "po_work_order_allocations" a
-            JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
-            JOIN "purchase_orders" po ON po.id = poi.po_id
-            WHERE a.work_order_id IN (${Prisma.join([...workOrderIds])}) AND a.allocated_qty > a.cancelled_qty AND po.status <> 'CANCELLED'
-        ) AS found
+/** The ids among `workOrderIds` that have a live PO allocation (BR27): quantity left and the PO not cancelled. One query. */
+export const findWorkOrderIdsWithPoAllocation = async (db: Prisma.TransactionClient, workOrderIds: readonly number[]): Promise<Set<number>> => {
+    if (workOrderIds.length === 0) return new Set();
+    const rows = await db.$queryRaw<Array<{ work_order_id: number }>>(Prisma.sql`
+        SELECT DISTINCT a.work_order_id FROM "po_work_order_allocations" a
+        JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
+        JOIN "purchase_orders" po ON po.id = poi.po_id
+        WHERE a.work_order_id IN (${Prisma.join([...workOrderIds])}) AND a.allocated_qty > a.cancelled_qty AND po.status <> 'CANCELLED'
     `);
-    return row?.found === true;
+    return new Set(rows.map((row) => row.work_order_id));
 };
+
+/** True when a Work Order of the unit has a live PO allocation (BR27). */
+export const unitHasPoAllocation = async (db: Prisma.TransactionClient, workOrderIds: readonly number[]): Promise<boolean> =>
+    (await findWorkOrderIdsWithPoAllocation(db, workOrderIds)).size > 0;

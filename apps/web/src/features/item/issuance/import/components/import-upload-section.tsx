@@ -8,8 +8,8 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { IssuancePeriod } from "../../components/issuance-labels";
-import type { ItemIssuanceType } from "../../issuance.service";
+import type { IssuancePeriod } from "@/features/item/issuance/components/issuance-labels";
+import type { ItemIssuanceType } from "@/features/item/issuance/issuance.service";
 import { useActionItemIssuanceImport } from "../use.import";
 
 interface ImportUploadSectionProps {

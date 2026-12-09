@@ -25,11 +25,11 @@ import {
     toProjectionRequest,
     toProjectionUpdateRequest,
     type ProjectionFormValues,
-} from "../../projection-form.schema";
-import { toastMessage } from "../../prodev.errors";
-import { useBomCopy } from "../../use.bom-copy";
-import { useProdevFgOptionRowsLoader } from "../../use.option";
-import { useFormProdevProjection } from "../../use.projection";
+} from "@/features/prodev/projection-form.schema";
+import { toastMessage } from "@/features/prodev/prodev.errors";
+import { useBomCopy } from "@/features/prodev/use.bom-copy";
+import { useProdevFgOptionRowsLoader } from "@/features/prodev/use.option";
+import { useFormProdevProjection } from "@/features/prodev/use.projection";
 import { ConfirmOnDemand, type ConfirmOnDemandHandle } from "./confirm-on-demand";
 import { StepBom } from "./step-bom";
 import { StepGroup } from "./step-group";

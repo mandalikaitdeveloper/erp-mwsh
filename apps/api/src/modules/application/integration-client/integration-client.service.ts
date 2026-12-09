@@ -201,7 +201,7 @@ export const list = async (query: QueryIntegrationClientDTO): Promise<PaginatedR
         } : {}),
     };
     const [rows, total] = await Promise.all([
-        prisma.integrationClient.findMany({ where, include: CLIENT_INCLUDE, orderBy: { name: "asc" }, skip, take }),
+        prisma.integrationClient.findMany({ where, include: CLIENT_INCLUDE, orderBy: [{ name: "asc" }, { code: "asc" }], skip, take }),
         prisma.integrationClient.count({ where }),
     ]);
     return { items: rows.map(toClientDTO), total, page: Number(query.page ?? 1), take, query };

@@ -7,7 +7,7 @@ import {
     getItem,
     listItems,
     updateItem,
-} from "../../modules/application/item/shared/item.shared.js";
+} from "../../modules/application/item/item.service.js";
 
 const PREFIX = "ITS-";
 const ACTOR = "its-editor@example.test";

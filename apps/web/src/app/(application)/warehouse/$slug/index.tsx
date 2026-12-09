@@ -1,8 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { z } from "zod";
-import { zQueryNumber } from "@erp/shared/lib/boundary";
-import { QueryItemStockTabSchema, type QueryItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
+import { QueryItemStockTabSchema, type QueryItemStockTabDTO } from "@erp/shared/warehouse/stock/tab/tab.schema";
 import { AlertTriangle } from "lucide-react";
 import { parseListSearch } from "@/lib/list-search";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,20 +9,16 @@ import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
-import { WarehouseDetailTabSchema, type WarehouseDetailTab } from "@/features/warehouse/warehouse-detail-tabs";
+import { OpnamePageSchema, WarehouseDetailTabSchema, type WarehouseDetailTab } from "@/features/warehouse/warehouse-detail-tabs";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
-
-// F2: the history page of the tab Stock Opname. A value that is not a positive integer falls back to page 1.
-const OpnamePageSchema = zQueryNumber.pipe(z.number().int().min(1)).catch(1);
 
 export const Route = createFileRoute("/(application)/warehouse/$slug/")({
     // `tab` and `opname_page` are page state; the Stok section owns the other keys (FD04).
     validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => ({
         ...parseListSearch(QueryItemStockTabSchema, search),
-        tab: WarehouseDetailTabSchema.parse(search.tab),
-        opname_page: OpnamePageSchema.parse(search.opname_page),
+        ...parseListSearch(z.object({ tab: WarehouseDetailTabSchema, opname_page: OpnamePageSchema }), search),
     }),
     loader: ({ context, params }) =>
         context.queryClient.ensureQueryData(warehouseQueries.detail(params.slug)),

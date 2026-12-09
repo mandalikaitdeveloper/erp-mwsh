@@ -24,7 +24,7 @@ import { useCheckItemData } from "@/features/item/use-check-item-data";
 import { savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { canEditItemSuppliers } from "@/features/item/item-supplier-form";
-import { useFgBuilderRecipe, useFormFgItem } from "../../use.fg";
+import { useFgBuilderRecipe, useFormFgItem } from "@/features/item/fg/use.fg";
 import {
   forecastFieldPath, GROUP_CONFLICT_MESSAGE, isForecastGroupConflict, toForecastCreateBody, toForecastFormValues,
   toForecastUpdateBody, type ForecastBaseline,

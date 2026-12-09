@@ -9,13 +9,13 @@ import { errorAtom } from "@/shared/store";
 import { handleApiFormError, isPairUnitLocked } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
-import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
-import { RMFormSchema, toRMRequest, toRMSupplierFormRow, type RMFormValues } from "../../rm.schema";
+import { useFormInventoryRM, useInventoryRM } from "@/features/inventory/rm/use.rm";
+import { RMFormSchema, toRMRequest, toRMSupplierFormRow, type RMFormValues } from "@/features/inventory/rm/rm.schema";
 import { RMFormFields } from "./rm-form-fields";
 import type { SupplierOption } from "@/features/suppliers/components/supplier-picker";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { withRMForecastAccess } from "../../../forecast-parameter-payload";
+import { withRMForecastAccess } from "@/features/inventory/forecast-parameter-payload";
 
 export function EditRMBody({
     slug,

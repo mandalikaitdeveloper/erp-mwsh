@@ -50,7 +50,7 @@ vi.mock("@/components/providers/page-title", () => ({
     },
 }));
 
-vi.mock("@/features/warehouse/item-stock/tab/components/tab-section", () => ({
+vi.mock("@/features/warehouse/stock/tab/components/tab-section", () => ({
     WarehouseItemStockTabSection: (props: { slug: string }) => {
         sectionProps.last = props;
         return <div data-testid="stock-section">Stok</div>;
@@ -74,7 +74,7 @@ import * as warehouseService from "@/features/warehouse/warehouse.service";
 import { PERMISSIONS } from "@/shared/permissions";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
-import type { QueryItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
+import type { QueryItemStockTabDTO } from "@erp/shared/warehouse/stock/tab/tab.schema";
 import type { WarehouseDetailTab } from "@/features/warehouse/warehouse-detail-tabs";
 
 const BASE_WAREHOUSE: ResponseWarehouseDTO = {

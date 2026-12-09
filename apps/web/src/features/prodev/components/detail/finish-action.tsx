@@ -6,8 +6,8 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
-import { toastMessage } from "../../prodev.errors";
-import { useActionProdevProjection, useProdevProjection } from "../../use.projection";
+import { toastMessage } from "@/features/prodev/prodev.errors";
+import { useActionProdevProjection, useProdevProjection } from "@/features/prodev/use.projection";
 
 interface Props {
     projection: ResponseProdevProjectionDTO;

@@ -1,6 +1,6 @@
 import type { ApiClientError } from "@/lib/api";
 import type { StockOpnameCountRowDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { parseCountInput } from "../../stock-opname.schema";
+import { parseCountInput } from "@/features/warehouse/stock-opname/stock-opname.schema";
 import type { CountDraftMap } from "./item-columns";
 
 export function extractUncountedMessages(error: ApiClientError): string[] {

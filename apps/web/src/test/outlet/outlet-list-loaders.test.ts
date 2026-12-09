@@ -123,13 +123,31 @@ describe.each([
     });
 });
 
+// The loader reads the outlet info through `queryClient.query` (FD05) and awaits it. This client runs the info query function,
+// so the mocked service controls the answer, and keeps the info read out of `queries`. Any other query is recorded and never resolves.
+function detailQueryClient(slug = "gfg-sby") {
+    const client = recordingQueryClient();
+    const recordOther = client.query.bind(client);
+    const infoKey = JSON.stringify(outletQueries.detail(slug).queryKey);
+    const infoReads: Array<{ queryKey: unknown; staleTime: unknown }> = [];
+    // reason: a test double that overrides the generic `query` with a narrower signature.
+    client.query = ((options: { queryKey: unknown; staleTime?: unknown; queryFn?: unknown }) => {
+        if (JSON.stringify(options.queryKey) !== infoKey) return recordOther(options as never);
+        infoReads.push({ queryKey: options.queryKey, staleTime: options.staleTime });
+        const queryFn = options.queryFn;
+        if (typeof queryFn !== "function") throw new Error("Expected a queryFn");
+        return Promise.resolve(queryFn());
+    }) as typeof client.query;
+    return Object.assign(client, { infoReads });
+}
+
 describe("Outlet detail loader (route 20)", () => {
     const search = () => validate(OutletDetailRoute, {}) as Parameters<typeof outletStockQueries.detail>[2];
     const both = [PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead];
 
     it("waits for the outlet info, then starts the stock query without waiting for it", async () => {
         outletServiceMock.detail.mockResolvedValue({ slug: "gfg-sby", deleted_at: null });
-        const queryClient = recordingQueryClient();
+        const queryClient = detailQueryClient();
 
         const outcome = await loaderOutcome(() =>
             runLoader(OutletDetailRoute, { queryClient, store: makeStore(makeUser(both)), search: search(), params: { slug: "gfg-sby" } }),
@@ -137,13 +155,14 @@ describe("Outlet detail loader (route 20)", () => {
 
         expect(outcome).toBe("resolved");
         expect(outletServiceMock.detail).toHaveBeenCalledWith("gfg-sby");
+        expect(queryClient.infoReads).toEqual([{ queryKey: outletQueries.detail("gfg-sby").queryKey, staleTime: "static" }]);
         expect(queryClient.queries).toHaveLength(1);
         expect(queryClient.queries[0]?.queryKey).toEqual(outletStockQueries.detail("u1", "gfg-sby", search()).queryKey);
     });
 
     it("keeps the info read awaited: it holds the loader until the info answers", async () => {
         outletServiceMock.detail.mockReturnValue(new Promise(() => {}));
-        const queryClient = recordingQueryClient();
+        const queryClient = detailQueryClient();
 
         const outcome = await loaderOutcome(() =>
             runLoader(OutletDetailRoute, { queryClient, store: makeStore(makeUser(both)), search: search(), params: { slug: "gfg-sby" } }),
@@ -155,7 +174,7 @@ describe("Outlet detail loader (route 20)", () => {
 
     it("AC5: a missing outlet still rejects the loader with the 404, so the route shows its 404 page", async () => {
         outletServiceMock.detail.mockRejectedValue(new ApiClientError(404, "not found"));
-        const queryClient = recordingQueryClient();
+        const queryClient = detailQueryClient("tidak-ada");
 
         await expect(
             runLoader(OutletDetailRoute, { queryClient, store: makeStore(makeUser(both)), search: search(), params: { slug: "tidak-ada" } }),
@@ -165,7 +184,7 @@ describe("Outlet detail loader (route 20)", () => {
 
     it("skips the stock query for a trashed outlet", async () => {
         outletServiceMock.detail.mockResolvedValue({ slug: "gfg-sby", deleted_at: new Date("2026-10-01T00:00:00.000Z") });
-        const queryClient = recordingQueryClient();
+        const queryClient = detailQueryClient();
 
         await runLoader(OutletDetailRoute, { queryClient, store: makeStore(makeUser(both)), search: search(), params: { slug: "gfg-sby" } });
 
@@ -173,7 +192,7 @@ describe("Outlet detail loader (route 20)", () => {
     });
 
     it("a stock-only user starts the stock query and reads no info", async () => {
-        const queryClient = recordingQueryClient();
+        const queryClient = detailQueryClient();
 
         const outcome = await loaderOutcome(() =>
             runLoader(OutletDetailRoute, {
@@ -191,7 +210,7 @@ describe("Outlet detail loader (route 20)", () => {
     });
 
     it("starts no query without a user", async () => {
-        const queryClient = recordingQueryClient();
+        const queryClient = detailQueryClient();
 
         await runLoader(OutletDetailRoute, { queryClient, store: makeStore(null), search: search(), params: { slug: "gfg-sby" } });
 

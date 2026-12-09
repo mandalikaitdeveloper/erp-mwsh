@@ -9,6 +9,11 @@ const channelHooks = vi.hoisted(() => ({
     useActionIssuanceChannel: vi.fn(),
 }));
 const fgHooks = vi.hoisted(() => ({
+    useIssuanceQuery: vi.fn(),
+    useIssuanceTableState: vi.fn(),
+    useActiveChannels: vi.fn(),
+    useActionIssuanceReport: vi.fn(),
+    buildIssuanceReportRequest: vi.fn(),
     useIssuanceRekapQuery: vi.fn(),
     useIssuanceRekapTableState: vi.fn(),
     useAllChannels: vi.fn(),
@@ -33,6 +38,8 @@ vi.mock("@/features/inventory/issuance/channel/use.channel", () => channelHooks)
 vi.mock("@/features/inventory/issuance/fg/use.issuance", () => fgHooks);
 vi.mock("@/features/inventory/issuance/rm/use.issuance", () => rmHooks);
 vi.mock("@/features/inventory/issuance/channel/components/channel-form-dialog", () => ({ ChannelFormDialog: () => null }));
+vi.mock("@/features/inventory/issuance/fg/components/form/bulk-save-dialog", () => ({ BulkSaveDialog: () => null }));
+vi.mock("@/features/inventory/issuance/fg/components/form/lock-dialog", () => ({ LockDialog: () => null }));
 vi.mock("@/features/inventory/issuance/rm/components/form/bulk-save-dialog", () => ({ BulkSaveDialog: () => null }));
 vi.mock("@/features/inventory/issuance/rm/components/form/lock-dialog", () => ({ LockDialog: () => null }));
 vi.mock("@/features/auth/use.auth", () => ({ useRmIssuanceEnabled: () => true }));
@@ -47,6 +54,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { ChannelManager } from "@/features/inventory/issuance/channel/components";
+import { IssuanceList } from "@/features/inventory/issuance/fg/components";
 import { IssuanceRekap } from "@/features/inventory/issuance/fg/components/rekap";
 import { RMIssuanceList } from "@/features/inventory/issuance/rm/components";
 import { RMIssuanceRekap } from "@/features/inventory/issuance/rm/components/rekap";
@@ -73,6 +81,10 @@ beforeEach(() => {
     channelHooks.useIssuanceChannelTableState.mockReturnValue(tableState({ page: 1, take: 20 }));
     channelHooks.useActionIssuanceChannel.mockReturnValue({ deleteChannel: { mutate: vi.fn(), isPending: false } });
 
+    fgHooks.useIssuanceQuery.mockReturnValue(failedQuery());
+    fgHooks.useIssuanceTableState.mockReturnValue(tableState({ take: 10, page: 1, sortBy: "total_qty", sortOrder: "desc" }));
+    fgHooks.useActiveChannels.mockReturnValue({ options: [], isLoading: false, isError: false });
+    fgHooks.useActionIssuanceReport.mockReturnValue(reportActions);
     fgHooks.useIssuanceRekapQuery.mockReturnValue(failedQuery());
     fgHooks.useIssuanceRekapTableState.mockReturnValue(tableState(rekapQueryParams));
     fgHooks.useAllChannels.mockReturnValue({ channels: [], isLoading: false, isError: false });
@@ -106,6 +118,13 @@ const SCREENS: Array<{ name: string; Screen: () => ReactNode; title: string; tex
         title: "Channel Pengeluaran FG",
         text: "Gagal memuat data channel pengeluaran FG. Silakan coba lagi.",
         filter: "Aktif",
+    },
+    {
+        name: "Pengeluaran FG",
+        Screen: IssuanceList,
+        title: "Pengeluaran FG",
+        text: "Gagal memuat data pengeluaran FG. Silakan coba lagi.",
+        filter: "Cari nama produk...",
     },
     {
         name: "Rekap Pengeluaran FG",
@@ -149,4 +168,21 @@ describe("issuance list screens show an in-table load error (BR3)", () => {
             expect(refetch).toHaveBeenCalledTimes(1);
         });
     }
+});
+
+describe("FG issuance list keeps its table during a background refetch (FU04)", () => {
+    it("shows the table, not the skeleton, while data is fetching again", () => {
+        fgHooks.useIssuanceQuery.mockReturnValue({ data: [], meta: { total: 0 }, isLoading: false, isFetching: true, isError: false, refetch });
+        const { container } = render(<IssuanceList />);
+
+        expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+        expect(screen.queryByText("Gagal memuat data pengeluaran FG. Silakan coba lagi.")).toBeNull();
+    });
+
+    it("shows the skeleton on the first load", () => {
+        fgHooks.useIssuanceQuery.mockReturnValue({ data: [], meta: undefined, isLoading: true, isFetching: true, isError: false, refetch });
+        const { container } = render(<IssuanceList />);
+
+        expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    });
 });

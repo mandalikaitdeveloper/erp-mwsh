@@ -17,16 +17,16 @@ import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { PERMISSIONS } from "@/shared/permissions";
 import { handleApiFormError } from "@/lib/utils/error";
-import { useItemCategories } from "../../category/use-item-categories";
-import { ItemUnitConversionField, ItemUnitField } from "../../components/item-unit-conversion-field";
-import { ITEM_STATUS_OPTIONS } from "../../components/item-labels";
-import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "../../components/item-panel-guard-dialogs";
+import { useItemCategories } from "@/features/item/category/use-item-categories";
+import { ItemUnitConversionField, ItemUnitField } from "@/features/item/components/item-unit-conversion-field";
+import { ITEM_STATUS_OPTIONS } from "@/features/item/components/item-labels";
+import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "@/features/item/components/item-panel-guard-dialogs";
 import {
   FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE, SKU_TAKEN_UNCERTAIN_MESSAGE,
   staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure, unitInRecipeLineText,
-} from "../../item-messages";
-import { useCheckItemData } from "../../use-check-item-data";
-import { savedRefreshFailedMessage } from "../../item-refresh-notice";
+} from "@/features/item/item-messages";
+import { useCheckItemData } from "@/features/item/use-check-item-data";
+import { savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import {
   RmItemFormSchema, toRmItemFormValues, toRmItemRequest, toRmItemUpdateRequest, type RmItemFormValues,

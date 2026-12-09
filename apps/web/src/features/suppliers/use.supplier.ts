@@ -19,6 +19,7 @@ import type {
     QuerySupplierDTO,
     ResponseSupplierExportRowsDTO,
 } from "./supplier.schema";
+import { SUPPLIER_KEY } from "./supplier.queries";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -53,7 +54,7 @@ export function useSupplierForm() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const invalidate = () => {
-        void qc.invalidateQueries({ queryKey: ["suppliers"], type: "all" });
+        void qc.invalidateQueries({ queryKey: [SUPPLIER_KEY], type: "all" });
         void qc.invalidateQueries({
             predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
             type: "all",
@@ -90,7 +91,7 @@ export function useSupplierActions() {
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
     const invalidate = () => {
-        void qc.invalidateQueries({ queryKey: ["suppliers"], type: "all" });
+        void qc.invalidateQueries({ queryKey: [SUPPLIER_KEY], type: "all" });
         void qc.invalidateQueries({
             predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
             type: "all",

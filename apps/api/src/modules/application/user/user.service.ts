@@ -104,7 +104,7 @@ export async function list(
     };
 
     const [items, total] = await Promise.all([
-        prisma.account.findMany({ where, orderBy: { created_at: "desc" }, skip, take, include: ACCOUNT_INCLUDE }),
+        prisma.account.findMany({ where, orderBy: [{ created_at: "desc" }, { email: "asc" }], skip, take, include: ACCOUNT_INCLUDE }),
         prisma.account.count({ where }),
     ]);
 

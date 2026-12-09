@@ -24,8 +24,8 @@ import {
     useStockOpnameItems,
     useStockOpnameCorrections,
     useStockOpnameItemTableState,
-} from "../../use.stock-opname";
-import { formatYearMonthLabel } from "../../stock-opname.schema";
+} from "@/features/warehouse/stock-opname/use.stock-opname";
+import { formatYearMonthLabel } from "@/features/warehouse/stock-opname/stock-opname.schema";
 import {
     buildValidatedCountRows,
     extractUncountedMessages,

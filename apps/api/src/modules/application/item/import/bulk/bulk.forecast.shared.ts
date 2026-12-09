@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { FORECAST_LEAD_TIME_DEFAULT, FORECAST_SAFETY_PERCENTAGE_DEFAULT, FORECAST_Z_VALUE_DEFAULT } from "@erp/shared/item/item.schema";
-import { readGroupSnapshot, writeGroupHistory } from "../../shared/item-forecast.shared.js";
+import { readGroupSnapshot, writeGroupHistory } from "../../item-forecast.service.js";
 import type { ItemImportRecord } from "../import.schema.js";
 
 // S8 BR6, BR7, BR12: the forecast part of one import batch. A fixed number of statements for any batch size (D09).

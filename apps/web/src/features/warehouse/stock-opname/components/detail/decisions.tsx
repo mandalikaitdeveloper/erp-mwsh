@@ -2,7 +2,7 @@ import { History } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn, formatWib } from "@/lib/utils";
 import type { StockOpnameDecisionDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { STOCK_OPNAME_DECISION_LABELS } from "../../stock-opname.labels";
+import { STOCK_OPNAME_DECISION_LABELS } from "@/features/warehouse/stock-opname/stock-opname.labels";
 
 interface Props {
     decisions: readonly StockOpnameDecisionDTO[];

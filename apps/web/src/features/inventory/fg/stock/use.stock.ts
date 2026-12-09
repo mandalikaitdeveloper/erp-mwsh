@@ -5,7 +5,7 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
+import { invalidateRecipeBom } from "@/features/forecast/recipe-bom-cache";
 import { invalidateAllFGStockCaches } from "./reject/use.reject";
 import { stockQueries } from "./stock.queries";
 import * as stockService from "./stock.service";

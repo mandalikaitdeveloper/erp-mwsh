@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CURRENCY_SYMBOL } from "@/lib/utils/currency";
 import type { SupplierCurrencyDTO } from "@erp/shared";
-import { parseAmountInput, type AmendTermRow } from "../../po-amend-calc";
+import { parseAmountInput, type AmendTermRow } from "@/features/purchase/po/po-amend-calc";
 import type { AmendFormValues } from "./amend-form";
 
 export function AmendPaymentTerms({ terms, percentages, currency, error, onChange, onAdd, onRemove }: {

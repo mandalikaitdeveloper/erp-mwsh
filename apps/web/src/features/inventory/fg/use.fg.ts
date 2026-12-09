@@ -11,8 +11,8 @@ import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import type { FGStatusEnumDTO } from "@erp/shared";
-import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
-import { invalidateRawMaterialListQueries } from "@/lib/rm-cache";
+import { invalidateRecipeBom } from "@/features/forecast/recipe-bom-cache";
+import { invalidateRawMaterialListQueries } from "@/features/inventory/rm/rm-cache";
 import { updateFGListRows } from "./fg-list-cache";
 import { INVENTORY_FG_KEY, inventoryFgQueries } from "./fg.queries";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
@@ -35,6 +35,7 @@ import {
     type RequestFGPairedRmDTO,
 } from "@erp/shared/inventory/fg/fg.schema";
 import { FG_STATUS_LABEL } from "./fg.labels";
+import { forecastKeys } from "@/features/forecast/forecast.queries";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -73,8 +74,7 @@ export function useFormInventoryFG() {
     const invalidate = () => {
         void invalidateRecipeBom(qc);
         qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
-        qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
-        qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
+        qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" });
     };
 
     const create = useMutation<ResponseFGDTO, ApiClientError, RequestFGDTO>({
@@ -121,7 +121,6 @@ export function useActionFGPairRm() {
         onSuccess: ({ paired_rm }) => {
             void invalidateRecipeBom(qc);
             qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
-            qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
             invalidateRawMaterialListQueries(qc);
             setNotif({
                 title: "RM Pasangan",
@@ -149,8 +148,7 @@ export function useActionInventoryFG() {
     const invalidate = () => {
         void invalidateRecipeBom(qc);
         qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
-        qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
-        qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
+        qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" });
         // An FG delete or restore moves its paired RM too.
         invalidateRawMaterialListQueries(qc);
     };

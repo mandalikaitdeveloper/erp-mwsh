@@ -101,7 +101,7 @@ FE: iterasi `details` untuk per-field error message di form.
 
 ## Item stock import (S7d)
 
-The opening-balance import of item stock (`/warehouse/item-stock/{fg,rm}/import/*`) raises these codes. The
+The opening-balance import of item stock (`/warehouse/stock/{fg,rm}/import/*`) raises these codes. The
 module docs hold the full rules and the Indonesian texts: [`api.md`](../../../docs/modules/warehouse/item-stock/api.md) → Error cases.
 The web maps each case by its code. The status of a failed job never carries a raw error (`failed_reason` is a fixed text).
 

@@ -12,7 +12,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { cn } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
 import { ApiClientError } from "@/lib/api";
-import { useActiveChannels } from "../../use.issuance";
+import { useActiveChannels } from "@/features/inventory/issuance/fg/use.issuance";
 import { useFormFGIssuanceImportExecute } from "../use.import";
 import {
     RequestExecuteFGIssuanceImportSchema,

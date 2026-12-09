@@ -5,7 +5,7 @@ import { SelectFilter, type Option } from "@/components/ui/form/select";
 import { Input } from "@/components/ui/input";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
 import type { ResponseProdevReferenceMemberDTO } from "@erp/shared/prodev/options.schema";
-import { newFgMember, type ProjectionFormMember } from "../../projection-form.schema";
+import { newFgMember, type ProjectionFormMember } from "@/features/prodev/projection-form.schema";
 import { referenceOptionLabel } from "./reference-label";
 
 interface Props {

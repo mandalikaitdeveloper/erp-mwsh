@@ -11,8 +11,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Form } from "@/components/ui/form/main";
 import { handleApiFormError } from "@/lib/utils/error";
 
-import { RequestFGSchemaForm as RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
-import { useFormInventoryFG } from "../../use.fg";
+import { RequestFGSchemaForm as RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "@/features/inventory/fg/fg.schema";
+import { useFormInventoryFG } from "@/features/inventory/fg/use.fg";
 
 interface Props {
     onSuccess?: (data: ResponseFGDTO) => void;

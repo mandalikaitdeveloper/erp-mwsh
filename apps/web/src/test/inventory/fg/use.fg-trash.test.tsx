@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { INVENTORY_FG_KEY } from "@/features/inventory/fg/fg.queries";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -28,8 +29,7 @@ function setup() {
 }
 
 const FG_AND_RM_KEYS = [
-    ["inventory.fg"],
-    ["master.fg"],
+    [INVENTORY_FG_KEY],
     ["forecast"],
     ["inventory.rm"],
     ["inventory", "issuance", "rm"],
@@ -41,6 +41,7 @@ function expectKeysInvalidated(invalidate: ReturnType<typeof setup>["invalidate"
     for (const queryKey of FG_AND_RM_KEYS) {
         expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
     }
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["master.fg"], type: "all" });
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["forecast-rm"], type: "all" });
 }
 

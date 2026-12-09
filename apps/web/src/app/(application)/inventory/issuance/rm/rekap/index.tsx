@@ -1,41 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { AlertTriangle } from "lucide-react";
-import type { QueryClient } from "@tanstack/react-query";
-import type { jotaiStore } from "@/lib/store";
-import { QueryRMIssuanceRekapSchema, type QueryRMIssuanceRekapDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
-import { rmIssuanceQueries } from "@/features/inventory/issuance/rm/issuance.queries";
-import { rmIssuanceEnabledAtom } from "@/features/auth/auth.store";
+import { QueryRMIssuanceRekapSchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { RMIssuanceRekap } from "@/features/inventory/issuance/rm/components/rekap";
 import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
-import { requirePermission } from "@/features/auth/require-permission";
-import { PERMISSIONS } from "@/shared/permissions";
+import { guardRMIssuanceRekapRoute, loadRMIssuanceRekap } from "@/features/inventory/issuance/issuance-route-guards";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
-import { startQuery } from "@/lib/loader-prefetch";
-
-type Store = typeof jotaiStore;
-
-export function guardRMIssuanceRekapRoute(store: Store): void {
-    requirePermission(store, PERMISSIONS.inventory.rmIssuanceRead);
-}
-
-/** Starts the rekap only while RM Issuance is enabled and never waits for it; the info page needs no query (BR4, AC12). */
-export function loadRMIssuanceRekap(
-    context: { store: Store; queryClient: QueryClient },
-    search: QueryRMIssuanceRekapDTO,
-): void {
-    if (!context.store.get(rmIssuanceEnabledAtom)) return;
-    startQuery(context.queryClient, rmIssuanceQueries.rekap(search));
-}
 
 export const Route = createFileRoute("/(application)/inventory/issuance/rm/rekap/")({
     validateSearch: (search) => {
         const now = new Date();
-        return QueryRMIssuanceRekapSchema.parse({
-            year: now.getFullYear(),
-            month: now.getMonth() + 1,
-            ...search,
-        });
+        return parseListSearch(QueryRMIssuanceRekapSchema, search, { defaults: { year: now.getFullYear(), month: now.getMonth() + 1 } });
     },
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => guardRMIssuanceRekapRoute(context.store),

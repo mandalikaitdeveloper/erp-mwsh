@@ -7,8 +7,8 @@ import * as importService from "../../../modules/application/item/import/import.
 import type { ItemImportRecord } from "../../../modules/application/item/import/import.schema.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
-import { unrestrictedSupplierAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
+import { createItem } from "../../../modules/application/item/item.service.js";
+import { unrestrictedSupplierAccess } from "../../../modules/application/item/item-supplier.service.js";
 import * as conversionService from "../../../modules/application/master/unit-conversion/unit-conversion.service.js";
 
 // Unit conversion and the item import (unit-conversion BR14, N6): a row that moves an item with a

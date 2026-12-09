@@ -5,7 +5,7 @@ import { ResponseTableReportSchema } from "@erp/shared/report/report.schema";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { createItem } from "../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../modules/application/item/item.service.js";
 import { escapeCell } from "../../lib/table-report.js";
 import { TEST_STAFF_ID } from "../setup.js";
 

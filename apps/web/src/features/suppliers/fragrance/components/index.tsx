@@ -31,8 +31,8 @@ import { useFragranceSheetSync } from "../sheet/use.sheet";
 import { FragranceColumns } from "./table/columns";
 import { FragranceSheetSyncDrawer } from "./fragrance-sheet-sync-drawer";
 import { FragranceFormDialog } from "./fragrance-form-dialog";
-import { SupplierExportButton } from "../../components/supplier-export-button";
-import { SupplierPrintButton } from "../../components/supplier-print-button";
+import { SupplierExportButton } from "@/features/suppliers/components/supplier-export-button";
+import { SupplierPrintButton } from "@/features/suppliers/components/supplier-print-button";
 import type { ResponseFragranceDTO } from "../fragrance.schema";
 
 export function FragranceList() {

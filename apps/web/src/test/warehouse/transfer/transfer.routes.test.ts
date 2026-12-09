@@ -67,8 +67,8 @@ describe("warehouse transfer routes", () => {
     const parsed = listOptions.validateSearch?.({ status_group: "in_transit", page: 2 });
     expect(parsed).toMatchObject({ status_group: "in_transit", page: 2 });
     expect(listOptions.loaderDeps?.({ search: parsed })).toEqual({ search: parsed });
-    expect(() => listOptions.validateSearch?.({ status_group: "unknown" })).toThrow();
-    expect(() => listOptions.validateSearch?.({ page: 0 })).toThrow();
+    expect(listOptions.validateSearch?.({ status_group: "unknown", page: 2 })).toMatchObject({ page: 2 });
+    expect(listOptions.validateSearch?.({ page: 0 })).toMatchObject({ page: 1 });
 
     const routes = [listRoute, newRoute, detailRoute, editRoute, prepareRoute, receiveRoute];
     expect((newRoute.options as unknown as RouteTestOptions).validateSearch?.({ source: "gudang-a" })).toEqual({ source: "gudang-a" });

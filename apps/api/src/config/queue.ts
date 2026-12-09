@@ -11,7 +11,6 @@ export const bullConnection: RedisOptions = {
 const prefix = env.NODE_ENV === "test" ? "test-" : "";
 
 export const QUEUES = {
-  EXAMPLE:                   `${prefix}example`,
   FX_RATE:                   `${prefix}fx-rate-refresh`,
   ACTIVITY_LOG:              `${prefix}activity-log-cleanup`,
   FG_SHEET_SYNC:             `${prefix}fg-sheet-sync`,

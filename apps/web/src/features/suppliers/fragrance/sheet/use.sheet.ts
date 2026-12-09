@@ -4,6 +4,7 @@ import { atom, useAtomValue, useSetAtom } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import * as sheetService from "./sheet.service";
+import { fragranceSheetQueries } from "./sheet.queries";
 import type {
     ResponseEnqueueFragranceSheetSyncDTO,
     ResponseResyncFailedFragranceSheetDTO,
@@ -72,8 +73,7 @@ export function useFragranceResyncAll(open = false) {
     const [polling, setPolling] = useState(false);
 
     const status = useQuery<ResponseResyncAllStatusFragranceSheetDTO, ApiClientError>({
-        queryKey: ["fragrance-suppliers.sheet", "resyncAllStatus"],
-        queryFn: () => sheetService.getResyncAllStatus(),
+        ...fragranceSheetQueries.resyncAllStatus(),
         enabled: open || polling,
         retry: false,
         staleTime: 0,

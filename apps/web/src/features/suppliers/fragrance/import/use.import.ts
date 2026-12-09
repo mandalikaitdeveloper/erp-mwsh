@@ -5,6 +5,7 @@ import type { ApiClientError } from "@/lib/api";
 import { fragranceImportQueries } from "./import.queries";
 import * as fragranceImportService from "./import.service";
 import type { ResponseFragranceImport, ResponseEnqueueFragranceImport, ImportMode } from "./import.schema";
+import { FRAGRANCE_SUPPLIER_KEY } from "../fragrance.queries";
 
 export function useFragranceImportActions() {
     const setNotif = useSetAtom(notificationAtom);
@@ -29,7 +30,7 @@ export function useFragranceImportActions() {
     return {
         preview,
         execute,
-        invalidateFragrance: () => qc.invalidateQueries({ queryKey: ["fragrance-suppliers"], type: "all" }),
+        invalidateFragrance: () => qc.invalidateQueries({ queryKey: [FRAGRANCE_SUPPLIER_KEY], type: "all" }),
     };
 }
 

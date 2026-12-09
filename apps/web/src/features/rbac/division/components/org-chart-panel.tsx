@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebounce } from "@/shared/hooks";
-import type { RbacAccess } from "../../rbac-access";
-import { useRbacAccounts } from "../../account/use.account";
+import type { RbacAccess } from "@/features/rbac/rbac-access";
+import { useRbacAccounts } from "@/features/rbac/account/use.account";
 import { collapsibleIds, filterTree, toChartNodes, toggleCollapsed } from "../division-tree";
 import { useDivisionTree } from "../use.division";
 import { DivisionCreateDialog } from "./division-create-dialog";
@@ -15,7 +15,7 @@ import { OrgChartCanvas } from "./org-chart-canvas";
 import type { OrgChartNodeHandlers } from "./org-chart-node";
 import { OrgChartToolbar } from "./org-chart-toolbar";
 import { OrgTreeList } from "./org-tree-list";
-import { RoleSheet } from "../../role/components/role-sheet";
+import { RoleSheet } from "@/features/rbac/role/components/role-sheet";
 
 export type OrgSelection = { kind: "division"; id: string } | { kind: "role"; id: string } | null;
 

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { INVENTORY_RM_STOCK_KEY, INVENTORY_RM_STOCK_SUMMARY_KEY } from "@/features/inventory/rm/stock/stock.queries";
 import { vi, type MockInstance } from "vitest";
 
 // Shared hook-test harness for the QC hooks: one QueryClient per test with a spy on invalidateQueries.
@@ -18,10 +19,8 @@ export function invalidatedKeys(invalidate: MockInstance<QueryClient["invalidate
 export const keySet = (keys: readonly QueryKey[]): string[] => keys.map((key) => JSON.stringify(key)).sort();
 
 export const RM_STOCK_KEYS: QueryKey[] = [
-    ["inventory.rm.stock"],
-    ["inventory.rm.stock.summary"],
-    ["inventory", "rm", "stock", "summary"],
-    ["inventory-rm-stock"],
+    [INVENTORY_RM_STOCK_KEY],
+    [INVENTORY_RM_STOCK_SUMMARY_KEY],
     ["outlet-stock"],
     ["forecast"],
     ["forecast-others"],

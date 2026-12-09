@@ -11,9 +11,9 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { QCHandoverStatus, type QCHandoverStatusDTO } from "@erp/shared/enums";
 import type { QueryQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { useHandoverList } from "../use.handover";
-import { HANDOVER_STATUS } from "../../components/qc-labels";
-import { QCEmpty, QCError, QCPageHeader } from "../../components/qc-ui";
-import { QCFilterBar } from "../../components/qc-filter-bar";
+import { HANDOVER_STATUS } from "@/features/qc/components/qc-labels";
+import { QCEmpty, QCError, QCPageHeader } from "@/features/qc/components/qc-ui";
+import { QCFilterBar } from "@/features/qc/components/qc-filter-bar";
 import { HandoverListTable } from "./handover-list-table";
 import { HandoverEditor } from "./handover-editor";
 

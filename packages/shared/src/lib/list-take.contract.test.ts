@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { z } from "zod";
-import { QueryWarehouseStockSchema } from "../warehouse/stock/stock.schema.ts";
+import { QueryItemStockSchema } from "../warehouse/stock/stock/stock.schema.ts";
 import { QueryOutletStockSchema, QueryOutletStockDetailSchema } from "../outlet/stock/stock.schema.ts";
 import { QueryStockOpnameSchema } from "../warehouse/stock-opname/stock-opname.schema.ts";
 import { QueryQCIncomingSchema } from "../qc/incoming/incoming.schema.ts";
@@ -18,7 +18,7 @@ import { QueryUserSchema } from "../user/user.schema.ts";
 
 // ADR 0026: every paged list takes 1-500 with default 25.
 const lists: Array<[string, z.ZodType<{ take?: number }>]> = [
-  ["warehouse stock", QueryWarehouseStockSchema],
+  ["warehouse item stock", QueryItemStockSchema],
   ["outlet stock summary", QueryOutletStockSchema],
   ["outlet stock detail", QueryOutletStockDetailSchema],
   ["stock opname list", QueryStockOpnameSchema],

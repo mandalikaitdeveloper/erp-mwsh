@@ -5,8 +5,8 @@ import type { PoNumberChange } from "./amend-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoField } from "@/components/ui/info-field";
 import type { SupplierCurrencyDTO } from "@erp/shared";
-import type { AmendTotals } from "../../po-amend-calc";
-import { formatDeduction } from "../../po-discount";
+import type { AmendTotals } from "@/features/purchase/po/po-amend-calc";
+import { formatDeduction } from "@/features/purchase/po/po-discount";
 
 // Date rows show the day as the picker does (e.g. "03 Nov 2026").
 const formatDay = (iso: string): string => format(parseISO(iso), "dd MMM yyyy", { locale: id });

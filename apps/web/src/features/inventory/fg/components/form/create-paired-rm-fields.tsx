@@ -8,8 +8,8 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
 import { useDebounce } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { RequestFGDTO } from "../../fg.schema";
-import { useFGPairedRmProposal } from "../../use.fg";
+import type { RequestFGDTO } from "@/features/inventory/fg/fg.schema";
+import { useFGPairedRmProposal } from "@/features/inventory/fg/use.fg";
 import { FGFormSection } from "./fg-form-section";
 import { proposalBlockReason } from "./paired-rm-section";
 

@@ -4,7 +4,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { buildImportTemplate } from "../../../../modules/application/item/issuance/import/import.service.js";
-import { createItem } from "../../../../modules/application/item/shared/item.shared.js";
+import { createItem } from "../../../../modules/application/item/item.service.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 
 // T9: the issuance import template download (BR13; AC34-AC37; AB1-AB4; S15, S18).
