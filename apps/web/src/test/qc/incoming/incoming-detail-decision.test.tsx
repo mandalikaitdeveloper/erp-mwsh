@@ -127,6 +127,52 @@ describe("T24.16 temporary read failure after a 409", () => {
     expect(p.write).toHaveBeenCalledTimes(1);
   });
 });
+// FE-fix-r4 F1 (L472): acknowledge releases the slot of a refused decision. The page keeps the dialog through its read.
+describe("FE-fix-r4 F1 BR14 a 409 STALE_VERSION, then a temporary detail read failure", () => {
+  const stale = new ApiClientError(409, "Versi sudah berubah", { code: "STALE_VERSION" });
+  let p: ReturnType<typeof page>;
+  beforeEach(async () => {
+    p = page();
+    await screen.findByText("LOT-PRIVATE");
+    p.write.mockRejectedValueOnce(stale);
+    p.read.mockRejectedValueOnce(temporary);
+    await decide();
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(2));
+    await act(async () => undefined);
+  });
+  it("keeps the dialog with the typed values, shows the failed refresh, and holds Simpan", async () => {
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByRole("button", { name: "Coba Lagi" })).toBeTruthy();
+    expect(dialog.getByText("Rencana sampling terbaru gagal dimuat.")).toBeTruthy();
+    expect(dialog.getByDisplayValue("payload-private")).toBeTruthy();
+    expect(dialog.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "150");
+    expect(dialog.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
+    expect(observed.attempt).toBeNull();
+  });
+  it("Coba Lagi reads the latest detail and sends the kept values with its version", async () => {
+    const retry = await screen.findByRole("button", { name: "Coba Lagi" });
+    p.read.mockResolvedValue({ ...detail(), version: 4 });
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", false));
+    click("Simpan");
+    await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
+    expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4,
+      decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key: key, good_qty: 150, reject_qty: 0, notes: "payload-private" }] });
+  });
+  it.each([403, 404])("a terminal %i on Coba Lagi closes the dialog and hides the private values", async status => {
+    const retry = await screen.findByRole("button", { name: "Coba Lagi" });
+    p.read.mockRejectedValue(refused(status));
+    fireEvent.click(retry);
+    await waitFor(() => expect(privateValuesHidden()).toBe(true));
+    expect(p.write).toHaveBeenCalledTimes(1);
+  });
+  it("Batal ends the recovery, and the page shows only its read error", async () => {
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Gagal memuat Incoming.")).toBeTruthy();
+    expect(privateValuesHidden()).toBe(true);
+  });
+});
 describe.each(["T24.17 exhausted HOLD", "T24.18 temporary failure"])("%s", variant => {
   let p: ReturnType<typeof page>;
   beforeEach(async () => {
@@ -230,7 +276,9 @@ it.each(["plan changed", "saved refresh"])("T24.21 terminal 403 clears %s mark",
   if (mark === "plan changed") p.write.mockRejectedValueOnce(changed);
   p.read.mockRejectedValueOnce(temporary);
   await decide();
-  await screen.findByText(mark === "plan changed" ? planWarning : saved);
+  // FE-fix-r4 F3: the warning shows while the refresh still runs; Coba Lagi shows only after the 503 answered.
+  if (mark === "plan changed") await screen.findByRole("button", { name: "Coba Lagi" });
+  else await screen.findByText(saved);
   p.read.mockRejectedValueOnce(refused(403));
   // FE-fix-r3 F1: the dialog offers Coba Lagi for its failed refresh; the page offers Muat Ulang for the saved refresh.
   click(mark === "plan changed" ? "Coba Lagi" : "Muat Ulang");

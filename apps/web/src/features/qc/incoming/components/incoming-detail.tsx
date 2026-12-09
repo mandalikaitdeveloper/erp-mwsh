@@ -1,14 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, Warehouse, FileText, ShieldCheck, Undo2, XCircle } from "lucide-react";
-import { terminalIncomingError } from "../incoming-errors";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Can } from "@/components/auth/can";
-import { useSetAtom } from "jotai";
-import { notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -17,7 +14,8 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingCancel, useIncomingCorrect, useIncomingDecide, useIncomingDetail } from "../use.incoming";
+import { useIncomingCancel, useIncomingCorrect } from "../use.incoming";
+import { useIncomingDecisionRecovery, type DecisionRecovery } from "../use.incoming-decision-recovery";
 import { useQCSession } from "../../use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
@@ -37,7 +35,7 @@ import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
 import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
 import { isCountableLot } from "../incoming-forms";
-import { DecisionStatusNotice, IncomingDecisionDialog, type DecisionRecovery } from "./incoming-decision-dialog";
+import { DecisionStatusNotice, IncomingDecisionDialog } from "./incoming-decision-dialog";
 import { QueryQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
 import { HandoverEditor } from "@/features/qc/handover/components/handover-editor";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
@@ -328,63 +326,23 @@ export function IncomingDetailPage(props: PageProps) {
 }
 
 function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProps) {
-  const detail = useIncomingDetail(slug);
-  const notify = useSetAtom(notificationAtom);
+  const { detail, command, decision, decisionOpen, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug);
   const { has } = usePermissions();
-  const [decisionOpen, setDecisionOpen] = useState(false);
-  const [planChanged, setPlanChanged] = useState(false);
-  const [waitingForPlans, setWaitingForPlans] = useState(false);
-  const [saved, setSaved] = useState<"refreshing" | "failed" | null>(null);
-  const terminal = detail.isError && terminalIncomingError(detail.error);
-  // A temporary retry failure cannot restore data hidden by an earlier access refusal.
-  const [accessEnded, setAccessEnded] = useState(false);
-  const hideDetail = terminal || (accessEnded && !detail.isSuccess);
-  const command = useIncomingDecide(slug, fresh => setSaved(fresh ? null : "failed"), () => {
-    notify({ title: "Keputusan tersimpan", message: "" });
-    setSaved("refreshing");
-  });
-
-  useEffect(() => {
-    if (hideDetail) {
-      setAccessEnded(true);
-      setDecisionOpen(false);
-      setPlanChanged(false);
-      setSaved(null);
-    } else if (detail.isSuccess) {
-      setAccessEnded(false);
-    }
-  }, [hideDetail, detail.isSuccess, saved]);
-  const reload = async () => {
-    const result = await detail.refetch();
-    if (result.isSuccess) setSaved(null);
-    return result.isSuccess;
-  };
-  const planRefused = async () => {
-    setPlanChanged(true);
-    setWaitingForPlans(true);
-    try { return await reload(); } finally { setWaitingForPlans(false); }
-  };
-  const recovery = Boolean(command.attempt || planChanged || saved);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
-  // BR14: the dialog waits for the read of planRefused in its refresh cycle. A read paused offline ("paused") has not answered.
-  const detailRead: DecisionRecovery["detailRead"] = waitingForPlans || detail.fetchStatus !== "idle" ? "loading"
-    : detail.isError ? "failed" : "ready";
-  const recoveryProps: DecisionRecovery = { command, planChanged, detailRead, reload, onPlanChanged: planRefused, onAccept: () => setPlanChanged(false) };
   const decisionKeys = detail.data ? [PERMISSIONS.qc.incomingDecide, poPermission(detail.data.po.category, "read")] : [];
   const allowDecision = !!detail.data && decisionKeys.every(has);
-  const showDetail = !!detail.data && !hideDetail && (!detail.isError || recovery);
   let content;
   if (detail.data && showDetail) {
     content = <>
       {detail.isError && error}
       {saved === "failed" && <MutationOutcomeNotice title="Keputusan tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={recoveryProps} decisionOpen={decisionOpen}
-        allowDecision={allowDecision} openDecision={() => setDecisionOpen(true)} resend={() => {
-          setDecisionOpen(true);
-          void command.resend().then(result => { if (result.sent) setDecisionOpen(false); }).catch(() => undefined);
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={decision} decisionOpen={decisionOpen}
+        allowDecision={allowDecision} openDecision={() => showDecision(true)} resend={() => {
+          showDecision(true);
+          void command.resend().then(result => { if (result.sent) showDecision(false); }).catch(() => undefined);
         }} />
     </>;
   } else if (hideDetail && command.attempt?.replay) {
@@ -393,7 +351,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     content = detail.isLoading ? <QCLoading /> : error;
   }
   return <>{content}
-    {detail.data && <Can allOf={decisionKeys}><IncomingDecisionDialog {...recoveryProps} incoming={detail.data}
-      onOpenChange={setDecisionOpen} open={decisionOpen && showDetail && allowDecision} /></Can>}
+    {detail.data && <Can allOf={decisionKeys}><IncomingDecisionDialog {...decision} incoming={detail.data}
+      onOpenChange={showDecision} open={decisionOpen && showDetail && allowDecision} /></Can>}
   </>;
 }

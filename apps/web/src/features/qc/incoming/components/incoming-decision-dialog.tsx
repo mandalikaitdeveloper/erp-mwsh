@@ -14,14 +14,15 @@ import { apiErrorCode } from "@/lib/api";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { decisionReloadMessage, isDecisionPlanFieldError } from "../incoming-errors";
-import { useIncomingSamplingPlans, type useIncomingDecide } from "../use.incoming";
+import { useIncomingSamplingPlans } from "../use.incoming";
+import type { DecisionRecovery } from "../use.incoming-decision-recovery";
 import {
   buildDecisionItems, decisionGoodAfterReject, type DecisionPlanChoice, type DecisionRow, type DecisionValues,
 } from "../incoming-forms";
 import {
   decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameVersionPlans, settleChoice, type VersionReads,
 } from "../incoming-decision-plans";
-import { useDecisionRefresh, type DetailRead } from "../use.incoming-decision-refresh";
+import { useDecisionRefresh } from "../use.incoming-decision-refresh";
 import { DecisionStandardField, LotStandardField } from "./incoming-decision-standard";
 import { DecisionPlanAlert, DecisionStatusNotice } from "./incoming-decision-status";
 // The detail page shows the same uncertain-outcome notice as the dialog.
@@ -75,19 +76,8 @@ const versionOf = (values: Values, target: string) =>
   target === "" ? values.standard : values.rows.find(row => row.lot_slug === target)?.standard ?? values.standard;
 const versionsShown = (values: Values) => new Set([values.standard, ...values.rows.map(row => row.standard ?? values.standard)]);
 
-export type DecisionRecovery = {
-  command: ReturnType<typeof useIncomingDecide>;
-  planChanged: boolean;
-  /** The detail read of the page, also when the dialog did not start it. */
-  detailRead: DetailRead;
-  /** A 409 SAMPLING_PLAN_CHANGED: the page marks it and returns the promise of its detail read. */
-  onPlanChanged: () => Promise<boolean>;
-  onAccept: () => void;
-  reload: () => Promise<boolean>;
-};
-
 export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, planChanged, detailRead,
-  onPlanChanged, onAccept, reload }: DecisionRecovery & {
+  onPlanChanged, onRefused, onAccept, reload }: DecisionRecovery & {
   open: boolean; onOpenChange: (open: boolean) => void; incoming: ResponseQCIncomingDTO;
 }) {
   const { has } = usePermissions();
@@ -289,10 +279,11 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
       const rows = form.getValues("rows");
       const indexes = refusal.attempt.payload.decision_items.map(item => rows.findIndex(row => row.lot_slug === item.lot_slug));
       showQCApiError(error, form.setError, pathMapper(indexes, rows));
-      // A reload of the detail also reads each chosen version again: the lots can change with it (BR14).
-      if (error.status === 409) void reloadPlans();
+      // A reload of the detail also reads each chosen version again: the lots can change with it (BR14). The page keeps
+      // the dialog through that read, also when it fails for a moment (L472).
+      if (error.status === 409) void refreshPlans(onRefused());
     }
-  }, [open, refusal, command.acknowledge, onPlanChanged, form, reload, versions.reads]);
+  }, [open, refusal, command.acknowledge, onPlanChanged, onRefused, form, versions.reads]);
 
   const submit = form.handleSubmit(async values => {
     if (warning) { alert.current?.focus(); return; }
@@ -339,6 +330,10 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
 
   if (!open) return null;
   const choiceProps = { control: form.control, disabled: uncertain || busy || pending !== null, search };
+  // DS-M04: a choice read shows its busy lot lines. A dialog choice read without such a line shows its wait at the picker (FU04).
+  const lineBusy = (lot: LotRow["lot"], row: DecisionRow | undefined) => lot.sampling_plan?.state === "APPLICABLE" && pending !== null
+    && (pending.target === lot.slug || (pending.target === "" && row?.standard == null));
+  const pickerBusy = pending?.target === "" && !lots.some(({ lot }) => lineBusy(lot, shownRows.get(lot.slug)));
   return (
     <><Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
@@ -352,7 +347,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
           {!uncertain && <DecisionPlanAlert alertRef={alert} warning={warning} planChanged={planChanged} refresh={refresh}
             refreshing={refreshing} onAccept={acceptPlans} onReload={() => void reloadPlans()} />}
           <DecisionStandardField {...choiceProps} canChoose={canChoose} defaultStandard={defaultStandard} noStandard={noStandard}
-            value={dialogStandard} selectedName={reads[dialogStandard]?.standard.name} readFailed={readFailed?.target === ""}
+            loading={pickerBusy} value={dialogStandard} selectedName={reads[dialogStandard]?.standard.name} readFailed={readFailed?.target === ""}
             onRetry={() => readFailed && void choose(readFailed)} onChange={standard => void choose({ target: "", standard })} />
           {lots.length === 0 && <p className="text-xs text-muted-foreground">Tidak ada lot terhitung dengan saldo HOLD.</p>}
           {lots.map(({ item, lot }) => {
@@ -362,10 +357,9 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
             if (!row) return null;
             const { plan } = decisionLotPlan(lot.sampling_plan, choiceOf(row), reads, lot.slug);
             const hasPlan = lot.sampling_plan?.state === "APPLICABLE";
-            const loading = hasPlan && pending !== null && (pending.target === lot.slug || (pending.target === "" && row.standard == null));
             const own = row.standard ?? null;
             return (
-              <DecisionLotFieldset key={lot.slug} form={form} item={item} lot={lot} index={index} row={row} plan={plan} loading={loading}
+              <DecisionLotFieldset key={lot.slug} form={form} item={item} lot={lot} index={index} row={row} plan={plan} loading={lineBusy(lot, row)}
                 changed={changed.has(lot.slug)} disabled={uncertain || busy}
                 standard={canChoose && hasPlan && defaultStandard && (
                   <LotStandardField {...choiceProps} index={index} lotSlug={lot.slug} lotCode={lot.lot_code} own={own}

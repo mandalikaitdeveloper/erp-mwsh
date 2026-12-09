@@ -56,10 +56,12 @@ type DecisionStandardFieldProps = Omit<Choice, "defaultStandard"> & {
   canChoose: boolean;
   defaultStandard: DecisionStandard | null;
   noStandard: boolean;
+  /** The read of a dialog choice runs, and no lot line shows its busy state (DS-M04, FU04). */
+  loading: boolean;
 };
 
 /** The dialog version: a combobox with qc:incoming:sampling-choose, else plain text (AC15). */
-export function DecisionStandardField({ canChoose, defaultStandard, noStandard, ...choice }: DecisionStandardFieldProps) {
+export function DecisionStandardField({ canChoose, defaultStandard, noStandard, loading, ...choice }: DecisionStandardFieldProps) {
   if (!defaultStandard) return noStandard ? <p className="text-sm text-muted-foreground">Standar sampling belum terbit</p> : null;
   if (!canChoose) return <p className="text-sm">{`Standar sampling: ${defaultStandard.name} (Default)`}</p>;
   return (
@@ -67,6 +69,7 @@ export function DecisionStandardField({ canChoose, defaultStandard, noStandard, 
       <Label htmlFor="decision-standard" className={labelClass}>Standar sampling</Label>
       <SamplingStandardCombobox id="decision-standard" label="Standar sampling" defaultStandard={defaultStandard} value={choice.value}
         selectedName={choice.selectedName} disabled={choice.disabled} search={choice.search} onChange={choice.onChange} />
+      {loading && <p role="status" className="text-xs text-muted-foreground">Memuat rencana sampling...</p>}
       {choice.readFailed && <PlanReadError onRetry={choice.onRetry} />}
       {choice.value !== "" && (
         <ReasonField name="standard_reason" hintId="decision-standard-reason-hint" control={choice.control} disabled={choice.disabled} />

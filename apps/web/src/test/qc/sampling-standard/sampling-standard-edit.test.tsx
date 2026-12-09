@@ -354,6 +354,27 @@ it.each(["fails", "answers"] as const)("FE-fix-r3 F4 DS-M06 hides the cell error
     await waitFor(() => expect(service.save).toHaveBeenCalledOnce());
     expect((service.save.mock.calls[0]![1] as RequestQCSamplingStandardSaveDTO).aql).toBe(1);
 });
+// FE-fix-r4 F4 (FU05, DS-M06): Enter in a cell starts the save. The cell keeps its input, so a refusal returns to the operator's focus.
+it("FE-fix-r4 F4 FU05 a save started by Enter in a cell keeps the focused input through the read-only state and the refusal", async () => {
+    let refuse: (error: Error) => void = () => undefined;
+    service.save.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
+    await edit();
+    const input = cellField("Ac");
+    input.focus();
+    change(input, "2");
+    // jsdom has no implicit submission: Enter in a field submits its form.
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(service.save).toHaveBeenCalledOnce());
+    await waitFor(() => expect(cellField("Ac")).toHaveProperty("readOnly", true));
+    expect(cellField("Ac")).toBe(input);
+    expect(document.activeElement).toBe(input);
+    await act(async () => refuse(new ApiClientError(422, "Validasi gagal", { details: [{ path: ["ranges", 0, "cells", 6, "ac"], message: "Nilai ditolak" }] })));
+    expect(await within(levelCell()).findByText("Nilai ditolak")).toBeTruthy();
+    expect(cellField("Ac")).toBe(input);
+    expect(input).toHaveProperty("readOnly", false);
+    expect(input).toHaveProperty("value", "2");
+    expect(document.activeElement).toBe(input);
+});
 it("T17 AC1 a legacy draft refilled with AQL 4,0 shows 3.201–10.000 × III as 315 / 21 / 22", async () => {
     version = legacyVersion({ slug, status: "DRAFT", version_number: null, published_by: null, published_at: null });
     await edit();

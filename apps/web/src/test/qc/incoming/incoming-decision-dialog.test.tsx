@@ -48,9 +48,10 @@ const reload = vi.fn(async () => true);
 function IncomingDecisionDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; incoming: ResponseQCIncomingDTO }) {
   const command = useIncomingDecide(props.incoming.slug);
   const [planChanged, setPlanChanged] = useState(false);
-  // The page passes the promise of its detail read (FE-fix-r3 F1).
+  // The page passes the promise of its detail read (FE-fix-r3 F1). The page layer of a refusal: incoming-detail-decision.test.tsx.
   return <DecisionDialog {...props} command={command} planChanged={planChanged} detailRead="ready"
-    onPlanChanged={() => { setPlanChanged(true); return reload(); }} onAccept={() => setPlanChanged(false)} reload={reload} />;
+    onPlanChanged={() => { setPlanChanged(true); return reload(); }} onRefused={() => reload()}
+    onAccept={() => setPlanChanged(false)} reload={reload} />;
 }
 const incoming = (holds: number[] = [10]): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming,
@@ -764,7 +765,7 @@ describe("T18 version choice", () => {
       await chooseKritis();
       select();
       typeIn(reasonLabel, "Botol kaca, supplier baru");
-      decideMock.mockRejectedValueOnce(new ApiClientError(409, "Data Incoming berubah", { code: "VERSION_CONFLICT" }));
+      decideMock.mockRejectedValueOnce(new ApiClientError(409, "Data Incoming berubah", { code: "STALE_VERSION" }));
       click("Simpan");
       await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(2));
       expect(reload).toHaveBeenCalledTimes(1);
@@ -932,7 +933,7 @@ describe("T18 version choice", () => {
       const plans = deferred<unknown>();
       reload.mockImplementationOnce(() => detail.promise);
       samplingPlansMock.mockReturnValueOnce(plans.promise);
-      decideMock.mockRejectedValueOnce(new ApiClientError(409, "Data Incoming berubah", { code: "VERSION_CONFLICT" }));
+      decideMock.mockRejectedValueOnce(new ApiClientError(409, "Data Incoming berubah", { code: "STALE_VERSION" }));
       click("Simpan");
       await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(2));
       // The detail answers first: a new Incoming version with the same lots. The read of the chosen version then fails.
@@ -1060,7 +1061,7 @@ describe("T18 version choice", () => {
     const acceptButton = () => screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" });
     const refreshFailed = "Rencana sampling terbaru gagal dimuat.";
     const choiceFailed = "Rencana sampling gagal dimuat.";
-    const conflict = () => new ApiClientError(409, "Data Incoming berubah", { code: "VERSION_CONFLICT" });
+    const conflict = () => new ApiClientError(409, "Data Incoming berubah", { code: "STALE_VERSION" });
     // The answer of the chosen version that the choice read gave: the same plans, so only the order of the answers matters.
     const kritisPlans = () => plansOf(kritis, { "lot-1": kritisPlan, "lot-2": kritisPlan });
     const keptChoice = sent(decided("lot-1", kritisKey, chosen()));
@@ -1072,8 +1073,9 @@ describe("T18 version choice", () => {
     it.each([
       { round: "r3 F1", refusal: "SAMPLING_PLAN_CHANGED", first: "plans", fails: "detail" },
       { round: "r1 F2", refusal: "SAMPLING_PLAN_CHANGED", first: "detail", fails: "plans" },
-      { round: "r2 F1", refusal: "VERSION_CONFLICT", first: "detail", fails: "plans" },
-      { round: "r3 F1", refusal: "VERSION_CONFLICT", first: "plans", fails: "detail" },
+      { round: "r2 F1", refusal: "STALE_VERSION", first: "detail", fails: "plans" },
+      // The page keeps the dialog through this order (FE-fix-r4 F1, incoming-detail-decision.test.tsx).
+      { round: "r3 F1", refusal: "STALE_VERSION", first: "plans", fails: "detail" },
     ] as const)("$round BR14 a 409 $refusal: the $first read answers, the $fails read fails, Coba Lagi reruns both", async ({ refusal, first, fails }) => {
       const view = await chooseKritis();
       select();
@@ -1215,6 +1217,34 @@ describe("T18 version choice", () => {
       expect(await screen.findByRole("option", { name: "Kritis AQL 1,0" })).toBeTruthy();
       expect(screen.queryByText(paused)).toBeNull();
       expect(listMock.mock.calls).toEqual([[listQuery()], [listQuery(1, "kri")]]);
+    });
+  });
+
+  // ─── FE-fix-r4: CODE review r4 of the fe track, finding F2 ───────────────────────────────────────────────────────
+  describe("FE-fix-r4", () => {
+    const busyLine = "Memuat rencana sampling...";
+    beforeEach(() => { resetChoiceMocks(); });
+
+    it("F2 FU04 DS-M04 a dialog choice read without a busy lot line shows its wait at the dialog picker", async () => {
+      listMock.mockResolvedValue(listPage([umum, kritis, ketat]));
+      const view = openChoice(oneLot());
+      await lotChoice("Kritis AQL 1,0", "LOT-001");
+      await lotGroup("LOT-001").findByText("Sampel 80 pcs · Ac 2 / Re 3");
+      typeIn(reasonLabel, "Lot retur supplier", lotGroup("LOT-001"));
+      // The HOLD changed in another session, so the warning opens.
+      await reloadWith(view, planned([umumPlan], [990]));
+      await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" });
+      const plans = deferred<unknown>();
+      samplingPlansMock.mockReturnValueOnce(plans.promise);
+      await pick("Ketat AQL 0,65");
+      // The only lot keeps its own choice: no lot line waits for this read, so the dialog picker shows the wait.
+      expect((await screen.findByText(busyLine)).getAttribute("role")).toBe("status");
+      expect(lotGroup("LOT-001").queryByText(busyLine)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Simpan", hidden: true })).toHaveProperty("disabled", true);
+      await act(async () => plans.resolve(plansOf(ketat, { "lot-1": ketatPlan })));
+      expect(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeTruthy();
+      expect(screen.queryByText(busyLine)).toBeNull();
     });
   });
 });

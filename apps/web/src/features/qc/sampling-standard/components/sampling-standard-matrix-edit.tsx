@@ -1,49 +1,56 @@
-import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
+import { useController, useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { Loader2 } from "lucide-react";
 import { QCInspectionLevel } from "@erp/shared";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { InputForm } from "@/components/ui/form/input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatNumber } from "@/lib/utils";
+import { cn, formatNumber } from "@/lib/utils";
 import { formatLotRange } from "../sampling-standard.labels";
 import type { SamplingStandardFormValues } from "../sampling-standard.schema";
 
 type CellPath = `ranges.${number}.cells.${number}.${"sample_size" | "ac"}`;
 
+type CellFieldProps = { name: CellPath; label: string; min: number; readOnly: boolean };
+
 /**
- * DS-M06: a read-only cell shows its value without a validation state. The form keeps the error, so the editable cell
- * shows it again, for example after a failed ISO read.
+ * One value of a matrix cell. The input stays the same element when the cell turns read-only, so a save started by Enter
+ * keeps the operator's focus (FU05). DS-M06: a read-only cell shows its value without a validation state. The form keeps
+ * the error, so the editable cell shows it again, for example after a refused save or a failed ISO read. InputForm has
+ * no read-only state without its error, so the cell renders the Input primitive with the same classes.
  */
-function ReadOnlyCellField({ name, label }: { name: CellPath; label: string }) {
+function CellField({ name, label, min, readOnly }: CellFieldProps) {
     const { control } = useFormContext<SamplingStandardFormValues>();
-    const value = useWatch({ control, name });
+    const { field: { value, onChange, ...field }, fieldState: { error } } = useController({ control, name });
+    const message = readOnly ? undefined : error?.message;
     return <div className="w-full space-y-1.5">
         <Label htmlFor={name} className="block text-[10px] font-extrabold uppercase text-muted-foreground">{label}</Label>
-        <Input id={name} type="number" value={value ?? ""} readOnly className="h-9 border-border text-right text-sm shadow-none" />
+        <Input {...field} id={name} type="number" min={min} value={value ?? ""} readOnly={readOnly}
+            onChange={event => onChange(event.target.value === "" ? null : Number(event.target.value))}
+            onWheel={event => event.currentTarget.blur()}
+            className={cn("h-9 border-border text-right text-sm shadow-none focus-visible:ring-1 focus-visible:ring-primary/40",
+                message && "border-destructive/25")} />
+        {message && <p role="alert" className="mt-1 text-xs text-destructive">{message}</p>}
     </div>;
 }
 
-function CellInputs({ row, index, locked }: { row: number; index: number; locked: boolean }) {
+type CellInputsProps = { row: number; index: number; locked: boolean };
+
+function CellInputs({ row, index, locked }: CellInputsProps) {
     const { control } = useFormContext<SamplingStandardFormValues>();
     const path = `ranges.${row}.cells.${index}` as const;
     const ac = useWatch({ control, name: `${path}.ac` });
     return <div className="min-w-24 space-y-1">
-        {locked
-            ? <><ReadOnlyCellField name={`${path}.sample_size`} label="n" /><ReadOnlyCellField name={`${path}.ac`} label="Ac" /></>
-            : <>
-                <InputForm control={control} name={`${path}.sample_size`} type="number" label="n" min={1}
-                    blankNumberValue={null} className="text-right" />
-                <InputForm control={control} name={`${path}.ac`} type="number" label="Ac" min={0}
-                    blankNumberValue={null} className="text-right" />
-            </>}
+        <CellField name={`${path}.sample_size`} label="n" min={1} readOnly={locked} />
+        <CellField name={`${path}.ac`} label="Ac" min={0} readOnly={locked} />
         <span className="text-xs text-muted-foreground">Re {Number.isInteger(ac) && ac >= 0 ? formatNumber(ac + 1) : "—"}</span>
     </div>;
 }
 
+type RangeCellProps = { index: number; last: boolean };
+
 /** BR4: the ranges are fixed, so a range is text. A lot issue from the server shows in its range cell. */
-function RangeCell({ index, last }: { index: number; last: boolean }) {
+function RangeCell({ index, last }: RangeCellProps) {
     const { control, formState: { errors } } = useFormContext<SamplingStandardFormValues>();
     const first = useWatch({ control, name: "first_lot_min" });
     const previousEnd = useWatch({ control, name: `ranges.${Math.max(index - 1, 0)}.lot_max` });
