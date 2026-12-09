@@ -2,10 +2,10 @@
 
 Skill: frontend-security-review (Standard gate, track `fe`, branch `bugfix/sop-gate-gaps-fe`)
 Scope: apps/web (diff `8592d633d..HEAD`, T25–T31, plus T10 `170c7cab6`): `src/app/(application)` route files, `src/features`, `src/components/layout`, `src/lib`, query-key constants, the `@/` import sweep, and the frontend gate baselines.
-Findings: 1 (SEC-FE-1, low): no test fails when a split route loses its `beforeLoad` (AB10, AC38 covers two routes only).
-Remediation: SEC-FE-1 is open. Proposed fix below. No code was changed in this review.
-Re-review: not run yet. After the fix, run the route guard test and `bun run check:security -- --base <merge-base> --head HEAD`; the orchestrator runs the scan in O7.
-Status: FAIL
+Findings: 1 (SEC-FE-1, low): no test failed when a split route lost its `beforeLoad` (AB10, AC38 covered two routes only). Fixed in commit `938d94473`.
+Remediation: SEC-FE-1 fixed: test `src/test/rbac/warehouse-stock-route-guard.test.ts` (`AB10: every warehouse stock route calls requirePermission in beforeLoad`, and the allowlist check).
+Re-review: after commit `938d94473` the new test passes (2 tests). RED proof: with the guard removed from `fg/import.tsx` it failed (`expected [ 'fg/import.tsx' ] to deeply equal []`); the file was restored exactly and the test passed again. `check:conventions` 0 errors; apps/web typecheck 0 errors. The orchestrator runs `bun run check:security` in O7.
+Status: PASS
 
 ## Frontend security review
 
@@ -14,12 +14,12 @@ No new service, endpoint, request body, or permission key was added in the range
 
 ## Findings
 
-### SEC-FE-1 (low): the route guard test covers two routes only (AB10, AC38)
+### SEC-FE-1 (low): the route guard test covered two routes only (AB10, AC38)
 
 AB10 wants a frontend test that fails when `beforeLoad` is missing on a protected route. Today only `unit-conversion-route.test.ts` and `issuance-routes.test.tsx` assert `beforeLoad` (`toBeTypeOf("function")`). The T27 route splits (warehouse transfer detail, warehouse detail, app shell, item-stock routes) have no such assertion.
 Risk: a later split drops a guard. The page then shows to users without the key until the API answers 403. No data leak: the backend `requirePerm` stays the authority.
-Proposed fix: add one logic test that imports each protected route under `src/app/(application)/warehouse/**` and asserts `Route.options.beforeLoad` is a function, or an arch test that reads the route files. Keep the public and S01-exception routes in an allowlist (`(application)/index.tsx`, `me/**`, `master/exchange-rate`, `purchase/tracking`).
-Disposition: open.
+Proposed fix (done): add one logic test that imports each protected route under `src/app/(application)/warehouse/**` and asserts `Route.options.beforeLoad` is a function, or an arch test that reads the route files. Keep the public and S01-exception routes in an allowlist (`(application)/index.tsx`, `me/**`, `master/exchange-rate`, `purchase/tracking`).
+Disposition: accepted and fixed in `938d94473`. The test reads every route file under `warehouse/stock/**` and fails when `beforeLoad` has no `requirePermission(`. The allowlist holds three redirect-only routes (`fg/reject/index.tsx`, `fg/reject/$slug.tsx`, `fg/outlet-return/new.tsx`) with a reason each; a missing file or a file that gained a guard fails as stale.
 
 ## Checklist
 
@@ -42,7 +42,7 @@ Disposition: open.
 |---|---|
 | AB1 | UI side Pass. API side: verify after the `be` merge (403 for `warehouse:stock:read` on `GET /warehouse/stock/fg`). |
 | AB2, AB3, AB4, AB5, AB6, AB7, AB8, AB9, AB11 | API or worker side. No frontend code path in the range opens them. Verify in the `be` track and QA. |
-| AB10 | Partial. Guards are intact today; the test that proves it covers two routes only (SEC-FE-1). |
+| AB10 | Pass. Guards are intact and `warehouse-stock-route-guard.test.ts` fails when one is dropped (SEC-FE-1 fixed). |
 
 ## Open items for the orchestrator
 
