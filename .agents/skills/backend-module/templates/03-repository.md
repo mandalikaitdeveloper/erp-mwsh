@@ -82,7 +82,8 @@ const reportOrderSql = (query: QuerySupplierDTO): Prisma.Sql => {
 ## When the helpers grow
 
 - Several sub-features of one top-level feature share helpers → the owner as
-  `<topic>.service.ts` or `<topic>.utils.ts`. No `shared/` folder. A new `internal/` folder
-  needs a decision in the owner module docs and a baseline entry in `module-folders.arch.test.ts` (A01).
+  `<topic>.service.ts` or `<topic>.utils.ts`. No `shared/` folder. Gate N1 fails a new
+  `internal/` folder. A new baseline entry in `module-folders.arch.test.ts` is a design change:
+  it needs a recorded decision in the owner module docs (A01).
 - Two top-level features need the same primitive → `src/lib/<name>.ts`, no module import (A08).
 - Bulk SQL for an import → `import/bulk/bulk.upsert.ts` (approved suffix `upsert`).
