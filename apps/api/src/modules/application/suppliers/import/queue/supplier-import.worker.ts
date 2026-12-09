@@ -14,7 +14,7 @@ import {
     type SupplierImportPreviewRow,
 } from "../import.schema.js";
 import { env } from "../../../../../config/env.js";
-import { enqueueSupplierSheetResyncAll } from "../../sheet/sheet.queue.js";
+import { enqueueSupplierSheetResyncAll } from "../../../../../queues/supplier-sheet.queue.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../../lib/locks.js";
 
 const PREFIX = "supplier:import";

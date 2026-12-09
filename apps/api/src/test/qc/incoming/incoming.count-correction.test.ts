@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import {
     balanceOf,

@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../config/prisma.js";
-import { nextPurchaseReceiptNumber } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { nextPurchaseReceiptNumber } from "../../../lib/purchase-coverage/coverage.js";
 import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { hashRequest } from "../../../lib/idempotency.js";
 

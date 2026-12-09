@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import prisma from "../../../../../config/prisma.js";
+import prisma from "../config/prisma.js";
 
 // The markers of a recipe import (F1): one row per FG group that a chunk wrote. A retry skips a marked group.
 // A successful job deletes its markers. The daily item retention job purges the markers that are older than 7 days,

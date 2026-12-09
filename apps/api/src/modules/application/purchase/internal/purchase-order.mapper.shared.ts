@@ -9,7 +9,7 @@ import { PurchaseApprovalCorrectionFieldEnumSchema, PurchaseOrderTermDocumentTyp
 import { ValidationError } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { toTermDocumentDTO, type TermDocumentRow } from "../po/term-document/term-document.utils.js";
-import { type SupplierCoverageSummary } from "./purchase.coverage.shared.js";
+import { type SupplierCoverageSummary } from "../../../../lib/purchase-coverage/coverage.js";
 import { type PurchaseOrderCurrency, type PurchaseOrderSupplierCategory, derivePurchaseOrderCategory, MS_PER_DAY, chargeBreakdownFromRows, chargeDiscountFromRows, isRateLocked, type LockedPurchaseOrderRow, type NumberChangeBlock, toNumber, toMoneyNumber, toUnitPriceNumber, toDate } from "./purchase-order.shared.js";
 import type { PurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
 import type { PurchaseOrderNumberSeriesDTO } from "@erp/shared/purchase/po/po-number-series";

@@ -13,7 +13,7 @@ import { createRMWithParams, resolveSuppliers, syncSuppliers } from "../../rm/rm
 import { assertSupplierLinkAccess, type SupplierLinkAccess } from "../../rm/supplier-resolve.service.js";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 export type { SupplierLinkAccess };
-import { enqueueSupplierSheetSync } from "../../../suppliers/sheet/sheet.queue.js";
+import { enqueueSupplierSheetSync } from "../../../../../queues/supplier-sheet.queue.js";
 import { enqueueFGSheetSync } from "../../../../../queues/fg-sheet.queue.js";
 import { enqueueRMSheetSync } from "../../rm/sheet/sheet.queue.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../../lib/locks.js";

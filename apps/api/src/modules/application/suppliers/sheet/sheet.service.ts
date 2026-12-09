@@ -18,7 +18,7 @@ import {
     enqueueSupplierSheetResyncAll,
     RESYNC_ALL_JOB_ID,
     getQueue,
-} from "./sheet.queue.js";
+} from "../../../../queues/supplier-sheet.queue.js";
 import { chunkArray } from "../import/bulk/bulk.upsert.js";
 import type {
     SupplierSheetRecordSyncJobDTO,

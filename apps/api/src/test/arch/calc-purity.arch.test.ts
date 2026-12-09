@@ -11,7 +11,7 @@ const EXPLICIT_FILES = [
     "src/lib/planning/forecast.stock-allocation.utils.ts",
     "src/lib/planning/recipe-bom.utils.ts",
     "src/lib/outlet-safety-stock.ts",
-    "src/modules/application/purchase/internal/purchase.coverage.utils.ts",
+    "src/lib/purchase-coverage/coverage.utils.ts",
 ];
 
 const FORBIDDEN_PATH = /(?:^|\/)config\/(?:prisma|redis|queue|env)(?:\.js|\.ts)?$/;

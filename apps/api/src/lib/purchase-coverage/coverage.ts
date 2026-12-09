@@ -1,12 +1,12 @@
 import { Prisma } from "@prisma/client";
 import type { PurchaseItemQuantitiesDTO } from "@erp/shared/purchase/po/item-quantities.schema";
-import { ConflictError } from "../../../../lib/errors.js";
+import { ConflictError } from "../errors.js";
 import {
     derivePurchaseOrderStatusFromCoverage,
     deriveSupplierCoverage,
     type PurchaseOrderCoverageStatus,
-} from "./purchase.coverage.utils.js";
-import { PURCHASE_DOCUMENT_SEQUENCE_MAX, formatPurchaseDocumentNumber } from "./purchase-document-number.shared.js";
+} from "./coverage.utils.js";
+import { PURCHASE_DOCUMENT_SEQUENCE_MAX, formatPurchaseDocumentNumber } from "./document-number.js";
 
 // One supplier coverage reader for Purchase, QC, and forecast open-PO (contract §11).
 // Receipts and count corrections are aggregated separately per PO item before any join,

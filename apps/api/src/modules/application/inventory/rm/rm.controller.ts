@@ -4,7 +4,7 @@ import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as rmService from "./rm.service.js";
-import * as exchangeRateService from "../../master/exchange-rate/exchange-rate.service.js";
+import * as exchangeRateService from "../../../../lib/exchange-rate.js";
 import type { RequestRMDTO, QueryRMDTO, ParamRMDTO, RequestRMBulkForecastDTO, ResponseRMDTO } from "./rm.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
