@@ -63,3 +63,18 @@ test("FD04: flags parse of a property or spread of the parameter", () => {
     });
     expect(makeFd04([]).check(p)).toHaveLength(2);
 });
+
+test("FD04: passes a property named like the parameter", () => {
+    const p = project({ [ROUTE]: route('(search) => Q.parse({ search: "literal" })') });
+    expect(makeFd04([]).check(p)).toEqual([]);
+});
+
+test("FD04: flags Q.parse(search), Q.parse(search.tab), Q.parse({ ...search }), and a shorthand property", () => {
+    const p = project({
+        [ROUTE]: route("(search) => Q.parse(search)"),
+        "src/app/(application)/b.tsx": route("(search) => Q.parse(search.tab)"),
+        "src/app/(application)/c.tsx": route("(search) => Q.parse({ ...search })"),
+        "src/app/(application)/d.tsx": route("(search) => Q.parse({ search })"),
+    });
+    expect(makeFd04([]).check(p)).toHaveLength(4);
+});

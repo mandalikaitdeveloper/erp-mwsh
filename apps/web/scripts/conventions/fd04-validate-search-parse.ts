@@ -1,7 +1,14 @@
-import { Node, SyntaxKind, type Project } from "ts-morph";
+import { Node, SyntaxKind, type Identifier, type ParameterDeclaration, type Project } from "ts-morph";
 import { type ConventionRule } from "./_shared.js";
 import { type Finding, applyBaseline, finding, relPath, webProductionFiles } from "./_baseline.js";
 import { FD04_BASELINE } from "./fd04-baseline.js";
+
+// An identifier refers to the parameter when its symbol is declared by it. A property named like the parameter does not.
+const refersTo = (ref: Identifier, params: readonly ParameterDeclaration[]): boolean => {
+    const parent = ref.getParent();
+    const symbol = Node.isShorthandPropertyAssignment(parent) ? parent.getValueSymbol() : ref.getSymbol();
+    return symbol?.getDeclarations().some((declaration) => params.some((param) => param === declaration)) ?? false;
+};
 
 export const collectFd04 = (project: Project): Finding[] => {
     const findings: Finding[] = [];
@@ -14,7 +21,7 @@ export const collectFd04 = (project: Project): Finding[] => {
             if (init === undefined) continue;
             // `<X>.parse(<an argument that uses the validateSearch parameter>)` is a violation: `Schema.parse(defaults)` is not.
             const fn = init.asKind(SyntaxKind.ArrowFunction) ?? init.asKind(SyntaxKind.FunctionExpression);
-            const paramNames = new Set(fn?.getParameters().map((param) => param.getName()));
+            const params = fn?.getParameters() ?? [];
             const parses = init
                 .getDescendantsOfKind(SyntaxKind.CallExpression)
                 .filter((call) => {
@@ -24,7 +31,7 @@ export const collectFd04 = (project: Project): Finding[] => {
                     if (arg === undefined) return false;
                     // The argument is the parameter, or holds it (`search.tab`, `{ ...search }`).
                     const refs = Node.isIdentifier(arg) ? [arg] : arg.getDescendantsOfKind(SyntaxKind.Identifier);
-                    return refs.some((ref) => paramNames.has(ref.getText()));
+                    return refs.some((ref) => refersTo(ref, params));
                 });
             if (init.getKind() === SyntaxKind.CallExpression) {
                 const self = init.asKindOrThrow(SyntaxKind.CallExpression).getExpression();
