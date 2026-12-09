@@ -121,7 +121,7 @@ Notes:
 - QA report: `docs/qa/2026-12-09-item-s3b1-rm-recommendation.md` (black box AC1–AC26; white box BR1–BR21)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING` (N1: merge of `origin/staging` after the back-merge)
+- Base commit: `25de6dc41` (merge of `origin/staging` 42c003da8 after the back-merge #854, 2026-12-09)
 - Environment per track (O3, 2026-12-09; Redis 6382 started for this job without persistence, because 6379 indexes 3–15 hold data, L105): contract = `flamboyan_s3b_contract` / `flamboyan_s3b_contract_test`, Redis 6382 DB 0 / 1, API 3310 (feature worktree); be = `flamboyan_s3b_be` / `flamboyan_s3b_be_test`, Redis 6382 DB 3 / 2, API 3311 (be worktree, set up at O5); fe = no database, Vite 3013 for browser QA. Parallel suite: test Redis 6380 by worker index (ADR 0011). One runner per slot
 
 ## GitHub
