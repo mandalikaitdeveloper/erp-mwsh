@@ -231,22 +231,25 @@ export function useFormTrackingProduction() {
 /**
  * The reads a shipment command refreshes. Read when they are used, not when the hook renders: a page added to the cache
  * later is still included. "Periksa Data" reads the PO detail, the shipment list, and the shipment on edit (BR13). A
- * confirmed save also refreshes the change history of the PO.
+ * confirmed save refreshes the PO detail, the shipment list, and the change history of the PO. It does not refresh the
+ * shipment read: the sheet that owns it closes right after the save, and the last observer that leaves cancels a fetch
+ * that reads its signal (`inScope`), so that refresh could never count as fresh. The shipment read is invalidated and
+ * leaves the cache with its sheet (`gcTime: 0`): the next sheet reads the shipment again.
  */
 function useShipmentCommandReads(poSlug: string, shipmentSlug?: string) {
     const { current } = useScope();
     const queryClient = useQueryClient();
-    const checkQueryKeys = useCallback(() => {
+    const pageReadKeys = useCallback(() => {
         const scope = current();
-        return [
-            ...(shipmentSlug ? [purchaseTrackingKeys.shipment(scope, poSlug, shipmentSlug)] : []),
-            purchaseTrackingKeys.detail(scope, poSlug),
-            ...trackingPoReadKeys(queryClient, scope, poSlug, ["shipments"]),
-        ];
-    }, [current, poSlug, shipmentSlug, queryClient]);
+        return [purchaseTrackingKeys.detail(scope, poSlug), ...trackingPoReadKeys(queryClient, scope, poSlug, ["shipments"])];
+    }, [current, poSlug, queryClient]);
+    const checkQueryKeys = useCallback(
+        () => (shipmentSlug ? [purchaseTrackingKeys.shipment(current(), poSlug, shipmentSlug), ...pageReadKeys()] : pageReadKeys()),
+        [current, pageReadKeys, poSlug, shipmentSlug],
+    );
     const refreshQueryKeys = useCallback(
-        () => [...checkQueryKeys(), ...trackingPoReadKeys(queryClient, current(), poSlug, ["changes"])],
-        [checkQueryKeys, current, poSlug, queryClient],
+        () => [...pageReadKeys(), ...trackingPoReadKeys(queryClient, current(), poSlug, ["changes"])],
+        [pageReadKeys, current, poSlug, queryClient],
     );
     // The reads just refreshed stay as they are. Every other tracking read (the worklist, other pages) turns stale.
     const markOtherReadsStale = useCallback(() => {

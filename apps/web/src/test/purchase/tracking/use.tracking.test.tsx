@@ -799,6 +799,40 @@ describe("useFormTrackingShipment", () => {
         expect(queryClient.getQueryState(purchaseTrackingKeys.list(trackingAuthScopeFromStore(store), ACTIVE))?.isInvalidated).toBe(true);
     });
 
+    test("a confirmed edit reports fresh when the sheet closes (its shipment read unmounts) while the refresh runs", async () => {
+        const onRefreshResult = vi.fn();
+        const readers = renderHook(() => {
+            useTrackingDetail("po-a");
+            useTrackingShipments("po-a", { page: 1, take: 10 });
+            useTrackingChanges("po-a", { page: 1, take: 25 });
+        }, { wrapper });
+        // The sheet owns the shipment read: closing it after a save unmounts the only observer of that read.
+        const sheetRead = renderHook(() => useTrackingShipment("po-a", "ship-a"), { wrapper });
+        const command = renderHook(() => {
+            const slot = useCommandAttemptSlot<TrackingShipmentCommandAttempt["payload"], string, TrackingShipmentCommandAttempt["target"]>();
+            return useFormTrackingShipment({ poSlug: "po-a", shipmentSlug: "ship-a", slot, onRefreshResult });
+        }, { wrapper });
+        await waitFor(() => expect(shipmentMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(1));
+        updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 2 });
+        // The refresh read of the shipment answers after the sheet has closed.
+        shipmentMock.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ slug: "ship-a", revision: 2 }), 150)));
+        const shipmentKey = purchaseTrackingKeys.shipment(trackingAuthScopeFromStore(store), "po-a", "ship-a");
+
+        await act(async () => { await command.result.current.update.submit(updateVars); });
+        // The sheet unmounts a moment after the save, while the shipment refresh read is still in flight.
+        await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(2));
+        sheetRead.unmount();
+        command.unmount();
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalled());
+
+        expect(onRefreshResult).toHaveBeenCalledWith(true);
+        expect(command.result.current.update.status).toBe("success");
+        // The shipment read leaves with its sheet and is read again by the next one.
+        expect(queryClient.getQueryState(shipmentKey)).toBeUndefined();
+        readers.unmount();
+    });
+
     test("a confirmed save refreshes the PO and the QC incoming caches: it can create an incoming (AC2)", async () => {
         const invalidate = vi.spyOn(queryClient, "invalidateQueries");
         const { result } = renderHook(() => useShipmentHook(), { wrapper });
