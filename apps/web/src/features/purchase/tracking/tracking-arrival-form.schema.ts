@@ -63,13 +63,13 @@ export const arrivalFormSchema = z
     });
 export type ArrivalFormValues = z.input<typeof arrivalFormSchema>;
 
-/** The arrival date is today; the SJ number comes from the reference and the SJ date from the ship date, else the arrival date. */
+/** The arrival date is today; the SJ number comes from the reference and the SJ date from the ship date. Both stay empty when the shipment has none (BR2). */
 export function arrivalFormDefaults(shipment: ResponsePurchaseTrackingShipmentDTO, today: string): ArrivalFormValues {
     return {
         arrived_on: today,
         qc_warehouse_slug: "",
         sj_number: shipment.reference ?? "",
-        sj_date: dateInputValue(shipment.shipped_on) || today,
+        sj_date: dateInputValue(shipment.shipped_on),
         notes: "",
         documents: [],
     };

@@ -37,10 +37,11 @@ describe("arrival form defaults", () => {
         });
     });
 
-    it("falls back to the arrival date and an empty SJ number when the shipment has neither", () => {
+    it("AC5: leaves the SJ number and the SJ date empty when the shipment has neither a reference nor a ship date, and keeps arrived_on today", () => {
         const defaults = arrivalFormDefaults(saved({ reference: null, shipped_on: null, is_shipped: false }), "2026-11-21");
+        expect(defaults.arrived_on).toBe("2026-11-21");
         expect(defaults.sj_number).toBe("");
-        expect(defaults.sj_date).toBe("2026-11-21");
+        expect(defaults.sj_date).toBe("");
     });
 
     it("AC6: a known reference SJ-01 and ship date 2026-12-08 prefill the SJ number and the SJ date", () => {
