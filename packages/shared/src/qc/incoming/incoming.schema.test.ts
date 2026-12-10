@@ -616,6 +616,17 @@ describe("sampling plan contract (QC sampling standard)", () => {
       ]);
     });
 
+    test("CODE branch r1 s01-F1 (BR14): a chosen version needs the plan key that the dialog showed", () => {
+      const keyless = decisionRequest.safeParse({
+        expected_version: 2, idempotency_key: KEY, decision_items: [{ ...decisionItem, ...chosen }],
+      });
+      expect(keyless.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
+        ["decision_items.0.sampling_plan_key", "Rencana sampling wajib dikirim bersama standar pilihan"],
+      ]);
+      // An item without a chosen version keeps the key optional (H06: a retry of an old client).
+      expect(decisionRequest.safeParse({ expected_version: 2, idempotency_key: KEY, decision_items: [decisionItem] }).success).toBe(true);
+    });
+
     test("T4 a reason without a chosen version fails; the slug is a slug", () => {
       expect(issuePaths(decide({ sampling_reason: "Botol kaca" }))).toEqual(["decision_items.0.sampling_reason"]);
       expect(issuePaths(decide({ ...chosen, sampling_standard_slug: "" }))).toContain("decision_items.0.sampling_standard_slug");

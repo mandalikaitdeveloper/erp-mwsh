@@ -786,7 +786,9 @@ describe("T13 choice without the key (AC15, AB1)", () => {
         async (_label, which) => {
             const versions = await publishUmumAndKritis();
             const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
-            const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: versions[which].slug, sampling_reason: REASON }]);
+            // The key of the shown plan travels with the choice (s01-F1, BR14); the key check comes after the permission check.
+            const { plan_key } = await chosenPlanOf(seeded, versions[which]);
+            const request = await requestOf(seeded, [{ lot: 0, good: 1000, sampling_standard_slug: versions[which].slug, sampling_reason: REASON, sampling_plan_key: plan_key }]);
             const before = await decisionStateOf(seeded);
 
             const res = await postDecision(seeded, request, DECIDER);
@@ -805,6 +807,8 @@ describe("T13 reason (AC16, AB3)", () => {
         ["a reason of only spaces", (slug) => ({ sampling_standard_slug: slug, sampling_reason: "   " })],
         ["a reason of 501 characters", (slug) => ({ sampling_standard_slug: slug, sampling_reason: "a".repeat(501) })],
         ["a reason without a version", () => ({ sampling_reason: REASON })],
+        // CODE branch r1 s01-F1 (BR14): a choice without the key of the shown plan cannot skip the plan check.
+        ["a version and a reason without sampling_plan_key", (slug) => ({ sampling_standard_slug: slug, sampling_reason: REASON })],
     ];
 
     test.each(REASON_CASES)("T13 a direct request with %s: 422 VALIDATION_ERROR; nothing stored", async (_label, rowOf) => {
@@ -1080,16 +1084,16 @@ describe("CODE be r1 F3 the request log keeps no body of a decision request (S03
         expect((await markedPlansOf(seeded)).get(seeded.lot_slugs[0]!)?.chosen_reason).toBe(LOG_REASON);
     });
 
-    type RefusedCase = [label: string, status: number, code: string, perms: readonly string[], row: (versionSlug: string) => Pick<DecisionRow, "sampling_standard_slug" | "sampling_reason">];
+    type RefusedCase = [label: string, status: number, code: string, perms: readonly string[], row: (versionSlug: string, planKey: string) => Pick<DecisionRow, "sampling_standard_slug" | "sampling_reason" | "sampling_plan_key">];
     const REFUSED_CASES: RefusedCase[] = [
         ["a reason without a version (the refused body is re-read)", 422, "VALIDATION_ERROR", CHOOSER, () => ({ sampling_reason: LOG_REASON })],
-        ["a choice without qc:incoming:sampling-choose (refused after validation)", 403, "FORBIDDEN", DECIDER, (slug) => ({ sampling_standard_slug: slug, sampling_reason: LOG_REASON })],
+        ["a choice without qc:incoming:sampling-choose (refused after validation)", 403, "FORBIDDEN", DECIDER, (slug, planKey) => ({ sampling_standard_slug: slug, sampling_reason: LOG_REASON, sampling_plan_key: planKey })],
     ];
 
     test.each(REFUSED_CASES)("F3 a refused decision with %s: one log entry with the answer status and the request id, no body, no reason; no activity log row", async (_label, status, code, perms, rowOf) => {
         const { kritis } = await publishUmumAndKritis();
         const seeded = await seedDecidable([pcsItem(countedLot("1000"))]);
-        const request = await requestOf(seeded, [{ lot: 0, good: 1000, ...rowOf(kritis.slug) }]);
+        const request = await requestOf(seeded, [{ lot: 0, good: 1000, ...rowOf(kritis.slug, (await chosenPlanOf(seeded, kritis)).plan_key) }]);
         const activityBefore = await activityOf(seeded);
         http.mockClear();
         warn.mockClear();

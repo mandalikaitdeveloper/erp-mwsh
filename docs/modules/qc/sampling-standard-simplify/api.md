@@ -50,7 +50,7 @@ BR19) the three are empty.
 |---|---|
 | `sampling_standard_slug` | Absent: the lot uses the default version. Present: the version that the user chose; it needs `qc:incoming:sampling-choose` (else 403), a `PUBLISHED` version, and a lot whose plan is applicable (else 409 `SAMPLING_PLAN_CHANGED`, BR12) |
 | `sampling_reason` | Required with `sampling_standard_slug` (1–500 characters, not only spaces); refused without it (422). A reason with a NUL character answers 422 `VALIDATION_ERROR` (`packages/shared/src/qc/incoming/incoming.schema.ts:227`, CODE be r2 F1) |
-| `sampling_plan_key` | Unchanged. The key of the plan that the dialog showed. It now also changes with the version name and the default mark |
+| `sampling_plan_key` | The key of the plan that the dialog showed. It now also changes with the version name and the default mark. Required with `sampling_standard_slug` (422 on `sampling_plan_key` without it, BR14, CODE branch r1 s01-F1); still optional on an item without a chosen version (H06) |
 
 The request hash (S11) adds the two fields only when the item has them, as the plan key does
 (`../sampling-standard/flow.md` → Main flow). An old retry keeps its hash.

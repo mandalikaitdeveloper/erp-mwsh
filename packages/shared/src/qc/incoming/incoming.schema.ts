@@ -266,6 +266,7 @@ type QCIncomingRequestRules = {
     good_qty: number;
     reject_qty: number;
     reason?: string | undefined;
+    sampling_plan_key?: string | undefined;
     sampling_standard_slug?: string | undefined;
     sampling_reason?: string | undefined;
   }> | undefined;
@@ -319,6 +320,11 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
     }
     if (item.sampling_standard_slug === undefined && item.sampling_reason !== undefined) {
       ctx.addIssue({ code: "custom", path: ["decision_items", index, "sampling_reason"], message: "Alasan hanya untuk standar sampling selain default" });
+    }
+    // BR14: a chosen version binds the submit to the plan that the dialog showed, so its key is required. An item
+    // without a chosen version keeps the key optional (H06: a retry of an old client).
+    if (item.sampling_standard_slug !== undefined && item.sampling_plan_key === undefined) {
+      ctx.addIssue({ code: "custom", path: ["decision_items", index, "sampling_plan_key"], message: "Rencana sampling wajib dikirim bersama standar pilihan" });
     }
   });
 
