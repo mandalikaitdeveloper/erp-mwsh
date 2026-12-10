@@ -1,6 +1,6 @@
 # RM Recommendation on items — Flows
 
-Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md)); rows marked S3b-2 stay planned. The forecast states (DRAFT, ADJUSTED, FINALIZED), the sign-off stages (DRAFT, DIAJUKAN, DIRILIS), the
+Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md), PR #856); S3b-2 implemented on `feature/item-s3b2-rm-engine` ([plan S3b-2](../../../plans/2026-12-10-item-s3b2-rm-engine.md)). The forecast states (DRAFT, ADJUSTED, FINALIZED), the sign-off stages (DRAFT, DIAJUKAN, DIRILIS), the
 Work Order statuses (DRAFT, APPROVED), the RM run queue and its lock, and the recommendation formula
 (`calculatePlanning`, `rm-planning.utils.ts:21`) do not change (BR20). Only the planned items, their need source,
 their stock, and their keys change.
@@ -43,7 +43,7 @@ sequenceDiagram
 | Map keys | `rm_id|year|month`, `fg_id|year|month` | `item_id|year|month` | BR3 |
 | Sementara | `temporary_view` threads to `loadBomProjection` | same threading on the item projection | BR18 |
 
-FG Forecast inactive in S3b-1 (`staging` only): the list returns no rows and the web shows the Alert of `ui.md`.
+FG Forecast inactive (S3b-2): the list reads the item rows of the RM engine (`rm_forecasts`, usage from item issuance and the item recipe, safety = the window average, buffer per BA1–BA10); old RM rows never count (BR3, AC32).
 
 ## Run, RM_ENGINE mode (POST `/api/app/forecast/rm/run`, S3b-2)
 

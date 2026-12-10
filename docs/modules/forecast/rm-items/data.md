@@ -3,7 +3,7 @@
 Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.
 Pattern: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md); precedent: [S8 data](../fg-items/data.md).
 
-Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md)); rows marked S3b-2 stay planned. One migration in S3b-1 for every table of BR2 (S3b-2 adds no migration; S3b-1 already writes `total_need_horizon` of the parameter row). It is additive and
+Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md), PR #856); S3b-2 implemented on `feature/item-s3b2-rm-engine` ([plan S3b-2](../../../plans/2026-12-10-item-s3b2-rm-engine.md)). One migration in S3b-1 for every table of BR2 (S3b-2 adds no migration; S3b-1 already writes `total_need_horizon` of the parameter row). It is additive and
 data-preserving. No table is created, renamed, or dropped. No row is inserted, updated, or deleted. The RM master
 tables, the anchor group tables, and `po_work_order_allocations` do not change.
 

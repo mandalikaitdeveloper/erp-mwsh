@@ -14445,6 +14445,67 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "Run RM forecast (RM_ENGINE mode)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"start_month\": 1,\n  \"start_year\": 2027,\n  \"horizon\": 12\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/run",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "run"
+                  ]
+                },
+                "description": "Requires forecast:rm:run. Plans RM items and FG items with \"Rencanakan Pembelian\" (not Others, not in Trash) from item issuance and FG item issuance × the item recipe (BR22–BR24). Optional `item_id` runs one item (404 when unknown, in Trash, Others, or an FG item without the flag). 202 returns `{ jobId, state: \"queued\" }`. With FG Forecast active: 409 `RM_RUN_FG_FORECAST_ACTIVE`, \"Run RM hanya untuk mode RM Issuance. Forecast FG sedang aktif.\", nothing enqueued (AC33). A second global run while one holds the lock answers 409."
+              }
+            },
+            {
+              "name": "RM run status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/run/{{rm_run_job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "run",
+                    "{{rm_run_job_id}}"
+                  ]
+                },
+                "description": "Requires forecast:rm:run. `state` queued, active, completed, or failed, with `progress` { processed_rm_count, processed_record_count }. A completed job has `result` { message, processed_rm_count, processed_record_count, skipped_rm_count, skipped_items } where `skipped_items` lists SKUs (renamed from `skipped_rms`). A job that found FG Forecast active fails with RM_RUN_FG_FORECAST_ACTIVE and writes nothing."
+              }
             }
           ]
         },

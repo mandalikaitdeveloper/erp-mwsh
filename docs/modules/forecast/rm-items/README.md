@@ -1,6 +1,6 @@
 # RM Recommendation on items (item slice S3b)
 
-Status: S3b-1 (FG mode, BR1–BR21) implemented on `feature/item-s3b-rm-recommendation`; S3b-2 (BR22–BR27) planned ([plan S3b-2](../../../plans/2026-12-10-item-s3b2-rm-engine.md)). Module docs: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md))
+Status: S3b-1 (FG mode, BR1–BR21) implemented on `feature/item-s3b-rm-recommendation` (PR #856); S3b-2 (BR22–BR27) implemented on `feature/item-s3b2-rm-engine` ([plan S3b-2](../../../plans/2026-12-10-item-s3b2-rm-engine.md)). Module docs: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/lib/planning/recipe-bom.utils.ts`, `apps/api/src/modules/application/forecast/internal/sign-off/`; contract `packages/shared/src/forecast/rm/`; frontend `apps/web/src/features/forecast/rm/`, `apps/web/src/features/forecast/settings/` (anchor group section removed)
 Base path: `/api/app/forecast/rm`
 Branch: `feature/item-s3b-rm-recommendation` (from `staging` c7d64cd8d)
@@ -136,7 +136,7 @@ gets the change only at the final release, after the release gate comparison.
 | ID8 | Several preferred suppliers keep an RM in "All" only | An item has at most one preferred supplier, so the case does not exist | `schema.prisma:4296` |
 
 `staging` gaps until a later slice (not release differences): Discontinue notes read-only until S9; Open PO = 0 and no Kandidat WO or PO allocation for
-items until S4; Prodev supply = 0 until S9; RM_ENGINE mode stops between S3b-1 and S3b-2: the RM run answers 409 `RM_ENGINE_NOT_ON_ITEMS` ("Mode RM Issuance untuk item belum tersedia.") and writes nothing (ARC decision at T13, 2026-12-09).
+items until S4; Prodev supply = 0 until S9. The S3b-1 stop of RM_ENGINE mode (409 `RM_ENGINE_NOT_ON_ITEMS`) ended with S3b-2.
 
 ## Rollout
 
@@ -170,12 +170,12 @@ items until S4; Prodev supply = 0 until S9; RM_ENGINE mode stops between S3b-1 a
 | BR19 | The RM Recommendation contract identifies an item by `item_id` in requests and paths. Responses show `item_id`, `sku`, `item_type`, and the item name. The screens show "SKU" | S8 BR18 pattern | contract | implemented (S3b-1) |
 | BR20 | Permission keys stay. Finalize, unfinalize, run, adjust, horizon settings, buffer, report, CSV, and print keep their behavior on items | In place decision | route, service | implemented (S3b-1) |
 | BR21 | Readers outside this module that read RM planning rows keep the old key until their slice: Discontinue, Prodev (S9), Purchase (S4). The note column of Forecast Discontinue shows the old RM note as read-only text until S9: no edit and no history (the note endpoints take an item) | Decision item 7; user, 2026-12-09 (build) | service, web | implemented (S3b-1) |
-| BR22 | S3b-2, RM_ENGINE mode (`fg_forecast_active` = false): the run plans RM items and FG items with "Rencanakan Pembelian". It writes item-keyed `rm_forecasts`, `rm_safety_stocks`, and model decisions. With FG Forecast active the run answers 409 `RM_RUN_FG_FORECAST_ACTIVE` and enqueues nothing (FG mode needs no run, BR4) | User, 2026-12-09 ("Dua mode"); ARC, 2026-12-10 (409) | route, service, worker | planned |
-| BR23 | S3b-2: the usage of an RM item in month M = its item issuance of every channel + the FG item issuance of every channel × the item recipe (issuance-mode BR8 on items) | Issuance-mode BR8 | service | planned |
-| BR24 | S3b-2: the usage of an FG item with "Rencanakan Pembelian" = its own item issuance of every channel + its usage as a component (BR23) | User, 2026-12-09 (D8 engine) | service | planned |
-| BR25 | Each planned item has at most one forecast parameter row (z value, total need horizon, safety %). The horizon edit writes it (S3b-1); the safety % edit writes it (S3b-2). The run reads the z value of the row or the default; no endpoint edits the z value (as on `main`) | ADR 0029; `schema.prisma:2655` | service, DB | planned |
-| BR26 | S3b-2: an Others item is forecast by hand only (issuance-mode BR15). The buffer applies as today (buffer apply BA1–BA9) | Existing rules | service | planned |
-| BR27 | S3b-2: a FINALIZED item forecast row never changes on a run (as today) | Existing rule | service | planned |
+| BR22 | S3b-2, RM_ENGINE mode (`fg_forecast_active` = false): the run plans RM items and FG items with "Rencanakan Pembelian". It writes item-keyed `rm_forecasts`, `rm_safety_stocks`, and model decisions. With FG Forecast active the run answers 409 `RM_RUN_FG_FORECAST_ACTIVE` and enqueues nothing (FG mode needs no run, BR4) | User, 2026-12-09 ("Dua mode"); ARC, 2026-12-10 (409) | route, service, worker | implemented (S3b-2) |
+| BR23 | S3b-2: the usage of an RM item in month M = its item issuance of every channel + the FG item issuance of every channel × the item recipe (issuance-mode BR8 on items) | Issuance-mode BR8 | service | implemented (S3b-2) |
+| BR24 | S3b-2: the usage of an FG item with "Rencanakan Pembelian" = its own item issuance of every channel + its usage as a component (BR23) | User, 2026-12-09 (D8 engine) | service | implemented (S3b-2) |
+| BR25 | Each planned item has at most one forecast parameter row (z value, total need horizon, safety %). The horizon edit writes it (S3b-1); the safety % edit writes it (S3b-2). The run reads the z value of the row or the default; no endpoint edits the z value (as on `main`) | ADR 0029; `schema.prisma:2655` | service, DB | implemented (S3b-2) |
+| BR26 | S3b-2: an Others item is forecast by hand only (issuance-mode BR15). The buffer applies as today (buffer apply BA1–BA9) | Existing rules | service | implemented (S3b-2) |
+| BR27 | S3b-2: a FINALIZED item forecast row never changes on a run (as today) | Existing rule | service | implemented (S3b-2) |
 
 ## Acceptance criteria
 
