@@ -49,6 +49,10 @@ Modules: [purchase/po-discount](../modules/purchase/po-discount/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| repro | T1 | claude:opus-5-5 | ef111a377 → scratch | `bun run test:ui -- po-wizard-summary.test.tsx` (scratch worktree) | 1 (RED) | Unable to find /Diskon: − Rp100\.000/; live shots /tmp/po-discount/shots/04, 07 |
+| build | T1 | claude:opus-5-5 | ef111a377 → 802e377a3 | `bun run --cwd apps/web test:ui -- po-wizard-summary + po-editor.wizard.integration + po-editor.wo-single-approval.integration`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | 0, 0 | 48 passed; tsc clean; live step 4 shows "Diskon: − Rp50.000" |
+| security | T1 | claude:opus-5-5 | 802e377a3 → 2nd evidence commit | `bun run check:security -- --base ef111a377 --head HEAD` | 0 | security-quality: PASS (5 changed files, 1 security scope(s)) |
+| CODE r1 | T1 | codex:gpt-6-luna medium | 7f8eff5e9 | `codex exec -s read-only` | 0 | APPROVED, 0 findings |
 
 ## Record
 
@@ -59,11 +63,12 @@ Fix: `po-editor.tsx` gives the summary the BR8-resolved treatment per row; `po-w
 Test: po-wizard-summary.test.tsx "shows a discount row with a minus sign" — failed before (Unable to find /Diskon: − Rp100\.000/), passes after; sibling "shows a percent discount with a minus sign and a percent charge without one".
 Verification: test:ui po-wizard-summary + po-editor.wizard.integration + po-editor.wo-single-approval.integration: 3 files, 48 passed; web typecheck (heap 8192) exit 0; live check of draft po-752c8fe4-b57 step 4 shows "Diskon: − Rp50.000". Backend discount suites (writers, lifecycle, calc, routes): 44 passed. The full gate follows in branch-finish §2.
 Security: none — checked: display-only change, React text rendering, treatment never sent (po-form-payload.ts:94-96), no new API call; check:security PASS (5 changed files, 1 security scope(s)); docs/reviews/2026-12-10-po-discount-summary-sign-fe-security.md.
-Review: PENDING
+Review: docs/reviews/2026-12-10-po-discount-summary-sign-code-branch-r1.md — APPROVED (round 1, codex:gpt-6-luna medium, commit 7f8eff5e9)
 Related risks: "Total PO goes up" was reported but not reproduced (9 live sequences, 44 backend tests); a production category "Diskon" still on LANDED_COST would add (Rollout step 3 of po-discount) — not checkable from this checkout. Typing a large value while the type is "Persentase" shows a negative payable preview until the type changes (the warning shows; the server refuses).
-Lessons: PENDING
+Lessons: L508
+Fold due: 117 active lessons
 ```
 
 QA report: PENDING
 
-Lessons: PENDING
+Lessons: L508
