@@ -1,9 +1,12 @@
 import type { Context } from "hono";
+import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { ConflictError } from "../../../../lib/errors.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.shared.js";
+import { ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared.js";
 import {
     type ParamQCIncomingDTO,
     type QueryQCIncomingDTO,
@@ -28,7 +31,7 @@ export const detailHandler = async (c: QCContext) => {
 export const createHandler = async (c: QCContext): Promise<never> => {
     const body = getValidated<incomingService.CreateIncomingInput>(c, "json");
     await logActivity(c, "CREATE", `Refused QC Incoming create for PO ${body.po_slug}, SJ ${body.sj_number}: arrival starts from Tracking`);
-    throw new ConflictError("Kedatangan dicatat dari pengiriman di Pelacakan PO (Tandai Tiba)", "ARRIVAL_VIA_TRACKING");
+    throw new ConflictError("Kedatangan dicatat dari pengiriman di PO Tracking (Tandai Tiba)", "ARRIVAL_VIA_TRACKING");
 };
 
 export const updateHandler = async (c: QCContext) => {
@@ -47,13 +50,20 @@ export const cancelHandler = async (c: QCContext) => {
     return sendSuccess(c, { ...incoming, replayed }, 200);
 };
 
+// T26: the receive is multipart (api.md → Receive request). Part `payload` holds the JSON fields; `sj_files` holds the new files.
 export const receiveHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
-    const body = getValidated<incomingService.ReceiveIncomingInput>(c, "json");
-    const { incoming, replayed } = await incomingService.receive(slug, body, c.get("user"));
+    const { payload, parts } = await readMultipartPayload(c, {
+        payloadField: QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
+        knownParts: [QC_INCOMING_RECEIVE_SJ_FILES_FIELD],
+        schema: ReceiveIncomingPayloadSchema,
+        invalidMessage: "Data penerimaan tidak valid",
+    });
+    const sjFiles = filesOf(parts[QC_INCOMING_RECEIVE_SJ_FILES_FIELD], QC_INCOMING_RECEIVE_SJ_FILES_FIELD);
+    const { incoming, replayed } = await incomingService.receive(slug, { ...payload, sj_files: sjFiles }, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE",
-        `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}`);
+        `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}, SJ ${incoming.sj_number ?? "-"}`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
 
