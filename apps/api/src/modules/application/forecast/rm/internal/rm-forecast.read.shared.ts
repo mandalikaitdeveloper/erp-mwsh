@@ -11,7 +11,7 @@ import type {
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import { buildForecastRmResponse, buildSalesHistoryMap, type RMSafetyStockRow } from "./rm-forecast.mapper.utils.js";
-import { NO_RM_FORECAST_BUFFER } from "../buffer/buffer.read.shared.js";
+import { bufferedStoredFinal, loadRmForecastBufferContext, type RmForecastBufferContext } from "../buffer/buffer.read.shared.js";
 import { GENERAL_WORK_ORDER_WHERE } from "./rm-work-order-source.shared.js";
 import { applyRmPlanning, fetchPlanningFinalizedKeys, fetchPlanningOverrideMap } from "./rm-planning.read.shared.js";
 import { resolveItemPlanningGroups } from "./rm-planning.item-scope.shared.js";
@@ -49,6 +49,8 @@ type RowContext = {
      * where the safety comes from the BOM source and the usage history is not read.
      */
     engineSafetyWindowMonths: number | null;
+    /** The buffer of the request (BA1, BA2): enabled only in RM_ENGINE (FG Forecast inactive); the FG mode never buffers. */
+    buffer: RmForecastBufferContext;
 };
 
 /** The usage of the planned items for the history months and the safety window, in one batched read (D09, BR8). */
@@ -166,7 +168,7 @@ const buildItemRows = async (
             0,
             [],
             correctionByItem.get(item.id) ?? null,
-            NO_RM_FORECAST_BUFFER,
+            ctx.buffer,
             [],
         );
         response.note = notes.get(item.id) ?? null;
@@ -175,7 +177,14 @@ const buildItemRows = async (
             item,
             monthsWindow: ctx.monthsWindow,
             readMonths: ctx.readMonths,
-            sourceMonthly: ctx.readMonths.map((_, index) => needOfMonth(need, index)),
+            // BA6: RM_ENGINE holds the buffered final of every read month, from the stored row, so the buffer applies once
+            // (the mapper buffers the same stored row for `monthly_data`). The FG mode keeps the BOM need.
+            sourceMonthly: engineUsage === null
+                ? ctx.readMonths.map((_, index) => needOfMonth(need, index))
+                : ctx.readMonths.map((month) => bufferedStoredFinal(
+                    ctx.buffer,
+                    forecastsByItem.get(item.id)?.find((row) => row.month === month.month && row.year === month.year),
+                )),
             // RM_ENGINE: the BR9 safety (regular = the window average; Others = the average × % Safety) the mapper computed.
             sourceSafety: engineUsage === null ? need?.safety ?? 0 : response.effective_safety_stock,
             overrides,
@@ -225,6 +234,8 @@ export const getForecastRm = async (
     const page = Number(query.page ?? 1);
     const settings = report?.safetySettings ?? await loadForecastSafetySettings(db);
     const engine = !settings.fgForecastActive;
+    // N2, D09: one buffer read per request; none while FG Forecast is active (BA1).
+    const buffer = await loadRmForecastBufferContext(db, settings.fgForecastActive);
 
     const needs = await loadItemPlanningSource(
         db,
@@ -248,6 +259,7 @@ export const getForecastRm = async (
         anchor: { month: anchorMonth, year: anchorYear },
         others: query.is_others === true,
         needs: scopeNeeds,
+        buffer,
         report,
         skip,
         take,
@@ -261,6 +273,7 @@ export const getForecastRm = async (
     const rowContext: RowContext = {
         monthsWindow, readMonths, anchor: { month: anchorMonth, year: anchorYear }, salesHistoryMonths, needs,
         engineSafetyWindowMonths: engine ? Math.max(settings.safetyWindowMonths, 1) : null,
+        buffer,
     };
     const items: ResponseForecastRmDTO[] = [];
     for (let offset = 0; offset < scope.items.length; offset += BATCH_SIZE) {
@@ -315,6 +328,7 @@ export const getForecastRmDetail = async (
     const [row] = await buildItemRows(db, [item], {
         monthsWindow, readMonths, anchor: { month, year }, salesHistoryMonths: DISPLAY_SALES_HISTORY_MONTHS, needs,
         engineSafetyWindowMonths: engine ? Math.max(settings.safetyWindowMonths, 1) : null,
+        buffer: await loadRmForecastBufferContext(db, settings.fgForecastActive),
     });
     if (!row) throw new NotFoundError(ITEM_NOT_FOUND);
     return row;

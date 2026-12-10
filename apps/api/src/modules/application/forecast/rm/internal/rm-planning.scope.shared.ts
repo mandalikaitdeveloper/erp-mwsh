@@ -7,6 +7,7 @@ import type {
 import { fetchPlannedItems, resolveItemPlanningGroups, type ItemPlanningGroupInfo, type PlannedItem } from "./rm-planning.item-scope.shared.js";
 import { needOfMonth, type ItemPlanningNeed } from "./rm-planning.source.shared.js";
 import { GENERAL_WORK_ORDER_WHERE } from "./rm-work-order-source.shared.js";
+import { loadBufferedItemNeedProduce, type RmForecastBufferContext } from "../buffer/buffer.read.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
 // S3b-1 T14: the buffered need SQL reads `rm_stocks` of the old RM key. It lives in the legacy file until S3b-2 (BR22) moves the buffer to item stock.
@@ -34,6 +35,8 @@ export type ItemPlanningScopeInput = {
     others?: boolean;
     /** FG-mode need source of the request (`loadItemPlanningSource`): an item without an entry has no need source. */
     needs: ReadonlyMap<string, ItemPlanningNeed>;
+    /** RM_ENGINE (FG Forecast inactive) buffer of the request: `sortBy=need_produce` ranks by the buffered need (BA10). */
+    buffer?: RmForecastBufferContext;
     skip: number;
     take: number;
     report?: { selected?: readonly string[]; maxRows: number };
@@ -152,7 +155,11 @@ const orderItems = async (
             })
             : [];
         const overrideById = new Map(overrides.flatMap((row) => (row.item_id === null ? [] : [[row.item_id, row.quantity.toNumber()] as const])));
-        for (const item of items) needKey.set(item.id, overrideById.get(item.id) ?? needOfMonth(input.needs.get(item.id), 0));
+        // BA10: the buffered `need_produce` of the anchor month, in SQL (one statement); a row without a buffer keeps the stored need.
+        const buffered = input.sortBy === "need_produce" && input.buffer
+            ? await loadBufferedItemNeedProduce(db, items.map((item) => item.id), input.anchor, input.buffer)
+            : new Map<string, number>();
+        for (const item of items) needKey.set(item.id, overrideById.get(item.id) ?? buffered.get(item.id) ?? needOfMonth(input.needs.get(item.id), 0));
     }
     if (input.sortBy === "need_produce") {
         return [...items].sort((left, right) =>
