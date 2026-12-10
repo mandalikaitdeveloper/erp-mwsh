@@ -163,12 +163,12 @@ describe("refusals", () => {
         expect([response.status, (await failure(response)).code]).toEqual([409, "STALE_VERSION"]);
     });
 
-    test("AC32: a cancelled PO answers 409 PO_TRACKING_READ_ONLY", async () => {
+    test("AC32: a cancelled PO answers 409 PO_NOT_EDITABLE", async () => {
         const po = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
 
         const response = await patch(tokens.writer, po.po_slug, body());
 
-        expect([response.status, (await failure(response)).code]).toEqual([409, "PO_TRACKING_READ_ONLY"]);
+        expect([response.status, (await failure(response)).code]).toEqual([409, "PO_NOT_EDITABLE"]);
         expect(await prisma.purchaseTrackingPoRemark.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 

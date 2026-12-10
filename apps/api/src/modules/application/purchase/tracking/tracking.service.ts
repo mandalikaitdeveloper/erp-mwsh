@@ -1073,9 +1073,6 @@ const runUpdateShipment = async (
 };
 
 // ─── PO remark (`Keterangan`, BR21, BR22) ───────────────────────────────────
-// Local code: the shared PURCHASE_TRACKING_ERROR_CODE has no entry for it yet (the contract lock owns that file).
-const PO_TRACKING_READ_ONLY = "PO_TRACKING_READ_ONLY";
-
 export type RemarkResult = { remark: ResponsePurchaseTrackingRemarkDTO; replayed: boolean };
 
 const runSetRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkDTO, actor: Actor): Promise<RemarkResult> => {
@@ -1089,7 +1086,7 @@ const runSetRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkD
         parse: (stored) => ResponsePurchaseTrackingRemarkSchema.parse(stored),
         run: async (tx, po, identity) => {
             // BR22: active = edit; completed = correction with a note (tracking BR20); cancelled = read-only (tracking BR23).
-            if (po.status === "CANCELLED") throw new ConflictError("Purchase Order dibatalkan; Keterangan hanya dapat dibaca", PO_TRACKING_READ_ONLY);
+            if (po.status === "CANCELLED") throw new ConflictError("Purchase Order dibatalkan; Keterangan hanya dapat dibaca", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
             if (po.status === "RECEIVED") {
                 if (!note) throw fieldRefused([{ path: ["note"], message: "Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai" }]);
             } else if (!isActiveStatus(po.status)) throw notEditable();
