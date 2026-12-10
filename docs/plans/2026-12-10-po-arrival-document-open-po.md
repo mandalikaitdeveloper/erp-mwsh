@@ -126,8 +126,15 @@ Notes:
 - QA report: `docs/qa/2026-12-10-po-arrival-document-open-po.md` (README → QA scope: black box AC1–AC3, AC5–AC8, AC11, AC13, AC15, AC19, AC20, AC22, AC25, AC26, AC27; white box BR1–BR11)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `fab57cab9` (origin/main at branch creation)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): job Redis `127.0.0.1:6383` (no persistence; port 6379 indexes 3–15 were in use)
+
+  | Owner | Worktree | Dev DB | Test DB | Redis 6383 index (dev / test) | Command scope |
+  |---|---|---|---|---|---|
+  | contract (ARC, sonnet) | `Fix-PO-QC-Incoming-flow` | `flamboyan_po_arrival_contract` | `flamboyan_po_arrival_contract_test` | 0 / 1 | migration, `test:migration`, `packages/shared` tests |
+  | be (BE, haiku) | `Fix-PO-QC-Incoming-flow-be` | `flamboyan_po_arrival_be` | `flamboyan_po_arrival_be_test` | 2 / 3 | scoped `bun run --cwd apps/api test <path>` |
+  | fe (FE, haiku) | `Fix-PO-QC-Incoming-flow-fe` | – | – | – | Vitest only |
+  | orchestrator O7 baseline, QA | `Fix-PO-QC-Incoming-flow` | reuses the contract slot after the tracks settle | – | 0 / 1 | full gate (parallel suite on 6380 under its run lock) |
 
 ## GitHub
 
@@ -146,3 +153,4 @@ Notes:
 | review-PLAN | r2 | codex:gpt-6-luna (high), cli read-only | 6a64b8d75 | `.agents/prompt-review.md` PLAN, delta | REVISE, 1 medium (F6) | `docs/reviews/2026-12-10-po-arrival-document-open-po-plan-r2.md` |
 | review-PLAN | r3 | codex:gpt-6-luna (high), cli read-only | 093dd65d3 | `.agents/prompt-review.md` PLAN, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-plan-r3.md` |
 | self-review ARC | – | claude:opus | 093dd65d3 | `feature-plan` checklist + `references/plan-checks.md` | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; BR1–BR11 and AC1–AC28 map to T8–T10, T13–T17, T22–T23, T26–T27; N1 callers listed (flow §6.2 step 4); no path in two tracks; every api.md endpoint has a ui.md consumer |
+| readiness | O3 | claude:haiku, claude:sonnet (Orca 1.4.300, Claude 2.1.332) | 0273d5564 | worker probe spec (`transports.md` §4) | pass, pass | haiku commits 19ce9a09f/c6092bf26, sonnet 21509581b/08bbd4378, `worker_done` both; throwaway branches removed. Codex cli reviewer: pass in use (design r2, plan r1–r3) |

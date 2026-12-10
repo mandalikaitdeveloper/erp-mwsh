@@ -262,7 +262,7 @@ Ready: 2026-12-10, user (SA = mikaeladityan) — the Definition of Ready holds (
 
 Scope added after Ready by the user on 2026-12-10: BR10, BR11, AC22–AC26. The start bundle shows them.
 
-Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A); then the SA hand-off to ARC.
+SA hand-off (2026-12-10, mikaeladityan): self-review passed (every BR has an AC, every rejecting BR has a negative AC, every `ui.md` element names its source); `ui.md` requirements written in b84163ad5. Open questions for ARC: none (A1–A3 approved in the start bundle). Next: ARC.
 
 ## Open questions
 
