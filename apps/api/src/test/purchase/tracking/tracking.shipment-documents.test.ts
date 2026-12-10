@@ -105,7 +105,7 @@ const seedDocumented = async (files: Files = { packing: [pdfFile("pl.pdf")] }) =
     const planned = await seedPlanned();
     const destination = await createWarehouse("STANDARD");
     const response = await save(tokens.full, "PATCH", `/${planned.po.po_slug}/shipments/${planned.shipment.slug}`,
-        patchPayload(planned.shipment.revision, { shipped_on: "2026-12-12", destination_warehouse_slug: destination, sj_number: "SJ-DOC-1", sj_date: "2026-12-10", note: "Dokumen tiba" }), files);
+        patchPayload(planned.shipment.revision, { shipped_on: "2026-12-10", destination_warehouse_slug: destination, sj_number: "SJ-DOC-1", sj_date: "2026-12-10", note: "Dokumen tiba" }), files);
     expect(response.status).toBe(200);
     return { ...planned, destination, shipment: ResponsePurchaseTrackingShipmentSchema.parse(await data(response)) };
 };
@@ -318,19 +318,61 @@ describe("access (BR4, X1)", () => {
     });
 });
 
+describe("the shipment DTO of the single form (T10, BR1, BR12, BR16)", () => {
+    test("AC2: the save response and both reads carry note, SJ data, destination, documents, incoming version, and is_received false", async () => {
+        const { po, shipment, destination } = await seedDocumented(WITH_SJ);
+        const [incoming] = await incomingsOf(po);
+
+        const read = ResponsePurchaseTrackingShipmentSchema.parse(await data(await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, { headers: { Authorization: `Bearer ${tokens.reader}` } })));
+        const listed = (await data(await app.request(`${BASE}/${po.po_slug}/shipments`, { headers: { Authorization: `Bearer ${tokens.reader}` } })) as { items: unknown[] }).items;
+
+        for (const dto of [shipment, read, ResponsePurchaseTrackingShipmentSchema.parse(listed[0])]) {
+            expect(dto).toMatchObject({
+                note: "Dokumen tiba", sj_number: "SJ-DOC-1", is_received: false, arrived_on: null,
+                qc_incoming: { slug: incoming!.slug, version: incoming!.version, incoming_number: incoming!.incoming_number },
+            });
+            expect(dto.sj_date?.toISOString().slice(0, 10)).toBe("2026-12-10");
+            expect(dto.destination).toMatchObject({ slug: destination });
+            expect(dto.items.map((item) => item.destination)).toEqual([null]);
+            expect(dto.documents?.map((file) => [file.file_name, file.document_type]).sort()).toEqual([["pl.pdf", "PACKING_LIST"], ["sj.pdf", "SURAT_JALAN"]]);
+            expect(dto.documents?.every((file) => file.size > 0 && file.url.endsWith(`/${file.slug}/download`))).toBe(true);
+        }
+    });
+
+    test("a shipment without an incoming reads null SJ data, no destination, no documents", async () => {
+        const { shipment } = await seedPlanned();
+
+        expect(shipment).toMatchObject({ sj_number: null, sj_date: null, destination: null, documents: [], is_received: false, qc_incoming: null });
+    });
+
+    test("AC21: after Terima Fisik the shipment is received and its ATA is the receive date", async () => {
+        const { po, shipment } = await seedDocumented(WITH_SJ);
+        await receiveIncoming(po);
+
+        const read = ResponsePurchaseTrackingShipmentSchema.parse(await data(await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, { headers: { Authorization: `Bearer ${tokens.reader}` } })));
+
+        expect(read.is_received).toBe(true);
+        expect(read.arrived_on).not.toBeNull();
+        expect(read.qc_incoming?.status).not.toBe("AWAITING_RECEIPT");
+    });
+});
+
 describe("after Terima Fisik (BR6, AC9, AC10, X4)", () => {
-    // The warehouse receives the incoming for real. T9 makes the receive write `arrived_on`; until then the test sets the ATA itself.
+    // The warehouse receives the incoming for real. The receive writes `arrived_on` (T9) and the shipment revision
+    // moves with it, so the tests send the revision read after the receive.
     const receive = async (po: TrackingPoFixture, shipmentSlug: string) => {
         await receiveIncoming(po);
-        await prisma.purchaseTrackingShipment.updateMany({ where: { slug: shipmentSlug, po_id: po.po_id }, data: { arrived_on: new Date("2026-12-14T00:00:00.000Z") } });
+        const row = await prisma.purchaseTrackingShipment.findFirstOrThrow({ where: { slug: shipmentSlug, po_id: po.po_id } });
+        expect(row.arrived_on).not.toBeNull();
+        return row.revision;
     };
 
     test("AC9: a quantity change is refused with 409 and the shipment keeps 60 kg", async () => {
         const { po, shipment } = await seedDocumented(WITH_SJ);
-        await receive(po, shipment.slug);
+        const revision = await receive(po, shipment.slug);
 
         const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchPayload(shipment.revision, { items: [{ po_item_slug: po.po_item_slugs[0], quantity: 50 }] }));
+            patchPayload(revision, { items: [{ po_item_slug: po.po_item_slugs[0], quantity: 50 }] }));
 
         expect(response.status).toBe(409);
         expect((await failure(response)).code).toBe("SHIPMENT_ALREADY_RECEIVED");
@@ -340,7 +382,7 @@ describe("after Terima Fisik (BR6, AC9, AC10, X4)", () => {
 
     test("X4: ship date, ETA, SJ data, a destination, and a new file are locked too", async () => {
         const { po, shipment, destination } = await seedDocumented(WITH_SJ);
-        await receive(po, shipment.slug);
+        const revision = await receive(po, shipment.slug);
         const other = await createWarehouse("STANDARD");
         const attempts: Array<[string, Record<string, unknown>, Files]> = [
             ["shipped_on", { shipped_on: "2026-12-13", note: "Koreksi" }, {}],
@@ -352,7 +394,7 @@ describe("after Terima Fisik (BR6, AC9, AC10, X4)", () => {
         ];
 
         for (const [name, payload, files] of attempts) {
-            const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, payload), files);
+            const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(revision, payload), files);
             expect([name, response.status, (await failure(response)).code]).toEqual([name, 409, "SHIPMENT_ALREADY_RECEIVED"]);
         }
         // Two files of the first save, one late file that was stored and then deleted again after the refusal.
@@ -361,16 +403,16 @@ describe("after Terima Fisik (BR6, AC9, AC10, X4)", () => {
         expect(await incomingsOf(po)).toHaveLength(1);
         expect((await incomingsOf(po))[0]!.attachments).toHaveLength(2);
         // The same destination again is not a change.
-        const same = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { destination_warehouse_slug: destination, reference: "R-SAME" }));
+        const same = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(revision, { destination_warehouse_slug: destination, reference: "R-SAME" }));
         expect(same.status).toBe(200);
     });
 
     test("AC10: transport, reference, and note stay editable", async () => {
         const { po, shipment } = await seedDocumented(WITH_SJ);
-        await receive(po, shipment.slug);
+        const revision = await receive(po, shipment.slug);
 
         const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchPayload(shipment.revision, { reference: "REF-LATE", transport_method: "AIR", note: "Catatan baru" }));
+            patchPayload(revision, { reference: "REF-LATE", transport_method: "AIR", note: "Catatan baru" }));
 
         expect(response.status).toBe(200);
         expect(await prisma.purchaseTrackingShipment.findFirstOrThrow({ where: { slug: shipment.slug } })).toMatchObject({ reference: "REF-LATE", transport_method: "AIR", note: "Catatan baru" });

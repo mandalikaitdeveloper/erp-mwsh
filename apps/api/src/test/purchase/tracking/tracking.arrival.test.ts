@@ -212,9 +212,9 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
 
         expect(list.status).toBe(200);
         const rows = (await body<{ items: Array<{ slug: string; qc_incoming?: unknown }> }>(list)).items;
-        expect(rows.find((row) => row.slug === arrivedShipment.slug)?.qc_incoming).toEqual({ slug: incoming.slug, code: incoming.code, status: incoming.status });
+        expect(rows.find((row) => row.slug === arrivedShipment.slug)?.qc_incoming).toMatchObject({ slug: incoming.slug, code: incoming.code, status: incoming.status });
         expect(rows.find((row) => row.slug === openShipment.slug)?.qc_incoming ?? null).toBeNull();
-        expect((await body<{ qc_incoming?: unknown }>(detail)).qc_incoming).toEqual({ slug: incoming.slug, code: incoming.code, status: incoming.status });
+        expect((await body<{ qc_incoming?: unknown }>(detail)).qc_incoming).toMatchObject({ slug: incoming.slug, code: incoming.code, status: incoming.status });
         expect((await body<{ qc_incoming?: unknown }>(openDetail)).qc_incoming ?? null).toBeNull();
     });
 });

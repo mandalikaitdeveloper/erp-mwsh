@@ -21,6 +21,7 @@ import {
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingProductionDTO,
+    type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingShipmentDTO,
@@ -67,6 +68,16 @@ export const setProductionHandler = async (c: TrackingContext) => {
     const { production, replayed } = await trackingService.setProduction(poSlug, poItemSlug, body, c.get("user"));
     if (!replayed) await logActivity(c, "UPDATE", `Set tracking production of PO ${poSlug} item ${poItemSlug}: ${production.stage}`);
     return sendSuccess(c, production, 200);
+};
+
+// PATCH /:poSlug/remark (BR21). The activity event names the PO only; the old and new text live in the change journal (X8).
+export const setRemarkHandler = async (c: TrackingContext) => {
+    const { poSlug } = getValidated<ParamPurchaseTrackingPoDTO>(c, "param");
+    const body = getValidated<RequestPurchaseTrackingRemarkDTO>(c, "json");
+    const { remark, replayed } = await trackingService.setRemark(poSlug, body, c.get("user"));
+    if (replayed) return sendSuccess(c, { remark, replayed: true }, 200);
+    await logActivity(c, "UPDATE", `Set tracking remark of PO ${poSlug}`);
+    return sendSuccess(c, { remark }, 200);
 };
 
 // The shipment save is multipart (shipment-arrival api.md): `payload` (JSON, at most 64 KiB), `sj_files`, `packing_list_files`.

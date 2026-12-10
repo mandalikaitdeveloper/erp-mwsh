@@ -36,12 +36,14 @@ import {
     PURCHASE_TRACKING_STATUS,
     ResponsePurchaseTrackingArrivalSchema,
     ResponsePurchaseTrackingProductionSchema,
+    ResponsePurchaseTrackingRemarkSchema,
     ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingProductionDTO,
+    type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingArrivalDTO,
@@ -50,6 +52,7 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingProductionDTO,
+    type ResponsePurchaseTrackingRemarkDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
 } from "./tracking.schema.js";
@@ -72,6 +75,8 @@ import {
     type TrackingShipmentRow,
     type TrackingPoRow,
     type TrackingProductionRow,
+    type TrackingRemarkRow,
+    toRemark,
 } from "./tracking.shared.js";
 
 // Purchase Order Tracking read service. Tracking data and supplier coverage are read next to the PO;
@@ -119,7 +124,25 @@ const shipmentSelect = {
     created_at: true,
     updated_at: true,
     // The arrival incoming (at most one per shipment) comes in the same query (D09).
-    qc_incoming: { select: { slug: true, incoming_number: true, status: true } },
+    // The SJ data, destinations, and active documents of that incoming come in the same query, one per list (D09).
+    qc_incoming: {
+        select: {
+            slug: true,
+            incoming_number: true,
+            status: true,
+            version: true,
+            sj_number: true,
+            sj_date: true,
+            items: {
+                select: { destination_kind: true, destination_warehouse: { select: { slug: true, name: true } }, po_item: { select: { slug: true } } },
+            },
+            attachments: {
+                where: { deleted_at: null },
+                orderBy: [{ created_at: "asc" }, { id: "asc" }],
+                select: { slug: true, original_name: true, document_type: true, size_bytes: true },
+            },
+        },
+    },
     items: {
         orderBy: [{ po_item: { created_at: "asc" } }, { po_item: { slug: "asc" } }],
         select: {
@@ -182,11 +205,14 @@ type MutableFacts = {
     openShippedByItem: Map<string, Prisma.Decimal>;
     earliestOpenEta: Date | null;
     hasOpenWithoutEta: boolean;
+    latestArrivedOn: Date | null;
+    remark: TrackingRemarkRow | null;
     productions: Map<string, TrackingProductionRow>;
     coverage: Map<string, SupplierCoverageRow>;
 };
 const mutableFacts = (): MutableFacts => ({
-    hasShipments: false, shippedByItem: new Map(), openShippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false, productions: new Map(), coverage: new Map(),
+    hasShipments: false, shippedByItem: new Map(), openShippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false,
+    latestArrivedOn: null, remark: null, productions: new Map(), coverage: new Map(),
 });
 
 /**
@@ -228,7 +254,10 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
         _sum: { quantity: true },
     });
     const openShipped = await loadOpenShippedByItem(db, { poIds });
-    const shipmentCounts = await db.purchaseTrackingShipment.groupBy({ by: ["po_id"], where: { po_id: inPos }, _count: { _all: true } });
+    // The latest receive date per PO is the ATA of the list (BR18, BR16).
+    const shipmentCounts = await db.purchaseTrackingShipment.groupBy({
+        by: ["po_id"], where: { po_id: inPos }, _count: { _all: true }, _max: { arrived_on: true },
+    });
     // One grouped row per PO: the earliest ETA of the open shipments and how many have an ETA.
     const open = await db.purchaseTrackingShipment.groupBy({
         by: ["po_id"],
@@ -237,6 +266,11 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
         _count: { _all: true, eta_date: true },
     });
     const productions = await db.purchaseTrackingProduction.findMany({ where: { po_id: inPos } });
+    const remarks = await db.purchaseTrackingPoRemark.findMany({ where: { po_id: inPos } });
+    for (const row of remarks) {
+        const entry = facts.get(row.po_id);
+        if (entry) entry.remark = row;
+    }
     for (const row of coverage) facts.get(row.po_id)?.coverage.set(row.po_item_id, row);
     for (const row of shipped) {
         if (row._sum.quantity) facts.get(row.po_id)?.shippedByItem.set(row.po_item_id, row._sum.quantity);
@@ -244,7 +278,9 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
     for (const row of openShipped) facts.get(row.po_id)?.openShippedByItem.set(row.po_item_id, row.quantity);
     for (const row of shipmentCounts) {
         const entry = facts.get(row.po_id);
-        if (entry) entry.hasShipments = row._count._all > 0;
+        if (!entry) continue;
+        entry.hasShipments = row._count._all > 0;
+        entry.latestArrivedOn = row._max.arrived_on;
     }
     for (const row of open) {
         const entry = facts.get(row.po_id);
@@ -391,7 +427,7 @@ const assertWriteAccess = (actor: Actor): void => {
 const toJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
 
 type ChangeDraft = {
-    target: "PRODUCTION" | "SHIPMENT";
+    target: "PRODUCTION" | "SHIPMENT" | "REMARK";
     target_id: string;
     operation: "SET" | "CREATE" | "UPDATE";
     reason?: string | undefined;
@@ -859,13 +895,9 @@ const runCreateShipment = async (
     return { shipment: outcome.result, replayed: outcome.replayed };
 };
 
-/** The save response: the shipment DTO plus the note, the received flag, and whether this save created the incoming (api.md). */
+/** The save response: the shipment DTO plus whether this save created the incoming (api.md). */
 const saveResult = (po: LockedPo, row: TrackingShipmentRow, now: Date, incomingCreated: boolean): ResponsePurchaseTrackingShipmentDTO => ({
     ...toShipment(po.slug, po.status, row, now),
-    // The read DTOs keep their shape until T10; the save response also names the incoming number (api.md).
-    qc_incoming: row.qc_incoming ? { slug: row.qc_incoming.slug, code: row.qc_incoming.incoming_number, incoming_number: row.qc_incoming.incoming_number, status: row.qc_incoming.status } : null,
-    note: row.note ?? null,
-    is_received: row.arrived_on !== null,
     incoming_created: incomingCreated,
 });
 
@@ -1039,6 +1071,58 @@ const runUpdateShipment = async (
     });
     return { shipment: outcome.result, replayed: outcome.replayed };
 };
+
+// ─── PO remark (`Keterangan`, BR21, BR22) ───────────────────────────────────
+// Local code: the shared PURCHASE_TRACKING_ERROR_CODE has no entry for it yet (the contract lock owns that file).
+const PO_TRACKING_READ_ONLY = "PO_TRACKING_READ_ONLY";
+
+export type RemarkResult = { remark: ResponsePurchaseTrackingRemarkDTO; replayed: boolean };
+
+const runSetRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkDTO, actor: Actor): Promise<RemarkResult> => {
+    const text = body.remark.trim();
+    const note = body.note?.trim() || undefined;
+    const outcome = await executeCommand<ResponsePurchaseTrackingRemarkDTO>({
+        poSlug,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({ action: "REMARK_SET", po_slug: poSlug, expected_version: body.expected_version, remark: text, note: note ?? null }),
+        parse: (stored) => ResponsePurchaseTrackingRemarkSchema.parse(stored),
+        run: async (tx, po, identity) => {
+            // BR22: active = edit; completed = correction with a note (tracking BR20); cancelled = read-only (tracking BR23).
+            if (po.status === "CANCELLED") throw new ConflictError("Purchase Order dibatalkan; Keterangan hanya dapat dibaca", PO_TRACKING_READ_ONLY);
+            if (po.status === "RECEIVED") {
+                if (!note) throw fieldRefused([{ path: ["note"], message: "Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai" }]);
+            } else if (!isActiveStatus(po.status)) throw notEditable();
+            const existing = await tx.purchaseTrackingPoRemark.findUnique({ where: { po_id: po.id } });
+            if (body.expected_version !== (existing?.version ?? 0)) throw staleRevision();
+            if (!existing && text === "") throw fieldRefused([{ path: ["remark"], message: "Keterangan belum ada; tidak ada yang dapat dihapus" }]);
+            // A save that changes nothing writes no version and no journal row (BR21).
+            if (existing && existing.remark === text) return { result: toRemark(existing), change: null };
+            // The PO lock above serializes writers; the version guard keeps the update atomic (D12).
+            const row = existing
+                ? await tx.purchaseTrackingPoRemark.update({
+                    where: { po_id: po.id, version: existing.version },
+                    data: { remark: text, version: existing.version + 1, updated_by: identity.email },
+                })
+                : await tx.purchaseTrackingPoRemark.create({ data: { po_id: po.id, remark: text, version: 1, updated_by: identity.email } });
+            return {
+                result: toRemark(row),
+                change: {
+                    target: "REMARK",
+                    target_id: po.id,
+                    operation: "SET",
+                    reason: note,
+                    before: existing ? { remark: existing.remark, version: existing.version } : null,
+                    after: { remark: row.remark, version: row.version },
+                },
+            };
+        },
+    });
+    return { remark: outcome.result, replayed: outcome.replayed };
+};
+
+export const setRemark = (poSlug: string, body: RequestPurchaseTrackingRemarkDTO, actor: Actor): Promise<RemarkResult> =>
+    runSetRemark(poSlug, body, actor);
 
 // ─── Arrival (Tandai Tiba) ───────────────────────────────────────────────────
 /** The arrival also needs the PO category receive key and qc:incoming:create (api.md); the route holds the tracking keys. */
