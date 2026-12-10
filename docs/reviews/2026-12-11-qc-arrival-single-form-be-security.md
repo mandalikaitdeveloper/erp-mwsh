@@ -4,21 +4,21 @@ Date: 2026-12-11
 Branch: feature/qc-arrival-single-form-be
 Diff: `git diff 392e64820..HEAD -- apps/api/src/` (HEAD c5166566f; T11 3e3018091)
 Position: BE
-Checkpoint: T12 of docs/plans/2026-12-11-qc-arrival-single-form.md (findings only; no fix in this launch)
+Checkpoint: T12 of docs/plans/2026-12-11-qc-arrival-single-form.md (findings first; the fix launch follows below)
 
 Scope: apps/api (purchase/tracking, qc/incoming, qc/incoming/internal)
 Skill: backend-security-review
-Findings: 5 open. Severity count: High 0, Medium 2, Low 3.
+Findings: 5 found, 0 open. Severity count: High 0, Medium 2, Low 3. Fixed: BE-SEC-01, BE-SEC-02, BE-SEC-03. Risk accepted: BE-SEC-04, BE-SEC-05.
 - BE-SEC-01 Medium: the shipment save has no early 403 before the multipart body is parsed (old RW-SF2). `apps/api/src/modules/application/purchase/tracking/tracking.route.ts:103` and `tracking.controller.ts:85`.
 - BE-SEC-02 Medium: no pre-store check; files go to object storage before any stale, state, or field check (S22, D12). `apps/api/src/modules/application/purchase/tracking/tracking.service.ts:728`.
 - BE-SEC-03 Low: a no-change shipment save writes an activity log row "Updated" (S14, audit accuracy). `apps/api/src/modules/application/purchase/tracking/tracking.controller.ts:117`.
 - BE-SEC-04 Low: an orphan object after a crash between `put` and the transaction; the shipment save is now the main path (S19, same class as the accepted BE-SEC-04 of po-arrival-document-open-po). `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival-files.shared.ts:104`.
 - BE-SEC-05 Low (decision needed): QC attachment upload and delete still work on an incoming linked to a shipment, and do not change the shipment `revision` (BR8 intent, S13). `apps/api/src/modules/application/qc/attachment/attachment.service.ts:178` and `:251`.
-Remediation: none in this launch. The proposed fix of each finding is below. BE re-reviews after the fix.
-Re-review: not done. Open findings remain.
-Status: OPEN
+Remediation: fix commit 2642c5518 (BE-SEC-01 to BE-SEC-03). BE-SEC-04 and BE-SEC-05 are accepted risks with no code change. Dispositions are under each finding.
+Re-review: 2642c5518 (BE self-review of the fix; `bun run --cwd apps/api test src/test/purchase/ src/test/qc/ src/test/forecast/rm/` 3295 pass, `apps/api gate`, `apps/api build`, `check:parity` all exit 0)
+Status: PASS
 
-Note for the gate: `scripts/check-security-quality.ts` needs the exact line `Status: PASS`. Change `Status:` to PASS only after BE-SEC-01 to BE-SEC-05 have a disposition (fixed, or risk accepted with evidence) and `Re-review:` holds the scan output.
+Note for the gate: `scripts/check-security-quality.ts` needs the exact line `Status: PASS`. Every finding has a disposition (fixed, or risk accepted with evidence) and `Re-review:` names the reviewed HEAD.
 
 ## Scope of the walk
 
@@ -43,6 +43,8 @@ Not walked: the other routes of `qc/incoming` and `qc/attachment` (unchanged in 
   3. Test through `app.request` with a 30 MB body and a token without `qc:incoming:create`: expect 403 and no call to `parseBody` (spy on `c.req.parseBody` or measure that the body stream is not read).
   4. Update api.md to state that the guard runs before the parse.
 
+**Disposition: fixed in 2642c5518.** `shipmentUploadGuard` (`tracking.controller.ts`) runs after the param validator and before `multipartFilesBodyLimit()` on both multipart routes. A body with a Content-Length above 80 KiB (64 KiB payload cap plus 16 KiB framing) calls `assertShipmentUploadAccess` (`tracking.service.ts`): `is_system` passes; `qc:incoming:create` is checked, then one indexed query by `poSlug` gives the category and its `receive` key is checked. Answer 403 before the body is read. A body without a size (chunked) is read only up to the 80 KiB cap for a caller without the grants and answers the same 403 above it, so a missing Content-Length is no bypass. An unknown PO stays 404 in the service. The service check stays the authority. api.md already states the rule (orchestrator: no doc change from BE). Tests (`tracking.shipment-documents.files.test.ts`, "the multipart route"): a 30 MB PATCH body without `qc:incoming:create`, without the receive key, and a 30 MB POST body each answer 403 with `Request.arrayBuffer` (the Hono body read) and `putObject` not called; a streamed body is read below its full size; a small body passes the guard. `tracking.routes.limits.test.ts` checks the order param, guard, limit. RED → GREEN: 4 of the 9 RED tests.
+
 ### BE-SEC-02 Medium: no pre-store check; objects are stored, then deleted after a refusal (S22, D12)
 
 - Path: `tracking.service.ts:728` `executeShipmentSave`. Order today: file checks, scope and grants, read and hash, replay lookup, `storeArrivalFiles` (line 748), transaction. Every check that depends on the PO or shipment state runs in the transaction: `STALE_REVISION` (`:961`), `SHIPMENT_ALREADY_RECEIVED` (`:988`), `assertEditable`, the BR3 fields (`assertDocumentFields`), the BR12 note, the "SJ data only with documents" rule, and the room check.
@@ -53,12 +55,16 @@ Not walked: the other routes of `qc/incoming` and `qc/attachment` (unchanged in 
   2. PO status (`assertEditable`), shipment `revision` against `expected_revision`, and the BR6 received state (`arrived_on` or incoming status past `AWAITING_RECEIPT`) with the same error codes.
   The transaction keeps every check and stays the authority. The pre-check only avoids the store when the answer is already known. Add tests: stale revision, received shipment, and a missing destination each answer their code with `putSpy` not called. Optional: cap the parallel stores per actor (one Redis lock per actor and PO instead of per key).
 
+**Disposition: fixed in 2642c5518.** `executeShipmentSave` takes a `precheck` callback and calls it after the replay lookup and before `storeArrivalFiles`. Update: PO status (`PO_NOT_EDITABLE`), shipment 404, correction reason, `expected_revision` (`STALE_VERSION`), received state (`SHIPMENT_ALREADY_RECEIVED`), BR12 note, BR3 fields; same order and codes as the transaction. Create: PO status and BR3 fields. The transaction keeps every check and stays the authority, and the race test (a revision that changes during the store) still deletes the stored objects. The optional per-actor store cap is not done: the pre-check removes the known-refusal traffic, and the parallel stores of valid saves stay bounded by the 100 MB body limit per request. Tests: stale, received, cancelled PO (edit and create), missing destination and ship date, and a missing BR12 note each answer their code with `putObject` and `deleteObject` not called. RED → GREEN: 5 of the 9 RED tests; the X4 test of `tracking.shipment-documents.test.ts` now expects 2 stores and no delete.
+
 ### BE-SEC-03 Low: a save that changes nothing writes an activity log row (S14, audit accuracy)
 
 - Path: `tracking.controller.ts:117`. `updateShipment` returns `change: null` when nothing changed (`tracking.service.ts:1011`) with `replayed: false`. The handler then calls `logActivity("UPDATE", "Updated tracking shipment ...")`.
 - Evidence: the activity log shows an update that wrote no journal row and no revision. The journal and the activity log disagree.
 - Risk: an auditor reads a false change. Low impact; no data changes.
 - Proposed fix: return `changed: boolean` from `ShipmentResult` (true when a journal row was written) and log only when `changed`. Add a test: a no-op save writes no activity row.
+
+**Disposition: fixed in 2642c5518.** `executeCommand` returns `changed` (true only when the journal row is written); `ShipmentResult` carries it. `updateShipmentHandler` logs only when `!replayed && changed`. The create handler is unchanged (a create always writes a row). Test: a no-op PATCH answers 200 with 0 activity rows; a real change writes 1. RED → GREEN: 1 of the 9 RED tests.
 
 ### BE-SEC-04 Low: orphan objects after a crash (S19)
 
@@ -67,12 +73,16 @@ Not walked: the other routes of `qc/incoming` and `qc/attachment` (unchanged in 
 - Risk: storage cost and private files with no owner. No exposure: keys are random and storage is private.
 - Proposed fix: either record a risk acceptance as for BE-SEC-04 of po-arrival-document-open-po, or add a sweep job in `src/worker.ts` that deletes `qc-attachments/incoming/<id>/` objects older than one hour that have no `qc_attachments.file_key` row. BE-SEC-02 lowers the frequency.
 
+**Disposition: Accepted risk (no code change).** Same class as the accepted orphan-object risk of the arrival: objects stored before a crash that happens before the commit stay in private storage. Keys are random, nothing is exposed, and the cost is bounded. The pre-check of BE-SEC-02 lowers the frequency. A sweep job is not built.
+
 ### BE-SEC-05 Low (decision needed): QC attachment routes on a linked incoming (S13, BR8 intent)
 
 - Path: `attachment.service.ts:178` (upload) and `:251` (delete) lock only the incoming (`lockOwnerVersion`) and do not check `tracking_shipment_id`.
 - Evidence: BR8 and BR10 refuse the QC `PATCH` and cancel of a linked incoming, so Purchasing owns it. The attachment routes still add or delete documents of an `AWAITING_RECEIPT` incoming. They do not change the shipment `revision`, so a tracking form that loaded the document list keeps a valid `expected_revision`. The save reads the real count under the lock (`documentsAfter`), so there is no wrong write. The deferred trigger `sj_document_required` refuses a commit without an active Surat Jalan file (D13).
 - Risk: the single owner rule has a gap, and the document list of a shipment can change without a trace in the shipment journal. Impact is low because the keys `qc:attachment:*` are separate.
 - Proposed fix: ARC decides. Option A: accept and document it in api.md (QC may add documents; delete keeps the trigger). Option B: for a linked incoming, make upload and delete take the PO and shipment locks first (flow.md → Lock order), increment the shipment `revision`, and write a journal row. Option B is the safer choice for BR6.
+
+**Disposition: Accepted risk (no code change; orchestrator decision).** The attachments are owned by the incoming. The shipment reads them live through the link, so the shipment needs no revision change when a document is added or deleted. The deferred database trigger keeps one Surat Jalan or Packing List file before the receive (D13). The orchestrator documents the rule in data.md.
 
 ## Coverage (owasp.md)
 
@@ -106,8 +116,8 @@ Not walked: the other routes of `qc/incoming` and `qc/attachment` (unchanged in 
 
 | Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file |
 |---|---|---|---|---|---|---|---|
-| POST `/:poSlug/shipments` | ok (S10) | ok (S11, file hash) | 🟡 BE-SEC-01 (403 after parse) | ok (404) | ok (room check, 422) | n/a | 🟡 BE-SEC-02 (store before checks) |
-| PATCH `/:poSlug/shipments/:shipmentSlug` | ok | ok | 🟡 BE-SEC-01 | ok (404 for a shipment of another PO) | ok | ok (409 BR6) | 🟡 BE-SEC-02 |
+| POST `/:poSlug/shipments` | ok (S10) | ok (S11, file hash) | ok (BE-SEC-01 fixed, 403 before parse) | ok (404) | ok (room check, 422) | n/a | ok (BE-SEC-02 fixed, pre-check before store) |
+| PATCH `/:poSlug/shipments/:shipmentSlug` | ok | ok | ok (BE-SEC-01 fixed) | ok (404 for a shipment of another PO) | ok | ok (409 BR6) | ok (BE-SEC-02 fixed) |
 | PATCH `/:poSlug/remark` | ok | ok | ok (403) | ok (404) | n/a | ok (cancelled PO read only) | n/a |
 | PUT `/:poSlug/items/:poItemSlug/production` | ok | ok | ok | ok | n/a | ok | n/a |
 | POST `/qc/incoming/:slug/receive` | ok | ok | ok | ok | ok | ok (status guard) | not walked |
