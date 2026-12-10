@@ -220,7 +220,7 @@ export function itemPlanningFixture(prefix: string) {
     }
 
     /** A preferred supplier of an item (BR10); the supplier code carries the prefix, so cleanup is scoped. */
-    async function addSupplier(itemId: string, suffix: string, kind: { fragrance?: boolean; source: "LOCAL" | "IMPORT" }): Promise<void> {
+    async function addSupplier(itemId: string, suffix: string, kind: { fragrance?: boolean; source: "LOCAL" | "IMPORT"; leadTime?: number }): Promise<void> {
         const supplier = await prisma.supplier.create({
             data: {
                 code: `${upper}S${suffix}`,
@@ -232,7 +232,7 @@ export function itemPlanningFixture(prefix: string) {
             select: { id: true },
         });
         await prisma.itemSupplier.create({
-            data: { item_id: itemId, supplier_id: supplier.id, unit_price: 1, currency: "IDR", is_preferred: true },
+            data: { item_id: itemId, supplier_id: supplier.id, unit_price: 1, currency: "IDR", is_preferred: true, lead_time: kind.leadTime ?? null },
         });
     }
 

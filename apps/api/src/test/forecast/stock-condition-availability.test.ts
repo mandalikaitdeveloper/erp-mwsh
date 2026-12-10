@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
-import { runRmForecast } from "../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import { updateManualRmForecast, updateSafetyRatioRm } from "../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 
 // ST-08: forecast and planning use GOOD on operational (non-QC) warehouses only.
@@ -73,15 +72,11 @@ beforeAll(async () => {
 afterAll(cleanup);
 
 describe("RM forecast and planning readers", () => {
-    test("runRmForecast uses GOOD on operational warehouses as the current stock", async () => {
-        await runRmForecast(prisma, { rm_slug: ids.rmSlug, start_month: 10, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
-        const october = await prisma.rMForecast.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: ids.rm, month: 10, year: 2026 } } });
-        const finalForecast = Number(october.final_forecast);
-        expect(finalForecast).toBeGreaterThan(85);
-        expect(Number(october.need_produce)).toBeCloseTo(finalForecast - 50, 2);
-    });
-
     test("updateManualRmForecast and updateSafetyRatioRm subtract only operational GOOD stock", async () => {
+        // The run test that created this row is gone (S3b-2 T9); the RM-keyed writers still need the row until T11.
+        await prisma.rMForecast.create({
+            data: { rm_id: ids.rm, month: 10, year: 2026, base_forecast: 100, final_forecast: 100, forecast_for: OCTOBER, generated_in: OCTOBER, is_actionable: true, updated_by: ACTOR },
+        });
         await updateManualRmForecast(prisma, { rm_slug: ids.rmSlug, month: 10, year: 2026, final_forecast: 200 }, ACTOR);
         let october = await prisma.rMForecast.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: ids.rm, month: 10, year: 2026 } } });
         expect(Number(october.need_produce)).toBe(150);

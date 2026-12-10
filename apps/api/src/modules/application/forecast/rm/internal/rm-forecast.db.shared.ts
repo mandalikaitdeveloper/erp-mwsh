@@ -42,14 +42,12 @@ export type ForecastRmResetDb = Pick<PrismaClient, "rawMaterial" | "$transaction
 export type ForecastRmRunDb = Pick<
     PrismaClient,
     | "forecastSetting"
-    | "rawMaterial"
-    | "rMStock"
+    | "item"
+    | "itemSupplier"
+    | "itemIssuance"
+    | "productionRecipeLine"
     | "rMForecast"
-    | "supplierMaterial"
     | "rawMaterialForecastParam"
-    | "fGRecipeItem"
-    | "fGIssuance"
-    | "rMIssuance"
     | "$queryRaw"
     | "$transaction"
 >;

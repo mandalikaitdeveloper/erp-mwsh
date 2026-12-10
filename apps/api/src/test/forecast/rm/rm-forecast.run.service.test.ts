@@ -83,7 +83,7 @@ describe("RM run reads the FG Forecast mode once (BR11)", () => {
 
         try {
             await runRmForecast(flipAfterFirstRmRead(prisma), {
-                rm_slug: "rmflip-rm",
+                item_id: "rmflip-rm",
                 start_year: 2026,
                 start_month: 11,
                 horizon: 1,
