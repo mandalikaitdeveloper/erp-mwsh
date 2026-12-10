@@ -2,7 +2,7 @@ import type { ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/track
 
 /** One part of the stacked progress bar of an item. `quantity` is `null` when the value is not available. */
 export type ProgressSegment = {
-    key: "received" | "inQc" | "shipping" | "open";
+    key: "received" | "shipping" | "open";
     label: string;
     quantity: number | null;
     /** Share of the net ordered quantity, from 0 to 100. The parts of one item never exceed 100 in total. */
@@ -37,21 +37,21 @@ const sumOf = (values: (number | null | undefined)[]): number | null => {
 };
 
 /**
- * Stacked progress of one item: Diterima, Dalam QC, Dikirim and Belum dikirim.
- * Dikirim is the shipped part that has not arrived yet. Belum dikirim is the open quantity that is not shipped yet
- * (open minus Dikirim). The four parts add up to the net ordered quantity. Without shipment data, Dikirim is `null`
- * and Belum dikirim keeps the full open quantity.
+ * Stacked progress of one item in three disjoint parts: Diterima, Dikirim belum diterima and Belum dikirim.
+ * Dikirim belum diterima is the shipped quantity that is not received yet (shipped minus received, never below 0).
+ * Belum dikirim is the rest of the net ordered quantity (never below 0). Dalam QC is not a part: the bar shows it as
+ * text, because a DIRECT receipt holds the same quantity in received and in QC. Without shipment data, Dikirim belum
+ * diterima is `null` and Belum dikirim keeps the open quantity.
  */
 export function itemProgressSegments(item: ResponsePurchaseTrackingItemDTO): ProgressSegment[] {
     const received = item.received_qty;
-    const inQc = item.in_qc_qty ?? null;
     const open = item.open_qty ?? item.supplier_open_qty;
-    const shipping = item.shipped_qty === null ? null : Math.min(Math.max(item.shipped_qty - received - (inQc ?? 0), 0), open);
+    const shipping = item.shipped_qty === null ? null : Math.max(item.shipped_qty - received, 0);
+    const rest = shipping === null ? open : Math.max(item.net_ordered_qty - received - shipping, 0);
     const parts: Omit<ProgressSegment, "percent">[] = [
         { key: "received", label: "Diterima", quantity: received },
-        { key: "inQc", label: "Dalam QC", quantity: inQc },
-        { key: "shipping", label: "Dikirim", quantity: shipping },
-        { key: "open", label: "Belum dikirim", quantity: shipping === null ? open : open - shipping },
+        { key: "shipping", label: "Dikirim belum diterima", quantity: shipping },
+        { key: "open", label: "Belum dikirim", quantity: rest },
     ];
     const base = item.net_ordered_qty;
     let offset = 0;

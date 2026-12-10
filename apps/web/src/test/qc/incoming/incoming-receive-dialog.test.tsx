@@ -91,7 +91,7 @@ const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.p
 });
 
 const dialog = () => within(screen.getByRole("dialog"));
-const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+const submit = () => fireEvent.click(dialog().getByRole("button", { name: /^Terima ke (HOLD|gudang tujuan)$/ }));
 const chooseFile = (name: string) => {
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error("file input not rendered");
@@ -342,7 +342,24 @@ describe("BRB-F1: a destination rejection of a resend", () => {
 
     expect(await dialog().findByText(message)).toBeTruthy();
     expect(dialog().queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
-    expect((dialog().getByRole("button", { name: "Terima ke HOLD" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((dialog().getByRole("button", { name: "Terima ke gudang tujuan" }) as HTMLButtonElement).disabled).toBe(false);
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("QA-B: DIRECT wording of the receive submit", () => {
+  it("QA-B: a DIRECT receive submits as Terima ke gudang tujuan", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+    await destinationSelect("Tujuan Bahan A");
+    expect(dialog().getByRole("button", { name: "Terima ke gudang tujuan" })).toBeTruthy();
+    expect(dialog().queryByRole("button", { name: "Terima ke HOLD" })).toBeNull();
+  });
+
+  it("QA-B: a COUNT receive keeps Terima ke HOLD", () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
+    expect(dialog().getByRole("button", { name: "Terima ke HOLD" })).toBeTruthy();
+    expect(dialog().queryByRole("button", { name: "Terima ke gudang tujuan" })).toBeNull();
   });
 });

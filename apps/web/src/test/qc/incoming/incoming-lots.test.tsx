@@ -134,3 +134,29 @@ describe("IncomingLots destination per lot (AC32)", () => {
         expect(screen.queryByText(/Tujuan /)).toBeNull();
     });
 });
+
+describe("QA-B: DIRECT wording of the lot hold", () => {
+    const heldLot = {
+        slug: "lot-held", lot_code: "LOT-HELD", counted_at: new Date(), received_qty: 10, accepted_qty: 10,
+        hold_qty: 10, good_qty: 0, reject_qty: 0, counts: [], corrections: [], decisions: [],
+    };
+
+    it("QA-B: a DIRECT lot shows its hold as Menunggu keputusan QC and never as HOLD", () => {
+        render(<IncomingLots items={[item({ lots: [heldLot] })]} direct />);
+        expect(screen.getByText(/Menunggu keputusan QC/)).toBeTruthy();
+        expect(screen.queryByText(/HOLD/)).toBeNull();
+    });
+
+    it("QA-B: a COUNT lot keeps the HOLD wording", () => {
+        render(<IncomingLots items={[item({ lots: [heldLot] })]} />);
+        expect(screen.getByText(/HOLD/)).toBeTruthy();
+        expect(screen.queryByText(/Menunggu keputusan QC/)).toBeNull();
+    });
+
+    it("QA-B: the balances of a DIRECT lot label its hold as Menunggu keputusan QC", () => {
+        render(<IncomingLots items={[item({ lots: [heldLot] })]} direct />);
+        fireEvent.click(screen.getByRole("button", { name: /Saldo dan transaksi/ }));
+        expect(screen.getByText("Menunggu keputusan QC", { selector: "dt" })).toBeTruthy();
+        expect(screen.queryByText("HOLD", { selector: "dt" })).toBeNull();
+    });
+});

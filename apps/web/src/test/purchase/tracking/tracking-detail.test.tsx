@@ -721,7 +721,7 @@ describe("TrackingDetail without shipment data (AC37, AC38)", () => {
         expect(notes.some((text) => text.includes("Riwayat tracking belum tersedia"))).toBe(true);
         expect(notes.some((text) => text.includes("Data pengiriman tidak tersedia"))).toBe(true);
         const items = screen.getByRole("region", { name: "Item PO" });
-        expect(segmentValue(items, "Dikirim")).toBe("Tidak tersedia");
+        expect(segmentValue(items, "Dikirim belum diterima")).toBe("Tidak tersedia");
         expect(within(items).queryByText(/Sisa Kirim/)).toBeNull();
         expect(within(items).getByText("10 KG")).toBeTruthy();
         expect(within(items).getByText("Diproduksi supplier")).toBeTruthy();
@@ -782,9 +782,10 @@ describe("TrackingDetail item quantities (AC20, BR15)", () => {
         expect(kpiCell(kpis, "Dalam QC").textContent).toBe("12 KG");
         expect(kpiCell(kpis, "Diterima").textContent).toBe("30 KG");
         expect(kpiCell(kpis, "Open").textContent).toBe("33 KG");
-        // In the item row, Dikirim is the shipped part not yet arrived (70 − 30 − 12), and Belum dikirim is the rest of the open quantity.
-        expect(segmentValue(screen.getByRole("region", { name: "Item PO" }), "Dikirim")).toBe("28 KG");
-        expect(segmentValue(screen.getByRole("region", { name: "Item PO" }), "Belum dikirim")).toBe("5 KG");
+        // In the item row, Dikirim belum diterima is the shipped part not yet received (70 − 30), and Belum dikirim is the rest of the ordered quantity (100 − 30 − 40).
+        expect(segmentValue(screen.getByRole("region", { name: "Item PO" }), "Dikirim belum diterima")).toBe("40 KG");
+        expect(segmentValue(screen.getByRole("region", { name: "Item PO" }), "Belum dikirim")).toBe("30 KG");
+        expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("Dalam QC 12 KG")).toBeTruthy();
     });
 });
 
@@ -795,8 +796,8 @@ describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", ()
         }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const items = within(screen.getByRole("region", { name: "Item PO" }));
-        // Dikirim in the row is 99,75 − 10,5 = 89,25, and Open is the rest: 90,05 − 89,25 = 0,8.
-        for (const text of ["100,5 KG", "Dibatalkan 0,25 KG", "10,5 KG", "89,25 KG", "0,8 KG", "Sisa Kirim 0,75 KG", "Lebih 0,49 KG"]) {
+        // Dikirim belum diterima in the row is 99,75 − 10,5 = 89,25, and Belum dikirim is the rest of the ordered quantity: 100,5 − 10,5 − 89,25 = 0,75.
+        for (const text of ["100,5 KG", "Dibatalkan 0,25 KG", "10,5 KG", "89,25 KG", "0,75 KG", "Sisa Kirim 0,75 KG", "Lebih 0,49 KG"]) {
             expect(items.getByText(text), text).toBeTruthy();
         }
     });

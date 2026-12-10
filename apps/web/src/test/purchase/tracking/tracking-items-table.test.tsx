@@ -49,23 +49,44 @@ describe("AC39: PO Tracking item table columns", () => {
 });
 
 describe("AC39: PO Tracking item progress bar", () => {
-    test("AC39: the item row shows the bar segments Diterima 600 KG, Dalam QC 100 KG, Dikirim 100 KG and Belum dikirim 200 KG of 1.000 KG", () => {
+    test("AC39: the item row shows the disjoint parts Diterima 600 KG, Dikirim belum diterima 200 KG and Belum dikirim 200 KG of 1.000 KG, with Dalam QC 100 KG as text", () => {
         const data = parseDetail({ items: [bankItem()] });
         render(<TrackingItemsTable detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
-        const bar = screen.getByRole("img", { name: "Progres Bahan A: Diterima 600 KG, Dalam QC 100 KG, Dikirim 100 KG, Belum dikirim 200 KG" });
+        const bar = screen.getByRole("img", { name: "Progres Bahan A: Diterima 600 KG, Dikirim belum diterima 200 KG, Belum dikirim 200 KG" });
         const numbers = within(bar.parentElement as HTMLElement);
         expect(numbers.getByText("Diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("600 KG");
-        expect(numbers.getByText("Dalam QC", { selector: "dt" }).nextElementSibling?.textContent).toBe("100 KG");
-        expect(numbers.getByText("Dikirim", { selector: "dt" }).nextElementSibling?.textContent).toBe("100 KG");
+        expect(numbers.getByText("Dikirim belum diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("200 KG");
         expect(numbers.getByText("Belum dikirim", { selector: "dt" }).nextElementSibling?.textContent).toBe("200 KG");
+        expect(numbers.queryByText("Dalam QC", { selector: "dt" })).toBeNull();
+        expect(numbers.getByText("Dalam QC 100 KG")).toBeTruthy();
         expect(numbers.queryByText("Open", { selector: "dt" })).toBeNull();
     });
 
-    test("AC39: the bar widths are the shares of the ordered quantity: 60, 10, 10 and 20 percent", () => {
+    test("AC39: the bar widths are the disjoint shares of the ordered quantity: 60, 20 and 20 percent", () => {
         const data = parseDetail({ items: [bankItem()] });
         render(<TrackingItemsTable detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const row = screen.getByRole("img", { name: /Progres Bahan A/ }).parentElement as HTMLElement;
-        expect(segmentWidths(row)).toEqual({ received: "60%", inQc: "10%", shipping: "10%", open: "20%" });
+        expect(segmentWidths(row)).toEqual({ received: "60%", shipping: "20%", open: "20%" });
+    });
+
+    test("QA-B: received 10, shipped 10 and ordered 40 (DIRECT) show Diterima 10, Dikirim belum diterima 0, Belum dikirim 30, and Dalam QC 10 as text", () => {
+        const data = parseDetail({ items: [bankItem({ net_ordered_qty: 40, ordered_qty: 40, shipped_qty: 10, remaining_to_ship_qty: 30, excess_shipped_qty: 0, received_qty: 10, in_qc_qty: 10, open_qty: 30, supplier_open_qty: 30 })] });
+        render(<TrackingItemsTable detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        const bar = screen.getByRole("img", { name: "Progres Bahan A: Diterima 10 KG, Dikirim belum diterima 0 KG, Belum dikirim 30 KG" });
+        const numbers = within(bar.parentElement as HTMLElement);
+        expect(numbers.getByText("Diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("10 KG");
+        expect(numbers.getByText("Dikirim belum diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("0 KG");
+        expect(numbers.getByText("Belum dikirim", { selector: "dt" }).nextElementSibling?.textContent).toBe("30 KG");
+        expect(numbers.getByText("Dalam QC 10 KG")).toBeTruthy();
+    });
+
+    test("QA-B: a COUNT uncounted case (received 0, in QC 10, shipped 10, ordered 40) shows Dikirim belum diterima 10", () => {
+        const data = parseDetail({ items: [bankItem({ net_ordered_qty: 40, ordered_qty: 40, shipped_qty: 10, remaining_to_ship_qty: 30, excess_shipped_qty: 0, received_qty: 0, in_qc_qty: 10, open_qty: 40, supplier_open_qty: 30 })] });
+        render(<TrackingItemsTable detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        const bar = screen.getByRole("img", { name: /Progres Bahan A/ });
+        const numbers = within(bar.parentElement as HTMLElement);
+        expect(numbers.getByText("Dikirim belum diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("10 KG");
+        expect(numbers.getByText("Belum dikirim", { selector: "dt" }).nextElementSibling?.textContent).toBe("30 KG");
     });
 
     test("AC39: a shipped quantity above the ordered quantity keeps the bar within 100 percent and names the excess", () => {
@@ -74,7 +95,7 @@ describe("AC39: PO Tracking item progress bar", () => {
         });
         render(<TrackingItemsTable detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const row = screen.getByRole("img", { name: /Progres Bahan A/ }).parentElement as HTMLElement;
-        expect(segmentWidths(row)).toEqual({ received: "90%", inQc: "0%", shipping: "10%", open: "0%" });
+        expect(segmentWidths(row)).toEqual({ received: "90%", shipping: "10%", open: "0%" });
         expect(within(row).getByText("Lebih 20 KG")).toBeTruthy();
     });
 

@@ -40,3 +40,15 @@ describe("IncomingListTable destination (AC12)", () => {
         expect(screen.getByText(/Gudang QC → —/)).toBeTruthy();
     });
 });
+
+describe("QA-B: DIRECT wording of the hold column", () => {
+    it("QA-B: a DIRECT incoming row with a hold shows Menunggu keputusan QC under the number", () => {
+        view([row({ coverage_rule: "DIRECT", summary: { ...wireIncoming.summary, hold_qty: 10 } })]);
+        expect(screen.getByText("Menunggu keputusan QC")).toBeTruthy();
+    });
+
+    it("QA-B: a COUNT incoming row keeps the plain hold number", () => {
+        view([row({ coverage_rule: "COUNT", summary: { ...wireIncoming.summary, hold_qty: 10 } })]);
+        expect(screen.queryByText("Menunggu keputusan QC")).toBeNull();
+    });
+});

@@ -96,7 +96,7 @@ function LotWork({ lot }: { lot: Lot }) {
   return <QCStatusBadge label="Selesai diperiksa" tone="success" />;
 }
 
-function LotComparison({ item }: { item: Item }) {
+function LotComparison({ item, direct }: { item: Item; direct: boolean }) {
   const uom = item.rm.uom;
   return (
     <Table aria-label={`Perbandingan hitung ${item.rm.name}`} className="max-md:block max-md:[&_td]:px-2 max-md:[&_td]:py-1">
@@ -152,7 +152,7 @@ function LotComparison({ item }: { item: Item }) {
               </TableCell>
               <TableCell>
                 <LotWork lot={lot} />
-                {lot.counted_at && lot.hold_qty > 0 && <span className="block text-xs text-muted-foreground">{qty(lot.hold_qty, uom)} HOLD</span>}
+                {lot.counted_at && lot.hold_qty > 0 && <span className="block text-xs text-muted-foreground">{qty(lot.hold_qty, uom)} {direct ? "Menunggu keputusan QC" : "HOLD"}</span>}
               </TableCell>
             </TableRow>
           );
@@ -162,7 +162,8 @@ function LotComparison({ item }: { item: Item }) {
   );
 }
 
-export function IncomingLots({ items }: { items: Item[] }) {
+// `direct` is a DIRECT incoming: its hold waits for the QC decision, it is not a HOLD balance (QA-B).
+export function IncomingLots({ items, direct = false }: { items: Item[]; direct?: boolean }) {
   if (items.length === 0) return <p className="text-sm text-muted-foreground">Belum ada item.</p>;
   return (
     <div className="flex flex-col gap-5">
@@ -179,7 +180,7 @@ export function IncomingLots({ items }: { items: Item[] }) {
               </div>
               {activeLots.length > 0 && <span className="text-xs text-muted-foreground">{countedLots.length} dari {activeLots.length} lot dihitung</span>}
             </div>
-            {item.lots.length ? <LotComparison item={item} /> : <p className="text-sm text-muted-foreground">Belum diterima fisik.</p>}
+            {item.lots.length ? <LotComparison item={item} direct={direct} /> : <p className="text-sm text-muted-foreground">Belum diterima fisik.</p>}
             <Collapsible>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" size="sm">Saldo dan transaksi · {item.rm.name}<ChevronDown aria-hidden /></Button>
@@ -197,7 +198,7 @@ export function IncomingLots({ items }: { items: Item[] }) {
                   <div key={lot.slug} className="space-y-2 rounded-md border border-border p-3">
                     <h4 className="text-sm font-semibold">{lot.lot_code}</h4>
                     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {([["HOLD", lot.hold_qty], ["GOOD", lot.good_qty], ["GOOD bebas", lot.free_good_qty], ["REJECT", lot.reject_qty],
+                      {([[direct ? "Menunggu keputusan QC" : "HOLD", lot.hold_qty], ["GOOD", lot.good_qty], ["GOOD bebas", lot.free_good_qty], ["REJECT", lot.reject_qty],
                         ["Teralokasi penyerahan", lot.allocated_good_qty], ["Diserahkan", lot.handed_over_qty],
                         ["Pemakaian", lot.permanent_issue_qty], ["Pinjaman", lot.outstanding_loan_qty]] as const).map(([label, value]) => (
                         <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd><QCQty value={value} uom={item.rm.uom} /></dd></div>
