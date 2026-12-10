@@ -229,7 +229,7 @@ export const ResponseForecastRmRunSchema = z.object({
   processed_rm_count: z.number().int().nonnegative(),
   processed_record_count: z.number().int().nonnegative(),
   skipped_rm_count: z.number().int().nonnegative(),
-  skipped_rms: z.array(z.string()),
+  skipped_items: z.array(z.string()),
 });
 export type ResponseForecastRmRunDTO = z.infer<typeof ResponseForecastRmRunSchema>;
 

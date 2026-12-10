@@ -246,7 +246,20 @@ describe("Forecast RM contracts", () => {
     ).toBe(true);
   });
 
-  test("ResponseForecastRmRunSchema carries skipped_rms summary", () => {
+  test("ResponseForecastRmRunSchema carries skipped_items summary", () => {
+    const parsed = ResponseForecastRmRunSchema.safeParse({
+      message: "Forecast RM berhasil disimpan: 3 record.",
+      processed_rm_count: 1,
+      processed_record_count: 3,
+      skipped_rm_count: 1,
+      skipped_items: ["KAIN-LINEN"],
+    });
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.skipped_items).toEqual(["KAIN-LINEN"]);
+    expect(parsed.success && "skipped_rms" in parsed.data).toBe(false);
+  });
+
+  test("ResponseForecastRmRunSchema rejects the old skipped_rms field alone", () => {
     const parsed = ResponseForecastRmRunSchema.safeParse({
       message: "Forecast RM berhasil disimpan: 3 record.",
       processed_rm_count: 1,
@@ -254,7 +267,7 @@ describe("Forecast RM contracts", () => {
       skipped_rm_count: 1,
       skipped_rms: ["kain-linen"],
     });
-    expect(parsed.success).toBe(true);
+    expect(parsed.success).toBe(false);
   });
 
   test("QueryForecastRmSchema mirrors QueryForecastSchema's shape", () => {
