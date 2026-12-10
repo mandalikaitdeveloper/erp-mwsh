@@ -187,7 +187,8 @@ const mutableFacts = (): MutableFacts => ({
 });
 
 /**
- * Quantity per PO Item of the shipments that have not arrived, planned or confirmed (BR31). One grouped query for read and
+ * Quantity per PO Item of the shipments that have not arrived, planned or confirmed (BR31), without a shipment that
+ * has an AWAITING_RECEIPT incoming (shipment-arrival BR13). One grouped query for read and
  * write. `excludeShipmentId` leaves the shipment that a PATCH edits out.
  */
 const loadOpenShippedByItem = async (
@@ -199,7 +200,12 @@ const loadOpenShippedByItem = async (
         where: {
             po_id: { in: [...where.poIds] },
             ...(where.itemIds && { po_item_id: { in: [...where.itemIds] } }),
-            shipment: { arrived_on: null, ...(where.excludeShipmentId && { id: { not: where.excludeShipmentId } }) },
+            // BR13: a shipment with an AWAITING_RECEIPT incoming counts in the active incoming quantity, not here.
+            shipment: {
+                arrived_on: null,
+                NOT: { qc_incoming: { is: { status: "AWAITING_RECEIPT" } } },
+                ...(where.excludeShipmentId && { id: { not: where.excludeShipmentId } }),
+            },
         },
         _sum: { quantity: true },
     });

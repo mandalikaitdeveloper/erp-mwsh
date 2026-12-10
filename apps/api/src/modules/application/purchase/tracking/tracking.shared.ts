@@ -398,6 +398,7 @@ const asRecord = (value: Prisma.JsonValue | null): Record<string, unknown> | nul
 const OPERATIONS_OF_TARGET: Record<ResponsePurchaseTrackingChangeDTO["target"], readonly ResponsePurchaseTrackingChangeDTO["operation"][]> = {
     PRODUCTION: ["SET"],
     SHIPMENT: ["CREATE", "UPDATE"],
+    REMARK: ["SET"],
 };
 
 const eventOf = (row: Pick<TrackingChangeRow, "id" | "target" | "operation">): Pick<ResponsePurchaseTrackingChangeDTO, "target" | "operation"> => {
