@@ -254,7 +254,7 @@ describe("route registration structure (BSEC001)", () => {
             expect(at("requirePerm(PERMISSIONS.purchase.trackingRead)")).toBeLessThan(at("requirePerm(PERMISSIONS.purchase.trackingWrite)"));
             // The arrival is multipart: it has its own limit and no JSON validator (the controller parses the parts, T27).
             const isArrival = registration.includes("/arrival");
-            const limit = isArrival ? "limitArrivalBody()" : "limitBody()";
+            const limit = isArrival ? "multipartFilesBodyLimit()" : "limitBody()";
             const firstValidator = isArrival ? 'validate("param"' : 'validate("json"';
             expect(at("requirePerm(PERMISSIONS.purchase.trackingWrite)")).toBeLessThan(at(limit));
             expect(at(limit)).toBeLessThan(at(firstValidator));

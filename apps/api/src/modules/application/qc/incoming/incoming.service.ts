@@ -61,6 +61,7 @@ import { computeSamplingPlan, type SamplingPlanStandard } from "../internal/samp
 import { readActiveSamplingStandard, readStoredSamplingPlans, toSamplingPlanStandard } from "../internal/sampling-standard.shared.js";
 import {
     assertReceivablePo,
+    createIncomingAttachments,
     invalidQcWarehouse,
     lockPurchaseOrder,
     resolvePoItems,
@@ -69,6 +70,14 @@ import {
     type LockedPo,
     type ResolvedPoItem,
 } from "./internal/incoming-arrival.shared.js";
+import {
+    arrivalFilesHash,
+    checkReceiveSjFiles,
+    discardArrivalObjects,
+    readArrivalFiles,
+    storeArrivalFiles,
+    type ArrivalFile,
+} from "./internal/incoming-arrival-files.shared.js";
 import {
     ResponseQCIncomingSchema,
     type QCSamplingPlanDTO,
@@ -149,6 +158,11 @@ export type ReceiveIncomingInput = {
     received_on: string;
     notes?: string | undefined;
     items: Array<{ po_item_slug: string; received_qty: number; over_receipt_reason?: string | undefined; supplier_batch?: string | undefined }>;
+    /** The SJ number and SJ date of the receive (BR4). A missing value keeps the stored one (N2). */
+    sj_number?: string | undefined;
+    sj_date?: string | undefined;
+    /** New Surat Jalan files of the receive (BR3, multipart part `sj_files`). */
+    sj_files?: File[] | undefined;
 };
 
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
@@ -273,7 +287,7 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
         },
         supplier: { slug: row.po.supplier.slug, code: row.po.supplier.code, name: row.po.supplier.name },
         sj_number: row.sj_number,
-        sj_date: dateOnly(row.sj_date),
+        sj_date: row.sj_date ? dateOnly(row.sj_date) : null,
         received_on: row.received_on ? dateOnly(row.received_on) : null,
         qc_warehouse: row.qc_warehouse,
         destination_warehouse: row.destination_warehouse,
@@ -458,11 +472,11 @@ async function loadIncoming(client: QCClient, id: string, known?: KnownActiveSta
 
 // ─── Locks and resolution ────────────────────────────────────────────────────
 // The PO lock, the receivable check, and the PO item lookup are shared with the Tracking arrival (./internal).
-type LockedIncoming = { id: string; po_id: string; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string | null; destination_kind: QCDestinationKind | null; coverage_rule: QCIncomingCoverageRule; sj_date: Date };
+type LockedIncoming = { id: string; po_id: string; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string | null; destination_kind: QCDestinationKind | null; coverage_rule: QCIncomingCoverageRule; sj_number: string | null; sj_date: Date | null };
 
 async function lockIncoming(tx: QCClient, id: string): Promise<LockedIncoming> {
     const [row] = await tx.$queryRaw<LockedIncoming[]>`
-        SELECT id, po_id, status, version, qc_warehouse_id, destination_warehouse_id, destination_kind, coverage_rule, sj_date
+        SELECT id, po_id, status, version, qc_warehouse_id, destination_warehouse_id, destination_kind, coverage_rule, sj_number, sj_date
         FROM qc_incomings WHERE id = ${id}::uuid FOR UPDATE
     `;
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
@@ -820,7 +834,25 @@ const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
  * (warehouse = QC warehouse, receipt_date = received_on), one lot and one receipt item per received row,
  * the HOLD posting, the consumed allocation, the PO status, and the audit event. The PO destination stays RM.
  */
+/** The SJ fields and the SHA-256 of each new file join the hash only when the request sends them (S11, L464). */
+const receiveSjHash = (data: ReceiveIncomingInput, files: readonly ArrivalFile[]) =>
+    data.sj_number === undefined && data.sj_date === undefined && files.length === 0
+        ? {}
+        : { sj_number: data.sj_number?.trim() ?? null, sj_date: data.sj_date ?? null, sj_files: arrivalFilesHash(files) };
+
+/** The PO category grant of the receive, checked before any file is read (api.md → Receive request, step 2). */
+async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void> {
+    const po = await prisma.purchaseOrder.findUnique({ where: { id: poId }, select: { supplier: { select: { is_fragrance: true, source: true } } } });
+    if (!po) throw qcNotFound("PO tidak ditemukan");
+    assertPurchaseCategory(actor, po.supplier, "receive");
+}
+
 export const receive = async (slug: string, data: ReceiveIncomingInput, actor: QCActor): Promise<IncomingResult> => {
+    // api.md → Receive request, steps 1–7: counts and sizes, grants, read and hash, replay, store, transaction, discard.
+    const sjFiles = checkReceiveSjFiles(data.sj_files ?? []);
+    const identity = await findIncomingIdentity(slug);
+    await assertReceiveCategory(identity.po_id, actor);
+    const files = await readArrivalFiles(sjFiles);
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_INCOMING_RECEIVE", actor.id),
         key: data.idempotency_key,
@@ -831,14 +863,16 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             received_on: data.received_on,
             notes: data.notes?.trim() || null,
             items: receiveItemsHash(data.items),
+            ...receiveSjHash(data, files),
         }),
     };
     const replay = await storedReplay(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const receivedOn = resolveBusinessDate(data.received_on);
-    const identity = await findIncomingIdentity(slug);
+    const stored = files.length > 0 ? await storeArrivalFiles(identity.id, files) : [];
+    const storedKeys = stored.map((file) => file.key);
 
-    return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    const result = await settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
@@ -848,8 +882,27 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         assertReceivablePo(po);
-        if (receivedOn.date < incoming.sj_date) {
+        // BR3, BR4: the effective SJ number and date are the request values, or the stored ones when the request omits them.
+        const sjNumber = (data.sj_number ?? incoming.sj_number ?? "").trim();
+        if (!sjNumber) throw new ValidationError("Nomor SJ wajib diisi", [{ path: ["sj_number"], message: "Nomor SJ wajib diisi" }]);
+        const sjDate = data.sj_date ? new Date(`${data.sj_date}T00:00:00.000Z`) : incoming.sj_date;
+        if (!sjDate) throw new ValidationError("Tanggal SJ wajib diisi", [{ path: ["sj_date"], message: "Tanggal SJ wajib diisi" }]);
+        if (receivedOn.date < sjDate) {
             throw new BadRequestError("Tanggal terima tidak boleh sebelum tanggal SJ", "STOCK_DATE_INVALID");
+        }
+        // BR3, BR9: the SJ data and the new files are written under the incoming lock. The deferred trigger and the
+        // check below count the stored and the new Surat Jalan files together.
+        await tx.qCIncoming.update({ where: { id: incoming.id }, data: { sj_number: sjNumber, sj_date: sjDate, sj_document_required: true } });
+        const sjAttachments = stored.length === 0 ? [] : await createIncomingAttachments(tx, {
+            incomingId: incoming.id,
+            files: stored,
+            title: () => `Surat Jalan ${sjNumber}`,
+            uploadedBy: actor.email,
+        });
+        const activeSj = await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "SURAT_JALAN", deleted_at: null } });
+        if (activeSj === 0) {
+            const message = "File Surat Jalan wajib dilampirkan";
+            throw new ValidationError(message, [{ path: ["sj_files"], message }], 400, "QC_SJ_DOCUMENT_REQUIRED");
         }
 
         const incomingItems = await tx.qCIncomingItem.findMany({
@@ -976,11 +1029,25 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 posting_group_id: postingGroupId,
                 source_type: "PURCHASE_RECEIPT",
                 source_id: receiptId,
-                payload: { receipt_number: receiptNumber, received_on: receivedOn.value, items: receiveItemsHash(data.items) },
+                payload: {
+                    receipt_number: receiptNumber,
+                    received_on: receivedOn.value,
+                    items: receiveItemsHash(data.items),
+                    // AB1: the audit row keeps the SJ data and the type of each new file.
+                    sj_number: sjNumber,
+                    sj_date: sjDate.toISOString().slice(0, 10),
+                    sj_attachments: sjAttachments.map((file) => ({ slug: file.slug, document_type: file.document_type })),
+                },
             },
         ]);
         return storeResult(tx, idempotency, incoming.id);
-    }, TX_OPTIONS));
+    }, TX_OPTIONS)).catch(async (error: unknown) => {
+        await discardArrivalObjects(storedKeys);
+        throw error;
+    });
+    // A replay returns the first result, so the objects that this request stored are not used (api.md step 7).
+    if (result.replayed) await discardArrivalObjects(storedKeys);
+    return result;
 };
 
 // ─── Count and supplier coverage correction (Q06) ────────────────────────────

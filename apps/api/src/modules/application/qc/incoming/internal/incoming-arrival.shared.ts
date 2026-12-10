@@ -96,8 +96,10 @@ export type ArrivalIncomingInput = {
     shipment: Pick<LockedArrivalShipment, "id" | "slug" | "reference">;
     items: ReadonlyArray<{ po_item_slug: string; quantity: Prisma.Decimal }>;
     qc_warehouse_slug: string;
-    sj_number: string;
-    sj_date: string;
+    /** The SJ number, or null when the arrival has none (BR2). */
+    sj_number: string | null;
+    /** The SJ date (YYYY-MM-DD), or null when the arrival has none (BR2). */
+    sj_date: string | null;
     notes?: string | undefined;
     /** The ship date (YYYY-MM-DD) that the arrival itself set, or null when the shipment already had one. */
     shipped_on_set: string | null;
@@ -143,6 +145,36 @@ async function assertArrivalRoom(tx: QCClient, items: readonly ResolvedPoItem[],
 }
 
 /**
+ * Inserts the stored files of one incoming as attachment rows in one statement (no N+1). The title comes from the
+ * caller. Each file gets a later created_at, so the detail lists the files in upload order. Used by the arrival and by
+ * the receive (plan N2).
+ */
+export async function createIncomingAttachments(
+    tx: QCClient,
+    input: { incomingId: string; files: readonly StoredArrivalFile[]; title: (file: StoredArrivalFile) => string; uploadedBy: string },
+) {
+    const uploadedAt = Date.now();
+    return tx.qCAttachment.createManyAndReturn({
+        data: input.files.map((item, index) => ({
+            slug: `qcat-${crypto.randomUUID()}`,
+            owner_type: "INCOMING" as const,
+            incoming_id: input.incomingId,
+            document_type: item.kind,
+            title: input.title(item).slice(0, 120),
+            file_key: item.key,
+            original_name: item.name.slice(0, 255),
+            mime_type: item.mime,
+            size_bytes: item.size,
+            uploaded_by: input.uploadedBy,
+            // The incoming operation owns the replay; this key is never used again by the upload route.
+            idempotency_key: crypto.randomUUID(),
+            request_hash: item.sha256,
+            created_at: new Date(uploadedAt + index),
+        })),
+    });
+}
+
+/**
  * Creates the QC incoming of one Tracking arrival: SJ qty and allocation equal the shipment quantity, no destination
  * (BR7), linked to the shipment (BR9). The caller holds the PO and shipment locks and writes the tracking rows.
  */
@@ -155,7 +187,7 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
     const qcWarehouseId = await resolveArrivalQcWarehouse(tx, input.qc_warehouse_slug);
     await assertArrivalRoom(tx, items, requested);
 
-    const sjNumber = input.sj_number.trim();
+    const sjNumber = input.sj_number?.trim() || null;
     const incoming = await tx.qCIncoming.create({
         data: {
             id: input.incomingId,
@@ -165,7 +197,7 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             tracking_shipment_id: input.shipment.id,
             qc_warehouse_id: qcWarehouseId,
             sj_number: sjNumber,
-            sj_date: new Date(`${input.sj_date}T00:00:00.000Z`),
+            sj_date: input.sj_date ? new Date(`${input.sj_date}T00:00:00.000Z`) : null,
             notes: input.notes?.trim() || null,
             // BR1 at the database: the deferred trigger of the migration refuses a commit without an active Surat Jalan file (D13).
             sj_document_required: true,
@@ -186,26 +218,12 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             allocated_qty: requested.get(item.slug)!,
         })),
     });
-    // One insert for all files (no N+1). The server sets the title; each file gets a later created_at, so the detail
-    // lists Surat Jalan files first in upload order.
-    const uploadedAt = Date.now();
-    const attachments = await tx.qCAttachment.createManyAndReturn({
-        data: input.files.map((item, index) => ({
-            slug: `qcat-${crypto.randomUUID()}`,
-            owner_type: "INCOMING" as const,
-            incoming_id: incoming.id,
-            document_type: item.kind,
-            title: `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber}`.slice(0, 120),
-            file_key: item.key,
-            original_name: item.name.slice(0, 255),
-            mime_type: item.mime,
-            size_bytes: item.size,
-            uploaded_by: input.actor.email,
-            // The arrival owns the replay; this key is never used again by the upload route.
-            idempotency_key: crypto.randomUUID(),
-            request_hash: item.sha256,
-            created_at: new Date(uploadedAt + index),
-        })),
+    const attachments = await createIncomingAttachments(tx, {
+        incomingId: incoming.id,
+        files: input.files,
+        // api.md: the SJ number names the file; without one, the incoming number does.
+        title: (item) => `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber ?? incomingNumber!}`,
+        uploadedBy: input.actor.email,
     });
     await writeAuditEvents(tx, [
         {

@@ -366,9 +366,9 @@ const SHIPMENT_ALREADY_ARRIVED = "SHIPMENT_ALREADY_ARRIVED";
 const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
 
 const staleRevision = (): ConflictError =>
-    new ConflictError("Data pelacakan sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
+    new ConflictError("Data PO Tracking sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
 const notEditable = (): ConflictError =>
-    new ConflictError("Status Purchase Order tidak mengizinkan perubahan pelacakan", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
+    new ConflictError("Status Purchase Order tidak mengizinkan perubahan PO Tracking", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
 const reasonRequired = (message: string): ValidationError =>
     new ValidationError(message, undefined, 422, PURCHASE_TRACKING_ERROR_CODE.REASON_REQUIRED);
 
@@ -468,7 +468,7 @@ type LockedPo = Awaited<ReturnType<typeof lockPurchaseOrder>>;
 const assertEditable = (po: LockedPo, input: { allowCompleted: boolean; reason: string | undefined }): void => {
     if (isActiveStatus(po.status)) return;
     if (po.status === "RECEIVED" && input.allowCompleted) {
-        if (!input.reason) throw reasonRequired("Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+        if (!input.reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
         return;
     }
     throw notEditable();
@@ -511,7 +511,7 @@ const runSetProduction = async (
             if (po.status === "RECEIVED") {
                 // A completed PO permits correction of existing progress only (BR20, flow.md): a first record is a new entry.
                 if (!existing) throw notEditable();
-                if (!reason) throw reasonRequired("Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+                if (!reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             }
             if (body.expected_revision !== (existing?.revision ?? 0)) throw staleRevision();
             if (
@@ -697,7 +697,7 @@ const runUpdateShipment = async (
             });
             if (!existing) throw new NotFoundError("Pengiriman tidak ditemukan");
             // The correction reason is asked once the shipment is known to belong to this PO (a child outside it is 404).
-            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             if (body.expected_revision !== existing.revision) throw staleRevision();
             // Receipt flow D1: after Tandai Tiba the items, the quantities, and the shipping date are locked.
             if (existing.arrived_on !== null && (body.items !== undefined || body.shipped_on !== undefined)) {
@@ -832,7 +832,7 @@ const runArriveShipment = async (
     actor: Actor,
     files: ArrivalFilesInput,
 ): Promise<ArrivalResult> => {
-    const sjNumber = body.sj_number.trim();
+    const sjNumber = body.sj_number?.trim() || null;
     const notes = body.notes?.trim() || undefined;
     const entries = checkArrivalFiles(files);
 
@@ -868,7 +868,7 @@ const storeAndArrive = async (
     shipmentSlug: string,
     body: RequestPurchaseTrackingArrivalDTO,
     actor: Actor,
-    input: { hash: string; sjNumber: string; notes: string | undefined; read: Awaited<ReturnType<typeof readArrivalFiles>> },
+    input: { hash: string; sjNumber: string | null; notes: string | undefined; read: Awaited<ReturnType<typeof readArrivalFiles>> },
 ): Promise<ArrivalResult> => {
     const { hash, sjNumber, notes, read } = input;
     // The unlocked read keeps a closed PO, a missing, arrived, or changed shipment away from storage. The checks under the
@@ -892,7 +892,7 @@ const storeAndArrive = async (
     return { arrival: outcome.result, replayed: outcome.replayed };
 };
 
-type ArrivalRun = { hash: string; sjNumber: string; notes: string | undefined; incomingId: string; storedFiles: readonly StoredArrivalFile[] };
+type ArrivalRun = { hash: string; sjNumber: string | null; notes: string | undefined; incomingId: string; storedFiles: readonly StoredArrivalFile[] };
 
 const executeArrival = (poSlug: string, shipmentSlug: string, body: RequestPurchaseTrackingArrivalDTO, actor: Actor, input: ArrivalRun) => {
     const { sjNumber, notes } = input;
@@ -927,7 +927,7 @@ const executeArrival = (poSlug: string, shipmentSlug: string, body: RequestPurch
                 items: allocations.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
                 qc_warehouse_slug: body.qc_warehouse_slug,
                 sj_number: sjNumber,
-                sj_date: body.sj_date,
+                sj_date: body.sj_date ?? null,
                 notes,
                 shipped_on_set: shippedOnSet,
                 actor: { id: actor.id, email: identity.email },
