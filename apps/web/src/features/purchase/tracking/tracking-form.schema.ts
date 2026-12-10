@@ -147,7 +147,7 @@ type ShipmentSchemaOptions = {
 };
 
 export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCount = 0 }: ShipmentSchemaOptions) =>
-    RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true, reason: true })
+    RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true })
         .extend({
             transport_choice: z.enum(TRANSPORT_CHOICES),
             other_transport_method: z.string().trim().max(30, "Maksimal 30 karakter"),
