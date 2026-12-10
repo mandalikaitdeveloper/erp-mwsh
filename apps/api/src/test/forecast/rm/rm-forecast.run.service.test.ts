@@ -120,7 +120,7 @@ describe("forecast RM run status", () => {
             processed_rm_count: 1,
             processed_record_count: 2,
             skipped_rm_count: 0,
-            skipped_rms: [],
+            skipped_items: [],
         }).state).toBe("completed");
     });
 });

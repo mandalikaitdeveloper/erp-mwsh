@@ -424,7 +424,7 @@ export const resolveEmptyBatchOutcome = ({
         processed_rm_count: 0,
         processed_record_count: 0,
         skipped_rm_count: skippedRmIds.length,
-        skipped_rms: skippedRmIds,
+        skipped_items: skippedRmIds,
     };
 };
 
@@ -989,6 +989,6 @@ export const runRmForecast = async (
         processed_rm_count: processedRmCount,
         processed_record_count: processedRecordCount,
         skipped_rm_count: skippedRmIds.length,
-        skipped_rms: skippedRmIds,
+        skipped_items: skippedRmIds,
     };
 };

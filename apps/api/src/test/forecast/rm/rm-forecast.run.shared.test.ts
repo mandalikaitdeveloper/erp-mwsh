@@ -401,7 +401,7 @@ describe("findEligibleRmsForRun", () => {
             processed_rm_count: 0,
             processed_record_count: 0,
             skipped_rm_count: 1,
-            skipped_rms: ["rm-corrupt"],
+            skipped_items: ["rm-corrupt"],
         });
     });
 
@@ -614,7 +614,7 @@ describe("resolveEmptyBatchOutcome", () => {
         expect(result.processed_rm_count).toBe(0);
         expect(result.processed_record_count).toBe(0);
         expect(result.skipped_rm_count).toBe(2);
-        expect(result.skipped_rms).toEqual(["RM-001", "RM-002"]);
+        expect(result.skipped_items).toEqual(["RM-001", "RM-002"]);
         expect(result.message).toContain("1/2026");
     });
 
@@ -1225,7 +1225,7 @@ describe("runRmForecast — model decisions in the RM mode (BR3, BR9)", () => {
         await holder.release();
         const result = await run;
 
-        expect(result.skipped_rms).toContain(rmX.barcode);
+        expect(result.skipped_items).toContain(rmX.barcode);
         expect(await decisionOf(rmX.id, 2026, 11)).toBeNull();
         const keptRow = await forecastOf(rmX.id, 2026, 11);
         expect(keptRow?.model_used).toBe("MA3");
@@ -1438,14 +1438,14 @@ describe("RM run usage follows FG Forecast mode (BR8, BR9, BR11, BR13)", () => {
         expect(forecast).not.toBeNull();
     });
 
-    test("global run lists an RM with BR8 usage 0 in the anchor month in skipped_rms (AC25, BR13)", async () => {
+    test("global run lists an RM with BR8 usage 0 in the anchor month in skipped_items (AC25, BR13)", async () => {
         await setRunMode(false);
         await seedRunChannel();
         const rm = await seedRunRm("zero", false);
 
         const result = await runRmForecast(prisma, { ...runRequest({ model_used: "AUTO" }) }, RUN_ACTOR);
 
-        expect(result.skipped_rms).toContain(`${RUN_PREFIX}ZERO`);
+        expect(result.skipped_items).toContain(`${RUN_PREFIX}ZERO`);
     });
 
     // BR15 replaces the BR11 run rows of an Others RM: no run computes an Others RM, in either mode.
@@ -1477,8 +1477,8 @@ describe("RM run usage follows FG Forecast mode (BR8, BR9, BR11, BR13)", () => {
 
         const result = await runRmForecast(prisma, runRequest({ model_used: "AUTO" }), RUN_ACTOR);
 
-        expect(result.skipped_rms).not.toContain(`${RUN_PREFIX}TAPE`);
-        expect(result.skipped_rms).not.toContain(`${RUN_PREFIX}REC`);
+        expect(result.skipped_items).not.toContain(`${RUN_PREFIX}TAPE`);
+        expect(result.skipped_items).not.toContain(`${RUN_PREFIX}REC`);
         expect(await prisma.rMForecast.count({ where: { rm_id: { in: [tape.id, rec.id] } } })).toBe(0);
         expect(await prisma.rMSafetyStock.count({ where: { rm_id: { in: [tape.id, rec.id] } } })).toBe(0);
         const regularForecast = await prisma.rMForecast.findFirst({ where: { rm_id: regular.id, year: 2026, month: 11 } });
@@ -1497,7 +1497,7 @@ describe("RM run usage follows FG Forecast mode (BR8, BR9, BR11, BR13)", () => {
 
         const result = await runRmForecast(prisma, runRequest({ model_used: "AUTO" }), RUN_ACTOR);
 
-        expect(result.skipped_rms).not.toContain(`${RUN_PREFIX}TAPE`);
+        expect(result.skipped_items).not.toContain(`${RUN_PREFIX}TAPE`);
         expect(await prisma.rMForecast.count({ where: { rm_id: tape.id } })).toBe(0);
         expect(await prisma.rMSafetyStock.count({ where: { rm_id: tape.id } })).toBe(0);
         expect(await prisma.rMForecast.count({ where: { rm_id: regular.id, year: 2026, month: 11 } })).toBe(1);
