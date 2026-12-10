@@ -1,6 +1,25 @@
 -- Shipment arrival: shipment note, PO remark (`Keterangan`), and ATA = receive date.
 -- docs/modules/purchase/shipment-arrival/data.md. Data-preserving: the production database is never reset.
 -- The migration updates `arrived_on` and adds objects only.
+-- The pre-check (BR16) runs first, before every DDL statement, so a deploy that stops leaves nothing to re-run.
+
+-- PRECHECK: runs first, before every DDL statement, so a stop leaves the schema unchanged.
+-- Step 1: stop the deploy when a received incoming has a receive date before the ship date.
+-- The CHECK purchase_tracking_shipments_arrival_after_shipping would refuse such a row in step 2.
+DO $$
+DECLARE
+    bad_count INTEGER;
+BEGIN
+    SELECT count(*) INTO bad_count
+    FROM "purchase_tracking_shipments" s
+    JOIN "qc_incomings" i ON i."tracking_shipment_id" = s."id"
+    WHERE i."received_on" IS NOT NULL
+      AND s."shipped_on" IS NOT NULL
+      AND i."received_on"::date < s."shipped_on"::date;
+    IF bad_count > 0 THEN
+        RAISE EXCEPTION 'shipment arrival migration: % shipment(s) have a receive date before the ship date', bad_count;
+    END IF;
+END $$;
 
 -- AlterTable
 ALTER TABLE "purchase_tracking_shipments" ADD COLUMN     "note" VARCHAR(500);
@@ -25,23 +44,6 @@ ALTER TABLE "purchase_tracking_shipments" ADD CONSTRAINT "purchase_tracking_ship
 ALTER TABLE "purchase_tracking_po_remarks" ADD CONSTRAINT "purchase_tracking_po_remarks_version_positive" CHECK ("version" >= 1);
 
 -- DATA: BR16. The ATA of a shipment is the receive date of its incoming.
--- Step 1: stop the deploy when a received incoming has a receive date before the ship date.
--- The CHECK purchase_tracking_shipments_arrival_after_shipping would refuse such a row in step 2.
-DO $$
-DECLARE
-    bad_count INTEGER;
-BEGIN
-    SELECT count(*) INTO bad_count
-    FROM "purchase_tracking_shipments" s
-    JOIN "qc_incomings" i ON i."tracking_shipment_id" = s."id"
-    WHERE i."received_on" IS NOT NULL
-      AND s."shipped_on" IS NOT NULL
-      AND i."received_on"::date < s."shipped_on"::date;
-    IF bad_count > 0 THEN
-        RAISE EXCEPTION 'shipment arrival migration: % shipment(s) have a receive date before the ship date', bad_count;
-    END IF;
-END $$;
-
 -- Step 2: a shipment with a received incoming gets arrived_on = received_on.
 UPDATE "purchase_tracking_shipments" s
 SET "arrived_on" = i."received_on"::date

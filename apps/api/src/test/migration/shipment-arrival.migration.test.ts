@@ -13,6 +13,8 @@ const RESTRICT_VIOLATION = "23001";
 const NOTE_CHECK = "purchase_tracking_shipments_note_not_blank";
 const VERSION_CHECK = "purchase_tracking_po_remarks_version_positive";
 const MIGRATION_SQL = new URL("../../../prisma/migrations/20261211090000_shipment_arrival_note_po_remark/migration.sql", import.meta.url);
+const PRECHECK_MARKER = "-- PRECHECK:";
+const DDL_MARKER = "-- AlterTable";
 const DATA_MARKER = "-- DATA:";
 const OLD_TANDAI_TIBA = "2026-12-09";
 
@@ -65,6 +67,7 @@ const remarkSql = (poId: string, version: number): string => `
   VALUES ('${poId}', 'Uji', ${version}, 'a@test.local', now())`;
 
 let dataSql = "";
+let migrationSql = "";
 let savepoint = 0;
 
 type Failure = { code: string | null; constraint: string | null; message: string | null };
@@ -85,6 +88,26 @@ async function attempt(...statements: string[]): Promise<Failure | null> {
   }
 }
 
+// Splits the migration file into statements. A `$$` block counts as one statement.
+function splitStatements(sql: string): string[] {
+  const statements: string[] = [];
+  let current = "";
+  let inDollar = false;
+  for (const line of sql.split("\n")) {
+    if (line.trimStart().startsWith("--") && !inDollar) continue;
+    current += `${line}\n`;
+    if (line.includes("$$")) inDollar = !inDollar;
+    if (!inDollar && line.trimEnd().endsWith(";")) {
+      statements.push(current.trim());
+      current = "";
+    }
+  }
+  if (current.trim() !== "") statements.push(current.trim());
+  return statements;
+}
+
+const objectExists = async (query: string): Promise<boolean> => (await client.query(query)).rows.length > 0;
+
 const arrivedOn = async (name: string): Promise<string | null> => {
   const rows = (await client.query<{ arrived_on: string | null }>(
     `SELECT to_char("arrived_on", 'YYYY-MM-DD') AS arrived_on FROM "purchase_tracking_shipments" WHERE "id" = $1`,
@@ -95,9 +118,12 @@ const arrivedOn = async (name: string): Promise<string | null> => {
 
 beforeAll(async () => {
   const sql = await readFile(MIGRATION_SQL, "utf8");
+  const precheck = sql.indexOf(PRECHECK_MARKER);
+  const ddl = sql.indexOf(DDL_MARKER);
   const start = sql.indexOf(DATA_MARKER);
-  if (start < 0) throw new Error(`The migration SQL has no "${DATA_MARKER}" section`);
-  dataSql = sql.slice(start);
+  if (precheck < 0 || ddl < 0 || start < 0) throw new Error("The migration SQL lacks a PRECHECK, DDL, or DATA section");
+  migrationSql = sql;
+  dataSql = sql.slice(precheck, ddl) + sql.slice(start);
   await client.connect();
   await client.query("BEGIN");
   await client.query(FIXTURE);
@@ -154,6 +180,39 @@ describe("BR16, AC22: the data steps set arrived_on to the receive date", () => 
     );
     expect(failure).toMatchObject({ code: RAISE_EXCEPTION });
     expect(failure?.message).toContain("receive date before the ship date");
+  });
+});
+
+describe("BR16: the pre-check runs before every DDL statement", () => {
+  test("when the pre-check raises, the note column and the PO remark table do not exist", async () => {
+    await client.query("SAVEPOINT precheck_run");
+    try {
+      // Put the database in its pre-migration shape, then run the file statement by statement (no wrapping transaction).
+      await client.query(`DROP TABLE "purchase_tracking_po_remarks"`);
+      await client.query(`ALTER TABLE "purchase_tracking_shipments" DROP COLUMN "note"`);
+      await client.query(shipmentSql("early", "2026-11-01"));
+      await client.query(incomingSql("early", "QUANTITY_CHECK", "2026-10-30"));
+
+      let failure: Failure | null = null;
+      for (const statement of splitStatements(migrationSql)) {
+        await client.query("SAVEPOINT statement_run");
+        try {
+          await client.query(statement);
+          await client.query("RELEASE SAVEPOINT statement_run");
+        } catch (error) {
+          const raised = error as { code?: string; message?: string };
+          failure = { code: raised.code ?? null, constraint: null, message: raised.message ?? null };
+          await client.query("ROLLBACK TO SAVEPOINT statement_run");
+          break;
+        }
+      }
+
+      expect(failure).toMatchObject({ code: RAISE_EXCEPTION });
+      expect(await objectExists(`SELECT 1 FROM information_schema.columns WHERE table_name = 'purchase_tracking_shipments' AND column_name = 'note'`)).toBe(false);
+      expect(await objectExists(`SELECT 1 FROM information_schema.tables WHERE table_name = 'purchase_tracking_po_remarks'`)).toBe(false);
+    } finally {
+      await client.query("ROLLBACK TO SAVEPOINT precheck_run");
+    }
   });
 });
 
