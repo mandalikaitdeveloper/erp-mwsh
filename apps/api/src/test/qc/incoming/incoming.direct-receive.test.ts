@@ -5,6 +5,7 @@ import { loadSupplierCoverage } from "../../../modules/application/purchase/inte
 import { arriveShipment } from "../../../modules/application/purchase/tracking/tracking.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
+import { receiveLinked, seedLinkedIncoming } from "./incoming.direct.fixture.js";
 import { day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import {
     arrivalFiles,
@@ -208,5 +209,88 @@ describe("BR15, BR20: old flow and whole FG quantities", () => {
             { index: 1, qty: 50.5 },
         ]), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
         expect(await fgBalance(s.ktFgId, s.gudangFgA.id)).toBe(0);
+    });
+});
+
+describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", () => {
+    const shipmentOf = (id: string) => prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id } });
+
+    test("AC20 BR15: a receive date before the ship date is refused with a field error on received_on", async () => {
+        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        // The old arrival command refuses a ship date after its arrival date, so the date moves after the seed.
+        await prisma.purchaseTrackingShipment.update({ where: { id: linked.shipment.id }, data: { shipped_on: new Date(`${jakartaDate(1)}T00:00:00.000Z`), arrived_on: null } });
+
+        const result = incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate()), SYSTEM_ACTOR);
+
+        await expect(result).rejects.toMatchObject({
+            statusCode: 422,
+            code: "VALIDATION_ERROR",
+            message: `Tanggal terima tidak boleh sebelum tanggal kirim ${jakartaDate(1)}.`,
+            details: [{ path: ["received_on"], message: `Tanggal terima tidak boleh sebelum tanggal kirim ${jakartaDate(1)}.` }],
+        });
+        const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: linked.incoming.slug } });
+        expect(stored.status).toBe("AWAITING_RECEIPT");
+        expect((await shipmentOf(linked.shipment.id)).arrived_on).toBeNull();
+    });
+
+    test("BR15: a receive date equal to the ship date is accepted", async () => {
+        const linked = await seedLinkedIncoming({ shipped_on: new Date(`${jakartaDate(-1)}T00:00:00.000Z`), sj_date: jakartaDate(-3) });
+
+        const { incoming } = await incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR);
+
+        expect(incoming.status).toBe("QUANTITY_CHECK");
+    });
+
+    test("AC21 BR16: the receive sets the shipment ATA to the receive date and bumps its revision", async () => {
+        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const before = await shipmentOf(linked.shipment.id);
+
+        await incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR);
+
+        const after = await shipmentOf(linked.shipment.id);
+        expect(after.arrived_on?.toISOString().slice(0, 10)).toBe(jakartaDate(-1));
+        expect(after.revision).toBe(before.revision + 1);
+    });
+
+    test("a receive refused after the ATA write leaves the ATA as it was (same transaction)", async () => {
+        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        // 1000 kg exceeds the PO remainder; the refusal comes after the ATA write.
+        const request = { ...receiveLinked(linked, jakartaDate(-1)), items: [{ po_item_slug: linked.po.po_item_slugs[0]!, received_qty: 1000 }] };
+
+        await expect(incomingService.receive(linked.incoming.slug, request, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH" });
+
+        const shipment = await shipmentOf(linked.shipment.id);
+        expect(shipment.arrived_on).toBeNull();
+        expect(shipment.revision).toBe(linked.shipment.revision + 1);
+    });
+
+    test("N3: the receive waits for a held shipment lock and then finishes", async () => {
+        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM purchase_tracking_shipments WHERE id = ${linked.shipment.id} FOR UPDATE`;
+            taken();
+            await released;
+        }, { timeout: 30_000 });
+        await lockTaken;
+
+        let settled = false;
+        const receive = incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR).finally(() => { settled = true; });
+        for (let attempt = 0; attempt < 250; attempt += 1) {
+            const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+                SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+            if ((row?.waiting ?? 0) >= 1) break;
+            await Bun.sleep(20);
+        }
+        await Bun.sleep(100);
+        expect(settled).toBe(false);
+        release();
+        await holder;
+        await receive;
+
+        expect((await shipmentOf(linked.shipment.id)).arrived_on?.toISOString().slice(0, 10)).toBe(jakartaDate(-1));
     });
 });

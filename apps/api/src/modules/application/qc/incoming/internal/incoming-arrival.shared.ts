@@ -1,5 +1,5 @@
 import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
-import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
 import { warehouseDestinationKind } from "../../../../../lib/warehouse-destination.js";
 import { isActivePairFg } from "../../internal/destination-warehouse.shared.js";
@@ -19,8 +19,8 @@ import {
 import type { StoredArrivalFile } from "./incoming-arrival-files.shared.js";
 
 // Internal primitive of the QC Incoming aggregate for the Tracking arrival (receipt flow N4, A02). The arrival
-// (purchase) creates its QC incoming inside its own transaction through `createArrivalIncoming`; a QC cancel of that
-// incoming reopens the shipment through `reopenArrivalShipment`. The PO lock helpers sit here because the incoming
+// (purchase) creates its QC incoming inside its own transaction through `createArrivalIncoming`; the receive sets the
+// ATA of the shipment through `recordShipmentArrival`. The PO lock helpers sit here because the incoming
 // service shares them. Lock order: PO row, the shipment, then the incoming (plan N2, flow.md Locking D14).
 
 // ─── PO lock and resolution (shared with incoming.service.ts) ────────────────
@@ -479,35 +479,29 @@ export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingI
     return { incoming, created: false };
 }
 
-// ─── Cancel reopens the shipment ─────────────────────────────────────────────
-const dayText = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
+// ─── Receive writes the ATA; QC change and cancel refuse a linked incoming ───
+/** 409 for a QC `PATCH` or cancel of an incoming linked to a shipment: Purchasing changes it from PO Tracking (BR8, BR10, BR20). */
+export const incomingFromShipment = () =>
+    new ConflictError("Dokumen QC ini dibuat dari pengiriman PO Tracking. Ubah dari PO Tracking.", "INCOMING_FROM_SHIPMENT");
+
+const dayText = (value: Date): string => value.toISOString().slice(0, 10);
 
 /**
- * A QC cancel of an arrival incoming (AWAITING_RECEIPT only) clears the shipment arrival so it can arrive again (D1):
- * `arrived_on` always, `shipped_on` only when the arrival set it and nobody changed it since. The caller holds the PO,
- * shipment, and incoming locks, and unlinks the incoming (`tracking_shipment_id` null) in its own cancel update.
- * Returns the shipment reference for the audit event of the cancel.
+ * `Terima Fisik` of a shipment incoming (BR15, BR16): refuses a receive date before the ship date with a field error on
+ * `received_on`, then sets the ATA of the shipment to the receive date. The caller holds the PO, shipment, and incoming
+ * locks and runs this inside its receive transaction, so a later refusal rolls the ATA back.
  */
-export async function reopenArrivalShipment(
+export async function recordShipmentArrival(
     tx: QCClient,
-    input: { incomingId: string; shipment: LockedArrivalShipment; actorEmail: string },
-): Promise<{ shipment_slug: string; shipment_reference: string | null }> {
-    const created = await tx.qCAuditEvent.findFirst({
-        where: { incoming_id: input.incomingId, event_type: "INCOMING_CREATED" },
-        orderBy: [{ created_at: "asc" }, { id: "asc" }],
-        select: { payload: true },
-    });
-    const payload = created?.payload;
-    const shippedOnSet = payload !== null && typeof payload === "object" && !Array.isArray(payload) ? payload.shipped_on_set : null;
-    const clearShipped = typeof shippedOnSet === "string" && shippedOnSet === dayText(input.shipment.shipped_on);
+    input: { shipment: LockedArrivalShipment; receivedOn: Date; actorEmail: string },
+): Promise<void> {
+    const { shipment, receivedOn } = input;
+    if (shipment.shipped_on !== null && receivedOn < shipment.shipped_on) {
+        const message = `Tanggal terima tidak boleh sebelum tanggal kirim ${dayText(shipment.shipped_on)}.`;
+        throw new ValidationError(message, [{ path: ["received_on"], message }]);
+    }
     await tx.purchaseTrackingShipment.update({
-        where: { id: input.shipment.id },
-        data: {
-            arrived_on: null,
-            ...(clearShipped && { shipped_on: null }),
-            revision: { increment: 1 },
-            updated_by: input.actorEmail,
-        },
+        where: { id: shipment.id },
+        data: { arrived_on: receivedOn, revision: { increment: 1 }, updated_by: input.actorEmail },
     });
-    return { shipment_slug: input.shipment.slug, shipment_reference: input.shipment.reference };
 }

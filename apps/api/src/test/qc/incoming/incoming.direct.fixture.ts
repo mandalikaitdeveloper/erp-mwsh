@@ -84,3 +84,39 @@ export const openQtyOf = async (s: Scenario, index: number): Promise<number> => 
     const row = rows.find((line) => line.po_item_id === s.po.po_item_ids[index]);
     return Number(row?.open_qty ?? -1);
 };
+
+/**
+ * One shipment of 60 kg linked to an AWAITING_RECEIPT incoming (shipment-arrival BR8, BR10, BR20). It is made through the
+ * old arrival command, which leaves the same linked state as a shipment save with documents. The migration clears the old
+ * `arrived_on` of a shipment that waits for Terima Fisik (BR16), so the seed clears it too.
+ */
+export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_date?: Date | null; sj_date?: string } = {}) => {
+    const po: TrackingPoFixture = await seedTrackingPo({ quantities: [100] });
+    const destination = await seedWarehouse("Gudang RM", ["RAW_MATERIAL"]);
+    await seedQcWarehouse();
+    const shipment = await seedShipment(po, {
+        reference: `SJ-SUP-${tag()}`,
+        shipped_on: over.shipped_on === undefined ? day("2026-11-10") : over.shipped_on,
+        ...(over.eta_date !== undefined && { eta_date: over.eta_date }),
+        items: [{ index: 0, qty: 60 }],
+    });
+    const { arrival } = await arriveShipment(po.po_slug, shipment.slug, {
+        idempotency_key: crypto.randomUUID(),
+        expected_revision: 1,
+        arrived_on: jakartaDate(),
+        destination_warehouse_slug: destination.slug,
+        sj_number: `SJ-${tag()}`,
+        sj_date: over.sj_date ?? jakartaDate(),
+    }, SYSTEM_ACTOR, arrivalFiles());
+    await prisma.purchaseTrackingShipment.update({ where: { id: shipment.id }, data: { arrived_on: null } });
+    const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
+    return { po, shipment, destination, incoming };
+};
+
+export const receiveLinked = (linked: Awaited<ReturnType<typeof seedLinkedIncoming>>, receivedOn: string, key = crypto.randomUUID()) => ({
+    expected_version: linked.incoming.version,
+    expected_po_version: linked.incoming.po.version,
+    idempotency_key: key,
+    received_on: receivedOn,
+    items: [{ po_item_slug: linked.po.po_item_slugs[0]!, received_qty: 60 }],
+});
