@@ -190,3 +190,5 @@ Notes:
 | fe | CR r2 fix | claude:haiku (Orca ctx_3b3b41ede221) | ae3779c74 → 248ef3eff | test:ui qc 477, test:logic qc 414, check:conventions, verify-greps | succeeded | FT05 effect removed |
 | review-CODE fe | r3 | codex:gpt-6-luna (medium), cli read-only | 248ef3eff | CODE, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-fe-r3.md`; low accepted: F003 advisory 429 lines |
 | hand-off FE | T19 | claude:opus (orchestrator) | 248ef3eff → eaa35c032 | git merge --no-ff bugfix/po-arrival-document-open-po-fe | done | no conflict; next ARC records (T20) |
+| docs | T20 | claude:opus (ARC) | eaa35c032 → 48b00f58f | records script; postman:validate | done | module docs implemented; api.md receive 201 (CODE be r1 deviation); AC21 wording (CODE be r1 F1); PO Tracking name in purchase tracking docs; Postman receive multipart + arrival note; PRD row qa, Next QA |
+| hand-off ARC | T21 | claude:opus | 48b00f58f | records commit to QA | done | next QA (mikaeladityan): O7 baseline, CODE branch review, QA report |
