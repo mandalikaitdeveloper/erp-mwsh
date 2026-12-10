@@ -23,7 +23,7 @@ List loading mode: no new list screen. Each list keeps its current mode and page
 
 RM_ENGINE mode (FG Forecast inactive, S3b-2): `/forecast/rm` and Sementara list the item rows; the S3b-1 Alert
 "Mode RM Issuance untuk item belum tersedia." is removed. Run dialog result: the message, "N RM diproses, M dilewati", and the list of
-skipped SKUs ("Item yang dilewati"); with skipped SKUs the dialog stays open until "Tutup", otherwise it closes after 1 s.
+skipped SKUs (no visible caption; accessible name "Item yang dilewati"); with skipped SKUs the dialog stays open until "Tutup", otherwise it closes after 1 s.
 
 ## Screen flow
 
