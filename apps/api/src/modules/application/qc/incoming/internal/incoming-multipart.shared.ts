@@ -16,7 +16,8 @@ export type MultipartParts = Record<string, MultipartPart>;
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 
 // A valid payload is short JSON. The cap stops a huge text part before JSON.parse builds an object graph (S22).
-const PAYLOAD_MAX_CHARS = 16 * 1024;
+// The cap counts UTF-8 bytes, as api.md states: a character above U+007F takes more than one byte (BE-SEC-03).
+const PAYLOAD_MAX_BYTES = 16 * 1024;
 
 export const refuse = (message: string, path: Array<string | number>, statusCode = 400) =>
     new ValidationError(message, [{ path, message }], statusCode);
@@ -62,7 +63,7 @@ export async function readMultipartPayload<T>(
     if (unknownPart !== undefined) throw refuse("Bagian tidak dikenal", [unknownPart], 422);
     const payloadText = parts[options.payloadField];
     if (typeof payloadText !== "string") throw refuse("Bagian payload wajib berisi teks JSON", [options.payloadField]);
-    if (payloadText.length > PAYLOAD_MAX_CHARS) {
+    if (Buffer.byteLength(payloadText, "utf8") > PAYLOAD_MAX_BYTES) {
         throw refuse("Bagian payload terlalu besar (maksimal 16 KiB)", [options.payloadField], 422);
     }
     let raw: unknown;

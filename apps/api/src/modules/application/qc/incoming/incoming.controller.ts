@@ -3,6 +3,7 @@ import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD }
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { ConflictError } from "../../../../lib/errors.js";
+import { withoutControlChars } from "../../../../lib/log-text.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.shared.js";
@@ -30,7 +31,7 @@ export const detailHandler = async (c: QCContext) => {
 // The refused attempt is logged, so a stale client shows in the activity log (R002).
 export const createHandler = async (c: QCContext): Promise<never> => {
     const body = getValidated<incomingService.CreateIncomingInput>(c, "json");
-    await logActivity(c, "CREATE", `Refused QC Incoming create for PO ${body.po_slug}, SJ ${body.sj_number}: arrival starts from Tracking`);
+    await logActivity(c, "CREATE", `Refused QC Incoming create for PO ${body.po_slug}, SJ ${withoutControlChars(body.sj_number)}: arrival starts from Tracking`);
     throw new ConflictError("Kedatangan dicatat dari pengiriman di PO Tracking (Tandai Tiba)", "ARRIVAL_VIA_TRACKING");
 };
 
@@ -63,7 +64,7 @@ export const receiveHandler = async (c: QCContext) => {
     const { incoming, replayed } = await incomingService.receive(slug, { ...payload, sj_files: sjFiles }, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE",
-        `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}, SJ ${incoming.sj_number ?? "-"}`);
+        `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}, SJ ${withoutControlChars(incoming.sj_number ?? "-")}`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
 

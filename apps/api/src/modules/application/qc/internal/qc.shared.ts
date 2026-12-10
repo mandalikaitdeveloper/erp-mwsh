@@ -364,11 +364,12 @@ export async function lockLotsWithIncomings(tx: QCClient, lotIds: readonly strin
 
 /**
  * SJ number and date of an incoming past the receive. The CHECK qc_incomings_sj_after_receipt_check refuses
- * a NULL here (data.md I1), so a NULL means a broken invariant: answer 500, never cast.
+ * a NULL here (data.md I1), so a NULL means a broken invariant: throw a plain Error. errorHandler logs it once
+ * and answers the generic 500, so no internal text reaches the client (BE-SEC-02).
  */
 export const receivedSjOf = (incoming: { sj_number: string | null; sj_date: Date | null }): { sj_number: string; sj_date: Date } => {
     if (incoming.sj_number === null || incoming.sj_date === null) {
-        throw new AppError("Nomor atau tanggal SJ penerimaan tidak tersimpan. Hubungi administrator.", 500, "QC_SJ_DATA_MISSING");
+        throw new Error("QC_SJ_DATA_MISSING: received incoming has no SJ number or SJ date");
     }
     return { sj_number: incoming.sj_number, sj_date: incoming.sj_date };
 };

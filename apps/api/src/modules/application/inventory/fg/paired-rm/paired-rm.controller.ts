@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { sendSuccess } from "../../../../../lib/api.response.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
 import { ForbiddenError } from "../../../../../lib/errors.js";
+import { withoutControlChars } from "../../../../../lib/log-text.js";
 import { getValidated, hasPerm } from "../../../../../lib/validator.js";
 import * as pairedRmService from "./paired-rm.service.js";
 import type { ParamFGDTO, RequestFGPairedRmDTO } from "./paired-rm.schema.js";
@@ -20,7 +21,8 @@ export const assertPairPerms = (c: Context, body: RequestFGPairedRmDTO): void =>
 };
 
 // S26: an FG code and an RM barcode may hold control characters inside the value; the log keeps none.
-export const withoutControlChars = (value: string): string => value.replace(/[\u0000-\u001f\u007f]/gu, "");
+// Re-exported for fg.controller.ts, which imports it from here; the helper lives in lib/log-text.ts.
+export { withoutControlChars };
 
 /** The RM part of a pair log line: RM id and barcode first (the log cuts after 252 characters), control characters removed. */
 export const pairLogDetail = (pair: { rm_id: string; rm_barcode: string | null; created: boolean; recipe_item_added: boolean }): string =>
