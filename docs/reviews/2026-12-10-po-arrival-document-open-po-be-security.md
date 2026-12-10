@@ -255,7 +255,7 @@ Routes reviewed (new or changed in the diff):
 
 ## Status
 
-Status: OPEN. BE-B-01 is fixed. BE-B-02 is fixed for the arrival override and the receive; the handover pair path (`resolvePairedFgs`) stays open with an owner decision. Part A status stays as written above.
+Part B result: BE-B-01 fixed; BE-B-02 fixed for the arrival override and the receive; the handover pair path is out of scope (orchestrator disposition below). No open finding.
 
 
 ### Orchestrator disposition (BE-B-02, handover remainder)
