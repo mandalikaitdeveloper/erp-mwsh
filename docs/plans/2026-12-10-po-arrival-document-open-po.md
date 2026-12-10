@@ -246,3 +246,6 @@ Notes:
 | security be (part B) | T35 | claude:haiku (Orca ctx_c153dcbab965) | 57be34d49 → 2298b1827 | backend-security-review part B | checkpoint, 2 low | BE-B-01 (internal Error) and BE-B-02 (active paired FG per BR13) accepted |
 | review-CODE be B | r1 | codex:gpt-6-luna (medium), cli, 3 slices | 57be34d49 | CODE | REVISE, 3 medium | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-be-partb-r1.md`; all accepted |
 | docs | T41 | claude:opus (ARC) | 777896d3b | records script; postman:validate | done | part B statuses implemented; receipt-flow BR3/BR4/BR7 superseded for new incomings; handover-to-fg BR2 note; ui.md production stage and "Belum dikirim"; Postman arrival payload, receive row destination, two destination lookups; PRD row qa |
+| be | part B fixes | claude:haiku (Orca ctx_2315ef4518ae) | 57be34d49 → ba319ed0e → 491056b03 | qc + purchase + forecast rm 3032; typecheck; conventions; arch; parity | succeeded (track settled) | A08, D14 kind re-check, T01, E04, BR13 active pair |
+| self-review BE (part B) | T35 | claude:opus | 491056b03 | backend-security-review part B + track checks | pass | handover remainder out of scope (old flow) |
+| review-CODE be B | r2 | codex:gpt-6-luna (medium), cli | d50420b94 | CODE, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-be-partb-r2.md` |
