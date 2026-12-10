@@ -13,7 +13,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { ArrivalFiles } from "@/features/qc/incoming/components/arrival-files";
 import type { ArrivalDocument } from "@/features/qc/incoming/incoming-forms";
-import { useQCWarehouseOptions } from "@/features/qc/incoming/use.incoming";
+import { useDestinationWarehouseOptions } from "@/features/qc/incoming/use.incoming";
 import { todayInJakarta } from "@/features/qc/qc-form";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
@@ -27,6 +27,7 @@ import {
     arrivalFormFromAttempt,
     arrivalFormSchema,
     arrivalFormToRequest,
+    arrivalItemDestinations,
     splitArrivalDocuments,
     type ArrivalFormValues,
 } from "../tracking-arrival-form.schema";
@@ -34,7 +35,7 @@ import { useFormTrackingArrival, useRefreshTracking, type TrackingShipmentAttemp
 import { trackingShipmentFailureMessage, trackingShipmentOutcomeDescription, TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice } from "./tracking-shipment-outcome";
 import { TrackingShipmentCloseDialog } from "./tracking-shipment-close-dialog";
 
-const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang QC gagal dimuat.";
+const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang tujuan gagal dimuat.";
 const QC_ARRIVAL_DOCUMENT_REQUIRED_CODE = "QC_ARRIVAL_DOCUMENT_REQUIRED";
 const IGNORE_REFRESH_RESULT = () => {};
 
@@ -66,7 +67,7 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
     const arrive = useFormTrackingArrival({ poSlug, shipmentSlug: shipment.slug, slot, onRefreshResult });
     const refresh = useRefreshTracking();
     const notify = useSetAtom(setNotificationAtom);
-    const warehouses = useQCWarehouseOptions({ enabled: open });
+    const warehouses = useDestinationWarehouseOptions({ enabled: open });
     const [conflict, setConflict] = useState<string | null>(null);
     const [reloading, setReloading] = useState(false);
     const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -96,6 +97,9 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
         values: restoredValues,
         resetOptions: { keepDefaultValues: true },
     });
+    // BR13: a Kertas Tester row offers the shipment's RM destination (the default) and the FG warehouses.
+    const shipmentDestination = form.watch("destination_warehouse_slug");
+    const rowDestinationOptions = [...warehouses.options.filter((option) => option.value === shipmentDestination), ...warehouses.finishGoodsOptions];
 
     // A restored sheet closes when its own command is confirmed by a send elsewhere. Its form would otherwise offer the
     // same shipment again with a new key.
@@ -114,7 +118,7 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
     const fail = (error: ApiClientError) => {
         if (apiErrorCode(error) === QC_ARRIVAL_DOCUMENT_REQUIRED_CODE) form.setError("documents", { type: "server", message: ARRIVAL_DOCUMENT_REQUIRED_MESSAGE });
         else if (error.status === 409) setConflict(error.message);
-        else applyTrackingApiError(error, form.setError, (path) => arrivalFieldForApiPath(path, form.getValues("documents")));
+        else applyTrackingApiError(error, form.setError, (path) => arrivalFieldForApiPath(path, form.getValues("documents"), arrivalItemDestinations(form.getValues()).map((row) => row.po_item_slug)));
     };
 
     // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) is held by the slot
@@ -230,9 +234,20 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
                         <h2 className="text-sm font-bold">Item Pengiriman</h2>
                         <ul className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 p-3 text-xs">
                             {shipment.items.map((item) => (
-                                <li key={item.po_item_slug}>
+                                <li key={item.po_item_slug} className="flex flex-col gap-2">
                                     {item.rm_name} · {formatQuantity(item.quantity)}{item.unit ? ` ${item.unit}` : ""}
                                     {item.arrival_room_qty !== undefined && ` · Dapat tiba ${formatQuantity(item.arrival_room_qty)}${item.unit ? ` ${item.unit}` : ""}`}
+                                    {item.paired_fg && (
+                                        <SelectForm
+                                            control={form.control}
+                                            name={`item_destinations.${item.po_item_slug}`}
+                                            label={`Tujuan ${item.rm_name}`}
+                                            disabled={locked}
+                                            options={rowDestinationOptions}
+                                            placeholder="Sama dengan Gudang tujuan"
+                                            error={form.formState.errors.item_destinations?.[item.po_item_slug]}
+                                        />
+                                    )}
                                 </li>
                             ))}
                         </ul>
@@ -241,14 +256,14 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
                         <DatePickerForm control={form.control} name="arrived_on" label="Tanggal Tiba" required error={form.formState.errors.arrived_on} />
                         <SelectForm
                             control={form.control}
-                            name="qc_warehouse_slug"
-                            label="Gudang QC"
+                            name="destination_warehouse_slug"
+                            label="Gudang tujuan"
                             required
                             disabled={locked}
                             options={warehouses.options}
-                            placeholder="Pilih gudang QC"
+                            placeholder="Pilih gudang tujuan"
                             isLoading={warehouses.isLoading}
-                            error={warehouses.isError ? { message: WAREHOUSE_OPTIONS_ERROR } : form.formState.errors.qc_warehouse_slug}
+                            error={warehouses.isError ? { message: WAREHOUSE_OPTIONS_ERROR } : form.formState.errors.destination_warehouse_slug}
                             description={warehouses.emptyMessage ?? undefined}
                         />
                         {warehouses.isError && (

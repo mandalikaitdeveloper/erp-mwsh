@@ -124,7 +124,12 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     // A restored sheet shows the pending payload. The saved shipment stays the base of the dirty check, so a form that
     // unlocks after a rejected resend still asks before it drops what the user entered.
     const baseValues = shipmentFormDefaults(base.shipment, base.detail.items);
-    const [restoredValues] = useState(() => (restoredAttempt === null ? undefined : shipmentFormWithAttempt(baseValues, restoredAttempt.payload.variables.body)));
+    // An arrival attempt belongs to the Tandai Tiba sheet, never to this form (its body has no shipment fields).
+    const [restoredValues] = useState(() => {
+        const command = restoredAttempt?.payload;
+        if (command === undefined || command.kind === "arrival") return undefined;
+        return shipmentFormWithAttempt(baseValues, command.variables.body);
+    });
     const form = useForm<ShipmentFormValues>({
         resolver,
         defaultValues: baseValues,

@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
@@ -14,10 +15,11 @@ import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/att
 import {
   RequestQCIncomingSchema,
   validateQCIncomingRequest,
+  type QCIncomingItemInputDTO,
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import type { useIncomingReceive } from "../use.incoming";
+import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
 import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, type ReceiveRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
@@ -31,6 +33,8 @@ type Values = {
   sj_number: string;
   sj_date: string;
   sj_files: QCFileSelection[];
+  // Part B (BR14): the destination warehouse of each item, keyed by PO item slug.
+  destinations: Record<string, string>;
 };
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type ReceiveCommand = ReturnType<typeof useIncomingReceive>;
@@ -60,6 +64,10 @@ const pathMapper = (wireRows: readonly number[]) => (path: string): FieldPath<Va
 const initialRows = (items: Item[]): ReceiveRow[] =>
   items.map((item) => ({ po_item_slug: item.po_item_slug, received_qty: item.sj_qty, supplier_batch: "", over_receipt_reason: "" }));
 
+// The stored destination of each item (BR14). An old-flow item has none.
+const storedDestinations = (items: Item[]): Record<string, string> =>
+  Object.fromEntries(items.flatMap((item) => (item.destination_warehouse ? [[item.po_item_slug, item.destination_warehouse.slug]] : [])));
+
 // The SJ data prefills from the arrival. Files are always new selections; the stored ones stay on the arrival.
 const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
   received_on: todayInJakarta(),
@@ -68,10 +76,12 @@ const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
   sj_number: incoming.sj_number ?? "",
   sj_date: incoming.sj_date ?? "",
   sj_files: [],
+  destinations: storedDestinations(incoming.items ?? []),
 });
 
 // The values a pending receive was sent with. A dialog that opens on an uncertain attempt shows them read-only (FS12-1).
-const attemptValues = (payload: ReceivePayload): Values => ({
+// An item the attempt did not change shows its stored destination.
+const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncomingDTO): Values => ({
   received_on: payload.received_on,
   notes: payload.notes ?? "",
   rows: payload.items.map((item) => ({
@@ -83,7 +93,20 @@ const attemptValues = (payload: ReceivePayload): Values => ({
   sj_number: payload.sj_number ?? "",
   sj_date: payload.sj_date ?? "",
   sj_files: [...(payload.sj_files ?? [])],
+  destinations: {
+    ...storedDestinations(incoming.items ?? []),
+    ...Object.fromEntries(payload.items.flatMap((item) => (item.destination_warehouse_slug ? [[item.po_item_slug, item.destination_warehouse_slug]] : []))),
+  },
 });
+
+// BR14: a destination goes on the row only when QC changed it; the stored one stays otherwise.
+const withChangedDestinations = <T extends Pick<QCIncomingItemInputDTO, "po_item_slug">>(wireItems: T[], destinations: Record<string, string>, items: Item[]): T[] => {
+  const stored = storedDestinations(items);
+  return wireItems.map((row) => {
+    const chosen = destinations[row.po_item_slug];
+    return chosen && chosen !== stored[row.po_item_slug] ? { ...row, destination_warehouse_slug: chosen } : row;
+  });
+};
 
 type SJProblem = { field: "sj_number" | "sj_date" | "sj_files"; message: string };
 
@@ -120,6 +143,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
+  // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
+  const direct = incoming.coverage_rule === "DIRECT";
+  const destinationWarehouses = useReceiveDestinationOptions({ enabled: open && direct });
   const startRequest = useQCDialogSession(open);
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors, isSubmitting } = form.formState;
@@ -134,7 +160,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   // Reset only when the dialog opens: a 409 reload keeps the entered quantities and the message. A pending attempt
   // shows the values it was sent with, so a reopen never edits the payload of its key.
   useEffect(() => {
-    if (open) form.reset(receive.attempt ? attemptValues(receive.attempt.payload) : initialValues(incoming));
+    if (open) form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
   }, [open, form]);
 
   // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) unlocks the form.
@@ -151,7 +177,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
 
   const submit = form.handleSubmit(async (values) => {
     const { items: wireItems, wireRows } = buildReceiveItems(values.rows, allocated);
-    const body = { received_on: values.received_on, notes: optionalText(values.notes), items: wireItems };
+    const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
+    const body = { received_on: values.received_on, notes: optionalText(values.notes), items: sentItems };
     const mapPath = pathMapper(wireRows);
     const checked = ReceiveCheckSchema.safeParse(body);
     const problems = sjProblems(values, storedSj.length > 0);
@@ -190,7 +217,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
           <QCDialogHeader
             icon={PackageCheck}
             title="Terima Fisik ke Gudang QC"
-            description={`Barang masuk HOLD di ${incoming.qc_warehouse.name}. Item yang tidak datang tetap menjadi sisa PO.`}
+            description={direct
+              ? "Barang langsung masuk stok gudang tujuan saat diterima."
+              : `Barang masuk HOLD di ${incoming.qc_warehouse.name}. Item yang tidak datang tetap menjadi sisa PO.`}
           />
           <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
             {uncertain && (
@@ -251,6 +280,18 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                       <p className="text-xs text-muted-foreground">
                         SJ <QCQty value={item.sj_qty} uom={item.rm.uom} /> · Alokasi kedatangan <QCQty value={item.allocated_qty} uom={item.rm.uom} />
                       </p>
+                      {direct && (
+                        <SelectForm
+                          name={`destinations.${item.po_item_slug}`}
+                          control={form.control}
+                          label={`Tujuan ${item.rm.name}`}
+                          // BR14: a Kertas Tester item with a paired FG may also go to an FG warehouse (BR13).
+                          options={item.paired_fg ? [...destinationWarehouses.options, ...destinationWarehouses.finishGoodsOptions] : destinationWarehouses.options}
+                          placeholder="Pilih gudang tujuan"
+                          isLoading={destinationWarehouses.isLoading}
+                          error={destinationWarehouses.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : undefined}
+                        />
+                      )}
                       {rows.fields.map((field, index) => field.po_item_slug === item.po_item_slug && (
                         <div key={field.id} className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto] md:items-start">
                           <InputForm name={`rows.${index}.received_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah diterima" />

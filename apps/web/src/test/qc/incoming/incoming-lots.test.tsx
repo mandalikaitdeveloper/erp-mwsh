@@ -109,3 +109,28 @@ describe("IncomingLots PO coverage (AC20, BR15)", () => {
         expect(screen.queryByRole("group", { name: /Kuantitas PO/ })).toBeNull();
     });
 });
+
+describe("IncomingLots destination per lot (AC32)", () => {
+    const destinationLot = (destination: { slug: string; name: string; kind: "RM" | "FG" } | null) => ({
+        slug: "lot-d", lot_code: "LOT-D", version: 1, supplier_batch: null, receipt_item_slug: "receipt-d",
+        received_qty: 30, accepted_qty: 30, counted_at: null,
+        good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
+        permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+        counts: [], decisions: [], corrections: [], sampling_plan: null,
+        destination_warehouse: destination,
+    });
+
+    it("AC32: a lot shows its destination warehouse name and the kind badge RM or FG", () => {
+        render(<IncomingLots items={[item({ lots: [destinationLot({ slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" })] })]} />);
+
+        const row = screen.getByText("Gudang FG A").closest("td");
+        if (!row) throw new Error("destination cell not rendered");
+        expect(within(row).getByText("FG")).toBeTruthy();
+    });
+
+    it("AC32: a lot without a destination shows no destination text", () => {
+        render(<IncomingLots items={[item({ lots: [destinationLot(null)] })]} />);
+
+        expect(screen.queryByText(/Tujuan /)).toBeNull();
+    });
+});

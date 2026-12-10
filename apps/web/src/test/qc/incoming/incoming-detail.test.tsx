@@ -607,3 +607,33 @@ describe("Incoming detail navigation and handover", () => {
         expect(Boolean(screen.queryByText("Lihat daftar penyerahan"))).toBe(read && !write);
     });
 });
+
+describe("IncomingDetailPage Penyerahan RM by coverage rule (BR15)", () => {
+    // A received incoming with free GOOD and both handover grants: the only thing that decides the entry is the rule.
+    const withFreeGood = (coverage_rule: "LEGACY" | "COUNT" | "DIRECT"): ResponseQCIncomingDTO => {
+        const next = { ...withLot(true), coverage_rule };
+        Object.assign(next.items![0]!.lots[0]!, { hold_qty: 0, good_qty: 9, allocated_good_qty: 3, free_good_qty: 6 });
+        return next;
+    };
+    const grantHandover = () => {
+        heldPermissions.add(PERMISSIONS.qc.handoverRead);
+        heldPermissions.add(PERMISSIONS.qc.handoverWrite);
+    };
+
+    it("BR15: a DIRECT incoming shows no Penyerahan RM entry", () => {
+        incoming = withFreeGood("DIRECT");
+        grantHandover();
+        renderDetail();
+        expect(screen.queryByText("Penyerahan ke gudang")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Buat draft penyerahan" })).toBeNull();
+        expect(screen.queryByText("Lihat daftar penyerahan")).toBeNull();
+    });
+
+    it("BR15: an old COUNT incoming with free GOOD still shows the Penyerahan RM entry", () => {
+        incoming = withFreeGood("COUNT");
+        grantHandover();
+        renderDetail();
+        expect(screen.getByText("Penyerahan ke gudang")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Buat draft penyerahan" })).toBeDefined();
+    });
+});

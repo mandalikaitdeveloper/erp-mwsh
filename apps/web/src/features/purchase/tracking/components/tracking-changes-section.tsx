@@ -1,15 +1,12 @@
-import { useMemo, useState } from "react";
-import type { ColumnDef } from "@tanstack/react-table";
+import { useState } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
-import type { ResponsePurchaseTrackingChangeDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatWib } from "@/lib/utils";
 import { useTrackingChanges } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
-import { describeTrackingChange, type TrackingChangeLabels } from "../tracking-change";
-import { TrackingDataTable } from "./tracking-data-table";
+import type { TrackingChangeLabels } from "../tracking-change";
+import { TrackingChangeTimeline } from "./tracking-change-timeline";
 import { TrackingPager } from "./tracking-pager";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 
@@ -27,38 +24,6 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
     // A terminal error hides the cached journal; a temporary one keeps it.
     const terminal = query.isError && isTerminalTrackingError(query.error);
-
-    const columns = useMemo<ColumnDef<ResponsePurchaseTrackingChangeDTO>[]>(
-        () => [
-            { id: "time", header: "Waktu", cell: ({ row }) => <span className="whitespace-nowrap text-xs tabular-nums">{formatWib(row.original.created_at)}</span> },
-            {
-                id: "actor",
-                header: "Pengguna",
-                cell: ({ row }) => (
-                    <div className="text-xs">
-                        {row.original.actor_email}
-                        {row.original.act_as_target_email && <span className="block text-muted-foreground">Act-as: {row.original.act_as_target_email}</span>}
-                    </div>
-                ),
-            },
-            {
-                id: "change",
-                header: "Perubahan",
-                cell: ({ row }) => {
-                    const description = describeTrackingChange(row.original, labels);
-                    return (
-                        <div className="text-xs">
-                            <span className="font-bold">{description.title}</span>
-                            {description.subject && <div className="text-muted-foreground">{description.subject}</div>}
-                            {description.lines.map((line) => <div key={line}>{line}</div>)}
-                        </div>
-                    );
-                },
-            },
-            { id: "reason", header: "Catatan", cell: ({ row }) => <span className="whitespace-pre-wrap break-words text-xs">{row.original.reason ?? "—"}</span> },
-        ],
-        [labels],
-    );
 
     return (
         <Card className="rounded-md border-border shadow-none">
@@ -81,7 +46,7 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
                 <p className="rounded-md border border-border bg-muted/50 p-4 text-sm text-muted-foreground">Belum ada perubahan tercatat</p>
             ) : (
                 <>
-                    <TrackingDataTable tableId="purchase-tracking-changes" columns={columns} data={query.data.items} getRowId={(row) => row.id} />
+                    <TrackingChangeTimeline changes={query.data.items} labels={labels} />
                     <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Perubahan sebelumnya" nextLabel="Perubahan berikutnya" />
                 </>
             )}

@@ -95,7 +95,9 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
   const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
   const handoverRead = has(PERMISSIONS.qc.handoverRead);
   const hasHandover = lots.some((lot) => lot.allocated_good_qty > 0 || lot.handed_over_qty > 0);
-  const canDraft = received && freeItems.length > 0 && handoverRead && has(PERMISSIONS.qc.handoverWrite);
+  // Part B: a DIRECT incoming puts its goods in the destination warehouse at receipt, so it has no Penyerahan RM step.
+  const direct = incoming.coverage_rule === "DIRECT";
+  const canDraft = received && !direct && freeItems.length > 0 && handoverRead && has(PERMISSIONS.qc.handoverWrite);
   let inspectionTitle = status.label;
   if (canCount) inspectionTitle = "Cocokkan jumlah fisik per lot";
   else if (canDecide) inspectionTitle = "Tentukan jumlah GOOD dan REJECT";
@@ -217,7 +219,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
             </CardHeader>
             <CardContent><IncomingLots items={items} /></CardContent>
           </Card>
-          {received && (freeItems.length > 0 || hasHandover) && (
+          {received && !direct && (freeItems.length > 0 || hasHandover) && (
             <Card>
               <CardHeader><CardTitle>Penyerahan ke gudang</CardTitle></CardHeader>
               <CardContent className="flex flex-wrap items-center justify-between gap-3">

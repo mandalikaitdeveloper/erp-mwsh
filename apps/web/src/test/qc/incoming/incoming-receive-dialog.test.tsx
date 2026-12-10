@@ -17,8 +17,14 @@ class ResizeObserverMock {
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
 vi.mock("@/components/ui/form/date-picker", () => import("@/test/purchase/tracking/date-picker.stub"));
-
+vi.mock("@/components/ui/form/select", () => import("@/test/purchase/tracking/select.stub"));
 let receiveMock: MockInstance<typeof service.receive>;
+// The Tujuan choices come from the QC destination lookup (BR14, FS01-B1): RM warehouses and one FG warehouse.
+const DESTINATIONS = [
+  { slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" as const },
+  { slug: "gudang-rm-b", name: "Gudang RM B", kind: "RM" as const },
+  { slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" as const },
+];
 
 import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incoming-receive-dialog";
 import type { ReactNode } from "react";
@@ -94,6 +100,7 @@ const chooseFile = (name: string) => {
 
 beforeEach(() => {
   receiveMock = vi.spyOn(service, "receive");
+  vi.spyOn(service, "destinationWarehouses").mockResolvedValue(DESTINATIONS);
   // The form starts with today in Asia/Jakarta: pin the clock so the date defaults are fixed (rule L183).
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-10T03:00:00.000Z"));
@@ -202,5 +209,117 @@ describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
     expect(body.sj_date).toBe("2026-12-08");
     expect(body.sj_files).toEqual([]);
     expect(screen.queryByText(SJ_FILE_REQUIRED)).toBeNull();
+  });
+});
+
+// Part B: the destination of each item (BR14). A DIRECT arrival stores the destination per item.
+const directItem = { ...item, destination_warehouse: { slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" as const } };
+// The Tujuan options load from the lookup: wait until the select lists them, then read or change it.
+const destinationSelect = async (label: string): Promise<HTMLSelectElement> => {
+  const select = (await dialog().findByLabelText(label)) as HTMLSelectElement;
+  await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+  return select;
+};
+
+const directIncoming = (coverage_rule: "DIRECT" | "LEGACY" = "DIRECT"): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+  ...storedSjIncoming(),
+  coverage_rule,
+  items: [directItem],
+});
+
+describe("IncomingReceiveDialog destination per item (AC32)", () => {
+  it("AC32: shows the stored destination of each item in the Tujuan select, with the note for a DIRECT arrival", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+
+    expect((await destinationSelect("Tujuan Bahan A")).value).toBe("gudang-rm-a");
+    expect(dialog().getByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeTruthy();
+  });
+
+  it("AC32: QC changes RM-1 to Gudang RM B and the receive sends that destination for the item", async () => {
+    receiveMock.mockResolvedValueOnce(directIncoming());
+    const { wrapper } = setupQueryClient();
+    const onOpenChange = vi.fn();
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={directIncoming()} />, { wrapper });
+
+    fireEvent.change(await destinationSelect("Tujuan Bahan A"), { target: { value: "gudang-rm-b" } });
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1].items).toEqual([expect.objectContaining({ po_item_slug: "po-item-a", destination_warehouse_slug: "gudang-rm-b" })]);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("AC32: an unchanged destination is not sent in the receive row", async () => {
+    receiveMock.mockResolvedValueOnce(directIncoming());
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+
+    await destinationSelect("Tujuan Bahan A");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1].items[0]).not.toHaveProperty("destination_warehouse_slug");
+  });
+
+  it("AC32: an old-flow incoming keeps the HOLD text and shows no destination note or select", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming("LEGACY")} />, { wrapper });
+
+    expect(dialog().getByText(/Barang masuk HOLD di/)).toBeTruthy();
+    expect(dialog().queryByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeNull();
+    expect(dialog().queryByLabelText("Tujuan Bahan A")).toBeNull();
+  });
+});
+
+describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => {
+  // The paired item keeps its RM destination and may move to an FG warehouse (BR13, BR14).
+  const pairedIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+    ...storedSjIncoming(),
+    coverage_rule: "DIRECT",
+    items: [{ ...directItem, paired_fg: { slug: "fg-kt-1", name: "FG KT-1" } }],
+  });
+
+  it("AC31: only a Kertas Tester item offers FG warehouses in its Tujuan select", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+
+    const select = await destinationSelect("Tujuan Bahan A");
+    expect(within(select).queryByRole("option", { name: "Gudang FG A" })).toBeNull();
+  });
+
+  it("AC31: a Kertas Tester item with a paired FG offers the FG warehouse in its Tujuan select", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={pairedIncoming()} />, { wrapper });
+
+    const select = await destinationSelect("Tujuan Bahan A");
+    expect(within(select).getByRole("option", { name: "Gudang FG A" })).toBeTruthy();
+  });
+
+  it("AC32: a Kertas Tester item can move to an FG warehouse at Terima Fisik", async () => {
+    receiveMock.mockResolvedValueOnce(pairedIncoming());
+    const { wrapper } = setupQueryClient();
+    const onOpenChange = vi.fn();
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={pairedIncoming()} />, { wrapper });
+
+    fireEvent.change(await destinationSelect("Tujuan Bahan A"), { target: { value: "gudang-fg-a" } });
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1].items).toEqual([expect.objectContaining({ po_item_slug: "po-item-a", destination_warehouse_slug: "gudang-fg-a" })]);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+});
+
+describe("IncomingReceiveDialog destination lookup (FS01-B1)", () => {
+  it("FS01-B1: a user with qc:incoming:receive only loads the destination options in Terima Fisik", async () => {
+    // The QC route reads the options; the tracking lookup needs the Tandai Tiba keys and is not called here.
+    const lookup = vi.mocked(service.destinationWarehouses);
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+
+    const select = await destinationSelect("Tujuan Bahan A");
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(Array.from(select.options).map((option) => option.textContent)).toContain("Gudang RM B");
   });
 });

@@ -140,6 +140,26 @@ describe("incomingService receive (multipart)", () => {
         expect(JSON.parse(form.get("payload") as string)).toEqual(receiveWithFiles);
     });
 
+    it("AC32: sends the QC-changed destination of one row in the payload part, the other row without one", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const body = {
+            ...receiveWithFiles,
+            items: [
+                { po_item_slug: "poi-1", received_qty: 60, destination_warehouse_slug: "rm-b" },
+                { po_item_slug: "poi-2", received_qty: 50 },
+            ],
+        };
+
+        await incomingService.receive("inc-1", body);
+
+        const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
+        expect(JSON.parse(form.get("payload") as string)).toEqual(body);
+        expect(JSON.parse(form.get("payload") as string).items).toEqual([
+            { po_item_slug: "poi-1", received_qty: 60, destination_warehouse_slug: "rm-b" },
+            { po_item_slug: "poi-2", received_qty: 50 },
+        ]);
+    });
+
     it("AC7: throws ApiClientError(502) when the multipart response fails the shared schema", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
 
@@ -164,5 +184,20 @@ describe("incomingService errors", () => {
 
         expect(error).toBeInstanceOf(ApiClientError);
         expect(error).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    });
+});
+
+describe("incomingService destination lookup (FS01-B1)", () => {
+    it("FS01-B1: GETs /qc/incoming/destination-warehouses with no search params and parses the RM and FG warehouses", async () => {
+        const warehouses = [
+            { slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" },
+            { slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" },
+        ];
+        apiFetchMock.mockResolvedValueOnce(warehouses);
+
+        const res = await incomingService.destinationWarehouses();
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/destination-warehouses"]]);
+        expect(res).toEqual(warehouses);
     });
 });

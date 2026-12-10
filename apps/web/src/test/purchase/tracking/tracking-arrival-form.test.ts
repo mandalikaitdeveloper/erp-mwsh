@@ -3,6 +3,7 @@ import { RequestPurchaseTrackingArrivalSchema, ResponsePurchaseTrackingShipmentS
 import {
     arrivalFieldForApiPath,
     arrivalFormDefaults,
+    arrivalFormFromAttempt,
     arrivalFormSchema,
     arrivalFormToRequest,
     splitArrivalDocuments,
@@ -16,10 +17,11 @@ const chosen = (id: string, name = "sj.pdf") => ({ id, file: new File(["%PDF-1.7
 const document = (kind: ArrivalDocumentKind, id = "sel-1", name = "sj.pdf"): ArrivalDocument => ({ selection: chosen(id, name), kind });
 const values = (overrides: Partial<ArrivalFormValues> = {}): ArrivalFormValues => ({
     arrived_on: "2026-11-21",
-    qc_warehouse_slug: "qc-pusat",
+    destination_warehouse_slug: "gudang-rm-a",
     sj_number: "SJ-OASE-0001",
     sj_date: "2026-11-12",
     notes: "",
+    item_destinations: {},
     documents: [document("SURAT_JALAN")],
     ...overrides,
 });
@@ -29,10 +31,11 @@ describe("arrival form defaults", () => {
     it("prefills the SJ number from the reference and the SJ date from the ship date", () => {
         expect(arrivalFormDefaults(saved({ reference: "SJ-OASE-0001" }), "2026-11-21")).toEqual({
             arrived_on: "2026-11-21",
-            qc_warehouse_slug: "",
+            destination_warehouse_slug: "",
             sj_number: "SJ-OASE-0001",
             sj_date: "2026-11-12",
             notes: "",
+            item_destinations: {},
             documents: [],
         });
     });
@@ -56,10 +59,16 @@ describe("arrivalFormSchema", () => {
         expect(arrivalFormSchema.safeParse(values()).success).toBe(true);
     });
 
-    it("requires the QC warehouse (AC3)", () => {
-        const result = arrivalFormSchema.safeParse(values({ qc_warehouse_slug: "" }));
+    it("AC30: accepts a Kertas Tester row with an FG warehouse next to the RM destination", () => {
+        expect(arrivalFormSchema.safeParse(values({ item_destinations: { "item-a": "gudang-fg-a" } })).success).toBe(true);
+    });
+
+    it("AC29: requires one destination warehouse and shows the Gudang tujuan message", () => {
+        const result = arrivalFormSchema.safeParse(values({ destination_warehouse_slug: "" }));
         expect(result.success).toBe(false);
-        expect(result.error?.issues.map((issue) => issue.path.join("."))).toContain("qc_warehouse_slug");
+        expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
+            ["destination_warehouse_slug", "Gudang tujuan wajib dipilih"],
+        ]);
     });
 
     it("requires the arrival date", () => {
@@ -110,17 +119,34 @@ describe("arrivalFormSchema", () => {
 });
 
 describe("arrivalFormToRequest", () => {
-    it("builds the wire body without the key and passes the shipment revision (AC18)", () => {
+    it("AC30: builds the wire body without the key, sends the RM destination, and passes the shipment revision (AC18)", () => {
         const body = arrivalFormToRequest(values({ notes: "  Datang pagi  ", sj_number: " SJ-1 " }), 3);
         expect(body).toEqual({
             expected_revision: 3,
             arrived_on: "2026-11-21",
-            qc_warehouse_slug: "qc-pusat",
+            destination_warehouse_slug: "gudang-rm-a",
             sj_number: "SJ-1",
             sj_date: "2026-11-12",
             notes: "Datang pagi",
         });
         expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, idempotency_key: KEY }).success).toBe(true);
+    });
+
+    it("AC30: sends items[] with the FG warehouse of a Kertas Tester row and keeps the RM destination", () => {
+        const body = arrivalFormToRequest(values({ item_destinations: { "item-a": "gudang-fg-a" } }), 3);
+        expect(body).toEqual({
+            expected_revision: 3,
+            arrived_on: "2026-11-21",
+            destination_warehouse_slug: "gudang-rm-a",
+            items: [{ po_item_slug: "item-a", destination_warehouse_slug: "gudang-fg-a" }],
+            sj_number: "SJ-OASE-0001",
+            sj_date: "2026-11-12",
+        });
+        expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, idempotency_key: KEY }).success).toBe(true);
+    });
+
+    it("AC30: a row that keeps the Gudang tujuan and a row left empty add no items entry", () => {
+        expect(arrivalFormToRequest(values({ item_destinations: { "item-a": "gudang-rm-a", "item-b": "" } }), 3)).not.toHaveProperty("items");
     });
 
     it("leaves out empty notes", () => {
@@ -161,7 +187,7 @@ describe("splitArrivalDocuments", () => {
 describe("arrivalFieldForApiPath", () => {
     it("maps a wire path to its control and leaves unknown paths to the form message", () => {
         const documents: ArrivalDocument[] = [];
-        expect(arrivalFieldForApiPath("qc_warehouse_slug", documents)).toBe("qc_warehouse_slug");
+        expect(arrivalFieldForApiPath("destination_warehouse_slug", documents)).toBe("destination_warehouse_slug");
         expect(arrivalFieldForApiPath(["sj_number"], documents)).toBe("sj_number");
         expect(arrivalFieldForApiPath("expected_revision", documents)).toBeNull();
         expect(arrivalFieldForApiPath("payload.sj_files", documents)).toBeNull();
@@ -182,5 +208,16 @@ describe("arrivalFieldForApiPath", () => {
 
     it("maps a file part without an index to the documents area", () => {
         expect(arrivalFieldForApiPath("sj_files", [document("SURAT_JALAN")])).toBe("documents");
+    });
+
+    it("AC31: maps a refused destination of item 1 to the row of that item", () => {
+        expect(arrivalFieldForApiPath("items.1.destination_warehouse_slug", [], ["item-a", "item-b"])).toBe("item_destinations.item-b");
+    });
+});
+
+describe("arrivalFormFromAttempt", () => {
+    it("AC30: a restored attempt shows the FG warehouse of its Kertas Tester row", () => {
+        const body = arrivalFormToRequest(values({ item_destinations: { "item-a": "gudang-fg-a" } }), 3);
+        expect(arrivalFormFromAttempt(body, [], []).item_destinations).toEqual({ "item-a": "gudang-fg-a" });
     });
 });

@@ -69,8 +69,16 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
 }));
 const retryOptions = vi.fn();
 let optionsError = false;
+// The lookup returns the active RM warehouses only (BR12); a FG warehouse never reaches the Gudang tujuan list.
 vi.mock("@/features/qc/incoming/use.incoming", () => ({
-    useQCWarehouseOptions: () => ({ options: [{ value: "qc-pusat", label: "QC Incoming Pusat" }], isLoading: false, emptyMessage: null, isError: optionsError, retry: retryOptions }),
+    useDestinationWarehouseOptions: () => ({
+        options: [{ value: "gudang-rm-a", label: "Gudang RM A" }],
+        finishGoodsOptions: [{ value: "gudang-fg-a", label: "Gudang FG A" }],
+        isLoading: false,
+        emptyMessage: null,
+        isError: optionsError,
+        retry: retryOptions,
+    }),
 }));
 vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 vi.mock("@/components/ui/form/select", () => import("./select.stub"));
@@ -102,7 +110,7 @@ const setKind = (fileName: string, kind: "Surat Jalan" | "Packing List") => {
     fireEvent.keyDown(within(area()).getByRole("combobox", { name: `Jenis ${fileName}` }), { key: "ArrowDown" });
     fireEvent.click(screen.getByRole("option", { name: kind }));
 };
-const chooseWarehouse = () => fireEvent.change(screen.getByLabelText("Gudang QC"), { target: { value: "qc-pusat" } });
+const chooseWarehouse = () => fireEvent.change(screen.getByLabelText("Gudang tujuan"), { target: { value: "gudang-rm-a" } });
 const ARRIVAL_DOCUMENT_REQUIRED = "Lampirkan minimal 1 file Surat Jalan atau Packing List";
 const ARRIVED = { qc_incoming: { slug: "qci-1", code: "QCI-0003", status: "AWAITING_RECEIPT" } };
 
@@ -117,17 +125,31 @@ beforeEach(() => {
 });
 
 describe("TrackingArrivalSheet", () => {
-    test("CF1-F1: a failed warehouse options read shows a field error under Gudang QC and Coba lagi reads it again", () => {
+    test("AC29: the Gudang tujuan select lists the RM warehouses only, has no QC warehouse, and is required", () => {
+        view();
+        const select = screen.getByLabelText("Gudang tujuan");
+        expect(within(select).getByRole("option", { name: "Gudang RM A" })).toBeTruthy();
+        expect(within(select).queryByRole("option", { name: "QC Incoming Pusat" })).toBeNull();
+        expect(screen.queryByLabelText("Gudang QC")).toBeNull();
+        expect(screen.getByText("Gudang tujuan", { selector: "label" }).textContent).toBe("Gudang tujuan");
+    });
+
+    test("AC31: a row without a Kertas Tester pair shows no Tujuan select of its own", () => {
+        view();
+        expect(screen.queryByLabelText(/^Tujuan /)).toBeNull();
+    });
+
+    test("CF1-F1: a failed warehouse options read shows a field error under Gudang tujuan and Coba lagi reads it again", () => {
         optionsError = true;
         view();
-        expect(screen.getByText("Pilihan gudang QC gagal dimuat.")).toBeTruthy();
+        expect(screen.getByText("Pilihan gudang tujuan gagal dimuat.")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
         expect(retryOptions).toHaveBeenCalledTimes(1);
     });
 
     test("CF1-F1: no options error shows no Coba lagi", () => {
         view();
-        expect(screen.queryByText("Pilihan gudang QC gagal dimuat.")).toBeNull();
+        expect(screen.queryByText("Pilihan gudang tujuan gagal dimuat.")).toBeNull();
         expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
     });
 
@@ -147,11 +169,11 @@ describe("TrackingArrivalSheet", () => {
         expect(screen.getByText("Tanggal SJ", { selector: "label" }).textContent).toBe("Tanggal SJ");
     });
 
-    test("refuses a missing QC warehouse at the field and sends nothing (AC3)", async () => {
+    test("AC29: refuses a missing Gudang tujuan at the field and sends nothing", async () => {
         view();
         choose(docInput(), fileOf("sj.pdf"));
         submit();
-        expect(await screen.findByText("Gudang QC wajib dipilih")).toBeTruthy();
+        expect(await screen.findByText("Gudang tujuan wajib dipilih")).toBeTruthy();
         expect(mutateAsync).not.toHaveBeenCalled();
     });
 
@@ -166,7 +188,7 @@ describe("TrackingArrivalSheet", () => {
         expect(mutateAsync.mock.calls[0]?.[0]).toEqual({
             poSlug: "po-a",
             shipmentSlug: "ship-a",
-            body: expect.objectContaining({ expected_revision: 3, qc_warehouse_slug: "qc-pusat", sj_number: "SJ-OASE-0001", sj_date: "2026-11-12" }),
+            body: expect.objectContaining({ expected_revision: 3, destination_warehouse_slug: "gudang-rm-a", sj_number: "SJ-OASE-0001", sj_date: "2026-11-12" }),
             sj_files: [],
             packing_list_files: [{ id: expect.any(String), file: packing }],
         });
@@ -186,7 +208,7 @@ describe("TrackingArrivalSheet", () => {
         expect(mutateAsync.mock.calls[0]?.[0]).toEqual({
             poSlug: "po-a",
             shipmentSlug: "ship-a",
-            body: expect.objectContaining({ expected_revision: 3, qc_warehouse_slug: "qc-pusat", sj_number: "SJ-OASE-0001", sj_date: "2026-11-12" }),
+            body: expect.objectContaining({ expected_revision: 3, destination_warehouse_slug: "gudang-rm-a", sj_number: "SJ-OASE-0001", sj_date: "2026-11-12" }),
             sj_files: [{ id: expect.any(String), file: sj }],
             packing_list_files: [],
         });
@@ -214,7 +236,7 @@ describe("TrackingArrivalSheet", () => {
         submit();
         await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
         const body = mutateAsync.mock.calls[0]?.[0].body;
-        expect(body).toEqual(expect.objectContaining({ expected_revision: 3, qc_warehouse_slug: "qc-pusat" }));
+        expect(body).toEqual(expect.objectContaining({ expected_revision: 3, destination_warehouse_slug: "gudang-rm-a" }));
         expect(body).not.toHaveProperty("sj_number");
         expect(body).not.toHaveProperty("sj_date");
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
@@ -334,19 +356,19 @@ describe("TrackingArrivalSheet", () => {
     });
 
     test("maps a 422 detail to its field", async () => {
-        mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { details: [{ path: ["qc_warehouse_slug"], message: "Gudang bukan QC Incoming" }] }));
+        mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { details: [{ path: ["destination_warehouse_slug"], message: "Gudang bukan gudang RM" }] }));
         view();
         chooseWarehouse();
         choose(docInput(), fileOf("sj.pdf"));
         submit();
-        expect(await screen.findByText("Gudang bukan QC Incoming")).toBeTruthy();
+        expect(await screen.findByText("Gudang bukan gudang RM")).toBeTruthy();
     });
 
     test("#397: a 422 ARRIVAL_ROOM_EXCEEDED message shows as the server sent it and keeps the dialog open", async () => {
         const message = "Jumlah Bahan A melebihi ruang tiba: 600 KG dikirim, ruang tiba 400 KG";
         mutateAsync.mockRejectedValueOnce(new ApiClientError(422, message, { code: "ARRIVAL_ROOM_EXCEEDED" }));
         view();
-        fireEvent.change(screen.getByLabelText("Gudang QC"), { target: { value: "qc-pusat" } });
+        fireEvent.change(screen.getByLabelText("Gudang tujuan"), { target: { value: "gudang-rm-a" } });
         // BR1: the dialog sends the request only with a Surat Jalan or Packing List file.
         choose(docInput(), fileOf("sj.pdf"));
         submit();
@@ -429,5 +451,39 @@ describe("TrackingArrivalSheet", () => {
             expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeTruthy();
             expect(onOpenChange).not.toHaveBeenCalledWith(false);
         });
+    });
+});
+
+describe("TrackingArrivalSheet Kertas Tester destinations (AC30, AC31)", () => {
+    // Item-a is a Kertas Tester with an active pair (paired_fg); item-b has no pair.
+    const pairedRow = ResponsePurchaseTrackingShipmentSchema.parse(
+        shipment({
+            reference: "SJ-OASE-0001",
+            revision: 3,
+            items: [
+                { po_item_slug: "item-a", rm_code: "KT-1", rm_name: "Kertas Tester 1", unit: "KG", quantity: 600, arrival_room_qty: 1000, paired_fg: { slug: "fg-kt-1", name: "FG KT-1" } },
+                { po_item_slug: "item-b", rm_code: "RM-B", rm_name: "Bahan B", unit: "KG", quantity: 300, arrival_room_qty: 500, paired_fg: null },
+            ],
+        }),
+    );
+
+    test("AC31: only rows with a paired FG offer FG warehouses", () => {
+        view(signInWith(WRITER_PERMISSIONS), pairedRow);
+        const select = screen.getByLabelText("Tujuan Kertas Tester 1");
+        expect(within(select).getByRole("option", { name: "Gudang FG A" })).toBeTruthy();
+        expect(screen.queryByLabelText("Tujuan Bahan B")).toBeNull();
+    });
+
+    test("AC30: a Kertas Tester row set to Gudang FG A sends items[] with that destination", async () => {
+        mutateAsync.mockResolvedValueOnce(ARRIVED);
+        view(signInWith(WRITER_PERMISSIONS), pairedRow);
+        chooseWarehouse();
+        fireEvent.change(screen.getByLabelText("Tujuan Kertas Tester 1"), { target: { value: "gudang-fg-a" } });
+        choose(docInput(), fileOf("sj.pdf"));
+        submit();
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+        expect(mutateAsync.mock.calls[0]?.[0].body).toEqual(
+            expect.objectContaining({ destination_warehouse_slug: "gudang-rm-a", items: [{ po_item_slug: "item-a", destination_warehouse_slug: "gudang-fg-a" }] }),
+        );
     });
 });

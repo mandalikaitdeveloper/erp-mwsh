@@ -1,0 +1,39 @@
+import type { ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { formatOptionalTrackingQuantity, formatTrackingQuantity } from "../tracking-format";
+import { itemProgressSegments, type ProgressSegment } from "../tracking-progress";
+
+const SEGMENT_CLASS: Record<ProgressSegment["key"], string> = {
+    received: "bg-success",
+    inQc: "bg-info",
+    shipping: "bg-primary",
+    open: "bg-border",
+};
+
+const segmentText = (segment: ProgressSegment, unit: string | null): string => `${segment.label} ${formatOptionalTrackingQuantity(segment.quantity, unit)}`;
+
+export type TrackingProgressBarProps = { item: ResponsePurchaseTrackingItemDTO };
+
+/** Stacked progress of one item. The bar has an accessible name; the numbers under it are text. */
+export function TrackingProgressBar({ item }: TrackingProgressBarProps) {
+    const segments = itemProgressSegments(item);
+    const name = `Progres ${item.rm.name}: ${segments.map((segment) => segmentText(segment, item.unit)).join(", ")}`;
+    return (
+        <div className="flex min-w-48 flex-col gap-1.5">
+            <div role="img" aria-label={name} className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+                {segments.map((segment) => (
+                    <span key={segment.key} data-progress-segment={segment.key} className={`h-full ${SEGMENT_CLASS[segment.key]}`} style={{ width: `${segment.percent}%` }} />
+                ))}
+            </div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                {segments.map((segment) => (
+                    <div key={segment.key} className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">{segment.label}</dt>
+                        <dd className="font-bold tabular-nums">{formatOptionalTrackingQuantity(segment.quantity, item.unit)}</dd>
+                    </div>
+                ))}
+            </dl>
+            {item.remaining_to_ship_qty !== null && <p className="text-xs text-muted-foreground">Sisa Kirim {formatTrackingQuantity(item.remaining_to_ship_qty, item.unit)}</p>}
+            {item.excess_shipped_qty !== null && item.excess_shipped_qty > 0 && <p className="text-xs font-bold text-warning">Lebih {formatTrackingQuantity(item.excess_shipped_qty, item.unit)}</p>}
+        </div>
+    );
+}

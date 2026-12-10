@@ -14,7 +14,7 @@ import type { TrackingShipmentAttemptSlot, TrackingShipmentCommandAttempt } from
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { change, detail, shipment, total, trackingItem } from "./fixtures";
+import { change, detail, shipment, trackingItem } from "./fixtures";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, signInWith } from "./render-with-store";
 
 type Query = { data?: unknown; isPending: boolean; isError: boolean; isFetching?: boolean; error?: unknown; refetch: (options?: unknown) => void };
@@ -262,6 +262,70 @@ describe("TrackingDetail header and actions", () => {
         fireEvent.click(screen.getByRole("button", { name: /Ubah pengiriman/ }));
         expect(shipmentSheetProps.open).toBe(true);
         expect(shipmentSheetProps.shipmentSlug).toBe("ship-a");
+    });
+});
+
+/** The value cell (dd) of one header KPI, read by its label (dt). */
+const kpiCell = (group: HTMLElement, label: string): HTMLElement => {
+    const term = within(group).getByText(label, { selector: "dt" });
+    const value = term.nextElementSibling;
+    if (!(value instanceof HTMLElement)) throw new Error(`no value for KPI ${label}`);
+    return value;
+};
+
+describe("AC39: PO Tracking object page header", () => {
+    test("AC39: the header shows the PO number, the PO and payment statuses, the supplier, the category and the PO date", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const header = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO-202611-0001");
+        expect(within(header).getByText("Dipesan")).toBeTruthy();
+        expect(within(header).getByText("Belum Dibayar")).toBeTruthy();
+        expect(header.textContent).toContain("Supplier A · Impor · 10 Nov 2026");
+    });
+
+    test("AC39: the header KPIs sum the items of one unit: Dipesan 1.000 KG, Dikirim 800 KG, Dalam QC 100 KG, Diterima 600 KG and Open 300 KG", () => {
+        detailState = ok(parseDetail({
+            items: [
+                trackingItem({ slug: "item-a", net_ordered_qty: 600, ordered_qty: 600, shipped_qty: 500, remaining_to_ship_qty: 100, excess_shipped_qty: 0, received_qty: 400, in_qc_qty: 50, open_qty: 150, supplier_open_qty: 150 }),
+                trackingItem({ slug: "item-b", net_ordered_qty: 400, ordered_qty: 400, shipped_qty: 300, remaining_to_ship_qty: 100, excess_shipped_qty: 0, received_qty: 200, in_qc_qty: 50, open_qty: 150, supplier_open_qty: 150 }),
+            ],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const kpis = screen.getByRole("group", { name: "Ringkasan PO" });
+        expect(kpiCell(kpis, "Dipesan").textContent).toBe("1.000 KG");
+        expect(kpiCell(kpis, "Dikirim").textContent).toBe("800 KG");
+        expect(kpiCell(kpis, "Dalam QC").textContent).toBe("100 KG");
+        expect(kpiCell(kpis, "Diterima").textContent).toBe("600 KG");
+        expect(kpiCell(kpis, "Open").textContent).toBe("300 KG");
+    });
+
+    test("AC39: the header KPIs show the item count and each unit apart when the units differ, never one sum", () => {
+        detailState = ok(parseDetail({
+            items: [
+                trackingItem({ slug: "item-a", unit: "PCS", net_ordered_qty: 10, ordered_qty: 10, shipped_qty: 5, remaining_to_ship_qty: 5, excess_shipped_qty: 0, received_qty: 4, in_qc_qty: 0, open_qty: 6, supplier_open_qty: 6 }),
+                trackingItem({ slug: "item-b", unit: "L", net_ordered_qty: 2.5, ordered_qty: 2.5, shipped_qty: 2.5, remaining_to_ship_qty: 0, excess_shipped_qty: 0, received_qty: 0, in_qc_qty: 0, open_qty: 2.5, supplier_open_qty: 2.5 }),
+            ],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const kpis = screen.getByRole("group", { name: "Ringkasan PO" });
+        const ordered = kpiCell(kpis, "Dipesan");
+        expect(within(ordered).getByText("2 item")).toBeTruthy();
+        expect(within(ordered).getByText("10 PCS")).toBeTruthy();
+        expect(within(ordered).getByText("2,5 L")).toBeTruthy();
+        expect(ordered.textContent).not.toContain("12,5");
+    });
+
+    test("AC39: a PO without shipment data shows Dikirim as Tidak tersedia in the header KPIs", () => {
+        detailState = ok(parseDetail({ shipment_data_available: false, items: [trackingItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(kpiCell(screen.getByRole("group", { name: "Ringkasan PO" }), "Dikirim").textContent).toBe("Tidak tersedia");
+    });
+
+    test("AC39: the anchor navigation lists Item PO, Pengiriman and Riwayat Perubahan in this order", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const links = within(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).getAllByRole("link");
+        expect(links.map((link) => link.textContent)).toEqual(["Item PO", "Pengiriman", "Riwayat Perubahan"]);
+        expect(links.map((link) => link.getAttribute("href"))).toEqual(["#tracking-items", "#tracking-shipments", "#tracking-changes"]);
     });
 });
 
@@ -536,22 +600,21 @@ describe("AC13: Muat Ulang of the saved-but-stale notice", () => {
 });
 
 describe("TrackingDetail items", () => {
-    test("shows server quantities: shipped, remaining, received, open and excess (AC4, AC5, AC25, AC40)", () => {
+    test("shows server quantities: shipped in the header, received and excess in the item row (AC4, AC5, AC25, AC40)", () => {
         detailState = ok(parseDetail({
             items: [trackingItem({ net_ordered_qty: 1000, shipped_qty: 1025, remaining_to_ship_qty: 0, excess_shipped_qty: 25, received_qty: 903, supplier_open_qty: 97 })],
         }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const section = screen.getByRole("region", { name: "Item PO" });
-        expect(within(section).getByText("1.025 KG")).toBeTruthy();
+        expect(kpiCell(screen.getByRole("group", { name: "Ringkasan PO" }), "Dikirim").textContent).toBe("1.025 KG");
         expect(within(section).getByText("903 KG")).toBeTruthy();
-        expect(within(section).getByText("97 KG")).toBeTruthy();
         expect(within(section).getByText("Lebih 25 KG")).toBeTruthy();
     });
 
     test("shows a PO with 600 shipped as 400 remaining (AC40)", () => {
         detailState = ok(parseDetail({ items: [trackingItem({ net_ordered_qty: 1000, shipped_qty: 600, remaining_to_ship_qty: 400, excess_shipped_qty: 0 })] }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("400 KG")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("Sisa Kirim 400 KG")).toBeTruthy();
     });
 
     test("shows zero received while a shipment has arrived and nothing is posted (AC14)", () => {
@@ -560,18 +623,15 @@ describe("TrackingDetail items", () => {
         expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("0 KG")).toBeTruthy();
     });
 
-    test("shows each unit total apart (AC10)", () => {
+    test("shows each unit apart in the header KPIs and never one sum (AC10)", () => {
         detailState = ok(parseDetail({
             items: [trackingItem({ unit: "PCS" }), trackingItem({ slug: "item-b", unit: "L" })],
-            totals: [total({ unit: "PCS", remaining_to_ship_qty: 12 }), total({ unit: "L", remaining_to_ship_qty: 2 })],
         }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        const totals = screen.getByLabelText("Total per satuan");
-        expect(within(totals).getByText("Total PCS")).toBeTruthy();
-        expect(within(totals).getByText("Total L")).toBeTruthy();
-        expect(within(totals).getAllByText("Sisa Kirim")).toHaveLength(2);
-        expect(within(totals).getByText("12 PCS")).toBeTruthy();
-        expect(within(totals).getByText("2 L")).toBeTruthy();
+        const ordered = kpiCell(screen.getByRole("group", { name: "Ringkasan PO" }), "Dipesan");
+        expect(within(ordered).getByText("2 item")).toBeTruthy();
+        expect(within(ordered).getByText("100 PCS")).toBeTruthy();
+        expect(within(ordered).getByText("100 L")).toBeTruthy();
     });
 
     test("shows the production stage, dates and blocker (AC41)", () => {
@@ -661,7 +721,8 @@ describe("TrackingDetail without shipment data (AC37, AC38)", () => {
         expect(notes.some((text) => text.includes("Riwayat tracking belum tersedia"))).toBe(true);
         expect(notes.some((text) => text.includes("Data pengiriman tidak tersedia"))).toBe(true);
         const items = screen.getByRole("region", { name: "Item PO" });
-        expect(within(items).getAllByText("Tidak tersedia").length).toBeGreaterThanOrEqual(3);
+        expect(segmentValue(items, "Dikirim")).toBe("Tidak tersedia");
+        expect(within(items).queryByText(/Sisa Kirim/)).toBeNull();
         expect(within(items).getByText("10 KG")).toBeTruthy();
         expect(within(items).getByText("Diproduksi supplier")).toBeTruthy();
     });
@@ -697,29 +758,33 @@ describe("TrackingDetail without shipment data (AC37, AC38)", () => {
 });
 
 describe("TrackingDetail item table layout", () => {
-    test("aligns quantity headers and cells to the right and keeps text columns left", () => {
+    test("aligns the Dipesan header and cell to the right and keeps text columns left", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const items = within(screen.getByRole("region", { name: "Item PO" }));
-        for (const name of ["Dipesan", "Dikirim", "Dalam QC", "Diterima", "Open", "Sisa Kirim", "Selisih"]) {
-            expect(items.getByRole("columnheader", { name: new RegExp(`^${name}`) }).className, name).toContain("text-right");
-        }
+        expect(items.getByRole("columnheader", { name: /^Dipesan/ }).className).toContain("text-right");
         expect(items.getByRole("columnheader", { name: /^Item PO/ }).className).not.toContain("text-right");
         expect(items.getByText("100 KG").closest("td")?.className).toContain("text-right");
     });
 });
 
+/** The value of one progress number under the bar of an item row (the dd after its dt). */
+const segmentValue = (section: HTMLElement, label: string): string | null | undefined =>
+    within(section).getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
+
 describe("TrackingDetail item quantities (AC20, BR15)", () => {
     test("shows Dikirim, Dalam QC, Diterima and Open from the four response fields, never Sisa Penerimaan", () => {
-        detailState = ok(parseDetail({ items: [trackingItem({ shipped_qty: 70, in_qc_qty: 12, received_qty: 30, open_qty: 33, supplier_open_qty: 70 })] }));
+        detailState = ok(parseDetail({ items: [trackingItem({ net_ordered_qty: 100, ordered_qty: 100, shipped_qty: 70, remaining_to_ship_qty: 30, in_qc_qty: 12, received_qty: 30, open_qty: 33, supplier_open_qty: 70 })] }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const items = within(screen.getByRole("region", { name: "Item PO" }));
-        expect(items.queryByRole("columnheader", { name: /Sisa Penerimaan/ })).toBeNull();
-        const headers = items.getAllByRole("columnheader").map((cell) => cell.textContent ?? "");
-        const cellOf = (name: string) => items.getAllByRole("row")[1]?.querySelectorAll("td")[headers.findIndex((text) => text.startsWith(name))]?.textContent;
-        expect(cellOf("Dikirim")).toBe("70 KG");
-        expect(cellOf("Dalam QC")).toBe("12 KG");
-        expect(cellOf("Diterima")).toBe("30 KG");
-        expect(cellOf("Open")).toBe("33 KG");
+        expect(items.queryByText(/Sisa Penerimaan/)).toBeNull();
+        const kpis = screen.getByRole("group", { name: "Ringkasan PO" });
+        expect(kpiCell(kpis, "Dikirim").textContent).toBe("70 KG");
+        expect(kpiCell(kpis, "Dalam QC").textContent).toBe("12 KG");
+        expect(kpiCell(kpis, "Diterima").textContent).toBe("30 KG");
+        expect(kpiCell(kpis, "Open").textContent).toBe("33 KG");
+        // In the item row, Dikirim is the shipped part not yet arrived (70 − 30 − 12), and Belum dikirim is the rest of the open quantity.
+        expect(segmentValue(screen.getByRole("region", { name: "Item PO" }), "Dikirim")).toBe("28 KG");
+        expect(segmentValue(screen.getByRole("region", { name: "Item PO" }), "Belum dikirim")).toBe("5 KG");
     });
 });
 
@@ -730,30 +795,22 @@ describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", ()
         }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const items = within(screen.getByRole("region", { name: "Item PO" }));
-        for (const text of ["100,5 KG", "Dibatalkan 0,25 KG", "99,75 KG", "0,75 KG", "Lebih 0,49 KG", "10,5 KG", "90,05 KG"]) {
+        // Dikirim in the row is 99,75 − 10,5 = 89,25, and Open is the rest: 90,05 − 89,25 = 0,8.
+        for (const text of ["100,5 KG", "Dibatalkan 0,25 KG", "10,5 KG", "89,25 KG", "0,8 KG", "Sisa Kirim 0,75 KG", "Lebih 0,49 KG"]) {
             expect(items.getByText(text), text).toBeTruthy();
         }
     });
 
-    test("keeps fractions in the totals per unit and does not round a half to one", () => {
+    test("keeps fractions in the header KPIs and does not round a half to one", () => {
         detailState = ok(parseDetail({
-            items: [trackingItem()],
-            totals: [total({ unit: "KG", ordered_qty: 10.5, shipped_qty: 0.5, remaining_to_ship_qty: 0.49, received_qty: 0.25 })],
+            items: [trackingItem({ net_ordered_qty: 10.5, ordered_qty: 10.5, shipped_qty: 0.5, remaining_to_ship_qty: 10, excess_shipped_qty: 0, received_qty: 0.25, in_qc_qty: 0, open_qty: 10.25, supplier_open_qty: 10.25 })],
         }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        const totals = within(screen.getByLabelText("Total per satuan"));
-        for (const text of ["Dipesan", "10,5 KG", "Dikirim", "0,5 KG", "Sisa Kirim", "0,49 KG", "Diterima", "0,25 KG"]) {
-            expect(totals.getByText(text), text).toBeTruthy();
-        }
-    });
-
-    test("keeps an unavailable total unavailable", () => {
-        detailState = ok(parseDetail({ totals: [total({ shipped_qty: null, remaining_to_ship_qty: null })] }));
-        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        const totals = within(screen.getByLabelText("Total per satuan"));
-        expect(totals.getByText("Dikirim")).toBeTruthy();
-        expect(totals.getByText("Sisa Kirim")).toBeTruthy();
-        expect(totals.getAllByText("Tidak tersedia")).toHaveLength(2);
+        const kpis = screen.getByRole("group", { name: "Ringkasan PO" });
+        expect(kpiCell(kpis, "Dipesan").textContent).toBe("10,5 KG");
+        expect(kpiCell(kpis, "Dikirim").textContent).toBe("0,5 KG");
+        expect(kpiCell(kpis, "Diterima").textContent).toBe("0,25 KG");
+        expect(kpiCell(kpis, "Open").textContent).toBe("10,25 KG");
     });
 
     test("keeps fractions in the shipment item quantities", () => {
