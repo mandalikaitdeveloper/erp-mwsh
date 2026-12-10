@@ -243,3 +243,5 @@ Notes:
 | self-review FE (part B) | T40 | claude:opus (orchestrator for FE) | 98ac7e3d7 | frontend-security-review part B + track checks | pass | evidence part B section |
 | review-CODE fe B | r1 | codex:gpt-6-luna (medium), cli, 2 slices | 98ac7e3d7 | CODE | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-fe-partb-r1.md` |
 | be | T34 + FS01-B1 route | claude:haiku (Orca ctx_c3d7bdc09ee6) | 984f7a21e → 29a7cd457 → 57be34d49 | forecast 2130 pass; typecheck; conventions; arch; parity | succeeded | orchestrator rerun: 37 pass; AC38 guard green; QC lookup route with 401/403; AC28 fixture sets the rule, no assertion removed |
+| security be (part B) | T35 | claude:haiku (Orca ctx_c153dcbab965) | 57be34d49 → 2298b1827 | backend-security-review part B | checkpoint, 2 low | BE-B-01 (internal Error) and BE-B-02 (active paired FG per BR13) accepted |
+| review-CODE be B | r1 | codex:gpt-6-luna (medium), cli, 3 slices | 57be34d49 | CODE | REVISE, 3 medium | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-be-partb-r1.md`; all accepted |
