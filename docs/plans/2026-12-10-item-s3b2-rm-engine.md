@@ -153,9 +153,10 @@ Notes (only decisions a skill template cannot show):
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #74
+- Phase issues: SA #858 (closed at the SA hand-off), ARC #859, BE #860, FE #861, QA #862
+- Issues: contract #863, be #864, fe #865, docs #866 (T1–T4 ticked), qa #867
+- Branch cleanup: ask after merge (`delete_branch_on_merge` off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
