@@ -29,8 +29,8 @@ The parts and limits of arrival-sj-document stay, with these changes:
 - Parts `sj_files`: 0 to 5 files of type `SURAT_JALAN`.
 - Parts `packing_list_files`: 0 to 5 files of type `PACKING_LIST`.
 - `sj_files` and `packing_list_files` together hold 1 to 5 files. Zero files answer 400
-  `QC_ARRIVAL_DOCUMENT_REQUIRED` with `details` path `["documents"]` (BR1, AC3). A `Lainnya` file
-  cannot be sent here (no part for it), so AC4 is the zero-file case.
+  `QC_ARRIVAL_DOCUMENT_REQUIRED` with `details` path `["documents"]` (BR1, AC3). A part with another
+  name (for example a `Lainnya` file) answers 422 `VALIDATION_ERROR`, as today (AC4).
 - The server sets the title: `Surat Jalan <sj_number>` or `Packing List <sj_number>`; without an
   SJ number, `<type> <incoming_number>`.
 - The new `QCIncoming` keeps `sj_document_required = true`. The changed trigger of [data.md](data.md)

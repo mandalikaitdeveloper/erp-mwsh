@@ -186,6 +186,7 @@ reference `SJ-01`, ship date 2026-12-08. RM-1 has operational stock 50 kg and ne
 | AC19 | BR7 | Given AC15, when the user opens PO-A, the Tracking detail, or the QC Incoming of SH-01, then RM-1 shows Open 100 kg and Dalam QC 60 kg (unchanged). | PO detail, Tracking detail, `/qc/incoming/$slug` | existing tests stay green + QA black box |
 | AC20 | BR8 | Given AC16 (58 kg in QC, Open PO 42 kg) and a Discontinue need of 200 kg for RM-1, when the planner reads the Discontinue material view, then the supply counts stock 50 + Di QC 58 + Open PO 42 and the Recommendation = 200 − 150 = 50 kg. Before the fix it was 200 − 50 − 42 = 108 kg. | Forecast Discontinue → material | service test + QA black box |
 | AC27 | BR8 | Given RM-1 of a Discontinue FG with stock 50 kg, Di QC 58 kg, Open PO 42 kg, when the planner opens the loss check with need 200 kg, then need to buy = 50 kg and remaining = 0 kg; with need 80 kg, need to buy = 0 kg and remaining = max(0, 108 − 80) = 28 kg (before the fix: 0 kg). | Forecast Discontinue → loss dialog | service test + QA black box |
+| AC28 | BR6 | Given a Kertas Tester member RM-K (multiplier 1, paired FG stock 0) with a PO of 100 pcs and 60 pcs received by `Terima Fisik` into an incoming of kind FG and not counted, when the planner reads the anchor-group member cover, then member available = (0 + 60) × 1 + 40 = 100 pcs (before the fix: 160 pcs). | `/forecast/rm` (anchor group) | service test |
 | AC21 | BR9 | Given an incoming created before the release with one SJ file, SJ number, and SJ date, in `AWAITING_RECEIPT`, when the warehouse receives it without new data, then the receive succeeds. | `/qc/incoming/$slug` | route test |
 | AC22 | BR10 | Given a user with tracking read, when the user opens the Purchase menu, the tracking list, and a tracking detail, then the menu, the page title, the browser title, and the section navigation say "PO Tracking", and no visible text says "Pelacakan". | `/purchase/tracking`, `/purchase/tracking/$poSlug` | UI test + QA black box |
 | AC23 | BR10 | Given a PO detail of a trackable PO, when the user reads the header, then the link says "Lihat PO Tracking". | `/purchase/po/$slug` | UI test |
@@ -225,7 +226,7 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 | C1 | Problem and outcome | Clear | user request 2026-12-10; this README |
 | C2 | Actors, permissions, scope | Clear | Q3; `attachment.route.ts:19`; `incoming.route.ts:89-96` |
 | C3 | Scope and non-goals | Clear | decisions 1–3, Q1–Q5 |
-| C4 | Rules and examples | Clear | BR1–BR11, AC1–AC27 |
+| C4 | Rules and examples | Clear | BR1–BR11, AC1–AC28 |
 | C5 | Data, lifecycle, delete strategy | Clear | nullable SJ fields until receive; files delete only before receive (BR5, arrival-sj-document BR7) |
 | C6 | States and transitions | Clear | no new status; `AWAITING_RECEIPT` → `QUANTITY_CHECK` gets BR3 (`incoming.service.ts:962`) |
 | C7 | UX flow and list mode | Clear | `Tandai Tiba` and `Terima Fisik` dialogs; no new list (list mode unchanged) |
@@ -234,7 +235,7 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 | C10 | Non-functional, privacy, compliance | Clear | file limits of arrival-sj-document BR9; audit S02 |
 | C11 | Impact on modules and the contract | Clear | Codebase findings: tracking arrival request, QC receive request, QC incoming response, handover print DTO, forecast reads |
 | C12 | Terminology | Clear | Surat Jalan, Packing List, Tandai Tiba, Terima Fisik, Di QC, Open PO (`docs/product-context.md`, receipt flow); "PO Tracking" approved by the user 2026-12-10 (an English screen name, by user decision) |
-| C13 | Completion signal | Clear | AC1–AC27 |
+| C13 | Completion signal | Clear | AC1–AC28 |
 
 ## Clarifications
 
