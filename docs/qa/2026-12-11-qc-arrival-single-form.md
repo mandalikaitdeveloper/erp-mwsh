@@ -3,7 +3,7 @@
 Date: 2026-12-11 · Branch: `feature/qc-arrival-single-form` · Plan: [2026-12-11-qc-arrival-single-form](../plans/2026-12-11-qc-arrival-single-form.md)
 Modules: [purchase/shipment-arrival](../modules/purchase/shipment-arrival/README.md), neighbors [purchase/tracking](../modules/purchase/tracking/README.md), [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md), [qc/arrival-document](../modules/qc/arrival-document/README.md)
 Head commit: `310a3cc12` (reviewed code head `bd9c67590`; later commits are docs only) · Team mode: team · QA holder: mikaeladityan
-Result: PASS · Sign-off: pending (QA final review round)
+Result: PASS · Sign-off: QA (mikaeladityan), 2026-12-11
 
 ## Environment
 
@@ -215,4 +215,4 @@ No high or medium finding is open. No BR or AC lacks a proving test.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 - [x] Live browser QA rows added and PASS (L1–L10).
 
-Sign-off: pending
+Sign-off: QA (mikaeladityan), 2026-12-11. Final verify on f396b3e98 code (head c4973d999, later commits docs only): api test 9914 pass, test:migration 540 pass, web gate 4730 pass, web test:ui 3964 pass, parity --strict 0 error, check:security PASS (109 changed files, 2 scopes). QA final review r1 APPROVED with one low finding fixed (`docs/reviews/2026-12-11-qc-arrival-single-form-qa-final-r1.md`). Accepted risk for the user: Q1 (low).
