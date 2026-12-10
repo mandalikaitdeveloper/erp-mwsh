@@ -277,6 +277,8 @@ export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   quantity: z.number().positive(),
   // Additive: the room the Tandai Tiba dialog offers for this PO item (receipt flow BR5).
   arrival_room_qty: z.number().nonnegative().optional(),
+  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
+  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
 export type ResponsePurchaseTrackingShipmentItemDTO = z.infer<typeof ResponsePurchaseTrackingShipmentItemSchema>;
 
@@ -419,6 +421,8 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   // Shippable quantity (BR31): arrival room minus the other shipments that have not arrived.
   shippable_qty: z.number().nonnegative(),
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
+  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
+  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
 export type ResponsePurchaseTrackingItemDTO = z.infer<typeof ResponsePurchaseTrackingItemSchema>;
 
