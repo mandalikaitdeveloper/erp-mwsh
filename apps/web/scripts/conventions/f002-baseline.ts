@@ -2,7 +2,7 @@
 // `useForm*` or `useAction*` (F002, FD10).
 // Entry format: "<path under apps/web>#<hook name>". A stale entry fails the check: delete it when the
 // hook is renamed or removed. Never add a new entry; name a new hook `useForm*` or `useAction*`.
-// The first 22 entries are the QC hooks that wrap `useQCMutation`. The rest are the direct `useMutation` hooks
+// The first 21 entries are the QC hooks that wrap `useQCMutation`. The rest are the direct `useMutation` hooks
 // (T8; the plan expected nine, the checker finds 24). Renaming is a non-goal of the stock refactor.
 export const F002_BASELINE: ReadonlySet<string> = new Set([
     "src/features/qc/attachment/use.attachment.ts#useAttachmentUpload",
@@ -17,7 +17,6 @@ export const F002_BASELINE: ReadonlySet<string> = new Set([
     "src/features/qc/handover/use.handover.ts#useHandoverCancel",
     "src/features/qc/handover/use.handover.ts#useHandoverReverse",
     "src/features/qc/incoming/use.incoming.ts#useIncomingEdit",
-    "src/features/qc/incoming/use.incoming.ts#useIncomingReceive",
     "src/features/qc/incoming/use.incoming.ts#useIncomingCount",
     "src/features/qc/incoming/use.incoming.ts#useIncomingCorrect",
     "src/features/qc/incoming/use.incoming.ts#useIncomingCancel",

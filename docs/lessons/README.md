@@ -563,3 +563,6 @@ Lesson ids on staging differ from main for these lessons:
 | L523 | 2026-12-09 | process | Call a failure pre-existing only when it also fails on the PR base commit, not on the Fork SHA. | pre-existing, failure, base, fork, contract, lock | active |
 | L524 | 2026-12-09 | backend | Import waitForLockWaiters from src/test/fixtures/race.ts; never count pg_stat_activity without datname = current_database(). | pg_stat_activity, current_database, datname, lockWaiters, waitForLockWaiters, race, parallel, flaky, ADR-0011 | active |
 | L525 | 2026-12-09 | docs | When a business rule names a UI column, list its screens and assert that header in a UI test. | BR, column, header, wireframe, ui.md, QA, group-table, Stok | active |
+| L526 | 2026-12-10 | tooling | Run reviewers on the cli reviewer row with codex exec -o when the full reply matters. | orca, worker_done, reviewer, truncated, codex | active |
+| L527 | 2026-12-10 | process | Grep every caller of a changed service function before a plan note claims fixtures cover them. | plan, callers, fixtures, receive, undercount | active |
+| L528 | 2026-12-10 | docs | Check each AC setup against the state guards of the code before Ready. | acceptance, example, setup, guard, qc | active |

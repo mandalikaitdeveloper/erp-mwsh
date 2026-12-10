@@ -1,6 +1,4 @@
-import { useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import type { ColumnDef } from "@tanstack/react-table";
+import { useState } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -10,38 +8,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { qcIncomingCreatePermissions } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { formatQuantity } from "@/lib/utils";
-import { useTrackingShipments } from "../use.tracking";
+import { useTrackingShipments, type TrackingShipmentAttemptSlot } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
-import { formatTrackingDate } from "../tracking-format";
-import { TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES } from "../tracking.labels";
 import { TrackingArrivalSheet } from "./tracking-arrival-sheet";
-import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
+import { TrackingShipmentCard } from "./tracking-shipment-card";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 
 const TAKE = 10;
-const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
-
-function statusOf(shipment: ResponsePurchaseTrackingShipmentDTO): string {
-    if (shipment.arrived_on !== null) return shipment.qc_incoming ? `${TRACKING_SHIPMENT_STATUS_LABELS.arrived} · ${shipment.qc_incoming.code}` : TRACKING_SHIPMENT_STATUS_LABELS.arrived;
-    return shipment.is_shipped ? TRACKING_SHIPMENT_STATUS_LABELS.shipped : TRACKING_SHIPMENT_STATUS_LABELS.notShipped;
-}
-
-type ShipmentStatusProps = { shipment: ResponsePurchaseTrackingShipmentDTO };
-
-/** Status of one shipment. The overdue days and the missing ETA come from the server. */
-function ShipmentStatus({ shipment }: ShipmentStatusProps) {
-    const statusTone = shipment.arrived_on !== null ? TRACKING_STATUS_PILL_CLASSES.success : shipment.is_shipped ? TRACKING_STATUS_PILL_CLASSES.info : TRACKING_STATUS_PILL_CLASSES.neutral;
-    return (
-        <div className="flex flex-col items-start gap-1">
-            <span className={`${PILL} ${statusTone}`}>{statusOf(shipment)}</span>
-            {shipment.overdue_days !== null && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.warning}`}>Terlambat {shipment.overdue_days} hari</span>}
-            {shipment.missing_eta && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.neutral}`}>{TRACKING_MISSING_ETA_LABEL}</span>}
-        </div>
-    );
-}
 
 export type TrackingShipmentsSectionProps = {
     poSlug: string;
@@ -54,9 +29,13 @@ export type TrackingShipmentsSectionProps = {
     savedRefreshFailed?: boolean;
     savedRefreshRetrying?: boolean;
     onRetrySavedRefresh?: () => void;
+    /** The attempt slot of the PO, shared with the shipment sheets (FS12). A section that stands alone keeps none. */
+    slot?: TrackingShipmentAttemptSlot;
+    /** A confirmed arrival whose refresh failed: reported for the shipment, the page keeps the saved-but-stale notice. */
+    onArrivalRefreshResult?: (shipmentSlug: string, fresh: boolean) => void;
 };
 
-export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvailable, onOpenShipment, savedRefreshFailed = false, savedRefreshRetrying = false, onRetrySavedRefresh }: TrackingShipmentsSectionProps) {
+export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvailable, onOpenShipment, savedRefreshFailed = false, savedRefreshRetrying = false, onRetrySavedRefresh, slot, onArrivalRefreshResult }: TrackingShipmentsSectionProps) {
     const [page, setPage] = useState(1);
     const [arriving, setArriving] = useState<ResponsePurchaseTrackingShipmentDTO | null>(null);
     const { hasAll, has } = usePermissions();
@@ -68,48 +47,6 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
     // A terminal error hides the cached rows and their links; a temporary one keeps them.
     const terminal = query.isError && isTerminalTrackingError(query.error);
-
-    const columns = useMemo<ColumnDef<ResponsePurchaseTrackingShipmentDTO>[]>(
-        () => [
-            { id: "method", header: "Metode", cell: ({ row }) => <span className="text-sm font-medium">{row.original.transport_method}</span> },
-            { id: "reference", header: "Referensi", cell: ({ row }) => <span className="text-sm">{row.original.reference ?? "—"}</span> },
-            {
-                id: "items",
-                header: "Item",
-                cell: ({ row }) => (
-                    <div className="text-xs">
-                        {row.original.items.map((entry) => <div key={entry.po_item_slug}>{entry.rm_name} × {formatQuantity(entry.quantity)}{entry.unit ? ` ${entry.unit}` : ""}</div>)}
-                    </div>
-                ),
-            },
-            { id: "shipped_on", header: "Tanggal Kirim", cell: ({ row }) => <span className="tabular-nums">{formatTrackingDate(row.original.shipped_on)}</span> },
-            { id: "eta_date", header: "ETA", cell: ({ row }) => <span className="tabular-nums">{formatTrackingDate(row.original.eta_date)}</span> },
-            { id: "arrived_on", header: "Tanggal Tiba", cell: ({ row }) => <span className="tabular-nums">{formatTrackingDate(row.original.arrived_on)}</span> },
-            { id: "status", header: "Status", cell: ({ row }) => <ShipmentStatus shipment={row.original} /> },
-            {
-                id: "action",
-                header: "Aksi",
-                cell: ({ row }) => {
-                    const entry = row.original;
-                    const name = entry.reference ?? entry.transport_method;
-                    const arrived = entry.arrived_on !== null;
-                    return (
-                        <div className="flex flex-wrap items-center gap-2">
-                            {!arrived && canArrive && <Button type="button" size="sm" variant="outline" aria-label={`Tandai tiba pengiriman ${name}`} onClick={() => setArriving(entry)}>Tandai Tiba</Button>}
-                            {arrived && entry.qc_incoming && canOpenIncoming && (
-                                <Button asChild variant="outline" size="sm">
-                                    <Link to="/qc/incoming/$slug" params={{ slug: entry.qc_incoming.slug }} aria-label={`Buka dokumen QC ${entry.qc_incoming.code}`}>{entry.qc_incoming.code}</Link>
-                                </Button>
-                            )}
-                            {/* Writers can edit shipment fields after arrival; item quantities stay locked. */}
-                            <Button type="button" variant="outline" size="sm" aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${name}`} onClick={() => onOpenShipment(entry.slug)}>{canWrite ? "Ubah" : "Lihat"}</Button>
-                        </div>
-                    );
-                },
-            },
-        ],
-        [poSlug, canWrite, canArrive, canOpenIncoming, onOpenShipment],
-    );
 
     return (
         <>
@@ -136,13 +73,34 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
                 </p>
             ) : (
                 <>
-                    <TrackingDataTable tableId="purchase-tracking-shipments" columns={columns} data={query.data.items} getRowId={(row) => row.slug} />
+                    <div className="flex flex-col gap-3">
+                        {query.data.items.map((entry) => (
+                            <TrackingShipmentCard
+                                key={entry.slug}
+                                shipment={entry}
+                                canWrite={canWrite}
+                                canArrive={canArrive}
+                                canOpenIncoming={canOpenIncoming}
+                                onArrive={setArriving}
+                                onOpenShipment={onOpenShipment}
+                            />
+                        ))}
+                    </div>
                     <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
                 </>
             )}
                 </CardContent>
             </Card>
-            {arriving !== null && <TrackingArrivalSheet open onOpenChange={(open) => { if (!open) setArriving(null); }} poSlug={poSlug} shipment={arriving} />}
+            {arriving !== null && (
+                <TrackingArrivalSheet
+                    open
+                    onOpenChange={(open) => { if (!open) setArriving(null); }}
+                    poSlug={poSlug}
+                    shipment={arriving}
+                    slot={slot}
+                    onRefreshResult={(fresh) => onArrivalRefreshResult?.(arriving.slug, fresh)}
+                />
+            )}
         </>
     );
 }

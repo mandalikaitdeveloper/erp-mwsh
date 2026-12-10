@@ -350,21 +350,31 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
             .rejects.toMatchObject({ code: "QC_ATTACHMENT_LOCKED", statusCode: 409 });
     });
 
-    test("before the receive one Surat Jalan file stays: a second one may go (AC10), the last may not (AC11)", async () => {
-        // The arrival starts with the Surat Jalan file of its create.
+    test("AC14: before the receive, the last Surat Jalan file goes when one Packing List file stays", async () => {
+        // The arrival starts with the Surat Jalan file of its create; one Packing List file is added.
         const { slug, initialSj } = await seedAwaiting();
-        const second = await addFile(slug, "SURAT_JALAN");
         const packing = await addFile(slug, "PACKING_LIST");
 
-        const removed = await attachmentService.remove("INCOMING", slug, second.slug, await removeInput(slug), SYSTEM_ACTOR);
+        const removed = await attachmentService.remove("INCOMING", slug, initialSj, await removeInput(slug), SYSTEM_ACTOR);
         expect(removed.attachment.deleted_at).not.toBeNull();
-        await expect(attachmentService.remove("INCOMING", slug, initialSj, await removeInput(slug), SYSTEM_ACTOR))
-            .rejects.toMatchObject({ code: "QC_SJ_DOCUMENT_REQUIRED", statusCode: 400 });
-        // A Packing List file goes while one Surat Jalan file stays.
-        const packingRemoved = await attachmentService.remove("INCOMING", slug, packing.slug, await removeInput(slug), SYSTEM_ACTOR);
-        expect(packingRemoved.attachment.deleted_at).not.toBeNull();
         const active = await prisma.qCAttachment.findMany({ where: { incoming: { slug }, deleted_at: null }, select: { slug: true, document_type: true } });
-        expect(active).toEqual([{ slug: initialSj, document_type: "SURAT_JALAN" }]);
+        expect(active).toEqual([{ slug: packing.slug, document_type: "PACKING_LIST" }]);
+    });
+
+    test("AC13: before the receive, the last Packing List file goes only when a Surat Jalan file stays; the refusal names the rule", async () => {
+        // The state of an arrival with one Packing List file only: the Surat Jalan file goes first (AC14).
+        const { slug, initialSj } = await seedAwaiting();
+        const packing = await addFile(slug, "PACKING_LIST");
+        await attachmentService.remove("INCOMING", slug, initialSj, await removeInput(slug), SYSTEM_ACTOR);
+
+        await expect(attachmentService.remove("INCOMING", slug, packing.slug, await removeInput(slug), SYSTEM_ACTOR))
+            .rejects.toMatchObject({
+                code: "QC_ARRIVAL_DOCUMENT_REQUIRED",
+                statusCode: 400,
+                message: "Minimal satu file Surat Jalan atau Packing List harus tetap ada",
+            });
+        const active = await prisma.qCAttachment.count({ where: { incoming: { slug }, deleted_at: null } });
+        expect(active).toBe(1);
     });
 
     test("two parallel deletes of the last two Surat Jalan files leave one active file (AB3)", async () => {
@@ -380,8 +390,25 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
         ]);
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const refused = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-        expect(["STALE_VERSION", "QC_SJ_DOCUMENT_REQUIRED"]).toContain(refused?.reason?.code);
+        expect(["STALE_VERSION", "QC_ARRIVAL_DOCUMENT_REQUIRED"]).toContain(refused?.reason?.code);
         expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, document_type: "SURAT_JALAN", deleted_at: null } })).toBe(1);
+    });
+
+    test("AB5: two parallel deletes of the last Surat Jalan file and the last Packing List file leave one file of either type", async () => {
+        const { slug, initialSj } = await seedAwaiting();
+        const packing = await addFile(slug, "PACKING_LIST");
+        const version = await versionOfSlug(slug);
+        const body = () => ({ expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" });
+
+        const results = await Promise.allSettled([
+            attachmentService.remove("INCOMING", slug, initialSj, body(), SYSTEM_ACTOR),
+            attachmentService.remove("INCOMING", slug, packing.slug, body(), SYSTEM_ACTOR),
+        ]);
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const refused = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+        expect(["STALE_VERSION", "QC_ARRIVAL_DOCUMENT_REQUIRED"]).toContain(refused?.reason?.code);
+        const active = await prisma.qCAttachment.count({ where: { incoming: { slug }, deleted_at: null, document_type: { in: ["SURAT_JALAN", "PACKING_LIST"] } } });
+        expect(active).toBe(1);
     });
 
     // AB4. The receive needs a purchase receipt row, so the held transaction moves the status with the cancel fields instead:

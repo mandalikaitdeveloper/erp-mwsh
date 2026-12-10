@@ -6,6 +6,7 @@ import type {
 import type { FieldPath } from "react-hook-form";
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { keepRows, optionalText } from "../qc-form";
 
 // Form rows of the Incoming dialogs (an arrival is created from Tracking, not here). Number inputs give null when blank.
@@ -45,9 +46,14 @@ const filled = (value: number | null): value is number => value !== null && valu
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 export const SJ_FILE_REQUIRED_MESSAGE = "File Surat Jalan wajib diunggah";
-const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.";
+export const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.";
 const TOTAL_TOO_LARGE_MESSAGE = "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman dokumen QC.";
 const SUPPORTED_MIME: readonly string[] = QC_ATTACHMENT_MIME_TYPES;
+
+// The kind of a file in the arrival document area (the API document types).
+export const ARRIVAL_DOCUMENT_KINDS = ["SURAT_JALAN", "PACKING_LIST"] as const;
+export type ArrivalDocumentKind = (typeof ARRIVAL_DOCUMENT_KINDS)[number];
+export type ArrivalDocument = { selection: QCFileSelection; kind: ArrivalDocumentKind };
 
 export type ArrivalFileArea = "sj" | "packing_list";
 

@@ -124,7 +124,12 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     // A restored sheet shows the pending payload. The saved shipment stays the base of the dirty check, so a form that
     // unlocks after a rejected resend still asks before it drops what the user entered.
     const baseValues = shipmentFormDefaults(base.shipment, base.detail.items);
-    const [restoredValues] = useState(() => (restoredAttempt === null ? undefined : shipmentFormWithAttempt(baseValues, restoredAttempt.payload.variables.body)));
+    // An arrival attempt belongs to the Tandai Tiba sheet, never to this form (its body has no shipment fields).
+    const [restoredValues] = useState(() => {
+        const command = restoredAttempt?.payload;
+        if (command === undefined || command.kind === "arrival") return undefined;
+        return shipmentFormWithAttempt(baseValues, command.variables.body);
+    });
     const form = useForm<ShipmentFormValues>({
         resolver,
         defaultValues: baseValues,
@@ -149,7 +154,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
 
     // The detail replaces this page in the history, so the back button never reopens a finished form.
     const done = (message: string) => {
-        notify({ title: "Pelacakan PO", message });
+        notify({ title: "PO Tracking", message });
         allowClose.current = true;
         onOpenChange(false);
     };
@@ -216,8 +221,10 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     const [shownRejectionKey, setShownRejectionKey] = useState<string | null>(null);
     useEffect(() => {
         if (rejection === null) return;
-        const body = rejection.attempt.payload.variables.body;
-        fail(rejection.error, (body.items ?? []).map((entry) => entry.po_item_slug));
+        // This sheet never owns an arrival attempt, so the payload is a shipment create or update.
+        const { payload } = rejection.attempt;
+        const submittedSlugs = payload.kind === "arrival" ? [] : (payload.variables.body.items ?? []).map((entry) => entry.po_item_slug);
+        fail(rejection.error, submittedSlugs);
         setShownRejectionKey(rejection.key);
     }, [rejectionKey]);
     // The slot is freed in the effect after the render that holds the message, never before the user can see it.

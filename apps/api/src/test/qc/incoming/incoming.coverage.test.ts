@@ -18,6 +18,8 @@ import {
     seedCoverageWarehouse,
 } from "./incoming.coverage.fixture.js";
 import { day, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
+import { attachSjFile } from "../qc.fixture.js";
+import { arrivalRoomQty, toItemQuantities } from "../../../lib/purchase-coverage/coverage.js";
 
 // bun test --serial src/test/qc/incoming/incoming.coverage.test.ts
 // Receipt flow T5: a COUNT incoming posts HOLD at the physical receipt and supplier coverage at the QC count
@@ -189,6 +191,7 @@ describe("AC17: a LEGACY incoming keeps today's postings (BR12)", () => {
         const ctx = await seedQcContext({ ordered: [1000] });
         try {
             const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 300 }] }), SYSTEM_ACTOR);
+            await attachSjFile(incoming.slug);
             const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { coverage_rule: true } });
             expect(stored.coverage_rule).toBe("LEGACY");
 
@@ -317,5 +320,22 @@ describe("T07: held-lock races on the PO row", () => {
         if (!failure.ok) expect(failure.error).toMatchObject({ statusCode: 409 });
         expect(await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: po.po_id } })).toBe(1);
         expect(num((await coverageOf(po)).supplier_received_qty)).toBe(580);
+    });
+});
+
+describe("AC19: the Purchase, Tracking, and QC Incoming Open quantity does not change (BR7)", () => {
+    test("AC19: PO-A with 60 received and not counted shows Open 100 and Dalam QC 60 in the coverage read and the arrival room", async () => {
+        const po = await seedCountPo(100);
+        const warehouse = await seedCoverageWarehouse();
+        const { incomingSlug } = await arriveShipmentOf(po, 60, warehouse);
+        await receivePhysical(po, incomingSlug, 60);
+
+        const coverage = await coverageOf(po);
+        const quantities = toItemQuantities(coverage);
+
+        expect([quantities.open_qty, quantities.in_qc_qty]).toEqual([100, 60]);
+        expect(num(coverage.open_qty)).toBe(100);
+        expect(num(coverage.hold_qty)).toBe(60);
+        expect(num(arrivalRoomQty(coverage))).toBe(40);
     });
 });

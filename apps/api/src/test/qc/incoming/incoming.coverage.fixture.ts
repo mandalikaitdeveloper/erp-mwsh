@@ -24,13 +24,23 @@ export const seedCountPo = async (ordered: number): Promise<TrackingPoFixture> =
     return po;
 };
 
+/**
+ * The destination of a coverage arrival: an active STANDARD RM warehouse (BR12). The arrival also needs one active
+ * QC_INCOMING warehouse for its QC documents (A6); one is created here when the fixture has none.
+ */
 export const seedCoverageWarehouse = async (): Promise<string> => {
     const tag = crypto.randomUUID().slice(0, 8);
-    const warehouse = await prisma.warehouse.create({
-        data: { slug: `${COVERAGE_WAREHOUSE_PREFIX}${tag}`, name: `QC Coverage ${tag}`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: "cov5-fixture@test.local" },
+    const destination = await prisma.warehouse.create({
+        data: { slug: `${COVERAGE_WAREHOUSE_PREFIX}${tag}`, name: `Coverage destination ${tag}`, type: ["RAW_MATERIAL"], stock_role: "STANDARD", updated_by: "cov5-fixture@test.local" },
         select: { slug: true },
     });
-    return warehouse.slug;
+    const qc = await prisma.warehouse.findFirst({ where: { stock_role: "QC_INCOMING", deleted_at: null, slug: { startsWith: COVERAGE_WAREHOUSE_PREFIX } }, select: { id: true } });
+    if (!qc) {
+        await prisma.warehouse.create({
+            data: { slug: `${COVERAGE_WAREHOUSE_PREFIX}qc-${tag}`, name: `QC Coverage ${tag}`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: "cov5-fixture@test.local" },
+        });
+    }
+    return destination.slug;
 };
 
 /** Removes the QC rows, the receipt and stock rows of the seeded POs, the tracking rows, and the QC warehouses. */
@@ -54,15 +64,19 @@ export const arriveShipmentOf = async (po: TrackingPoFixture, qty: number, wareh
     return { shipment, incomingSlug: arrival.qc_incoming.slug };
 };
 
-export const arriveRaw = (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, reference = "SJ-COV5", expectedRevision = 1) =>
-    trackingService.arriveShipment(po.po_slug, shipmentSlug, {
+export const arriveRaw = async (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, reference = "SJ-COV5", expectedRevision = 1) => {
+    const result = await trackingService.arriveShipment(po.po_slug, shipmentSlug, {
         idempotency_key: crypto.randomUUID(),
         expected_revision: expectedRevision,
         arrived_on: jakartaDate(),
-        qc_warehouse_slug: warehouse,
+        destination_warehouse_slug: warehouse,
         sj_number: reference,
         sj_date: jakartaDate(),
     }, ARRIVER, arrivalFiles());
+    // Old flow on purpose (BR20): these fixtures keep the COUNT rule that a part A arrival had. A DIRECT arrival is part B.
+    await prisma.qCIncoming.update({ where: { slug: result.arrival.qc_incoming.slug }, data: { coverage_rule: "COUNT" } });
+    return result;
+};
 
 export type IncomingView = Awaited<ReturnType<typeof incomingService.detail>>;
 

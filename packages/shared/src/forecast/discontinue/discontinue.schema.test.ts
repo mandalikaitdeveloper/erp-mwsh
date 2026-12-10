@@ -130,6 +130,12 @@ describe("loss response (BR6, BR7)", () => {
     expect(ResponseDiscontinueLossSchema.parse(loss).rows).toHaveLength(1);
   });
 
+  test("in_qc is optional on a loss row and non-negative (BR8)", () => {
+    expect(ok(ResponseDiscontinueLossSchema, loss)).toBe(true);
+    expect(ResponseDiscontinueLossSchema.parse({ ...loss, rows: [{ ...lossRow, in_qc: 4 }] }).rows[0]?.in_qc).toBe(4);
+    expect(ok(ResponseDiscontinueLossSchema, { ...loss, rows: [{ ...lossRow, in_qc: -1 }] })).toBe(false);
+  });
+
   test("a row without a price has null price and null values (BR7)", () => {
     const unpriced = { ...lossRow, unit_price: null, remaining_value: null, purchase_value: null };
     expect(ok(ResponseDiscontinueLossSchema, { ...loss, rows: [unpriced], missing_prices: 1 })).toBe(true);
@@ -182,6 +188,12 @@ describe("material row response (BR8)", () => {
   test("parses a row with and without a Discontinue Work Order", () => {
     expect(ResponseDiscontinueMaterialSchema.parse(row).work_order?.id).toBe(7);
     expect(ResponseDiscontinueMaterialSchema.parse({ ...row, work_order: null }).work_order).toBeNull();
+  });
+
+  test("in_qc is optional on a material row and non-negative (BR8)", () => {
+    expect(ResponseDiscontinueMaterialSchema.parse(row).in_qc).toBeUndefined();
+    expect(ResponseDiscontinueMaterialSchema.parse({ ...row, in_qc: 3 }).in_qc).toBe(3);
+    expect(ok(ResponseDiscontinueMaterialSchema, { ...row, in_qc: -1 })).toBe(false);
   });
 
   test("note is optional and nullable (rm-notes BR1, H06)", () => {
@@ -277,6 +289,8 @@ describe("material report request (BR12, S18)", () => {
 
   test("columns come from DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS and are unique", () => {
     expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS).toContain("recommendation");
+    expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.indexOf("in_qc")).toBe(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.indexOf("stock") + 1);
+    expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["rm_code", "in_qc"] })).toBe(true);
     // rm-notes A1: the "Catatan" column of the material CSV, last in the display order.
     expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.at(-1)).toBe("note");
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["rm_code", "recommendation"] })).toBe(true);

@@ -34,7 +34,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         content: 'notranslate',
       },
       {
-        title: `${appEnv.titlePrefix}${brand.name} — Dashboard`,
+        // The page title sets the browser title after hydration (PageTitleProvider); this is the first paint only.
+        title: `${appEnv.titlePrefix}${brand.name}`,
       },
     ],
     links: [

@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
 import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
-import { QCStatusBadge } from "@/features/qc/components/qc-ui";
+import { QCStatusBadge, formatSjNumber } from "@/features/qc/components/qc-ui";
 
 type Row = ResponseQCIncomingDTO;
 
@@ -24,7 +24,7 @@ export function IncomingListTable({ rows, total, search, onPage, onTake }: {
           <Link to="/qc/incoming/$slug" params={{ slug: row.original.slug }} search={{ queue: search }} className="font-mono text-sm font-bold text-info hover:underline">
             {row.original.incoming_number}
           </Link>
-          <span className="text-xs text-muted-foreground">{row.original.sj_number}</span>
+          <span className="text-xs text-muted-foreground">{formatSjNumber(row.original.sj_number)}</span>
         </div>
       ),
     },

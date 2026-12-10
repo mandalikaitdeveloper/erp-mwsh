@@ -45,7 +45,7 @@ describe("tracking.service reads", () => {
             () => trackingService.shipments("po-a", { page: 1, take: 10 }),
             () => trackingService.shipment("po-a", "ship-a"),
             () => trackingService.changes("po-a", { page: 1, take: 25 }),
-            () => trackingService.qcWarehouses(),
+            () => trackingService.destinationWarehouses(),
         ]) {
             apiFetchMock.mockResolvedValueOnce({ unexpected: true });
             await expect(read()).rejects.toMatchObject({ status: 500, message: expect.stringContaining("Respons server tidak dapat dibaca") });
@@ -85,17 +85,22 @@ describe("tracking.service reads", () => {
         expect(result.items[0]?.operation).toBe("SET");
     });
 
-    test("qcWarehouses calls GET /purchase/tracking/qc-warehouses and parses active QC warehouse options (BR17, AC22)", async () => {
+    test("AC29: destinationWarehouses calls GET /purchase/tracking/destination-warehouses and parses slug, name and kind", async () => {
         apiFetchMock.mockResolvedValueOnce([
-            { slug: "qc-pusat", name: "QC Incoming Pusat" },
-            { slug: "qc-utara", name: "QC Incoming Utara" },
+            { slug: "rm-a", name: "Gudang RM A", kind: "RM" },
+            { slug: "fg-a", name: "Gudang FG A", kind: "FG" },
         ]);
-        const result = await trackingService.qcWarehouses();
-        expect(calls()).toEqual([["/purchase/tracking/qc-warehouses"]]);
+        const result = await trackingService.destinationWarehouses();
+        expect(calls()).toEqual([["/purchase/tracking/destination-warehouses"]]);
         expect(result).toEqual([
-            { slug: "qc-pusat", name: "QC Incoming Pusat" },
-            { slug: "qc-utara", name: "QC Incoming Utara" },
+            { slug: "rm-a", name: "Gudang RM A", kind: "RM" },
+            { slug: "fg-a", name: "Gudang FG A", kind: "FG" },
         ]);
+    });
+
+    test("AC29: destinationWarehouses refuses a kind outside RM and FG as a generic API error", async () => {
+        apiFetchMock.mockResolvedValueOnce([{ slug: "qc-pusat", name: "QC Incoming Pusat", kind: "QC" }]);
+        await expect(trackingService.destinationWarehouses()).rejects.toMatchObject({ status: 500 });
     });
 });
 

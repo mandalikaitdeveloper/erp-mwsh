@@ -18,7 +18,8 @@ const body = {
     idempotency_key: KEY,
     expected_revision: 3,
     arrived_on: "2026-11-21",
-    qc_warehouse_slug: "qc-pusat",
+    destination_warehouse_slug: "rm-a",
+    items: [{ po_item_slug: "poi-kt-1", destination_warehouse_slug: "fg-a" }],
     sj_number: "SJ-OASE-0001",
     sj_date: "2026-11-21",
     notes: "Datang pagi",
@@ -64,7 +65,7 @@ describe("tracking.service arrival", () => {
         });
         expect(calls()).toHaveLength(1);
         expect(calls()[0]?.[0]).toBe("/purchase/tracking/po%2Fa%20b/shipments/ship%2Fa/arrival");
-        expect(calls()[0]?.[1]).toEqual({ method: "POST", formData: expect.any(FormData) });
+        expect(calls()[0]?.[1]).toEqual({ method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true });
         expect(calls()[0]?.[1]).not.toHaveProperty("json");
         const form = sentForm();
         expect([...form.keys()]).toEqual(["payload", "sj_files", "sj_files", "packing_list_files"]);
@@ -74,6 +75,15 @@ describe("tracking.service arrival", () => {
         expect(result.qc_incoming).toEqual({ slug: "qci-1", code: "QCI-0003", status: "AWAITING_RECEIPT" });
         expect(result.arrived_on).toBeInstanceOf(Date);
         expect(result.revision).toBe(4);
+    });
+
+    test("AC30: the payload part carries the RM destination and the Kertas Tester override, and no QC warehouse", async () => {
+        apiFetchMock.mockResolvedValueOnce(arrival());
+        await trackingService.arrival("po-a", "ship-a", input());
+        const sent = JSON.parse(sentForm().get("payload") as string) as Record<string, unknown>;
+        expect(sent).toEqual(body);
+        expect(sent).toMatchObject({ destination_warehouse_slug: "rm-a", items: [{ po_item_slug: "poi-kt-1", destination_warehouse_slug: "fg-a" }] });
+        expect(sent).not.toHaveProperty("qc_warehouse_slug");
     });
 
     test("the part names are the constants of the shared contract", () => {

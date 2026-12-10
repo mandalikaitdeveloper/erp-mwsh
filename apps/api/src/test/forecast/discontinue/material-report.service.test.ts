@@ -57,9 +57,9 @@ describe("BR12 material CSV", () => {
 
     expect(csv.startsWith("﻿")).toBe(true);
     const lines = csv.slice(1).split("\r\n");
-    expect(lines[0]).toBe("Kode RM,Nama RM,Satuan,Stok,Open PO,Total Kebutuhan,Rekomendasi,Status Work Order,Kuantitas Work Order,Catatan");
-    expect(lines[1]).toBe(`${a.barcode},${a.name},KG,0,0,10,10,,,`);
-    expect(lines[2]).toBe(`${s.barcode},"'=SUM(1,2)",KG,0,0,20,20,APPROVED,20,`);
+    expect(lines[0]).toBe("Kode RM,Nama RM,Satuan,Stok,Di QC,Open PO,Total Kebutuhan,Rekomendasi,Status Work Order,Kuantitas Work Order,Catatan");
+    expect(lines[1]).toBe(`${a.barcode},${a.name},KG,0,0,0,10,10,,,`);
+    expect(lines[2]).toBe(`${s.barcode},"'=SUM(1,2)",KG,0,0,0,20,20,APPROVED,20,`);
     expect(lines[3]).toBe("");
   });
 

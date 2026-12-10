@@ -217,8 +217,8 @@ const CATALOG = {
     localCandidateApprove: { key: "purchase:po:local:candidate-approve", description: "Approve Work Order kandidat RM local", group: "Purchase Order — Local" },
     localCandidateCorrection: { key: "purchase:po:local:candidate-correction", description: "Isi dan edit usulan koreksi kandidat RM local", group: "Purchase Order — Local" },
     // Tracking needs one of these keys plus at least one PO category read key; the category key sets the scope.
-    trackingRead: { key: "purchase:tracking:read", description: "Lihat pelacakan Purchase Order", group: "Purchase Order — Pelacakan" },
-    trackingWrite: { key: "purchase:tracking:write", description: "Catat produksi dan pengiriman pelacakan Purchase Order", group: "Purchase Order — Pelacakan" },
+    trackingRead: { key: "purchase:tracking:read", description: "Lihat PO Tracking Purchase Order", group: "Purchase Order — PO Tracking" },
+    trackingWrite: { key: "purchase:tracking:write", description: "Catat produksi dan pengiriman PO Tracking Purchase Order", group: "Purchase Order — PO Tracking" },
   },
   // QC access that shows PO references also needs the Purchase category key (read, receive, or reverse).
   // Non-system users get these keys through Role (Jabatan) permissions; no Divisi/Posisi name is hard-coded.

@@ -7,7 +7,7 @@ import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { ResponsePurchaseTrackingDetailDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 
 /**
- * Pelacakan PO access rule (UX only; the API `requirePerm` is the authority). Opening the tracker needs the tracking
+ * PO Tracking access rule (UX only; the API `requirePerm` is the authority). Opening the tracker needs the tracking
  * read key and at least one PO category read key. Writing also needs the tracking write key, and the API must report
  * a writable PO (`capabilities`).
  */

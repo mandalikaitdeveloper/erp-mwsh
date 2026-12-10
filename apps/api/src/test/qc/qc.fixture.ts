@@ -1,5 +1,29 @@
+import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
+
+// BR3 (arrival-document): a receive needs one active Surat Jalan file. A legacy fixture incoming has none, so each
+// suite that receives it calls this helper after the create. It inserts the row only; no S3 call happens.
+// The attachment row is not a stored file: the fake file_key is never read back by these suites.
+export const attachSjFile = async (incomingSlug: string, tag = crypto.randomUUID().slice(0, 8)): Promise<void> => {
+    const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { id: true } });
+    await prisma.qCAttachment.create({
+        data: {
+            slug: `qcat-sj-${tag}`,
+            owner_type: "INCOMING",
+            incoming_id: incoming.id,
+            document_type: "SURAT_JALAN",
+            title: `Surat Jalan fixture ${tag}`,
+            file_key: `qc-fixture/sj-${tag}.pdf`,
+            original_name: "sj-fixture.pdf",
+            mime_type: "application/pdf",
+            size_bytes: 1024,
+            uploaded_by: "qc-fixture@test.local",
+            idempotency_key: crypto.randomUUID(),
+            request_hash: createHash("sha256").update(`sj-fixture-${tag}`).digest("hex"),
+        },
+    });
+};
 
 // Shared QC test support. QC tables hold rows of the QC suites only, and the suites run
 // serially on one test slot, so the cleanup removes every QC row in FK order before the

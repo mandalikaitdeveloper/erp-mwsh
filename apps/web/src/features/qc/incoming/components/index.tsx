@@ -28,7 +28,7 @@ export function IncomingListPage({ search, onPatch }: {
     <div className="flex w-full flex-col gap-5">
       <QCPageHeader
         title="QC Incoming"
-        subtitle="Kedatangan dicatat dari pengiriman di Pelacakan PO."
+        subtitle="Kedatangan dicatat dari pengiriman di PO Tracking."
       />
       <QCFilterBar
         search={search.search ?? ""}
@@ -60,7 +60,7 @@ export function IncomingListPage({ search, onPatch }: {
           ) : rows.length === 0 ? (
             <QCEmpty
               title={search.search || search.status ? "Kiriman tidak ditemukan" : "Belum ada Incoming"}
-              hint={search.search || search.status ? "Periksa nomor SJ atau ubah filter tahap pemeriksaan." : "Untuk mencatat kedatangan, tandai pengiriman tiba di Pelacakan PO."}
+              hint={search.search || search.status ? "Periksa nomor SJ atau ubah filter tahap pemeriksaan." : "Untuk mencatat kedatangan, tandai pengiriman tiba di PO Tracking."}
             />
           ) : (
             <IncomingListTable

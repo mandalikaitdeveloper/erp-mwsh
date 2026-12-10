@@ -1,6 +1,8 @@
-import { Prisma, type PurchaseOrderStatus, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
 import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
 import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
+import { warehouseDestinationKind } from "../../../../../lib/warehouse-destination.js";
+import { isActivePairFg } from "../../internal/destination-warehouse.shared.js";
 import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../../../lib/purchase-coverage/coverage.js";
 import {
     nextQcNumbers,
@@ -95,9 +97,14 @@ export type ArrivalIncomingInput = {
     poId: string;
     shipment: Pick<LockedArrivalShipment, "id" | "slug" | "reference">;
     items: ReadonlyArray<{ po_item_slug: string; quantity: Prisma.Decimal }>;
-    qc_warehouse_slug: string;
-    sj_number: string;
-    sj_date: string;
+    /** The destination of every item (BR12): an active STANDARD RM warehouse, by slug. */
+    destination_warehouse_slug: string;
+    /** Kertas Tester overrides (BR13) in request order: each takes an active STANDARD FG warehouse. */
+    destination_overrides: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug: string }>;
+    /** The SJ number, or null when the arrival has none (BR2). */
+    sj_number: string | null;
+    /** The SJ date (YYYY-MM-DD), or null when the arrival has none (BR2). */
+    sj_date: string | null;
     notes?: string | undefined;
     /** The ship date (YYYY-MM-DD) that the arrival itself set, or null when the shipment already had one. */
     shipped_on_set: string | null;
@@ -110,17 +117,140 @@ export type ArrivalIncomingInput = {
 
 export type ArrivalIncoming = { id: string; slug: string; incoming_number: string; status: QCIncomingStatus };
 
-/** The QC warehouse of an arrival, under the share lock: an active RAW_MATERIAL warehouse with the QC_INCOMING role. */
-async function resolveArrivalQcWarehouse(tx: QCClient, slug: string): Promise<string> {
-    const found = await tx.warehouse.findUnique({ where: { slug }, select: { id: true } });
-    if (!found) throw qcNotFound("Gudang QC tidak ditemukan");
-    await lockStockWarehouse(tx, found.id);
-    const row = await tx.warehouse.findUnique({ where: { id: found.id }, select: { id: true, type: true, stock_role: true, deleted_at: true } });
-    if (!row || row.deleted_at !== null) throw qcNotFound("Gudang QC tidak ditemukan");
-    if (row.stock_role !== "QC_INCOMING" || !row.type.includes("RAW_MATERIAL")) {
-        throw new ValidationError(invalidQcWarehouse().message, undefined, 422, "WAREHOUSE_STOCK_ROLE_INVALID");
-    }
+/**
+ * The QC warehouse of an arrival (A6, A7): the first active RAW_MATERIAL warehouse with the QC_INCOMING role, by name.
+ * The row is locked, then read again under the lock.
+ */
+async function resolveArrivalQcWarehouse(tx: QCClient): Promise<string> {
+    const candidate = await tx.warehouse.findFirst({
+        where: { stock_role: "QC_INCOMING", deleted_at: null, type: { has: "RAW_MATERIAL" } },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true },
+    });
+    if (!candidate) throw qcNotFound("Gudang QC tidak ditemukan");
+    await lockStockWarehouse(tx, candidate.id);
+    const row = await tx.warehouse.findFirst({
+        where: { id: candidate.id, stock_role: "QC_INCOMING", deleted_at: null, type: { has: "RAW_MATERIAL" } },
+        select: { id: true },
+    });
+    if (!row) throw qcNotFound("Gudang QC tidak ditemukan");
     return row.id;
+}
+
+type ArrivalDestination = { warehouse_id: string; kind: QCDestinationKind };
+
+const destinationRefused = (path: Array<string | number>, message: string, code: string): ValidationError =>
+    new ValidationError(message, [{ path, message }], 422, code);
+
+/** Reads the destination warehouses by slug, locks them in id order (D14), then reads them again under the locks. */
+async function lockDestinationWarehouses(tx: QCClient, slugs: readonly string[]) {
+    const ids = (await tx.warehouse.findMany({ where: { slug: { in: [...slugs] } }, select: { id: true } })).map((row) => row.id).sort();
+    for (const id of ids) await lockStockWarehouse(tx, id);
+    const rows = await tx.warehouse.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, slug: true, type: true, stock_role: true, deleted_at: true },
+    });
+    return new Map(rows.map((row) => [row.slug, row]));
+}
+
+/**
+ * The destination of every item (BR12, BR13, S10). The default destination must be an active STANDARD RM warehouse,
+ * else 422 WAREHOUSE_STOCK_ROLE_INVALID. An override is allowed only for a Kertas Tester item (RM with an active paired
+ * FG) and must be an active STANDARD FG warehouse; anything else answers 422 QC_DESTINATION_NOT_ALLOWED on that item.
+ */
+export async function resolveArrivalDestinations(
+    tx: QCClient,
+    input: { items: readonly ResolvedPoItem[]; destinationSlug: string; overrides: ArrivalIncomingInput["destination_overrides"] },
+): Promise<Map<string, ArrivalDestination>> {
+    const warehouses = await lockDestinationWarehouses(tx, [input.destinationSlug, ...input.overrides.map((row) => row.destination_warehouse_slug)]);
+    const defaultWarehouse = warehouses.get(input.destinationSlug);
+    if (!defaultWarehouse || warehouseDestinationKind(defaultWarehouse) !== "RM") {
+        throw destinationRefused(["destination_warehouse_slug"], "Gudang tujuan harus gudang RM aktif (STANDARD, tipe RAW_MATERIAL)", "WAREHOUSE_STOCK_ROLE_INVALID");
+    }
+    const destinations = new Map<string, ArrivalDestination>(
+        input.items.map((item) => [item.slug, { warehouse_id: defaultWarehouse.id, kind: "RM" }]),
+    );
+    const itemBySlug = new Map(input.items.map((item) => [item.slug, item]));
+    const rms = await tx.rawMaterial.findMany({
+        where: { id: { in: input.items.map((item) => item.rm_id) } },
+        select: { id: true, paired_fg_id: true, paired_fg: { select: { status: true, deleted_at: true } } },
+    });
+    const kertasTesterIds = new Set(rms.filter((rm) => rm.paired_fg_id !== null && isActivePairFg(rm.paired_fg)).map((rm) => rm.id));
+    for (const [index, override] of input.overrides.entries()) {
+        const item = itemBySlug.get(override.po_item_slug);
+        if (!item) {
+            throw destinationRefused(["items", index, "po_item_slug"], "Item PO tidak ada pada pengiriman ini", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        const path = ["items", index, "destination_warehouse_slug"];
+        if (!kertasTesterIds.has(item.rm_id)) {
+            throw destinationRefused(path, "Item ini bukan Kertas Tester; tujuannya hanya gudang RM", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        const warehouse = warehouses.get(override.destination_warehouse_slug);
+        if (!warehouse || warehouseDestinationKind(warehouse) !== "FG") {
+            throw destinationRefused(path, "Tujuan Kertas Tester harus gudang FG aktif (STANDARD, tipe FINISH_GOODS)", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        destinations.set(item.slug, { warehouse_id: warehouse.id, kind: "FG" });
+    }
+    return destinations;
+}
+
+/** One request row of a DIRECT receive: its stored destination and the QC change of BR14, when the row names one. */
+export type ReceiveDestinationRow = {
+    po_item_slug: string;
+    rm_id: string;
+    stored_warehouse_id: string | null;
+    stored_kind: QCDestinationKind | null;
+    requested_slug: string | undefined;
+    // Index of the request row, for the error path `items.N.destination_warehouse_slug`.
+    index: number;
+};
+
+/**
+ * The destination of each received PO item of a DIRECT receive (BR14, BR15, S10). A QC change names an active STANDARD
+ * warehouse: RM for any item, FG only for a Kertas Tester item with an active FG pair. A row without a change keeps
+ * its stored destination. The warehouses are share-locked in id order (D14), then read again under the locks. Rows of
+ * one PO item must name one warehouse.
+ */
+export async function resolveReceiveDestinations(tx: QCClient, rows: readonly ReceiveDestinationRow[]): Promise<Map<string, ArrivalDestination>> {
+    const slugs = [...new Set(rows.flatMap((row) => (row.requested_slug === undefined ? [] : [row.requested_slug])))];
+    const idBySlug = new Map((await tx.warehouse.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } })).map((row) => [row.slug, row.id]));
+    const warehouseIdOf = (row: ReceiveDestinationRow): string | null =>
+        row.requested_slug === undefined ? row.stored_warehouse_id : idBySlug.get(row.requested_slug) ?? null;
+    const ids = [...new Set(rows.flatMap((row) => { const id = warehouseIdOf(row); return id === null ? [] : [id]; }))].sort();
+    for (const id of ids) await lockStockWarehouse(tx, id);
+    const warehouses = new Map((await tx.warehouse.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, type: true, stock_role: true, deleted_at: true },
+    })).map((row) => [row.id, row]));
+    const rms = await tx.rawMaterial.findMany({
+        where: { id: { in: [...new Set(rows.map((row) => row.rm_id))] } },
+        select: { id: true, paired_fg_id: true, paired_fg: { select: { status: true, deleted_at: true } } },
+    });
+    const pairedRmIds = new Set(rms.filter((rm) => rm.paired_fg_id !== null && isActivePairFg(rm.paired_fg)).map((rm) => rm.id));
+    const destinations = new Map<string, ArrivalDestination>();
+    for (const row of rows) {
+        const path = ["items", row.index, "destination_warehouse_slug"];
+        const warehouseId = warehouseIdOf(row);
+        const warehouse = warehouseId === null ? undefined : warehouses.get(warehouseId);
+        const kind = warehouse ? warehouseDestinationKind(warehouse) : null;
+        if (!warehouse || kind === null) {
+            throw destinationRefused(path, "Gudang tujuan harus gudang STANDARD aktif (tipe RAW_MATERIAL atau FINISH_GOODS)", "WAREHOUSE_STOCK_ROLE_INVALID");
+        }
+        // beb-s2 (D14): a row without a QC change keeps its stored kind. A warehouse that changed its type since the
+        // arrival is refused, so the lot never posts on another kind than the arrival chose.
+        if (row.requested_slug === undefined && kind !== row.stored_kind) {
+            throw destinationRefused(path, "Tipe gudang tujuan berubah sejak kedatangan; pilih gudang tujuan lagi", "WAREHOUSE_STOCK_ROLE_INVALID");
+        }
+        if (kind === "FG" && !pairedRmIds.has(row.rm_id)) {
+            throw destinationRefused(path, "Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        const existing = destinations.get(row.po_item_slug);
+        if (existing && existing.warehouse_id !== warehouse.id) {
+            throw destinationRefused(path, "Baris item yang sama harus memakai gudang tujuan yang sama", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        destinations.set(row.po_item_slug, { warehouse_id: warehouse.id, kind });
+    }
+    return destinations;
 }
 
 /**
@@ -143,8 +273,39 @@ async function assertArrivalRoom(tx: QCClient, items: readonly ResolvedPoItem[],
 }
 
 /**
- * Creates the QC incoming of one Tracking arrival: SJ qty and allocation equal the shipment quantity, no destination
- * (BR7), linked to the shipment (BR9). The caller holds the PO and shipment locks and writes the tracking rows.
+ * Inserts the stored files of one incoming as attachment rows in one statement (no N+1). The title comes from the
+ * caller. Each file gets a later created_at, so the detail lists the files in upload order. Used by the arrival and by
+ * the receive (plan N2).
+ */
+export async function createIncomingAttachments(
+    tx: QCClient,
+    input: { incomingId: string; files: readonly StoredArrivalFile[]; title: (file: StoredArrivalFile) => string; uploadedBy: string },
+) {
+    const uploadedAt = Date.now();
+    return tx.qCAttachment.createManyAndReturn({
+        data: input.files.map((item, index) => ({
+            slug: `qcat-${crypto.randomUUID()}`,
+            owner_type: "INCOMING" as const,
+            incoming_id: input.incomingId,
+            document_type: item.kind,
+            title: input.title(item).slice(0, 120),
+            file_key: item.key,
+            original_name: item.name.slice(0, 255),
+            mime_type: item.mime,
+            size_bytes: item.size,
+            uploaded_by: input.uploadedBy,
+            // The incoming operation owns the replay; this key is never used again by the upload route.
+            idempotency_key: crypto.randomUUID(),
+            request_hash: item.sha256,
+            created_at: new Date(uploadedAt + index),
+        })),
+    });
+}
+
+/**
+ * Creates the QC incoming of one Tracking arrival: SJ qty and allocation equal the shipment quantity, the destination of
+ * every item (BR12, BR13), coverage rule DIRECT (part B), linked to the shipment (BR9). The caller holds the PO and
+ * shipment locks and writes the tracking rows.
  */
 export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncomingInput): Promise<ArrivalIncoming> {
     const po = await lockPurchaseOrder(tx, input.poId);
@@ -152,10 +313,15 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
     const items = await resolvePoItems(tx, po.id, input.items.map((item) => item.po_item_slug));
     const requested = new Map(input.items.map((item) => [item.po_item_slug, item.quantity]));
     const [incomingNumber] = await nextQcNumbers(tx, "QCI");
-    const qcWarehouseId = await resolveArrivalQcWarehouse(tx, input.qc_warehouse_slug);
+    const qcWarehouseId = await resolveArrivalQcWarehouse(tx);
     await assertArrivalRoom(tx, items, requested);
+    const destinations = await resolveArrivalDestinations(tx, {
+        items,
+        destinationSlug: input.destination_warehouse_slug,
+        overrides: input.destination_overrides,
+    });
 
-    const sjNumber = input.sj_number.trim();
+    const sjNumber = input.sj_number?.trim() || null;
     const incoming = await tx.qCIncoming.create({
         data: {
             id: input.incomingId,
@@ -164,8 +330,10 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             po_id: po.id,
             tracking_shipment_id: input.shipment.id,
             qc_warehouse_id: qcWarehouseId,
+            // Part B: the stock of a DIRECT arrival posts on the item destination at Terima Fisik (BR15).
+            coverage_rule: "DIRECT",
             sj_number: sjNumber,
-            sj_date: new Date(`${input.sj_date}T00:00:00.000Z`),
+            sj_date: input.sj_date ? new Date(`${input.sj_date}T00:00:00.000Z`) : null,
             notes: input.notes?.trim() || null,
             // BR1 at the database: the deferred trigger of the migration refuses a commit without an active Surat Jalan file (D13).
             sj_document_required: true,
@@ -175,37 +343,28 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
         select: { id: true, slug: true, incoming_number: true, status: true },
     });
     await tx.qCIncomingItem.createMany({
-        data: items.map((item) => ({
-            slug: `qcii-${crypto.randomUUID()}`,
-            incoming_id: incoming.id,
-            po_id: po.id,
-            po_item_id: item.id,
-            rm_id: item.rm_id,
-            uom_snapshot: item.rm_uom_snapshot,
-            sj_qty: requested.get(item.slug)!,
-            allocated_qty: requested.get(item.slug)!,
-        })),
+        data: items.map((item) => {
+            const destination = destinations.get(item.slug)!;
+            return {
+                slug: `qcii-${crypto.randomUUID()}`,
+                incoming_id: incoming.id,
+                po_id: po.id,
+                po_item_id: item.id,
+                rm_id: item.rm_id,
+                uom_snapshot: item.rm_uom_snapshot,
+                sj_qty: requested.get(item.slug)!,
+                allocated_qty: requested.get(item.slug)!,
+                destination_warehouse_id: destination.warehouse_id,
+                destination_kind: destination.kind,
+            };
+        }),
     });
-    // One insert for all files (no N+1). The server sets the title; each file gets a later created_at, so the detail
-    // lists Surat Jalan files first in upload order.
-    const uploadedAt = Date.now();
-    const attachments = await tx.qCAttachment.createManyAndReturn({
-        data: input.files.map((item, index) => ({
-            slug: `qcat-${crypto.randomUUID()}`,
-            owner_type: "INCOMING" as const,
-            incoming_id: incoming.id,
-            document_type: item.kind,
-            title: `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber}`.slice(0, 120),
-            file_key: item.key,
-            original_name: item.name.slice(0, 255),
-            mime_type: item.mime,
-            size_bytes: item.size,
-            uploaded_by: input.actor.email,
-            // The arrival owns the replay; this key is never used again by the upload route.
-            idempotency_key: crypto.randomUUID(),
-            request_hash: item.sha256,
-            created_at: new Date(uploadedAt + index),
-        })),
+    const attachments = await createIncomingAttachments(tx, {
+        incomingId: incoming.id,
+        files: input.files,
+        // api.md: the SJ number names the file; without one, the incoming number does.
+        title: (item) => `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber ?? incomingNumber!}`,
+        uploadedBy: input.actor.email,
     });
     await writeAuditEvents(tx, [
         {

@@ -62,10 +62,17 @@ export const shipmentFlags = (
     };
 };
 
+/** The paired FG of an RM as the tracking reads select it. A deleted FG is not an active pair (BR13). */
+export type PairedFgSelect = { paired_fg: { slug: string; name: string; deleted_at: Date | null } | null };
+
+/** `paired_fg` of a tracking item: the active paired FG of the RM, null otherwise (BR13). */
+export const pairedFgOf = (rm: PairedFgSelect): { slug: string; name: string } | null =>
+    rm.paired_fg && rm.paired_fg.deleted_at === null ? { slug: rm.paired_fg.slug, name: rm.paired_fg.name } : null;
+
 export type TrackingItemRow = {
     id: string;
     slug: string;
-    rm: { slug: string };
+    rm: { slug: string } & PairedFgSelect;
     rm_code_snapshot: string | null;
     rm_name_snapshot: string;
     rm_uom_snapshot: string | null;
@@ -193,6 +200,7 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             open_qty: toQty(quantities.open),
             shippable_qty: toQty(shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id))),
             production: production ? toProduction(item.slug, production) : null,
+            paired_fg: pairedFgOf(item.rm),
         };
     });
 
@@ -319,7 +327,7 @@ export type TrackingShipmentRow = {
     qc_incoming?: { slug: string; incoming_number: string; status: QCIncomingStatusDTO } | null;
     items: Array<{
         quantity: Prisma.Decimal;
-        po_item: { slug: string; rm_code_snapshot: string | null; rm_name_snapshot: string; rm_uom_snapshot: string | null };
+        po_item: { slug: string; rm_code_snapshot: string | null; rm_name_snapshot: string; rm_uom_snapshot: string | null; rm: PairedFgSelect };
     }>;
 };
 
@@ -361,6 +369,7 @@ export const toShipment = (
         unit: item.po_item.rm_uom_snapshot,
         quantity: toQty(item.quantity),
         ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
+        paired_fg: pairedFgOf(item.po_item.rm),
     })),
     created_by: row.created_by,
     updated_by: row.updated_by,

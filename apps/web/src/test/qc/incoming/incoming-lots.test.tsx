@@ -109,3 +109,54 @@ describe("IncomingLots PO coverage (AC20, BR15)", () => {
         expect(screen.queryByRole("group", { name: /Kuantitas PO/ })).toBeNull();
     });
 });
+
+describe("IncomingLots destination per lot (AC32)", () => {
+    const destinationLot = (destination: { slug: string; name: string; kind: "RM" | "FG" } | null) => ({
+        slug: "lot-d", lot_code: "LOT-D", version: 1, supplier_batch: null, receipt_item_slug: "receipt-d",
+        received_qty: 30, accepted_qty: 30, counted_at: null,
+        good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
+        permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+        counts: [], decisions: [], corrections: [], sampling_plan: null,
+        destination_warehouse: destination,
+    });
+
+    it("AC32: a lot shows its destination warehouse name and the kind badge RM or FG", () => {
+        render(<IncomingLots items={[item({ lots: [destinationLot({ slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" })] })]} />);
+
+        const row = screen.getByText("Gudang FG A").closest("td");
+        if (!row) throw new Error("destination cell not rendered");
+        expect(within(row).getByText("FG")).toBeTruthy();
+    });
+
+    it("AC32: a lot without a destination shows no destination text", () => {
+        render(<IncomingLots items={[item({ lots: [destinationLot(null)] })]} />);
+
+        expect(screen.queryByText(/Tujuan /)).toBeNull();
+    });
+});
+
+describe("QA-B: DIRECT wording of the lot hold", () => {
+    const heldLot = {
+        slug: "lot-held", lot_code: "LOT-HELD", counted_at: new Date(), received_qty: 10, accepted_qty: 10,
+        hold_qty: 10, good_qty: 0, reject_qty: 0, counts: [], corrections: [], decisions: [],
+    };
+
+    it("QA-B: a DIRECT lot shows its hold as Menunggu keputusan QC and never as HOLD", () => {
+        render(<IncomingLots items={[item({ lots: [heldLot] })]} direct />);
+        expect(screen.getByText(/Menunggu keputusan QC/)).toBeTruthy();
+        expect(screen.queryByText(/HOLD/)).toBeNull();
+    });
+
+    it("QA-B: a COUNT lot keeps the HOLD wording", () => {
+        render(<IncomingLots items={[item({ lots: [heldLot] })]} />);
+        expect(screen.getByText(/HOLD/)).toBeTruthy();
+        expect(screen.queryByText(/Menunggu keputusan QC/)).toBeNull();
+    });
+
+    it("QA-B: the balances of a DIRECT lot label its hold as Menunggu keputusan QC", () => {
+        render(<IncomingLots items={[item({ lots: [heldLot] })]} direct />);
+        fireEvent.click(screen.getByRole("button", { name: /Saldo dan transaksi/ }));
+        expect(screen.getByText("Menunggu keputusan QC", { selector: "dt" })).toBeTruthy();
+        expect(screen.queryByText("HOLD", { selector: "dt" })).toBeNull();
+    });
+});

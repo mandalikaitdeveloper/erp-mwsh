@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { attachSjFile } from "../qc.fixture.js";
 import {
     balanceOf,
     cleanupQcIncoming,
@@ -27,6 +28,7 @@ const receivedLot = async (ctx: QcContext, sjQty: number, receivedQty: number, r
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: sjQty }],
         ...(sjDate !== undefined && { sj_date: sjDate }),
     }), SYSTEM_ACTOR);
+    await attachSjFile(incoming.slug);
     return (await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: receivedOn,
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: receivedQty }],
@@ -113,6 +115,7 @@ describe("QC count (QC-05, QC-06, QC-07)", () => {
             ...createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 2 }] }),
             expected_po_version: counted.po.version,
         }, SYSTEM_ACTOR);
+        await attachSjFile(followUp.slug);
         expect(followUp.items?.[0]?.allocated_qty).toBe(2);
         const { incoming: done } = await incomingService.receive(followUp.slug, {
             expected_version: 1, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
@@ -236,6 +239,7 @@ describe("COUNT correction that reverses a negative count (Q12R CR-3)", () => {
             ...createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: followUp }] }),
             expected_po_version: counted.po.version,
         }, SYSTEM_ACTOR);
+        await attachSjFile(next.slug);
         const { incoming: delivered } = await incomingService.receive(next.slug, {
             expected_version: 1, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: followUp }],
@@ -279,6 +283,7 @@ describe("QC corrections on a lot that a RECEIVE correction cancelled (Q12R code
         const { incoming: created } = await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: slugA, sj_qty: 100 }, { po_item_slug: slugB, sj_qty: 100 }],
         }), SYSTEM_ACTOR);
+        await attachSjFile(created.slug);
         let current = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: slugA, received_qty: 100 }, { po_item_slug: slugB, received_qty: 100 }],
@@ -414,6 +419,7 @@ describe("matches_sj uses the SJ quantity of the Incoming item (code-be r1 F1)",
         const { incoming: created } = await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
         }), SYSTEM_ACTOR);
+        await attachSjFile(created.slug);
         const received = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [
@@ -483,6 +489,7 @@ describe("QC count decision UX: reason only on a difference, no recount (BR5, BR
         const { incoming: created } = await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
         }), SYSTEM_ACTOR);
+        await attachSjFile(created.slug);
         const received = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [
@@ -531,6 +538,7 @@ describe("QC count decision UX: reason only on a difference, no recount (BR5, BR
         const { incoming: created } = await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
         }), SYSTEM_ACTOR);
+        await attachSjFile(created.slug);
         const received = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [
@@ -562,6 +570,7 @@ describe("QC count decision UX: reason only on a difference, no recount (BR5, BR
         const { incoming: created } = await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
         }), SYSTEM_ACTOR);
+        await attachSjFile(created.slug);
         const received = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [
