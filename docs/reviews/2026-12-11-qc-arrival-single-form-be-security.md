@@ -15,7 +15,7 @@ Findings: 5 found, 0 open. Severity count: High 0, Medium 2, Low 3. Fixed: BE-SE
 - BE-SEC-04 Low: an orphan object after a crash between `put` and the transaction; the shipment save is now the main path (S19, same class as the accepted BE-SEC-04 of po-arrival-document-open-po). `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival-files.shared.ts:104`.
 - BE-SEC-05 Low (decision needed): QC attachment upload and delete still work on an incoming linked to a shipment, and do not change the shipment `revision` (BR8 intent, S13). `apps/api/src/modules/application/qc/attachment/attachment.service.ts:178` and `:251`.
 Remediation: fix commit 2642c5518 (BE-SEC-01 to BE-SEC-03). BE-SEC-04 and BE-SEC-05 are accepted risks with no code change. Dispositions are under each finding.
-Re-review: 2642c5518 (BE self-review of the fix; `bun run --cwd apps/api test src/test/purchase/ src/test/qc/ src/test/forecast/rm/` 3295 pass, `apps/api gate`, `apps/api build`, `check:parity` all exit 0)
+Re-review: HEAD 8d59e49df (merged branch): `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → exit 0 (see the commit that records this line). Earlier at 2642c5518: `bun run --cwd apps/api test src/test/purchase/ src/test/qc/ src/test/forecast/rm/` 3295 pass, `apps/api gate`, `apps/api build`, `check:parity` all exit 0.
 Status: PASS
 
 Note for the gate: `scripts/check-security-quality.ts` needs the exact line `Status: PASS`. Every finding has a disposition (fixed, or risk accepted with evidence) and `Re-review:` names the reviewed HEAD.

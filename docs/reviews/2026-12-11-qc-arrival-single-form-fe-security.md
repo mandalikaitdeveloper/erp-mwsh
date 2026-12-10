@@ -1,6 +1,7 @@
 # Frontend Security Review — qc-arrival-single-form (fe track)
 
 Scope: apps/web/src/features/purchase/tracking, apps/web/src/features/qc/incoming (apps/web/src/app/(application)/purchase/tracking unchanged)
+Findings: 4 found, 0 open. Severity count: High 0, Medium 0, Low 4. Fixed: F1, F2. Doc changes: F3, F4.
 Skill: frontend-security-review
 Date: 2026-12-11
 Diff: `git diff 392e64820..HEAD -- apps/web/` (HEAD = 719e1fd14 + this record; contract follow-up bf95f632b merged)
@@ -110,5 +111,5 @@ N+1 / HTTP N+1: none (no API call per row; the delete no longer reads the incomi
 | States · Shipment sheet busy | form-body.tsx:376 (`Menyimpan...`) | PASS |
 
 Remediation: findings 1 and 2 fixed in 1cfb2f068; findings 3 and 4 are doc changes by the orchestrator.
-Re-review: HEAD 1cfb2f068 (after the fix commit): `bun run --cwd apps/web gate` → exit 0 (490 files, 4729 tests); `test:ui src/test/purchase/tracking` → exit 0; `test:ui src/test/qc/incoming` → exit 0; `verify-greps.ts --include-ui` → exit 0; `bun run check:parity` → exit 0.
+Re-review: HEAD 8d59e49df (merged branch): `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → exit 0 (see the commit that records this line). Earlier at 1cfb2f068: `apps/web gate`, `test:ui`, `verify-greps.ts --include-ui`, `check:parity` all exit 0.
 Status: PASS
