@@ -480,3 +480,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L517 | 2026-12-09 | tooling | Run the API gate and the shared gate one after the other; check:arch times out when they overlap. | gate, check:arch, timeout, parallel, shared gate, api gate, L069, overlap | active |
 | L518 | 2026-12-09 | frontend | Model a multi-read recovery as one state machine, and test its response orders as one table. | recovery, 409, refresh, state machine, response order, table test, snapshot, dialog, review rounds | active |
 | L519 | 2026-12-09 | tooling | Give a no-match grep gate a positive control; a missing binary or failed rewrite also exits 1. | rg, grep, exit 1, no match, rtk, rewrite, positive control, gate, verification | active |
+| L520 | 2026-12-10 | backend | Run the API type check on a new test file before you count its first green run as evidence. | bun test, typecheck, tsc, undefined, prisma where, false green, fixture, DTO | active |

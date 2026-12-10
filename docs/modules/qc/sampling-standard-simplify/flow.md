@@ -100,6 +100,9 @@ sequenceDiagram
   default. An item whose slug names the default stores `was_default` true and `chosen_reason`
   empty (`incoming.service.ts:1724-1725`, `data.md` → Changed columns).
 - The `sampling-plans` read loads the version once and the lots once; no query per lot (D09).
+- A DIRECT lot (`docs/modules/qc/arrival-document/`, BR17 and BR18 there) uses the same plan
+  rules. Only the stock move differs: its REJECT moves GOOD to REJECT on the lot destination
+  (`incoming.direct-sampling.test.ts`).
 
 ## ISO matrix
 

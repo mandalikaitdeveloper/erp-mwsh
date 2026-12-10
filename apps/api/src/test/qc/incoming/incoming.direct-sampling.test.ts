@@ -33,7 +33,7 @@ const countedDirectLot = async (): Promise<Scenario> => {
     const s = await seedDirectScenario();
     // The lot unit is the snapshot of the Incoming item, else the RM unit (lot-unit.shared.ts): both become PCS.
     await giveRmUnit(s.po.rm_ids[0]!, "PCS");
-    await prisma.qCIncomingItem.updateMany({ where: { incoming_id: s.incoming.id, rm_id: s.po.rm_ids[0]! }, data: { uom_snapshot: "PCS" } });
+    await prisma.qCIncomingItem.updateMany({ where: { incoming_id: await incomingIdOf(s), rm_id: s.po.rm_ids[0]! }, data: { uom_snapshot: "PCS" } });
     await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }]), SYSTEM_ACTOR);
     const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
     const lot = await lotOf(s);
@@ -46,8 +46,12 @@ const countedDirectLot = async (): Promise<Scenario> => {
     return s;
 };
 
-const storedPlanOf = (s: Scenario) => prisma.qCDecisionSamplingPlan.findFirstOrThrow({
-    where: { decision: { incoming_id: s.incoming.id } },
+/** The row id of the scenario Incoming; the detail DTO carries only its slug. */
+const incomingIdOf = async (s: Scenario): Promise<string> =>
+    (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: s.incoming.slug }, select: { id: true } })).id;
+
+const storedPlanOf = async (s: Scenario) => prisma.qCDecisionSamplingPlan.findFirstOrThrow({
+    where: { decision: { incoming_id: await incomingIdOf(s) } },
     select: { standard_id: true, sample_size: true, ac: true, was_default: true, chosen_reason: true },
 });
 
