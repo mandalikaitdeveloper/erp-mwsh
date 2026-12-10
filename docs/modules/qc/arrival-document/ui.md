@@ -33,14 +33,14 @@ warehouse (QC) enters from the QC Incoming list. The planner enters from Forecas
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/tracking` | PO Tracking list (renamed text) | `purchase:tracking:read` | – | planned (text) |
-| `/purchase/tracking/$poSlug` | PO Tracking detail (renamed text, sticky layer fix) | `purchase:tracking:read` | `Tandai Tiba` (`purchase:tracking:write` + `qc:incoming:create`) | planned |
-| `/purchase/po/$slug` | PO detail: link text, sticky layer fix | PO read | – | planned (text, layer) |
-| `/qc/incoming` | QC Incoming list: empty SJ shows "-" | `qc:incoming:read` | – | planned |
-| `/qc/incoming/$slug` | QC Incoming detail: empty SJ, `Terima Fisik` with SJ data | `qc:incoming:read` | `Terima Fisik` (`qc:incoming:receive`); file delete (`qc:incoming:create`) | planned |
-| `/forecast/rm` | RM Recommendation: Open PO value only | `forecast:rm:read` | – | planned (values) |
-| `/forecast/discontinue` | Discontinue material and loss: column "Di QC" | `forecast:rm:read` | – | planned |
-| warehouse transfer detail | Sticky layer fix only | warehouse transfer read | – | planned (layer) |
+| `/purchase/tracking` | PO Tracking list (renamed text) | `purchase:tracking:read` | – | implemented (text) |
+| `/purchase/tracking/$poSlug` | PO Tracking detail (renamed text, sticky layer fix) | `purchase:tracking:read` | `Tandai Tiba` (`purchase:tracking:write` + `qc:incoming:create`) | implemented |
+| `/purchase/po/$slug` | PO detail: link text, sticky layer fix | PO read | – | implemented (text, layer) |
+| `/qc/incoming` | QC Incoming list: empty SJ shows "-" | `qc:incoming:read` | – | implemented |
+| `/qc/incoming/$slug` | QC Incoming detail: empty SJ, `Terima Fisik` with SJ data | `qc:incoming:read` | `Terima Fisik` (`qc:incoming:receive`); file delete (`qc:incoming:create`) | implemented |
+| `/forecast/rm` | RM Recommendation: Open PO value only | `forecast:rm:read` | – | implemented (values) |
+| `/forecast/discontinue` | Discontinue material and loss: column "Di QC" | `forecast:rm:read` | – | implemented |
+| warehouse transfer detail | Sticky layer fix only | warehouse transfer read | – | implemented (layer) |
 
 ## Elements
 
@@ -169,8 +169,8 @@ modes.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| `Tandai Tiba` | `arrived_on`, `qc_warehouse_slug`, `sj_number` (optional), `sj_date` (optional), `notes`, files with `Jenis` | 422 → fields; `QC_ARRIVAL_DOCUMENT_REQUIRED` and file codes → document area | planned |
-| `Terima Fisik` | `received_on`, `sj_number`, `sj_date`, `notes`, `items`, new SJ files | 422 → fields; `QC_SJ_DOCUMENT_REQUIRED` → SJ file; SJ date code → `sj_date`; file codes → SJ file | planned |
+| `Tandai Tiba` | `arrived_on`, `qc_warehouse_slug`, `sj_number` (optional), `sj_date` (optional), `notes`, files with `Jenis` | 422 → fields; `QC_ARRIVAL_DOCUMENT_REQUIRED` and file codes → document area | implemented |
+| `Terima Fisik` | `received_on`, `sj_number`, `sj_date`, `notes`, `items`, new SJ files | 422 → fields; `QC_SJ_DOCUMENT_REQUIRED` → SJ file; SJ date code → `sj_date`; file codes → SJ file | implemented |
 
 ## States
 

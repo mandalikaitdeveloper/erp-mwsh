@@ -128,12 +128,12 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A shipment is marked arrived only with at least one file of type Surat Jalan. | User, Q2, Q7 | service, DB | implemented; replaced by arrival-document BR1, BR3 (planned, [arrival-document](../arrival-document/README.md)) |
+| BR1 | A shipment is marked arrived only with at least one file of type Surat Jalan. | User, Q2, Q7 | service, DB | implemented; replaced by arrival-document BR1, BR3 (implemented, [arrival-document](../arrival-document/README.md)) |
 | BR2 | The arrival and its files are saved together; a failed file leaves no arrival, and the shipment stays not arrived. | User, Q2 ("tidak tersimpan tanpa file") | service | implemented |
 | BR3 | Each attachment of an arrival has one document type: Surat Jalan, Packing List, or Lainnya. | User, Q3 | contract, DB | implemented |
-| BR4 | A Packing List file is optional. | User, Q3; SAP Help (Practice) | form | implemented; replaced by arrival-document BR1 (planned, [arrival-document](../arrival-document/README.md)) |
+| BR4 | A Packing List file is optional. | User, Q3; SAP Help (Practice) | form | implemented; replaced by arrival-document BR1 (implemented, [arrival-document](../arrival-document/README.md)) |
 | BR5 | The arrival quantity of each item equals the shipment quantity. `Tandai Tiba` shows the items and quantities; the user cannot change them there. | User, Q8; receipt flow BR1, D1 | service (receipt flow) | implemented |
-| BR6 | Before the receive, a file can be added, or deleted with a reason. A delete that leaves no active Surat Jalan file is refused. | User, Q6 | service | implemented; replaced by arrival-document BR5 (planned, [arrival-document](../arrival-document/README.md)) |
+| BR6 | Before the receive, a file can be added, or deleted with a reason. A delete that leaves no active Surat Jalan file is refused. | User, Q6 | service | implemented; replaced by arrival-document BR5 (implemented, [arrival-document](../arrival-document/README.md)) |
 | BR7 | After the receive, a file can be added only. A delete is refused. | User, Q6; rule S13 | service | implemented |
 | BR8 | An arrival does not change the PO open quantity. The QC count changes it. | User, Q1; receipt flow BR3, BR4 | service (receipt flow) | implemented |
 | BR9 | A file follows the existing limits: PDF, JPEG, PNG, or WebP; 50 MB; 30 active files per arrival. One arrival request holds at most 5 files and 100 MB in total. | `term-document.schema.ts:7-8`; user, D2; A5 | service | implemented |

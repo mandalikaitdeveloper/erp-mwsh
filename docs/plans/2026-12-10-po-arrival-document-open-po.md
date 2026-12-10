@@ -189,3 +189,4 @@ Notes:
 | review-CODE fe | r2 | codex:gpt-6-luna (medium), cli read-only | ae3779c74 | CODE, delta | REVISE, 1 medium (FT05) | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-fe-r2.md` |
 | fe | CR r2 fix | claude:haiku (Orca ctx_3b3b41ede221) | ae3779c74 → 248ef3eff | test:ui qc 477, test:logic qc 414, check:conventions, verify-greps | succeeded | FT05 effect removed |
 | review-CODE fe | r3 | codex:gpt-6-luna (medium), cli read-only | 248ef3eff | CODE, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-fe-r3.md`; low accepted: F003 advisory 429 lines |
+| hand-off FE | T19 | claude:opus (orchestrator) | 248ef3eff → eaa35c032 | git merge --no-ff bugfix/po-arrival-document-open-po-fe | done | no conflict; next ARC records (T20) |

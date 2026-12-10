@@ -9,16 +9,16 @@ files. This file lists only the endpoints that this change touches. Error envelo
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` | `Tandai Tiba`. New file rule (BR1); optional SJ number and date (BR2). Consumer: `Tandai Tiba` sheet | unchanged: `purchase:tracking:read` + `purchase:tracking:write` (route); `qc:incoming:create` + PO category receive key (service) | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 | planned (changed) |
-| POST | `/api/app/qc/incoming/:slug/receive` | `Terima Fisik` with the SJ number, the SJ date, and new SJ files in one multipart request (BR3, BR4). Consumer: `Terima Fisik` dialog | unchanged: `qc:incoming:receive` (route) + PO category receive key (service) | 200, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 | planned (changed: JSON → multipart) |
-| DELETE | `/api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug` | New guard for owner `INCOMING` (BR5). Consumer: `Hapus Lampiran` dialog | unchanged: `qc:incoming:create` | 200 | 400, 401, 403, 404, 409 | planned (changed) |
-| GET | `/api/app/qc/incoming`, `/api/app/qc/incoming/:slug` | `sj_number` and `sj_date` become nullable (BR2). Consumers: QC Incoming list, detail, PO QC coverage | `qc:incoming:read` | 200 | 401, 403, 404 | planned (changed) |
-| POST | `/api/app/qc/incoming` | Message text only (BR10) | `qc:incoming:create` | – | 409 `ARRIVAL_VIA_TRACKING` | planned (text) |
-| GET | `/api/app/forecast/rm` and the RM detail and report reads | `open_po_quantity` and `open_po_monthly` hold the forecast Open PO (BR6). No shape change | `forecast:rm:read` | 200 | unchanged | planned (values) |
-| GET | `/api/app/forecast/discontinue/materials` | New row field `in_qc`; `recommendation` subtracts it (BR8) | `forecast:rm:read` | 200 | unchanged | planned (additive) |
-| GET | `/api/app/forecast/discontinue/fg/:fg_slug/loss` | New row field `in_qc`; `need_to_buy` subtracts it and `remaining` adds it (BR8, A3) | `forecast:rm:read` | 200 | unchanged | planned (additive) |
-| POST | `/api/app/forecast/discontinue/materials/report/csv` | New report column key `in_qc` ("Di QC") | `forecast:rm:read` | 200 | unchanged | planned (additive) |
-| Several | `purchase/tracking` writes | Message texts only (BR10) | unchanged | – | unchanged codes | planned (text) |
+| POST | `/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` | `Tandai Tiba`. New file rule (BR1); optional SJ number and date (BR2). Consumer: `Tandai Tiba` sheet | unchanged: `purchase:tracking:read` + `purchase:tracking:write` (route); `qc:incoming:create` + PO category receive key (service) | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 | implemented (changed) |
+| POST | `/api/app/qc/incoming/:slug/receive` | `Terima Fisik` with the SJ number, the SJ date, and new SJ files in one multipart request (BR3, BR4). Consumer: `Terima Fisik` dialog | unchanged: `qc:incoming:receive` (route) + PO category receive key (service) | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 | implemented (changed: JSON → multipart) |
+| DELETE | `/api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug` | New guard for owner `INCOMING` (BR5). Consumer: `Hapus Lampiran` dialog | unchanged: `qc:incoming:create` | 200 | 400, 401, 403, 404, 409 | implemented (changed) |
+| GET | `/api/app/qc/incoming`, `/api/app/qc/incoming/:slug` | `sj_number` and `sj_date` become nullable (BR2). Consumers: QC Incoming list, detail, PO QC coverage | `qc:incoming:read` | 200 | 401, 403, 404 | implemented (changed) |
+| POST | `/api/app/qc/incoming` | Message text only (BR10) | `qc:incoming:create` | – | 409 `ARRIVAL_VIA_TRACKING` | implemented (text) |
+| GET | `/api/app/forecast/rm` and the RM detail and report reads | `open_po_quantity` and `open_po_monthly` hold the forecast Open PO (BR6). No shape change | `forecast:rm:read` | 200 | unchanged | implemented (values) |
+| GET | `/api/app/forecast/discontinue/materials` | New row field `in_qc`; `recommendation` subtracts it (BR8) | `forecast:rm:read` | 200 | unchanged | implemented (additive) |
+| GET | `/api/app/forecast/discontinue/fg/:fg_slug/loss` | New row field `in_qc`; `need_to_buy` subtracts it and `remaining` adds it (BR8, A3) | `forecast:rm:read` | 200 | unchanged | implemented (additive) |
+| POST | `/api/app/forecast/discontinue/materials/report/csv` | New report column key `in_qc` ("Di QC") | `forecast:rm:read` | 200 | unchanged | implemented (additive) |
+| Several | `purchase/tracking` writes | Message texts only (BR10) | unchanged | – | unchanged codes | implemented (text) |
 
 ## Arrival request (multipart, changed)
 
@@ -83,12 +83,12 @@ The parts and limits of arrival-sj-document stay, with these changes:
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `QC_ARRIVAL_DOCUMENT_REQUIRED` | The arrival request has no `sj_files` and no `packing_list_files` part. `details` path `["documents"]` | planned (new) |
-| 400 | `QC_ARRIVAL_DOCUMENT_REQUIRED` | A delete would leave an `AWAITING_RECEIPT` arrival without an active Surat Jalan or Packing List file | planned (replaces the SJ-only guard) |
-| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The receive would leave the incoming without an active Surat Jalan file. `details` path `["sj_files"]` | planned (new use of the code) |
+| 400 | `QC_ARRIVAL_DOCUMENT_REQUIRED` | The arrival request has no `sj_files` and no `packing_list_files` part. `details` path `["documents"]` | implemented (new) |
+| 400 | `QC_ARRIVAL_DOCUMENT_REQUIRED` | A delete would leave an `AWAITING_RECEIPT` arrival without an active Surat Jalan or Packing List file | implemented (replaces the SJ-only guard) |
+| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The receive would leave the incoming without an active Surat Jalan file. `details` path `["sj_files"]` | implemented (new use of the code) |
 | 400 | `STOCK_DATE_INVALID` | The receive date is before the SJ date of the request | implemented (source of `sj_date` changes) |
-| 400 | `VALIDATION_ERROR` | The receive request is not multipart, or its `payload` part is missing or not JSON | planned |
-| 422 | `VALIDATION_ERROR` | The receive `payload` lacks `sj_number` or `sj_date`, has an invalid field, an unknown part, or is over 16 KiB | planned |
+| 400 | `VALIDATION_ERROR` | The receive request is not multipart, or its `payload` part is missing or not JSON | implemented |
+| 422 | `VALIDATION_ERROR` | The receive `payload` lacks `sj_number` or `sj_date`, has an invalid field, an unknown part, or is over 16 KiB | implemented |
 | 409 | `QC_ATTACHMENT_LOCKED` | A delete after the receive | implemented |
 | 413 | `DOCUMENT_FILE_TOO_LARGE` | A file over 50 MB, or the files of one request over 100 MB | implemented (now also on receive) |
 | 400 | existing file codes | Content not PDF, JPEG, PNG, or WebP; `details` path names the part and the index | implemented (now also on receive) |

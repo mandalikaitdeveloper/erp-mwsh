@@ -30,7 +30,7 @@ them in full.
 | `purchase/tracking` | implemented | Supplier progress, shipments and receipt visibility | [`Purchase Order Tracking`](purchase/tracking/README.md) |
 | `purchase/receipt-flow` | planned | One delivery record from shipment to QC, PO Open after the QC count, destination picked by QC | [`Purchase Receipt Flow`](purchase/receipt-flow/README.md) |
 | `prodev` | implemented | New Launching FG planning: Projection, own forecast, separate RM Recommendation, Prodev Work Orders | [`prodev/`](prodev/README.md) (implemented, plan `2026-11-05-prodev-new-launching`) |
-| `qc` | implemented | Quality control: incoming, issue, handover, attachments | legacy: `apps/api/docs/application/qc/`; new features: [`qc/handover-to-fg/`](qc/handover-to-fg/README.md) (implemented), [`qc/count-decision-ux/`](qc/count-decision-ux/README.md) (implemented), [`qc/sampling-standard/`](qc/sampling-standard/README.md) (implemented), [`qc/arrival-document/`](qc/arrival-document/README.md) (planned) |
+| `qc` | implemented | Quality control: incoming, issue, handover, attachments | legacy: `apps/api/docs/application/qc/`; new features: [`qc/handover-to-fg/`](qc/handover-to-fg/README.md) (implemented), [`qc/count-decision-ux/`](qc/count-decision-ux/README.md) (implemented), [`qc/sampling-standard/`](qc/sampling-standard/README.md) (implemented), [`qc/arrival-document/`](qc/arrival-document/README.md) (implemented) |
 
 Cross-module docs in this folder:
 

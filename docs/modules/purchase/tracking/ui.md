@@ -8,7 +8,7 @@ Mutation outcome states for the shipment sheet: implemented ([plan](../../../pla
 
 ```mermaid
 flowchart LR
-  A["Purchase menu: Pelacakan PO"] --> B["Pelacakan PO · Aktif / Riwayat"]
+  A["Purchase menu: PO Tracking"] --> B["PO Tracking · Aktif / Riwayat"]
   P["PO detail: Lihat Pelacakan"] -->|"ORDERED or PARTIALLY_RECEIVED: active; RECEIVED or CANCELLED: history"| C["PO tracking detail"]
   B -->|"Open PO"| C
   C -->|"Edit progress"| D["Production progress dialog"]
@@ -21,16 +21,16 @@ flowchart LR
   C -->|"Back to list"| B
 ```
 
-Authorized readers enter from Purchase or from `Lihat Pelacakan` on a trackable PO detail. The PO link opens Aktif for ORDERED and PARTIALLY_RECEIVED, and Riwayat for RECEIVED and CANCELLED. Writers use the same detail page. Preserve the list search and page when returning from detail.
+Authorized readers enter from Purchase or from `Lihat PO Tracking` on a trackable PO detail. The PO link opens Aktif for ORDERED and PARTIALLY_RECEIVED, and Riwayat for RECEIVED and CANCELLED. Writers use the same detail page. Preserve the list search and page when returning from detail.
 
-## Pelacakan PO
+## PO Tracking
 
 List report at `/purchase/tracking`. Use server-side pagination for both tabs, as approved at Ready. Keep the tab, category, status, search and paging in the URL. Use the PO number as the first column and detail link. Search by PO number. Apply the category and status filters to the current tab.
 
 Show `Perlu Tindak Lanjut` on Aktif. When the tab changes, clear a status filter that belongs to the previous tab and return to the first page.
 
 ```wireframe
-Pelacakan PO
+PO Tracking
 [Aktif] [Riwayat]
 [Cari nomor PO] [Kategori] [Status] [Reset]
 Daftar PO | Jumlah hasil

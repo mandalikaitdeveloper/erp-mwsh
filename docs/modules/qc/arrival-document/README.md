@@ -1,6 +1,6 @@
 # QC Incoming — arrival document and forecast Open PO at physical receipt
 
-Status: planned (`docs/plans/2026-12-10-po-arrival-document-open-po.md`)
+Status: implemented (`docs/plans/2026-12-10-po-arrival-document-open-po.md`, branch `bugfix/po-arrival-document-open-po`)
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/qc/attachment/`, `apps/api/src/modules/application/forecast/`; contract `packages/shared/src/purchase/tracking/`, `packages/shared/src/qc/incoming/`; frontend `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/purchase/tracking`, `/api/app/qc/incoming`, `/api/app/forecast/rm`
 Plans: `docs/plans/2026-12-10-po-arrival-document-open-po.md` (written by `feature-plan`)
@@ -115,9 +115,9 @@ Open PO that excludes the received but not counted quantity.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchasing | `Tandai Tiba` with an SJ or a Packing List file; SJ number and date optional | `purchase:tracking:write` + `qc:incoming:create` (unchanged) | PO category grant (unchanged) | planned |
-| Warehouse (QC) | `Terima Fisik` with the SJ number, the SJ date, and the SJ file | `qc:incoming:receive` (unchanged; the SJ file goes with the receive request, Q3) | PO category receive grant (unchanged) | planned |
-| Planner | Read the RM Recommendation and Discontinue | forecast read keys (unchanged) | all | planned |
+| Purchasing | `Tandai Tiba` with an SJ or a Packing List file; SJ number and date optional | `purchase:tracking:write` + `qc:incoming:create` (unchanged) | PO category grant (unchanged) | implemented |
+| Warehouse (QC) | `Terima Fisik` with the SJ number, the SJ date, and the SJ file | `qc:incoming:receive` (unchanged; the SJ file goes with the receive request, Q3) | PO category receive grant (unchanged) | implemented |
+| Planner | Read the RM Recommendation and Discontinue | forecast read keys (unchanged) | all | implemented |
 
 No new permission key. A system position passes every permission check.
 
@@ -145,17 +145,17 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A shipment is marked arrived only with at least one file of type Surat Jalan or Packing List, in one upload area where each file has one of these two types. Replaces arrival-sj-document BR1 and BR4. | User, session 2026-12-10 (decision 2) | form, service, DB | planned |
-| BR2 | `Tandai Tiba` accepts an empty SJ number and an empty SJ date. A known shipment reference and ship date still prefill them. | User, decision 3; `tracking-arrival-form.schema.ts:54-55` | contract, form, service, DB | planned |
-| BR3 | `Terima Fisik` requires an SJ number, an SJ date, and at least one active file of type Surat Jalan. The receive date is not before the SJ date (unchanged check). | User, Q2, Q5; `incoming.service.ts:851` | service, form | planned |
-| BR4 | The warehouse enters a missing SJ number, SJ date, and SJ file in the `Terima Fisik` dialog, with `qc:incoming:receive` only. Known values prefill the dialog and can be corrected there. | User, Q3 | contract, service, form | planned |
-| BR5 | Before the receive, a file delete that leaves no active Surat Jalan or Packing List file is refused. After the receive, a delete is refused (arrival-sj-document BR7, unchanged). Replaces arrival-sj-document BR6. | Follows BR1 | service, DB, UI | planned |
-| BR6 | The forecast Open PO of an RM excludes the quantity that QC received physically and did not count yet. It falls at `Terima Fisik`, not at the QC count. This applies to every forecast Open PO value: the RM Recommendation total and monthly, the anchor-group member cover, and Discontinue. | User, decision 1 | forecast read | planned |
-| BR7 | The Purchase, Tracking, and QC Incoming Open quantity does not change: it falls at the QC count (receipt flow BR3, BR4). | User, decision 1 | - (no change) | planned |
-| BR8 | Discontinue supply = operational stock + "Di QC" + forecast Open PO, in both views. Material view: Recommendation = max(0, need − stock − Di QC − Open PO). Loss check: need to buy = max(0, need − stock − Di QC − Open PO); remaining = max(0, stock + Di QC − need), because the goods in QC become stock. "Di QC" uses the rule of handover-to-fg BR9. | User, Q4; remaining: ASSUMPTION A3 | forecast read (`discontinue.calc.utils.ts`) | planned |
-| BR9 | A QC incoming that waits for the receive at the release keeps its SJ data and files; it follows BR3 and BR5 from the release on. | `[Guessing]` — ASSUMPTION A1 | service | planned |
-| BR10 | Every visible text that names the tracking screen says "PO Tracking" instead of "Pelacakan PO" or "pelacakan": menu, page title, breadcrumb, section navigation, toasts, states, hints, the PO detail link ("Lihat PO Tracking"), the permission scope and group labels, and the server messages that the screens show. | User, 2026-12-10 ("harusnya tetap PO Tracking saja"; scope: FE + visible API texts) | UI, API messages, `@erp/shared` permission labels | planned |
-| BR11 | On an object page, the sticky page header (title, statuses, section links) stays above a sticky table head while the page scrolls; no table head covers it. | User screenshot 2026-12-10 | UI (shared layout) | planned |
+| BR1 | A shipment is marked arrived only with at least one file of type Surat Jalan or Packing List, in one upload area where each file has one of these two types. Replaces arrival-sj-document BR1 and BR4. | User, session 2026-12-10 (decision 2) | form, service, DB | implemented |
+| BR2 | `Tandai Tiba` accepts an empty SJ number and an empty SJ date. A known shipment reference and ship date still prefill them. | User, decision 3; `tracking-arrival-form.schema.ts:54-55` | contract, form, service, DB | implemented |
+| BR3 | `Terima Fisik` requires an SJ number, an SJ date, and at least one active file of type Surat Jalan. The receive date is not before the SJ date (unchanged check). | User, Q2, Q5; `incoming.service.ts:851` | service, form | implemented |
+| BR4 | The warehouse enters a missing SJ number, SJ date, and SJ file in the `Terima Fisik` dialog, with `qc:incoming:receive` only. Known values prefill the dialog and can be corrected there. | User, Q3 | contract, service, form | implemented |
+| BR5 | Before the receive, a file delete that leaves no active Surat Jalan or Packing List file is refused. After the receive, a delete is refused (arrival-sj-document BR7, unchanged). Replaces arrival-sj-document BR6. | Follows BR1 | service, DB, UI | implemented |
+| BR6 | The forecast Open PO of an RM excludes the quantity that QC received physically and did not count yet. It falls at `Terima Fisik`, not at the QC count. This applies to every forecast Open PO value: the RM Recommendation total and monthly, the anchor-group member cover, and Discontinue. | User, decision 1 | forecast read | implemented |
+| BR7 | The Purchase, Tracking, and QC Incoming Open quantity does not change: it falls at the QC count (receipt flow BR3, BR4). | User, decision 1 | - (no change) | implemented |
+| BR8 | Discontinue supply = operational stock + "Di QC" + forecast Open PO, in both views. Material view: Recommendation = max(0, need − stock − Di QC − Open PO). Loss check: need to buy = max(0, need − stock − Di QC − Open PO); remaining = max(0, stock + Di QC − need), because the goods in QC become stock. "Di QC" uses the rule of handover-to-fg BR9. | User, Q4; remaining: ASSUMPTION A3 | forecast read (`discontinue.calc.utils.ts`) | implemented |
+| BR9 | A QC incoming that waits for the receive at the release keeps its SJ data and files; it follows BR3 and BR5 from the release on. | `[Guessing]` — ASSUMPTION A1 | service | implemented |
+| BR10 | Every visible text that names the tracking screen says "PO Tracking" instead of "Pelacakan PO" or "pelacakan": menu, page title, breadcrumb, section navigation, toasts, states, hints, the PO detail link ("Lihat PO Tracking"), the permission scope and group labels, and the server messages that the screens show. | User, 2026-12-10 ("harusnya tetap PO Tracking saja"; scope: FE + visible API texts) | UI, API messages, `@erp/shared` permission labels | implemented |
+| BR11 | On an object page, the sticky page header (title, statuses, section links) stays above a sticky table head while the page scrolls; no table head covers it. | User screenshot 2026-12-10 | UI (shared layout) | implemented |
 
 ## Acceptance criteria
 
@@ -187,7 +187,7 @@ reference `SJ-01`, ship date 2026-12-08. RM-1 has operational stock 50 kg and ne
 | AC20 | BR8 | Given AC16 (58 kg in QC, Open PO 42 kg) and a Discontinue need of 200 kg for RM-1, when the planner reads the Discontinue material view, then the supply counts stock 50 + Di QC 58 + Open PO 42 and the Recommendation = 200 − 150 = 50 kg. Before the fix it was 200 − 50 − 42 = 108 kg. | Forecast Discontinue → material | service test + QA black box |
 | AC27 | BR8 | Given RM-1 of a Discontinue FG with stock 50 kg, Di QC 58 kg, Open PO 42 kg, when the planner opens the loss check with need 200 kg, then need to buy = 50 kg and remaining = 0 kg; with need 80 kg, need to buy = 0 kg and remaining = max(0, 108 − 80) = 28 kg (before the fix: 0 kg). | Forecast Discontinue → loss dialog | service test + QA black box |
 | AC28 | BR6 | Given a Kertas Tester member RM-K (multiplier 1, paired FG stock 0, no Prodev Work Order, so the Prodev adjustment is 0) with a PO of 100 pcs and 60 pcs received by `Terima Fisik` into an incoming of kind FG and not counted, when the planner reads the anchor-group member cover, then member available = (0 + 60) × 1 + 40 = 100 pcs (before the fix: 160 pcs). | `/forecast/rm` (anchor group) | service test |
-| AC21 | BR9 | Given an incoming created before the release with one SJ file, SJ number, and SJ date, in `AWAITING_RECEIPT`, when the warehouse receives it without new data, then the receive succeeds. | `/qc/incoming/$slug` | route test |
+| AC21 | BR9 | Given an incoming created before the release with one SJ file, SJ number, and SJ date, in `AWAITING_RECEIPT`, when the warehouse receives it without new input (the dialog sends the stored SJ number and SJ date, and no new file), then the receive succeeds. | `/qc/incoming/$slug` | route test |
 | AC22 | BR10 | Given a user with tracking read, when the user opens the Purchase menu, the tracking list, and a tracking detail, then the menu, the page title, the browser title, and the section navigation say "PO Tracking", and no visible text says "Pelacakan". | `/purchase/tracking`, `/purchase/tracking/$poSlug` | UI test + QA black box |
 | AC23 | BR10 | Given a PO detail of a trackable PO, when the user reads the header, then the link says "Lihat PO Tracking". | `/purchase/po/$slug` | UI test |
 | AC24 | BR10 | Given a client that calls `POST /api/app/qc/incoming`, then the 409 `ARRIVAL_VIA_TRACKING` message names "PO Tracking (Tandai Tiba)". | `-` | route test |
@@ -201,12 +201,12 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Wrong type label | A Packing List sent with type Surat Jalan at `Terima Fisik` to pass BR3 | Accepted: the server cannot read the paper. The uploader, the time, and the type stay in the audit event | S02 | route test (audit row) | planned |
-| AB2 | Receive without SJ by a crafted request | A client sends the receive request without the SJ fields or file, or with an incoming whose SJ data is empty | 422 or the `QC_SJ_DOCUMENT_REQUIRED` error; status stays `AWAITING_RECEIPT` | BR3 | route test | planned |
-| AB3 | Double receive | The same receive request sent twice or in parallel | One receive, one SJ file; the replay returns the same result or 409 (existing `idempotency_key` and `expected_version`) | S11 | route test | planned |
-| AB4 | Cross-scope receive | A warehouse user without the PO category receive grant receives the incoming with an SJ file | 403 or 404 as today; no file is stored | S09 | existing scope test stays green | planned |
-| AB5 | Delete the last document | Two parallel deletes of the last SJ file and the last Packing List file | One delete succeeds, the other is refused; one SJ or Packing List file stays (DB trigger) | BR5, D12 | route test | planned |
-| AB6 | Oversized or wrong file at receive | A 60 MB PDF or a `.docx` as the SJ file | Refused with the file message; no receive | arrival-sj-document BR9 | route test | planned |
+| AB1 | Wrong type label | A Packing List sent with type Surat Jalan at `Terima Fisik` to pass BR3 | Accepted: the server cannot read the paper. The uploader, the time, and the type stay in the audit event | S02 | route test (audit row) | implemented |
+| AB2 | Receive without SJ by a crafted request | A client sends the receive request without the SJ fields or file, or with an incoming whose SJ data is empty | 422 or the `QC_SJ_DOCUMENT_REQUIRED` error; status stays `AWAITING_RECEIPT` | BR3 | route test | implemented |
+| AB3 | Double receive | The same receive request sent twice or in parallel | One receive, one SJ file; the replay returns the same result or 409 (existing `idempotency_key` and `expected_version`) | S11 | route test | implemented |
+| AB4 | Cross-scope receive | A warehouse user without the PO category receive grant receives the incoming with an SJ file | 403 or 404 as today; no file is stored | S09 | existing scope test stays green | implemented |
+| AB5 | Delete the last document | Two parallel deletes of the last SJ file and the last Packing List file | One delete succeeds, the other is refused; one SJ or Packing List file stays (DB trigger) | BR5, D12 | route test | implemented |
+| AB6 | Oversized or wrong file at receive | A 60 MB PDF or a `.docx` as the SJ file | Refused with the file message; no receive | arrival-sj-document BR9 | route test | implemented |
 
 ## SOP decisions
 
