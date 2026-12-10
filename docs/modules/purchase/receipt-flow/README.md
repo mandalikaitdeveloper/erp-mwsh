@@ -102,7 +102,7 @@ Draft rules from question round 1 (sources in Clarifications). Examples follow a
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | One supplier delivery has one record: the Tracking shipment, which carries the SJ reference, items, and quantities. | Q3 | service | implemented |
-| BR2 | Marking a shipment arrived requires a QC warehouse and creates its QC incoming. | Q3 | service | implemented |
+| BR2 | Marking a shipment arrived requires a QC warehouse and creates its QC incoming. | Q3 | service | implemented; replaced 2026-12-11 by [shipment-arrival](../shipment-arrival/README.md) BR2, BR3: the shipment save with a document creates the QC incoming; `Tandai Tiba` removed |
 | BR3 | Physical receipt posts the goods to QC HOLD and does not change the PO Open quantity. | Q1 | service | implemented; superseded for incomings received after the arrival-document part B release: the receive posts GOOD on the destination (arrival-document BR15, BR20) ([arrival-document](../../qc/arrival-document/README.md)) |
 | BR4 | The QC count sets the received quantity and lowers the PO Open quantity by the counted quantity. | Q1 | service | implemented; superseded for new incomings: the PO Open falls at the receive (arrival-document BR16); count deltas adjust it (BR17) ([arrival-document](../../qc/arrival-document/README.md)) |
 | BR5 | A new arrival is capped by the PO Open quantity minus active arrivals minus the quantity received but not yet counted. | Q1, weak point 1 | service | implemented |
@@ -111,7 +111,7 @@ Draft rules from question round 1 (sources in Clarifications). Examples follow a
 | BR10 | A manual PO line gets the supplier master price when its RM is chosen, also for a line added after the first one. | Q8, REPORT F4 | form | implemented |
 | BR11 | (F1, [plan 2026-11-22-po-approval-general](../../../plans/2026-11-22-po-approval-general.md)) Any user with the PO approve permission of the PO category may decide it, except its creator and its submitter. | Q5 | service | implemented |
 | BR12 | A QC incoming created before the release keeps the old rules until it is closed; every arrival after the release starts from a Tracking shipment. | Q9 | service + data migration | implemented |
-| BR13 | Marking a shipment arrived requires the arrival date; an empty ship date takes the arrival date. | Q12 | service | implemented |
+| BR13 | Marking a shipment arrived requires the arrival date; an empty ship date takes the arrival date. | Q12 | service | implemented; replaced 2026-12-11 by [shipment-arrival](../shipment-arrival/README.md) BR16: the arrival date (ATA) comes from `Terima Fisik` |
 | BR14 | The Tracking production progress is the supplier's production, and the screen says so. | Q11, tracking BR14, BR29 | UI | implemented |
 | BR15 | Per PO item, Dikirim, Dalam QC, Diterima, and Open show the same values on the PO detail, the Tracking detail, and QC Incoming. | Q10 | service (one coverage source) | implemented |
 | BR16 | The user who made a QC decision cannot pick the follow-up of its REJECT. | S14 (design review r1 D1-F3) | service | implemented |

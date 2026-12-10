@@ -1,6 +1,6 @@
 # Purchase — Shipment arrival in one form — API
 
-Status: planned (`docs/plans/2026-12-11-qc-arrival-single-form.md`)
+Status: implemented (`docs/plans/2026-12-11-qc-arrival-single-form.md`, branch `feature/qc-arrival-single-form`)
 Contract: `packages/shared/src/purchase/tracking/tracking.schema.ts`, `packages/shared/src/qc/incoming/incoming.schema.ts`.
 Every response uses `sendSuccess`; every write logs its activity (`logActivity`).
 

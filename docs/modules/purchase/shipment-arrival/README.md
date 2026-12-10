@@ -1,6 +1,6 @@
 # Purchase — Shipment arrival in one form
 
-Status: planned (`docs/plans/2026-12-11-qc-arrival-single-form.md`)
+Status: implemented (`docs/plans/2026-12-11-qc-arrival-single-form.md`, branch `feature/qc-arrival-single-form`)
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/qc/attachment/`; contract `packages/shared/src/purchase/tracking/`, `packages/shared/src/qc/incoming/`; frontend `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/purchase/tracking`, `/api/app/qc/incoming`
 Plans: `docs/plans/2026-12-11-qc-arrival-single-form.md`
@@ -173,29 +173,29 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The shipment form holds 0–5 documents, each of type Surat Jalan or Packing List, plus an optional SJ number and SJ date. The file limits of arrival-document BR1 apply. | User D1, D2 | contract, form, service | planned |
-| BR2 | The first save that leaves a shipment with at least one active document creates its QC incoming (`AWAITING_RECEIPT`, direct receipt) with the shipment items and quantities. A shipment without a document creates no incoming and is not shown in QC. | User Q1 | service, DB | planned |
-| BR3 | A save that leaves a shipment with at least one document requires the ship date (`Tanggal Kirim`) and a destination warehouse (arrival-document BR12, BR13). A shipment without documents keeps them optional. | User Q8; arrival-document BR12 | contract, form, service | planned |
-| BR4 | A save that creates or changes an incoming needs `qc:incoming:create` and the PO category `receive` grant, in addition to the tracking write keys. Without them, the save is refused and nothing is stored. | `tracking.service.ts:786-791` (keys of `Tandai Tiba`) | service | planned |
-| BR5 | Until `Terima Fisik`, a shipment edit of items, quantities, ship date, ETA, destination, SJ data, or documents changes its incoming in the same transaction. | User Q2 | service | planned |
-| BR6 | After `Terima Fisik`, the items, quantities, ship date, ETA, destination, SJ data, and documents of the shipment are locked. Transport, reference, and note stay editable. | User Q2; S13 posted record; ASSUMPTION A4 | service, form | planned |
-| BR7 | Before `Terima Fisik`, a document delete that leaves the shipment with no active Surat Jalan or Packing List is refused. | arrival-document BR5 | service, DB, form | planned |
-| BR8 | QC `PATCH /qc/incoming/:slug` is refused for an incoming linked to a shipment. Purchasing changes it through the shipment; the warehouse completes the SJ data at `Terima Fisik`. | User Q2 (one owner) | service | planned |
-| BR9 | `Tandai Tiba` does not exist: no action on any screen and no arrival endpoint. | User D1 | route, UI | planned |
-| BR10 | QC cannot cancel an incoming linked to a shipment, also one created before the release. | User Q5 | service, UI | planned |
-| BR11 | No shipment cancel or delete exists. When the supplier delays or stops a shipment, Purchasing changes the ship date or ETA with a note. | User Q6 | - (no endpoint) | planned |
-| BR12 | The note (`Catatan`) of a shipment is required when a save changes an existing ship date or ETA. The change history keeps the old value, the new value, and the note. Otherwise the note is optional. | User Q6, Q9; tracking BR20, BR21; ASSUMPTION A1 | contract, form, service | planned |
-| BR13 | Each quantity counts once in the arrival room and the shippable quantity: a shipment with an incoming counts only in the active incoming quantity, not as an open shipment. | receipt-flow BR5, tracking BR31; finding `tracking.shared.ts:135-138` | service | planned |
-| BR14 | `Terima Fisik` shows the shipment documents and prefills the SJ number and SJ date. A missing SJ number, SJ date, or SJ file is still required there (arrival-document BR3, BR4). | User D2 | form, service | planned |
-| BR15 | The receive date of `Terima Fisik` is not before the ship date of the shipment. | DB check `migration.sql:147`; ASSUMPTION A3 | service | planned |
-| BR16 | The ATA of a shipment is the receive date of its `Terima Fisik`, for every shipment, old ones included. A shipment is open until `Terima Fisik`. The old `Tandai Tiba` date stays in the change history. | User Q3, Q11 | service, data | planned |
-| BR17 | An open shipment whose ETA is before today is late by (today − ETA) days. The shipment card, the PO Tracking list ("Perlu Tindak Lanjut"), and the QC list show "Terlambat N hari". | User Q3, Q10; tracking BR5 | service, UI | planned |
-| BR18 | The PO Tracking list shows two columns: ETA = the earliest ETA of the open shipments of the PO; ATA = the latest receive date of its shipments. A missing value shows "-". | User Q7 | service, UI | planned |
-| BR19 | The QC list shows an `AWAITING_RECEIPT` incoming from a shipment with the status label "Dalam Perjalanan" and an ETA column. `Terima Fisik` stays available at any time. | User Q10 | UI, contract | planned |
-| BR20 | An incoming created by `Tandai Tiba` before the release that waits for `Terima Fisik` follows BR5–BR8, BR10, and BR14 from the release on. | ASSUMPTION A2 | service | planned |
-| BR21 | Each PO in PO Tracking has one editable remark `Keterangan` (0–1,000 characters) that Purchasing writes with `purchase:tracking:write`. A save replaces the old text; the change history keeps the old and the new text. It is separate from `Catatan PO`. | User Q12; ASSUMPTION A5 | contract, service, form | planned |
-| BR22 | `Keterangan` follows the tracking write rules: editable on an active PO; on a completed PO only with a correction note (tracking BR20); read-only on a cancelled PO (tracking BR23). | tracking BR20, BR23 | service, form | planned |
-| BR23 | The PO Tracking detail shows `Keterangan` in its own section; the PO Tracking list shows it in one line, and the full text opens on demand. | User Q13 | UI | planned |
+| BR1 | The shipment form holds 0–5 documents, each of type Surat Jalan or Packing List, plus an optional SJ number and SJ date. The file limits of arrival-document BR1 apply. | User D1, D2 | contract, form, service | implemented |
+| BR2 | The first save that leaves a shipment with at least one active document creates its QC incoming (`AWAITING_RECEIPT`, direct receipt) with the shipment items and quantities. A shipment without a document creates no incoming and is not shown in QC. | User Q1 | service, DB | implemented |
+| BR3 | A save that leaves a shipment with at least one document requires the ship date (`Tanggal Kirim`) and a destination warehouse (arrival-document BR12, BR13). A shipment without documents keeps them optional. | User Q8; arrival-document BR12 | contract, form, service | implemented |
+| BR4 | A save that creates or changes an incoming needs `qc:incoming:create` and the PO category `receive` grant, in addition to the tracking write keys. Without them, the save is refused and nothing is stored. | `tracking.service.ts:786-791` (keys of `Tandai Tiba`) | service | implemented |
+| BR5 | Until `Terima Fisik`, a shipment edit of items, quantities, ship date, ETA, destination, SJ data, or documents changes its incoming in the same transaction. | User Q2 | service | implemented |
+| BR6 | After `Terima Fisik`, the items, quantities, ship date, ETA, destination, SJ data, and documents of the shipment are locked. Transport, reference, and note stay editable. | User Q2; S13 posted record; ASSUMPTION A4 | service, form | implemented |
+| BR7 | Before `Terima Fisik`, a document delete that leaves the shipment with no active Surat Jalan or Packing List is refused. | arrival-document BR5 | service, DB, form | implemented |
+| BR8 | QC `PATCH /qc/incoming/:slug` is refused for an incoming linked to a shipment. Purchasing changes it through the shipment; the warehouse completes the SJ data at `Terima Fisik`. | User Q2 (one owner) | service | implemented |
+| BR9 | `Tandai Tiba` does not exist: no action on any screen and no arrival endpoint. | User D1 | route, UI | implemented |
+| BR10 | QC cannot cancel an incoming linked to a shipment, also one created before the release. | User Q5 | service, UI | implemented |
+| BR11 | No shipment cancel or delete exists. When the supplier delays or stops a shipment, Purchasing changes the ship date or ETA with a note. | User Q6 | - (no endpoint) | implemented |
+| BR12 | The note (`Catatan`) of a shipment is required when a save changes an existing ship date or ETA. The change history keeps the old value, the new value, and the note. Otherwise the note is optional. | User Q6, Q9; tracking BR20, BR21; ASSUMPTION A1 | contract, form, service | implemented |
+| BR13 | Each quantity counts once in the arrival room and the shippable quantity: a shipment with an incoming counts only in the active incoming quantity, not as an open shipment. | receipt-flow BR5, tracking BR31; finding `tracking.shared.ts:135-138` | service | implemented |
+| BR14 | `Terima Fisik` shows the shipment documents and prefills the SJ number and SJ date. A missing SJ number, SJ date, or SJ file is still required there (arrival-document BR3, BR4). | User D2 | form, service | implemented |
+| BR15 | The receive date of `Terima Fisik` is not before the ship date of the shipment. | DB check `migration.sql:147`; ASSUMPTION A3 | service | implemented |
+| BR16 | The ATA of a shipment is the receive date of its `Terima Fisik`, for every shipment, old ones included. A shipment is open until `Terima Fisik`. The old `Tandai Tiba` date stays in the change history. | User Q3, Q11 | service, data | implemented |
+| BR17 | An open shipment whose ETA is before today is late by (today − ETA) days. The shipment card, the PO Tracking list ("Perlu Tindak Lanjut"), and the QC list show "Terlambat N hari". | User Q3, Q10; tracking BR5 | service, UI | implemented |
+| BR18 | The PO Tracking list shows two columns: ETA = the earliest ETA of the open shipments of the PO; ATA = the latest receive date of its shipments. A missing value shows "-". | User Q7 | service, UI | implemented |
+| BR19 | The QC list shows an `AWAITING_RECEIPT` incoming from a shipment with the status label "Dalam Perjalanan" and an ETA column. `Terima Fisik` stays available at any time. | User Q10 | UI, contract | implemented |
+| BR20 | An incoming created by `Tandai Tiba` before the release that waits for `Terima Fisik` follows BR5–BR8, BR10, and BR14 from the release on. | ASSUMPTION A2 | service | implemented |
+| BR21 | Each PO in PO Tracking has one editable remark `Keterangan` (0–1,000 characters) that Purchasing writes with `purchase:tracking:write`. A save replaces the old text; the change history keeps the old and the new text. It is separate from `Catatan PO`. | User Q12; ASSUMPTION A5 | contract, service, form | implemented |
+| BR22 | `Keterangan` follows the tracking write rules: editable on an active PO; on a completed PO only with a correction note (tracking BR20); read-only on a cancelled PO (tracking BR23). | tracking BR20, BR23 | service, form | implemented |
+| BR23 | The PO Tracking detail shows `Keterangan` in its own section; the PO Tracking list shows it in one line, and the full text opens on demand. | User Q13 | UI | implemented |
 
 ## Acceptance criteria
 

@@ -1,6 +1,6 @@
 # Purchase — Shipment arrival in one form — Data
 
-Status: planned (`docs/plans/2026-12-11-qc-arrival-single-form.md`)
+Status: implemented (`docs/plans/2026-12-11-qc-arrival-single-form.md`, branch `feature/qc-arrival-single-form`)
 
 ## Changes
 

@@ -145,8 +145,8 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A shipment is marked arrived only with at least one file of type Surat Jalan or Packing List, in one upload area where each file has one of these two types. Replaces arrival-sj-document BR1 and BR4. | User, session 2026-12-10 (decision 2) | form, service, DB | implemented |
-| BR2 | `Tandai Tiba` accepts an empty SJ number and an empty SJ date. A known shipment reference and ship date still prefill them. | User, decision 3; `tracking-arrival-form.schema.ts:54-55` | contract, form, service, DB | implemented |
+| BR1 | A shipment is marked arrived only with at least one file of type Surat Jalan or Packing List, in one upload area where each file has one of these two types. Replaces arrival-sj-document BR1 and BR4. | User, session 2026-12-10 (decision 2) | form, service, DB | implemented; moved 2026-12-11 to the shipment save ([shipment-arrival](../../purchase/shipment-arrival/README.md) BR1, BR2) |
+| BR2 | `Tandai Tiba` accepts an empty SJ number and an empty SJ date. A known shipment reference and ship date still prefill them. | User, decision 3; `tracking-arrival-form.schema.ts:54-55` | contract, form, service, DB | implemented; moved 2026-12-11 to the shipment save ([shipment-arrival](../../purchase/shipment-arrival/README.md) BR1) |
 | BR3 | `Terima Fisik` requires an SJ number, an SJ date, and at least one active file of type Surat Jalan. The receive date is not before the SJ date (unchanged check). | User, Q2, Q5; `incoming.service.ts:851` | service, form | implemented |
 | BR4 | The warehouse enters a missing SJ number, SJ date, and SJ file in the `Terima Fisik` dialog, with `qc:incoming:receive` only. Known values prefill the dialog and can be corrected there. | User, Q3 | contract, service, form | implemented |
 | BR5 | Before the receive, a file delete that leaves no active Surat Jalan or Packing List file is refused. After the receive, a delete is refused (arrival-sj-document BR7, unchanged). Replaces arrival-sj-document BR6. | Follows BR1 | service, DB, UI | implemented |
@@ -300,7 +300,7 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR12 | `Tandai Tiba` requires one "Gudang tujuan" for the shipment: an active STANDARD warehouse of type RAW_MATERIAL. It fills the destination of every item. It replaces the QC warehouse choice. | User, Q4, Q11, screenshot 2026-12-10 | contract, service, form | implemented |
+| BR12 | `Tandai Tiba` requires one "Gudang tujuan" for the shipment: an active STANDARD warehouse of type RAW_MATERIAL. It fills the destination of every item. It replaces the QC warehouse choice. | User, Q4, Q11, screenshot 2026-12-10 | contract, service, form | implemented; moved 2026-12-11 to the shipment save ([shipment-arrival](../../purchase/shipment-arrival/README.md) BR3) |
 | BR13 | An item whose RM is a Kertas Tester with an active paired FG may take, per item, an active STANDARD warehouse of type FINISH_GOODS. A shipment with RM items only uses the one destination. | User, Q9, Q11; handover-to-fg BR2 | contract, service, form | implemented |
 | BR14 | `Terima Fisik` shows the destination of each item; QC may change it before the receive posts. | User, Q12 | contract, service, form | implemented |
 | BR15 | `Terima Fisik` posts the received quantity of each item as GOOD stock in its destination warehouse. A Kertas Tester item with an FG destination posts the paired FG stock (same quantity, whole numbers, handover-to-fg rule). Nothing posts on the QC warehouse, and no `Penyerahan RM` exists for such an incoming. | User (Q2 answer, Q9) | service | implemented |

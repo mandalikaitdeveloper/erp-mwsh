@@ -1,6 +1,6 @@
 # Purchase — Shipment arrival in one form — UI
 
-Status: planned (`docs/plans/2026-12-11-qc-arrival-single-form.md`)
+Status: implemented (`docs/plans/2026-12-11-qc-arrival-single-form.md`, branch `feature/qc-arrival-single-form`)
 Rules: [README](README.md) BR1–BR23. Changed screens only; the frame of each screen stays as in
 [tracking ui](../tracking/ui.md) and [arrival-document ui](../../qc/arrival-document/ui.md).
 

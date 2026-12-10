@@ -192,3 +192,7 @@ Notes:
 | review CODE be r1 (cli) | – | codex:gpt-6-luna medium | f2b0492f5 | codex exec -s read-only, 6 slices | 0 | BA, BB, BC, BF APPROVED; BD-F1 medium accepted; BE-F1 rejected (api.md b255865eb); `docs/reviews/2026-12-11-qc-arrival-single-form-code-be-r1.md` |
 | BE CODE r1 fix | – | claude:sonnet | f2b0492f5 → eda2b7dea | Orca ctx_4eef397bf6e6: direct-receive 12 pass, typecheck | 0 | test only: the receive already rolls back the ATA and revision |
 | review CODE be r2 (cli) | – | codex:gpt-6-luna medium | eda2b7dea | codex exec -s read-only, delta | 0 | APPROVED; BE track settled and reviewed |
+| O7 merge | – | claude:opus | 39d3e9deb → 0c878e72a, fbe165a7c | `git merge --no-ff` be, then fe | 0 | no conflict |
+| T20 | T20 | claude:sonnet | fbe165a7c → 50181bc81 | Orca ctx_4829445d7fd9: shared gate 2381 pass, parity; typecheck with 3 listed caller errors | 0 | arrival request/response schemas and the shipment `reason` removed (L246) |
+| T20 callers | – | claude:sonnet | 50181bc81 → 44a89dfc9, 25751bd06 | Orca ctx_bca2c12bc9d3: api tracking 280 pass, api typecheck + build, web gate 4729, test:ui tracking 352 | 0 | BE reads `note` only, `reason` → 422 test; FE omit fixed |
+| T21 | T21 | claude:opus | 25751bd06 → (this commit) | module docs implemented, replaced rules tagged (receipt-flow BR2, BR13; tracking BR10; arrival-document BR1, BR2, BR12), modules index, PRD row qa/QA, Postman (shipment multipart, arrival removed, remark added, QC receive/cancel/patch notes); `bun run --cwd apps/api postman:validate` | 0 | JSON valid |
