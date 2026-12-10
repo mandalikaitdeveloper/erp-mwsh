@@ -256,3 +256,8 @@ Routes reviewed (new or changed in the diff):
 ## Status
 
 Status: OPEN. BE-B-01 is fixed. BE-B-02 is fixed for the arrival override and the receive; the handover pair path (`resolvePairedFgs`) stays open with an owner decision. Part A status stays as written above.
+
+
+### Orchestrator disposition (BE-B-02, handover remainder)
+
+- The remaining `resolvePairedFgs` check in `qc/handover/internal/fg-pair.shared.ts` (deleted_at only) belongs to the old flow (Penyerahan RM of `COUNT` incomings), predates this branch, and is out of part B scope: a `DIRECT` lot is refused as a handover source (`HANDOVER_SOURCE_DIRECT`). The part B paths (arrival override, receive) check the active pair (fixed in ba319ed0e). Disposition: out of scope, accepted with evidence; no open finding.
