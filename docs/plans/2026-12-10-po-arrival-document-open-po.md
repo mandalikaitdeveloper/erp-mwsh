@@ -28,10 +28,10 @@ their spec.
 | Position | Holder | Tasks | Done when | Hand-off to |
 |---|---|---|---|---|
 | SA | mikaeladityan | T1–T3 | Ready stop passed (bebf5e14e, scope add 41ef33194); SA self-review in the ledger | ARC (mikaeladityan) |
-| ARC | mikaeladityan | T4–T6, T20–T21 | Start bundle approved, `self-review ARC` row, contract SHA with the `packages/shared` gate green and the type errors only in the N1 callers. Records: module docs `implemented`, PRD row `qa`, Postman | BE, FE (mikaeladityan); after T21: QA (mikaeladityan) |
-| BE | mikaeladityan | T7–T12, T26, T28 | `be` tasks in the ledger, affected tests and API type check green, security self-review, track merged into the branch | ARC (mikaeladityan) for records |
-| FE | mikaeladityan | T13–T19, T27 | `fe` tasks in the ledger, affected tests and web type check green, security self-review, track merged into the branch | ARC (mikaeladityan) for records |
-| QA | mikaeladityan | T22–T25 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+| ARC | mikaeladityan | T4–T6, T20–T21; part B T29, T41 | Start bundle approved, `self-review ARC` row, contract SHA with the `packages/shared` gate green and the type errors only in the N1 callers. Records: module docs `implemented`, PRD row `qa`, Postman | BE, FE (mikaeladityan); after T21: QA (mikaeladityan) |
+| BE | mikaeladityan | T7–T12, T26, T28; part B T30–T35 | `be` tasks in the ledger, affected tests and API type check green, security self-review, track merged into the branch | ARC (mikaeladityan) for records |
+| FE | mikaeladityan | T13–T19, T27; part B T36–T40 | `fe` tasks in the ledger, affected tests and web type check green, security self-review, track merged into the branch | ARC (mikaeladityan) for records |
+| QA | mikaeladityan | T22–T25; part B T42–T43 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
 
 The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
 `branch-finish` §2, in the QA holder's session (flow §1 principle 8). It is not a task.
@@ -69,6 +69,21 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 | T24 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR has a WB row, every finding has a status; QA final review round `APPROVED` | T22, T23 |
 | T25 | qa | QA | hand-off | `docs/qa/2026-12-10-po-arrival-document-open-po.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user. QA stops | T24 |
 
+| T29 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_qc_direct_receipt/migration.sql`, `packages/shared/src/purchase/tracking/tracking.schema.ts` (+ test), `packages/shared/src/qc/incoming/incoming.schema.ts` (+ test), `packages/shared/src/enums.ts` (when the coverage rule enum lives there) | `backend-database`, `backend-endpoint` | D01, D11, H01, H06 | Part B contract lock (L111), see N5: enum `DIRECT`, item destination columns with CHECK and FK; arrival payload (`destination_warehouse_slug`, `items[]`), receive `items[].destination_warehouse_slug`, lookup response `{ slug, name, kind }`, destinations on item and lot responses. Two phases (O4). Then `bun run test:migration`; shared tests (new cases fail first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the N5 caller list | T21 |
+| T30 | be | BE | service | `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival.shared.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`; tests `apps/api/src/test/purchase/tracking/tracking.arrival.test.ts`, `tracking.arrival-files.test.ts` | `backend-module`, `backend-testing` | D12, S10 | `bun run --cwd apps/api test src/test/purchase/tracking` with AC30, AC31, AB7 and A7 as named cases (fail first); typecheck | T29 |
+| T31 | be | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking.{route,controller,service}.ts` (lookup `destination-warehouses`, remove `qc-warehouses`); tests `apps/api/src/test/purchase/tracking/tracking.qc-warehouses.test.ts` → `tracking.destination-warehouses.test.ts`, `tracking.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01 | `bun run --cwd apps/api test src/test/purchase/tracking` with AC29 (server part), 401, 403 (fail first); typecheck | T30 |
+| T32 | be | BE | service | `apps/api/src/modules/application/qc/incoming/incoming.service.ts` (receive: DIRECT posting, destination change, KT → paired FG), `apps/api/src/modules/application/purchase/internal/purchase.coverage.shared.ts` (DIRECT coverage), `qc/internal/qc.shared.ts`; tests `apps/api/src/test/qc/incoming/incoming.direct-receive.test.ts` (new) | `backend-module`, `backend-database`, `backend-testing` | D12, D14, S11, S13, T07 | `bun run --cwd apps/api test src/test/qc src/test/purchase` with AC32 (server), AC33, AB8 as named cases (fail first); old-flow suites stay green (BR20); typecheck | T31 |
+| T33 | be | BE | service | `apps/api/src/modules/application/qc/incoming/incoming.service.ts` (counts, decisions, corrections for DIRECT), `apps/api/src/modules/application/qc/issue/issue.service.ts` (A4), `apps/api/src/modules/application/qc/handover/handover.service.ts` (refuse DIRECT sources), `purchase/internal/reject-followup.shared.ts`; tests `apps/api/src/test/qc/incoming/incoming.direct-qc.test.ts` (new), `apps/api/src/test/qc/issue/`, `apps/api/src/test/qc/handover/` | `backend-module`, `backend-database`, `backend-testing` | D12, D13, D14, T07 | `bun run --cwd apps/api test src/test/qc src/test/purchase` with AC34, AC35, AC36, AC37, AB9 as named cases (fail first); typecheck | T32 |
+| T34 | be | BE | tests | `apps/api/src/test/forecast/rm/rm-open-po.direct.test.ts` (new) | `backend-testing` | T01 | `bun run --cwd apps/api test src/test/forecast` with AC38 (fail first or a guard when already green); typecheck | T33 |
+| T35 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and typecheck green; be evidence file part B section; ledger row `self-review BE (part B)` | T34 |
+| T36 | fe | FE | api-client | `apps/web/src/features/purchase/tracking/tracking.{service,queries}.ts`, `apps/web/src/features/qc/incoming/use.incoming.ts` (lookup hook), `apps/web/src/features/qc/incoming/incoming.service.ts`; tests `apps/web/src/test/purchase/tracking/tracking.service.test.ts`, `tracking.queries.test.ts`, `apps/web/src/test/qc/incoming/incoming.service.test.ts`, `use.qc-warehouse-options.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FT02 | `bun run --cwd apps/web test:logic src/test/purchase/tracking src/test/qc/incoming` with the exact call lists (fail first) and the N5 web callers fixed; typecheck | T29 |
+| T37 | fe | FE | form | `apps/web/src/features/purchase/tracking/tracking-arrival-form.schema.ts`, `tracking/components/tracking-arrival-sheet.tsx`, `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx`, `incoming-detail.tsx`, `incoming-lots.tsx`; tests `apps/web/src/test/purchase/tracking/tracking-arrival-form.test.ts`, `tracking-arrival-sheet.test.tsx`, `apps/web/src/test/qc/incoming/incoming-receive-dialog.test.tsx`, `incoming-lots.test.tsx` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FS10, FS12, DS-N01 | `bun run --cwd apps/web test:ui src/test/purchase/tracking src/test/qc/incoming` and `test:logic` with AC29–AC32 rendered (fail first); typecheck | T36 |
+| T38 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/{tracking-detail,tracking-totals-tiles,tracking-items-table}.tsx` (header KPIs, compact item table with the stacked bar); tests `apps/web/src/test/purchase/tracking/tracking-detail.test.tsx`, `tracking-items-table.test.tsx` (new) | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-F, DS-W, F001 | `bun run --cwd apps/web test:ui src/test/purchase/tracking` with AC39 header and item cases; visual before/after of the PO Tracking detail (N6); typecheck | T37 |
+| T39 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/{tracking-shipments-section,tracking-changes-section}.tsx` (+ new card and timeline components in the same folder); tests `apps/web/src/test/purchase/tracking/tracking-shipments-arrival.test.tsx`, `tracking-changes.test.tsx` (new) | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-F, DS-W, F001, F003 | `bun run --cwd apps/web test:ui src/test/purchase/tracking` with AC39 shipment and history cases; visual; typecheck | T38 |
+| T40 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and typecheck green; fe evidence file part B section; ui.md part B Elements and permission rows checked (L230); ledger row `self-review FE (part B)` | T39 |
+| T41 | docs | ARC | docs | `docs/modules/qc/arrival-document/`, `docs/modules/purchase/receipt-flow/README.md` (BR3, BR4, BR7 superseded for new incomings), `docs/modules/qc/handover-to-fg/README.md`, `docs/prd/README.md`, Postman | `module-documentation` | – | Part B statuses implemented; superseded rules marked; Postman arrival and lookup; `bun run --cwd apps/api postman:validate` | T35, T40 |
+| T42 | qa | QA | black box | `docs/qa/2026-12-10-po-arrival-document-open-po.md` | `frontend-testing`, `backend-testing` | – | BB cases of part A (live run, `.design-board/qa/po-arrival-document-open-po/`) and part B AC29–AC39 in the QA environment (local storage, never the remote S3) | T41 |
+| T43 | qa | QA | white box, sign-off | same file | `backend-security-review`, `frontend-security-review` | – | WB rows BR1–BR22; CODE branch review APPROVED; QA final review; sign-off; then `branch-finish` | T42 |
 Notes:
 - N1 (contract lock is not additive, by design; flow §6.2 step 4, team mode). The feature itself makes `qc_incomings.sj_number`
   and `sj_date` nullable, so the lock cannot follow L212. The lock leaves type errors only in these
@@ -100,6 +115,15 @@ Notes:
   `z-20` (`object-page.tsx:40`). No change to `data-table-grid.tsx`. The orchestrator takes the
   before screenshot in the Orca browser before T17 starts and the after screenshot at T22.
 
+- N5 (part B contract lock, team mode flow §6.2 step 4): the arrival payload drops `qc_warehouse_slug` and the lookup
+  changes, so callers break by design: backend `tracking.service.ts` (arrival, lookup), `incoming-arrival.shared.ts`
+  (`resolveArrivalQcWarehouse`), web `tracking.service.ts:105`, `tracking.queries.ts:481`, `use.incoming.ts:40`,
+  `tracking-arrival-sheet.tsx:69, 244`, and every exhaustive switch on `QCIncomingCoverageRule`. T30/T31 and T36 fix them first.
+- N6 (part B visual): before = the user screenshot and the live QA shots of part A (`.design-board/qa/po-arrival-document-open-po/shots/ac25b-*`); after = T42.
+- N7 (part B postings): the `DIRECT` branch keeps `qc_lots.hold_qty` as "waits for the QC decision" and moves the stock
+  posting location only (data.md → Part B postings). Every `QC_INCOMING` role check at incoming.service.ts:938, 1256,
+  1316, 1467, 1559, 1669 and issue.service.ts:276-280 branches on the rule; the ledger guard gives BR19.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -112,7 +136,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-10, A1–A3 included)
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-10, A1–A3 included). Part B: `PENDING` (start bundle B)
 - Transport: `orca` (workers); reviewers on the `cli` reviewer row from design review r2 on, because Orca cut the reviewer's `worker_done` body (design review r1 record)
 - Orchestrator: `claude:opus` (this Orca chat)
 - Doc author: `claude:opus` (orchestrator; SA and ARC)
