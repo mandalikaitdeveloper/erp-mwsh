@@ -3,6 +3,7 @@
 Skill: frontend-security-review (Standard gate, track `fe`, task T17)
 Scope: apps/web/src/features/forecast/rm, apps/web/src/test/forecast/rm (diff `48310b0e8..HEAD -- apps/web/`, 6 files)
 Findings: none open. One non-security note (N1) is listed below with a proposed fix.
+Remediation: none applied in this launch (T17 writes findings only). N1 goes to the reviewer as an open nit.
 Re-review: first review of this track at commit `a13b8f352`. `gate`, `verify-greps --include-ui` (no hit, 70 added lines), and `check-parity --strict` exit 0.
 Status: PASS
 
