@@ -584,4 +584,17 @@ describe("sampling plan contract (QC sampling standard)", () => {
       expect(parsed.items?.[0]?.lots[0]?.decisions[0]?.sampling_plan).toBeUndefined();
     });
   });
+
+  test("an item carries the paired FG, null, or nothing (part B, BR13)", () => {
+    const pair = { slug: "fg-tester", name: "Kertas Tester FG" };
+    const item = {
+      slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+    };
+    const parse = (value: object) => ResponseQCIncomingSchema.parse({ ...incoming, items: [value] }).items?.[0]?.paired_fg;
+    expect(parse(item)).toBeUndefined();
+    expect(parse({ ...item, paired_fg: null })).toBeNull();
+    expect(parse({ ...item, paired_fg: pair })).toEqual(pair);
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, paired_fg: { slug: "x" } }] }).success).toBe(false);
+  });
 });
