@@ -1,8 +1,8 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { unitOptionsFor, type RatioText } from "@erp/shared/lib/unit-ratio";
 import type { ForecastRmPeriod } from "./rm-forecast.types.shared.js";
 import { FORECAST_ELIGIBLE_FG_STATUSES, FORECAST_ELIGIBLE_ITEM_STATUS } from "../../internal/forecast.types.shared.js";
 import { fetchItemIssuanceMap } from "./rm-forecast.issuance.shared.js";
+import { conversionRatios, lineRatio, readLevels } from "../../recipe/recipe-bom.item.shared.js";
 import { bomDecimalToNumber, itemBomProduct } from "../../../../../lib/planning/recipe-bom.utils.js";
 
 export type BomExplodeDb = Pick<PrismaClient, "fGRecipeItem" | "fGIssuance">;
@@ -65,9 +65,7 @@ export const fetchBomSalesMap = async (
     return map;
 };
 
-export type ItemBomUsageDb = Pick<PrismaClient, "productionRecipeLine" | "itemIssuance">;
-
-const ITEM_RATIO: RatioText = { n: "1", d: "1" };
+export type ItemBomUsageDb = Pick<PrismaClient, "productionRecipeLine" | "itemIssuance" | "$queryRaw">;
 
 // Explodes the item issuance of ACTIVE FG items through the item recipe (S3b-2 BR23, BR24). Each line adds
 // issuance × line quantity in the unit of the component item (the same `itemBomProduct` as the item BOM of
@@ -92,19 +90,7 @@ export const fetchItemBomUsageMap = async (
             quantity: true,
             use_size_calc: true,
             unit_id: true,
-            component: {
-                select: {
-                    unit_id: true,
-                    unit_conversion: {
-                        select: {
-                            levels: {
-                                select: { parent_unit_id: true, parent_quantity: true, child_unit_id: true, child_quantity: true },
-                                orderBy: { id: "asc" },
-                            },
-                        },
-                    },
-                },
-            },
+            component: { select: { unit_id: true, unit_conversion_id: true } },
             recipe: { select: { item: { select: { size: { select: { size: true } } } } } },
         },
         orderBy: { id: "asc" },
@@ -114,25 +100,18 @@ export const fetchItemBomUsageMap = async (
     const ownerIds = [...new Set(lines.map((line) => line.recipe_item_id))];
     const issuanceByOwner = await fetchItemIssuanceMap(db, ownerIds, periods);
 
+    // The unit ratio step is the one of the item BOM (S3b-1): one level read for every conversion (D09).
+    const ratioLines = lines.map((line) => ({
+        unit_id: line.unit_id,
+        component_unit_id: line.component.unit_id,
+        component_conversion_id: line.component.unit_conversion_id,
+    }));
+    const conversionIds = [...new Set(ratioLines.flatMap((line) => (line.component_conversion_id === null ? [] : [line.component_conversion_id])))];
+    const ratios = conversionRatios(ratioLines, conversionIds.length > 0 ? await readLevels(db, conversionIds) : []);
+
     const sums = new Map<string, Prisma.Decimal>();
-    for (const line of lines) {
-        const itemUnitId = line.component.unit_id;
-        let ratio = ITEM_RATIO;
-        if (line.unit_id !== null && line.unit_id !== itemUnitId) {
-            const options = unitOptionsFor({ id: itemUnitId, name: "" }, {
-                base_unit: { id: itemUnitId, name: "" },
-                levels: (line.component.unit_conversion?.levels ?? []).map((level) => ({
-                    parent_unit: { id: level.parent_unit_id, name: "" },
-                    parent_quantity: level.parent_quantity.toFixed(),
-                    child_unit: { id: level.child_unit_id, name: "" },
-                    child_quantity: level.child_quantity.toFixed(),
-                })),
-            });
-            const found = options.find((option) => option.unit_id === line.unit_id);
-            // A stored line unit is always a unit of its component conversion (recipe BR46); a miss is an internal error.
-            if (!found) throw new Error(`Recipe line unit ${line.unit_id} is not a unit of its component`);
-            ratio = found.ratio;
-        }
+    for (const [index, line] of lines.entries()) {
+        const ratio = lineRatio(ratioLines[index]!, ratios);
         const size = line.recipe.item.size?.size ?? null;
         for (const period of periods) {
             const issued = issuanceByOwner.get(`${line.recipe_item_id}|${period.year}|${period.month}`) ?? 0;
