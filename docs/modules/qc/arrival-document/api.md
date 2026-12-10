@@ -16,7 +16,7 @@ files. This file lists only the endpoints that this change touches. Error envelo
 | POST | `/api/app/qc/incoming` | Message text only (BR10) | `qc:incoming:create` | – | 409 `ARRIVAL_VIA_TRACKING` | planned (text) |
 | GET | `/api/app/forecast/rm` and the RM detail and report reads | `open_po_quantity` and `open_po_monthly` hold the forecast Open PO (BR6). No shape change | `forecast:rm:read` | 200 | unchanged | planned (values) |
 | GET | `/api/app/forecast/discontinue/materials` | New row field `in_qc`; `recommendation` subtracts it (BR8) | `forecast:rm:read` | 200 | unchanged | planned (additive) |
-| GET | `/api/app/forecast/discontinue/fg/:fg_slug/loss` | New row field `in_qc`; the loss uses stock + Di QC + Open PO (BR8) | `forecast:rm:read` | 200 | unchanged | planned (additive) |
+| GET | `/api/app/forecast/discontinue/fg/:fg_slug/loss` | New row field `in_qc`; `need_to_buy` subtracts it and `remaining` adds it (BR8, A3) | `forecast:rm:read` | 200 | unchanged | planned (additive) |
 | POST | `/api/app/forecast/discontinue/materials/report/csv` | New report column key `in_qc` ("Di QC") | `forecast:rm:read` | 200 | unchanged | planned (additive) |
 | Several | `purchase/tracking` writes | Message texts only (BR10) | unchanged | – | unchanged codes | planned (text) |
 

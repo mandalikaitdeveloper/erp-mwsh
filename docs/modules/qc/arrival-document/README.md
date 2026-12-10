@@ -152,7 +152,7 @@ Out of scope:
 | BR5 | Before the receive, a file delete that leaves no active Surat Jalan or Packing List file is refused. After the receive, a delete is refused (arrival-sj-document BR7, unchanged). Replaces arrival-sj-document BR6. | Follows BR1 | service, DB, UI | planned |
 | BR6 | The forecast Open PO of an RM excludes the quantity that QC received physically and did not count yet. It falls at `Terima Fisik`, not at the QC count. This applies to every forecast Open PO value: the RM Recommendation total and monthly, the anchor-group member cover, and Discontinue. | User, decision 1 | forecast read | planned |
 | BR7 | The Purchase, Tracking, and QC Incoming Open quantity does not change: it falls at the QC count (receipt flow BR3, BR4). | User, decision 1 | - (no change) | planned |
-| BR8 | Discontinue supply = operational stock + "Di QC" + forecast Open PO. "Di QC" uses the rule of handover-to-fg BR9. | User, Q4 | forecast read | planned |
+| BR8 | Discontinue supply = operational stock + "Di QC" + forecast Open PO, in both views. Material view: Recommendation = max(0, need − stock − Di QC − Open PO). Loss check: need to buy = max(0, need − stock − Di QC − Open PO); remaining = max(0, stock + Di QC − need), because the goods in QC become stock. "Di QC" uses the rule of handover-to-fg BR9. | User, Q4; remaining: ASSUMPTION A3 | forecast read (`discontinue.calc.utils.ts`) | planned |
 | BR9 | A QC incoming that waits for the receive at the release keeps its SJ data and files; it follows BR3 and BR5 from the release on. | `[Guessing]` — ASSUMPTION A1 | service | planned |
 | BR10 | Every visible text that names the tracking screen says "PO Tracking" instead of "Pelacakan PO" or "pelacakan": menu, page title, breadcrumb, section navigation, toasts, states, hints, the PO detail link ("Lihat PO Tracking"), the permission scope and group labels, and the server messages that the screens show. | User, 2026-12-10 ("harusnya tetap PO Tracking saja"; scope: FE + visible API texts) | UI, API messages, `@erp/shared` permission labels | planned |
 | BR11 | On an object page, the sticky page header (title, statuses, section links) stays above a sticky table head while the page scrolls; no table head covers it. | User screenshot 2026-12-10 | UI (shared layout) | planned |
@@ -185,6 +185,7 @@ reference `SJ-01`, ship date 2026-12-08. RM-1 has operational stock 50 kg and ne
 | AC18 | BR6 | Given AC15, when the planner reads the monthly Open PO of RM-1, then the PO-A month shows 40 kg. | same (Open PO per month) | service test |
 | AC19 | BR7 | Given AC15, when the user opens PO-A, the Tracking detail, or the QC Incoming of SH-01, then RM-1 shows Open 100 kg and Dalam QC 60 kg (unchanged). | PO detail, Tracking detail, `/qc/incoming/$slug` | existing tests stay green + QA black box |
 | AC20 | BR8 | Given AC16 (58 kg in QC, Open PO 42 kg) and a Discontinue need of 200 kg for RM-1, when the planner reads the Discontinue material view, then the supply counts stock 50 + Di QC 58 + Open PO 42 and the Recommendation = 200 − 150 = 50 kg. Before the fix it was 200 − 50 − 42 = 108 kg. | Forecast Discontinue → material | service test + QA black box |
+| AC27 | BR8 | Given RM-1 of a Discontinue FG with stock 50 kg, Di QC 58 kg, Open PO 42 kg, when the planner opens the loss check with need 200 kg, then need to buy = 50 kg and remaining = 0 kg; with need 80 kg, need to buy = 0 kg and remaining = max(0, 108 − 80) = 28 kg (before the fix: 0 kg). | Forecast Discontinue → loss dialog | service test + QA black box |
 | AC21 | BR9 | Given an incoming created before the release with one SJ file, SJ number, and SJ date, in `AWAITING_RECEIPT`, when the warehouse receives it without new data, then the receive succeeds. | `/qc/incoming/$slug` | route test |
 | AC22 | BR10 | Given a user with tracking read, when the user opens the Purchase menu, the tracking list, and a tracking detail, then the menu, the page title, the browser title, and the section navigation say "PO Tracking", and no visible text says "Pelacakan". | `/purchase/tracking`, `/purchase/tracking/$poSlug` | UI test + QA black box |
 | AC23 | BR10 | Given a PO detail of a trackable PO, when the user reads the header, then the link says "Lihat PO Tracking". | `/purchase/po/$slug` | UI test |
@@ -192,7 +193,7 @@ reference `SJ-01`, ship date 2026-12-08. RM-1 has operational stock 50 kg and ne
 | AC25 | BR11 | Given the tracking detail of PO `POI20261205001` with items, when the user scrolls until the item table reaches the page header, then the page header with "Item PO", "Pengiriman", and "Riwayat Perubahan" stays fully visible and the table head shows below it. | `/purchase/tracking/$poSlug` | browser check (before and after screenshots) + QA black box |
 | AC26 | BR11 | Given the PO detail and the warehouse transfer detail, when the user scrolls a table under the page header, then no table head covers the page header. | `/purchase/po/$slug`, warehouse transfer detail | browser check + QA black box |
 
-QA scope: report needed: black box AC1–AC3, AC5–AC8, AC11, AC13, AC15, AC19, AC20, AC22, AC25, AC26; white box
+QA scope: report needed: black box AC1–AC3, AC5–AC8, AC11, AC13, AC15, AC19, AC20, AC22, AC25, AC26, AC27; white box
 BR1–BR11 (`docs/qa/README.md`: team mode).
 
 ## Abuse cases
@@ -224,7 +225,7 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 | C1 | Problem and outcome | Clear | user request 2026-12-10; this README |
 | C2 | Actors, permissions, scope | Clear | Q3; `attachment.route.ts:19`; `incoming.route.ts:89-96` |
 | C3 | Scope and non-goals | Clear | decisions 1–3, Q1–Q5 |
-| C4 | Rules and examples | Clear | BR1–BR11, AC1–AC26 |
+| C4 | Rules and examples | Clear | BR1–BR11, AC1–AC27 |
 | C5 | Data, lifecycle, delete strategy | Clear | nullable SJ fields until receive; files delete only before receive (BR5, arrival-sj-document BR7) |
 | C6 | States and transitions | Clear | no new status; `AWAITING_RECEIPT` → `QUANTITY_CHECK` gets BR3 (`incoming.service.ts:962`) |
 | C7 | UX flow and list mode | Clear | `Tandai Tiba` and `Terima Fisik` dialogs; no new list (list mode unchanged) |
@@ -233,7 +234,7 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 | C10 | Non-functional, privacy, compliance | Clear | file limits of arrival-sj-document BR9; audit S02 |
 | C11 | Impact on modules and the contract | Clear | Codebase findings: tracking arrival request, QC receive request, QC incoming response, handover print DTO, forecast reads |
 | C12 | Terminology | Clear | Surat Jalan, Packing List, Tandai Tiba, Terima Fisik, Di QC, Open PO (`docs/product-context.md`, receipt flow); "PO Tracking" approved by the user 2026-12-10 (an English screen name, by user decision) |
-| C13 | Completion signal | Clear | AC1–AC26 |
+| C13 | Completion signal | Clear | AC1–AC27 |
 
 ## Clarifications
 
@@ -251,6 +252,7 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 - Q (added after Ready): Bug header tabel menutupi header halaman di detail PO Tracking? → A: Perbaiki di branch ini (user, screenshot).
 - Q: Bentuk area upload tunggal? → A: Satu area; setiap file punya pilihan Jenis (Surat Jalan / Packing List), default Packing List (user, design batch).
 - ASSUMPTION A1: a QC incoming in `AWAITING_RECEIPT` at the release with SJ data and an SJ file passes BR3 without new input; one without an SJ file (created before arrival-sj-document, `sj_document_required = false`) needs an SJ file at its receive. Design counts these rows on the development database.
+- ASSUMPTION A3: in the Discontinue loss check, "remaining" counts stock + Di QC, because the goods in QC become stock after `Penyerahan RM`; Open PO stays outside "remaining" as today (`discontinue.calc.utils.ts:82`). Raised by DESIGN review r1 F1.
 - ASSUMPTION A2: the Prodev allocation share (`prodevSupplySql`, BR8 and BR16 of the forecast) keeps the PO coverage (open + received). A physical receipt does not change which PO line covers which Work Order. The supply then holds the received quantity once (in "Di QC"), and the reservation subtracts the Prodev part of the PO line once, as before.
 
 ## Ready
@@ -263,4 +265,4 @@ Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A); then 
 
 ## Open questions
 
-- None open. A1 and A2 are shown in the start bundle.
+- None open. A1, A2, and A3 are shown in the start bundle.

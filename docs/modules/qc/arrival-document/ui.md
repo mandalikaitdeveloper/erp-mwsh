@@ -119,7 +119,8 @@ wait in QC before the count.
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | New column "Di QC" between Stok and Open PO | `in_qc` | `GET /api/app/forecast/discontinue/materials`, `GET /api/app/forecast/discontinue/fg/:fg_slug/loss` | `forecast:rm:read` | AC20 |
-| Rekomendasi | `recommendation` = need − stock − Di QC − Open PO, min 0 | same | same | AC20 |
+| Rekomendasi (material view) | `recommendation` = need − stock − Di QC − Open PO, min 0 | `GET /api/app/forecast/discontinue/materials` | `forecast:rm:read` | AC20 |
+| Perlu dibeli, Sisa (loss dialog) | `need_to_buy` = need − stock − Di QC − Open PO, min 0; `remaining` = stock + Di QC − need, min 0 | `GET /api/app/forecast/discontinue/fg/:fg_slug/loss` | `forecast:rm:read` | AC27 |
 | CSV report of the material view | report column key `in_qc`, label "Di QC", after `stock` | `POST /api/app/forecast/discontinue/materials/report/csv` | same | AC20 |
 
 ### PO Tracking name (BR10)

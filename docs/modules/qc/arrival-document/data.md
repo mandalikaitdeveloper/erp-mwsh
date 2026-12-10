@@ -57,7 +57,9 @@ and the trigger live only in the SQL (L261); `test:migration` covers them. Produ
 | Forecast Open PO per PO item | coverage `open_qty` | `GREATEST(open_qty − uncounted_received_qty, 0)` | BR6 |
 | `uncounted_received_qty` per PO item | computed in `loadCoverage` only | one shared SQL fragment in `purchase/internal/purchase.coverage.shared.ts`: `SUM(lot.received_qty)` of lots of `COUNT` incomings with `counted_at IS NULL` and no `RECEIVE` correction; the same expression as `qc_lot_totals` and `arrivalRoomQty` | BR6, receipt flow BR5 |
 | Forecast Open PO readers | `fetchOpenPoQuantityMap`, monthly Open PO (`rm-forecast.read.shared.ts:90-125, 800-880`) | all use the forecast Open PO expression | BR6 |
-| Discontinue supply | `loadOperationalRmStock` + `fetchOpenPoQuantityMap` | + `loadQcRmStock` for the view month (HOLD + GOOD on `QC_INCOMING` warehouses) | BR8 |
+| Discontinue supply | `loadOperationalRmStock` + `fetchOpenPoQuantityMap` | + `loadQcRmStock` for the view month (HOLD + GOOD on `QC_INCOMING` warehouses), loaded in `material.service.ts` and `discontinue.service.ts` (`getLoss`) | BR8 |
+| Discontinue material Recommendation | `recommendationOf(total, stock, openPo)` (`discontinue.calc.utils.ts:106`) | takes `inQc`: max(0, need − stock − Di QC − Open PO) | BR8, AC20 |
+| Discontinue loss row | `computeLossRow({ stock, openPo, need, unitPrice })` (`discontinue.calc.utils.ts:78-82`) | takes `inQc`: need to buy = max(0, need − stock − Di QC − Open PO); remaining = max(0, stock + Di QC − need); row field `in_qc` | BR8, A3, AC27 |
 | Prodev counted quantity (`prodevSupplySql`) | coverage `open_qty` + received | unchanged | A2 |
 | Purchase, Tracking, QC coverage (`loadCoverage`, `toItemQuantities`) | coverage `open_qty` | unchanged | BR7 |
 
