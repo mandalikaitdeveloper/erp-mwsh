@@ -1,0 +1,152 @@
+# Plan: qc-arrival-single-form
+
+Date: 2026-12-11 · Branch: `feature/qc-arrival-single-form` (flow §2.0) · Tier: Full
+Modules: [purchase/shipment-arrival](../modules/purchase/shipment-arrival/README.md) (changes [tracking](../modules/purchase/tracking/README.md), [receipt-flow](../modules/purchase/receipt-flow/README.md), [qc/arrival-document](../modules/qc/arrival-document/README.md))
+
+## Change brief
+
+- The PO Tracking shipment sheet holds the items, quantities, documents (SJ or Packing List), SJ
+  data, destination, and a note; the first save with a document creates the QC incoming
+  ([README](../modules/purchase/shipment-arrival/README.md) BR1–BR4; [ui.md](../modules/purchase/shipment-arrival/ui.md) → Shipment sheet).
+- `Tandai Tiba` is removed (BR9). Until `Terima Fisik`, a shipment edit syncs its incoming; after it,
+  the posted fields lock (BR5, BR6). QC `PATCH` and `Batal` refuse a linked incoming (BR8, BR10, BR20).
+- ATA = the `Terima Fisik` date for every shipment; a data migration moves old rows (BR15, BR16,
+  [data.md](../modules/purchase/shipment-arrival/data.md) → Data migration).
+- ETA, ATA, the delay alert, and "Dalam Perjalanan" on the PO Tracking and QC lists (BR17–BR19).
+- One editable PO remark `Keterangan` with history (BR21–BR23, [api.md](../modules/purchase/shipment-arrival/api.md) → PO remark).
+- Each quantity counts once in the shippable quantity (BR13). Lock order: [flow.md](../modules/purchase/shipment-arrival/flow.md) → Lock order.
+- Non-goals: QC Berita Acara with Purchasing approval (separate PRD row), shipment cancel or delete,
+  forecast and PO Open rules, OCR.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). One holder
+holds every position (mikaeladityan); each worker runs only the tasks of the position its spec names.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | mikaeladityan | T1–T3 | Ready stop passed (5f2d083a8); SA self-review in the ledger | ARC (mikaeladityan) |
+| ARC | mikaeladityan | T4–T6, T20–T22 | Start bundle approved, `self-review ARC` row, contract SHA with the `packages/shared` gate green and type errors only in the N2 callers. Records: module docs `implemented`, PRD row `qa`, Postman; contract cleanup T20 | BE, FE (mikaeladityan); after T22: QA (mikaeladityan) |
+| BE | mikaeladityan | T7–T13 | `be` tasks in the ledger, affected tests and API type check green, security self-review, track merged | ARC (mikaeladityan) for records |
+| FE | mikaeladityan | T14–T19 | `fe` tasks in the ledger, affected tests and web type check green, security self-review, track merged | ARC (mikaeladityan) for records |
+| QA | mikaeladityan | T23–T26 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2, in the QA holder's session (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/shipment-arrival/README.md`, `ui.md` (Screen flow, Elements, Permission matrix) | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-11 (5f2d083a8); DESIGN review APPROVED (5b4284cd8) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, rejecting rules have a negative AC, every `ui.md` element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README `## Ready`; next ARC (mikaeladityan). SA stops | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_shipment_arrival/migration.sql`, `apps/api/src/test/migration/shipment-arrival.migration.test.ts`, `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts`, `packages/shared/src/qc/incoming/incoming.schema.ts`, `incoming.schema.test.ts` | `backend-database`, `backend-endpoint`, `file-upload` | D01, D11, D12, H01, H06, S06, S13 | One contract-lock commit (L111), see N1, N2. Two phases (`orchestrator` O4): schema edit → `migrate dev --create-only` (or `migrate diff`, L085) by the main session → data SQL hand-written in the same file (data.md steps 1–4) → SQL reviewed (no unintended `DROP`). Then from `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration` (the new migration test fails first: received shipment gets `arrived_on = received_on`, awaiting and cancelled get NULL, `received_on < shipped_on` raises, AC22). Then `cd packages/shared && bun test src/purchase/tracking src/qc/incoming` (fails first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (errors only in N2 callers, L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, `plan-checks.md` greps, every endpoint in api.md has a consumer in ui.md | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Hand-off message: contract SHA, next BE and FE (mikaeladityan). ARC stops until T13 and T19 | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival.shared.ts`, `incoming-arrival-files.shared.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts` (`loadOpenShippedByItem` only), `apps/api/src/test/qc/incoming/incoming.shipment-sync.test.ts`, `apps/api/src/test/purchase/tracking/tracking.shippable.test.ts` | `backend-database`, `backend-testing`, `file-upload` | D12, D13, D14, S10 | New sync of a shipment incoming (create, replace items, `sj_qty`, `allocated_qty`, destinations, SJ fields, `version` +1) under the N3 lock order; shippable quantity excludes shipments with an `AWAITING_RECEIPT` incoming (BR13, AC8). `bun run --cwd apps/api test src/test/qc/incoming/incoming.shipment-sync.test.ts src/test/purchase/tracking/tracking.shippable.test.ts` (fails first); `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking.{route,controller,service,shared}.ts`, `apps/api/src/test/purchase/tracking/tracking.shipment-documents.test.ts`, `tracking.write.test.ts`, `tracking.routes.test.ts`, `tracking.routes.limits.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing`, `file-upload` | A01, S01, S02, S05, S06, S11, S13, S22, D13, D14 | Multipart shipment create and edit (api.md → Shipment create and edit): BR1–BR6, BR12, key check before file read (X1), replay with file hashes (X2), lock order N3, `logActivity`. Tests first: AC1–AC7, AC9–AC11, AC15–AC17, AC27 (parallel saves), 401 and 403, 413 body limit, replay. `bun run --cwd apps/api test src/test/purchase/tracking/` (new cases fail first); `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck` | T7 |
+| T9 | be | BE | endpoint | `apps/api/src/modules/application/qc/incoming/incoming.{service,controller}.ts`, `internal/incoming-arrival.shared.ts` (receive ATA write; remove `reopenArrivalShipment`), `internal/incoming-receive.shared.ts`, `apps/api/src/test/qc/incoming/incoming.shipment-guard.test.ts`, `incoming.direct-receive.test.ts`, `incoming.arrival.test.ts` | `backend-endpoint`, `backend-testing` | D13, S13, H06 | QC `PATCH` and cancel refuse a linked incoming (BR8, BR10, BR20; AC12, AC14, AC26); receive locks the shipment (N3), refuses `received_on < shipped_on` (BR15, AC20), sets `arrived_on` (BR16, AC21); list row `shipment.eta_date`, `shipment.overdue_days` (BR19, AC24). `bun run --cwd apps/api test src/test/qc/incoming/` (new cases fail first); `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking.{route,controller,service,shared}.ts`, `apps/api/src/test/purchase/tracking/tracking.remark.test.ts`, `tracking.read.test.ts`, `tracking.read.snapshot.test.ts`, `tracking.quantities.test.ts`, `apps/api/src/test/setup.ts` (remark table in the reset order, data.md → Test and script deletes) | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02, S13, D12 | `PATCH /:poSlug/remark` (BR21, BR22; AC28–AC33, 401, 403, stale version); list `eta_date`, `ata_date`, `remark` (BR17, BR18; AC23, AC25); detail `remark`; shipment DTO `note`, `sj_number`, `sj_date`, `destination`, `documents`, `is_received`; open = no ATA (AC21). `bun run --cwd apps/api test src/test/purchase/tracking/` (new cases fail first); `bun run --cwd apps/api typecheck` | T8 |
+| T11 | be | BE | tests | `apps/api/src/modules/application/purchase/tracking/tracking.{route,controller,service}.ts` (remove the arrival route and service, BR9), the N4 test and fixture files | `backend-testing`, `backend-endpoint` | T01, H06 | Arrival route answers 404 (AC13). Every N4 fixture builds incomings through the shipment save; every rule the removed arrival tests proved is named in a new test (L234, N4). `bun run --cwd apps/api test src/test/purchase/ src/test/qc/ src/test/forecast/rm/`; `bun run --cwd apps/api typecheck`; `rg -n -e "/arrival" -e "runArriveShipment" -e "reopenArrivalShipment" apps/api/src` prints nothing | T9, T10 |
+| T12 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; `docs/reviews/2026-12-11-qc-arrival-single-form-be-security.md`; ledger row `self-review BE`. No full gate here | T11 |
+| T13 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/qc-arrival-single-form-be` settled; CODE track review `APPROVED`; merged by the orchestrator (O7); next ARC (mikaeladityan). BE stops | T12 |
+| T14 | fe | FE | api-client | `apps/web/src/features/purchase/tracking/tracking.service.ts`, `tracking.queries.ts`, `use.tracking.ts`, `apps/web/src/test/purchase/tracking/tracking.service.test.ts`, `use.tracking.test.tsx`, `tracking.queries.test.ts` | `frontend-api-client`, `frontend-testing`, `file-upload` | FA02, FT02, FS10 | Multipart shipment save (payload + `sj_files` + `packing_list_files`, one idempotency key per sheet open, same files on resend); `useFormTrackingRemark` (`PATCH /remark`); arrival service and hook removed. `bun run --cwd apps/web test:logic src/test/purchase/tracking` (fails first); `bun run --cwd apps/web typecheck` | T6 |
+| T15 | fe | FE | form | `apps/web/src/features/purchase/tracking/tracking-form.schema.ts`, `components/tracking-shipment-sheet.tsx`, `components/tracking-shipment-form-body.tsx` (split into `tracking-shipment-documents.tsx` when over 400 lines), `components/tracking-shipment-card.tsx`, `components/tracking-shipments-section.tsx`; remove `tracking-arrival-sheet.tsx`, `tracking-arrival-form.schema.ts`; `apps/web/src/test/purchase/tracking/tracking-form.test.ts`, `tracking-shipment-sheet.test.tsx`, `tracking-shipment-documents.test.tsx`; remove the N4 web arrival tests | `frontend-forms`, `frontend-ui`, `frontend-testing`, `file-upload` | FF01, FS10, DS-F04, DS-N01, DS-M07 | ui.md → Shipment sheet and object page cards: documents group, note rule, locked state, no `Tandai Tiba`; AC2, AC3, AC9, AC11, AC13, AC15, AC16, AC19 as UI tests; uncertain save keeps files. `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts`; `bun run --cwd apps/web test:ui src/test/purchase/tracking` (fails first); `bun run --cwd apps/web typecheck` | T14 |
+| T16 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-list.tsx`, `components/tracking-detail.tsx`, new `components/tracking-remark-section.tsx`, `components/tracking-remark-dialog.tsx`, `tracking-remark-form.schema.ts`; `apps/web/src/test/purchase/tracking/tracking-list.test.tsx`, `tracking-detail.test.tsx`, `tracking-remark.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | DS-G02, DS-N04, DS-B01, FA03 | List columns ETA, ATA, Keterangan with `Popover` (AC23, AC25, AC34); section and dialog Keterangan (AC28–AC33; hidden without write, read-only on cancelled). `bun run --cwd apps/web test:ui src/test/purchase/tracking` (fails first); `bun run --cwd apps/web typecheck` | T15 |
+| T17 | fe | FE | ui | `apps/web/src/features/qc/incoming/components/incoming-list-table.tsx`, `components/incoming-detail.tsx`, `components/incoming-receive-dialog.tsx`, `apps/web/src/features/qc/incoming/use.incoming.ts` (cancel gate), `apps/web/src/test/qc/incoming/incoming-list-table.test.tsx`, `incoming-detail.test.tsx`, `incoming-receive-dialog.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-M01, FF03 | "Dalam Perjalanan" + ETA + delay pill (AC24); no `Batal` and the hint on a linked incoming (AC14); Terima Fisik lists all documents and maps the `received_on` field error (AC18–AC20). `bun run --cwd apps/web test:ui src/test/qc/incoming` (fails first); `bun run --cwd apps/web typecheck` | T14 |
+| T18 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; each ui.md `Elements` row and permission matrix line checked against its component (L230); `bun run check:parity`; `docs/reviews/2026-12-11-qc-arrival-single-form-fe-security.md`; ledger row `self-review FE` | T16, T17 |
+| T19 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/qc-arrival-single-form-fe` settled; CODE track review `APPROVED`; merged (O7); next ARC (mikaeladityan). FE stops | T18 |
+| T20 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts` | `backend-endpoint` | H06 | Remove `RequestPurchaseTrackingArrivalSchema` and the shipment `reason` field after both tracks merged (L246). `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green | T13, T19 |
+| T21 | docs | ARC | docs | `docs/modules/purchase/shipment-arrival/`, `docs/modules/purchase/tracking/README.md` (BR10 replaced), `docs/modules/purchase/receipt-flow/README.md` (BR2, BR13 replaced), `docs/modules/qc/arrival-document/README.md` (BR1, BR2, BR12 moved), `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Status `implemented`; replaced rules point here; PRD row `qa`, `Next: QA`; Postman: shipment requests multipart, arrival removed, remark added; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T20 |
+| T22 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off message: records commit, next QA (mikaeladityan). ARC stops | T21 |
+| T23 | qa | QA | black box | `docs/qa/2026-12-11-qc-arrival-single-form.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC of the QA scope (README), with negative and permission cases; live browser QA; every row PASS | T22 |
+| T24 | qa | QA | white box | same → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR23 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T22 |
+| T25 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` (`.agents/prompt-review.md` → Team mode) | T23, T24 |
+| T26 | qa | QA | hand-off | same → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` and the end stop. QA stops | T25 |
+
+Notes:
+- N1 (T4 schema): `purchase_tracking_shipments.note VARCHAR(500)` with CHECK not blank; table
+  `purchase_tracking_po_remarks` (data.md → Changes); the data steps of data.md → Data migration
+  in the same migration, after the DDL. Rehearse the migration on a production clone before
+  the deploy (Rollout note in the PR; the user owns the deploy).
+- N2 (T4 contract, additive for `apps/api`, L212): the shipment create and update payload schemas
+  add `note?`, `sj_number?`, `sj_date?`, `destination_warehouse_slug?`, `items[].destination_warehouse_slug?`
+  and keep `reason?` until T20. New `RequestPurchaseTrackingRemarkSchema` and
+  `ResponsePurchaseTrackingRemarkDTO`. Response additions are optional: shipment `note`,
+  `sj_number`, `sj_date`, `destination`, `items[].destination`, `documents`, `is_received`,
+  `qc_incoming.incoming_number`, `incoming_created`; list row `eta_date`, `ata_date`, `remark`;
+  detail `remark`; QC list `shipment.eta_date`, `shipment.overdue_days`. Expected type errors after
+  the lock: none (all additions optional). `be` tasks make the fields present.
+- N3 (T7–T10 lock order): `flow.md` → Lock order. Present code: receive locks PO → incoming
+  (`incoming.service.ts:959-961`), cancel PO → shipment → incoming (`:872-876`), patch PO → incoming
+  (`:808-810`). T9 adds the shipment lock to receive and patch.
+- N4 (T11, T15 test moves, L234): API files that call the arrival route or service:
+  `apps/api/src/test/purchase/tracking/{tracking.arrival, tracking.arrival-files, tracking.routes,
+  tracking.routes.limits, tracking.quantities, tracking.shippable}.test.ts`,
+  `apps/api/src/test/forecast/rm/rm-open-po.received.test.ts`,
+  `apps/api/src/test/qc/incoming/{incoming.arrival, incoming.coverage, incoming.count-over-receipt-rows,
+  incoming.count-correction.coverage, incoming.direct-destination, incoming.direct-receive,
+  incoming.reject-followup}.test.ts`; fixtures `apps/api/src/test/qc/incoming/{incoming.fixture,
+  incoming.direct.fixture, incoming.coverage.fixture, incoming.sampling-plan.fixture}.ts`,
+  `apps/api/src/test/purchase/po/reject-followup.fixture.ts`. Rules the arrival tests prove and their
+  new home: file count, size, type, and part name (→ `tracking.shipment-documents.test.ts`); keys
+  and PO category grant before file read (→ same); replay with file hashes (→ same); room cap
+  (→ `tracking.shipment-documents.test.ts`, `tracking.shippable.test.ts`); destination rules
+  arrival-document BR12, BR13 (→ `incoming.direct-destination.test.ts` through the shipment save).
+  Web files removed in T15: `apps/web/src/test/purchase/tracking/{tracking.arrival.service.test.ts,
+  tracking-arrival-form.test.ts, use.tracking-arrival.test.tsx, tracking-arrival-sheet.test.tsx,
+  tracking-shipments-arrival.test.tsx}`; their rules (file area, `Jenis`, destination select,
+  uncertain save) move to `tracking-shipment-documents.test.tsx` and `tracking-shipment-sheet.test.tsx`.
+- N5 (T8, T10 file ownership): T8 and T10 both edit `tracking.{route,controller,service,shared}.ts`
+  in the `be` track; T10 starts after T8 commits. T7 edits only `loadOpenShippedByItem` in
+  `tracking.service.ts`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC holder (`claude:sonnet`) | `Fix-PO-QC-Incoming-flow` / `feature/qc-arrival-single-form` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/shipment-arrival.migration.test.ts`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/qc/incoming/` (ARC keeps these after the lock; T20) | `apps/web/`, `apps/api/src/modules/` |
+| be | BE holder (`claude:sonnet`) | `Fix-PO-QC-Incoming-flow-be` / `feature/qc-arrival-single-form-be` | `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/test/purchase/`, `apps/api/src/test/qc/incoming/`, `apps/api/src/test/forecast/rm/rm-open-po.received.test.ts`, `apps/api/src/test/setup.ts` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE holder (`claude:sonnet`) | `Fix-PO-QC-Incoming-flow-fe` / `feature/qc-arrival-single-form-fe` | `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/qc/incoming/`, `apps/web/src/test/purchase/tracking/`, `apps/web/src/test/qc/incoming/` | `apps/api/`, `packages/` |
+| docs | ARC (orchestrator) | `feature/qc-arrival-single-form`, after the tracks merge | `docs/modules/`, `docs/prd/README.md`, Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder | `feature/qc-arrival-single-form`, after the records commit | `docs/qa/2026-12-11-qc-arrival-single-form.md`, its review records, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (Orca chat, `orca-provider-exec`); reviewers as Orca workers in a detached review worktree (L274)
+- Orchestrator: `claude:opus` (this Orca chat)
+- Doc author: `claude:opus` (orchestrator; SA and ARC)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract): `claude:sonnet` (ARC)
+- Parallel executors: `be = claude:sonnet (BE); fe = claude:sonnet (FE)` (user first chose haiku, then sonnet after the Model fit warning)
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`; fallback `agy:gemini-4-neon-high` (probe in O3)
+- Review cap: 5 per stage
+- Finish: push + draft PR + CI check
+- GitHub tracking: `yes`
+- Team mode: `team` (from `docs/team.md` at `origin/main`)
+- Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=mikaeladityan`
+- QA report: `docs/qa/2026-12-11-qc-arrival-single-form.md` (README → QA scope: black box AC1–AC3, AC7, AC8, AC11, AC13–AC16, AC18, AC19, AC21, AC23–AC25, AC28, AC29, AC34; white box BR1–BR23)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `acc7bc61d` (origin/main at branch creation)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| roster | – | claude:opus | acc7bc61d | O0: transport orca; claude 2.1.332, codex 0.172.0, agy 1.5.27, opencode 2.4.2 | 0 | /tmp/qc-arrival-single-form/HANDOFF.md |
+| self-review SA | T2 | claude:opus | 5f2d083a8 | discovery checklist (`coverage.md` §4) | 0 | BR1–BR23 each with AC; negative AC for every rejecting rule; C1–C13 Clear; A1–A5 recorded |
+| design | T1 | claude:opus | 5f2d083a8 → e82b6c675 | feature-design | 0 | README, ui, api, data, flow |
+| review DESIGN r1 | – | codex:gpt-6-luna high | e82b6c675 | Orca dispatch ctx_8ca0c076660b | 0 | REVISE: F1 high lock order, F2 medium callers; both accepted, fixed b49826451, 572fb8a4b |
+| review DESIGN r2 | – | codex:gpt-6-luna high | 572fb8a4b | Orca dispatch ctx_7ff7f77f239f | 0 | REVISE: F1 high QC patch/cancel lock order; accepted, fixed 5b4284cd8 |
+| review DESIGN r3 | – | codex:gpt-6-luna high | 5b4284cd8 | Orca dispatch ctx_ffb4d14f7c64 | 0 | APPROVED; `docs/reviews/2026-12-11-qc-arrival-single-form-design-r1.md` |
+| self-review ARC | T5 | claude:opus | eb65bcfb2 | plan checklist + `plan-checks.md` greps (callers of the arrival route, service, `reopenArrivalShipment`; PO deletes for the Restrict FK; test globs of `test:ui` and `test:logic`; file existence; rule IDs) | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; each AC of the README maps to a task Verification; no path in two tracks (T8/T10 same track, N5); every api.md endpoint has a ui.md consumer |
