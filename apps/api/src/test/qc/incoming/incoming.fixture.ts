@@ -103,6 +103,8 @@ export const cleanupQcIncoming = async (): Promise<void> => {
     await prisma.purchaseTrackingChange.deleteMany({ where: poFilter });
     await prisma.purchaseTrackingShipmentItem.deleteMany({ where: poFilter });
     await prisma.purchaseTrackingShipment.deleteMany({ where: poFilter });
+    // Receipt items link the stock movements of the receive (HOLD, and GOOD or FG of a DIRECT receive); delete them first.
+    await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } } } } });
     const ktFgs = await prisma.finishGood.findMany({ where: { code: { startsWith: KT_FG_PREFIX } }, select: { id: true } });
     const ktFgIds = ktFgs.map(({ id }) => id);
     await prisma.stockMovement.deleteMany({ where: { entity_type: "FG", entity_id: { in: ktFgIds } } });
@@ -110,8 +112,6 @@ export const cleanupQcIncoming = async (): Promise<void> => {
     await prisma.rawMaterial.updateMany({ where: { paired_fg_id: { in: ktFgIds } }, data: { paired_fg_id: null } });
     const rms = await prisma.rawMaterial.findMany({ where: { barcode: { startsWith: RECEIPT_PREFIX } }, select: { id: true } });
     const rmIds = rms.map(({ id }) => id);
-    // Receipt items link the QC HOLD movements; delete them before the movements.
-    await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } } } } });
     await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds }, correction_of_id: { not: null } } });
     await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds } } });
     await prisma.rMStock.deleteMany({ where: { rm_id: { in: rmIds } } });
@@ -177,6 +177,8 @@ export const createArrivalWithFile = async (
         destination_warehouse_slug: ctx.destination.slug,
         ...sjData,
     }, over.actor ?? ARRIVAL_ACTOR, over.files ?? arrivalFiles());
+    // Old flow on purpose (BR20): the count and decision tests of this fixture keep the COUNT rule of a part A arrival.
+    await prisma.qCIncoming.update({ where: { slug: arrival.qc_incoming.slug }, data: { coverage_rule: "COUNT" } });
     const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
     return { incoming, shipment, arrival };
 };

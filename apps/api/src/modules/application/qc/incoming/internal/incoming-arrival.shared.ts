@@ -193,6 +193,59 @@ export async function resolveArrivalDestinations(
     return destinations;
 }
 
+/** One request row of a DIRECT receive: its stored destination and the QC change of BR14, when the row names one. */
+export type ReceiveDestinationRow = {
+    po_item_slug: string;
+    rm_id: string;
+    stored_warehouse_id: string | null;
+    requested_slug: string | undefined;
+    // Index of the request row, for the error path `items.N.destination_warehouse_slug`.
+    index: number;
+};
+
+/**
+ * The destination of each received PO item of a DIRECT receive (BR14, BR15, S10). A QC change names an active STANDARD
+ * warehouse: RM for any item, FG only for a Kertas Tester item with an active FG pair. A row without a change keeps
+ * its stored destination. The warehouses are share-locked in id order (D14), then read again under the locks. Rows of
+ * one PO item must name one warehouse.
+ */
+export async function resolveReceiveDestinations(tx: QCClient, rows: readonly ReceiveDestinationRow[]): Promise<Map<string, ArrivalDestination>> {
+    const slugs = [...new Set(rows.flatMap((row) => (row.requested_slug === undefined ? [] : [row.requested_slug])))];
+    const idBySlug = new Map((await tx.warehouse.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } })).map((row) => [row.slug, row.id]));
+    const warehouseIdOf = (row: ReceiveDestinationRow): string | null =>
+        row.requested_slug === undefined ? row.stored_warehouse_id : idBySlug.get(row.requested_slug) ?? null;
+    const ids = [...new Set(rows.flatMap((row) => { const id = warehouseIdOf(row); return id === null ? [] : [id]; }))].sort();
+    for (const id of ids) await lockStockWarehouse(tx, id);
+    const warehouses = new Map((await tx.warehouse.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, type: true, stock_role: true, deleted_at: true },
+    })).map((row) => [row.id, row]));
+    const rms = await tx.rawMaterial.findMany({
+        where: { id: { in: [...new Set(rows.map((row) => row.rm_id))] } },
+        select: { id: true, paired_fg_id: true, paired_fg: { select: { deleted_at: true } } },
+    });
+    const pairedRmIds = new Set(rms.filter((rm) => rm.paired_fg_id !== null && rm.paired_fg?.deleted_at === null).map((rm) => rm.id));
+    const destinations = new Map<string, ArrivalDestination>();
+    for (const row of rows) {
+        const path = ["items", row.index, "destination_warehouse_slug"];
+        const warehouseId = warehouseIdOf(row);
+        const warehouse = warehouseId === null ? undefined : warehouses.get(warehouseId);
+        const kind = warehouse ? warehouseDestinationKind(warehouse) : null;
+        if (!warehouse || kind === null) {
+            throw destinationRefused(path, "Gudang tujuan harus gudang STANDARD aktif (tipe RAW_MATERIAL atau FINISH_GOODS)", "WAREHOUSE_STOCK_ROLE_INVALID");
+        }
+        if (kind === "FG" && !pairedRmIds.has(row.rm_id)) {
+            throw destinationRefused(path, "Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        const existing = destinations.get(row.po_item_slug);
+        if (existing && existing.warehouse_id !== warehouse.id) {
+            throw destinationRefused(path, "Baris item yang sama harus memakai gudang tujuan yang sama", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        destinations.set(row.po_item_slug, { warehouse_id: warehouse.id, kind });
+    }
+    return destinations;
+}
+
 /**
  * Arrival room per PO item: supplier open minus the active arrivals minus the received but not yet counted quantity
  * of COUNT lots (BR5). A quantity above the room is refused, never clamped (AC6).

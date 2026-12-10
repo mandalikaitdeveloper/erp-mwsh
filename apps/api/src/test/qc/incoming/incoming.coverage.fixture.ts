@@ -64,8 +64,8 @@ export const arriveShipmentOf = async (po: TrackingPoFixture, qty: number, wareh
     return { shipment, incomingSlug: arrival.qc_incoming.slug };
 };
 
-export const arriveRaw = (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, reference = "SJ-COV5", expectedRevision = 1) =>
-    trackingService.arriveShipment(po.po_slug, shipmentSlug, {
+export const arriveRaw = async (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, reference = "SJ-COV5", expectedRevision = 1) => {
+    const result = await trackingService.arriveShipment(po.po_slug, shipmentSlug, {
         idempotency_key: crypto.randomUUID(),
         expected_revision: expectedRevision,
         arrived_on: jakartaDate(),
@@ -73,6 +73,10 @@ export const arriveRaw = (po: TrackingPoFixture, shipmentSlug: string, warehouse
         sj_number: reference,
         sj_date: jakartaDate(),
     }, ARRIVER, arrivalFiles());
+    // Old flow on purpose (BR20): these fixtures keep the COUNT rule that a part A arrival had. A DIRECT arrival is part B.
+    await prisma.qCIncoming.update({ where: { slug: result.arrival.qc_incoming.slug }, data: { coverage_rule: "COUNT" } });
+    return result;
+};
 
 export type IncomingView = Awaited<ReturnType<typeof incomingService.detail>>;
 
