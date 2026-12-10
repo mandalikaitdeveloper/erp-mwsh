@@ -173,19 +173,6 @@ describe("getForecastRm on items (BR1, BR3, BR19)", () => {
         expect(rows.find((row) => row.sku === `${PREFIX}R2`)?.current_stock).toBe(0);
     });
 
-    test("FG Forecast inactive: the list is empty (S3b-1)", async () => {
-        const r1 = await fixture.createRm({ sku: `${PREFIX}R1` });
-        const a = await fixture.createFg({ sku: `${PREFIX}A` });
-        await fixture.setRecipe(a.id, [{ componentId: r1.id, quantity: 1 }]);
-        await fixture.setForecast(a.id, 1, 2027, { base: 10 });
-        await fixture.pinSetting({ fgForecastActive: false });
-
-        const result = await getForecastRm(prisma, listQuery());
-
-        expect(result.items).toEqual([]);
-        expect(result.total).toBe(0);
-    });
-
     test("AC22: the excluded SKU FO-ALK never shows", async () => {
         const fo = await prisma.item.findFirst({ where: { sku: "FO-ALK" }, select: { id: true } });
         if (fo) return; // a shared dev row would make the assertion depend on foreign data
@@ -300,5 +287,144 @@ describe("getForecastRmDetail (BR1, BR19)", () => {
         await prisma.item.update({ where: { id: r1.id }, data: { deleted_at: new Date() } });
 
         await expect(getForecastRmDetail(prisma, r1.id, 1, 2027, 2)).rejects.toBeInstanceOf(NotFoundError);
+    });
+});
+
+// RM_ENGINE reads (S3b-2 T12): FG Forecast inactive. The need is the stored item `rm_forecasts` row; the usage history
+// and the safety window average come from the item usage (issuance-mode BR8, BR9 on items); old RM rows never count (BR3).
+describe("RM_ENGINE read: FG Forecast inactive (BR3, BR22–BR24, issuance-mode BR8–BR10)", () => {
+    beforeEach(async () => {
+        await fixture.pinSetting({ fgForecastActive: false });
+    });
+
+    /** R1 with usage 80 in 2026-12 (own issuance 30 + 10, FG A issuance 20 × line 2) and stored need 120 and 80. */
+    async function seedEngineItem() {
+        const r1 = await fixture.createRm({ sku: `${PREFIX}R1` });
+        const a = await fixture.createFg({ sku: `${PREFIX}A` });
+        await fixture.setRecipe(a.id, [{ componentId: r1.id, quantity: 2 }]);
+        await fixture.addIssuance(r1.id, { year: 2026, month: 12 }, 30, { itemType: "RM", channel: "1" });
+        await fixture.addIssuance(r1.id, { year: 2026, month: 12 }, 10, { itemType: "RM", channel: "2" });
+        await fixture.addIssuance(a.id, { year: 2026, month: 12 }, 20);
+        await fixture.setRmForecast(r1.id, "RM", 1, 2027, { base: 100, final: 120 });
+        await fixture.setRmForecast(r1.id, "RM", 2, 2027, { base: 80 });
+        return { r1, a };
+    }
+
+    test("AC32: an old RM X row and an item R1 row for 2027-01: only R1 shows, and the total counts only R1", async () => {
+        const { r1 } = await seedEngineItem();
+        const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}X`, slug: "rmrd-x", name: `${PREFIX}X`, updated_by: ACTOR } });
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: oldRm.id, month: 1, year: 2027, base_forecast: 999, final_forecast: 999,
+                forecast_for: new Date("2027-01-01T00:00:00.000Z"), generated_in: new Date("2027-01-01T00:00:00.000Z"),
+            },
+        });
+
+        const result = await getForecastRm(prisma, listQuery({ search: PREFIX }));
+
+        expect(result.total).toBe(1);
+        expect(result.items.map((row) => row.sku)).toEqual([`${PREFIX}R1`]);
+        expect(result.items[0]).toMatchObject({ item_id: r1.id, total_forecast: 200 });
+    });
+
+    test("the row is the RM_ENGINE row: monthly_data of the item rows, usage history, and BR9 safety (regular = the window average)", async () => {
+        await seedEngineItem();
+
+        const row = (await list({ search: PREFIX })).items.find((item) => item.sku === `${PREFIX}R1`);
+
+        expect(row?.planning?.source).toBe("RM_ENGINE");
+        expect(row?.monthly_data.map((month) => month.final_forecast)).toEqual([120, 80]);
+        expect(row?.monthly_data.map((month) => month.base_forecast)).toEqual([100, 80]);
+        // Usage 80 in 2026-12 only; the window is 4 months (2026-09..2026-12), so the average is 20.
+        expect(row?.effective_safety_stock).toBe(20);
+        expect(row?.planning?.safety_stock).toBe(20);
+        expect(row?.recipe_safety_stock_avg).toBe(20);
+        expect(row?.total_need).toBe(200);
+        expect(row?.recommendation_quantity).toBe(220);
+        expect(row?.open_po_quantity).toBe(0);
+    });
+
+    test("issuance-mode BR10: the usage history shows one total per month with the issuance part and the BOM part", async () => {
+        await seedEngineItem();
+
+        const row = (await list({ search: PREFIX })).items.find((item) => item.sku === `${PREFIX}R1`);
+        const december = row?.sales_history.find((entry) => entry.year === 2026 && entry.month === 12);
+        const november = row?.sales_history.find((entry) => entry.year === 2026 && entry.month === 11);
+
+        expect(december).toMatchObject({ actual_sales: 80, rm_issuance: 40, bom_usage: 40 });
+        expect(november).toMatchObject({ actual_sales: 0, rm_issuance: 0, bom_usage: 0 });
+    });
+
+    test("issuance-mode BR9: an Others item takes the window average × % Safety", async () => {
+        const { r1 } = await seedEngineItem();
+        await prisma.item.update({ where: { id: r1.id }, data: { is_others: true } });
+        await fixture.setSafetyPercentage(r1.id, "RM", 50);
+
+        const row = (await list({ search: PREFIX, is_others: "true" })).items.find((item) => item.sku === `${PREFIX}R1`);
+
+        expect(row?.effective_safety_stock).toBe(10);
+        expect(row?.planning?.safety_stock).toBe(10);
+        expect(row?.recommendation_quantity).toBe(210);
+    });
+
+    test("a planned item without a stored row: need 0, and its usage still gives the safety", async () => {
+        const r2 = await fixture.createRm({ sku: `${PREFIX}R2` });
+        await fixture.addIssuance(r2.id, { year: 2026, month: 12 }, 8, { itemType: "RM" });
+
+        const row = (await list({ search: PREFIX })).items.find((item) => item.sku === `${PREFIX}R2`);
+
+        expect(row?.total_need).toBe(0);
+        expect(row?.effective_safety_stock).toBe(2);
+        expect(row?.recommendation_quantity).toBe(2);
+    });
+
+    test("a flagged FG item is planned too: its usage is its own issuance plus its use as a component (BR24)", async () => {
+        const c = await fixture.createFg({ sku: `${PREFIX}C`, planPurchase: true });
+        const a = await fixture.createFg({ sku: `${PREFIX}A` });
+        await fixture.setRecipe(a.id, [{ componentId: c.id, quantity: 1 }]);
+        await fixture.addIssuance(c.id, { year: 2026, month: 12 }, 15);
+        await fixture.addIssuance(a.id, { year: 2026, month: 12 }, 5);
+        await fixture.setRmForecast(c.id, "FG", 1, 2027, { base: 40 });
+
+        const row = (await list({ search: PREFIX })).items.find((item) => item.sku === `${PREFIX}C`);
+
+        expect(row).toMatchObject({ item_type: "FG", total_need: 40, effective_safety_stock: 5 });
+        expect(row?.sales_history.find((entry) => entry.year === 2026 && entry.month === 12)).toMatchObject({ actual_sales: 20 });
+    });
+
+    test("Sementara (temporary_view) reads the same stored rows and the same usage", async () => {
+        await seedEngineItem();
+
+        const normal = (await list({ search: PREFIX })).items.find((item) => item.sku === `${PREFIX}R1`);
+        const temporary = (await list({ search: PREFIX, temporary_view: "true" })).items.find((item) => item.sku === `${PREFIX}R1`);
+
+        expect(temporary).toBeDefined();
+        expect(temporary).toEqual(normal as NonNullable<typeof normal>);
+    });
+
+    test("the detail read answers 200 with the same row as the list, with and without a stored row", async () => {
+        const { r1 } = await seedEngineItem();
+        const r2 = await fixture.createRm({ sku: `${PREFIX}R2` });
+
+        const detail = await getForecastRmDetail(prisma, r1.id, 1, 2027, 2);
+        const row = (await list({ search: PREFIX })).items.find((item) => item.sku === `${PREFIX}R1`);
+        const bare = await getForecastRmDetail(prisma, r2.id, 1, 2027, 2);
+
+        expect(detail).toEqual(row as NonNullable<typeof row>);
+        expect(bare).toMatchObject({ item_id: r2.id, total_need: 0 });
+        await expect(getForecastRmDetail(prisma, "00000000-0000-4000-8000-000000000000", 1, 2027, 2)).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    test("the default order is the usage of the month before the read period, largest first (issuance-mode BR9)", async () => {
+        const low = await fixture.createRm({ sku: `${PREFIX}LOW` });
+        const high = await fixture.createRm({ sku: `${PREFIX}HIGH` });
+        await fixture.addIssuance(low.id, { year: 2026, month: 12 }, 5, { itemType: "RM" });
+        await fixture.addIssuance(high.id, { year: 2026, month: 12 }, 50, { itemType: "RM" });
+        // An older month does not count for the order.
+        await fixture.addIssuance(low.id, { year: 2026, month: 11 }, 500, { itemType: "RM" });
+
+        const result = await list({ search: PREFIX });
+
+        expect(result.items.map((row) => row.sku)).toEqual([`${PREFIX}HIGH`, `${PREFIX}LOW`]);
     });
 });

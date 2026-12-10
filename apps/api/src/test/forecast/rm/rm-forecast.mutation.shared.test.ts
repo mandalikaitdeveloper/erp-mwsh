@@ -1,299 +1,377 @@
 import { afterEach, beforeEach, describe, test, expect } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import { deleteForecastRmByPeriod } from "../../../modules/application/forecast/rm/internal/rm-forecast.reset.shared.js";
-import { finalizeForecastRmPeriod, unfinalizeForecastRmPeriod } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
-import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
-import { ConflictError, NotFoundError } from "../../../lib/errors.js";
 import {
+    bulkResetForecastRm,
+    deleteForecastRmByPeriod,
+    resetForecastRmByRm,
+} from "../../../modules/application/forecast/rm/internal/rm-forecast.reset.shared.js";
+import {
+    finalizeForecastRmPeriod,
+    unfinalizeForecastRmPeriod,
     updateManualRmForecast,
     updateSafetyRatioRm,
     upsertSafetyPercentageRm,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
-import type { ForecastRmMutationDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
+import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { ConflictError, NotFoundError } from "../../../lib/errors.js";
 
-const mutationDelegates = { $executeRaw: async () => 1 };
-// BE-SEC-04, D14: the write guard reads the mode with `FOR SHARE` through the transaction client. These fakes run
-// while FG Forecast is inactive, so no write is excluded. Every other raw query returns `rows`.
-const queryRawWithMode = (rows: unknown[]) => async (strings: TemplateStringsArray): Promise<unknown[]> =>
-    strings.join(" ").includes("forecast_settings") ? [{ fg_forecast_active: false }] : rows;
+// S3b-2 T11 (BR3, BR22, BR25): the manual update, the safety ratio, the safety percentage, the reset by item, and the bulk
+// reset write item rows only. An old RM row of the same month never changes. Every case runs on the real test database.
+//
+// Replaced (L234): the fake-transaction cases of the old RM-slug writers. "rejects with ConflictError when the period is
+// FINALIZED", "succeeds when the period is DRAFT", the four Others cases (target row, 11-month propagation, skip of ADJUSTED and
+// FINALIZED periods, the "concurrent FINALIZED target" cases), "upserts the RM forecast parameter", and "throws NotFoundError
+// for a missing RM" now run on item rows below. The row lock (FOR UPDATE) serializes a finalize, so a fake that returns a
+// FINALIZED row after a count of 0 is replaced by a real FINALIZED row that answers 409 and stays unchanged.
+const ACTOR = "rm-mutation-shared@test.local";
+const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
+const FORECAST_MONTH = { month: 3, year: 2027 };
 
-function fakeDb(
-    overrides: Partial<{ status: "DRAFT" | "ADJUSTED" | "FINALIZED" }> = {},
-): ForecastRmMutationDb {
-    const status = overrides.status ?? "FINALIZED";
-    return {
-        rawMaterial: { findFirst: async () => ({ id: "rm-1", is_others: false }) } as never,
-        rawMaterialForecastParam: { upsert: async () => ({}) } as never,
-        $transaction: (async (fn: (tx: unknown) => unknown) =>
-            fn({
-                ...mutationDelegates,
-                rawMaterial: { findFirst: async () => ({ id: "rm-1", is_others: false }) },
-                $queryRaw: queryRawWithMode([
-                    {
-                        base_forecast: 100,
-                        additional_ratio: 0,
-                        is_actionable: true,
-                        status,
-                    },
-                ]),
-                rMSafetyStock: {
-                    findFirst: async () => null,
-                    updateMany: async () => ({ count: 1 }),
-                },
-                rMForecast: {
-                    updateMany: async () => ({
-                        count: status === "FINALIZED" ? 0 : 1,
-                    }),
-                },
-            })) as never,
-    };
+const fixture = itemPlanningFixture("RMMS-");
+const anchor = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
+
+async function cleanup() {
+    await prisma.rMForecast.deleteMany({ where: { rm_id: { startsWith: "rmms-old" } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm_id: { startsWith: "rmms-old" } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: "rmms-old" } } });
+    await prisma.rmForecastBuffer.deleteMany({ where: { name: { startsWith: "RMMS" } } });
+    await fixture.cleanup();
 }
 
-describe("updateManualRmForecast — FINALIZED lock", () => {
-    test("rejects with ConflictError when the period is already FINALIZED", async () => {
-        await expect(
-            updateManualRmForecast(
-                fakeDb({ status: "FINALIZED" }),
-                { rm_slug: "kain-katun", month: 1, year: 2026, final_forecast: 150 },
-                "actor@test.local",
-            ),
-        ).rejects.toBeInstanceOf(ConflictError);
-    });
+async function createItem(suffix: string, options: { others?: boolean } = {}) {
+    const item = await fixture.createRm({ sku: `RMMS-${suffix}` });
+    if (options.others) await prisma.item.update({ where: { id: item.id }, data: { is_others: true } });
+    return item;
+}
 
-    test("succeeds when the period is DRAFT", async () => {
-        const result = await updateManualRmForecast(
-            fakeDb({ status: "DRAFT" }),
-            { rm_slug: "kain-katun", month: 1, year: 2026, final_forecast: 150 },
-            "actor@test.local",
-        );
-        expect(result.message).toContain("berhasil");
-    });
-});
+type SeedRow = { status?: "DRAFT" | "ADJUSTED" | "FINALIZED"; base?: number; month?: number; year?: number; actionable?: boolean };
 
-type CapturedOthersForecast = {
-    month: number;
-    year: number;
-    base_forecast: number;
-    final_forecast: number;
-    is_actionable: boolean;
-    status: string;
-};
-
-const fakeOthersDb = (
-    captured: CapturedOthersForecast[],
-    existingRow = false,
-    existingPeriods: ReadonlyMap<string, "DRAFT" | "ADJUSTED" | "FINALIZED"> = new Map(),
-): ForecastRmMutationDb => ({
-    rawMaterial: {
-        findFirst: async () => ({ id: "rm-others-1", is_others: true }),
-    } as never,
-    rawMaterialForecastParam: { upsert: async () => ({}) } as never,
-    $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-        rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) },
-        $queryRaw: queryRawWithMode(existingRow
-            ? [{ base_forecast: 100, additional_ratio: 0, is_actionable: true, status: "DRAFT" }]
-            : []),
-        rMSafetyStock: {
-            findFirst: async () => null,
-            findUnique: async () => null,
-            upsert: async () => ({}),
-            updateMany: async () => ({ count: 1 }),
+async function seedItemRow(itemId: string, row: SeedRow = {}) {
+    const month = row.month ?? FORECAST_MONTH.month;
+    const year = row.year ?? FORECAST_MONTH.year;
+    const base = row.base ?? 100;
+    await prisma.rMForecast.create({
+        data: {
+            item_id: itemId, item_type: "RM", month, year, status: row.status ?? "DRAFT",
+            base_forecast: base, final_forecast: base, is_actionable: row.actionable ?? true,
+            forecast_for: anchor(month, year), generated_in: anchor(month, year),
         },
-        rMForecast: {
-            findMany: async () => Array.from(existingPeriods, ([key, status]) => {
-                const [year, month] = key.split("|").map(Number);
-                return { year, month, status };
-            }),
-            updateMany: async () => ({ count: existingRow ? 1 : 0 }),
-            findUnique: async (args: { where: { rm_id_month_year: { month: number; year: number } } }) => {
-                if (existingRow) return { status: "DRAFT" };
-                const key = `${args.where.rm_id_month_year.year}|${args.where.rm_id_month_year.month}`;
-                const status = existingPeriods.get(key);
-                return status ? { status } : null;
-            },
-            create: async (args: { data: CapturedOthersForecast }) => {
-                captured.push(args.data);
-                return {};
-            },
+    });
+}
+
+const itemRow = (itemId: string, month = FORECAST_MONTH.month, year = FORECAST_MONTH.year) =>
+    prisma.rMForecast.findUniqueOrThrow({ where: { item_id_month_year: { item_id: itemId, month, year } } });
+
+async function seedOldRmRow(status: "DRAFT" | "FINALIZED" = "DRAFT") {
+    const oldRm = await prisma.rawMaterial.create({ data: { id: "rmms-old", slug: "rmms-old", name: "RM old" } });
+    await prisma.rMForecast.create({
+        data: {
+            rm_id: oldRm.id, ...FORECAST_MONTH, status, base_forecast: 10, final_forecast: 10,
+            forecast_for: anchor(FORECAST_MONTH.month, FORECAST_MONTH.year), generated_in: anchor(FORECAST_MONTH.month, FORECAST_MONTH.year),
         },
-    })) as never,
+    });
+    await prisma.rMSafetyStock.create({
+        data: { rm_id: oldRm.id, ...FORECAST_MONTH, mean_absolute_error: 1, safety_stock_quantity: 3, safety_stock_ratio: 5, z_value_used: 1.65 },
+    });
+    return oldRm;
+}
+
+const oldRowSnapshot = async (rmId: string) => ({
+    forecasts: await prisma.rMForecast.findMany({ where: { rm_id: rmId }, orderBy: { id: "asc" } }),
+    safety: await prisma.rMSafetyStock.findMany({ where: { rm_id: rmId }, orderBy: { id: "asc" } }),
 });
 
-describe("updateManualRmForecast — Others", () => {
-    test("creates a target row when an Others RM has no forecast row", async () => {
-        const captured: CapturedOthersForecast[] = [];
-        const result = await updateManualRmForecast(
-            fakeOthersDb(captured),
-            { rm_slug: "box-kemasan", month: 3, year: 2026, final_forecast: 250 },
-            "actor@test.local",
-        );
-        const target = captured.find((row) => row.month === 3 && row.year === 2026);
-        expect(result.message).toContain("berhasil");
-        expect(target?.base_forecast).toBe(250);
-        expect(target?.final_forecast).toBe(250);
-        expect(target?.is_actionable).toBe(true);
-        expect(target?.status).toBe("ADJUSTED");
+describe("item writes (S3b-2 T11)", () => {
+    beforeEach(async () => {
+        await cleanup();
+        await fixture.pinSetting();
+    });
+    afterEach(async () => {
+        await cleanup();
+        await fixture.restoreSetting();
     });
 
-    test("propagates a base edit through the next 11 months", async () => {
-        const captured: CapturedOthersForecast[] = [];
-        await updateManualRmForecast(
-            fakeOthersDb(captured),
-            { rm_slug: "box-kemasan", month: 3, year: 2026, final_forecast: 250 },
-            "actor@test.local",
-        );
-        expect(captured).toHaveLength(12);
-        expect(captured.filter((row) => row.status === "DRAFT")).toHaveLength(11);
-        expect(captured.every((row) => row.base_forecast === 250)).toBe(true);
-    });
+    describe("updateManualRmForecast", () => {
+        test("writes the item row as ADJUSTED, subtracts the live stock, and leaves the old RM row of the month unchanged (BR3)", async () => {
+            const item = await createItem("MAN-1");
+            await seedItemRow(item.id);
+            await fixture.setStock(item.id, "RM", 50);
+            const oldRm = await seedOldRmRow();
+            const oldBefore = await oldRowSnapshot(oldRm.id);
 
-    test("skips Others periods already ADJUSTED or FINALIZED during propagation", async () => {
-        const captured: CapturedOthersForecast[] = [];
-        const existingPeriods = new Map([
-            ["2026|4", "ADJUSTED" as const],
-            ["2026|5", "FINALIZED" as const],
-        ]);
-        await updateManualRmForecast(
-            fakeOthersDb(captured, false, existingPeriods),
-            { rm_slug: "box-kemasan", month: 3, year: 2026, final_forecast: 250 },
-            "actor@test.local",
-        );
-        expect(captured).toHaveLength(10);
-        expect(captured.some((row) => row.month === 4)).toBe(false);
-        expect(captured.some((row) => row.month === 5)).toBe(false);
-    });
+            const result = await updateManualRmForecast(prisma, { item_id: item.id, ...FORECAST_MONTH, final_forecast: 150 }, ACTOR);
 
-    test("rejects a concurrent FINALIZED target instead of overwriting it", async () => {
-        const captured: CapturedOthersForecast[] = [];
-        const db = fakeOthersDb(captured);
-        const raceDb = {
-            ...db,
-            $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-                ...mutationDelegates,
-                rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) },
-                $queryRaw: queryRawWithMode([]),
-                rawMaterialForecastParam: { upsert: async () => ({}) },
-                rMSafetyStock: { findFirst: async () => null, findUnique: async () => null, upsert: async () => ({}) },
-                rMForecast: {
-                    updateMany: async () => ({ count: 0 }),
-                    findUnique: async () => ({ status: "FINALIZED" }),
-                    create: async () => ({}),
-                    findMany: async () => [],
-                },
-            })) as never,
-        } satisfies ForecastRmMutationDb;
-        await expect(
-            updateManualRmForecast(
-                raceDb,
-                { rm_slug: "box-kemasan", month: 3, year: 2026, final_forecast: 250 },
-                "actor@test.local",
-            ),
-        ).rejects.toBeInstanceOf(ConflictError);
-        expect(captured).toHaveLength(0);
-    });
+            const row = await itemRow(item.id);
+            expect(result.message).toContain("berhasil");
+            expect(row.status).toBe("ADJUSTED");
+            expect(Number(row.final_forecast)).toBe(150);
+            expect(Number(row.need_produce)).toBe(100);
+            expect(row.updated_by).toBe(ACTOR);
+            expect(row.adjusted_at).not.toBeNull();
+            expect(await oldRowSnapshot(oldRm.id)).toEqual(oldBefore);
+        });
 
-    test("rejects a concurrent FINALIZED target in safety ratio update", async () => {
-        const db = {
-            ...fakeOthersDb([]),
-            $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-                ...mutationDelegates,
-                rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) },
-                $queryRaw: queryRawWithMode([]),
-                rMSafetyStock: { findUnique: async () => null, upsert: async () => ({}) },
-                rMForecast: {
-                    updateMany: async () => ({ count: 0 }),
-                    findUnique: async () => ({ status: "FINALIZED" }),
-                    create: async () => ({}),
-                },
-            })) as never,
-        } satisfies ForecastRmMutationDb;
-        await expect(
-            updateSafetyRatioRm(
-                db,
-                { rm_slug: "box-kemasan", month: 3, year: 2026, add_ss_ratio: 10 },
-                "actor@test.local",
-            ),
-        ).rejects.toBeInstanceOf(ConflictError);
-    });
+        test("an additional ratio write sets the ratio and recomputes the final forecast from the base", async () => {
+            const item = await createItem("MAN-2");
+            await seedItemRow(item.id, { base: 200 });
 
-});
+            await updateManualRmForecast(prisma, { item_id: item.id, ...FORECAST_MONTH, additional_ratio: 10 }, ACTOR);
 
-describe("upsertSafetyPercentageRm", () => {
-    test("upserts the RM forecast parameter", async () => {
-        const captured: { value: { where: unknown; create: unknown; update: unknown } | null } = { value: null };
-        const rawMaterialForecastParam = {
-            upsert: async (args: { where: unknown; create: unknown; update: unknown }) => {
-                captured.value = args;
-                return {};
-            },
-        };
-        const db = {
-            rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) } as never,
-            rawMaterialForecastParam: rawMaterialForecastParam as never,
-            $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-                rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) },
-                rawMaterialForecastParam,
-                $queryRaw: queryRawWithMode([]),
-            })) as never,
-        } satisfies ForecastRmMutationDb;
+            const row = await itemRow(item.id);
+            expect(row.status).toBe("ADJUSTED");
+            expect(Number(row.additional_ratio)).toBe(10);
+            expect(Number(row.final_forecast)).toBe(220);
+        });
 
-        const result = await upsertSafetyPercentageRm(
-            db,
-            { rm_slug: "box-kemasan", safety_percentage: 25 },
-            "actor@test.local",
-        );
+        test("rejects a FINALIZED item row with 409 and leaves it unchanged", async () => {
+            const item = await createItem("MAN-FIN");
+            await seedItemRow(item.id, { status: "FINALIZED" });
+            const before = await itemRow(item.id);
 
-        expect(result.message).toContain("berhasil");
-        if (captured.value === null) throw new Error("upsert was not captured");
-        expect(captured.value).toEqual({
-            where: { rm_id: "rm-others-1" },
-            create: { rm_id: "rm-others-1", safety_percentage: 25 },
-            update: { safety_percentage: 25 },
+            await expect(
+                updateManualRmForecast(prisma, { item_id: item.id, ...FORECAST_MONTH, final_forecast: 150 }, ACTOR),
+            ).rejects.toBeInstanceOf(ConflictError);
+
+            expect(await itemRow(item.id)).toEqual(before);
+        });
+
+        test("answers 404 for an unknown item and for a regular item without a forecast row", async () => {
+            const item = await createItem("MAN-NOROW");
+
+            await expect(
+                updateManualRmForecast(prisma, { item_id: UNKNOWN_ID, ...FORECAST_MONTH, final_forecast: 150 }, ACTOR),
+            ).rejects.toBeInstanceOf(NotFoundError);
+            await expect(
+                updateManualRmForecast(prisma, { item_id: item.id, ...FORECAST_MONTH, final_forecast: 150 }, ACTOR),
+            ).rejects.toMatchObject({ statusCode: 404, message: "Forecast RM untuk periode ini belum di-run" });
+            expect(await prisma.rMForecast.count({ where: { item_id: item.id } })).toBe(0);
+        });
+
+        test("Others: creates the target row when the item has no forecast row", async () => {
+            await fixture.pinSetting({ fgForecastActive: false });
+            const item = await createItem("OTH-1", { others: true });
+
+            await updateManualRmForecast(prisma, { item_id: item.id, ...FORECAST_MONTH, final_forecast: 250 }, ACTOR);
+
+            const row = await itemRow(item.id);
+            expect(Number(row.base_forecast)).toBe(250);
+            expect(Number(row.final_forecast)).toBe(250);
+            expect(row.is_actionable).toBe(true);
+            expect(row.status).toBe("ADJUSTED");
+            expect(row.item_type).toBe("RM");
+        });
+
+        test("Others: a base edit propagates through the next 11 months as DRAFT", async () => {
+            await fixture.pinSetting({ fgForecastActive: false });
+            const item = await createItem("OTH-2", { others: true });
+
+            await updateManualRmForecast(prisma, { item_id: item.id, ...FORECAST_MONTH, final_forecast: 250 }, ACTOR);
+
+            const rows = await prisma.rMForecast.findMany({ where: { item_id: item.id } });
+            expect(rows).toHaveLength(12);
+            expect(rows.filter((row) => row.status === "DRAFT")).toHaveLength(11);
+            expect(rows.every((row) => Number(row.base_forecast) === 250)).toBe(true);
+        });
+
+        test("Others: periods already ADJUSTED or FINALIZED keep their values during propagation", async () => {
+            await fixture.pinSetting({ fgForecastActive: false });
+            const item = await createItem("OTH-3", { others: true });
+            await seedItemRow(item.id, { month: 4, year: 2027, status: "ADJUSTED", base: 10 });
+            await seedItemRow(item.id, { month: 5, year: 2027, status: "FINALIZED", base: 10 });
+
+            await updateManualRmForecast(prisma, { item_id: item.id, ...FORECAST_MONTH, final_forecast: 250 }, ACTOR);
+
+            expect(await prisma.rMForecast.count({ where: { item_id: item.id } })).toBe(12);
+            expect(Number((await itemRow(item.id, 4, 2027)).base_forecast)).toBe(10);
+            expect((await itemRow(item.id, 5, 2027)).status).toBe("FINALIZED");
+        });
+
+        test("Others: a FINALIZED target answers 409 and creates no row", async () => {
+            await fixture.pinSetting({ fgForecastActive: false });
+            const item = await createItem("OTH-FIN", { others: true });
+            await seedItemRow(item.id, { status: "FINALIZED" });
+
+            await expect(
+                updateManualRmForecast(prisma, { item_id: item.id, ...FORECAST_MONTH, final_forecast: 250 }, ACTOR),
+            ).rejects.toBeInstanceOf(ConflictError);
+
+            expect(await prisma.rMForecast.count({ where: { item_id: item.id } })).toBe(1);
         });
     });
 
-    test("throws NotFoundError for a missing RM", async () => {
-        const db = {
-            rawMaterial: { findFirst: async () => null } as never,
-            rawMaterialForecastParam: { upsert: async () => ({}) } as never,
-            $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-                rawMaterial: { findFirst: async () => null },
-                rawMaterialForecastParam: { upsert: async () => ({}) },
-                $queryRaw: queryRawWithMode([]),
-            })) as never,
-        } satisfies ForecastRmMutationDb;
+    describe("updateSafetyRatioRm", () => {
+        test("writes the item row as ADJUSTED and the additional ratio of the item safety row; the old RM rows stay", async () => {
+            const item = await createItem("SR-1");
+            await seedItemRow(item.id, { base: 100 });
+            const oldRm = await seedOldRmRow();
+            const oldBefore = await oldRowSnapshot(oldRm.id);
 
-        await expect(
-            upsertSafetyPercentageRm(
-                db,
-                { rm_slug: "tidak-ada", safety_percentage: 25 },
-                "actor@test.local",
-            ),
-        ).rejects.toBeInstanceOf(NotFoundError);
+            await updateSafetyRatioRm(prisma, { item_id: item.id, ...FORECAST_MONTH, add_ss_ratio: 20 }, ACTOR);
+
+            const row = await itemRow(item.id);
+            const safety = await prisma.rMSafetyStock.findUniqueOrThrow({
+                where: { item_id_month_year: { item_id: item.id, ...FORECAST_MONTH } },
+            });
+            expect(row.status).toBe("ADJUSTED");
+            expect(Number(row.final_forecast)).toBe(120);
+            expect(Number(safety.additional_ratio)).toBe(20);
+            expect(safety.item_type).toBe("RM");
+            expect(await oldRowSnapshot(oldRm.id)).toEqual(oldBefore);
+        });
+
+        test("rejects a FINALIZED item row with 409", async () => {
+            const item = await createItem("SR-FIN");
+            await seedItemRow(item.id, { status: "FINALIZED" });
+
+            await expect(
+                updateSafetyRatioRm(prisma, { item_id: item.id, ...FORECAST_MONTH, add_ss_ratio: 5 }, ACTOR),
+            ).rejects.toBeInstanceOf(ConflictError);
+        });
+
+        test("answers 404 for an unknown item", async () => {
+            await expect(
+                updateSafetyRatioRm(prisma, { item_id: UNKNOWN_ID, ...FORECAST_MONTH, add_ss_ratio: 5 }, ACTOR),
+            ).rejects.toBeInstanceOf(NotFoundError);
+        });
+
+        test("Others: creates the target row when the item has no forecast row", async () => {
+            await fixture.pinSetting({ fgForecastActive: false });
+            const item = await createItem("SR-OTH", { others: true });
+
+            await updateSafetyRatioRm(prisma, { item_id: item.id, ...FORECAST_MONTH, add_ss_ratio: 10 }, ACTOR);
+
+            expect((await itemRow(item.id)).status).toBe("ADJUSTED");
+        });
+    });
+
+    describe("upsertSafetyPercentageRm (BR25, AC29)", () => {
+        test("AC29: a first save creates one parameter row with the item id; a second save updates the same row", async () => {
+            const item = await createItem("SP-1");
+            expect(await prisma.rawMaterialForecastParam.count({ where: { item_id: item.id } })).toBe(0);
+
+            await upsertSafetyPercentageRm(prisma, { item_id: item.id, safety_percentage: 10 }, ACTOR);
+            const first = await prisma.rawMaterialForecastParam.findMany({ where: { item_id: item.id } });
+            await upsertSafetyPercentageRm(prisma, { item_id: item.id, safety_percentage: 15 }, ACTOR);
+            const second = await prisma.rawMaterialForecastParam.findMany({ where: { item_id: item.id } });
+
+            expect(first).toHaveLength(1);
+            expect(first[0]?.item_type).toBe("RM");
+            expect(Number(first[0]?.safety_percentage)).toBe(10);
+            expect(first[0]?.rm_id).toBeNull();
+            expect(second).toHaveLength(1);
+            expect(second[0]?.id).toBe(first[0]?.id);
+            expect(Number(second[0]?.safety_percentage)).toBe(15);
+        });
+
+        test("BR25: an extra z_value in the body saves the safety percentage and leaves the z value of the row unchanged", async () => {
+            const item = await createItem("SP-Z");
+            await prisma.rawMaterialForecastParam.create({ data: { item_id: item.id, item_type: "RM", z_value: 2.5, total_need_horizon: 4 } });
+            // A variable, not a literal: the service type has no z_value, and a caller that sends one must change nothing.
+            const body = { item_id: item.id, safety_percentage: 10, z_value: 3.3 };
+
+            await upsertSafetyPercentageRm(prisma, body, ACTOR);
+
+            const row = await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { item_id: item.id } });
+            expect(Number(row.safety_percentage)).toBe(10);
+            expect(Number(row.z_value)).toBe(2.5);
+            expect(row.total_need_horizon).toBe(4);
+        });
+
+        test("a first save without a row leaves the z value at its database default", async () => {
+            const item = await createItem("SP-ZD");
+
+            const body = { item_id: item.id, safety_percentage: 10, z_value: 3.3 };
+
+            await upsertSafetyPercentageRm(prisma, body, ACTOR);
+
+            const row = await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { item_id: item.id } });
+            expect(Number(row.z_value)).toBe(1.65);
+        });
+
+        test("answers 404 for an unknown item and writes no row", async () => {
+            await expect(
+                upsertSafetyPercentageRm(prisma, { item_id: UNKNOWN_ID, safety_percentage: 25 }, ACTOR),
+            ).rejects.toBeInstanceOf(NotFoundError);
+            expect(await prisma.rawMaterialForecastParam.count({ where: { item_id: UNKNOWN_ID } })).toBe(0);
+        });
+    });
+
+    describe("resetForecastRmByRm and bulkResetForecastRm (BR3)", () => {
+        test("reset by item deletes the unfinalized item rows from the month on; the old RM row of the month stays", async () => {
+            const item = await createItem("RS-1");
+            await seedItemRow(item.id);
+            await seedItemRow(item.id, { month: 4, year: 2027 });
+            await seedItemRow(item.id, { month: 2, year: 2027 });
+            await prisma.rMSafetyStock.create({
+                data: { item_id: item.id, item_type: "RM", ...FORECAST_MONTH, mean_absolute_error: 1, safety_stock_quantity: 3, safety_stock_ratio: 5, z_value_used: 1.65 },
+            });
+            const oldRm = await seedOldRmRow();
+            const oldBefore = await oldRowSnapshot(oldRm.id);
+
+            const result = await resetForecastRmByRm(prisma, item.id, FORECAST_MONTH.month, FORECAST_MONTH.year, ACTOR);
+
+            expect(result).toMatchObject({ forecast: 2, safety_stock: 1, skipped_count: 0 });
+            expect(await prisma.rMForecast.count({ where: { item_id: item.id } })).toBe(1);
+            expect((await prisma.rMForecast.findFirstOrThrow({ where: { item_id: item.id } })).month).toBe(2);
+            expect(await oldRowSnapshot(oldRm.id)).toEqual(oldBefore);
+        });
+
+        test("reset by item keeps a FINALIZED item row and reports the skip", async () => {
+            const item = await createItem("RS-FIN");
+            await seedItemRow(item.id, { status: "FINALIZED" });
+
+            const result = await resetForecastRmByRm(prisma, item.id, FORECAST_MONTH.month, FORECAST_MONTH.year, ACTOR);
+
+            expect(result).toMatchObject({ forecast: 0, safety_stock: 0, skipped_count: 1 });
+            expect(await prisma.rMForecast.count({ where: { item_id: item.id } })).toBe(1);
+        });
+
+        test("reset by item answers 404 for an unknown item", async () => {
+            await expect(resetForecastRmByRm(prisma, UNKNOWN_ID, 1, 2027, ACTOR)).rejects.toBeInstanceOf(NotFoundError);
+        });
+
+        test("an old RM Work Order of the month never blocks the reset by item", async () => {
+            const item = await createItem("RS-WO");
+            await seedItemRow(item.id);
+            const oldRm = await seedOldRmRow();
+            await prisma.rMWorkOrder.create({ data: { rm_id: oldRm.id, ...FORECAST_MONTH, quantity: 5, created_by: ACTOR } });
+            try {
+                const result = await resetForecastRmByRm(prisma, item.id, FORECAST_MONTH.month, FORECAST_MONTH.year, ACTOR);
+                expect(result.forecast).toBe(1);
+            } finally {
+                await prisma.rMWorkOrder.deleteMany({ where: { rm_id: oldRm.id } });
+            }
+        });
+
+        test("bulk reset takes item ids, counts an unknown id as skipped, and leaves the old RM rows", async () => {
+            const first = await createItem("BR-1");
+            const second = await createItem("BR-2");
+            await seedItemRow(first.id);
+            await seedItemRow(second.id, { status: "FINALIZED" });
+            const oldRm = await seedOldRmRow();
+            const oldBefore = await oldRowSnapshot(oldRm.id);
+
+            const result = await bulkResetForecastRm(prisma, [first.id, second.id, UNKNOWN_ID], FORECAST_MONTH.month, FORECAST_MONTH.year, ACTOR);
+
+            expect(result).toMatchObject({ forecast: 1, safety_stock: 0, skipped_count: 2 });
+            expect(await prisma.rMForecast.count({ where: { item_id: first.id } })).toBe(0);
+            expect(await prisma.rMForecast.count({ where: { item_id: second.id } })).toBe(1);
+            expect(await oldRowSnapshot(oldRm.id)).toEqual(oldBefore);
+        });
     });
 });
 
 // BR3, BR20: finalize, unfinalize, and period delete touch item rows only. An old RM row and an item row share the table and
 // the period 2027-01; the old row never changes. The old row is not an item, so no test reads it through the item readers.
 describe("finalize, unfinalize, and period delete with an old RM row and an item row (BR3, BR20)", () => {
-    const fixture = itemPlanningFixture("RMMS-");
     const PERIOD = { month: 1, year: 2027 };
-    const ACTOR = "rm-mutation-shared@test.local";
     const forecastFor = new Date(Date.UTC(2027, 0, 1));
     let itemId = "";
     let oldRmId = "";
 
     const rowOf = (owner: { item_id: string } | { rm_id: string }) => prisma.rMForecast.findFirstOrThrow({ where: { ...owner, ...PERIOD } });
     const common = { ...PERIOD, base_forecast: new Prisma.Decimal(10), final_forecast: new Prisma.Decimal(10), forecast_for: forecastFor, generated_in: forecastFor };
-
-    async function cleanup() {
-        await prisma.rMForecast.deleteMany({ where: { rm_id: { startsWith: "rmms-old" } } });
-        await prisma.rMSafetyStock.deleteMany({ where: { rm_id: { startsWith: "rmms-old" } } });
-        await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: "rmms-old" } } });
-        await prisma.rmForecastBuffer.deleteMany({ where: { name: { startsWith: "RMMS" } } });
-        await fixture.cleanup();
-    }
 
     beforeEach(async () => {
         await cleanup();

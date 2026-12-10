@@ -1,25 +1,5 @@
 import type { Prisma } from "@prisma/client";
 
-export const RM_SELECT = {
-    id: true,
-    slug: true,
-    barcode: true,
-    name: true,
-    is_others: true,
-    unit: { select: { name: true } },
-    forecast_param: {
-        select: {
-            z_value: true,
-            total_need_horizon: true,
-            safety_percentage: true,
-        },
-    },
-} as const;
-
-export type SelectedRM = Prisma.RawMaterialGetPayload<{
-    select: typeof RM_SELECT;
-}>;
-
 /**
  * An item that RM Recommendation plans (S3b-1, BR1): RM items and FG items with "Rencanakan Pembelian". The forecast
  * parameter row is keyed by `item_id` (one row per item, BR25); the select reads it as a list of at most one row.

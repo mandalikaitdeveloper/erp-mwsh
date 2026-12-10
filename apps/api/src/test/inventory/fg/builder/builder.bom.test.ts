@@ -3,7 +3,6 @@ import prisma from "../../../../config/prisma.js";
 import { resetDatabase } from "../../../setup.js";
 import * as builderService from "../../../../modules/application/inventory/fg/builder/builder.service.js";
 import { fetchBomSalesMap } from "../../../../modules/application/forecast/rm/internal/rm-forecast.bom.shared.js";
-import { findEligibleRmsForRun } from "../../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 
 const ACTOR = "tester@example.com";
 const baseFG = {
@@ -61,14 +60,5 @@ describe("paired RM participates in RM forecasting", () => {
 
         const map = await fetchBomSalesMap(prisma, [rm.id], [{ year: 2026, month: 1 }]);
         expect(map.get(`${rm.id}|2026|1`)).toBe(100);
-    });
-
-    test("paired RM is eligible for the RM forecast run", async () => {
-        await builderService.create({ fg: baseFG, create_paired_rm: true }, ACTOR);
-        const fg = await prisma.finishGood.findUniqueOrThrow({ where: { code: "FG_PX_100" } });
-        const rm = await prisma.rawMaterial.findFirstOrThrow({ where: { paired_fg_id: fg.id } });
-
-        const { rms } = await findEligibleRmsForRun(prisma, undefined);
-        expect(rms.map((r) => r.id)).toContain(rm.id);
     });
 });

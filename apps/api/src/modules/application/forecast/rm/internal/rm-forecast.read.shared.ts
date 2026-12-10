@@ -11,7 +11,7 @@ import type {
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import { buildForecastRmResponse, buildSalesHistoryMap, type RMSafetyStockRow } from "./rm-forecast.mapper.utils.js";
-import { NO_RM_FORECAST_BUFFER } from "../buffer/buffer.read.shared.js";
+import { bufferedStoredFinal, loadRmForecastBufferContext, type RmForecastBufferContext } from "../buffer/buffer.read.shared.js";
 import { GENERAL_WORK_ORDER_WHERE } from "./rm-work-order-source.shared.js";
 import { applyRmPlanning, fetchPlanningFinalizedKeys, fetchPlanningOverrideMap } from "./rm-planning.read.shared.js";
 import { resolveItemPlanningGroups } from "./rm-planning.item-scope.shared.js";
@@ -24,8 +24,10 @@ import {
     PLAN_ITEM_SELECT,
     toSelectedPlanItem,
     type ForecastRmPeriod,
+    type SalesHistory,
     type SelectedPlanItem,
 } from "./rm-forecast.types.shared.js";
+import { itemUsageTotal, loadItemUsageMap } from "./rm-usage.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
 
@@ -42,6 +44,35 @@ type RowContext = {
     anchor: ForecastRmPeriod;
     salesHistoryMonths: number;
     needs: ReadonlyMap<string, ItemPlanningNeed>;
+    /**
+     * RM_ENGINE (FG Forecast inactive): the months of the safety window average (BR9). `null` is the FG mode (FG_BOM),
+     * where the safety comes from the BOM source and the usage history is not read.
+     */
+    engineSafetyWindowMonths: number | null;
+    /** The buffer of the request (BA1, BA2): enabled only in RM_ENGINE (FG Forecast inactive); the FG mode never buffers. */
+    buffer: RmForecastBufferContext;
+};
+
+/** The usage of the planned items for the history months and the safety window, in one batched read (D09, BR8). */
+const loadEngineUsage = async (
+    db: ForecastRmReadDb,
+    ids: string[],
+    ctx: RowContext,
+    windowMonths: number,
+): Promise<{ history: Map<string, SalesHistory>; averages: Map<string, number> }> => {
+    const { anchor } = ctx;
+    const back = (count: number): ForecastRmPeriod[] =>
+        Array.from({ length: count }, (_, index) => shiftMonth(anchor.year, anchor.month, -(count - index)));
+    const historyPeriods = back(ctx.salesHistoryMonths);
+    const windowPeriods = back(windowMonths);
+    const unique = new Map([...historyPeriods, ...windowPeriods].map((period) => [`${period.year}|${period.month}`, period] as const));
+    const usage = await loadItemUsageMap(db, ids, [...unique.values()]);
+    const asParts = new Map([...usage].map(([key, parts]) => [key, { rm_issuance: parts.issuance, bom_usage: parts.component_usage }] as const));
+    const averages = new Map(ids.map((id) => [
+        id,
+        windowPeriods.reduce((sum, period) => sum + itemUsageTotal(usage.get(`${id}|${period.year}|${period.month}`)), 0) / windowMonths,
+    ] as const));
+    return { history: buildSalesHistoryMap(ids, historyPeriods, asParts), averages };
 };
 
 /**
@@ -108,10 +139,16 @@ const buildItemRows = async (
         quantity: row.quantity?.toNumber() ?? null, reason: row.reason, version: row.version,
         updated_by: row.updated_by, updated_at: row.updated_at,
     }] as const])));
-    // The usage history of items (BR23, BR24) belongs to the RM engine (S3b-2); FG mode reads no usage, so every period is 0.
-    const historyPeriods = Array.from({ length: ctx.salesHistoryMonths }, (_, index) =>
-        shiftMonth(anchor.year, anchor.month, -(ctx.salesHistoryMonths - index)));
-    const historyByItem = buildSalesHistoryMap(ids, historyPeriods, new Map());
+    // The usage of items (BR23, BR24) is the history and the safety window average of the RM engine mode only; the FG
+    // mode reads no usage, so every history period is 0.
+    const engineUsage = ctx.engineSafetyWindowMonths === null
+        ? null
+        : await loadEngineUsage(db, ids, ctx, ctx.engineSafetyWindowMonths);
+    const historyByItem = engineUsage?.history ?? buildSalesHistoryMap(
+        ids,
+        Array.from({ length: ctx.salesHistoryMonths }, (_, index) => shiftMonth(anchor.year, anchor.month, -(ctx.salesHistoryMonths - index))),
+        new Map(),
+    );
 
     return items.map((item) => {
         const workOrder = workOrderByItem.get(item.id) ?? null;
@@ -125,13 +162,13 @@ const buildItemRows = async (
             stockById.get(item.id) ?? 0,
             supplierByItem.get(item.id)?.leadTime ?? null,
             supplierByItem.get(item.id)?.moq ?? 0,
-            0,
+            engineUsage?.averages.get(item.id) ?? 0,
             workOrder,
-            true,
+            engineUsage === null,
             0,
             [],
             correctionByItem.get(item.id) ?? null,
-            NO_RM_FORECAST_BUFFER,
+            ctx.buffer,
             [],
         );
         response.note = notes.get(item.id) ?? null;
@@ -140,13 +177,21 @@ const buildItemRows = async (
             item,
             monthsWindow: ctx.monthsWindow,
             readMonths: ctx.readMonths,
-            sourceMonthly: ctx.readMonths.map((_, index) => needOfMonth(need, index)),
-            sourceSafety: need?.safety ?? 0,
+            // BA6: RM_ENGINE holds the buffered final of every read month, from the stored row, so the buffer applies once
+            // (the mapper buffers the same stored row for `monthly_data`). The FG mode keeps the BOM need.
+            sourceMonthly: engineUsage === null
+                ? ctx.readMonths.map((_, index) => needOfMonth(need, index))
+                : ctx.readMonths.map((month) => bufferedStoredFinal(
+                    ctx.buffer,
+                    forecastsByItem.get(item.id)?.find((row) => row.month === month.month && row.year === month.year),
+                )),
+            // RM_ENGINE: the BR9 safety (regular = the window average; Others = the average × % Safety) the mapper computed.
+            sourceSafety: engineUsage === null ? need?.safety ?? 0 : response.effective_safety_stock,
             overrides,
             locked,
             workOrder: workOrder ? { id: workOrder.id } : null,
             hiddenAt: hiddenAtByItem.get(item.id) ?? null,
-            mode: "FG_BOM",
+            mode: engineUsage === null ? "FG_BOM" : "RM_ENGINE",
             group: groupInfo?.group ?? null,
             // An item has at most one preferred supplier (ID8): the bucket is valid when that row exists.
             supplierPriorityValid: (groupInfo?.purchaseCategory ?? null) !== null,
@@ -154,6 +199,22 @@ const buildItemRows = async (
         });
         return response;
     });
+};
+
+/**
+ * Order keys of the RM_ENGINE default order (issuance-mode BR9): the usage of the month before the read period in the
+ * month-0 slot, which the item scope reads as the need of the anchor month. One batched read (D09).
+ */
+const loadEngineOrderKeys = async (
+    db: ForecastRmReadDb,
+    itemIds: string[],
+    reference: ForecastRmPeriod,
+): Promise<Map<string, ItemPlanningNeed>> => {
+    const usage = await loadItemUsageMap(db, itemIds, [reference]);
+    return new Map(itemIds.map((id) => [
+        id,
+        { monthly: [{ month: reference.month, year: reference.year, value: itemUsageTotal(usage.get(`${id}|${reference.year}|${reference.month}`)) }], safety: 0 },
+    ] as const));
 };
 
 export const getForecastRm = async (
@@ -172,14 +233,20 @@ export const getForecastRm = async (
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
     const page = Number(query.page ?? 1);
     const settings = report?.safetySettings ?? await loadForecastSafetySettings(db);
-    // S3b-1: only the FG mode plans items. With FG Forecast inactive the list is empty (RM_ENGINE is S3b-2).
-    if (!settings.fgForecastActive) return { items: [], total: 0, page, take, query };
+    const engine = !settings.fgForecastActive;
+    // N2, D09: one buffer read per request; none while FG Forecast is active (BA1).
+    const buffer = await loadRmForecastBufferContext(db, settings.fgForecastActive);
 
     const needs = await loadItemPlanningSource(
         db,
         { month: anchorMonth, year: anchorYear, horizon: readMonths.length },
-        { temporaryView: query.temporary_view === true },
+        { temporaryView: query.temporary_view === true, fgForecastActive: settings.fgForecastActive },
     );
+    // RM_ENGINE default order (issuance-mode BR9): the usage of the month before the read period. The `need_produce`
+    // sort keeps the stored need of the read month.
+    const scopeNeeds = engine && query.sortBy !== "need_produce"
+        ? await loadEngineOrderKeys(db, [...needs.keys()], shiftMonth(anchorYear, anchorMonth, -1))
+        : needs;
     const scope = await fetchItemPlanningScope(db, {
         search: query.search,
         categorySlugs: splitRmCategorySlugs(query.category_slugs),
@@ -191,7 +258,8 @@ export const getForecastRm = async (
         sortOrder: query.sortOrder ?? "asc",
         anchor: { month: anchorMonth, year: anchorYear },
         others: query.is_others === true,
-        needs,
+        needs: scopeNeeds,
+        buffer,
         report,
         skip,
         take,
@@ -204,6 +272,8 @@ export const getForecastRm = async (
         : DISPLAY_SALES_HISTORY_MONTHS;
     const rowContext: RowContext = {
         monthsWindow, readMonths, anchor: { month: anchorMonth, year: anchorYear }, salesHistoryMonths, needs,
+        engineSafetyWindowMonths: engine ? Math.max(settings.safetyWindowMonths, 1) : null,
+        buffer,
     };
     const items: ResponseForecastRmDTO[] = [];
     for (let offset = 0; offset < scope.items.length; offset += BATCH_SIZE) {
@@ -244,16 +314,21 @@ export const getForecastRmDetail = async (
 ): Promise<ResponseForecastRmDTO> => {
     const item = await loadPlannedItem(db, itemId);
     const settings = await loadForecastSafetySettings(db);
-    // S3b-1: the FG mode only. A detail read with FG Forecast inactive finds no planned item.
-    if (!settings.fgForecastActive) throw new NotFoundError(ITEM_NOT_FOUND);
+    const engine = !settings.fgForecastActive;
 
     const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(year, month, i));
     const readMonths = Array.from({ length: Math.max(horizon, 2) }, (_, i) => shiftMonth(year, month, i));
-    const needs = await loadItemPlanningSource(db, { month, year, horizon: readMonths.length }, { temporaryView });
-    // BR1: an item outside the need source of the request is not in Recommendation, as in the list.
+    const needs = await loadItemPlanningSource(
+        db,
+        { month, year, horizon: readMonths.length },
+        { temporaryView, fgForecastActive: settings.fgForecastActive, itemIds: [item.id] },
+    );
+    // BR1: an item outside the need source of the request is not in Recommendation, as in the list. RM_ENGINE: every planned item is in.
     if (!needs.has(item.id)) throw new NotFoundError(ITEM_NOT_FOUND);
     const [row] = await buildItemRows(db, [item], {
         monthsWindow, readMonths, anchor: { month, year }, salesHistoryMonths: DISPLAY_SALES_HISTORY_MONTHS, needs,
+        engineSafetyWindowMonths: engine ? Math.max(settings.safetyWindowMonths, 1) : null,
+        buffer: await loadRmForecastBufferContext(db, settings.fgForecastActive),
     });
     if (!row) throw new NotFoundError(ITEM_NOT_FOUND);
     return row;

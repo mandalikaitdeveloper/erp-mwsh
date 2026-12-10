@@ -1,5 +1,5 @@
-import { Prisma, type PrismaClient } from "@prisma/client";
-import { BadRequestError, NotFoundError } from "../../../../../lib/errors.js";
+import { Prisma, type ItemType, type PrismaClient } from "@prisma/client";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import type {
     RequestForecastRmDTO,
     ResponseForecastRmRunDTO,
@@ -11,7 +11,6 @@ import {
     CONCRETE_MODELS,
     runForecastEngine,
     type ConcreteForecastModel,
-    type ForecastAccuracyMetric,
     type ForecastEngineOptions,
     type ForecastModelDecision,
     type ForecastModelKey,
@@ -22,43 +21,62 @@ import {
     calculateNeedProduce,
     getTrend,
     isSystemRatioOutOfRange,
-    leadTimeFactor,
     resolveFinalForecast,
     resolveMae,
     roundForecastQuantity,
-    safetyStockQty,
-    safetyStockRatio,
     systemRatio,
     type ForecastTrend,
 } from "../../../../../lib/planning/forecast.formula.utils.js";
 import { assertForecastPeriodRange, monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
-import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
-import {
-    RM_SELECT,
-    type ForecastRmPeriod,
-    type SelectedRM,
-} from "./rm-forecast.types.shared.js";
+import { loadLiveStockOfItems } from "../../internal/forecast.stock.shared.js";
+import type { ForecastRmPeriod } from "./rm-forecast.types.shared.js";
 import type { ForecastRmRunDb } from "./rm-forecast.db.shared.js";
-import { resolveRmUsageMap, rmUsageSourceOf, rmUsageTotal } from "./rm-usage.shared.js";
+import { itemUsageTotal, loadItemUsageMap } from "./rm-usage.shared.js";
+import {
+    PLANNED_ITEM_SELECT,
+    PLANNED_ITEM_WHERE,
+    type PlannedItem,
+} from "./rm-planning.item-scope.shared.js";
+import { EXCLUDED_FORECAST_SKUS } from "@erp/shared/forecast/rm/planning-constants";
 
-// The old RM engine still plans RM rows by slug (S3b-2 moves it to items, BR22). The contract request no longer has `rm_slug`.
-export type RunForecastRmRequest = Pick<RequestForecastRmDTO, "horizon" | "model_used"> & {
-    rm_slug?: string;
-} & Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>;
+// The RM engine plans items (S3b-2, docs/modules/forecast/rm-items BR22): RM items and FG items with "Rencanakan Pembelian",
+// not Others (BR26). It runs with FG Forecast inactive only; with FG Forecast active the run is refused (BR22, AC33).
+export type RunForecastRmRequest = Pick<RequestForecastRmDTO, "horizon" | "model_used" | "item_id"> &
+    Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>;
+
+/** One code and one message for every refusal of an RM run in FG mode: the route, the worker, and the engine (AC33). */
+export const RM_RUN_FG_FORECAST_ACTIVE_CODE = "RM_RUN_FG_FORECAST_ACTIVE";
+export const RM_RUN_FG_FORECAST_ACTIVE_MESSAGE = "Run RM hanya untuk mode RM Issuance. Forecast FG sedang aktif.";
+
+/**
+ * Refuses the run (409) while FG Forecast is active. A missing settings row counts as active, as in the engine read.
+ * The mode is read `FOR SHARE`: a settings save that is still open makes this read wait and then see the saved value.
+ * The route calls it before the lock and the enqueue. The worker calls it again before its first write (N4, L142).
+ */
+export const assertRmRunModeInactive = async (db: Pick<PrismaClient, "$queryRaw">): Promise<void> => {
+    const rows = await db.$queryRaw<Array<{ fg_forecast_active: boolean }>>`
+        SELECT fg_forecast_active FROM forecast_settings WHERE id = 1 FOR SHARE
+    `;
+    if (rows[0]?.fg_forecast_active ?? true) {
+        throw new ConflictError(RM_RUN_FG_FORECAST_ACTIVE_MESSAGE, RM_RUN_FG_FORECAST_ACTIVE_CODE);
+    }
+};
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const FORECAST_RUN_CHUNK_SIZE = 500;
 const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
 const FORECAST_HISTORY_MONTHS = 14;
-/** One-step points that score a model in the RM mode (BR2). */
+/** One-step points that score a model (BR2). */
 const RM_MODE_SCORING_WINDOW = 6;
+export const ITEM_NOT_ACTIVE = "Item tidak ditemukan / tidak aktif";
+const ITEM_NOT_ELIGIBLE = "Item tidak ditemukan / tidak eligible forecast";
 
 export type ForecastRmSkipReason =
     | "NO_ANCHOR_ISSUANCE"
     | "SYSTEM_RATIO_OUT_OF_RANGE";
 
 export type BatchRmRow = {
-    rm_id: string;
+    item_id: string;
     month: number;
     year: number;
     base_forecast: number;
@@ -72,7 +90,7 @@ export type BatchRmRow = {
 };
 
 export type SafetyStockRmSeed = {
-    rm_id: string;
+    item_id: string;
     mae: number;
     ss_qty: number;
     ss_ratio: number;
@@ -82,59 +100,56 @@ export type SafetyStockRmSeed = {
     avg_forecast: number;
 };
 
-/** The model decision of one RM for its run period (BR9): the Auto pick, or `MANUAL` for a chosen model. */
+/** The model decision of one item for its run period (BR9): the Auto pick, or `MANUAL` for a chosen model. */
 export type RmModelDecision = Omit<ForecastModelDecision, "reason"> & {
     reason: ForecastModelDecisionReasonDTO;
 };
 
-/** The previous model per RM id (BR3); null when the RM has none. */
+/** The previous model per item id (BR3); null when the item has none. */
 export type RmPreviousModels = ReadonlyMap<string, ConcreteForecastModel | null>;
 
 export type PreparedRmRun = {
     batch: BatchRmRow[];
     ssSeed: Map<string, SafetyStockRmSeed>;
-    skippedRmIds: string[];
+    /** SKUs of the skipped items (the wire `skipped_items`). */
+    skippedSkus: string[];
     skippedReasons: Map<string, ForecastRmSkipReason>;
-    /** RM mode only (BR1): one decision per RM in the batch. */
+    /** One decision per item in the batch. */
     decisions: Map<string, RmModelDecision>;
 };
 
 export type PrepareRmRunCandidatesArgs = {
-    rms: SelectedRM[];
+    items: PlannedItem[];
     isTargetedRun: boolean;
     anchor: ForecastRmPeriod;
     histPeriods: ForecastRmPeriod[];
     monthsRange: ForecastRmPeriod[];
     horizon: number;
     modelUsed: ForecastModelKey;
-    selectionMetric: ForecastAccuracyMetric;
     mapeThreshold: number | null;
-    /** Auto switch margin of the RM mode (BR6, BR8). */
+    /** Auto switch margin (BR6, BR8). */
     switchMargin: number;
-    /** Read before scoring (BR3); the RM mode only. */
+    /** Read before scoring (BR3). */
     previousModels: RmPreviousModels;
-    useLeadTime: boolean;
-    fgForecastActive: boolean;
+    /** Usage per `item_id|year|month` (BR23, BR24). */
     issuanceMap: Map<string, number>;
     stockMap: Map<string, number>;
     leadTimeMap: Map<string, number>;
+    /** The z value of the item parameter row; an item without a row takes the default (BR25). */
     zValueMap: Map<string, number>;
 };
 
 export const prepareRmRunCandidates = ({
-    rms,
+    items,
     isTargetedRun,
     anchor,
     histPeriods,
     monthsRange,
     horizon,
     modelUsed,
-    selectionMetric,
     mapeThreshold,
     switchMargin,
     previousModels,
-    useLeadTime,
-    fgForecastActive,
     issuanceMap,
     stockMap,
     leadTimeMap,
@@ -142,43 +157,38 @@ export const prepareRmRunCandidates = ({
 }: PrepareRmRunCandidatesArgs): PreparedRmRun => {
     const batch: BatchRmRow[] = [];
     const ssSeed = new Map<string, SafetyStockRmSeed>();
-    const skippedRmIds: string[] = [];
+    const skippedSkus: string[] = [];
     const skippedReasons = new Map<string, ForecastRmSkipReason>();
     const decisions = new Map<string, RmModelDecision>();
-    // BR1: the RM mode is the RM run while FG Forecast is inactive; every other run keeps its pick (BR11).
-    const rmMode = !fgForecastActive;
 
-    for (const rm of rms) {
+    for (const item of items) {
         const rawHistory = histPeriods.map(
-            (p) => issuanceMap.get(`${rm.id}|${p.year}|${p.month}`) ?? 0,
+            (p) => issuanceMap.get(`${item.id}|${p.year}|${p.month}`) ?? 0,
         );
-        const anchorIssuance =
-            issuanceMap.get(`${rm.id}|${anchor.year}|${anchor.month}`) ?? 0;
-        if (anchorIssuance <= 0) {
-            skippedRmIds.push(rm.barcode ?? rm.id);
-            skippedReasons.set(rm.barcode ?? rm.id, "NO_ANCHOR_ISSUANCE");
+        const anchorUsage = issuanceMap.get(`${item.id}|${anchor.year}|${anchor.month}`) ?? 0;
+        if (anchorUsage <= 0) {
+            skippedSkus.push(item.sku);
+            skippedReasons.set(item.sku, "NO_ANCHOR_ISSUANCE");
             continue;
         }
 
-        // An RM without a preferred supplier lead time still runs; it gets no lead-time adjustment.
-        const leadTimeDays = leadTimeMap.get(rm.id);
+        // An item without a preferred supplier lead time still runs; it stores no lead time.
+        const leadTimeDays = leadTimeMap.get(item.id);
 
         const firstNonZero = rawHistory.findIndex((v) => v > 0);
         const engineHistory = firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
         const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
 
-        const previousModel = previousModels.get(rm.id) ?? null;
-        const engineOptions: ForecastEngineOptions = rmMode
-            ? {
-                  selectionMetric,
-                  mapeThreshold,
-                  metricMode: "ROLLING",
-                  scoringWindow: RM_MODE_SCORING_WINDOW,
-                  ...(modelUsed === "AUTO"
-                      ? { incumbent: { previousModel, margin: switchMargin, threshold: mapeThreshold } }
-                      : {}),
-              }
-            : { selectionMetric, mapeThreshold, metricMode: "ROLLING" };
+        const previousModel = previousModels.get(item.id) ?? null;
+        const engineOptions: ForecastEngineOptions = {
+            selectionMetric: "MAPE",
+            mapeThreshold,
+            metricMode: "ROLLING",
+            scoringWindow: RM_MODE_SCORING_WINDOW,
+            ...(modelUsed === "AUTO"
+                ? { incumbent: { previousModel, margin: switchMargin, threshold: mapeThreshold } }
+                : {}),
+        };
         const {
             forecasted: rawForecasted,
             modelActuallyUsed,
@@ -197,69 +207,63 @@ export const prepareRmRunCandidates = ({
         const mae = resolveMae(engineMae, firstForecastVal, lastActual);
         const mape = engineMape !== null && Number.isFinite(engineMape) ? engineMape : null;
 
-        const zValue = zValueMap.get(rm.id)
-            ?? Number(rm.forecast_param?.z_value ?? DEFAULT_RM_Z_VALUE);
-        const ltFactor = leadTimeDays === undefined ? 1 : leadTimeFactor(useLeadTime, leadTimeDays);
-        const ssQty = fgForecastActive ? safetyStockQty(zValue, mae, ltFactor) : 0;
+        const zValue = zValueMap.get(item.id) ?? DEFAULT_RM_Z_VALUE;
         const totalFc = forecasted.reduce((a, b) => a + b, 0);
-        const ssRatio = fgForecastActive ? safetyStockRatio(ssQty, firstForecastVal) : 0;
         const sysRatio = systemRatio(firstForecastVal, lastActual);
-        const currentStockVal = stockMap.get(rm.id) ?? 0;
+        const currentStockVal = stockMap.get(item.id) ?? 0;
 
         if (isSystemRatioOutOfRange(sysRatio)) {
-            const message = `System ratio RM ${rm.barcode ?? rm.id} di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX}`;
+            const message = `System ratio ${item.sku} di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX}`;
             if (isTargetedRun) throw new BadRequestError(message);
-            skippedRmIds.push(rm.barcode ?? rm.id);
-            skippedReasons.set(rm.barcode ?? rm.id, "SYSTEM_RATIO_OUT_OF_RANGE");
+            skippedSkus.push(item.sku);
+            skippedReasons.set(item.sku, "SYSTEM_RATIO_OUT_OF_RANGE");
             continue;
         }
 
         for (let i = 0; i < monthsRange.length; i++) {
             const m = monthsRange[i]!;
             const projected = Number.isFinite(forecasted[i]) ? forecasted[i]! : 0;
-            const isActionable = i === 0;
             batch.push({
-                rm_id: rm.id,
+                item_id: item.id,
                 month: m.month,
                 year: m.year,
                 base_forecast: projected,
                 trend: getTrend(projected, lastActual),
                 model_used: modelActuallyUsed,
                 system_ratio: sysRatio,
-                is_actionable: isActionable,
+                is_actionable: i === 0,
                 absolute_error: Number.isFinite(mae) ? mae : 0,
                 mape,
                 current_stock: currentStockVal,
             });
         }
 
-        ssSeed.set(rm.id, {
-            rm_id: rm.id,
+        // The RM engine plans no safety stock quantity or ratio (BR9); the row keeps the z value and the lead time.
+        ssSeed.set(item.id, {
+            item_id: item.id,
             mae: Number.isFinite(mae) ? mae : 0,
-            ss_qty: Number.isFinite(ssQty) ? ssQty : 0,
-            ss_ratio: Number.isFinite(ssRatio) ? ssRatio : 0,
+            ss_qty: 0,
+            ss_ratio: 0,
             z_value: zValue,
             lead_time_used: leadTimeDays ?? null,
             total_forecast: totalFc,
             avg_forecast: firstForecastVal,
         });
 
-        if (rmMode) {
-            // The engine returns a decision only for Auto with an incumbent. A chosen model gets
-            // MANUAL: the frozen previous model without its MAPE, and no best model (BR9, AC29).
-            decisions.set(rm.id, autoDecision ?? {
-                previousModel,
-                previousMape: null,
-                bestModel: null,
-                bestMape: null,
-                chosenModel: modelActuallyUsed,
-                chosenMape: mape,
-                reason: "MANUAL",
-            });
-        }
+        // The engine returns a decision only for Auto with an incumbent. A chosen model gets
+        // MANUAL: the frozen previous model without its MAPE, and no best model (BR9, AC29).
+        decisions.set(item.id, autoDecision ?? {
+            previousModel,
+            previousMape: null,
+            bestModel: null,
+            bestMape: null,
+            chosenModel: modelActuallyUsed,
+            chosenMape: mape,
+            reason: "MANUAL",
+        });
     }
 
-    return { batch, ssSeed, skippedRmIds, skippedReasons, decisions };
+    return { batch, ssSeed, skippedSkus, skippedReasons, decisions };
 };
 
 type PreviousModelDb = Pick<Prisma.TransactionClient, "$queryRaw">;
@@ -268,39 +272,39 @@ const isConcreteModel = (value: string | null): value is ConcreteForecastModel =
     value !== null && (CONCRETE_MODELS as readonly string[]).includes(value);
 
 /**
- * The previous model of each RM for run period M, in one query (BR3, D09). Order of
- * `flow.md` → Previous model: the frozen `previous_model` of the RM's decision of M; else the
+ * The previous model of each item for run period M, in one query (BR3, D09). Order of
+ * `flow.md` → Previous model: the frozen `previous_model` of the item's decision of M; else the
  * `chosen_model` of its latest decision before M; else `rm_forecasts.model_used` of M−1 when
  * that row holds a concrete model and was last written before `model_decisions_since` (D-2).
  */
 export const readRmPreviousModels = async (
     db: PreviousModelDb,
-    rmIds: string[],
+    itemIds: string[],
     period: ForecastRmPeriod,
 ): Promise<Map<string, ConcreteForecastModel | null>> => {
-    if (rmIds.length === 0) return new Map();
+    if (itemIds.length === 0) return new Map();
     const previousPeriod = shiftMonth(period.year, period.month, -1);
-    const rows = await db.$queryRaw<Array<{ rm_id: string; previous_model: string | null }>>`
-        SELECT "input"."rm_id",
+    const rows = await db.$queryRaw<Array<{ item_id: string; previous_model: string | null }>>`
+        SELECT "input"."item_id",
                CASE
-                   WHEN "own"."rm_id" IS NOT NULL THEN "own"."previous_model"::text
+                   WHEN "own"."item_id" IS NOT NULL THEN "own"."previous_model"::text
                    ELSE COALESCE("earlier"."chosen_model", "legacy"."model_used")::text
                END AS "previous_model"
-        FROM unnest(${rmIds}::text[]) AS "input"("rm_id")
+        FROM unnest(${itemIds}::text[]) AS "input"("item_id")
         LEFT JOIN "rm_forecast_model_decisions" AS "own"
-               ON "own"."rm_id" = "input"."rm_id"
+               ON "own"."item_id" = "input"."item_id"
               AND "own"."year" = ${period.year}::smallint
               AND "own"."month" = ${period.month}::smallint
         LEFT JOIN LATERAL (
             SELECT "decision"."chosen_model"
             FROM "rm_forecast_model_decisions" AS "decision"
-            WHERE "decision"."rm_id" = "input"."rm_id"
+            WHERE "decision"."item_id" = "input"."item_id"
               AND ("decision"."year", "decision"."month") < (${period.year}::smallint, ${period.month}::smallint)
             ORDER BY "decision"."year" DESC, "decision"."month" DESC
             LIMIT 1
         ) AS "earlier" ON TRUE
         LEFT JOIN "rm_forecasts" AS "legacy"
-               ON "legacy"."rm_id" = "input"."rm_id"
+               ON "legacy"."item_id" = "input"."item_id"
               AND "legacy"."year" = ${previousPeriod.year}::smallint
               AND "legacy"."month" = ${previousPeriod.month}::smallint
               AND "legacy"."model_used" NOT IN ('AUTO', 'PERCENTAGE')
@@ -308,24 +312,26 @@ export const readRmPreviousModels = async (
                   SELECT "setting"."model_decisions_since" FROM "forecast_settings" AS "setting" WHERE "setting"."id" = 1
               )
     `;
-    return new Map(rows.map((row) => [row.rm_id, isConcreteModel(row.previous_model) ? row.previous_model : null]));
+    return new Map(rows.map((row) => [row.item_id, isConcreteModel(row.previous_model) ? row.previous_model : null]));
 };
 
 export type ResolveEmptyBatchOutcomeArgs = {
     isTargetedRun: boolean;
-    skippedRmIds: string[];
+    skippedSkus: string[];
     skippedReasons: Map<string, ForecastRmSkipReason>;
     anchor: ForecastRmPeriod;
+    // Skipped items whose SKU cannot be read: counted, never listed.
+    unreadableSkippedCount?: number;
 };
 
-type RmFindManyArgs = {
-    where: Prisma.RawMaterialWhereInput;
-    select: typeof RM_SELECT;
+type ItemFindManyArgs = {
+    where: Prisma.ItemWhereInput;
+    select: typeof PLANNED_ITEM_SELECT;
 };
 
 export type RmRunLookupDb = {
-    rawMaterial: {
-        findMany: (args: RmFindManyArgs) => Promise<SelectedRM[]>;
+    item: {
+        findMany: (args: ItemFindManyArgs) => Promise<PlannedItem[]>;
     };
     $queryRaw: PrismaClient["$queryRaw"];
 };
@@ -333,29 +339,38 @@ export type RmRunLookupDb = {
 const isInvalidByteSequenceError = (err: unknown): boolean =>
     err instanceof Error && /invalid byte sequence/i.test(err.message);
 
-export const findEligibleRmsForRun = async (
+export type EligibleItemsForRun = {
+    items: PlannedItem[];
+    skippedItemIds: string[];
+    // The response lists the SKU of a skipped item (T9), never its id. A SKU that cannot be read is only counted.
+    skippedSkus: string[];
+    unreadableSkippedCount: number;
+};
+
+/**
+ * Items the RM engine plans (BR22): the planned-item scope without Others items (BR26). A targeted run reads one item.
+ * A corrupt text value fails the global read; then the ids are read in halving batches and the corrupt item is skipped.
+ */
+export const findEligibleItemsForRun = async (
     db: RmRunLookupDb,
-    rmSlug: string | undefined,
-): Promise<{ rms: SelectedRM[]; skippedRmIds: string[] }> => {
-    // BR15: an Others RM is forecast by hand only; no run selects it.
-    const activeWhere = { deleted_at: null, is_others: false };
-    if (rmSlug) {
+    itemId: string | undefined,
+): Promise<EligibleItemsForRun> => {
+    const activeWhere = { ...PLANNED_ITEM_WHERE, is_others: false };
+    if (itemId) {
         return {
-            rms: await db.rawMaterial.findMany({
-                where: { ...activeWhere, slug: rmSlug },
-                select: RM_SELECT,
-            }),
-            skippedRmIds: [],
+            items: await db.item.findMany({ where: { ...activeWhere, id: itemId }, select: PLANNED_ITEM_SELECT }),
+            skippedItemIds: [],
+            skippedSkus: [],
+            unreadableSkippedCount: 0,
         };
     }
 
     try {
         return {
-            rms: await db.rawMaterial.findMany({
-                where: activeWhere,
-                select: RM_SELECT,
-            }),
-            skippedRmIds: [],
+            items: await db.item.findMany({ where: activeWhere, select: PLANNED_ITEM_SELECT }),
+            skippedItemIds: [],
+            skippedSkus: [],
+            unreadableSkippedCount: 0,
         };
     } catch (err) {
         if (!isInvalidByteSequenceError(err)) throw err;
@@ -363,22 +378,24 @@ export const findEligibleRmsForRun = async (
 
     const ids = await db.$queryRaw<Array<{ id: string }>>`
         SELECT id
-        FROM "raw_materials"
+        FROM "items"
         WHERE deleted_at IS NULL AND is_others = false
+          AND sku NOT IN (${Prisma.join([...EXCLUDED_FORECAST_SKUS])})
+          AND (type = 'RM' OR (type = 'FG' AND plan_purchase = true))
         ORDER BY id ASC
     `;
-    // D09: the ids are read in one batch. A batch that fails on a corrupt value is halved until the corrupt RM stands
-    // alone, so a clean run costs one read, not one read per RM. The corrupt RM is skipped, as before.
-    const rms: SelectedRM[] = [];
-    const skippedRmIds: string[] = [];
+    // D09: the ids are read in one batch. A batch that fails on a corrupt value is halved until the corrupt item stands
+    // alone, so a clean run costs one read, not one read per item. The corrupt item is skipped.
+    const items: PlannedItem[] = [];
+    const skippedItemIds: string[] = [];
     const readBatch = async (batch: string[]): Promise<void> => {
         try {
-            rms.push(...await db.rawMaterial.findMany({ where: { ...activeWhere, id: { in: batch } }, select: RM_SELECT }));
+            items.push(...await db.item.findMany({ where: { ...activeWhere, id: { in: batch } }, select: PLANNED_ITEM_SELECT }));
         } catch (err) {
             if (!isInvalidByteSequenceError(err)) throw err;
             const [only] = batch;
             if (batch.length === 1 && only !== undefined) {
-                skippedRmIds.push(only);
+                skippedItemIds.push(only);
                 return;
             }
             const middle = Math.ceil(batch.length / 2);
@@ -389,60 +406,103 @@ export const findEligibleRmsForRun = async (
     const orderedIds = ids.map((row) => row.id);
     if (orderedIds.length > 0) await readBatch(orderedIds);
     const position = new Map(orderedIds.map((id, index) => [id, index]));
-    rms.sort((left, right) => (position.get(left.id) ?? 0) - (position.get(right.id) ?? 0));
-    return { rms, skippedRmIds };
+    items.sort((left, right) => (position.get(left.id) ?? 0) - (position.get(right.id) ?? 0));
+
+    // One read for the SKU of every skipped item (D09). A SKU that fails to read stays out of the list and is counted.
+    const skippedSkus: string[] = [];
+    if (skippedItemIds.length > 0) {
+        let rows: Array<{ id: string; sku?: string }> = [];
+        try {
+            rows = await db.$queryRaw<Array<{ id: string; sku?: string }>>`
+                SELECT id, sku FROM "items" WHERE id IN (${Prisma.join(skippedItemIds)})
+            `;
+        } catch (err) {
+            if (!isInvalidByteSequenceError(err)) throw err;
+        }
+        const skuById = new Map(rows.map((row) => [row.id, row.sku]));
+        for (const skippedId of skippedItemIds) {
+            const sku = skuById.get(skippedId);
+            if (sku) skippedSkus.push(sku);
+        }
+    }
+    return { items, skippedItemIds, skippedSkus, unreadableSkippedCount: skippedItemIds.length - skippedSkus.length };
 };
 
-// When every RM candidate got skipped, a targeted run (single rm_slug) has
-// nowhere else to report the failure but an error — the user asked for one
-// specific RM and it can't be forecasted. A bulk run has no single target to
-// blame: skipping everyone is a valid outcome (e.g. a fresh anchor month with
-// no issuance yet), not a system failure, so it must complete successfully
-// with a full skip report instead of failing the whole background job.
+/** BR22: the skipped count includes items whose SKU is unreadable; the message names them so the count matches the list. */
+export const buildRmRunSuccessMessage = (processedRecordCount: number, unreadableSkippedCount: number): string => {
+    const base = `Forecast RM berhasil disimpan: ${processedRecordCount} record.`;
+    return unreadableSkippedCount > 0 ? `${base} ${unreadableSkippedCount} item dilewati karena SKU tidak terbaca.` : base;
+};
+
+// When every candidate got skipped, a targeted run (single item_id) has nowhere else to report the failure but an
+// error — the user asked for one specific item and it can't be forecasted. A bulk run has no single target to
+// blame: skipping everyone is a valid outcome (e.g. a fresh anchor month with no issuance yet), not a system
+// failure, so it must complete successfully with a full skip report instead of failing the whole background job.
 export const resolveEmptyBatchOutcome = ({
     isTargetedRun,
-    skippedRmIds,
+    skippedSkus,
     skippedReasons,
     anchor,
+    unreadableSkippedCount = 0,
 }: ResolveEmptyBatchOutcomeArgs): ResponseForecastRmRunDTO => {
-    const ratioOverflowCount = skippedRmIds.filter(
-        (code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE",
+    const ratioOverflowCount = skippedSkus.filter(
+        (sku) => skippedReasons.get(sku) === "SYSTEM_RATIO_OUT_OF_RANGE",
     ).length;
-    const noUsageCount = skippedRmIds.filter(
-        (code) => skippedReasons.get(code) === "NO_ANCHOR_ISSUANCE",
+    const noUsageCount = skippedSkus.filter(
+        (sku) => skippedReasons.get(sku) === "NO_ANCHOR_ISSUANCE",
     ).length;
-    const message = ratioOverflowCount === skippedRmIds.length
-        ? `Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedRmIds.length} RM)`
-        : noUsageCount === skippedRmIds.length
+    // A readable SKU with no reason in the map is a corrupt item: it has no usage or ratio cause.
+    const unreadableDataCount = skippedSkus.length - ratioOverflowCount - noUsageCount;
+    const skippedTotal = skippedSkus.length + unreadableSkippedCount;
+    // E01 / Q3: claim one cause for all only when every skipped item has it; otherwise list each real cause.
+    const message = skippedTotal > 0 && ratioOverflowCount === skippedTotal
+        ? `Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedTotal} RM)`
+        : skippedTotal > 0 && noUsageCount === skippedTotal
           ? `Tidak ada pemakaian RM dari BOM atau RM issuance (anchor ${anchor.month}/${anchor.year})`
-          : `Tidak ada RM yang bisa di-run: ${noUsageCount} RM tanpa pemakaian di anchor ${anchor.month}/${anchor.year}, ${ratioOverflowCount} RM dengan system ratio di luar batas`;
+          : `Tidak ada RM yang bisa di-run: ${[
+              noUsageCount > 0 ? `${noUsageCount} RM tanpa pemakaian di anchor ${anchor.month}/${anchor.year}` : null,
+              ratioOverflowCount > 0 ? `${ratioOverflowCount} RM dengan system ratio di luar batas` : null,
+              unreadableDataCount > 0 ? `${unreadableDataCount} RM dilewati karena data item tidak terbaca` : null,
+              unreadableSkippedCount > 0 ? `${unreadableSkippedCount} item dilewati karena SKU tidak terbaca` : null,
+          ].filter((part): part is string => part !== null).join(", ")}`;
 
     if (isTargetedRun) throw new BadRequestError(message);
 
+    // No candidate and nothing skipped: there is no cause to name and no skip count to report.
+    if (skippedTotal === 0) {
+        return {
+            message: "Tidak ada RM yang direncanakan untuk di-run.",
+            processed_rm_count: 0,
+            processed_record_count: 0,
+            skipped_rm_count: 0,
+            skipped_items: [],
+        };
+    }
+
     return {
-        message: `${message} — ${skippedRmIds.length} RM dilewati, tidak ada yang diproses.`,
+        message: `${message} — ${skippedTotal} RM dilewati, tidak ada yang diproses.`,
         processed_rm_count: 0,
         processed_record_count: 0,
-        skipped_rm_count: skippedRmIds.length,
-        skipped_rms: skippedRmIds,
+        skipped_rm_count: skippedSkus.length + unreadableSkippedCount,
+        skipped_items: skippedSkus,
     };
 };
 
-export const groupRmRowsByRm = (batch: BatchRmRow[]): Map<string, BatchRmRow[]> => {
-    const rowsByRm = new Map<string, BatchRmRow[]>();
+export const groupRmRowsByItem = (batch: BatchRmRow[]): Map<string, BatchRmRow[]> => {
+    const rowsByItem = new Map<string, BatchRmRow[]>();
     for (const row of batch) {
-        const rows = rowsByRm.get(row.rm_id) ?? [];
+        const rows = rowsByItem.get(row.item_id) ?? [];
         rows.push(row);
-        rowsByRm.set(row.rm_id, rows);
+        rowsByItem.set(row.item_id, rows);
     }
-    return rowsByRm;
+    return rowsByItem;
 };
 
 export type ProcessRmRunChunkArgs = {
     tx: Prisma.TransactionClient;
-    chunkRmIds: string[];
+    chunkItemIds: string[];
     isTargetedRun: boolean;
-    rowsByRm: Map<string, BatchRmRow[]>;
+    rowsByItem: Map<string, BatchRmRow[]>;
     safetyStockSeeds: Map<string, SafetyStockRmSeed>;
     existingAdditionalRatios: Map<string, number>;
     monthsRange: ForecastRmPeriod[];
@@ -450,8 +510,7 @@ export type ProcessRmRunChunkArgs = {
     startYear: number;
     generatedIn: string;
     actorEmail: string;
-    fgForecastActive: boolean;
-    /** RM mode only (BR1, BR9); absent while FG Forecast is active (BR11). */
+    /** The previous models and decisions of the run (BR1, BR9). Absent: no decision is written. */
     modelDecisions?: RmRunModelDecisions;
 };
 
@@ -465,24 +524,24 @@ export type RmRunModelDecisions = {
 
 export type ProcessRmRunChunkResult = {
     recordCount: number;
-    rmCount: number;
-    skippedRmIds: string[];
+    itemCount: number;
+    skippedItemIds: string[];
 };
 
 const findChangedPreviousModels = async (
     tx: Prisma.TransactionClient,
-    rmIds: string[],
+    itemIds: string[],
     preparedPreviousModels: RmPreviousModels,
     period: ForecastRmPeriod,
 ): Promise<Set<string>> => {
-    const current = await readRmPreviousModels(tx, rmIds, period);
+    const current = await readRmPreviousModels(tx, itemIds, period);
     return new Set(
-        rmIds.filter((id) => (current.get(id) ?? null) !== (preparedPreviousModels.get(id) ?? null)),
+        itemIds.filter((id) => (current.get(id) ?? null) !== (preparedPreviousModels.get(id) ?? null)),
     );
 };
 
 type RmModelDecisionWrite = {
-    decisions: Array<{ rmId: string; decision: RmModelDecision }>;
+    decisions: Array<{ itemId: string; itemType: ItemType; decision: RmModelDecision }>;
     period: ForecastRmPeriod;
     margin: number;
     threshold: number | null;
@@ -500,12 +559,12 @@ const upsertRmModelDecisions = async (
     if (decisions.length === 0) return;
     await tx.$executeRaw`
         INSERT INTO "rm_forecast_model_decisions" (
-            "rm_id", "year", "month",
+            "item_id", "item_type", "year", "month",
             "previous_model", "previous_mape", "best_model", "best_mape",
             "chosen_model", "chosen_mape", "reason",
             "margin_used", "threshold_used", "updated_by", "created_at", "updated_at"
         )
-        SELECT "input"."rm_id", ${period.year}::smallint, ${period.month}::smallint,
+        SELECT "input"."item_id", "input"."item_type"::"ItemType", ${period.year}::smallint, ${period.month}::smallint,
                "input"."previous_model"::"ForecastModel", "input"."previous_mape",
                "input"."best_model"::"ForecastModel", "input"."best_mape",
                "input"."chosen_model"::"ForecastModel", "input"."chosen_mape",
@@ -513,7 +572,8 @@ const upsertRmModelDecisions = async (
                ${margin}::numeric, ${threshold}::numeric, ${actorEmail}::text,
                NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
         FROM unnest(
-            ${decisions.map((row) => row.rmId)}::text[],
+            ${decisions.map((row) => row.itemId)}::text[],
+            ${decisions.map((row) => row.itemType)}::text[],
             ${decisions.map((row) => row.decision.previousModel)}::text[],
             ${decisions.map((row) => row.decision.previousMape)}::numeric[],
             ${decisions.map((row) => row.decision.bestModel)}::text[],
@@ -522,10 +582,10 @@ const upsertRmModelDecisions = async (
             ${decisions.map((row) => row.decision.chosenMape)}::numeric[],
             ${decisions.map((row) => row.decision.reason)}::text[]
         ) AS "input"(
-            "rm_id", "previous_model", "previous_mape", "best_model", "best_mape",
+            "item_id", "item_type", "previous_model", "previous_mape", "best_model", "best_mape",
             "chosen_model", "chosen_mape", "reason"
         )
-        ON CONFLICT ("rm_id", "year", "month") DO UPDATE SET
+        ON CONFLICT ("item_id", "year", "month") DO UPDATE SET
             "previous_mape"  = EXCLUDED."previous_mape",
             "best_model"     = EXCLUDED."best_model",
             "best_mape"      = EXCLUDED."best_mape",
@@ -541,9 +601,9 @@ const upsertRmModelDecisions = async (
 
 export const processRmRunChunk = async ({
     tx,
-    chunkRmIds,
+    chunkItemIds,
     isTargetedRun,
-    rowsByRm,
+    rowsByItem,
     safetyStockSeeds,
     existingAdditionalRatios,
     monthsRange,
@@ -551,93 +611,80 @@ export const processRmRunChunk = async ({
     startYear,
     generatedIn,
     actorEmail,
-    fgForecastActive,
     modelDecisions,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
-    const lockedRms = await tx.$queryRaw<
-        Array<{ id: string; deleted_at: Date | null; is_others: boolean }>
+    // S22, D14: one `FOR SHARE` read per chunk. A mode save waits for this chunk, and a later chunk refuses (BR22).
+    await assertRmRunModeInactive(tx);
+    const lockedItems = await tx.$queryRaw<
+        Array<{ id: string; type: ItemType; deleted_at: Date | null; is_others: boolean; plan_purchase: boolean }>
     >`
-        SELECT id, deleted_at, is_others
-        FROM "raw_materials"
-        WHERE id IN (${Prisma.join(chunkRmIds)})
+        SELECT id, type, deleted_at, is_others, plan_purchase
+        FROM "items"
+        WHERE id IN (${Prisma.join(chunkItemIds)})
         ORDER BY id ASC
         FOR UPDATE
     `;
-    // Recheck deletion and Others status under the row lock before reading model history.
-    const activeRmIds = lockedRms
-        .filter((rm) => rm.deleted_at === null && !rm.is_others)
-        .map((rm) => rm.id);
-    // D14, AB5: read the previous models again under the RM lock. A run of M−1 or of M that
-    // committed after the first read changed the previous model of an RM: skip that RM.
-    const changedRmIds = modelDecisions
-        ? await findChangedPreviousModels(tx, activeRmIds, modelDecisions.previousModels, {
+    // Recheck deletion, Others status, and the plan scope under the row lock before reading model history.
+    const activeItems = lockedItems.filter(
+        (item) => item.deleted_at === null && !item.is_others && (item.type === "RM" || item.plan_purchase),
+    );
+    const typeByItem = new Map(activeItems.map((item) => [item.id, item.type]));
+    // D14, AB5: read the previous models again under the item lock. A run of M−1 or of M that
+    // committed after the first read changed the previous model of an item: skip that item.
+    const changedItemIds = modelDecisions
+        ? await findChangedPreviousModels(tx, [...typeByItem.keys()], modelDecisions.previousModels, {
               year: startYear,
               month: startMonth,
           })
         : new Set<string>();
-    const eligibleRmIds = new Set(activeRmIds.filter((id) => !changedRmIds.has(id)));
-    const concurrentlySkippedRmIds = chunkRmIds.filter((id) => !eligibleRmIds.has(id));
-    if (isTargetedRun && concurrentlySkippedRmIds.length > 0) {
-        throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
+    const eligibleItemIds = new Set([...typeByItem.keys()].filter((id) => !changedItemIds.has(id)));
+    const concurrentlySkippedItemIds = chunkItemIds.filter((id) => !eligibleItemIds.has(id));
+    if (isTargetedRun && concurrentlySkippedItemIds.length > 0) {
+        throw new NotFoundError(ITEM_NOT_ELIGIBLE);
     }
 
-    const eligibleChunkRmIds = chunkRmIds.filter((id) => eligibleRmIds.has(id));
-    const chunkRows = eligibleChunkRmIds.flatMap((id) => rowsByRm.get(id) ?? []);
+    const eligibleChunkItemIds = chunkItemIds.filter((id) => eligibleItemIds.has(id));
+    const chunkRows = eligibleChunkItemIds.flatMap((id) => rowsByItem.get(id) ?? []);
     if (chunkRows.length === 0) {
-        return { recordCount: 0, rmCount: 0, skippedRmIds: concurrentlySkippedRmIds };
+        return { recordCount: 0, itemCount: 0, skippedItemIds: concurrentlySkippedItemIds };
     }
 
     const locked = await tx.$queryRaw<
-        Array<{ rm_id: string; month: number; year: number; additional_ratio: Prisma.Decimal | null }>
+        Array<{ item_id: string; month: number; year: number; additional_ratio: Prisma.Decimal | null }>
     >`
-        SELECT rm_id, month, year, additional_ratio
+        SELECT item_id, month, year, additional_ratio
         FROM "rm_forecasts"
-        WHERE rm_id IN (${Prisma.join(eligibleChunkRmIds)})
+        WHERE item_id IN (${Prisma.join(eligibleChunkItemIds)})
           AND (${Prisma.join(
               monthsRange.map(
                   (period) => Prisma.sql`(month = ${period.month} AND year = ${period.year})`,
               ),
               " OR ",
           )})
-        ORDER BY rm_id ASC, year ASC, month ASC
+        ORDER BY item_id ASC, year ASC, month ASC
         FOR UPDATE
     `;
     const lockedByPeriod = new Map<string, number>();
     for (const l of locked) {
-        lockedByPeriod.set(`${l.rm_id}|${l.year}|${l.month}`, Number(l.additional_ratio ?? 0));
+        lockedByPeriod.set(`${l.item_id}|${l.year}|${l.month}`, Number(l.additional_ratio ?? 0));
     }
-
-    const lockedSafetyStocks = await tx.$queryRaw<
-        Array<{ rm_id: string; additional_ratio: Prisma.Decimal | null }>
-    >`
-        SELECT rm_id, additional_ratio
-        FROM "rm_safety_stocks"
-        WHERE rm_id IN (${Prisma.join(eligibleChunkRmIds)})
-          AND month = ${startMonth}
-          AND year = ${startYear}
-        ORDER BY rm_id ASC
-        FOR UPDATE
-    `;
-    const addSsRatioByRm = new Map(
-        lockedSafetyStocks.map((row) => [row.rm_id, Number(row.additional_ratio ?? 0)]),
-    );
 
     const needProduceByPeriod = new Map<string, number>();
     const forecastValues = chunkRows.map((r) => {
-        const lockedRatio = lockedByPeriod.get(`${r.rm_id}|${r.year}|${r.month}`);
+        const lockedRatio = lockedByPeriod.get(`${r.item_id}|${r.year}|${r.month}`);
         const base = r.base_forecast;
         const addRatio =
             lockedRatio !== undefined
                 ? lockedRatio
-                : (existingAdditionalRatios.get(`${r.rm_id}|${r.month}|${r.year}`) ?? 0);
-        const seed = safetyStockSeeds.get(r.rm_id)!;
-        const baseSsRatio = fgForecastActive ? Math.round(seed.ss_ratio * 100) / 100 : 0;
-        const addSsRatio = fgForecastActive ? (addSsRatioByRm.get(r.rm_id) ?? 0) : 0;
-        const finalForecast = roundForecastQuantity(resolveFinalForecast(r.is_actionable, base, baseSsRatio, addSsRatio, addRatio));
+                : (existingAdditionalRatios.get(`${r.item_id}|${r.month}|${r.year}`) ?? 0);
+        const seed = safetyStockSeeds.get(r.item_id)!;
+        const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
+        const finalForecast = roundForecastQuantity(resolveFinalForecast(r.is_actionable, base, baseSsRatio, 0, addRatio));
         const needProduce = roundForecastQuantity(calculateNeedProduce(r.is_actionable, finalForecast, r.current_stock));
-        needProduceByPeriod.set(`${r.rm_id}|${r.year}|${r.month}`, needProduce);
+        needProduceByPeriod.set(`${r.item_id}|${r.year}|${r.month}`, needProduce);
         return {
-            rm_id: r.rm_id,
+            item_id: r.item_id,
+            item_type: typeByItem.get(r.item_id)!,
             month: r.month,
             year: r.year,
             trend: r.trend,
@@ -656,11 +703,11 @@ export const processRmRunChunk = async ({
     });
 
     const result = await tx.$queryRaw<
-        Array<{ rm_id: string; month: number; year: number }>
+        Array<{ item_id: string; month: number; year: number }>
     >`
         WITH input AS (
             SELECT * FROM jsonb_to_recordset(${JSON.stringify(forecastValues)}::jsonb) AS x(
-                rm_id text, month integer, year integer, trend "ForecastTrend",
+                item_id text, item_type "ItemType", month integer, year integer, trend "ForecastTrend",
                 base_forecast numeric, final_forecast numeric,
                 model_used "ForecastModel", system_ratio numeric, additional_ratio numeric,
                 forecast_for date, generated_in date, is_actionable boolean,
@@ -668,18 +715,18 @@ export const processRmRunChunk = async ({
             )
         )
         INSERT INTO "rm_forecasts" (
-            rm_id, month, year, trend, status,
+            item_id, item_type, month, year, trend, status,
             base_forecast, final_forecast,
             model_used, system_ratio, additional_ratio,
             forecast_for, generated_in,
             is_actionable, absolute_error, mape, need_produce, updated_by, created_at, updated_at
         )
-        SELECT rm_id, month, year, trend, 'DRAFT'::"ForecastStatus",
+        SELECT item_id, item_type, month, year, trend, 'DRAFT'::"ForecastStatus",
                base_forecast, final_forecast, model_used, system_ratio, additional_ratio,
                forecast_for, generated_in, is_actionable, absolute_error, mape, need_produce,
                ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
         FROM input
-        ON CONFLICT (rm_id, month, year) DO UPDATE SET
+        ON CONFLICT (item_id, month, year) DO UPDATE SET
             trend            = EXCLUDED.trend,
             base_forecast    = EXCLUDED.base_forecast,
             final_forecast   = EXCLUDED.final_forecast,
@@ -695,51 +742,49 @@ export const processRmRunChunk = async ({
             updated_by       = EXCLUDED.updated_by,
             updated_at       = NOW() AT TIME ZONE 'UTC'
         WHERE "rm_forecasts".status <> 'FINALIZED'
-        RETURNING rm_id, month, year
+        RETURNING item_id, month, year
     `;
 
-    const affected = new Set(result.map((r) => `${r.rm_id}|${r.month}|${r.year}`));
+    const affected = new Set(result.map((r) => `${r.item_id}|${r.month}|${r.year}`));
     const ssValues = chunkRows
-        .filter((r) => affected.has(`${r.rm_id}|${r.month}|${r.year}`))
+        .filter((r) => affected.has(`${r.item_id}|${r.month}|${r.year}`))
         .map((r) => {
-            const seed = safetyStockSeeds.get(r.rm_id)!;
-            const needProduce = needProduceByPeriod.get(`${r.rm_id}|${r.year}|${r.month}`) ?? 0;
+            const seed = safetyStockSeeds.get(r.item_id)!;
             return {
-                rm_id: r.rm_id,
+                item_id: r.item_id,
+                item_type: typeByItem.get(r.item_id)!,
                 month: r.month,
                 year: r.year,
                 mean_absolute_error: seed.mae,
-                safety_stock_quantity: fgForecastActive ? seed.ss_qty : 0,
-                safety_stock_ratio: fgForecastActive ? seed.ss_ratio : 0,
+                safety_stock_quantity: seed.ss_qty,
+                safety_stock_ratio: seed.ss_ratio,
                 z_value_used: seed.z_value,
                 lead_time_used: seed.lead_time_used,
                 avg_forecast: seed.avg_forecast,
                 total_forecast: seed.total_forecast,
-                need_produce: needProduce,
-                additional_ratio: r.is_actionable ? (addSsRatioByRm.get(r.rm_id) ?? 0) : 0,
+                need_produce: needProduceByPeriod.get(`${r.item_id}|${r.year}|${r.month}`) ?? 0,
             };
         });
     if (ssValues.length > 0) {
         await tx.$executeRaw`
             WITH input AS (
                 SELECT * FROM jsonb_to_recordset(${JSON.stringify(ssValues)}::jsonb) AS x(
-                    rm_id text, month integer, year integer,
+                    item_id text, item_type "ItemType", month integer, year integer,
                     mean_absolute_error numeric, safety_stock_quantity numeric,
                     safety_stock_ratio numeric, z_value_used numeric, lead_time_used integer,
-                    avg_forecast numeric, total_forecast numeric, need_produce numeric,
-                    additional_ratio numeric
+                    avg_forecast numeric, total_forecast numeric, need_produce numeric
                 )
             )
             INSERT INTO "rm_safety_stocks" (
-                rm_id, month, year, mean_absolute_error, safety_stock_quantity,
+                item_id, item_type, month, year, mean_absolute_error, safety_stock_quantity,
                 safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
-                total_forecast, need_produce, additional_ratio, created_at, updated_at
+                total_forecast, need_produce, created_at, updated_at
             )
-            SELECT rm_id, month, year, mean_absolute_error, safety_stock_quantity,
+            SELECT item_id, item_type, month, year, mean_absolute_error, safety_stock_quantity,
                    safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
-                   total_forecast, need_produce, additional_ratio, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+                   total_forecast, need_produce, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
             FROM input
-            ON CONFLICT (rm_id, month, year) DO UPDATE SET
+            ON CONFLICT (item_id, month, year) DO UPDATE SET
                 mean_absolute_error   = EXCLUDED.mean_absolute_error,
                 safety_stock_quantity = EXCLUDED.safety_stock_quantity,
                 safety_stock_ratio    = EXCLUDED.safety_stock_ratio,
@@ -753,15 +798,16 @@ export const processRmRunChunk = async ({
     }
 
     if (modelDecisions) {
-        // D-4: a decision only for an RM whose month-M row the upsert returned; a FINALIZED
-        // month M keeps its forecast and its decision (BR9, AC22).
-        const writtenStartRmIds = new Set(
-            result.filter((row) => row.month === startMonth && row.year === startYear).map((row) => row.rm_id),
+        // D-4: a decision only for an item whose month-M row the upsert returned; a FINALIZED
+        // month M keeps its forecast and its decision (BR9, AC22, BR27).
+        const writtenStartItemIds = new Set(
+            result.filter((row) => row.month === startMonth && row.year === startYear).map((row) => row.item_id),
         );
         await upsertRmModelDecisions(tx, {
-            decisions: [...writtenStartRmIds].flatMap((rmId) => {
-                const decision = modelDecisions.decisions.get(rmId);
-                return decision ? [{ rmId, decision }] : [];
+            decisions: [...writtenStartItemIds].flatMap((itemId) => {
+                const decision = modelDecisions.decisions.get(itemId);
+                const itemType = typeByItem.get(itemId);
+                return decision && itemType ? [{ itemId, itemType, decision }] : [];
             }),
             period: { year: startYear, month: startMonth },
             margin: modelDecisions.margin,
@@ -772,15 +818,14 @@ export const processRmRunChunk = async ({
 
     return {
         recordCount: result.length,
-        rmCount: new Set(result.map((row) => row.rm_id)).size,
-        skippedRmIds: concurrentlySkippedRmIds,
+        itemCount: new Set(result.map((row) => row.item_id)).size,
+        skippedItemIds: concurrentlySkippedItemIds,
     };
 };
 
 const getRunSetting = async (
     db: ForecastRmRunDb,
 ): Promise<{
-    use_lead_time: boolean;
     fg_forecast_active: boolean;
     auto_mape_threshold: number | null;
     auto_switch_margin: number;
@@ -788,7 +833,6 @@ const getRunSetting = async (
     const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
     return setting
         ? {
-              use_lead_time: setting.use_lead_time,
               fg_forecast_active: setting.fg_forecast_active,
               auto_mape_threshold: setting.auto_mape_threshold === null
                   ? null
@@ -796,7 +840,6 @@ const getRunSetting = async (
               auto_switch_margin: Number(setting.auto_switch_margin),
           }
         : {
-              use_lead_time: false,
               fg_forecast_active: true,
               auto_mape_threshold: null,
               auto_switch_margin: FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
@@ -808,7 +851,7 @@ export const runRmForecast = async (
     body: RunForecastRmRequest,
     actorEmail: string,
 ): Promise<ResponseForecastRmRunDTO> => {
-    const rm_slug = body.rm_slug;
+    const itemId = body.item_id;
     const start_year = Number(body.start_year);
     const start_month = Number(body.start_month);
     const horizon = Number(body.horizon ?? DEFAULT_FORECAST_HORIZON);
@@ -820,105 +863,98 @@ export const runRmForecast = async (
         shiftMonth(start_year, start_month, i),
     );
 
-    // BR11: the mode is read once, before the RM selection; this run uses it for every decision.
+    // BR22: the item engine runs with FG Forecast inactive only. The route and the worker answer first (T10, AC33);
+    // this guard keeps a direct caller from writing item rows in FG mode.
     const setting = await getRunSetting(db);
-    const { rms, skippedRmIds: invalidRmIds } = await findEligibleRmsForRun(db, rm_slug);
+    if (setting.fg_forecast_active) {
+        throw new ConflictError(RM_RUN_FG_FORECAST_ACTIVE_MESSAGE, RM_RUN_FG_FORECAST_ACTIVE_CODE);
+    }
+    const { items, skippedItemIds: invalidItemIds, skippedSkus: invalidItemSkus, unreadableSkippedCount } =
+        await findEligibleItemsForRun(db, itemId);
 
-    if (rms.length === 0) {
-        if (rm_slug || invalidRmIds.length === 0) {
-            throw new NotFoundError("RM tidak ditemukan / tidak aktif");
+    if (items.length === 0) {
+        if (itemId || invalidItemIds.length === 0) {
+            throw new NotFoundError(ITEM_NOT_ACTIVE);
         }
         return resolveEmptyBatchOutcome({
             isTargetedRun: false,
-            skippedRmIds: invalidRmIds,
+            skippedSkus: invalidItemSkus,
             skippedReasons: new Map(),
             anchor,
+            unreadableSkippedCount,
         });
     }
-    const rmIds = rms.map((r) => r.id);
+    const itemIds = items.map((item) => item.id);
 
     const histPeriods = Array.from({ length: FORECAST_HISTORY_MONTHS }, (_, i) =>
         shiftMonth(anchor.year, anchor.month, -(FORECAST_HISTORY_MONTHS - 1) + i),
     );
 
-    const [usageParts, currentStockRows, existingForecasts, preferredSuppliers, forecastParams] =
+    const [usageParts, stockMap, existingForecasts, preferredSuppliers, forecastParams, previousModels] =
         await Promise.all([
-            resolveRmUsageMap(db, rmIds, histPeriods, rmUsageSourceOf(setting.fg_forecast_active)),
-            loadOperationalRmStock(db, rmIds, start_month, start_year),
+            loadItemUsageMap(db, itemIds, histPeriods),
+            loadLiveStockOfItems(db, itemIds),
             db.rMForecast.findMany({
                 where: {
-                    rm_id: { in: rmIds },
-                    OR: monthsRange.map((m) => ({
-                        year: m.year,
-                        month: m.month,
-                    })),
+                    item_id: { in: itemIds },
+                    OR: monthsRange.map((m) => ({ year: m.year, month: m.month })),
                 },
-                select: {
-                    rm_id: true,
-                    month: true,
-                    year: true,
-                    additional_ratio: true,
-                },
+                select: { item_id: true, month: true, year: true, additional_ratio: true },
             }),
-            db.supplierMaterial.findMany({
-                where: { raw_material_id: { in: rmIds }, is_preferred: true },
+            db.itemSupplier.findMany({
+                where: { item_id: { in: itemIds }, is_preferred: true, supplier: { deleted_at: null } },
+                select: { item_id: true, lead_time: true },
                 orderBy: { id: "asc" },
             }),
             db.rawMaterialForecastParam.findMany({
-                where: { rm_id: { in: rmIds } },
+                where: { item_id: { in: itemIds } },
+                select: { item_id: true, z_value: true },
             }),
+            // BR3: one query before scoring (D09).
+            readRmPreviousModels(db, itemIds, { year: start_year, month: start_month }),
         ]);
 
-    const issuanceMap = new Map([...usageParts].map(([key, parts]) => [key, rmUsageTotal(parts)]));
-    const stockMap = currentStockRows;
+    const issuanceMap = new Map([...usageParts].map(([key, parts]) => [key, itemUsageTotal(parts)]));
     const addRatioMap = new Map<string, number>();
     for (const f of existingForecasts) {
-        addRatioMap.set(`${f.rm_id}|${f.month}|${f.year}`, Number(f.additional_ratio ?? 0));
+        if (f.item_id !== null) addRatioMap.set(`${f.item_id}|${f.month}|${f.year}`, Number(f.additional_ratio ?? 0));
     }
     const leadTimeMap = new Map<string, number>();
-    for (const sm of preferredSuppliers) {
-        if (sm.lead_time !== null && !leadTimeMap.has(sm.raw_material_id)) {
-            leadTimeMap.set(sm.raw_material_id, sm.lead_time);
+    for (const supplier of preferredSuppliers) {
+        if (supplier.lead_time !== null && !leadTimeMap.has(supplier.item_id)) {
+            leadTimeMap.set(supplier.item_id, supplier.lead_time);
         }
     }
     const zValueMap = new Map<string, number>();
-    for (const fp of forecastParams) {
-        if (fp.rm_id !== null && fp.z_value !== null) zValueMap.set(fp.rm_id, Number(fp.z_value));
+    for (const param of forecastParams) {
+        if (param.item_id !== null && param.z_value !== null) zValueMap.set(param.item_id, Number(param.z_value));
     }
-    const selectionMetric: ForecastAccuracyMetric = setting.fg_forecast_active ? "MAE" : "MAPE";
-    // BR1: only the RM mode reads the previous models (one query before scoring, BR3, D09).
-    const rmMode = !setting.fg_forecast_active;
-    const previousModels: RmPreviousModels = rmMode
-        ? await readRmPreviousModels(db, rmIds, { year: start_year, month: start_month })
-        : new Map();
 
-    const { batch, ssSeed, skippedRmIds, skippedReasons, decisions } = prepareRmRunCandidates({
-        rms,
-        isTargetedRun: Boolean(rm_slug),
+    const { batch, ssSeed, skippedSkus, skippedReasons, decisions } = prepareRmRunCandidates({
+        items,
+        isTargetedRun: Boolean(itemId),
         anchor,
         histPeriods,
         monthsRange,
         horizon,
         modelUsed: model_used,
-        selectionMetric,
         mapeThreshold: setting.auto_mape_threshold,
         switchMargin: setting.auto_switch_margin,
         previousModels,
-        useLeadTime: setting.use_lead_time,
-        fgForecastActive: setting.fg_forecast_active,
         issuanceMap,
         stockMap,
         leadTimeMap,
         zValueMap,
     });
-    skippedRmIds.push(...invalidRmIds);
+    skippedSkus.push(...invalidItemSkus);
 
     if (batch.length === 0) {
         return resolveEmptyBatchOutcome({
-            isTargetedRun: Boolean(rm_slug),
-            skippedRmIds,
+            isTargetedRun: Boolean(itemId),
+            skippedSkus,
             skippedReasons,
             anchor,
+            unreadableSkippedCount,
         });
     }
 
@@ -926,31 +962,30 @@ export const runRmForecast = async (
     generatedIn.setUTCHours(0, 0, 0, 0);
     const generatedInStr = generatedIn.toISOString().slice(0, 10);
 
-    const rmIdsForRun = [...new Set(batch.map((r) => r.rm_id))].sort();
-    const rowsByRm = groupRmRowsByRm(batch);
-    const modelDecisions: RmRunModelDecisions | undefined = rmMode
-        ? {
-              previousModels,
-              decisions,
-              margin: setting.auto_switch_margin,
-              threshold: setting.auto_mape_threshold,
-          }
-        : undefined;
+    const itemIdsForRun = [...new Set(batch.map((r) => r.item_id))].sort();
+    const rowsByItem = groupRmRowsByItem(batch);
+    const modelDecisions: RmRunModelDecisions = {
+        previousModels,
+        decisions,
+        margin: setting.auto_switch_margin,
+        threshold: setting.auto_mape_threshold,
+    };
+    const skuById = new Map(items.map((item) => [item.id, item.sku]));
 
     let processedRecordCount = 0;
-    let processedRmCount = 0;
+    let processedItemCount = 0;
 
     let firstChunkError: unknown = null;
-    for (let i = 0; i < rmIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
-        const chunk = rmIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE);
+    for (let i = 0; i < itemIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
+        const chunk = itemIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE);
         try {
             const chunkResult = await db.$transaction(
                 (tx) =>
                     processRmRunChunk({
                         tx,
-                        chunkRmIds: chunk,
-                        isTargetedRun: Boolean(rm_slug),
-                        rowsByRm,
+                        chunkItemIds: chunk,
+                        isTargetedRun: Boolean(itemId),
+                        rowsByItem,
                         safetyStockSeeds: ssSeed,
                         existingAdditionalRatios: addRatioMap,
                         monthsRange,
@@ -958,19 +993,17 @@ export const runRmForecast = async (
                         startYear: start_year,
                         generatedIn: generatedInStr,
                         actorEmail,
-                        fgForecastActive: setting.fg_forecast_active,
                         modelDecisions,
                     }),
                 { timeout: FORECAST_RUN_TRANSACTION_TIMEOUT_MS },
             );
             processedRecordCount += chunkResult.recordCount;
-            processedRmCount += chunkResult.rmCount;
-            for (const skippedId of chunkResult.skippedRmIds) {
-                const skippedRm = rms.find((r) => r.id === skippedId);
-                skippedRmIds.push(skippedRm?.barcode ?? skippedId);
+            processedItemCount += chunkResult.itemCount;
+            for (const skippedId of chunkResult.skippedItemIds) {
+                skippedSkus.push(skuById.get(skippedId) ?? skippedId);
             }
         } catch (err) {
-            if (rm_slug && err instanceof NotFoundError) throw err;
+            if (itemId && err instanceof NotFoundError) throw err;
             firstChunkError = err;
             break;
         }
@@ -978,17 +1011,17 @@ export const runRmForecast = async (
 
     if (firstChunkError) {
         throw new Error(
-            `Forecast global run RM gagal pada sebagian RM (sudah tersimpan ${processedRecordCount} record / ${processedRmCount} RM): ${
+            `Forecast global run RM gagal pada sebagian item (sudah tersimpan ${processedRecordCount} record / ${processedItemCount} item): ${
                 firstChunkError instanceof Error ? firstChunkError.message : String(firstChunkError)
             }`,
         );
     }
 
     return {
-        message: `Forecast RM berhasil disimpan: ${processedRecordCount} record.`,
-        processed_rm_count: processedRmCount,
+        message: buildRmRunSuccessMessage(processedRecordCount, unreadableSkippedCount),
+        processed_rm_count: processedItemCount,
         processed_record_count: processedRecordCount,
-        skipped_rm_count: skippedRmIds.length,
-        skipped_rms: skippedRmIds,
+        skipped_rm_count: skippedSkus.length + unreadableSkippedCount,
+        skipped_items: skippedSkus,
     };
 };

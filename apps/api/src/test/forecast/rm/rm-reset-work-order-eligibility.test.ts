@@ -18,14 +18,13 @@ import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 
 // BE-SEC-04, BR11: while FG Forecast is active, an Others RM outside every BOM-eligible recipe is not in Forecast RM.
-// S3b-1: the Work Order writers and the period delete work on items. The reset by RM and the bulk reset are S3b-2 and stay
-// on old RM rows. A write for one item answers 404 and changes no row. A bulk or period write skips that RM and reports it in
+// The Work Order writers, the period delete, the reset by item, and the bulk reset work on items (S3b-1, S3b-2 T11).
+// A write for one item answers 404 and changes no row. A bulk or period write skips that RM and reports it in
 // skipped_count. Inactive mode is unchanged.
 const ACTOR_EMAIL = "rm-reset-wo-eligibility@test.local";
 const ACTOR: AuditActor = ACTOR_EMAIL;
 const PREFIX = "RMRWE-";
 const PERIOD = { month: 11, year: 2037 };
-const NOT_ELIGIBLE = "RM tidak ditemukan / tidak eligible forecast";
 const ITEM_NOT_ELIGIBLE = "Item tidak ditemukan / tidak eligible forecast";
 const fixture = itemPlanningFixture("RMRWEI-");
 // A system token passes every candidate key; the gate (DRAFT unit) then answers 422 for approve and correction.
@@ -77,6 +76,7 @@ async function seedForecast(rmId: string): Promise<void> {
     });
 }
 
+// Counts the rows of an OLD RM (the BR3 case below shows that an item write never touches them).
 const forecastCount = (rmId: string) => prisma.rMForecast.count({ where: { rm_id: rmId } });
 
 async function createItem(suffix: string, isOthers: boolean) {
@@ -104,56 +104,58 @@ const seedWorkOrder = (itemId: string) => prisma.rMWorkOrder.create({
     data: { item_id: itemId, item_type: "RM", ...PERIOD, quantity: 20, created_by: ACTOR_EMAIL },
 });
 
-describe("RM forecast reset skips an Others RM outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
-    test("resetForecastRmByRm: an excluded Others RM answers 404 and keeps its rows while active", async () => {
+// Old RM reset cases moved to items (S3b-2 T11, L234): "an excluded Others RM answers 404 and keeps its rows while active",
+// "the same reset is unchanged while inactive", and the two bulk cases (skip while active, both taken while inactive).
+describe("RM forecast reset skips an Others item outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
+    test("resetForecastRmByRm: an excluded Others item answers 404 and keeps its rows while active", async () => {
         await setFgForecastActive(true);
-        const rm = await createRm("RESET-ACT", true);
-        await seedForecast(rm.id);
+        const item = await createItem("RESET-ACT", true);
+        await seedItemForecast(item.id);
 
-        await expect(resetForecastRmByRm(prisma, rm.slug, PERIOD.month, PERIOD.year, ACTOR))
-            .rejects.toMatchObject({ statusCode: 404, message: NOT_ELIGIBLE });
+        await expect(resetForecastRmByRm(prisma, item.id, PERIOD.month, PERIOD.year, ACTOR))
+            .rejects.toMatchObject({ statusCode: 404, message: ITEM_NOT_ELIGIBLE });
 
-        expect(await forecastCount(rm.id)).toBe(1);
-        expect(await prisma.rMSafetyStock.count({ where: { rm_id: rm.id } })).toBe(1);
+        expect(await itemForecastCount(item.id)).toBe(1);
+        expect(await prisma.rMSafetyStock.count({ where: { item_id: item.id } })).toBe(1);
     });
 
     test("resetForecastRmByRm: the same reset is unchanged while inactive", async () => {
         await setFgForecastActive(false);
-        const rm = await createRm("RESET-OFF", true);
-        await seedForecast(rm.id);
+        const item = await createItem("RESET-OFF", true);
+        await seedItemForecast(item.id);
 
-        const result = await resetForecastRmByRm(prisma, rm.slug, PERIOD.month, PERIOD.year, ACTOR);
+        const result = await resetForecastRmByRm(prisma, item.id, PERIOD.month, PERIOD.year, ACTOR);
 
         expect(result).toMatchObject({ forecast: 1, safety_stock: 1, skipped_count: 0 });
-        expect(await forecastCount(rm.id)).toBe(0);
+        expect(await itemForecastCount(item.id)).toBe(0);
     });
 
-    test("bulkResetForecastRm: skips the excluded Others RM, resets a regular RM, and counts the skip while active", async () => {
+    test("bulkResetForecastRm: skips the excluded Others item, resets a regular item, and counts the skip while active", async () => {
         await setFgForecastActive(true);
-        const excluded = await createRm("BULK-ACT-OTH", true);
-        const regular = await createRm("BULK-ACT-REG", false);
-        await seedForecast(excluded.id);
-        await seedForecast(regular.id);
+        const excluded = await createItem("BULK-ACT-OTH", true);
+        const regular = await createItem("BULK-ACT-REG", false);
+        await seedItemForecast(excluded.id);
+        await seedItemForecast(regular.id);
 
-        const result = await bulkResetForecastRm(prisma, [excluded.slug, regular.slug], PERIOD.month, PERIOD.year, ACTOR);
+        const result = await bulkResetForecastRm(prisma, [excluded.id, regular.id], PERIOD.month, PERIOD.year, ACTOR);
 
         expect(result).toMatchObject({ forecast: 1, safety_stock: 1, skipped_count: 1 });
-        expect(await forecastCount(excluded.id)).toBe(1);
-        expect(await prisma.rMSafetyStock.count({ where: { rm_id: excluded.id } })).toBe(1);
-        expect(await forecastCount(regular.id)).toBe(0);
+        expect(await itemForecastCount(excluded.id)).toBe(1);
+        expect(await prisma.rMSafetyStock.count({ where: { item_id: excluded.id } })).toBe(1);
+        expect(await itemForecastCount(regular.id)).toBe(0);
     });
 
-    test("bulkResetForecastRm: the same bulk reset takes both RM while inactive", async () => {
+    test("bulkResetForecastRm: the same bulk reset takes both items while inactive", async () => {
         await setFgForecastActive(false);
-        const other = await createRm("BULK-OFF-OTH", true);
-        const regular = await createRm("BULK-OFF-REG", false);
-        await seedForecast(other.id);
-        await seedForecast(regular.id);
+        const other = await createItem("BULK-OFF-OTH", true);
+        const regular = await createItem("BULK-OFF-REG", false);
+        await seedItemForecast(other.id);
+        await seedItemForecast(regular.id);
 
-        const result = await bulkResetForecastRm(prisma, [other.slug, regular.slug], PERIOD.month, PERIOD.year, ACTOR);
+        const result = await bulkResetForecastRm(prisma, [other.id, regular.id], PERIOD.month, PERIOD.year, ACTOR);
 
         expect(result).toMatchObject({ forecast: 2, safety_stock: 2, skipped_count: 0 });
-        expect(await forecastCount(other.id)).toBe(0);
+        expect(await itemForecastCount(other.id)).toBe(0);
     });
 
     test("deleteForecastRmByPeriod: skips the excluded Others item and counts the skip while active", async () => {

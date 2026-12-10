@@ -2,11 +2,17 @@ import { canShowForecastModel, resolveForecastModel } from "@erp/shared/forecast
 import prisma from "../../../../config/prisma.js";
 import type { AuditActor } from "../../../../lib/activity-logger.js";
 import { withRmPlanningSnapshot } from "./internal/rm-planning.snapshot.shared.js";
+import {
+    assertRmRunModeInactive,
+    runRmForecast,
+    type RunForecastRmRequest,
+} from "./internal/rm-forecast.run.shared.js";
 import { Prisma } from "@prisma/client";
 import type {
     RequestForecastRmDTO,
     QueryForecastRmDTO,
     ResponseForecastRmDTO,
+    ResponseForecastRmRunDTO,
     ResponseForecastRmResetDTO,
     ResponseForecastRmCountDTO,
     ResponseForecastRmMutationDTO,
@@ -155,21 +161,31 @@ export const listOpenPo = async (
 ): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> =>
     getForecastRmOpenPo(prisma, item_id, query);
 
-// S3b-2 boundary (BR22, BR25): the manual update, the safety ratio, the safety percentage, and the two resets write the
-// old RM forecast rows by slug. They take `item_id` on the wire now and hand it down as the slug, so an item id finds no
-// old RM row (404) and no item row changes before the run task moves them.
+/**
+ * The RM run on items (BR22), called by the worker. N4: the mode is read again here, after the run lock the route took,
+ * and the run writes nothing while FG Forecast is active.
+ */
+export const run = async (
+    body: RunForecastRmRequest,
+    actorEmail: string,
+): Promise<ResponseForecastRmRunDTO> => {
+    await assertRmRunModeInactive(prisma);
+    return runRmForecast(prisma, body, actorEmail);
+};
+
+// BR22, BR25: the manual update, the safety ratio, the safety percentage, and the two resets write item rows only.
 export const updateManual = async (
     body: Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year">> &
         Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
-    updateManualRmForecast(prisma, { ...body, rm_slug: body.item_id }, actorEmail);
+    updateManualRmForecast(prisma, body, actorEmail);
 
 export const upsertSafetyRatio = async (
     body: Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year" | "add_ss_ratio">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
-    updateSafetyRatioRm(prisma, { ...body, rm_slug: body.item_id }, actorEmail);
+    updateSafetyRatioRm(prisma, body, actorEmail);
 
 export const finalize = async (
     data: Required<Pick<RequestForecastRmDTO, "month" | "year">>,
@@ -215,7 +231,7 @@ export const upsertSafetyPercentage = async (
     body: Required<Pick<RequestForecastRmDTO, "item_id" | "safety_percentage">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
-    upsertSafetyPercentageRm(prisma, { ...body, rm_slug: body.item_id }, actorEmail);
+    upsertSafetyPercentageRm(prisma, body, actorEmail);
 
 export const setPlanningHorizon = async (
     body: Required<Pick<RequestRmPlanningDTO, "item_ids" | "total_need_horizon">>,

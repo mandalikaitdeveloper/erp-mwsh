@@ -5,7 +5,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 This file lists the endpoints that change, their permissions, and their error cases. Error envelope and codes:
 `apps/api/docs/ERROR_HANDLING.md`.
 
-Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md)); rows marked S3b-2 stay planned. Every path, method, and permission key stays, except the rows marked "renamed" or "removed". No new
+Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md), PR #856); S3b-2 implemented on `feature/item-s3b2-rm-engine` ([plan S3b-2](../../../plans/2026-12-10-item-s3b2-rm-engine.md)). Every path, method, and permission key stays, except the rows marked "renamed" or "removed". No new
 permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 
 ## Contract rule (BR19)
@@ -43,17 +43,18 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 | DELETE | `/planning/override/:item_id` | renamed | `forecast:rm:adjust` | 200 | 401, 403, 404 | implemented (S3b-1) |
 | PATCH | `/planning/visibility` | `item_ids` | `forecast:rm:adjust` | 200 | 401, 403, 404, 422 | implemented (S3b-1) |
 | PATCH | `/planning/horizon`, `/total-need-horizon` | `item_ids` / `item_id`; writes `total_need_horizon` of the item parameter row (used by both modes) | `forecast:rm:adjust` | 200 | 401, 403, 404, 422 | implemented (S3b-1) |
-| PATCH | `/manual-update`, `/safety-ratio`, `/safety-percentage` | body `item_id` / `item_ids`; item `rm_forecasts` rows and the parameter row (BR25) | `forecast:rm:adjust` | 200 | 401, 403, 404, 409, 422 | planned (S3b-2) |
-| PATCH | `/bulk-reset`; DELETE `/reset/:item_id` | `item_ids`; renamed from `/reset/:rm_slug` | `forecast:rm:adjust` | 200 | 401, 403, 404, 422 | planned (S3b-2) |
+| PATCH | `/manual-update`, `/safety-ratio`, `/safety-percentage` | body `item_id` / `item_ids`; item `rm_forecasts` rows and the parameter row (BR25); an extra `z_value` is ignored | `forecast:rm:adjust` | 200 | 401, 403, 404, 409, 422 | implemented (S3b-2) |
+| PATCH | `/bulk-reset` | `item_ids`; item rows only; an unknown, Trash, or Others id is counted in `skipped_count` (no 404, as on `main`); 409 `WORK_ORDER_HAS_PURCHASE_ALLOCATIONS` when a Work Order of the period has a PO allocation | `forecast:rm:adjust` | 200 | 401, 403, 409, 422 | implemented (S3b-2) |
+| DELETE | `/reset/:item_id` | renamed from `/reset/:rm_slug`; item rows only | `forecast:rm:adjust` | 200 | 401, 403, 404, 409, 422 | implemented (S3b-2) |
 | PATCH | `/finalize`, `/unfinalize`; DELETE `/period` | no wire change; touch item rows only | `forecast:rm:finalize` / `unfinalize` | 200 | unchanged | implemented (S3b-1) |
 
 ## Run (`run/run.route.ts`) — S3b-2
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/run` | S3b-1 (until S3b-2): answers 409 `RM_ENGINE_NOT_ON_ITEMS` before any enqueue; the worker refuses a queued job without a write | `forecast:rm:run` | 409 | 401, 403, 409 | planned (S3b-1) |
-| POST | `/run` | body `item_id?` replaces `rm_slug?`; plans items per BR22–BR24; FG Forecast active → 409 as today | `forecast:rm:run` | 202 | 401, 403, 404, 409, 422 | planned (S3b-2) |
-| GET | `/run/:jobId` | result skipped fields name the SKU (`skipped_items`) | `forecast:rm:run` | 200 | 401, 403, 404 | planned (S3b-2) |
+| POST | `/run` | S3b-1 (until S3b-2): answers 409 `RM_ENGINE_NOT_ON_ITEMS` before any enqueue; the worker refuses a queued job without a write | `forecast:rm:run` | 409 | 401, 403, 409 | removed (S3b-2) |
+| POST | `/run` | body `item_id?` replaces `rm_slug?`; plans items per BR22–BR24; FG Forecast active → 409 `RM_RUN_FG_FORECAST_ACTIVE`, nothing enqueued (new, AC33; `main` ran in FG mode); the worker and each run chunk check the mode again and write nothing when it turned active | `forecast:rm:run` | 202 | 401, 403, 404, 409, 422 | implemented (S3b-2) |
+| GET | `/run/:jobId` | result field `skipped_rms` renamed `skipped_items` (SKUs); `processed_rm_count` and `skipped_rm_count` keep their names and count items; an item whose SKU cannot be read is counted only, and the success message names that count | `forecast:rm:run` | 200 | 401, 403, 404 | implemented (S3b-2) |
 
 ## Notes (`note/note.route.ts`)
 
@@ -85,6 +86,7 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 | 404 | `NOT_FOUND` | `item_id` is unknown, in Trash, or not planned (BR1: an FG item without "Rencanakan Pembelian") | implemented (S3b-1) |
 | 409 | `CONFLICT` | note or Work Order `version` changed; a unit is DIAJUKAN or DIRILIS (wo-signature BR22) | existing rules |
 | 409 | `ITEM_HAS_FORECAST` | permanent delete of an item with planning history (`item` Trash) | implemented (S3b-1) |
+| 409 | `RM_RUN_FG_FORECAST_ACTIVE` | POST `/run` with FG Forecast active; message "Run RM hanya untuk mode RM Issuance. Forecast FG sedang aktif." (BR22, AC33) | implemented (S3b-2) |
 | 422 | `VALIDATION_ERROR` | body out of range (existing rules) | existing rules |
 
 ## Contract changes
@@ -95,3 +97,4 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 | 2026-12-09 | `/workorder/:item_id/approve`, `/workorder/:item_id/correction` added (reused Purchase candidate schemas) | no (additive) | implemented (S3b-1) |
 | 2026-12-09 | `/anchor-groups/*` removed | yes, web app only, same PR | implemented (S3b-1) |
 | 2026-12-09 | `KERTAS_TESTER_SKU_PREFIXES`, `EXCLUDED_FORECAST_SKUS` in `@erp/shared` | no (additive) | implemented (S3b-1) |
+| 2026-12-10 | `ResponseForecastRmRunSchema.skipped_rms` → `skipped_items` (run result) | yes, web app only, same PR | implemented (S3b-2) |

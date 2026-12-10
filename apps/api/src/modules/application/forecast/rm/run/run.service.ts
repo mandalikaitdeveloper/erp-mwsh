@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import prisma from "../../../../../config/prisma.js";
 import { redisClient } from "../../../../../config/redis.js";
+import {
+    assertRmRunModeInactive,
+    findEligibleItemsForRun,
+    ITEM_NOT_ACTIVE,
+} from "../internal/rm-forecast.run.shared.js";
 import {
     ForecastRmRunJobPayloadSchema,
     ForecastRmRunJobResultSchema,
@@ -24,13 +30,6 @@ export { GLOBAL_FORECAST_RM_RUN_LOCK_KEY } from "./queue/run.queue.js";
 const EMPTY_PROGRESS = {
     processed_rm_count: 0,
     processed_record_count: 0,
-};
-
-// S3b-1 (plan N6): the RM run does not plan items yet. S3b-2 (BR22) removes this refusal and ports the engine.
-export const RM_ENGINE_NOT_ON_ITEMS_CODE = "RM_ENGINE_NOT_ON_ITEMS";
-export const RM_ENGINE_NOT_ON_ITEMS_MESSAGE = "Mode RM Issuance untuk item belum tersedia.";
-export const refuseRmEngineRun = (): never => {
-    throw new ConflictError(RM_ENGINE_NOT_ON_ITEMS_MESSAGE, RM_ENGINE_NOT_ON_ITEMS_CODE);
 };
 
 const RUN_FAILED_ERROR = "Forecast RM run gagal. Periksa log worker untuk detail.";
@@ -60,8 +59,13 @@ export async function enqueue(
     actorEmail: string,
     actAsActorEmail?: string,
 ): Promise<ResponseForecastRmRunEnqueueDTO> {
-    // Before the lock and the queue: nothing is enqueued while the engine is not on items.
-    refuseRmEngineRun();
+    // Before the lock and the queue (BR22, AC33): FG Forecast active → 409, nothing is enqueued.
+    await assertRmRunModeInactive(prisma);
+    // A targeted run needs a planned item that is not in Trash and not Others (BR1, BR26): 404 otherwise.
+    if (request.item_id) {
+        const { items } = await findEligibleItemsForRun(prisma, request.item_id);
+        if (items.length === 0) throw new NotFoundError(ITEM_NOT_ACTIVE);
+    }
     const parsedRequest = RequestForecastRmSchema
         .pick({
             item_id: true,

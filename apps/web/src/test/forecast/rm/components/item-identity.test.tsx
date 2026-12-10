@@ -139,14 +139,36 @@ describe("RM Recommendation list on items", () => {
         expect(screen.queryByText("Anchor di-override")).toBeNull();
     });
 
-    test("FG Forecast inactive shows the info Alert and no table rows (ui.md RM_ENGINE paragraph)", async () => {
+    test("FG Forecast inactive shows no mode Alert and keeps Run visible (S3b-2)", async () => {
         mocks.search = { start_month: 1, start_year: 2026 };
         mocks.fgActive = false;
-        mocks.rows = [];
         renderUi(<ForecastRmList />);
-        const alert = await screen.findByRole("alert");
-        expect(alert.textContent).toContain("Mode RM Issuance untuk item belum tersedia.");
-        expect(screen.queryByRole("table")).toBeNull();
+        await screen.findByText("KA-0.6MM");
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByText(/Mode RM Issuance untuk item belum tersedia/)).toBeNull();
+        expect(screen.getAllByRole("button", { name: /Run Forecast/ }).length).toBeGreaterThan(0);
+    });
+
+    test("RM_ENGINE item row shows SKU, chip, month value, and Safety from the item rows; an old rm row is absent (AC32)", async () => {
+        mocks.search = { start_month: 1, start_year: 2026 };
+        mocks.fgActive = false;
+        mocks.rows = [itemRow({
+            item_id: ID_KA, sku: "R1-SKU", name: "Resin Satu", item_type: "RM", uom: "KG",
+            monthly_data: [{ month: 1, year: 2026, base_forecast: 321, final_forecast: 321, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "HOLT_WINTERS", actual_sales: null, need_buy: true }],
+            effective_safety_stock: 777,
+            planning: { ...itemRow({ item_id: ID_KA, sku: "x", name: "x", item_type: "RM" }).planning!, safety_stock: 777 },
+        })];
+        renderUi(<ForecastRmList />);
+        await screen.findByText("R1-SKU");
+        const table = screen.getByRole("table");
+        const row = screen.getByText("Resin Satu").closest("tr") as HTMLElement;
+        expect(within(row).getByText("RM")).toBeTruthy();
+        expect(within(row).getByText("R1-SKU")).toBeTruthy();
+        expect(row.textContent).toContain("321");
+        expect(headerTexts().join("|")).toMatch(/Safety/);
+        expect(row.textContent).toContain("777");
+        expect(within(table).queryByText("KA-0.6MM")).toBeNull();
+        expect(within(table).getAllByRole("row").length).toBe(2);
     });
 
     test("FG Forecast active shows no mode Alert", async () => {
@@ -171,12 +193,12 @@ describe("Recommendation Sementara on items", () => {
         expect(screen.queryByText(/Dibuat Oleh|Diketahui Oleh/)).toBeNull();
     });
 
-    test("FG Forecast inactive shows the info Alert", async () => {
+    test("FG Forecast inactive shows no mode Alert and an item row (S3b-2)", async () => {
         mocks.search = { start_month: 1, start_year: 2026 };
         mocks.fgActive = false;
-        mocks.rows = [];
         renderUi(<ForecastRmTmpList />);
-        const alert = await screen.findByRole("alert");
-        expect(alert.textContent).toContain("Mode RM Issuance untuk item belum tersedia.");
+        await screen.findByText("KA-0.6MM");
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByText(/Mode RM Issuance untuk item belum tersedia/)).toBeNull();
     });
 });

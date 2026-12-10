@@ -182,14 +182,22 @@ describe("GET /api/app/forecast/rm on items", () => {
         expect((await app.request(`${base}?sortBy=code`, { headers: auth(readToken) })).status).toBe(400);
     });
 
-    test("FG Forecast inactive: 200 with an empty list", async () => {
-        await seedItems();
+    test("FG Forecast inactive (RM_ENGINE): 200 with the item rows, the stored need, and the usage safety; the detail answers 200", async () => {
+        const { r1 } = await seedItems();
+        await fixture.setRmForecast(r1.id, "RM", 1, 2027, { base: 60 });
+        await fixture.addIssuance(r1.id, { year: 2026, month: 12 }, 8, { itemType: "RM" });
         await fixture.pinSetting({ fgForecastActive: false });
 
-        const body = await (await app.request(`${base}?start_month=1&start_year=2027&search=${PREFIX}`, { headers: auth(readToken) })).json();
+        const res = await app.request(`${base}?start_month=1&start_year=2027&horizon=2&search=${PREFIX}R1`, { headers: auth(readToken) });
+        const body = await res.json();
+        const detail = await app.request(`${base}/${r1.id}?month=1&year=2027&horizon=2`, { headers: auth(readToken) });
 
-        expect(body.data.items).toEqual([]);
-        expect(body.data.total).toBe(0);
+        expect(res.status).toBe(200);
+        expect(body.data.total).toBe(1);
+        expect(body.data.items[0]).toMatchObject({ item_id: r1.id, total_forecast: 60, effective_safety_stock: 2, recommendation_quantity: 62 });
+        expect(body.data.items[0].planning.source).toBe("RM_ENGINE");
+        expect(detail.status).toBe(200);
+        expect((await detail.json()).data).toMatchObject({ item_id: r1.id, recommendation_quantity: 62 });
     });
 
     test("AC23: temporary_view reaches the list and the detail", async () => {
@@ -409,5 +417,153 @@ describe("the wiring of the item keys on the write routes (behavior is T11)", ()
         });
 
         expect(res.status).toBe(400);
+    });
+});
+
+// S3b-2 T11 (BR3, BR25, AC29): the manual update, the safety ratio, the safety percentage, the reset by item, and the bulk reset
+// write item rows. 401 and 403 of every path are in the matrix above.
+describe("item write routes (S3b-2 T11)", () => {
+    const PERIOD_2027 = { month: 1, year: 2027 };
+    const forecastFor = new Date(Date.UTC(2027, 0, 1));
+    const send = (method: string, path: string, body?: unknown) =>
+        app.request(path, { method, headers: json(adjustToken), body: body === undefined ? undefined : JSON.stringify(body) });
+
+    async function seedRow(itemId: string): Promise<void> {
+        await prisma.rMForecast.create({
+            data: { item_id: itemId, item_type: "RM", ...PERIOD_2027, base_forecast: 100, final_forecast: 100, is_actionable: true, forecast_for: forecastFor, generated_in: forecastFor },
+        });
+    }
+
+    test("manual-update answers 200 and writes the item row as ADJUSTED", async () => {
+        const { r1 } = await seedItems();
+        await seedRow(r1.id);
+
+        const res = await send("PATCH", `${base}/manual-update`, { item_id: r1.id, ...PERIOD_2027, final_forecast: 150 });
+
+        expect(res.status).toBe(200);
+        const row = await prisma.rMForecast.findFirstOrThrow({ where: { item_id: r1.id, ...PERIOD_2027 } });
+        expect(row.status).toBe("ADJUSTED");
+        expect(Number(row.final_forecast)).toBe(150);
+    });
+
+    test("safety-ratio answers 200 and writes the item safety row", async () => {
+        const { r1 } = await seedItems();
+        await seedRow(r1.id);
+
+        const res = await send("PATCH", `${base}/safety-ratio`, { item_id: r1.id, ...PERIOD_2027, add_ss_ratio: 20 });
+
+        expect(res.status).toBe(200);
+        const safety = await prisma.rMSafetyStock.findFirstOrThrow({ where: { item_id: r1.id, ...PERIOD_2027 } });
+        expect(Number(safety.additional_ratio)).toBe(20);
+    });
+
+    test("AC29: safety-percentage 10 creates one parameter row with the item id; a second save updates the same row", async () => {
+        const { r1 } = await seedItems();
+
+        const first = await send("PATCH", `${base}/safety-percentage`, { item_id: r1.id, safety_percentage: 10 });
+        const second = await send("PATCH", `${base}/safety-percentage`, { item_id: r1.id, safety_percentage: 12 });
+
+        expect([first.status, second.status]).toEqual([200, 200]);
+        const rows = await prisma.rawMaterialForecastParam.findMany({ where: { item_id: r1.id } });
+        expect(rows).toHaveLength(1);
+        expect(Number(rows[0]?.safety_percentage)).toBe(12);
+    });
+
+    test("BR25: a safety-percentage body with an extra z_value saves the percentage and leaves the z value unchanged", async () => {
+        const { r1 } = await seedItems();
+        await prisma.rawMaterialForecastParam.create({ data: { item_id: r1.id, item_type: "RM", z_value: 2.5 } });
+
+        const res = await send("PATCH", `${base}/safety-percentage`, { item_id: r1.id, safety_percentage: 10, z_value: 3.3 });
+
+        expect(res.status).toBe(200);
+        const row = await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { item_id: r1.id } });
+        expect(Number(row.safety_percentage)).toBe(10);
+        expect(Number(row.z_value)).toBe(2.5);
+    });
+
+    test("reset answers 200 for the item and removes only its unfinalized rows", async () => {
+        const { r1 } = await seedItems();
+        await seedRow(r1.id);
+
+        const res = await app.request(`${base}/reset/${r1.id}?month=1&year=2027`, { method: "DELETE", headers: auth(adjustToken) });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toMatchObject({ forecast: 1, skipped_count: 0 });
+        expect(await prisma.rMForecast.count({ where: { item_id: r1.id } })).toBe(0);
+    });
+
+    test("bulk-reset answers 200 with the item ids; an unknown id counts as skipped", async () => {
+        const { r1 } = await seedItems();
+        await seedRow(r1.id);
+
+        const res = await send("PATCH", `${base}/bulk-reset`, { item_ids: [r1.id, UNKNOWN_ID], ...PERIOD_2027 });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toMatchObject({ forecast: 1, skipped_count: 1 });
+    });
+
+    const NOT_FOUND_CASES: Array<[string, string, string, unknown]> = [
+        ["manual-update", "PATCH", `${base}/manual-update`, { item_id: UNKNOWN_ID, month: 1, year: 2027, final_forecast: 5 }],
+        ["safety-ratio", "PATCH", `${base}/safety-ratio`, { item_id: UNKNOWN_ID, month: 1, year: 2027, add_ss_ratio: 5 }],
+        ["safety-percentage", "PATCH", `${base}/safety-percentage`, { item_id: UNKNOWN_ID, safety_percentage: 10 }],
+        ["reset", "DELETE", `${base}/reset/${UNKNOWN_ID}?month=1&year=2027`, undefined],
+    ];
+
+    test.each(NOT_FOUND_CASES)("%s: 404 for an unknown item and no row is written", async (_name, method, path, body) => {
+        const res = await send(method, path, body);
+
+        expect(res.status).toBe(404);
+        expect(await prisma.rawMaterialForecastParam.count({ where: { item_id: UNKNOWN_ID } })).toBe(0);
+    });
+
+    test("an FG item without the planning flag answers 404 on a write", async () => {
+        const { b } = await seedItems();
+
+        const res = await send("PATCH", `${base}/safety-percentage`, { item_id: b.id, safety_percentage: 10 });
+
+        expect(res.status).toBe(404);
+    });
+
+    const INVALID_CASES: Array<[string, string, string, unknown]> = [
+        ["manual-update with a non-UUID item_id", "PATCH", `${base}/manual-update`, { item_id: "kain-katun", month: 1, year: 2027, final_forecast: 5 }],
+        ["manual-update with both fields", "PATCH", `${base}/manual-update`, { item_id: UNKNOWN_ID, month: 1, year: 2027, final_forecast: 5, additional_ratio: 1 }],
+        ["safety-ratio without month", "PATCH", `${base}/safety-ratio`, { item_id: UNKNOWN_ID, year: 2027, add_ss_ratio: 5 }],
+        ["safety-percentage above 999.99", "PATCH", `${base}/safety-percentage`, { item_id: UNKNOWN_ID, safety_percentage: 1000 }],
+        ["safety-percentage with the removed rm_slug", "PATCH", `${base}/safety-percentage`, { rm_slug: "kain-katun", safety_percentage: 10 }],
+        ["bulk-reset with the removed rm_slugs", "PATCH", `${base}/bulk-reset`, { rm_slugs: ["kain-katun"], month: 1, year: 2027 }],
+        ["reset with a month out of range", "DELETE", `${base}/reset/${UNKNOWN_ID}?month=13&year=2027`, undefined],
+    ];
+
+    test.each(INVALID_CASES)("422 or 400: %s", async (_name, method, path, body) => {
+        const res = await send(method, path, body);
+
+        expect([400, 422]).toContain(res.status);
+    });
+});
+
+// Moved unchanged from `rm-forecast.run.refusal.test.ts` (S3b-2 T10; only the token set-up is local to this block).
+describe("anchor group route is removed (AC16, BR12)", () => {
+    const ANCHOR_URL = "/api/app/forecast/rm/anchor-groups";
+    let anchorToken = "";
+    beforeAll(async () => {
+        anchorToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read", "forecast:rm:anchor-groups"], is_system: false, email: ACTOR });
+    });
+
+    test("the anchor group paths answer 404 for a token with forecast:rm:anchor-groups", async () => {
+        const calls = [
+            app.request(ANCHOR_URL, { method: "POST", headers: json(anchorToken), body: "{}" }),
+            app.request(`${ANCHOR_URL}/${UNKNOWN_ID}`, { headers: json(anchorToken) }),
+            app.request(`${ANCHOR_URL}/lookup/materials`, { headers: json(anchorToken) }),
+            app.request(`${ANCHOR_URL}/${UNKNOWN_ID}`, { method: "DELETE", headers: json(anchorToken) }),
+        ];
+
+        expect((await Promise.all(calls)).map((res) => res.status)).toEqual([404, 404, 404, 404]);
+    });
+
+    // `GET /anchor-groups` now matches `GET /:item_id`. The param is not a GUID, so the item detail route answers 422.
+    // It never runs an anchor group handler. The plan text of AC16 says 404; reported to the orchestrator.
+    test("GET /api/app/forecast/rm/anchor-groups reaches the item detail route and fails its param check", async () => {
+        const res = await app.request(ANCHOR_URL, { headers: json(anchorToken) });
+        expect(res.status).toBe(422);
     });
 });

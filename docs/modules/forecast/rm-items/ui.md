@@ -2,9 +2,9 @@
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/rm/`, `apps/web/src/features/forecast/settings/`.
 Routes: `apps/web/src/app/(application)/forecast/rm.tsx`, `/forecast/rm-tmp` (from the back-merge of #843).
-QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-s3b-rm-recommendation.md` (S3b-1), a second report for S3b-2.
+QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-s3b-rm-recommendation.md` (S3b-1), `docs/qa/2026-12-10-item-s3b2-rm-engine.md` (S3b-2).
 
-Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md)); rows marked S3b-2 stay planned. This is a delta on existing screens. No new route. Labels stay (user, 2026-12-09). Data names come
+Status: S3b-1 implemented on `feature/item-s3b-rm-recommendation` ([plan S3b-1](../../../plans/2026-12-09-item-s3b1-rm-recommendation.md), PR #856); S3b-2 implemented on `feature/item-s3b2-rm-engine` ([plan S3b-2](../../../plans/2026-12-10-item-s3b2-rm-engine.md)). This is a delta on existing screens. No new route. Labels stay (user, 2026-12-09). Data names come
 from `@erp/shared` after the contract lock (`api.md`).
 
 ## Screen design decisions
@@ -21,8 +21,9 @@ from `@erp/shared` after the contract lock (`api.md`).
 
 List loading mode: no new list screen. Each list keeps its current mode and page size.
 
-RM_ENGINE mode between S3b-1 and S3b-2 (FG Forecast inactive, `staging` only): `/forecast/rm` shows an Alert
-(DS-M, info) "Mode RM Issuance untuk item belum tersedia." and an empty table. S3b-2 removes the Alert.
+RM_ENGINE mode (FG Forecast inactive, S3b-2): `/forecast/rm` and Sementara list the item rows; the S3b-1 Alert
+"Mode RM Issuance untuk item belum tersedia." is removed. Run dialog result: the message, "N RM diproses, M dilewati", and the list of
+skipped SKUs (no visible caption; accessible name "Item yang dilewati"); with skipped SKUs the dialog stays open until "Tutup", otherwise it closes after 1 s.
 
 ## Screen flow
 
