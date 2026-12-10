@@ -1,11 +1,13 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { wireIncoming } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
+import * as service from "@/features/qc/incoming/incoming.service";
+import { useIncomingReceive, useIncomingReceiveSlot } from "@/features/qc/incoming/use.incoming";
 
 class ResizeObserverMock {
   observe() {}
@@ -14,17 +16,19 @@ class ResizeObserverMock {
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
-const { receiveMock, useIncomingReceive } = vi.hoisted(() => {
-  const receiveMock = vi.fn();
-  return { receiveMock, useIncomingReceive: vi.fn(() => ({ mutateAsync: receiveMock, isPending: false })) };
-});
-vi.mock("@/features/qc/incoming/use.incoming", () => ({
-  useIncomingReceive,
-  useIncomingMutationSession: () => "dialog-session",
-}));
 vi.mock("@/components/ui/form/date-picker", () => import("@/test/purchase/tracking/date-picker.stub"));
 
+let receiveMock: MockInstance<typeof service.receive>;
+
 import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incoming-receive-dialog";
+import type { ReactNode } from "react";
+
+// The page owns the receive attempt (FS12-1): the host holds the slot and the real hook, as the incoming page does.
+function ReceiveHost({ incoming, onOpenChange }: { incoming: ResponseQCIncomingDTO; onOpenChange: (open: boolean) => void }): ReactNode {
+  const slot = useIncomingReceiveSlot();
+  const receive = useIncomingReceive(incoming.slug, slot);
+  return <IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={incoming} receive={receive} />;
+}
 
 const SJ_FILE_REQUIRED = "File Surat Jalan wajib diunggah";
 
@@ -89,6 +93,7 @@ const chooseFile = (name: string) => {
 };
 
 beforeEach(() => {
+  receiveMock = vi.spyOn(service, "receive");
   // The form starts with today in Asia/Jakarta: pin the clock so the date defaults are fixed (rule L183).
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-10T03:00:00.000Z"));
@@ -96,15 +101,15 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", () => {
   it("AC7: receives a Packing List only arrival with SJ-01, 2026-12-08, and one SJ file, and sends them", async () => {
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
-    receiveMock.mockResolvedValueOnce(undefined);
-    render(<IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+    receiveMock.mockResolvedValueOnce(storedSjIncoming());
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
 
     fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
     fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
@@ -112,17 +117,17 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
     submit();
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
-    const body = receiveMock.mock.calls[0]?.[0];
+    const body = receiveMock.mock.calls[0]?.[1];
     expect(body.sj_number).toBe("SJ-01");
     expect(body.sj_date).toBe("2026-12-08");
-    expect(body.sj_files.map((selection: { file: File }) => selection.file.name)).toEqual(["SJ-01.pdf"]);
+    expect(body?.sj_files?.map((selection: { file: File }) => selection.file.name)).toEqual(["SJ-01.pdf"]);
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it("AC8: refuses the receive without an SJ file when none is stored, shows the SJ file message, and sends nothing", async () => {
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
-    render(<IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
 
     fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
     fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
@@ -137,7 +142,7 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
     receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Minimal satu file Surat Jalan wajib ada", { code: "QC_SJ_DOCUMENT_REQUIRED" }));
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
-    render(<IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
 
     fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
     fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
@@ -151,7 +156,7 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
 
   it("AC9: refuses an empty SJ number with a field error on the SJ number and sends nothing", async () => {
     const { wrapper } = setupQueryClient();
-    render(<IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
 
     fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
     chooseFile("SJ-01.pdf");
@@ -164,7 +169,7 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
   it("AC10: shows the server SJ date message on the receive date when the receive is on 2026-12-10 and the SJ date is 2026-12-11", async () => {
     receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Tanggal terima tidak boleh sebelum tanggal SJ", { code: "STOCK_DATE_INVALID" }));
     const { wrapper } = setupQueryClient();
-    render(<IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
 
     fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2026-12-10" } });
     fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
@@ -179,9 +184,9 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
 
 describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
   it("AC11: shows SJ-01 and 2026-12-08, lists the stored SJ file, and receives without a new file", async () => {
-    receiveMock.mockResolvedValueOnce(undefined);
+    receiveMock.mockResolvedValueOnce(storedSjIncoming());
     const { wrapper } = setupQueryClient();
-    render(<IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
 
     expect((dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("SJ-01");
     expect((dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("2026-12-08");
@@ -192,17 +197,10 @@ describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
     submit();
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
-    const body = receiveMock.mock.calls[0]?.[0];
+    const body = receiveMock.mock.calls[0]?.[1];
     expect(body.sj_number).toBe("SJ-01");
     expect(body.sj_date).toBe("2026-12-08");
     expect(body.sj_files).toEqual([]);
     expect(screen.queryByText(SJ_FILE_REQUIRED)).toBeNull();
-  });
-
-  it("uses one idempotency session for the whole dialog open (FS10)", () => {
-    const { wrapper } = setupQueryClient();
-    render(<IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
-
-    expect(useIncomingReceive).toHaveBeenCalledWith("inc-1", "dialog-session");
   });
 });

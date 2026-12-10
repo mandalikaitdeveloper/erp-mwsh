@@ -121,8 +121,9 @@ describe("incomingService receive (multipart)", () => {
         expect(apiFetchMock).toHaveBeenCalledTimes(1);
         const [url, init] = apiFetchMock.mock.calls[0] ?? [];
         expect(url).toBe("/qc/incoming/inc-1/receive");
-        expect(Object.keys(init ?? {}).sort()).toEqual(["formData", "method"]);
+        expect(Object.keys(init ?? {}).sort()).toEqual(["formData", "method", "throwOnUnknownOutcome"]);
         expect(init?.method).toBe("POST");
+        expect(init?.throwOnUnknownOutcome).toBe(true);
         const form = init?.formData as FormData;
         expect([...form.keys()]).toEqual(["payload", "sj_files", "sj_files"]);
         expect(JSON.parse(form.get("payload") as string)).toEqual(receiveWithFiles);

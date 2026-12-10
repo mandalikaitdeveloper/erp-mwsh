@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { useFieldArray, useForm, type FieldPath, type UseFormSetError } from "react-hook-form";
 import { PackageCheck, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
@@ -15,7 +17,7 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { useIncomingMutationSession, useIncomingReceive } from "../use.incoming";
+import type { useIncomingReceive } from "../use.incoming";
 import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, type ReceiveRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
@@ -31,6 +33,8 @@ type Values = {
   sj_files: QCFileSelection[];
 };
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
+type ReceiveCommand = ReturnType<typeof useIncomingReceive>;
+type ReceivePayload = Parameters<ReceiveCommand["submit"]>[0];
 
 // Client check with the same picks as the receive route; the API stays the authority.
 const ReceiveCheckSchema = RequestQCIncomingSchema
@@ -66,6 +70,21 @@ const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
   sj_files: [],
 });
 
+// The values a pending receive was sent with. A dialog that opens on an uncertain attempt shows them read-only (FS12-1).
+const attemptValues = (payload: ReceivePayload): Values => ({
+  received_on: payload.received_on,
+  notes: payload.notes ?? "",
+  rows: payload.items.map((item) => ({
+    po_item_slug: item.po_item_slug,
+    received_qty: item.received_qty,
+    supplier_batch: item.supplier_batch ?? "",
+    over_receipt_reason: item.over_receipt_reason ?? "",
+  })),
+  sj_number: payload.sj_number ?? "",
+  sj_date: payload.sj_date ?? "",
+  sj_files: [...(payload.sj_files ?? [])],
+});
+
 type SJProblem = { field: "sj_number" | "sj_date" | "sj_files"; message: string };
 
 // BR3 and BR4: the receive needs an SJ number, an SJ date, and an SJ file unless one is stored.
@@ -85,36 +104,50 @@ const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, map
   else showQCApiError(error, setError, mapPath);
 };
 
-export function IncomingReceiveDialog({ open, onOpenChange, incoming, canPreview = false }: {
+export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, canPreview = false }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   incoming: ResponseQCIncomingDTO;
+  // The attempt of the page (FS12-1): the page keeps it while this dialog hides.
+  receive: ReceiveCommand;
   // The caller decides from the Purchase category read key: a preview needs the download right.
   canPreview?: boolean;
 }) {
-  // One key per dialog open: a retry after an error keeps it, a new open gets a new one (FS10).
-  const sessionId = useIncomingMutationSession(open);
-  const receive = useIncomingReceive(incoming.slug, sessionId);
   const items = incoming.items ?? [];
   const storedSj = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null && attachment.document_type === "SURAT_JALAN");
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   const startRequest = useQCDialogSession(open);
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors, isSubmitting } = form.formState;
   const watched = form.watch("rows");
   const sjFiles = form.watch("sj_files");
+  // The attempt of the page: an uncertain one locks the whole form; a sending one locks it while the request runs.
+  const uncertain = receive.status === "uncertain";
+  const busy = isSubmitting || receive.isSaving;
+  const locked = busy || uncertain;
+  const allocated = new Map(items.map((item) => [item.po_item_slug, item.allocated_qty]));
 
-  // Reset only when the dialog opens: a 409 reload keeps the entered quantities and the message.
+  // Reset only when the dialog opens: a 409 reload keeps the entered quantities and the message. A pending attempt
+  // shows the values it was sent with, so a reopen never edits the payload of its key.
   useEffect(() => {
-    if (open) form.reset(initialValues(incoming));
+    if (open) form.reset(receive.attempt ? attemptValues(receive.attempt.payload) : initialValues(incoming));
   }, [open, form]);
+
+  // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) unlocks the form.
+  // The error shows on its field, then the slot releases the attempt. The values are the ones the attempt was sent with.
+  const refusal = receive.firstSendFailure ?? receive.postReplayRejection;
+  useEffect(() => {
+    if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
+    const wireRows = buildReceiveItems(form.getValues("rows"), allocated).wireRows;
+    showReceiveError(refusal.error, form.setError, pathMapper(wireRows));
+  }, [open, refusal, receive.acknowledge, form]);
 
   const receivedFor = (poItemSlug: string): number =>
     watched.filter((row) => row.po_item_slug === poItemSlug).reduce((sum, row) => sum + (row.received_qty ?? 0), 0);
 
   const submit = form.handleSubmit(async (values) => {
-    const allocated = new Map(items.map((item) => [item.po_item_slug, item.allocated_qty]));
     const { items: wireItems, wireRows } = buildReceiveItems(values.rows, allocated);
     const body = { received_on: values.received_on, notes: optionalText(values.notes), items: wireItems };
     const mapPath = pathMapper(wireRows);
@@ -124,127 +157,167 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, canPreview
     for (const problem of problems) form.setError(problem.field, { type: "validate", message: problem.message });
     if (!checked.success || problems.length > 0) return;
     const isCurrent = startRequest();
-    try {
-      await receive.mutateAsync({
-        ...body,
-        sj_number: values.sj_number.trim(),
-        sj_date: values.sj_date,
-        sj_files: values.sj_files,
-        expected_version: incoming.version,
-        expected_po_version: incoming.po.version,
-      });
-      if (!isCurrent()) return;
-      onOpenChange(false);
-    } catch (error) {
-      if (isCurrent()) showReceiveError(error, form.setError, mapPath);
-    }
+    const result = await receive.submit({
+      ...body,
+      sj_number: values.sj_number.trim(),
+      sj_date: values.sj_date,
+      sj_files: values.sj_files,
+      expected_version: incoming.version,
+      expected_po_version: incoming.po.version,
+    }).catch(() => null);
+    if (result?.sent && isCurrent()) onOpenChange(false);
   });
 
+  // An uncertain attempt asks before the dialog closes: closing discards the attempt (FS12-1).
+  function close() {
+    if (busy) return;
+    if (uncertain) setConfirmClose(true);
+    else onOpenChange(false);
+  }
+
+  async function resend() {
+    const isCurrent = startRequest();
+    const result = await receive.resend().catch(() => null);
+    if (result?.sent && isCurrent()) onOpenChange(false);
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-        <QCDialogHeader
-          icon={PackageCheck}
-          title="Terima Fisik ke Gudang QC"
-          description={`Barang masuk HOLD di ${incoming.qc_warehouse.name}. Item yang tidak datang tetap menjadi sisa PO.`}
-        />
-        <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
-          <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
-          <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
-            <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan</legend>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
-              <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
-            </div>
-            {storedSj.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <p className="text-[10px] font-extrabold uppercase text-muted-foreground">File SJ tersimpan</p>
-                <ul className="flex flex-col gap-1">
-                  {storedSj.map((attachment) => (
-                    <li key={attachment.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1">
-                      <span className="truncate text-xs font-bold">{attachment.original_name}</span>
-                      {canPreview && (
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewing(attachment)}>
-                          Lihat<span className="sr-only"> {attachment.original_name}</span>
-                        </Button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <ArrivalFileAreaField
-              area="sj"
-              title="Tambah file Surat Jalan"
-              hint={storedSj.length > 0 ? "Opsional: file Surat Jalan sudah ada" : "Wajib jika belum ada file Surat Jalan"}
-              files={sjFiles}
-              onChange={(files) => {
-                form.setValue("sj_files", files);
-                form.clearErrors("sj_files");
-              }}
-              error={errors.sj_files?.message}
-              disabled={isSubmitting}
-            />
-          </fieldset>
-          <div className="flex flex-col gap-3">
-            {items.map((item) => {
-              const over = receivedFor(item.po_item_slug) > item.allocated_qty;
-              return (
-                <fieldset key={item.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
-                  <legend className="px-1 text-sm font-bold text-foreground">{item.rm.name}</legend>
-                  <p className="text-xs text-muted-foreground">
-                    SJ <QCQty value={item.sj_qty} uom={item.rm.uom} /> · Alokasi kedatangan <QCQty value={item.allocated_qty} uom={item.rm.uom} />
-                  </p>
-                  {rows.fields.map((field, index) => field.po_item_slug === item.po_item_slug && (
-                    <div key={field.id} className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto] md:items-start">
-                      <InputForm name={`rows.${index}.received_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah diterima" />
-                      <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier (opsional)" maxLength={100} />
-                      {watched.filter((row) => row.po_item_slug === item.po_item_slug).length > 1 && (
-                        <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" aria-label={`Hapus baris batch ${item.rm.name}`} onClick={() => rows.remove(index)}>
-                          <Trash2 className="size-4" aria-hidden />
-                        </Button>
-                      )}
-                      {over && (
-                        <div className="md:col-span-3">
-                          <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terima" maxLength={500} />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="w-fit"
-                    onClick={() => rows.append({ po_item_slug: item.po_item_slug, received_qty: null, supplier_batch: "", over_receipt_reason: "" })}
-                  >
-                    <Plus className="mr-1 size-3.5" aria-hidden /> Tambah batch
-                  </Button>
-                </fieldset>
-              );
-            })}
-          </div>
-          <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
-          <QCFormError message={errors.root?.message} />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              Batal
-            </Button>
-            <Button type="submit" size="sm" variant="success" disabled={isSubmitting}>
-              {isSubmitting ? "Menyimpan..." : "Terima ke HOLD"}
-            </Button>
-          </div>
-        </QCForm>
-        {previewing && (
-          <AttachmentPreviewDialog
-            open
-            onOpenChange={(next) => { if (!next) setPreviewing(null); }}
-            attachment={previewing}
-            ownerType="INCOMING"
-            ownerSlug={incoming.slug}
+    <>
+      <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <QCDialogHeader
+            icon={PackageCheck}
+            title="Terima Fisik ke Gudang QC"
+            description={`Barang masuk HOLD di ${incoming.qc_warehouse.name}. Item yang tidak datang tetap menjadi sisa PO.`}
           />
-        )}
-      </DialogContent>
-    </Dialog>
+          <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
+            {uncertain && (
+              <MutationOutcomeNotice
+                title="Status penyimpanan belum pasti"
+                description={receive.canResend
+                  ? "Kirim Ulang untuk memastikan status. Data tidak akan tersimpan dua kali."
+                  : "Tutup dan periksa data Incoming sebelum mencoba lagi."}
+              />
+            )}
+            <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+              <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
+              <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+                <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan</legend>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
+                  <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
+                </div>
+                {storedSj.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">File SJ tersimpan</p>
+                    <ul className="flex flex-col gap-1">
+                      {storedSj.map((attachment) => (
+                        <li key={attachment.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1">
+                          <span className="truncate text-xs font-bold">{attachment.original_name}</span>
+                          {canPreview && (
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewing(attachment)}>
+                              Lihat<span className="sr-only"> {attachment.original_name}</span>
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <ArrivalFileAreaField
+                  area="sj"
+                  title="Tambah file Surat Jalan"
+                  hint={storedSj.length > 0 ? "Opsional: file Surat Jalan sudah ada" : "Wajib jika belum ada file Surat Jalan"}
+                  files={sjFiles}
+                  onChange={(files) => {
+                    form.setValue("sj_files", files);
+                    form.clearErrors("sj_files");
+                  }}
+                  error={errors.sj_files?.message}
+                  disabled={locked}
+                />
+              </fieldset>
+              <div className="flex flex-col gap-3">
+                {items.map((item) => {
+                  const over = receivedFor(item.po_item_slug) > item.allocated_qty;
+                  return (
+                    <fieldset key={item.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
+                      <legend className="px-1 text-sm font-bold text-foreground">{item.rm.name}</legend>
+                      <p className="text-xs text-muted-foreground">
+                        SJ <QCQty value={item.sj_qty} uom={item.rm.uom} /> · Alokasi kedatangan <QCQty value={item.allocated_qty} uom={item.rm.uom} />
+                      </p>
+                      {rows.fields.map((field, index) => field.po_item_slug === item.po_item_slug && (
+                        <div key={field.id} className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto] md:items-start">
+                          <InputForm name={`rows.${index}.received_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah diterima" />
+                          <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier (opsional)" maxLength={100} />
+                          {watched.filter((row) => row.po_item_slug === item.po_item_slug).length > 1 && (
+                            <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" aria-label={`Hapus baris batch ${item.rm.name}`} onClick={() => rows.remove(index)}>
+                              <Trash2 className="size-4" aria-hidden />
+                            </Button>
+                          )}
+                          {over && (
+                            <div className="md:col-span-3">
+                              <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terima" maxLength={500} />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="w-fit"
+                        onClick={() => rows.append({ po_item_slug: item.po_item_slug, received_qty: null, supplier_batch: "", over_receipt_reason: "" })}
+                      >
+                        <Plus className="mr-1 size-3.5" aria-hidden /> Tambah batch
+                      </Button>
+                    </fieldset>
+                  );
+                })}
+              </div>
+              <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
+            </fieldset>
+            <QCFormError message={errors.root?.message} />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={close}>
+                {uncertain ? "Tutup" : "Batal"}
+              </Button>
+              {uncertain
+                ? receive.canResend && (
+                  <Button type="button" variant="success" size="sm" disabled={busy} onClick={() => void resend()}>
+                    Kirim Ulang
+                  </Button>
+                )
+                : (
+                  <Button type="submit" size="sm" variant="success" disabled={busy}>
+                    {busy ? "Menyimpan..." : "Terima ke HOLD"}
+                  </Button>
+                )}
+            </div>
+          </QCForm>
+          {previewing && (
+            <AttachmentPreviewDialog
+              open
+              onOpenChange={(next) => { if (!next) setPreviewing(null); }}
+              attachment={previewing}
+              ownerType="INCOMING"
+              ownerSlug={incoming.slug}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={open && confirmClose}
+        onOpenChange={setConfirmClose}
+        title="Tutup tanpa memastikan status?"
+        description="Periksa data Incoming sebelum menyimpan lagi agar tidak ganda."
+        confirmLabel="Tutup"
+        onConfirm={() => {
+          setConfirmClose(false);
+          // A send that is still running cannot be discarded: its key and payload stay with the page.
+          if (receive.discard()) onOpenChange(false);
+        }}
+      />
+    </>
   );
 }

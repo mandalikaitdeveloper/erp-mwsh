@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useStore } from "jotai";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
@@ -69,15 +69,53 @@ export function useIncomingEdit(slug: string) {
   });
 }
 
-// A receive passes the dialog-open sessionId: a new open gets a new key, a retry in the same open reuses it (FS10).
-export function useIncomingReceive(slug: string, sessionId?: string) {
-  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.receive>[1]>>({
-    mutationFn: (body, idempotency_key) => incomingService.receive(slug, { ...body, idempotency_key }),
-    fingerprint: sessionId === undefined ? undefined : (body) => ({ sessionId, body }),
-    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
-    alsoInvalidate: invalidateAllRMStockCaches,
-    reloads: () => own(slug),
+type ReceivePayload = Vars<Parameters<typeof incomingService.receive>[1]>;
+export type IncomingReceiveSlot = CommandAttemptSlot<ReceivePayload, QCSession, string>;
+
+// The page owns the receive slot: its attempt outlives the dialog that started it (FS12-1).
+export const useIncomingReceiveSlot = (): IncomingReceiveSlot => useCommandAttemptSlot<ReceivePayload, QCSession, string>();
+
+// Codes the receive raises after its replay check (receive service, steps 5–7): a resend answered with one of them did
+// not commit, so the form unlocks (FS12). A file or item check before the replay check is not listed.
+export const RECEIVE_POST_REPLAY_CODES = [
+  "QC_STATE_INVALID",
+  "STALE_VERSION",
+  "STOCK_DATE_INVALID",
+  "QC_SJ_DOCUMENT_REQUIRED",
+  "QC_QUANTITY_MISMATCH",
+  "WAREHOUSE_STOCK_ROLE_INVALID",
+] as const;
+
+// The attempt lives in the slot of the incoming page (FS12-1): a dialog that hides keeps an uncertain receive. The key
+// changes only with the payload (the files count by selection id) or after a confirmed success.
+export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRefreshResult?: (fresh: boolean) => void) {
+  const store = useStore();
+  const session = useQCSession();
+  const client = useQueryClient();
+  const outcome = useCommandOutcome<ReceivePayload, ResponseQCIncomingDTO, QCSession, string>({
+    slot,
+    target: slug,
+    readIdentity: () => store.get(qcSessionAtom),
+    execute: (payload, key, isCurrent, target) => incomingService.receive(target, { ...payload, idempotency_key: key }, isCurrent),
+    postReplayCodes: RECEIVE_POST_REPLAY_CODES,
+    refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, session.scope)],
+    onCommit: () => {
+      if (store.get(qcSessionAtom) !== session) return;
+      void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
+      void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
+      for (const queryKey of PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
+      void invalidateAllRMStockCaches(client);
+    },
+    onRefreshResult: (fresh) => {
+      if (store.get(qcSessionAtom) === session) onRefreshResult?.(fresh);
+    },
   });
+  // A retired page cannot leave a queued write in its slot.
+  useEffect(() => () => {
+    const attempt = slot.get();
+    if (attempt) slot.release(attempt.key);
+  }, [slot.get, slot.release]);
+  return outcome;
 }
 
 export function useIncomingCount(slug: string, sessionId: string) {

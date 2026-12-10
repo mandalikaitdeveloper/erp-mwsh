@@ -40,6 +40,7 @@ export const edit = (
 
 // One multipart request (arrival-document api.md): part `payload` holds the JSON text, then one `sj_files` part per file.
 // The route requires sj_number and sj_date (BR4); the form in the receive dialog enforces them, so both stay optional here.
+// A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const receive = async (
   slug: string,
   body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "sj_number" | "sj_date">
@@ -49,6 +50,7 @@ export const receive = async (
         & Required<Pick<QCIncomingItemInputDTO, "received_qty">>>;
       sj_files?: readonly QCFileSelection[];
     },
+  isCurrent?: () => boolean,
 ): Promise<ResponseQCIncomingDTO> => {
   const { sj_files = [], ...payload } = body;
   const formData = new FormData();
@@ -56,7 +58,12 @@ export const receive = async (
   for (const { file } of sj_files) formData.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, file);
   return parseQCResponse(
     ResponseQCIncomingSchema,
-    await apiFetch<unknown>(path(slug, "receive"), { method: "POST", formData }),
+    await apiFetch<unknown>(path(slug, "receive"), {
+      method: "POST",
+      formData,
+      throwOnUnknownOutcome: true,
+      ...(isCurrent ? { isCurrent } : {}),
+    }),
     INVALID,
   );
 };
