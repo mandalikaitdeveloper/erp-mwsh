@@ -22,7 +22,6 @@ import { useDebouncedUrlInput } from "@/shared/hooks";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { useAttachmentDelete } from "@/features/qc/attachment/use.attachment";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
-import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { heldPosOf, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoReadKeys, trackingPoSubject, trackingQueries } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
@@ -339,14 +338,14 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
 
 /**
  * Deletes a stored document of the linked incoming from the shipment sheet (shipment-arrival ui.md). The delete call
- * needs the incoming version, so the hook reads the incoming and is `ready` only when it knows it. A confirmed delete
- * also refreshes the tracking reads: the shipment lists its active documents.
+ * needs the incoming version. The shipment response carries it, so the sheet needs no `qc:incoming:read` and no extra
+ * read. The hook is `ready` only when the response has a version. A confirmed delete also refreshes the tracking reads:
+ * the shipment lists its active documents.
  */
-export function useActionTrackingDocumentDelete(incomingSlug: string | undefined) {
+export function useActionTrackingDocumentDelete(incoming: { slug: string; version?: number } | null) {
     const queryClient = useQueryClient();
-    const incoming = useIncomingDetail(incomingSlug);
-    const deleteAttachment = useAttachmentDelete("INCOMING", incomingSlug ?? "");
-    const version = incoming.data?.version;
+    const deleteAttachment = useAttachmentDelete("INCOMING", incoming?.slug ?? "");
+    const version = incoming?.version;
     const remove = async ({ attachmentSlug, note }: { attachmentSlug: string; note: string }) => {
         if (version === undefined) throw new ApiClientError(409, "Versi dokumen QC belum dimuat. Coba lagi.");
         const removed = await deleteAttachment.mutateAsync({ attachment_slug: attachmentSlug, expected_version: version, reason: note });

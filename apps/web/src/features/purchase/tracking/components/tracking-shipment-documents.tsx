@@ -101,7 +101,7 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
     const { canSend, canOpenIncoming } = useTrackingDocumentAccess(category);
     const incoming = saved?.qc_incoming ?? null;
     const stored = saved?.documents ?? [];
-    const deleting = useActionTrackingDocumentDelete(incoming?.slug);
+    const deleting = useActionTrackingDocumentDelete(incoming);
     const [toDelete, setToDelete] = useState<ResponsePurchaseTrackingShipmentDocumentDTO | null>(null);
     const documents = form.watch("documents");
     const frozen = disabled || locked;
