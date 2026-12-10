@@ -366,7 +366,7 @@ Ready: 2026-12-10, user (SA = mikaeladityan) — the Definition of Ready holds (
 
 Scope added after Ready by the user on 2026-12-10: BR10, BR11, AC22–AC26. The start bundle shows them.
 
-Part B (BR12–BR22, AC29–AC39, AB7–AB9) added by the user on 2026-12-10 after the part A reviews; Ready stop of part B: pending.
+Part B (BR12–BR22, AC29–AC39, AB7–AB9) added by the user on 2026-12-10 after the part A reviews; Ready (part B): 2026-12-10, user (SA = mikaeladityan); A4–A6 shown in the start bundle of part B.
 
 SA hand-off (2026-12-10, mikaeladityan): self-review passed (every BR has an AC, every rejecting BR has a negative AC, every `ui.md` element names its source); `ui.md` requirements written in b84163ad5. Open questions for ARC: none (A1–A3 approved in the start bundle). Next: ARC.
 
