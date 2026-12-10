@@ -91,3 +91,5 @@ Re-review: FE track re-check on 2026-12-10 after the fix commits.
 Open findings: 0 (Medium 0, Low 0).
 
 Status: PASS
+
+Branch scan (orchestrator O7 baseline, integrated branch at 1aa5cef5c): `security-quality: PASS (147 changed files, 2 security scope(s))`.

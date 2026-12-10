@@ -141,3 +141,5 @@ Routes reviewed: 3 mutating routes in scope and their siblings in the same modul
 ## Tests not run
 
 The fix launch ran the tests of `src/test/qc`, `src/test/purchase`, and `src/test/inventory/fg` (2685 pass, 0 fail), typecheck, `check:conventions`, `check:arch`, and `check:parity`. It did not run `bun run check:security` or `bun run check:audit`. The orchestrator runs `check:security`. `check:audit` was not run because no dependency changed.
+
+Branch scan (orchestrator O7 baseline, integrated branch at 1aa5cef5c): `security-quality: PASS (147 changed files, 2 security scope(s))`.
