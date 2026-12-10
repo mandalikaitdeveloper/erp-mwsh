@@ -465,3 +465,6 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L502 | 2026-12-07 | process | Before marking an existing screen state compliant, check every condition of the rule on that screen. | discovery, inventory, exists, error-state, retry, BR, compliant, audit | active |
 | L503 | 2026-12-07 | review | When an Orca reviewer reports an unfinished audit, send a follow-up to the same dispatch before relaunching. | orca, codex, reviewer, limitations, unfinished, partial, follow-up, effort | active |
 | L504 | 2026-12-08 | backend | When two contracts write or read the same column, give them one shared bound constant. | bound, max, percentage, decimal, zod, parse, contract, column | active |
+| L505 | 2026-12-10 | tooling | Run reviewers on the cli reviewer row with codex exec -o when the full reply matters. | orca, worker_done, reviewer, truncated, codex | active |
+| L506 | 2026-12-10 | process | Grep every caller of a changed service function before a plan note claims fixtures cover them. | plan, callers, fixtures, receive, undercount | active |
+| L507 | 2026-12-10 | docs | Check each AC setup against the state guards of the code before Ready. | acceptance, example, setup, guard, qc | active |
