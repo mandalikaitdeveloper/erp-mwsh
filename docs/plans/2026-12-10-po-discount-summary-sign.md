@@ -52,6 +52,18 @@ Modules: [purchase/po-discount](../modules/purchase/po-discount/README.md)
 
 ## Record
 
+```markdown
+Bug: the PO wizard step 4 "Ringkasan" shows a discount row without a minus sign ("Diskon: Rp100.000 · Diskon"), on create and on edit, while step 3 and the total show it as a deduction.
+Root cause: `po-wizard-summary.tsx:98` formatted every charge with `formatCurrencyAmount` and never read the treatment; it also read the raw form treatment, not the BR8 pair of the step-3 preview (`po-charge-preview.ts:15`) — evidence: live repro `/tmp/po-discount/shots/04-wizard-ringkasan-before-save.png`, failing test below.
+Fix: `po-editor.tsx` gives the summary the BR8-resolved treatment per row; `po-wizard-summary.tsx` shows a DISCOUNT row with `formatDeduction` or "− n%" (802e377a3).
+Test: po-wizard-summary.test.tsx "shows a discount row with a minus sign" — failed before (Unable to find /Diskon: − Rp100\.000/), passes after; sibling "shows a percent discount with a minus sign and a percent charge without one".
+Verification: test:ui po-wizard-summary + po-editor.wizard.integration + po-editor.wo-single-approval.integration: 3 files, 48 passed; web typecheck (heap 8192) exit 0; live check of draft po-752c8fe4-b57 step 4 shows "Diskon: − Rp50.000". Backend discount suites (writers, lifecycle, calc, routes): 44 passed. The full gate follows in branch-finish §2.
+Security: none — checked: display-only change, React text rendering, treatment never sent (po-form-payload.ts:94-96), no new API call; check:security PASS (5 changed files, 1 security scope(s)); docs/reviews/2026-12-10-po-discount-summary-sign-fe-security.md.
+Review: PENDING
+Related risks: "Total PO goes up" was reported but not reproduced (9 live sequences, 44 backend tests); a production category "Diskon" still on LANDED_COST would add (Rollout step 3 of po-discount) — not checkable from this checkout. Typing a large value while the type is "Persentase" shows a negative payable preview until the type changes (the warning shows; the server refuses).
+Lessons: PENDING
+```
+
 QA report: PENDING
 
 Lessons: PENDING
