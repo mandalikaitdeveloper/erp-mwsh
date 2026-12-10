@@ -473,13 +473,15 @@ describe("the note on a date change (BR12, AC15, AC16, AC17)", () => {
         expect(response.status).toBe(200);
     });
 
-    test("the legacy reason field maps to the note", async () => {
+    test("the removed reason field is refused with 422 and the note is saved", async () => {
         const { po, shipment } = await seedDocumented();
 
-        const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { eta_date: "2026-12-28", reason: "Alasan lama" }));
+        const refused = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { eta_date: "2026-12-28", reason: "Alasan lama" }));
+        expect(refused.status).toBe(422);
 
+        const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { eta_date: "2026-12-28", note: "Catatan baru" }));
         expect(response.status).toBe(200);
-        expect((await shipmentsOf(po))[0]!.note).toBe("Alasan lama");
+        expect((await shipmentsOf(po))[0]!.note).toBe("Catatan baru");
     });
 });
 

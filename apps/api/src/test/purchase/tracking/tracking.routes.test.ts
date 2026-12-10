@@ -412,7 +412,7 @@ describe("POST /:poSlug/shipments", () => {
             code: "VALIDATION_ERROR",
             details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })],
         });
-        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02", reason: "Bonus supplier" }))).status).toBe(422);
+        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02", note: "Bonus supplier" }))).status).toBe(422);
         expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1000, { shipped_on: "2026-01-02" }))).status).toBe(201);
         expect((await send(tokens.writer, "POST", "/missing-po/shipments", shipmentBody(po, 5))).status).toBe(404);
     });
@@ -496,7 +496,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await send(tokens.writer, "PUT", productionPath, productionPayload)).status).toBe(200);
         const shipmentPayload = shipmentBody(active, 10, { reference: secrets[1] });
         const created = await body<{ slug: string }>(await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, shipmentPayload));
-        const correctionPayload = { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX", reason: secrets[2] };
+        const correctionPayload = { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX", note: secrets[2] };
         const correctionPath = `/${completed.po_slug}/shipments/${done.slug}`;
         expect((await send(tokens.writer, "PATCH", correctionPath, correctionPayload)).status).toBe(200);
 
@@ -512,7 +512,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, shipmentPayload)).status).toBe(200);
         expect((await send(tokens.writer, "PATCH", correctionPath, correctionPayload)).status).toBe(200);
         // Rejections add none: stale, missing reason, conflict, not editable, foreign child, invalid body.
-        expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 1, reference: "BL-X", reason: "x" })).status).toBe(409);
+        expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 1, reference: "BL-X", note: "x" })).status).toBe(409);
         expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 2, reference: "BL-Y" })).status).toBe(422);
         expect((await send(tokens.writer, "PUT", productionPath, { ...productionPayload, stage: "READY_TO_SHIP" })).status).toBe(409);
         expect((await send(tokens.writer, "POST", `/${completed.po_slug}/shipments`, shipmentBody(completed, 1))).status).toBe(409);
@@ -530,8 +530,8 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const noReason = await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX" });
         expect(noReason.status).toBe(422);
         expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai" });
-        expect((await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX", reason: "Salah input" })).status).toBe(200);
-        const blocked = await send(tokens.writer, "PATCH", `/${cancelled.po_slug}/shipments/${stopped.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", reason: "x" });
+        expect((await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX", note: "Salah input" })).status).toBe(200);
+        const blocked = await send(tokens.writer, "PATCH", `/${cancelled.po_slug}/shipments/${stopped.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", note: "x" });
         expect(blocked.status).toBe(409);
         expect(await errorBody(blocked)).toMatchObject({ code: "PO_NOT_EDITABLE" });
     });
@@ -555,6 +555,22 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/missing`, { ...base, eta_date: "2026-02-01" })).status).toBe(404);
         expect((await send(tokens.writer, "PATCH", path, { ...base, eta_date: "2026-02-01", items: [{ po_item_slug: other.po_item_slugs[0], quantity: 1 }] })).status).toBe(404);
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);
+    });
+
+    test("a create or update body with the removed reason field answers 422 VALIDATION_ERROR and writes nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
+        const before = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
+
+        const created = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { shipped_on: "2026-01-02", reason: "Catatan" }));
+        expect(created.status).toBe(422);
+        expect(await errorBody(created)).toMatchObject({ code: "VALIDATION_ERROR" });
+        const updated = await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", reason: "Catatan" });
+        expect(updated.status).toBe(422);
+        expect(await errorBody(updated)).toMatchObject({ code: "VALIDATION_ERROR" });
+
+        expect(await prisma.purchaseTrackingShipment.count()).toBe(1);
+        expect(await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).toEqual(before);
     });
 
     test("Q3: an update body with arrived_on answers 422 VALIDATION_ERROR and keeps the shipment unchanged", async () => {

@@ -816,7 +816,7 @@ const runCreateShipment = async (
     now: Date = new Date(),
     files?: ArrivalFilesInput,
 ): Promise<ShipmentResult> => {
-    const note = (body.note ?? body.reason)?.trim() || undefined;
+    const note = body.note?.trim() || undefined;
     const transport = body.transport_method.trim();
     const reference = body.reference?.trim() || null;
     const sjNumber = trimmedOrNull(body.sj_number) ?? null;
@@ -926,7 +926,7 @@ const runUpdateShipment = async (
     now: Date = new Date(),
     files?: ArrivalFilesInput,
 ): Promise<ShipmentResult> => {
-    const note = (body.note ?? body.reason)?.trim() || undefined;
+    const note = body.note?.trim() || undefined;
     const transport = body.transport_method?.trim();
     const reference = body.reference === undefined ? undefined : body.reference?.trim() || null;
     const sjNumber = trimmedOrNull(body.sj_number);

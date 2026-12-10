@@ -84,7 +84,7 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
   test("the over-shipment reason no longer allows an excess", async () => {
     const po = await seedCountPo(1000);
 
-    await expect(create(po, 1025, { shipped_on: "2026-01-02", reason: "Bonus supplier" })).rejects.toMatchObject(refusal("items.0.quantity", 1000));
+    await expect(create(po, 1025, { shipped_on: "2026-01-02", note: "Bonus supplier" })).rejects.toMatchObject(refusal("items.0.quantity", 1000));
 
     expect(await shipmentCount(po)).toBe(0);
   });
