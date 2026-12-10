@@ -174,7 +174,7 @@ export const createArrivalWithFile = async (
         idempotency_key: crypto.randomUUID(),
         expected_revision: 1,
         arrived_on: jakartaDate(),
-        qc_warehouse_slug: ctx.qcWarehouse.slug,
+        destination_warehouse_slug: ctx.destination.slug,
         ...sjData,
     }, over.actor ?? ARRIVAL_ACTOR, over.files ?? arrivalFiles());
     const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);

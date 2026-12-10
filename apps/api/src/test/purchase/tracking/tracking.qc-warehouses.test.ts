@@ -3,9 +3,12 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { ResponsePurchaseTrackingQcWarehouseListSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
+import { z } from "zod";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
+
+// T30: the removed shared schema of the old lookup. T31 replaces this file with the destination-warehouses test.
+const ResponsePurchaseTrackingQcWarehouseListSchema = z.array(z.object({ slug: z.string(), name: z.string() }));
 
 // bun test --serial src/test/purchase/tracking/tracking.qc-warehouses.test.ts
 // GET /api/app/purchase/tracking/qc-warehouses: receipt-flow BR17, AC22 (lists active QC_INCOMING, no Warehouse key)

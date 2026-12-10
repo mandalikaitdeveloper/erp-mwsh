@@ -1,6 +1,7 @@
-import { Prisma, type PurchaseOrderStatus, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
 import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
 import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
+import { warehouseDestinationKind } from "../../../../../lib/warehouse-destination.js";
 import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
     nextQcNumbers,
@@ -95,7 +96,10 @@ export type ArrivalIncomingInput = {
     poId: string;
     shipment: Pick<LockedArrivalShipment, "id" | "slug" | "reference">;
     items: ReadonlyArray<{ po_item_slug: string; quantity: Prisma.Decimal }>;
-    qc_warehouse_slug: string;
+    /** The destination of every item (BR12): an active STANDARD RM warehouse, by slug. */
+    destination_warehouse_slug: string;
+    /** Kertas Tester overrides (BR13) in request order: each takes an active STANDARD FG warehouse. */
+    destination_overrides: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug: string }>;
     /** The SJ number, or null when the arrival has none (BR2). */
     sj_number: string | null;
     /** The SJ date (YYYY-MM-DD), or null when the arrival has none (BR2). */
@@ -112,17 +116,81 @@ export type ArrivalIncomingInput = {
 
 export type ArrivalIncoming = { id: string; slug: string; incoming_number: string; status: QCIncomingStatus };
 
-/** The QC warehouse of an arrival, under the share lock: an active RAW_MATERIAL warehouse with the QC_INCOMING role. */
-async function resolveArrivalQcWarehouse(tx: QCClient, slug: string): Promise<string> {
-    const found = await tx.warehouse.findUnique({ where: { slug }, select: { id: true } });
-    if (!found) throw qcNotFound("Gudang QC tidak ditemukan");
-    await lockStockWarehouse(tx, found.id);
-    const row = await tx.warehouse.findUnique({ where: { id: found.id }, select: { id: true, type: true, stock_role: true, deleted_at: true } });
-    if (!row || row.deleted_at !== null) throw qcNotFound("Gudang QC tidak ditemukan");
-    if (row.stock_role !== "QC_INCOMING" || !row.type.includes("RAW_MATERIAL")) {
-        throw new ValidationError(invalidQcWarehouse().message, undefined, 422, "WAREHOUSE_STOCK_ROLE_INVALID");
-    }
+/**
+ * The QC warehouse of an arrival (A6, A7): the first active RAW_MATERIAL warehouse with the QC_INCOMING role, by name.
+ * The row is locked, then read again under the lock.
+ */
+async function resolveArrivalQcWarehouse(tx: QCClient): Promise<string> {
+    const candidate = await tx.warehouse.findFirst({
+        where: { stock_role: "QC_INCOMING", deleted_at: null, type: { has: "RAW_MATERIAL" } },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true },
+    });
+    if (!candidate) throw qcNotFound("Gudang QC tidak ditemukan");
+    await lockStockWarehouse(tx, candidate.id);
+    const row = await tx.warehouse.findFirst({
+        where: { id: candidate.id, stock_role: "QC_INCOMING", deleted_at: null, type: { has: "RAW_MATERIAL" } },
+        select: { id: true },
+    });
+    if (!row) throw qcNotFound("Gudang QC tidak ditemukan");
     return row.id;
+}
+
+type ArrivalDestination = { warehouse_id: string; kind: QCDestinationKind };
+
+const destinationRefused = (path: Array<string | number>, message: string, code: string): ValidationError =>
+    new ValidationError(message, [{ path, message }], 422, code);
+
+/** Reads the destination warehouses by slug, locks them in id order (D14), then reads them again under the locks. */
+async function lockDestinationWarehouses(tx: QCClient, slugs: readonly string[]) {
+    const ids = (await tx.warehouse.findMany({ where: { slug: { in: [...slugs] } }, select: { id: true } })).map((row) => row.id).sort();
+    for (const id of ids) await lockStockWarehouse(tx, id);
+    const rows = await tx.warehouse.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, slug: true, type: true, stock_role: true, deleted_at: true },
+    });
+    return new Map(rows.map((row) => [row.slug, row]));
+}
+
+/**
+ * The destination of every item (BR12, BR13, S10). The default destination must be an active STANDARD RM warehouse,
+ * else 422 WAREHOUSE_STOCK_ROLE_INVALID. An override is allowed only for a Kertas Tester item (RM with an active paired
+ * FG) and must be an active STANDARD FG warehouse; anything else answers 422 QC_DESTINATION_NOT_ALLOWED on that item.
+ */
+export async function resolveArrivalDestinations(
+    tx: QCClient,
+    input: { items: readonly ResolvedPoItem[]; destinationSlug: string; overrides: ArrivalIncomingInput["destination_overrides"] },
+): Promise<Map<string, ArrivalDestination>> {
+    const warehouses = await lockDestinationWarehouses(tx, [input.destinationSlug, ...input.overrides.map((row) => row.destination_warehouse_slug)]);
+    const defaultWarehouse = warehouses.get(input.destinationSlug);
+    if (!defaultWarehouse || warehouseDestinationKind(defaultWarehouse) !== "RM") {
+        throw destinationRefused(["destination_warehouse_slug"], "Gudang tujuan harus gudang RM aktif (STANDARD, tipe RAW_MATERIAL)", "WAREHOUSE_STOCK_ROLE_INVALID");
+    }
+    const destinations = new Map<string, ArrivalDestination>(
+        input.items.map((item) => [item.slug, { warehouse_id: defaultWarehouse.id, kind: "RM" }]),
+    );
+    const itemBySlug = new Map(input.items.map((item) => [item.slug, item]));
+    const rms = await tx.rawMaterial.findMany({
+        where: { id: { in: input.items.map((item) => item.rm_id) } },
+        select: { id: true, paired_fg_id: true, paired_fg: { select: { deleted_at: true } } },
+    });
+    const kertasTesterIds = new Set(rms.filter((rm) => rm.paired_fg_id !== null && rm.paired_fg?.deleted_at === null).map((rm) => rm.id));
+    for (const [index, override] of input.overrides.entries()) {
+        const item = itemBySlug.get(override.po_item_slug);
+        if (!item) {
+            throw destinationRefused(["items", index, "po_item_slug"], "Item PO tidak ada pada pengiriman ini", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        const path = ["items", index, "destination_warehouse_slug"];
+        if (!kertasTesterIds.has(item.rm_id)) {
+            throw destinationRefused(path, "Item ini bukan Kertas Tester; tujuannya hanya gudang RM", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        const warehouse = warehouses.get(override.destination_warehouse_slug);
+        if (!warehouse || warehouseDestinationKind(warehouse) !== "FG") {
+            throw destinationRefused(path, "Tujuan Kertas Tester harus gudang FG aktif (STANDARD, tipe FINISH_GOODS)", "QC_DESTINATION_NOT_ALLOWED");
+        }
+        destinations.set(item.slug, { warehouse_id: warehouse.id, kind: "FG" });
+    }
+    return destinations;
 }
 
 /**
@@ -175,8 +243,9 @@ export async function createIncomingAttachments(
 }
 
 /**
- * Creates the QC incoming of one Tracking arrival: SJ qty and allocation equal the shipment quantity, no destination
- * (BR7), linked to the shipment (BR9). The caller holds the PO and shipment locks and writes the tracking rows.
+ * Creates the QC incoming of one Tracking arrival: SJ qty and allocation equal the shipment quantity, the destination of
+ * every item (BR12, BR13), coverage rule DIRECT (part B), linked to the shipment (BR9). The caller holds the PO and
+ * shipment locks and writes the tracking rows.
  */
 export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncomingInput): Promise<ArrivalIncoming> {
     const po = await lockPurchaseOrder(tx, input.poId);
@@ -184,8 +253,13 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
     const items = await resolvePoItems(tx, po.id, input.items.map((item) => item.po_item_slug));
     const requested = new Map(input.items.map((item) => [item.po_item_slug, item.quantity]));
     const [incomingNumber] = await nextQcNumbers(tx, "QCI");
-    const qcWarehouseId = await resolveArrivalQcWarehouse(tx, input.qc_warehouse_slug);
+    const qcWarehouseId = await resolveArrivalQcWarehouse(tx);
     await assertArrivalRoom(tx, items, requested);
+    const destinations = await resolveArrivalDestinations(tx, {
+        items,
+        destinationSlug: input.destination_warehouse_slug,
+        overrides: input.destination_overrides,
+    });
 
     const sjNumber = input.sj_number?.trim() || null;
     const incoming = await tx.qCIncoming.create({
@@ -196,6 +270,8 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             po_id: po.id,
             tracking_shipment_id: input.shipment.id,
             qc_warehouse_id: qcWarehouseId,
+            // Part B: the stock of a DIRECT arrival posts on the item destination at Terima Fisik (BR15).
+            coverage_rule: "DIRECT",
             sj_number: sjNumber,
             sj_date: input.sj_date ? new Date(`${input.sj_date}T00:00:00.000Z`) : null,
             notes: input.notes?.trim() || null,
@@ -207,16 +283,21 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
         select: { id: true, slug: true, incoming_number: true, status: true },
     });
     await tx.qCIncomingItem.createMany({
-        data: items.map((item) => ({
-            slug: `qcii-${crypto.randomUUID()}`,
-            incoming_id: incoming.id,
-            po_id: po.id,
-            po_item_id: item.id,
-            rm_id: item.rm_id,
-            uom_snapshot: item.rm_uom_snapshot,
-            sj_qty: requested.get(item.slug)!,
-            allocated_qty: requested.get(item.slug)!,
-        })),
+        data: items.map((item) => {
+            const destination = destinations.get(item.slug)!;
+            return {
+                slug: `qcii-${crypto.randomUUID()}`,
+                incoming_id: incoming.id,
+                po_id: po.id,
+                po_item_id: item.id,
+                rm_id: item.rm_id,
+                uom_snapshot: item.rm_uom_snapshot,
+                sj_qty: requested.get(item.slug)!,
+                allocated_qty: requested.get(item.slug)!,
+                destination_warehouse_id: destination.warehouse_id,
+                destination_kind: destination.kind,
+            };
+        }),
     });
     const attachments = await createIncomingAttachments(tx, {
         incomingId: incoming.id,

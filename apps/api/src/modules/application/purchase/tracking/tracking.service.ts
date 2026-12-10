@@ -47,7 +47,6 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingProductionDTO,
-    type ResponsePurchaseTrackingQcWarehouseListDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
 } from "./tracking.schema.js";
@@ -275,7 +274,8 @@ export const list = async (
 // The list feeds one select, so a hard cap bounds the read and there is no paging.
 const QC_WAREHOUSE_OPTION_LIMIT = 100;
 
-export const listQcWarehouses = (): Promise<ResponsePurchaseTrackingQcWarehouseListDTO> =>
+// T30: the removed contract type is replaced by this local shape until T31 replaces the route.
+export const listQcWarehouses = (): Promise<Array<{ slug: string; name: string }>> =>
     prisma.warehouse.findMany({
         where: { stock_role: "QC_INCOMING", deleted_at: null },
         select: { slug: true, name: true },
@@ -841,8 +841,8 @@ const runArriveShipment = async (
     const read = await readArrivalFiles(entries);
     const hash = hashRequest({
         action: "SHIPMENT_ARRIVE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
-        arrived_on: body.arrived_on, qc_warehouse_slug: body.qc_warehouse_slug, sj_number: sjNumber, sj_date: body.sj_date, notes: notes ?? null,
-        files: arrivalFilesHash(read),
+        arrived_on: body.arrived_on, destination_warehouse_slug: body.destination_warehouse_slug, destinations: destinationsOf(body),
+        sj_number: sjNumber, sj_date: body.sj_date, notes: notes ?? null, files: arrivalFilesHash(read),
     });
     const lookup = async (): Promise<ArrivalResult | undefined> => {
         const replay = await findStoredResponse(prisma, known.id, { actor, idempotencyKey: body.idempotency_key, hash });
@@ -861,6 +861,12 @@ const runArriveShipment = async (
 };
 
 type KnownArrivalPo = Awaited<ReturnType<typeof findArrivalPo>>;
+
+// The destinations of the request for the replay hash, sorted by item, so the order of the items does not change the hash (S11).
+const destinationsOf = (body: RequestPurchaseTrackingArrivalDTO) =>
+    (body.items ?? [])
+        .map((row) => ({ po_item_slug: row.po_item_slug, destination_warehouse_slug: row.destination_warehouse_slug }))
+        .sort((a, b) => a.po_item_slug.localeCompare(b.po_item_slug));
 
 const storeAndArrive = async (
     known: KnownArrivalPo,
@@ -925,7 +931,8 @@ const executeArrival = (poSlug: string, shipmentSlug: string, body: RequestPurch
                 poId: po.id,
                 shipment,
                 items: allocations.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
-                qc_warehouse_slug: body.qc_warehouse_slug,
+                destination_warehouse_slug: body.destination_warehouse_slug,
+                destination_overrides: body.items ?? [],
                 sj_number: sjNumber,
                 sj_date: body.sj_date ?? null,
                 notes,
