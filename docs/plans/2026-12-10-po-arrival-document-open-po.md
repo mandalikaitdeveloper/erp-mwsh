@@ -223,3 +223,6 @@ Notes:
 | review-CODE branch | r2 | codex:gpt-6-luna (medium), cli read-only | d3bff7d8d | CODE, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-branch-r2.md` |
 | review-DESIGN B | r1 | codex:gpt-6-luna (high), cli | 1231bba1d | DESIGN part B | REVISE, 2 high, 3 medium, 1 low | `docs/reviews/2026-12-10-po-arrival-document-open-po-partb-design-r1.md`; all accepted, fixed 38f9ee257 |
 | review-PLAN B | r1 | codex:gpt-6-luna (high), cli | 1231bba1d | PLAN part B | REVISE, 4 medium | `docs/reviews/2026-12-10-po-arrival-document-open-po-partb-plan-r1.md`; all accepted, fixed 38f9ee257 |
+| review-DESIGN+PLAN B | r2 | codex:gpt-6-luna (high), cli | 38f9ee257+ | delta | REVISE, 1 medium (T42 AC40) | `docs/reviews/2026-12-10-po-arrival-document-open-po-partb-r2.md` |
+| review-DESIGN+PLAN B | r3 | codex:gpt-6-luna (high), cli | 271364c09 | delta, fix-only | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-partb-r3.md` |
+| self-review ARC (part B) | – | claude:opus | 271364c09 | feature-plan checklist + plan-checks (part B) | pass | BR12–BR22, AC29–AC40, AB7–AB9 mapped to T29–T43; N5 callers listed; ownership covers part B paths |
