@@ -323,6 +323,8 @@ export const ResponsePurchaseTrackingQcIncomingSchema = z.object({
   code: z.string(),
   // Additive (single form): the QC incoming number shown in the toast and the list.
   incoming_number: z.string().optional(),
+  // Additive: the incoming version, for a stored-document delete without `qc:incoming:read`.
+  version: z.number().int().optional(),
   status: QCIncomingStatusEnumSchema,
 });
 export type ResponsePurchaseTrackingQcIncomingDTO = z.infer<typeof ResponsePurchaseTrackingQcIncomingSchema>;
