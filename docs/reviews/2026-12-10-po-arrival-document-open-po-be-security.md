@@ -143,3 +143,116 @@ Routes reviewed: 3 mutating routes in scope and their siblings in the same modul
 The fix launch ran the tests of `src/test/qc`, `src/test/purchase`, and `src/test/inventory/fg` (2685 pass, 0 fail), typecheck, `check:conventions`, `check:arch`, and `check:parity`. It did not run `bun run check:security` or `bun run check:audit`. The orchestrator runs `check:security`. `check:audit` was not run because no dependency changed.
 
 Branch scan (orchestrator O7 baseline, integrated branch at 1aa5cef5c): `security-quality: PASS (147 changed files, 2 security scope(s))`.
+
+---
+
+# Part B: be track of po-arrival-document-open-po (DIRECT flow)
+
+Date: 2026-12-10
+Branch: bugfix/po-arrival-document-open-po-be
+Diff: `git diff 0953ec24d..HEAD -- apps/api` (T30 949e0b3d5, T31 80338552f, T32 39ea33abe, T33 fe7b72aa5, FS01-B1 29a7cd457, T34 57be34d49)
+Position: BE
+Checkpoint: T35 of docs/plans/2026-12-10-po-arrival-document-open-po.md
+Skill: backend-security-review
+Reviewed HEAD: 57be34d49
+
+Scope: apps/api (purchase/tracking, purchase/internal, qc/incoming, qc/internal, qc/handover, qc/issue, lib/warehouse-destination.ts, lib/stock-ledger.ts use)
+Findings: 2, both Low. Severity count: High 0, Medium 0, Low 2. Fixed: 2 (commit ba319ed0e, dispatch BE-B fix). Open: 1 path of BE-B-02 (handover pair, see the disposition).
+- BE-B-01 Low: hand-thrown 500 with a custom code (E rule). `apps/api/src/modules/application/qc/internal/direct-stock.shared.ts:33` (`QC_LOT_DESTINATION_MISSING`).
+- BE-B-02 Low: the Kertas Tester pair check reads `deleted_at` only, not the FG `status`. `apps/api/src/modules/application/qc/incoming/incoming.service.ts` (`resolveReceiveDestinations`, the `pairedRmIds` set) and `apps/api/src/modules/application/qc/handover/internal/fg-pair.shared.ts:44`.
+- Verification item (not counted): `postDirectStock` locks its warehouses in entry order, not sorted by id (`direct-stock.shared.ts:69`). See the verification item below.
+
+Remediation: commit ba319ed0e (`fix(qc): destination lookup out of src/lib, lock DIRECT destinations, active pair check, internal error`). BE-B-01 and the arrival and receive paths of BE-B-02 are fixed, each test first. See the dispositions below.
+
+## Scope of the walk
+
+Routes reviewed (new or changed in the diff):
+- GET `/api/app/purchase/tracking/destination-warehouses`: `requirePerm(purchase.trackingWrite)` and `requirePerm(qc.incomingCreate)`, both required (`tracking.route.ts:55` to `:60`). Tests: 401, 403 per missing key, 200 (`tracking.destination-warehouses.test.ts`).
+- GET `/api/app/qc/incoming/destination-warehouses`: `requirePerm(qc.incomingReceive)` (`incoming.route.ts`, before `/:slug`). Tests: 401, 403, 200 with the receive key only, list equal to the tracking lookup (`incoming.destination-warehouses.test.ts`, FS01-B1).
+- POST arrival `/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` (multipart): changed destination handling. Unchanged gate.
+- POST `/api/app/qc/incoming/:slug/receive` (multipart, `qc.incomingReceive`): DIRECT branch, per-row destination (BR14).
+- POST counts, decisions, corrections (`qc.incomingCount`, `qc.incomingDecide`, `qc.incomingCorrect` or count): DIRECT branches at `incoming.service.ts` (postCounts, decisions, corrections).
+- Handover create and revise, issue post and reverse: DIRECT refusal and DIRECT posting branches.
+- Sibling routes not changed by this diff were not walked route by route. Their gates are unchanged.
+
+## Findings detail
+
+### BE-B-01 Low: hand-thrown 500 (errors rule: never throw a 500 by hand)
+
+- Path: `apps/api/src/modules/application/qc/internal/direct-stock.shared.ts:33` (`directTargets`).
+- Evidence: `throw new AppError("Lot belum memiliki gudang tujuan", 500, "QC_LOT_DESTINATION_MISSING")`. The message leaks no data. The rule `.agents/skills/backend-dev-flow/references/errors.md` forbids a hand-thrown 500. This is the same class as BE-SEC-02 of Part A. The helper runs on the DIRECT receive, count, decision, correction, handover, and issue paths, so a broken row turns those requests into 500 responses.
+- Impact: availability and error-rule drift. Not a data exposure. The database does not yet guarantee `destination_warehouse_id` on a DIRECT lot (the receive sets it in code).
+- Fix: throw a plain `Error` with an internal message after the guard, and let `errorHandler` render the generic 500. Or add a CHECK constraint (owner decision, D13) and keep the guard.
+- Disposition: ACCEPTED, fixed in ba319ed0e. `directTargets` throws a plain `Error`; `errorHandler` answers the generic 500. Test: `incoming.direct-lot-destination.test.ts` (RED first: the route answered the internal text; GREEN after).
+
+### BE-B-02 Low: pair check ignores FG status
+
+- Path: `apps/api/src/modules/application/qc/incoming/incoming.service.ts` (`resolveReceiveDestinations`, `pairedRmIds`) and `apps/api/src/modules/application/qc/handover/internal/fg-pair.shared.ts:44` (`resolvePairedFgs`). The arrival path (`incoming-arrival.shared.ts`, the Kertas Tester override) has the same rule; I did not read it line by line in this checkpoint.
+- Evidence: both checks use `paired_fg_id` and `paired_fg.deleted_at === null` only. `FGStatus` (`schema.prisma:422`) also holds `PENDING`, `DISCONTINUE`, and `NEW_LAUNCHING`. An FG with status `DISCONTINUE` can still receive a DIRECT Kertas Tester quantity (BR14 says "FG aktif").
+- Impact: stock of a discontinued FG can grow through a new receipt. The definition of "active pair" in `handover-to-fg` predates this diff, so the rule is consistent with the older flow. The gap is in the definition, not in the new code.
+- Fix: decide the definition with the owner. Either keep "not deleted" (and state it in `data.md`), or add `status` in the (ACTIVE) set to both checks and to the arrival check.
+- Disposition: ACCEPTED, fixed in ba319ed0e for the arrival override and the receive. The active set is ACTIVE, FAVOURITE, NEW_LAUNCHING; PENDING and DISCONTINUE are refused. The set is my reading of FG_STATUS, not an approved rule: the owner confirms it. Test: `incoming.direct-destination.test.ts` (RED first for PENDING, DISCONTINUE at arrival and receive; deleted pair refused).
+- Still open: `resolvePairedFgs` (`handover/internal/fg-pair.shared.ts:44`) was not changed. It still checks `deleted_at` only. It serves the DIRECT lot posting of counts, decisions, and issues. This dispatch scope excluded it. Owner decision and a follow-up fix are needed.
+
+## Dispositions added in the fix dispatch
+
+- beb-s1 (A08): the destination list moved to `qc/internal/destination-warehouse.shared.ts`. `src/lib/warehouse-destination.ts` keeps only the pure `warehouseDestinationKind`.
+- beb-s2 (D14): a DIRECT receive locks every distinct destination in sorted id order inside the transaction (`resolveReceiveDestinations`, already in place). The role and kind are read after the lock. New: a row without a QC change must keep the kind of its arrival (`stored_kind`), else `WAREHOUSE_STOCK_ROLE_INVALID`. Tests: QC_INCOMING, deleted, and FG-only after the arrival are refused and post nothing.
+- beb-s3 (T01): the forecast test asserts `in_qc_quantity` is present and 0.
+
+## Verification item (not counted)
+
+- `apps/api/src/modules/application/qc/internal/direct-stock.shared.ts:69`: `postDirectStock` locks the warehouses of its entries in iteration order, not sorted by id. The lock order of D14 (lots, then warehouses sorted) holds in `receive` (`resolveReceiveDestinations` locks sorted ids first, so the later locks are no-ops in the same transaction). Callers in issue, counts, decisions, and corrections do not pre-lock sorted. The lock is `FOR SHARE` on `warehouses`, which only conflicts with a `FOR UPDATE` on the same warehouse row. I did not find a `FOR UPDATE` on warehouses in this diff. Verify the stock row lock order in `postStockEntries` before close.
+- Disposition: BY DESIGN for the receive path; open verification for the other callers.
+
+## Checked, no issue
+
+- Authorization: the two lookups have the keys listed above; no route changed its key. The tracking lookup needs both keys (AND), so a QC-only or tracking-only token gets 403 (tests present).
+- Server-side destination validation (S10, client sends slugs only): the default arrival destination must be an active STANDARD RM warehouse (`resolveArrivalDestinations`, `warehouseDestinationKind`). A receive row destination goes through `resolveReceiveDestinations`: role STANDARD, not deleted, type RM or FG, FG only with a Kertas Tester pair, one warehouse per PO item. Refusals use fixed Indonesian messages (422, `WAREHOUSE_STOCK_ROLE_INVALID`, `QC_DESTINATION_NOT_ALLOWED`).
+- Stock integrity: DIRECT postings run in the caller's `prisma.$transaction` (`settleMutation`). Lock order on receive: PO (`lockPurchaseOrder`), incoming (`lockIncoming`), destination warehouses (sorted ids), ledger. The ledger keeps `negativeBalance` at its default `reject`. `negativeBalance: "allow"` appears only in the integration path that owns it (`stock-ledger.ts:146`); no DIRECT call sets it.
+- Idempotency hash (S11): the receive hash includes each row's `destination_warehouse_slug` when the request sends it (`receiveItemsHash`). The arrival hash includes `destinations` (`destinationsOf`, `tracking.service.ts:844`). A replay returns the stored result before any write.
+- Posted records (S13): no delete or update of a posted receipt, lot movement, or stock row in the diff. Corrections are new rows (`receive_corrections`). Handover item rewrite (`handover.service.ts:524`) runs only in `REVISABLE` statuses, and the DIRECT refusal runs again there (`assertNotDirectSource`, line 493).
+- Handover refuses DIRECT (HANDOVER_SOURCE_DIRECT, 422): `assertNotDirectSource` runs on create (line 430) and on revise (line 493).
+- N+1: the tracking `paired_fg` comes from the same `findMany` include (`tracking.service.ts:100`, `:130`). `resolvePairedFgs` and `directTargets` run one query per call. The destination list is one query with `take: 100`. The per-warehouse lock loops run over at most two warehouses (receive, arrival) or the distinct destinations of one request, not over rows.
+- Error leakage: new messages are fixed text. No Prisma text reaches the client. The one hand-thrown 500 is BE-B-01.
+- Raw SQL: the one new raw statement (`issue.service.ts:312`, `applyLotChanges`) is a tagged template with `Prisma.join` and typed casts. No `$queryRawUnsafe`.
+- Dependencies: no `package.json` or lock file changed in the diff. `check:audit` not required.
+
+## Abuse-case walk
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| GET tracking/destination-warehouses | n/a | n/a | ok (403 without both keys) | n/a | n/a | n/a | n/a |
+| GET qc/incoming/destination-warehouses | n/a | n/a | ok (403 without receive key) | n/a | n/a | n/a | n/a |
+| POST tracking arrival (multipart) | ok (server computes kind, destination check) | ok (hash covers destinations, RW-SF3 lock) | ok (trackingWrite) | ok (PO scope) | ok (room check, no clamp) | n/a | not re-verified in this checkpoint (file path unchanged from Part A) |
+| POST qc/incoming/:slug/receive | ok (server destination check, pair check) | ok (hash covers destinations) | ok (receive key, category check) | ok (lock, 404 for unknown slug) | ok (whole quantity for FG) | ok (new rows only) | ok (SJ file check) |
+| POST handover create / revise | ok | ok (concurrent check) | ok (existing gates) | ok | ok | ok (REVISABLE only) | n/a |
+
+## Coverage (owasp.md)
+
+- Idempotency: found: none. Checked: the receive and arrival hashes include destinations when sent; replay precedes writes; no new idempotent route without a key (the two lookups are reads).
+- Race conditions: not found. Checked: receive and arrival lock the PO and the incoming before the check; the warehouse locks are shared; the verification item above remains for the non-receive callers.
+- N+1: not found. Checked: paired FG and destinations loaded in one query each; the lock loops are bounded by the warehouses of one request.
+- A01 Access control / API1 / API5 / API7: not found. The two lookups are gated (AND for tracking). Tenant isolation: n/a (S09). No fetch of a user URL (API7 n/a).
+- A02 Misconfiguration / API8: not found. No CORS, header, or debug change in the diff.
+- A03 Supply chain: n/a. No dependency change in the diff.
+- A04 Cryptography: n/a. No secret, key, or token handling changed.
+- A05 Injection: not found. The new raw SQL is tagged; error text is static; no user text in a log string in the new code.
+- A06 Insecure design / API6: BE-B-02 (pair definition). Otherwise not found. Server-computed kind, status, and actor.
+- A07 Authentication / API2: n/a. No login or refresh change.
+- A08 Data integrity: not found. Posted rows append-only; corrections are rows; DIRECT refusal in handover.
+- A09 Logging and alerting: not found. The new handlers log no user text in a message string. Alerting: no rule (owner).
+- A10 Exceptional conditions: BE-B-01 (hand-thrown 500).
+- API3 Object properties: not found. Bodies validated; response DTOs mapped; no client-set destination kind.
+- API4 Resource consumption: not found. The destination list has `take: 100`; receive and arrival have item caps (100) and body limits (multipart).
+- API9 Inventory: not found. The two lookups are `/api/app/*` routes, not integration routes; no OpenAPI entry is required (S24 applies to integration).
+- API10 Third-party APIs: n/a. No third-party call in the diff.
+
+## Re-review
+
+- Automated scan: not run in this checkpoint. The orchestrator runs `check:security` (O7) and checks the evidence.
+- Tests: not run in this checkpoint. The T34 run (qc/incoming, purchase/tracking, forecast/rm) was green in commit 57be34d49.
+
+## Status
+
+Status: OPEN. BE-B-01 is fixed. BE-B-02 is fixed for the arrival override and the receive; the handover pair path (`resolvePairedFgs`) stays open with an owner decision. Part A status stays as written above.

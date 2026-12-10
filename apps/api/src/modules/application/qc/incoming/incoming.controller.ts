@@ -21,6 +21,10 @@ export const listHandler = async (c: QCContext) => {
     return sendSuccess(c, await incomingService.list(query, c.get("user")), 200);
 };
 
+// FS01-B1: Terima Fisik destinations (BR14). The route guard is qc:incoming:receive.
+export const listDestinationWarehousesHandler = async (c: QCContext) =>
+    sendSuccess(c, await incomingService.listDestinationWarehouses(), 200);
+
 export const detailHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     return sendSuccess(c, await incomingService.detail(slug, c.get("user")), 200);

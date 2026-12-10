@@ -23,7 +23,7 @@ import {
     detailHandler,
     listChangesHandler,
     listHandler,
-    listQcWarehousesHandler,
+    listDestinationWarehousesHandler,
     listShipmentsHandler,
     setProductionHandler,
     shipmentHandler,
@@ -50,12 +50,12 @@ const limitBody = () => bodyLimit({
 
 const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
     .get("/", requirePerm(PERMISSIONS.purchase.trackingRead), validate("query", QueryPurchaseTrackingSchema, 400), listHandler)
-    // Static path before `/:poSlug`. The Tandai Tiba keys gate it; the caller holds no Warehouse key (BR17, AC22, AC23).
+    // Static path before `/:poSlug`. The Tandai Tiba keys gate it; the caller holds no Warehouse key (BR12, AC29).
     .get(
-        "/qc-warehouses",
+        "/destination-warehouses",
         requirePerm(PERMISSIONS.purchase.trackingWrite),
         requirePerm(PERMISSIONS.qc.incomingCreate),
-        listQcWarehousesHandler,
+        listDestinationWarehousesHandler,
     )
     .get(
         "/:poSlug",

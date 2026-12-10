@@ -21,6 +21,7 @@ import {
     createHandler,
     decisionHandler,
     detailHandler,
+    listDestinationWarehousesHandler,
     listHandler,
     receiveHandler,
     updateHandler,
@@ -77,6 +78,8 @@ const incomingBodyLimit = bodyLimit({
 
 incomingRoute.get("/", requirePerm(PERMISSIONS.qc.incomingRead), validate("query", QueryQCIncomingSchema), listHandler);
 incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBodyLimit, validate("json", CreateIncomingSchema), createHandler);
+// FS01-B1: static path, registered before `/:slug`. Guard is the receive key only (BR14, S01).
+incomingRoute.get("/destination-warehouses", requirePerm(PERMISSIONS.qc.incomingReceive), listDestinationWarehousesHandler);
 incomingRoute.get("/:slug", requirePerm(PERMISSIONS.qc.incomingRead), validate("param", ParamQCIncomingSchema), detailHandler);
 incomingRoute.patch(
     "/:slug",

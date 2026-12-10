@@ -119,7 +119,12 @@ describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
 describe("AC28: the anchor-group member cover reads Open PO without the received, uncounted quantity (BR6)", () => {
     test("AC28: Kertas Tester member with PO 100 and 60 received into a kind FG incoming, not counted, covers 100 pcs (not 160)", async () => {
         const ctx = await seedKtContext({ ordered: [100] });
-        const { incoming: arrived } = await createArrivalWithFile(ctx, { qty: 60 });
+        // BR12: the default destination is an RM warehouse; the Kertas Tester item goes to the FG warehouse by override.
+        const { incoming: arrived } = await createArrivalWithFile(ctx, {
+            qty: 60,
+            destination_warehouse_slug: ctx.po.warehouse_slug,
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, destination_warehouse_slug: ctx.destination.slug }],
+        });
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } });
         const received = (await incomingService.receive(arrived.slug, {
             expected_version: arrived.version, expected_po_version: po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
