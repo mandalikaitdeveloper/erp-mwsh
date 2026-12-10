@@ -320,4 +320,7 @@ Then T23–T26 (QA) run as planned, and `branch-finish` pushes to `feature/qc-sa
 | self-review FE | T29 | claude:claude-opus-5-5 | b15fa9e38 | Self-review checklist (FE) | – | Receive slot (FS12-1) and decision recovery (L472) in one page hook option; no wire schema copy |
 | task | T23, T24 | claude:claude-opus-5-5 (QA mikaeladityan) | 80d22783b → 7366d6abb | QA report; AC23 API test added | 0 | BB1–BB37 and WB1–WB22 PASS; Q1–Q3 fixed; no live browser (policy) |
 | self-review QA | T25 | claude:claude-opus-5-5 | 7366d6abb | `docs/qa/README.md` checklist | – | Every AC and BR has a row with a grep-able test title; findings match the review records |
+| verify | T30 (final) | claude:claude-opus-5-5 | 95747b63e (+ test-only 80d22783b) | /tmp/qcss-merge/verify.sh: check:bun, test:ui, api gate, shared gate, parity, test:migration, check:security, web gate, api test | 0 | ui 840; api gate 74; shared 2377; migration 527 pass, 3 skip (pre-existing, purchase-index-plans); security PASS (148 files); web logic 4745; api 9850 pass, 0 fail (includes the s01-F1 row and the QA AC23 test) |
+| review-QA (final) | 1 | codex:gpt-6-luna medium | 7366d6abb | QA report, ledger, records | REVISE, 1 | F1 (WB evidence without exact titles and paths) accepted, fixed in 91e90875f ([r1](../reviews/2026-12-10-qc-sampling-standard-simplify-qa-final-r1.md)) |
+| review-QA (final) | 2 | codex:gpt-6-luna medium | 91e90875f | delta | APPROVED, 0 | ([r2](../reviews/2026-12-10-qc-sampling-standard-simplify-qa-final-r2.md)); QA sign-off waits for the end stop (T26) |
 
