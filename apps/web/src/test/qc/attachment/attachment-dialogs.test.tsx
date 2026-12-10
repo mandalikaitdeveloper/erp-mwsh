@@ -461,17 +461,39 @@ describe("AttachmentList", () => {
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
     });
 
-    it("disables Hapus on the only Surat Jalan row and explains why", async () => {
-        renderList();
+    it("AC13: disables Hapus on the only arrival file, a Surat Jalan row, and explains why", async () => {
+        renderList({ attachments: [sj, other] });
 
         const menu = await openActions("Surat Jalan SJ-001");
         const button = within(menu).getByRole("menuitem", { name: /Hapus/ });
         expect(button.getAttribute("aria-disabled")).toBe("true");
-        expect((await screen.findAllByText("Minimal satu file Surat Jalan harus ada")).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText("Minimal satu file Surat Jalan atau Packing List harus tetap ada")).length).toBeGreaterThan(0);
+    });
+
+    it("AC13: hides Hapus on the only Packing List file before the receive and keeps Hapus on the Lainnya file", async () => {
+        renderList({ attachments: [packing, other] });
+
+        const menu = await openActions("Packing List SJ-001");
+        expect(within(menu).getByRole("menuitem", { name: /Hapus/ }).getAttribute("aria-disabled")).toBe("true");
+        expect((await screen.findAllByText("Minimal satu file Surat Jalan atau Packing List harus tetap ada")).length).toBeGreaterThan(0);
+        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+        const otherMenu = await openActions("Foto kemasan");
+        expect(within(otherMenu).getByRole("menuitem", { name: /Hapus/ }).getAttribute("aria-disabled")).toBeNull();
+    });
+
+    it("AC14: enables Hapus on the Surat Jalan row and on the Packing List row when both files exist", async () => {
+        renderList();
+
+        for (const title of ["Surat Jalan SJ-001", "Packing List SJ-001"]) {
+            const menu = await openActions(title);
+            expect(within(menu).getByRole("menuitem", { name: /Hapus/ }).getAttribute("aria-disabled")).toBeNull();
+            fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        }
     });
 
     it("does not open the delete dialog from the disabled row", async () => {
-        renderList();
+        renderList({ attachments: [sj, other] });
 
         const menu = await openActions("Surat Jalan SJ-001");
         fireEvent.click(within(menu).getByRole("menuitem", { name: /Hapus/ }));
@@ -492,17 +514,10 @@ describe("AttachmentList", () => {
 
     it("ignores a deleted Surat Jalan row when it counts the active ones", async () => {
         const deleted = { ...attachmentOf("att-sj0", "Surat Jalan lama", "SURAT_JALAN"), deleted_at: new Date("2026-11-20T04:00:00.000Z") };
-        renderList({ attachments: [deleted, sj, packing] });
+        renderList({ attachments: [deleted, sj] });
 
         const menu = await openActions("Surat Jalan SJ-001");
         expect(within(menu).getByRole("menuitem", { name: /Hapus/ }).getAttribute("aria-disabled")).toBe("true");
-    });
-
-    it("an arrival without any Surat Jalan file (before this change) keeps Hapus on its other files", async () => {
-        renderList({ attachments: [packing, other] });
-
-        const menu = await openActions("Packing List SJ-001");
-        expect(within(menu).getByRole("menuitem", { name: /Hapus/ }).getAttribute("aria-disabled")).toBeNull();
     });
 
     it("opens the delete dialog for an allowed row", async () => {
@@ -532,7 +547,6 @@ describe("AttachmentDeleteDialog", () => {
     const attachment = { slug: "att-1", title: "Foto SJ" } as ResponseQCAttachmentDTO;
 
     it.each([
-        ["QC_SJ_DOCUMENT_REQUIRED", 400, "Minimal satu file Surat Jalan harus ada"],
         ["QC_ATTACHMENT_LOCKED", 409, "Lampiran tidak dapat dihapus setelah kedatangan diterima"],
     ])("maps %s to the wording of ui.md on the dialog", async (code, status, text) => {
         vi.mocked(attachmentService.remove).mockRejectedValueOnce(new ApiClientError(status, "server message", { code }));
@@ -546,6 +560,20 @@ describe("AttachmentDeleteDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
 
         expect((await screen.findByRole("alert")).textContent).toBe(text);
+    });
+
+    it("AC13: shows the refusal that one Surat Jalan or Packing List file must stay", async () => {
+        vi.mocked(attachmentService.remove).mockRejectedValueOnce(new ApiClientError(400, "server message", { code: "QC_ARRIVAL_DOCUMENT_REQUIRED" }));
+        const { wrapper } = setupQueryClient();
+        render(
+            <AttachmentDeleteDialog open onOpenChange={vi.fn()} attachment={attachment} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={2} />,
+            { wrapper },
+        );
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Salah unggah" } });
+        fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+
+        expect((await screen.findByRole("alert")).textContent).toBe("Minimal satu file Surat Jalan atau Packing List harus tetap ada");
     });
 
     it("shows an API issue without a form field on the dialog", async () => {

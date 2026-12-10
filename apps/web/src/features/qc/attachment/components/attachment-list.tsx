@@ -19,7 +19,7 @@ import type { QCAttachmentOwnerTypeDTO, QCIncomingStatusDTO } from "@erp/shared/
 import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
 import { formatAuditTime } from "@/features/qc/components/qc-ui";
 import { useAttachmentDownload } from "../use.attachment";
-import { AttachmentDeleteDialog } from "./attachment-delete-dialog";
+import { AttachmentDeleteDialog, LAST_ARRIVAL_FILE_MESSAGE } from "./attachment-delete-dialog";
 import { AttachmentPreviewDialog } from "./attachment-preview-dialog";
 import { navigateToAttachment } from "./attachment-download";
 
@@ -31,8 +31,6 @@ function IconAction({ label, children }: { label: string; children: ReactNode })
     </Tooltip>
   );
 }
-
-const LAST_SJ_HINT = "Minimal satu file Surat Jalan harus ada";
 
 export function AttachmentList({
   attachments,
@@ -66,9 +64,12 @@ export function AttachmentList({
 
   const isIncoming = ownerType === "INCOMING";
   const deletable = canDelete && (!isIncoming || incomingStatus === "AWAITING_RECEIPT");
-  // The only active Surat Jalan file stays: the API refuses its delete (QC_SJ_DOCUMENT_REQUIRED).
-  const activeSJ = attachments.filter((attachment) => attachment.deleted_at === null && attachment.document_type === "SURAT_JALAN");
-  const lastSJSlug = isIncoming && activeSJ.length === 1 ? activeSJ[0]?.slug : undefined;
+  // BR5: before the receive, a delete that leaves no active Surat Jalan or Packing List file is refused.
+  // The API refuses the same delete with QC_ARRIVAL_DOCUMENT_REQUIRED.
+  const arrivalFiles = attachments.filter((attachment) => attachment.deleted_at === null
+    && (attachment.document_type === "SURAT_JALAN" || attachment.document_type === "PACKING_LIST"));
+  const refusesDelete = (attachment: ResponseQCAttachmentDTO): boolean =>
+    isIncoming && !arrivalFiles.some((file) => file.slug !== attachment.slug);
 
   const downloadAttachment = (attachment: ResponseQCAttachmentDTO) => {
     download.mutate(
@@ -157,10 +158,10 @@ export function AttachmentList({
                               </DropdownMenuItem>
                             )}
                             {canDownload && <DropdownMenuSeparator />}
-                            {attachment.slug === lastSJSlug ? (
+                            {refusesDelete(attachment) ? (
                               <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
                                 <span><Trash2 aria-hidden /> Hapus</span>
-                                <span className="text-xs text-muted-foreground">{LAST_SJ_HINT}</span>
+                                <span className="text-xs text-muted-foreground">{LAST_ARRIVAL_FILE_MESSAGE}</span>
                               </DropdownMenuItem>
                             ) : (
                               <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(attachment)}>

@@ -278,7 +278,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, decisionOpen, allo
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
       {dialog === "handover" && has(PERMISSIONS.qc.handoverWrite) && handoverRead && <HandoverEditor open onOpenChange={close} sourceIncoming={incoming} />}
-      <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} />
+      <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} canPreview={categoryRead} />
       <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
       {correction?.kind === "COUNT" && (
         <IncomingCountCorrectionDialog open onOpenChange={(open) => { if (!open) setCorrection(null); }} incoming={incoming} target={correction} />
