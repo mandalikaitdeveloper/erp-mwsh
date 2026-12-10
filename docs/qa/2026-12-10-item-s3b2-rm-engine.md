@@ -91,7 +91,7 @@ QA final security review, delta `3415b1c7d..87173a0f4` (CODE be r1 and r2 fixes,
 Result: no finding.
 
 `check:security`: PASS at `b32925344` (baseline, 66 files, 2 scopes).
-QA final review: Codex gpt-6-luna medium, r1 REVISE at `d95dfa377` (F1 medium accepted, fixed in the ledger; F2 low accepted → Q3), record `docs/reviews/2026-12-10-item-s3b2-rm-engine-qa-r1.md`.
+QA final review: Codex gpt-6-luna medium, r1 REVISE at `d95dfa377` (F1 medium accepted, fixed in the ledger; F2 low accepted → Q3), record `docs/reviews/2026-12-10-item-s3b2-rm-engine-qa-r1.md`; r2 APPROVED at `95e9a7779` (delta, no findings), record `-qa-r2.md`.
 CODE review (another model family): Codex gpt-6-luna medium. Tracks: fe r1 REVISE → r2 APPROVED; be r1 (lows) → r2 REVISE → r3 APPROVED.
 Whole branch: r1 at `b32925344`, only F1 low (Postman text), counts APPROVED; fixed in `93539aa70`. Record: `docs/reviews/2026-12-10-item-s3b2-rm-engine-code-branch-r1.md`.
 Self-review rows in the ledger: `self-review SA` (hand-off note in README `## Ready`, `00fe8571c`; QA final review r1 F1), `self-review ARC` (`1ad893cf2`), `self-review FE` (`7e0d5a7fc`), `self-review BE` (`3415b1c7d`); `self-review QA` is added with this report.
