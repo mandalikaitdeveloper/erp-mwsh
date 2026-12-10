@@ -809,6 +809,13 @@ describe("shipment arrival in one form: response additions (N2)", () => {
     expect(parsed.incoming_created).toBeUndefined();
   });
 
+  test("the shipment qc_incoming carries an optional integer version", () => {
+    const incoming = { slug: "incoming-a", code: "QCI-1", status: "AWAITING_RECEIPT" as const };
+    expect(ResponsePurchaseTrackingShipmentSchema.parse({ ...shipment, qc_incoming: { ...incoming, version: 3 } }).qc_incoming?.version).toBe(3);
+    expect(ResponsePurchaseTrackingShipmentSchema.parse({ ...shipment, qc_incoming: incoming }).qc_incoming?.version).toBeUndefined();
+    expect(ResponsePurchaseTrackingShipmentSchema.safeParse({ ...shipment, qc_incoming: { ...incoming, version: 1.5 } }).success).toBe(false);
+  });
+
   test("a shipment carries note, SJ data, destinations, documents, is_received, and the incoming number", () => {
     const parsed = ResponsePurchaseTrackingShipmentSchema.parse({
       ...shipment,

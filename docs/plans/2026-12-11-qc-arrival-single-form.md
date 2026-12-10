@@ -128,8 +128,8 @@ Notes:
 - Team mode: `team` (from `docs/team.md` at `origin/main`)
 - Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=mikaeladityan`
 - QA report: `docs/qa/2026-12-11-qc-arrival-single-form.md` (README → QA scope: black box AC1–AC3, AC7, AC8, AC11, AC13–AC16, AC18, AC19, AC21, AC23–AC25, AC28, AC29, AC34; white box BR1–BR23)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `392e64820` (amended from 69b24b57d to add the `REMARK` change target; expected type errors only in `apps/api/src/modules/application/purchase/tracking/tracking.shared.ts:398` (T7 fixes) and `apps/web/src/features/purchase/tracking/tracking-change.ts:9` (T14 fixes), L115)
+- Fork SHA (track worktrees start here): `392e64820`
 - Base commit: `acc7bc61d` (origin/main at branch creation)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): job Redis `127.0.0.1:6383` (no persistence; indexes 0–3 empty at O3)
 
@@ -161,3 +161,10 @@ Notes:
 | review PLAN r2 | – | codex:gpt-6-luna high | 959ef57aa | Orca dispatch ctx_2ad39d54ced3 | 0 | APPROVED; `docs/reviews/2026-12-11-qc-arrival-single-form-plan-r1.md` |
 | start bundle | – | user | aa3c94837 | design + plan + A1–A5 approved; mode 1 | 0 | user answer 2026-12-11; GitHub milestone #76, issues #883–#887 |
 | O3 readiness | – | claude:opus | a04013726 | createdb ×4; redis 6383; migrate deploy contract dev and test | 0 | smoke tests reused: claude sonnet orca worker pass 2026-12-10, codex gpt-6-luna orca reviewer worked in this run (DESIGN r1–r3, PLAN r1–r2), agy gemini-4-neon-high orca reviewer pass 2026-12-05 (`docs/testing/agent-transport-probes.md`); the fallback is probed again only if used |
+| T4 phase A | T4 | claude:sonnet | f039c8f1a → (uncommitted) | Orca ctx_c641b9b95f4e: schema edit; `prisma validate` | 0 | schema.prisma +19; `format --check` exit 1 only on pre-existing lines |
+| T4 migrate diff | T4 | claude:opus | f039c8f1a | `bunx prisma migrate diff --from-config-datasource --to-schema` (L085) | 0 | draft had 3 unintended `DROP INDEX`; phase B removed them |
+| T4 phase B | T4 | claude:sonnet | f039c8f1a → 69b24b57d | Orca ctx_2f1a9c48465b: migrate deploy dev+test, generate, `test:migration` 537 pass, shared gate 2392 pass, `check:parity` 0 error, turbo typecheck 0 | 0 | migration test 10 cases (AC22, CHECKs, raise) RED → GREEN |
+| T4 fix | T4 | claude:sonnet | 69b24b57d → 392e64820 | Orca ctx_5cfdfc87dcc0: `REMARK` target, amend; shared gate 2393 pass; turbo typecheck exit 2 with 2 listed caller errors | 0 | orchestrator rerun `bun test src/purchase/tracking` in packages/shared: 76 pass |
+| T14 | T14 | claude:sonnet | 392e64820 → 681a5ac2d | Orca ctx_2867c2ce4028: test:logic tracking 354, web gate, test:ui tracking 306, typecheck, check:parity | 0 | RED 14 failing; service tests assert exact multipart keys and call list; orchestrator rerun web typecheck 0 |
+| T7 | T7 | claude:sonnet | 392e64820 → 0ce36799b | Orca ctx_743a4f6e8fb2: sync+shippable 27 pass, regression 268 pass, api typecheck | 0 | RED twice; orchestrator rerun 27 pass; tests cover create, sync qty, version, room, rollback, parallel saves |
+| launch | T8 | claude:sonnet | 0ce36799b | Orca ctx_8de858d8a2cf (be); T15 Orca ctx_fd6daac5b432 (fe) | – | running |
