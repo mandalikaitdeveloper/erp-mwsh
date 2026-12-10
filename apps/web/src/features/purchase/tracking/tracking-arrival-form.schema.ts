@@ -15,7 +15,7 @@ import { dateInputValue } from "./tracking-form.schema";
 // kind; `splitArrivalDocuments` turns them into the two multipart parts, so the files never enter the wire body.
 
 const wire = RequestPurchaseTrackingArrivalSchema.shape;
-const ARRIVAL_FIELDS = ["arrived_on", "qc_warehouse_slug", "sj_number", "sj_date", "notes"];
+const ARRIVAL_FIELDS = ["arrived_on", "destination_warehouse_slug", "sj_number", "sj_date", "notes"];
 const DOCUMENTS_FIELD = "documents";
 export const ARRIVAL_DOCUMENT_REQUIRED_MESSAGE = "Lampirkan minimal 1 file Surat Jalan atau Packing List";
 
@@ -49,7 +49,7 @@ const documentSchema = z.object({
 export const arrivalFormSchema = z
     .strictObject({
         arrived_on: required(wire.arrived_on, "Tanggal tiba wajib diisi"),
-        qc_warehouse_slug: required(wire.qc_warehouse_slug, "Gudang QC wajib dipilih"),
+        destination_warehouse_slug: required(wire.destination_warehouse_slug, "Gudang tujuan wajib dipilih"),
         sj_number: optionalWireField(wire.sj_number),
         sj_date: optionalWireField(wire.sj_date),
         notes: z.string().superRefine((value, ctx) => {
@@ -67,7 +67,7 @@ export type ArrivalFormValues = z.input<typeof arrivalFormSchema>;
 export function arrivalFormDefaults(shipment: ResponsePurchaseTrackingShipmentDTO, today: string): ArrivalFormValues {
     return {
         arrived_on: today,
-        qc_warehouse_slug: "",
+        destination_warehouse_slug: "",
         sj_number: shipment.reference ?? "",
         sj_date: dateInputValue(shipment.shipped_on),
         notes: "",
@@ -81,7 +81,7 @@ export function arrivalFormToRequest(values: ArrivalFormValues, expectedRevision
     return {
         expected_revision: expectedRevision,
         arrived_on: values.arrived_on,
-        qc_warehouse_slug: values.qc_warehouse_slug,
+        destination_warehouse_slug: values.destination_warehouse_slug,
         ...(sjNumber === "" ? {} : { sj_number: sjNumber }),
         ...(values.sj_date === "" ? {} : { sj_date: values.sj_date }),
         ...(notes === "" ? {} : { notes }),
@@ -96,7 +96,7 @@ export function arrivalFormFromAttempt(
 ): ArrivalFormValues {
     return {
         arrived_on: body.arrived_on,
-        qc_warehouse_slug: body.qc_warehouse_slug,
+        destination_warehouse_slug: body.destination_warehouse_slug,
         sj_number: body.sj_number ?? "",
         sj_date: body.sj_date ?? "",
         notes: body.notes ?? "",

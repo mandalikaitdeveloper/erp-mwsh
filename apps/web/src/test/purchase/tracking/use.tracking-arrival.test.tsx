@@ -40,7 +40,7 @@ const user = (id: string): AuthUser => ({
 });
 
 const KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const body = { expected_revision: 3, arrived_on: "2026-11-21", qc_warehouse_slug: "qc-pusat", sj_number: "SJ-1", sj_date: "2026-11-21" };
+const body = { expected_revision: 3, arrived_on: "2026-11-21", destination_warehouse_slug: "gudang-rm-a", sj_number: "SJ-1", sj_date: "2026-11-21" };
 const pdf = (name: string) => new File(["%PDF-1.7"], name, { type: "application/pdf", lastModified: 1 });
 const SJ_ONE = { id: "sel-sj-1", file: pdf("sj.pdf") };
 const response = {

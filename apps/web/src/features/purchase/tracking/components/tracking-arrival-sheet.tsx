@@ -34,7 +34,7 @@ import { useFormTrackingArrival, useRefreshTracking, type TrackingShipmentAttemp
 import { trackingShipmentFailureMessage, trackingShipmentOutcomeDescription, TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice } from "./tracking-shipment-outcome";
 import { TrackingShipmentCloseDialog } from "./tracking-shipment-close-dialog";
 
-const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang QC gagal dimuat.";
+const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang tujuan gagal dimuat.";
 const QC_ARRIVAL_DOCUMENT_REQUIRED_CODE = "QC_ARRIVAL_DOCUMENT_REQUIRED";
 const IGNORE_REFRESH_RESULT = () => {};
 
@@ -241,14 +241,14 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
                         <DatePickerForm control={form.control} name="arrived_on" label="Tanggal Tiba" required error={form.formState.errors.arrived_on} />
                         <SelectForm
                             control={form.control}
-                            name="qc_warehouse_slug"
-                            label="Gudang QC"
+                            name="destination_warehouse_slug"
+                            label="Gudang tujuan"
                             required
                             disabled={locked}
                             options={warehouses.options}
-                            placeholder="Pilih gudang QC"
+                            placeholder="Pilih gudang tujuan"
                             isLoading={warehouses.isLoading}
-                            error={warehouses.isError ? { message: WAREHOUSE_OPTIONS_ERROR } : form.formState.errors.qc_warehouse_slug}
+                            error={warehouses.isError ? { message: WAREHOUSE_OPTIONS_ERROR } : form.formState.errors.destination_warehouse_slug}
                             description={warehouses.emptyMessage ?? undefined}
                         />
                         {warehouses.isError && (

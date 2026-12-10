@@ -126,6 +126,12 @@ function LotComparison({ item }: { item: Item }) {
               <TableCell className="whitespace-normal break-words max-md:col-span-2">
                 <strong>{lot.lot_code}</strong>
                 {lot.supplier_batch && <span className="block text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>}
+                {lot.destination_warehouse && (
+                  <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    Tujuan <span className="font-semibold text-foreground">{lot.destination_warehouse.name}</span>
+                    <QCStatusBadge label={lot.destination_warehouse.kind} tone="info" />
+                  </span>
+                )}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Acuan hitung</span>

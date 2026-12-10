@@ -17,6 +17,16 @@ class ResizeObserverMock {
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
 vi.mock("@/components/ui/form/date-picker", () => import("@/test/purchase/tracking/date-picker.stub"));
+vi.mock("@/components/ui/form/select", () => import("@/test/purchase/tracking/select.stub"));
+// The Tujuan choices come from the destination lookup (BR12, BR14): RM warehouses and one FG warehouse.
+vi.mock("@/features/purchase/tracking/tracking.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/purchase/tracking/tracking.service")>()),
+  destinationWarehouses: async () => [
+    { slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" },
+    { slug: "gudang-rm-b", name: "Gudang RM B", kind: "RM" },
+    { slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" },
+  ],
+}));
 
 let receiveMock: MockInstance<typeof service.receive>;
 
@@ -202,5 +212,65 @@ describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
     expect(body.sj_date).toBe("2026-12-08");
     expect(body.sj_files).toEqual([]);
     expect(screen.queryByText(SJ_FILE_REQUIRED)).toBeNull();
+  });
+});
+
+// Part B: the destination of each item (BR14). A DIRECT arrival stores the destination per item.
+const directItem = { ...item, destination_warehouse: { slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" as const } };
+// The Tujuan options load from the lookup: wait until the select lists them, then read or change it.
+const destinationSelect = async (label: string): Promise<HTMLSelectElement> => {
+  const select = (await dialog().findByLabelText(label)) as HTMLSelectElement;
+  await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+  return select;
+};
+
+const directIncoming = (coverage_rule: "DIRECT" | "LEGACY" = "DIRECT"): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+  ...storedSjIncoming(),
+  coverage_rule,
+  items: [directItem],
+});
+
+describe("IncomingReceiveDialog destination per item (AC32)", () => {
+  it("AC32: shows the stored destination of each item in the Tujuan select, with the note for a DIRECT arrival", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+
+    expect((await destinationSelect("Tujuan Bahan A")).value).toBe("gudang-rm-a");
+    expect(dialog().getByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeTruthy();
+  });
+
+  it("AC32: QC changes RM-1 to Gudang RM B and the receive sends that destination for the item", async () => {
+    receiveMock.mockResolvedValueOnce(directIncoming());
+    const { wrapper } = setupQueryClient();
+    const onOpenChange = vi.fn();
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={directIncoming()} />, { wrapper });
+
+    fireEvent.change(await destinationSelect("Tujuan Bahan A"), { target: { value: "gudang-rm-b" } });
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1].items).toEqual([expect.objectContaining({ po_item_slug: "po-item-a", destination_warehouse_slug: "gudang-rm-b" })]);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("AC32: an unchanged destination is not sent in the receive row", async () => {
+    receiveMock.mockResolvedValueOnce(directIncoming());
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+
+    await destinationSelect("Tujuan Bahan A");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1].items[0]).not.toHaveProperty("destination_warehouse_slug");
+  });
+
+  it("AC32: an old-flow incoming keeps the HOLD text and shows no destination note or select", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming("LEGACY")} />, { wrapper });
+
+    expect(dialog().getByText(/Barang masuk HOLD di/)).toBeTruthy();
+    expect(dialog().queryByText("Barang langsung masuk stok gudang tujuan saat diterima.")).toBeNull();
+    expect(dialog().queryByLabelText("Tujuan Bahan A")).toBeNull();
   });
 });
