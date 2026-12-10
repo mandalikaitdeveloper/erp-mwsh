@@ -44,3 +44,10 @@ Gates after T3: CODE review Codex `gpt-6-luna` medium (`codex exec -s read-only`
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:claude-opus-5-5 | 90759a59e → 10c17e928 → 55ac1a234 | git merge --no-ff origin/main; prisma validate; migrate deploy dev and test; api and web typecheck; web gate (FA05 port) | 0 | 13 conflicts resolved (QC web imports in staging alias style, calc-purity keeps the staging coverage path, enums take the new event types, #881 imports); postman valid with the #857 requests |
+| task | T2 | claude:claude-opus-5-5 | 10c17e928 | lessons renumber | 0 | main L505–L524 = staging L526–L545; README one row per ID |
+| verify | T3 | claude:claude-opus-5-5 | 55ac1a234 | check:bun; api gate; shared gate; check:parity --strict; web gate; api test; test:migration; test:ui; web build; check:workflow; check:security | 0 except test:ui | shared 3115; web logic 6453; api 12530 pass 0 fail; migration 908; test:ui 5179 pass, 1 fail (QA Q5 test assumed two "Rekomendasi"; staging names the second "Rekomendasi Sementara"); build ok; workflow 0 error; security PASS (166 files) |
+| task | T3 fix | claude:claude-opus-5-5 | c77dbac9f, 7bb7a6730 | `vitest --config vitest.ui.config.ts src/test/layout src/test/qc`; web check | 0 | Q5 test follows the staging titles; new same-title sibling test fails on a title-only key; ui layout + qc 689 pass |
+| review-CODE | 1 | codex:gpt-6-luna medium | 55ac1a234 | resolution `--cc` diff + port | APPROVED, 0 | [r1](../reviews/2026-12-11-back-merge-qc-sampling-standard-simplify-code-r1.md) |
+| review-CODE | 2 | codex:gpt-6-luna medium | c77dbac9f | delta | REVISE, 1 | F1 accepted: the test no longer caught title-only keys ([r2](../reviews/2026-12-11-back-merge-qc-sampling-standard-simplify-code-r2.md)) |
+| review-CODE | 3 | codex:gpt-6-luna medium | 7bb7a6730 | delta | APPROVED, 0 | [r3](../reviews/2026-12-11-back-merge-qc-sampling-standard-simplify-code-r3.md) |
