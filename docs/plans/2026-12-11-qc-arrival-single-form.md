@@ -201,3 +201,4 @@ Notes:
 | review CODE branch r1 (cli) | – | codex:gpt-6-luna medium | b9a3fb302 | 4 slices W1 contract, W2 shared, W3 post-merge, W4 integration + OWASP | – | running |
 | review CODE branch r1 (cli) result | – | codex:gpt-6-luna medium | b9a3fb302 | 4 slices | 0 | W2, W3 APPROVED; W1-F1 medium (pre-check after DDL) accepted; W1-F2, W4-F1 low doc fixes 6b5ee1b61; `docs/reviews/2026-12-11-qc-arrival-single-form-code-branch-r1.md` |
 | migration fix | – | claude:sonnet | 6b5ee1b61 → 7cdaf221d | Orca ctx_efc464a79701: contract DBs recreated by the orchestrator; migrate deploy + status, test:migration 540 pass, parity | 0 | pre-check first; new test: a raised pre-check leaves no column and no table (RED → GREEN) |
+| review CODE branch r2 (cli) | – | codex:gpt-6-luna medium | bd9c67590 | delta | 0 | APPROVED |

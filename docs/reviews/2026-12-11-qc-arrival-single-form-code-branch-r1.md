@@ -99,3 +99,19 @@ Limitations: Tidak menjalankan tes atau gate sesuai instruksi. OWASP untuk cakup
 - W1-F2 low: accepted; data.md names the two migrations (6b5ee1b61).
 - W2, W3: APPROVED.
 - W4-F1 low: accepted; api.md says `STALE_VERSION` (6b5ee1b61).
+
+# Round 2 — reviewed commit bd9c67590 (delta b9a3fb302..bd9c67590)
+
+```text
+Verdict: APPROVED  
+Summary: [Certain] Commit cocok dengan `bd9c67590`. W1-F1, W1-F2, dan W4-F1 sudah diperbaiki; delta tidak menunjukkan defect baru. Pada migrasi, blok pre-check dipindahkan sebelum DDL; pernyataan SQL lainnya tetap sama.
+
+Findings:
+- Tidak ada.
+
+Coverage: `docs/reviews/2026-12-11-qc-arrival-single-form-code-branch-r1.md`; delta `apps/api/prisma/migrations/20261211090000_shipment_arrival_note_po_remark/migration.sql`; delta `apps/api/src/test/migration/shipment-arrival.migration.test.ts`; delta `docs/modules/purchase/shipment-arrival/data.md`; delta `docs/modules/purchase/shipment-arrival/api.md`.
+
+Limitations: Tes dan gate tidak dijalankan, sesuai instruksi.
+```
+
+CODE branch loop closed: APPROVED at bd9c67590 (2 rounds, cap 5).
