@@ -32,6 +32,8 @@ Recommendation stops counting received goods twice: the forecast Open PO falls a
   QC stock, with no overlap.
 - Non-goals: the Purchase, Tracking, and QC Incoming Open quantity (receipt flow BR3, BR4: it
   falls at the QC count); reading quantities from the files (OCR); the FG forecast.
+- Problem 4 (added 2026-12-10): the tracking screens say "Pelacakan PO". The user calls the screen "PO Tracking".
+- Problem 5 (added 2026-12-10): on the PO tracking detail, the `DataTable` header row covers the sticky page header (screenshot of the user, PO `POI20261205001`): the section link "Item PO" is hidden.
 - Affected data: `qc_incomings.sj_number`, `qc_incomings.sj_date`, the arrival attachment
   document type rule (DB trigger), the forecast Open PO reads.
 
@@ -82,6 +84,9 @@ Exists:
   `arrivalRoomQty` (`purchase.coverage.shared.ts`, BR5 of the receipt flow) with
   `uncounted_received_qty`.
 
+- UI term "Pelacakan PO": 14 hits in `apps/web/src/` (sidebar `components/layout/sidebar.config.ts:354`, page titles `purchase/tracking/components/tracking-list.tsx:62,109` and `tracking-detail.tsx:114,165`, toasts `tracking-arrival-sheet.tsx:76`, `tracking-production-dialog.tsx:108`, `tracking-shipment-form-body.tsx:152`, states `tracking-route-boundary.tsx:22,35`, QC hints `qc/incoming/components/index.tsx:31,57`, permission scope `rbac/permission/permission-scopes.ts:46-48`), "Lihat Pelacakan" (`purchase/po/components/po-tracking-link.tsx:26`). Server texts the user sees: `qc/incoming/incoming.controller.ts:31`, `purchase/tracking/tracking.service.ts:369,371,471,514,700`, `tracking.route.ts:44`, permission group and descriptions `packages/shared/src/rbac/permissions.ts:183-184`. Tests that assert the label: `apps/web/src/test/{rbac/permission-scopes,layout/sidebar.permissions,purchase/po/components/po-detail,purchase/tracking/tracking-detail,purchase/tracking/tracking-detail-send-lock,qc/incoming/incoming-list-page,purchase/tracking/tracking-menu}.test.*`.
+- Sticky layers: `ObjectPageHeader` is `sticky z-20` (`apps/web/src/components/layout/object-page.tsx:40`); the `DataTable` head is `sticky top-0 z-30` (`apps/web/src/components/ui/table/data-table-grid.tsx:185`). [Likely] cause of problem 5: the table head sticks above the page header while the page scrolls. Other object pages with a `DataTable` can show the same defect: `purchase/po/components/po-detail-header.tsx`, `warehouse/components/detail-header.tsx`, `warehouse/transfer/components/transfer-detail.tsx`. The design confirms the cause in a browser before the fix (`bug-fix` §3).
+
 Reuse:
 - `uncounted_received_qty` of the coverage reader for the forecast Open PO.
 - `loadQcRmStock` for "Di QC" in Discontinue.
@@ -126,12 +131,15 @@ In scope:
 - Forecast Open PO without the received but not counted quantity (RM Recommendation total and
   monthly, anchor-group member cover, Discontinue).
 - "Di QC" in the Discontinue supply.
+- The screen name "PO Tracking" in every visible text (BR10).
+- The table head that covers the sticky page header (BR11).
 
 Out of scope:
 - The Purchase, Tracking, and QC Incoming Open quantity: receipt flow BR3, BR4 stay (user, Q1).
 - A separate "Lengkapi SJ" action (user, Q5).
 - Changing the SJ data after `Terima Fisik` (posted record, S13).
 - The FG forecast and the FG Open PO.
+- Route paths, permission keys, and code identifiers named "tracking": only the visible text changes (BR10).
 
 ## Business rules
 
@@ -146,6 +154,8 @@ Out of scope:
 | BR7 | The Purchase, Tracking, and QC Incoming Open quantity does not change: it falls at the QC count (receipt flow BR3, BR4). | User, decision 1 | - (no change) | planned |
 | BR8 | Discontinue supply = operational stock + "Di QC" + forecast Open PO. "Di QC" uses the rule of handover-to-fg BR9. | User, Q4 | forecast read | planned |
 | BR9 | A QC incoming that waits for the receive at the release keeps its SJ data and files; it follows BR3 and BR5 from the release on. | `[Guessing]` — ASSUMPTION A1 | service | planned |
+| BR10 | Every visible text that names the tracking screen says "PO Tracking" instead of "Pelacakan PO" or "pelacakan": menu, page title, breadcrumb, section navigation, toasts, states, hints, the PO detail link ("Lihat PO Tracking"), the permission scope and group labels, and the server messages that the screens show. | User, 2026-12-10 ("harusnya tetap PO Tracking saja"; scope: FE + visible API texts) | UI, API messages, `@erp/shared` permission labels | planned |
+| BR11 | On an object page, the sticky page header (title, statuses, section links) stays above a sticky table head while the page scrolls; no table head covers it. | User screenshot 2026-12-10 | UI (shared layout) | planned |
 
 ## Acceptance criteria
 
@@ -176,9 +186,14 @@ reference `SJ-01`, ship date 2026-12-08. RM-1 has operational stock 50 kg and ne
 | AC19 | BR7 | Given AC15, when the user opens PO-A, the Tracking detail, or the QC Incoming of SH-01, then RM-1 shows Open 100 kg and Dalam QC 60 kg (unchanged). | PO detail, Tracking detail, `/qc/incoming/$slug` | existing tests stay green + QA black box |
 | AC20 | BR8 | Given AC16 (58 kg in QC, Open PO 42 kg) and a Discontinue need of 200 kg for RM-1, when the planner reads the Discontinue material view, then the supply counts stock 50 + Di QC 58 + Open PO 42 and the Recommendation = 200 − 150 = 50 kg. Before the fix it was 200 − 50 − 42 = 108 kg. | Forecast Discontinue → material | service test + QA black box |
 | AC21 | BR9 | Given an incoming created before the release with one SJ file, SJ number, and SJ date, in `AWAITING_RECEIPT`, when the warehouse receives it without new data, then the receive succeeds. | `/qc/incoming/$slug` | route test |
+| AC22 | BR10 | Given a user with tracking read, when the user opens the Purchase menu, the tracking list, and a tracking detail, then the menu, the page title, the browser title, and the section navigation say "PO Tracking", and no visible text says "Pelacakan". | `/purchase/tracking`, `/purchase/tracking/$poSlug` | UI test + QA black box |
+| AC23 | BR10 | Given a PO detail of a trackable PO, when the user reads the header, then the link says "Lihat PO Tracking". | `/purchase/po/$slug` | UI test |
+| AC24 | BR10 | Given a client that calls `POST /api/app/qc/incoming`, then the 409 `ARRIVAL_VIA_TRACKING` message names "PO Tracking (Tandai Tiba)". | `-` | route test |
+| AC25 | BR11 | Given the tracking detail of PO `POI20261205001` with items, when the user scrolls until the item table reaches the page header, then the page header with "Item PO", "Pengiriman", and "Riwayat Perubahan" stays fully visible and the table head shows below it. | `/purchase/tracking/$poSlug` | browser check (before and after screenshots) + QA black box |
+| AC26 | BR11 | Given the PO detail and the warehouse transfer detail, when the user scrolls a table under the page header, then no table head covers the page header. | `/purchase/po/$slug`, warehouse transfer detail | browser check + QA black box |
 
-QA scope: report needed: black box AC1–AC3, AC5–AC8, AC11, AC13, AC15, AC19, AC20; white box
-BR1–BR9 (`docs/qa/README.md`: team mode).
+QA scope: report needed: black box AC1–AC3, AC5–AC8, AC11, AC13, AC15, AC19, AC20, AC22, AC25, AC26; white box
+BR1–BR11 (`docs/qa/README.md`: team mode).
 
 ## Abuse cases
 
@@ -198,7 +213,7 @@ BR1–BR9 (`docs/qa/README.md`: team mode).
 | C1 | Problem and outcome | Clear | user request 2026-12-10; this README |
 | C2 | Actors, permissions, scope | Clear | Q3; `attachment.route.ts:19`; `incoming.route.ts:89-96` |
 | C3 | Scope and non-goals | Clear | decisions 1–3, Q1–Q5 |
-| C4 | Rules and examples | Clear | BR1–BR9, AC1–AC21 |
+| C4 | Rules and examples | Clear | BR1–BR11, AC1–AC26 |
 | C5 | Data, lifecycle, delete strategy | Clear | nullable SJ fields until receive; files delete only before receive (BR5, arrival-sj-document BR7) |
 | C6 | States and transitions | Clear | no new status; `AWAITING_RECEIPT` → `QUANTITY_CHECK` gets BR3 (`incoming.service.ts:962`) |
 | C7 | UX flow and list mode | Clear | `Tandai Tiba` and `Terima Fisik` dialogs; no new list (list mode unchanged) |
@@ -206,8 +221,8 @@ BR1–BR9 (`docs/qa/README.md`: team mode).
 | C9 | Integrations and background work | Clear | S3 storage for files (existing `src/lib/s3.ts` path); no job |
 | C10 | Non-functional, privacy, compliance | Clear | file limits of arrival-sj-document BR9; audit S02 |
 | C11 | Impact on modules and the contract | Clear | Codebase findings: tracking arrival request, QC receive request, QC incoming response, handover print DTO, forecast reads |
-| C12 | Terminology | Clear | Surat Jalan, Packing List, Tandai Tiba, Terima Fisik, Di QC, Open PO (`docs/product-context.md`, receipt flow) |
-| C13 | Completion signal | Clear | AC1–AC21 |
+| C12 | Terminology | Clear | Surat Jalan, Packing List, Tandai Tiba, Terima Fisik, Di QC, Open PO (`docs/product-context.md`, receipt flow); "PO Tracking" approved by the user 2026-12-10 (an English screen name, by user decision) |
+| C13 | Completion signal | Clear | AC1–AC26 |
 
 ## Clarifications
 
@@ -221,12 +236,17 @@ BR1–BR9 (`docs/qa/README.md`: team mode).
 - Q3: Di mana gudang mengisi Nomor SJ, Tanggal SJ, dan file SJ? → A: Di dialog Terima Fisik, dengan key `qc:incoming:receive` (user).
 - Q4: Discontinue tanpa Di QC? → A: Tambah Di QC; Discontinue memakai stok + Di QC + Open PO (user).
 - Q5: Kalau Nomor/Tanggal SJ kosong saat Terima Fisik, di mana diisi? → A: Wajib saat Terima Fisik (user). Q1 now reads: before `Terima Fisik`.
+- Q (added after Ready): Ganti "Pelacakan PO" jadi "PO Tracking"? → A: Ya; cakupan FE + pesan API yang tampil + label grup permission (user).
+- Q (added after Ready): Bug header tabel menutupi header halaman di detail PO Tracking? → A: Perbaiki di branch ini (user, screenshot).
+- Q: Bentuk area upload tunggal? → A: Satu area; setiap file punya pilihan Jenis (Surat Jalan / Packing List), default Packing List (user, design batch).
 - ASSUMPTION A1: a QC incoming in `AWAITING_RECEIPT` at the release with SJ data and an SJ file passes BR3 without new input; one without an SJ file (created before arrival-sj-document, `sj_document_required = false`) needs an SJ file at its receive. Design counts these rows on the development database.
 - ASSUMPTION A2: the Prodev allocation share (`prodevSupplySql`, BR8 and BR16 of the forecast) keeps the PO coverage (open + received). A physical receipt does not change which PO line covers which Work Order. The supply then holds the received quantity once (in "Di QC"), and the reservation subtracts the Prodev part of the PO line once, as before.
 
 ## Ready
 
 Ready: 2026-12-10, user (SA = mikaeladityan) — the Definition of Ready holds (`feature-discovery` step 7).
+
+Scope added after Ready by the user on 2026-12-10: BR10, BR11, AC22–AC26. The start bundle shows them.
 
 Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A); then the SA hand-off to ARC.
 
