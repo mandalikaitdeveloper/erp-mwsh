@@ -1,13 +1,12 @@
 import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
-import { arriveShipment } from "../../../modules/application/purchase/tracking/tracking.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
 import { day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
-import { arrivalFiles, jakartaDate, jakartaPeriod, KT_FG_PREFIX, QC_WAREHOUSE_PREFIX, seedQcWarehouse, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, jakartaPeriod, KT_FG_PREFIX, QC_WAREHOUSE_PREFIX, saveShipmentDocuments, seedQcWarehouse, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // Part B fixtures (BR14–BR20): PO-B has RM-1 (ordered 100 kg) and KT-1 (ordered 50 pcs, a Kertas Tester with the FG pair FG-1).
-// The arrival sends RM-1 to Gudang RM A and KT-1 to Gudang FG A. Shared by the DIRECT receive and QC suites.
+// The shipment save sends RM-1 to Gudang RM A and KT-1 to Gudang FG A. Shared by the DIRECT receive and QC suites.
 
 export const DIRECT_WRITER = "direct-receive@test.local";
 export const tag = () => crypto.randomUUID().slice(0, 8);
@@ -49,15 +48,12 @@ export const seedDirectScenario = async () => {
         shipped_on: day("2026-11-10"),
         items: [{ index: 0, qty: 60 }, { index: 1, qty: 50 }],
     });
-    const { arrival } = await arriveShipment(po.po_slug, shipment.slug, {
-        idempotency_key: crypto.randomUUID(),
-        expected_revision: 1,
-        arrived_on: jakartaDate(),
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, {
         destination_warehouse_slug: gudangRmA.slug,
         sj_number: `SJ-${tag()}`,
         sj_date: jakartaDate(),
-        items: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: gudangFgA.slug }],
-    }, SYSTEM_ACTOR, arrivalFiles());
+        destinations: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: gudangFgA.slug }],
+    });
     const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
     return { po, ktFgId, gudangRmA, gudangRmB, gudangFgA, qcWarehouse, incoming };
 };
@@ -87,8 +83,8 @@ export const openQtyOf = async (s: Scenario, index: number): Promise<number> => 
 
 /**
  * One shipment of 60 kg linked to an AWAITING_RECEIPT incoming (shipment-arrival BR8, BR10, BR20). It is made through the
- * old arrival command, which leaves the same linked state as a shipment save with documents. The migration clears the old
- * `arrived_on` of a shipment that waits for Terima Fisik (BR16), so the seed clears it too.
+ * shipment save with a document (BR2). `arrived_on` stays empty until Terima Fisik (BR16), as for a shipment that the
+ * migration cleared.
  */
 export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_date?: Date | null; sj_date?: string } = {}) => {
     const po: TrackingPoFixture = await seedTrackingPo({ quantities: [100] });
@@ -100,15 +96,11 @@ export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_d
         ...(over.eta_date !== undefined && { eta_date: over.eta_date }),
         items: [{ index: 0, qty: 60 }],
     });
-    const { arrival } = await arriveShipment(po.po_slug, shipment.slug, {
-        idempotency_key: crypto.randomUUID(),
-        expected_revision: 1,
-        arrived_on: jakartaDate(),
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, {
         destination_warehouse_slug: destination.slug,
         sj_number: `SJ-${tag()}`,
         sj_date: over.sj_date ?? jakartaDate(),
-    }, SYSTEM_ACTOR, arrivalFiles());
-    await prisma.purchaseTrackingShipment.update({ where: { id: shipment.id }, data: { arrived_on: null } });
+    });
     const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
     return { po, shipment, destination, incoming };
 };

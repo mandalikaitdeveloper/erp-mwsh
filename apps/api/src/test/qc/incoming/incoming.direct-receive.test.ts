@@ -2,26 +2,25 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
-import { arriveShipment } from "../../../modules/application/purchase/tracking/tracking.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
 import { receiveLinked, seedLinkedIncoming } from "./incoming.direct.fixture.js";
 import { day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import {
-    arrivalFiles,
     balanceOf,
     cleanupQcIncoming,
     jakartaDate,
     jakartaPeriod,
     KT_FG_PREFIX,
     QC_WAREHOUSE_PREFIX,
+    saveShipmentDocuments,
     seedQcWarehouse,
     SYSTEM_ACTOR,
 } from "./incoming.fixture.js";
 
 // Part B (BR14–BR16, BR20, S11, D12): a DIRECT incoming posts GOOD on its destination at Terima Fisik.
 // Scenario of AC30 (receipt flow): PO-B has RM-1 (ordered 100 kg) and KT-1 (ordered 50 pcs, Kertas Tester with an
-// FG pair FG-1). The arrival sends RM-1 to Gudang RM A and KT-1 to Gudang FG A.
+// FG pair FG-1). The shipment save sends RM-1 to Gudang RM A and KT-1 to Gudang FG A.
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
@@ -66,15 +65,12 @@ const seedDirectScenario = async () => {
         shipped_on: day("2026-11-10"),
         items: [{ index: 0, qty: 60 }, { index: 1, qty: 50 }],
     });
-    const { arrival } = await arriveShipment(po.po_slug, shipment.slug, {
-        idempotency_key: crypto.randomUUID(),
-        expected_revision: 1,
-        arrived_on: jakartaDate(),
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, {
         destination_warehouse_slug: gudangRmA.slug,
         sj_number: `SJ-${tag()}`,
         sj_date: jakartaDate(),
-        items: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: gudangFgA.slug }],
-    }, SYSTEM_ACTOR, arrivalFiles());
+        destinations: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: gudangFgA.slug }],
+    });
     const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
     return { po, ktFgId, gudangRmA, gudangRmB, gudangFgA, qcWarehouse, incoming };
 };

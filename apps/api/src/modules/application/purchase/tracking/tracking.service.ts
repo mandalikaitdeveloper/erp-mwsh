@@ -15,7 +15,7 @@ import {
     derivePurchaseOrderCategory,
     supplierFromLockedPo,
 } from "../internal/purchase-order.shared.js";
-import { createArrivalIncoming, lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
+import { lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import {
     arrivalFilesHash,
     checkArrivalFiles,
@@ -34,19 +34,16 @@ import {
     PURCHASE_TRACKING_ERROR_CODE,
     PURCHASE_TRACKING_HISTORY_STATUS,
     PURCHASE_TRACKING_STATUS,
-    ResponsePurchaseTrackingArrivalSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkSchema,
     ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
-    type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
-    type ResponsePurchaseTrackingArrivalDTO,
     type ResponsePurchaseTrackingChangeListDTO,
     type ResponsePurchaseTrackingDestinationWarehouseListDTO,
     type ResponsePurchaseTrackingDetailDTO,
@@ -324,7 +321,7 @@ export const list = async (
 };
 
 // ─── Destination options ─────────────────────────────────────────────────────
-// The select of the Tandai Tiba dialog (BR12, BR13, AC29). The list is shared with the QC lookup (FS01-B1).
+// The select of the shipment form destination (BR12, BR13, AC29). The list is shared with the QC lookup (FS01-B1).
 export const listDestinationWarehouses = (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
     listDestinationWarehouseOptions(prisma);
 
@@ -404,10 +401,8 @@ export const listChanges = async (
 
 export type ProductionResult = { production: ResponsePurchaseTrackingProductionDTO; replayed: boolean };
 export type ShipmentResult = { shipment: ResponsePurchaseTrackingShipmentDTO; replayed: boolean };
-export type ArrivalResult = { arrival: ResponsePurchaseTrackingArrivalDTO; replayed: boolean };
 
 // Local codes: the shared PURCHASE_TRACKING_ERROR_CODE has no arrival entry yet (the contract lock owns that file).
-const SHIPMENT_ALREADY_ARRIVED = "SHIPMENT_ALREADY_ARRIVED";
 const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
 
 const staleRevision = (): ConflictError =>
@@ -1121,200 +1116,14 @@ const runSetRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkD
 export const setRemark = (poSlug: string, body: RequestPurchaseTrackingRemarkDTO, actor: Actor): Promise<RemarkResult> =>
     runSetRemark(poSlug, body, actor);
 
-// ─── Arrival (Tandai Tiba) ───────────────────────────────────────────────────
-/** The arrival also needs the PO category receive key and qc:incoming:create (api.md); the route holds the tracking keys. */
+// ─── Incoming grants of the shipment save ────────────────────────────────────
+/** A save that creates or changes the incoming also needs the PO category receive key and qc:incoming:create (api.md); the route holds the tracking keys. */
 const assertArrivalAccess = (actor: Actor, category: PurchaseOrderCategoryDTO): void => {
     if (actor.is_system) return;
     for (const key of [PURCHASE_ORDER_PERMISSIONS[category].receive, PERMISSIONS.qc.incomingCreate]) {
         if (!actor.perms.includes(key)) throw new ForbiddenError(`Permission required: ${key}`);
     }
 };
-
-/** The access checks the arrival runs first: tracking write grant, the scoped PO lookup (404), the arrival grants (403). */
-const findArrivalPo = async (poSlug: string, actor: Actor) => {
-    assertWriteAccess(actor);
-    const known = await prisma.purchaseOrder.findFirst({
-        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)) },
-        select: { id: true, status: true, supplier: { select: { source: true, is_fragrance: true } } },
-    });
-    if (!known) throw poNotFound();
-    assertArrivalAccess(actor, derivePurchaseOrderCategory(known.supplier));
-    return known;
-};
-
-/**
- * Early access answer for the arrival route (RW-SF2): the controller calls it before the multipart body is parsed, so a
- * caller without access never makes the server buffer the body. The command repeats the checks and stays the authority.
- */
-export const assertArrivalAllowed = async (poSlug: string, actor: Actor): Promise<void> => {
-    await findArrivalPo(poSlug, actor);
-};
-
-/**
- * One transaction (PO lock, then the shipment lock, then the new incoming; N2): sets `arrived_on`, sets `shipped_on`
- * when empty (BR13), creates the QC incoming from the shipment items through the QC primitive (BR2, BR9), and writes
- * the change row. The quantities come from the shipment; a quantity above the arrival room answers 422 (BR5, AC6).
- */
-const parseArrival = (stored: unknown): ResponsePurchaseTrackingArrivalDTO => ({ ...ResponsePurchaseTrackingArrivalSchema.parse(stored), replayed: true });
-
-/**
- * The arrival with its files (BR2, BR9, plan N9, review r2). Order of work: counts and sizes; permission and PO category;
- * read and hash the files; the Redis lock of the actor and key (RW-SF3: a parallel identical request waits and answers
- * with the replay); replay lookup (S11: a retry after a success answers before any state guard and stores nothing);
- * the unlocked shipment read (arrived, revision); store the objects; the transaction, which checks replay, arrived, and
- * revision again under the locks. Every failure after the store deletes the stored objects, also a replay found inside
- * the transaction. The delete is best effort: a failed delete is logged and never changes the answer.
- */
-const runArriveShipment = async (
-    poSlug: string,
-    shipmentSlug: string,
-    body: RequestPurchaseTrackingArrivalDTO,
-    actor: Actor,
-    files: ArrivalFilesInput,
-): Promise<ArrivalResult> => {
-    const sjNumber = body.sj_number?.trim() || null;
-    const notes = body.notes?.trim() || undefined;
-    const entries = checkArrivalFiles(files);
-
-    const known = await findArrivalPo(poSlug, actor);
-
-    const read = await readArrivalFiles(entries);
-    const hash = hashRequest({
-        action: "SHIPMENT_ARRIVE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
-        arrived_on: body.arrived_on, destination_warehouse_slug: body.destination_warehouse_slug, destinations: destinationsOf(body),
-        sj_number: sjNumber, sj_date: body.sj_date, notes: notes ?? null, files: arrivalFilesHash(read),
-    });
-    const lookup = async (): Promise<ArrivalResult | undefined> => {
-        const replay = await findStoredResponse(prisma, known.id, { actor, idempotencyKey: body.idempotency_key, hash });
-        return replay.found ? { arrival: parseArrival(replay.response), replayed: true } : undefined;
-    };
-    // RW-SF3: identical parallel requests take turns; a loser answers with the replay of the first and stores nothing.
-    return withArrivalLock(arrivalLockKey(known.id, actor.id, body.idempotency_key), {
-        settled: lookup,
-        timeout: () => new ConflictError("Permintaan yang sama sedang diproses. Tunggu sebentar lalu coba lagi", ARRIVAL_IN_PROGRESS),
-        run: async () => {
-            const replayed = await lookup();
-            if (replayed) return replayed;
-            return storeAndArrive(known, poSlug, shipmentSlug, body, actor, { hash, sjNumber, notes, read });
-        },
-    });
-};
-
-type KnownArrivalPo = Awaited<ReturnType<typeof findArrivalPo>>;
-
-// The destinations of the request for the replay hash, sorted by item, so the order of the items does not change the hash (S11).
-const destinationsOf = (body: RequestPurchaseTrackingArrivalDTO) =>
-    (body.items ?? [])
-        .map((row) => ({ po_item_slug: row.po_item_slug, destination_warehouse_slug: row.destination_warehouse_slug }))
-        .sort((a, b) => a.po_item_slug.localeCompare(b.po_item_slug));
-
-const storeAndArrive = async (
-    known: KnownArrivalPo,
-    poSlug: string,
-    shipmentSlug: string,
-    body: RequestPurchaseTrackingArrivalDTO,
-    actor: Actor,
-    input: { hash: string; sjNumber: string | null; notes: string | undefined; read: Awaited<ReturnType<typeof readArrivalFiles>> },
-): Promise<ArrivalResult> => {
-    const { hash, sjNumber, notes, read } = input;
-    // The unlocked read keeps a closed PO, a missing, arrived, or changed shipment away from storage. The checks under the
-    // shipment lock in `run` stay the authority (D12, D14).
-    if (!isActiveStatus(known.status)) throw notEditable();
-    const current = await prisma.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: known.id }, select: { arrived_on: true, revision: true } });
-    if (!current) throw new NotFoundError("Pengiriman tidak ditemukan");
-    if (current.arrived_on !== null) throw new ConflictError("Pengiriman ini sudah ditandai tiba", SHIPMENT_ALREADY_ARRIVED);
-    if (body.expected_revision !== current.revision) throw staleRevision();
-
-    const incomingId = crypto.randomUUID();
-    const storedFiles = await storeArrivalFiles(incomingId, read);
-    let outcome: Awaited<ReturnType<typeof executeCommand<ResponsePurchaseTrackingArrivalDTO>>>;
-    try {
-        outcome = await executeArrival(poSlug, shipmentSlug, body, actor, { hash, sjNumber, notes, incomingId, storedFiles });
-    } catch (error) {
-        await discardArrivalObjects(storedFiles.map((item) => item.key));
-        throw error;
-    }
-    if (outcome.replayed) await discardArrivalObjects(storedFiles.map((item) => item.key));
-    return { arrival: outcome.result, replayed: outcome.replayed };
-};
-
-type ArrivalRun = { hash: string; sjNumber: string | null; notes: string | undefined; incomingId: string; storedFiles: readonly StoredArrivalFile[] };
-
-const executeArrival = (poSlug: string, shipmentSlug: string, body: RequestPurchaseTrackingArrivalDTO, actor: Actor, input: ArrivalRun) => {
-    const { sjNumber, notes } = input;
-    return executeCommand<ResponsePurchaseTrackingArrivalDTO>({
-        poSlug,
-        actor,
-        idempotencyKey: body.idempotency_key,
-        hash: input.hash,
-        authorize: (category) => assertArrivalAccess(actor, category),
-        parse: parseArrival,
-        run: async (tx, po, identity) => {
-            if (!isActiveStatus(po.status)) throw notEditable();
-            const found = await tx.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: { id: true } });
-            if (!found) throw new NotFoundError("Pengiriman tidak ditemukan");
-            const shipment = await lockArrivalShipment(tx, found.id);
-            if (shipment.arrived_on !== null) {
-                throw new ConflictError("Pengiriman ini sudah ditandai tiba", SHIPMENT_ALREADY_ARRIVED);
-            }
-            if (body.expected_revision !== shipment.revision) throw staleRevision();
-            const arrivedOn = dayOrNull(body.arrived_on)!;
-            if (shipment.shipped_on && arrivedOn < shipment.shipped_on) {
-                throw new ValidationError("Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman");
-            }
-
-            const before = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { id: true, ...shipmentSelect } });
-            if (before.items.length === 0) throw new ValidationError("Pengiriman tidak memiliki item");
-            const allocations: ShipmentAllocation[] = before.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
-            const shippedOnSet = shipment.shipped_on ? null : body.arrived_on;
-            const incoming = await createArrivalIncoming(tx, {
-                poId: po.id,
-                shipment,
-                items: allocations.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
-                destination_warehouse_slug: body.destination_warehouse_slug,
-                destination_overrides: body.items ?? [],
-                sj_number: sjNumber,
-                sj_date: body.sj_date ?? null,
-                notes,
-                shipped_on_set: shippedOnSet,
-                actor: { id: actor.id, email: identity.email },
-                incomingId: input.incomingId,
-                files: input.storedFiles,
-            });
-            const saved = await tx.purchaseTrackingShipment.update({
-                where: { id: shipment.id },
-                data: { arrived_on: arrivedOn, ...(shippedOnSet && { shipped_on: arrivedOn }), revision: shipment.revision + 1, updated_by: identity.email },
-                select: { id: true, ...shipmentSelect },
-            });
-            return {
-                result: {
-                    slug: saved.slug,
-                    arrived_on: arrivedOn,
-                    shipped_on: saved.shipped_on!,
-                    revision: saved.revision,
-                    qc_incoming: { slug: incoming.slug, code: incoming.incoming_number, status: incoming.status },
-                    replayed: false,
-                },
-                change: {
-                    target: "SHIPMENT",
-                    target_id: shipment.id,
-                    operation: "UPDATE",
-                    before: shipmentSnapshot(before, allocations),
-                    after: { ...shipmentSnapshot(saved, allocations), qc_incoming_slug: incoming.slug },
-                },
-            };
-        },
-    });
-};
-
-/** The files come last: T27 wires the multipart parts of the route to them. */
-export const arriveShipment = (
-    poSlug: string,
-    shipmentSlug: string,
-    body: RequestPurchaseTrackingArrivalDTO,
-    actor: Actor,
-    files: ArrivalFilesInput,
-): Promise<ArrivalResult> => runArriveShipment(poSlug, shipmentSlug, body, actor, files);
 
 export const setProduction = (
     poSlug: string,

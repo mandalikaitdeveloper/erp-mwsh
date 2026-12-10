@@ -222,7 +222,7 @@ describe("request log omits tracking mutation bodies (S03)", () => {
 });
 
 describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
-    test("the application exposes exactly the eleven documented tracking routes and no export or report route on any method", () => {
+    test("the application exposes exactly the ten documented tracking routes and no export or report route on any method", () => {
         // Hono lists one entry per handler of a route (guards, validators, handler); the set is the distinct routes.
         const entries = app.routes
             .filter((route) => route.path.startsWith("/api/app/purchase/tracking"))
@@ -243,7 +243,6 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
             "PATCH /:poSlug/remark",
             "PATCH /:poSlug/shipments/:shipmentSlug",
             "POST /:poSlug/shipments",
-            "POST /:poSlug/shipments/:shipmentSlug/arrival",
             "PUT /:poSlug/items/:poItemSlug/production",
         ]);
         // The menu and the absence of an export action are frontend behavior and stay with the FE track.
@@ -260,15 +259,15 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
 });
 
 describe("route registration structure (BSEC001)", () => {
-    test("each of the eleven registrations names its own guards; writes order read, write, limit, then validation", async () => {
+    test("each of the ten registrations names its own guards; writes order read, write, limit, then validation", async () => {
         const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.route.ts", import.meta.url)).text();
         const chain = source.slice(source.indexOf("new Hono<"));
         const registrations = chain.split(/\n\s*\.(?=(?:get|put|post|patch)\()/).slice(1);
 
-        expect(registrations).toHaveLength(11);
+        expect(registrations).toHaveLength(10);
         for (const registration of registrations) {
             const method = registration.slice(0, registration.indexOf("("));
-            // The destination lookup is gated by the Tandai Tiba keys, not the tracking read key (BR12, AC29).
+            // The destination lookup is gated by the keys of a save with documents, not the tracking read key (BR12, AC29).
             if (registration.includes('"/destination-warehouses"')) {
                 expect(registration).toContain("requirePerm(PERMISSIONS.purchase.trackingWrite)");
                 expect(registration).toContain("requirePerm(PERMISSIONS.qc.incomingCreate)");
@@ -279,13 +278,13 @@ describe("route registration structure (BSEC001)", () => {
             if (method === "get") continue;
             const at = (needle: string) => registration.indexOf(needle);
             expect(at("requirePerm(PERMISSIONS.purchase.trackingRead)")).toBeLessThan(at("requirePerm(PERMISSIONS.purchase.trackingWrite)"));
-            // The arrival and the shipment saves are multipart: they have their own limit and no JSON validator (the controller parses the parts).
-            const isArrival = registration.includes("/arrival") || (method !== "put" && registration.includes("/shipments"));
-            const limit = isArrival ? "multipartFilesBodyLimit()" : "limitBody()";
-            const firstValidator = isArrival ? 'validate("param"' : 'validate("json"';
+            // The shipment saves are multipart: they have their own limit and no JSON validator (the controller parses the parts).
+            const isShipmentSave = method !== "put" && registration.includes("/shipments");
+            const limit = isShipmentSave ? "multipartFilesBodyLimit()" : "limitBody()";
+            const firstValidator = isShipmentSave ? 'validate("param"' : 'validate("json"';
             expect(at("requirePerm(PERMISSIONS.purchase.trackingWrite)")).toBeLessThan(at(limit));
             expect(at(limit)).toBeLessThan(at(firstValidator));
-            if (isArrival) expect(registration).not.toContain('validate("json"');
+            if (isShipmentSave) expect(registration).not.toContain('validate("json"');
         }
         expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(6);
         // The day helper keeps the import used by the shared fixtures of this folder.

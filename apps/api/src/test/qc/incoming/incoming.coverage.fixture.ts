@@ -1,11 +1,10 @@
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupQcRows } from "../qc.fixture.js";
-import { arrivalFiles, jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // Receipt flow T5 support: COUNT incomings are created through the Tracking arrival (the only create path after the
 // release), then received and counted through the QC service. One PO item per PO keeps the quantities readable.
@@ -57,22 +56,16 @@ export const cleanupCoverage = async (): Promise<void> => {
     seededPos.length = 0;
 };
 
-/** One shipment of `qty` for the single PO item, marked arrived: a COUNT incoming in AWAITING_RECEIPT. */
+/** One shipment of `qty` for the single PO item, saved with a document: a COUNT incoming in AWAITING_RECEIPT (BR2). */
 export const arriveShipmentOf = async (po: TrackingPoFixture, qty: number, warehouse: string, reference = `SJ-${crypto.randomUUID().slice(0, 6)}`) => {
     const shipment = await seedShipment(po, { reference, shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
     const { arrival } = await arriveRaw(po, shipment.slug, warehouse, reference);
     return { shipment, incomingSlug: arrival.qc_incoming.slug };
 };
 
-export const arriveRaw = async (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, reference = "SJ-COV5", expectedRevision = 1) => {
-    const result = await trackingService.arriveShipment(po.po_slug, shipmentSlug, {
-        idempotency_key: crypto.randomUUID(),
-        expected_revision: expectedRevision,
-        arrived_on: jakartaDate(),
-        destination_warehouse_slug: warehouse,
-        sj_number: reference,
-        sj_date: jakartaDate(),
-    }, ARRIVER, arrivalFiles());
+/** The shipment save that adds the Surat Jalan file to an existing shipment (the name stays for the callers of the old arrival). */
+export const arriveRaw = async (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, reference = "SJ-COV5") => {
+    const result = await saveShipmentDocuments(po.po_slug, shipmentSlug, { destination_warehouse_slug: warehouse, sj_number: reference, sj_date: jakartaDate(), actor: ARRIVER });
     // Old flow on purpose (BR20): these fixtures keep the COUNT rule that a part A arrival had. A DIRECT arrival is part B.
     await prisma.qCIncoming.update({ where: { slug: result.arrival.qc_incoming.slug }, data: { coverage_rule: "COUNT" } });
     return result;

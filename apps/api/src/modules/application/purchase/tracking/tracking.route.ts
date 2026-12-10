@@ -17,7 +17,6 @@ import {
     RequestPurchaseTrackingRemarkSchema,
 } from "./tracking.schema.js";
 import {
-    arriveShipmentHandler,
     createShipmentHandler,
     detailHandler,
     listChangesHandler,
@@ -44,13 +43,13 @@ const limitBody = () => bodyLimit({
     onError: () => { throw new PayloadTooLargeError("Body PO Tracking melebihi 256 KB"); },
 });
 
-// The shipment save and the arrival are multipart (shipment-arrival api.md): the files of one request are at most 100 MB, plus 1 MiB of multipart overhead.
+// The shipment save is multipart (shipment-arrival api.md): the files of one request are at most 100 MB, plus 1 MiB of multipart overhead.
 // The body is bounded before it is parsed (S06, S22). The controller parses the parts; the service checks the exact sizes.
 // The limit is shared with the receive route (multipartFilesBodyLimit in the QC incoming internal folder).
 
 const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
     .get("/", requirePerm(PERMISSIONS.purchase.trackingRead), validate("query", QueryPurchaseTrackingSchema, 400), listHandler)
-    // Static path before `/:poSlug`. The Tandai Tiba keys gate it; the caller holds no Warehouse key (BR12, AC29).
+    // Static path before `/:poSlug`. The keys of a save with documents gate it; the caller holds no Warehouse key (BR12, AC29).
     .get(
         "/destination-warehouses",
         requirePerm(PERMISSIONS.purchase.trackingWrite),
@@ -108,14 +107,6 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         multipartFilesBodyLimit(),
         validate("param", ParamPurchaseTrackingPoSchema, 400),
         createShipmentHandler,
-    )
-    .post(
-        "/:poSlug/shipments/:shipmentSlug/arrival",
-        requirePerm(PERMISSIONS.purchase.trackingRead),
-        requirePerm(PERMISSIONS.purchase.trackingWrite),
-        multipartFilesBodyLimit(),
-        validate("param", ParamPurchaseTrackingShipmentSchema, 400),
-        arriveShipmentHandler,
     )
     .patch(
         "/:poSlug/shipments/:shipmentSlug",

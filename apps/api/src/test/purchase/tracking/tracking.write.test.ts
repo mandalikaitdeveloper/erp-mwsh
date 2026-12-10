@@ -403,7 +403,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         expect(await prisma.purchaseTrackingProduction.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 
-    test("AC13: a created shipment has no arrival date and no QC incoming; only Tandai Tiba sets it (Q3)", async () => {
+    test("AC13: a created shipment has no arrival date and no QC incoming; only Terima Fisik sets the ATA (Q3, BR16)", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         // A caller that bypasses the contract and still sends arrived_on must not write it.
         const smuggled = { ...createBody(po, [{ index: 0, qty: 100 }], { shipped_on: "2026-01-02" }), arrived_on: "2026-01-09" } as RequestPurchaseTrackingShipmentCreateDTO;

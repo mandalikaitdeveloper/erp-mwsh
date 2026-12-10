@@ -10,7 +10,6 @@ import {
     PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD,
     PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
     PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
-    RequestPurchaseTrackingArrivalSchema,
     RequestPurchaseTrackingShipmentCreateSchema,
     RequestPurchaseTrackingShipmentUpdateSchema,
     type ParamPurchaseTrackingPoDTO,
@@ -19,7 +18,6 @@ import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
-    type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
@@ -110,34 +108,6 @@ export const createShipmentHandler = async (c: TrackingContext) => {
     if (replayed) return sendSuccess(c, shipment, 200);
     await logActivity(c, "CREATE", `Created tracking shipment ${shipment.slug} for PO ${poSlug}${incomingSuffix(shipment)}`);
     return sendSuccess(c, shipment, 201);
-};
-
-// The arrival parts: `payload` (JSON), `sj_files`, and `packing_list_files` (the files). The shared reader checks the parts.
-async function parseArrivalParts(c: TrackingContext): Promise<{ payload: RequestPurchaseTrackingArrivalDTO; files: ArrivalFilesInput }> {
-    const { payload, parts } = await readMultipartPayload(c, {
-        payloadField: PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
-        knownParts: [PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD],
-        schema: RequestPurchaseTrackingArrivalSchema,
-        invalidMessage: "Data kedatangan tidak valid",
-    });
-    return {
-        payload,
-        files: {
-            sj_files: filesOf(parts[PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD], PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD),
-            packing_list_files: filesOf(parts[PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD], PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD),
-        },
-    };
-}
-
-// Tandai Tiba: multipart (AC17). 201 on the first arrival, 200 with replayed: true on a replay of the same key (no second activity event).
-export const arriveShipmentHandler = async (c: TrackingContext) => {
-    const { poSlug, shipmentSlug } = getValidated<ParamPurchaseTrackingShipmentDTO>(c, "param");
-    await trackingService.assertArrivalAllowed(poSlug, c.get("user"));
-    const { payload, files } = await parseArrivalParts(c);
-    const { arrival, replayed } = await trackingService.arriveShipment(poSlug, shipmentSlug, payload, c.get("user"), files);
-    if (replayed) return sendSuccess(c, arrival, 200);
-    await logActivity(c, "CREATE", `Marked tracking shipment ${arrival.slug} of PO ${poSlug} arrived, QC Incoming ${arrival.qc_incoming.code}`);
-    return sendSuccess(c, arrival, 201);
 };
 
 export const updateShipmentHandler = async (c: TrackingContext) => {

@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { arriveShipment } from "../../../modules/application/purchase/tracking/tracking.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { seedTrackingPo, seedShipment, day } from "../../purchase/tracking/tracking.fixture.js";
 import {
     balanceOf,
-    arrivalFiles,
     cleanupQcIncoming,
     jakartaDate,
     jakartaPeriod,
+    QC_WAREHOUSE_PREFIX,
     seedQcWarehouse,
+    saveShipmentDocuments,
     SYSTEM_ACTOR,
 } from "./incoming.fixture.js";
 import { receiveRequest, seedDirectScenario, seedKertasTester, seedWarehouse, tag } from "./incoming.direct.fixture.js";
@@ -38,15 +38,12 @@ const seedArrivalSetup = async (fg: { status?: "DISCONTINUE" | "PENDING"; delete
 };
 
 const arriveWithKtOverride = (s: Awaited<ReturnType<typeof seedArrivalSetup>>) =>
-    arriveShipment(s.po.po_slug, s.shipment.slug, {
-        idempotency_key: crypto.randomUUID(),
-        expected_revision: 1,
-        arrived_on: jakartaDate(),
+    saveShipmentDocuments(s.po.po_slug, s.shipment.slug, {
         destination_warehouse_slug: s.gudangRmA.slug,
         sj_number: `SJ-${tag()}`,
         sj_date: jakartaDate(),
-        items: [{ po_item_slug: s.po.po_item_slugs[1]!, destination_warehouse_slug: s.gudangFgA.slug }],
-    }, SYSTEM_ACTOR, arrivalFiles());
+        destinations: [{ po_item_slug: s.po.po_item_slugs[1]!, destination_warehouse_slug: s.gudangFgA.slug }],
+    });
 
 describe("BE-B-02: the arrival override needs an active Kertas Tester pair (BR13)", () => {
     test("BE-B-02: an arrival override to FG is refused on the item when the pair FG is DISCONTINUE", async () => {
@@ -116,5 +113,123 @@ describe("beb-s2: a DIRECT receive re-checks the destination after its lock (D14
         await expect(incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }]), SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 422, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
         expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBeNull();
+    });
+});
+
+// ─── Destination rules through the shipment save (shipment-arrival T11, plan N4, L234) ────────────────────────────────
+// The removed Tandai Tiba tests proved these rules (arrival-document BR12, BR13): AB7 default destination, AC30 and AC31
+// destination per item, AB7 override kinds, A7 QC warehouse. The shipment save with documents now carries them.
+const SAVE_WRITER = "direct-destination-save@test.local";
+
+const seedWarehouseOf = (over: { name: string; type?: Array<"RAW_MATERIAL" | "FINISH_GOODS">; role?: "STANDARD" | "QC_INCOMING"; deleted?: boolean }) =>
+    prisma.warehouse.create({
+        data: {
+            slug: `${QC_WAREHOUSE_PREFIX}${tag()}`,
+            name: `${over.name} ${tag()}`,
+            type: over.type ?? ["RAW_MATERIAL"],
+            stock_role: over.role ?? "STANDARD",
+            deleted_at: over.deleted ? new Date() : null,
+            updated_by: SAVE_WRITER,
+        },
+        select: { id: true, slug: true },
+    });
+
+const inTransitSlug = async (): Promise<string> =>
+    (await prisma.warehouse.findFirstOrThrow({ where: { stock_role: "IN_TRANSIT" }, select: { slug: true } })).slug;
+
+/** RM-1 (60 kg) and KT-1 (50 pcs, a Kertas Tester) on one shipment without documents; one active QC_INCOMING warehouse exists. */
+const seedSaveSetup = async () => {
+    const po = await seedTrackingPo({ quantities: [60, 50] });
+    await seedKertasTester(po.rm_ids[1]!);
+    const qc = await seedQcWarehouse();
+    const gudangRmA = await seedWarehouse("Gudang RM A", ["RAW_MATERIAL"]);
+    const gudangFgA = await seedWarehouse("Gudang FG A", ["FINISH_GOODS"]);
+    const shipment = await seedShipment(po, {
+        reference: `SJ-SUP-${tag()}`,
+        shipped_on: day("2026-11-10"),
+        items: [{ index: 0, qty: 60 }, { index: 1, qty: 50 }],
+    });
+    return { po, qc, gudangRmA, gudangFgA, shipment };
+};
+type SaveSetup = Awaited<ReturnType<typeof seedSaveSetup>>;
+
+const saveWith = (s: SaveSetup, destination: string, override?: string) =>
+    saveShipmentDocuments(s.po.po_slug, s.shipment.slug, {
+        destination_warehouse_slug: destination,
+        sj_number: `SJ-${tag()}`,
+        sj_date: jakartaDate(),
+        ...(override !== undefined && { destinations: [{ po_item_slug: s.po.po_item_slugs[1]!, destination_warehouse_slug: override }] }),
+    });
+const itemsOf = (poId: string) => prisma.qCIncomingItem.findMany({ where: { incoming: { po_id: poId } }, select: { po_item_id: true, destination_warehouse_id: true, destination_kind: true } });
+const expectNoIncoming = async (s: SaveSetup) => {
+    expect(await prisma.qCIncoming.count({ where: { po_id: s.po.po_id } })).toBe(0);
+    expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: s.shipment.id } })).revision).toBe(1);
+};
+
+describe("AB7: the default destination of a shipment save must be an active STANDARD RM warehouse (BR12)", () => {
+    test.each([
+        ["the system IN_TRANSIT warehouse", () => inTransitSlug()],
+        ["a QC_INCOMING warehouse", async () => (await seedWarehouseOf({ name: "AB7 QC as destination", role: "QC_INCOMING" })).slug],
+        ["an inactive RM warehouse", async () => (await seedWarehouseOf({ name: "AB7 retired RM", deleted: true })).slug],
+        ["an FG warehouse", async () => (await seedWarehouseOf({ name: "AB7 FG", type: ["FINISH_GOODS"] })).slug],
+        ["an unknown slug", async () => "no-such-warehouse"],
+    ])("AB7: a destination that is %s answers 422 WAREHOUSE_STOCK_ROLE_INVALID and changes nothing", async (_label, make) => {
+        const s = await seedSaveSetup();
+
+        await expect(saveWith(s, await make())).rejects.toMatchObject({ statusCode: 422, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
+
+        await expectNoIncoming(s);
+    });
+});
+
+describe("AC30, AC31: the destination of each item through the shipment save (BR12, BR13)", () => {
+    test("AC30: Gudang RM A for RM-1 and Gudang FG A for KT-1 saves RM-1 to Gudang RM A and KT-1 to Gudang FG A", async () => {
+        const s = await seedSaveSetup();
+
+        const { arrival } = await saveWith(s, s.gudangRmA.slug, s.gudangFgA.slug);
+
+        const [incoming] = await prisma.qCIncoming.findMany({ where: { po_id: s.po.po_id }, select: { slug: true, coverage_rule: true } });
+        expect(incoming).toMatchObject({ slug: arrival.qc_incoming.slug, coverage_rule: "DIRECT" });
+        const items = await itemsOf(s.po.po_id);
+        expect(items.find((item) => item.po_item_id === s.po.po_item_ids[0])).toMatchObject({ destination_warehouse_id: s.gudangRmA.id, destination_kind: "RM" });
+        expect(items.find((item) => item.po_item_id === s.po.po_item_ids[1])).toMatchObject({ destination_warehouse_id: s.gudangFgA.id, destination_kind: "FG" });
+    });
+
+    test("AC31: an FG warehouse sent for an item that is not a Kertas Tester answers 422 on that item and creates no incoming", async () => {
+        const s = await seedSaveSetup();
+        await prisma.rawMaterial.update({ where: { id: s.po.rm_ids[1]! }, data: { paired_fg_id: null } });
+
+        await expect(saveWith(s, s.gudangRmA.slug, s.gudangFgA.slug)).rejects.toMatchObject({ statusCode: 422, code: "QC_DESTINATION_NOT_ALLOWED" });
+
+        await expectNoIncoming(s);
+    });
+
+    test.each([
+        ["a QC_INCOMING warehouse", async () => (await seedWarehouseOf({ name: "AB7 QC override", role: "QC_INCOMING" })).slug],
+        ["the system IN_TRANSIT warehouse", () => inTransitSlug()],
+        ["an inactive FG warehouse", async () => (await seedWarehouseOf({ name: "AB7 retired FG", type: ["FINISH_GOODS"], deleted: true })).slug],
+        ["an RM warehouse", async () => (await seedWarehouseOf({ name: "AB7 RM override" })).slug],
+    ])("AB7: a Kertas Tester item with %s answers 422 QC_DESTINATION_NOT_ALLOWED and creates no incoming", async (_label, make) => {
+        const s = await seedSaveSetup();
+
+        await expect(saveWith(s, s.gudangRmA.slug, await make())).rejects.toMatchObject({ statusCode: 422, code: "QC_DESTINATION_NOT_ALLOWED" });
+
+        await expectNoIncoming(s);
+    });
+});
+
+describe("A7: the shipment save stores the first active QC_INCOMING warehouse by name", () => {
+    test("with several active QC_INCOMING warehouses the incoming stores the first by name and skips a deleted one", async () => {
+        const po = await seedTrackingPo({ quantities: [40] });
+        const shipment = await seedShipment(po, { reference: `SJ-SUP-${tag()}`, shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 40 }] });
+        const destination = await seedWarehouse("Gudang RM A7", ["RAW_MATERIAL"]);
+        await prisma.warehouse.create({ data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: "ZZZ A7 QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: SAVE_WRITER } });
+        const first = await prisma.warehouse.create({ data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: "AAA A7 QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: SAVE_WRITER } });
+        await prisma.warehouse.create({ data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: "0 A7 retired", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", deleted_at: new Date(), updated_by: SAVE_WRITER } });
+
+        const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: destination.slug, sj_number: `SJ-${tag()}`, sj_date: jakartaDate() });
+
+        const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: arrival.qc_incoming.slug }, select: { qc_warehouse_id: true } });
+        expect(incoming.qc_warehouse_id).toBe(first.id);
     });
 });

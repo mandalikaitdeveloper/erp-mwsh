@@ -685,23 +685,29 @@ describe("AC17 and AB5: standard Purchase responses carry no tracking data", () 
     });
 });
 
-describe("T26: the arrival route refuses a file in another part (AC4, BR1)", () => {
-    test("AC4: a file in a part other than sj_files or packing_list_files answers 422 and no arrival exists", async () => {
+describe("AC13, BR9: Tandai Tiba has no endpoint", () => {
+    // The shipment save takes the files now; the part rule that this block proved (AC4, BR1) lives in
+    // tracking.shipment-documents.test.ts ("a file in a part with another name answers 422").
+    test("AC13: POST .../shipments/<slug>/arrival answers 404 for a full-access token, for a multipart body, and creates no incoming", async () => {
         const arriver = await token([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate]);
         const po = await seedTrackingPo({ quantities: [100] });
-        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-AC4", items: [{ index: 0, qty: 40 }] });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-AC13", items: [{ index: 0, qty: 40 }] });
         const form = new FormData();
         form.append("payload", JSON.stringify({}));
-        form.append("lainnya", pdfFile("lain.pdf"));
+        form.append("sj_files", pdfFile("sj.pdf"));
 
-        const response = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}/arrival`, {
-            method: "POST",
-            headers: auth(arriver),
-            body: form,
-        });
+        const multipartResponse = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}/arrival`, { method: "POST", headers: auth(arriver), body: form });
+        const jsonResponse = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}/arrival`, { method: "POST", headers: json(tokens.super), body: "{}" });
 
-        expect(response.status).toBe(422);
+        expect(multipartResponse.status).toBe(404);
+        expect(jsonResponse.status).toBe(404);
         expect(await prisma.qCIncoming.count({ where: { po_id: po.po_id } })).toBe(0);
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).arrived_on).toBeNull();
+    });
+
+    test("AC13: no method of the arrival path is registered", () => {
+        const arrivalRoutes = app.routes.filter((route) => route.path.endsWith("/arrival"));
+
+        expect(arrivalRoutes).toEqual([]);
     });
 });
