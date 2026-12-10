@@ -3,7 +3,7 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { useState } from "react";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ResponsePurchaseTrackingShipmentSchema } from "@erp/shared/purchase/tracking/tracking.schema";
-import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { notificationAtom } from "@/shared/store";
 import { shipment } from "./fixtures";
@@ -14,8 +14,10 @@ const resendMutate = vi.fn();
 const refresh = vi.fn();
 let pending = false;
 
-type FakeState = { status: "idle" | "failure" | "uncertain"; held: { key: string; error: ApiClientError } | null; resending: boolean };
-const IDLE: FakeState = { status: "idle", held: null, resending: false };
+type FakeState = { status: "idle" | "failure" | "uncertain"; held: { key: string; error: ApiClientError } | null; resending: boolean; replay: boolean };
+const IDLE: FakeState = { status: "idle", held: null, resending: false, replay: false };
+// BRB-F1: the codes the server raises after its replay check, as the real hook lists them (use.tracking.ts).
+const POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "SHIPMENT_ALREADY_ARRIVED", "WAREHOUSE_STOCK_ROLE_INVALID", "QC_DESTINATION_NOT_ALLOWED"];
 
 /**
  * The outcome layer as the sheet reads it. A confirmed rejection of the first send waits in `held` until the sheet
@@ -30,7 +32,7 @@ function useFakeArrivalOutcome() {
             return { sent: true, response };
         } catch (error) {
             const confirmed = error instanceof ApiClientError && classifyMutationOutcome(error) === "failure";
-            setState(confirmed ? { status: "failure", held: { key: "key-1", error: error as ApiClientError }, resending: false } : { status: "uncertain", held: null, resending: false });
+            setState(confirmed ? { status: "failure", held: { key: "key-1", error: error as ApiClientError }, resending: false, replay: false } : { status: "uncertain", held: null, resending: false, replay: false });
             throw error;
         }
     };
@@ -41,7 +43,11 @@ function useFakeArrivalOutcome() {
             setState(IDLE);
             return { sent: true, response };
         } catch (error) {
-            setState((previous) => ({ ...previous, resending: false }));
+            // A resend answered with a listed post-replay code is a confirmed failure held until the sheet shows it.
+            const listed = error instanceof ApiClientError && POST_REPLAY_CODES.includes(apiErrorCode(error) ?? "");
+            setState(listed
+                ? { status: "failure", held: { key: "key-1", error: error as ApiClientError }, resending: false, replay: true }
+                : (previous) => ({ ...previous, resending: false }));
             throw error;
         }
     };
@@ -58,8 +64,8 @@ function useFakeArrivalOutcome() {
         canResend: state.status === "uncertain",
         error: state.held?.error ?? null,
         reloadError: null,
-        postReplayRejection: null,
-        firstSendFailure: state.held ? { key: state.held.key, error: state.held.error, attempt: null } : null,
+        postReplayRejection: state.replay && state.held ? { key: state.held.key, error: state.held.error, attempt: null } : null,
+        firstSendFailure: state.held && !state.replay ? { key: state.held.key, error: state.held.error, attempt: null } : null,
     };
 }
 
@@ -485,5 +491,25 @@ describe("TrackingArrivalSheet Kertas Tester destinations (AC30, AC31)", () => {
         expect(mutateAsync.mock.calls[0]?.[0].body).toEqual(
             expect.objectContaining({ destination_warehouse_slug: "gudang-rm-a", items: [{ po_item_slug: "item-a", destination_warehouse_slug: "gudang-fg-a" }] }),
         );
+    });
+
+    test("BRB-F1: a resend rejected with QC_DESTINATION_NOT_ALLOWED shows the error on the item Tujuan and unlocks the form", async () => {
+        const message = "Item ini bukan Kertas Tester; tujuannya hanya gudang RM";
+        mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        resendMutate.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", {
+            code: "QC_DESTINATION_NOT_ALLOWED",
+            details: [{ path: ["items", 0, "destination_warehouse_slug"], message }],
+        }));
+        view(signInWith(WRITER_PERMISSIONS), pairedRow);
+        chooseWarehouse();
+        fireEvent.change(screen.getByLabelText("Tujuan Kertas Tester 1"), { target: { value: "gudang-fg-a" } });
+        choose(docInput(), fileOf("sj.pdf"));
+        submit();
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        expect((screen.getByRole("button", { name: "Tandai Tiba" }) as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.getByLabelText("Tujuan Kertas Tester 1")).toBeTruthy();
     });
 });

@@ -103,6 +103,7 @@ export const RECEIVE_POST_REPLAY_CODES = [
   "QC_SJ_DOCUMENT_REQUIRED",
   "QC_QUANTITY_MISMATCH",
   "WAREHOUSE_STOCK_ROLE_INVALID",
+  "QC_DESTINATION_NOT_ALLOWED",
 ] as const;
 
 // The attempt lives in the slot of the incoming page (FS12-1): a dialog that hides keeps an uncertain receive. The key

@@ -323,3 +323,26 @@ describe("IncomingReceiveDialog destination lookup (FS01-B1)", () => {
     expect(Array.from(select.options).map((option) => option.textContent)).toContain("Gudang RM B");
   });
 });
+
+describe("BRB-F1: a destination rejection of a resend", () => {
+  it("BRB-F1: QC_DESTINATION_NOT_ALLOWED on items.0.destination_warehouse_slug shows on the item Tujuan and unlocks the receive", async () => {
+    const message = "Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif";
+    receiveMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    receiveMock.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", {
+      code: "QC_DESTINATION_NOT_ALLOWED",
+      details: [{ path: ["items", 0, "destination_warehouse_slug"], message }],
+    }));
+    const { wrapper } = setupQueryClient();
+    const onOpenChange = vi.fn();
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={directIncoming()} />, { wrapper });
+
+    fireEvent.change(await destinationSelect("Tujuan Bahan A"), { target: { value: "gudang-rm-b" } });
+    submit();
+    fireEvent.click(await dialog().findByRole("button", { name: "Kirim Ulang" }));
+
+    expect(await dialog().findByText(message)).toBeTruthy();
+    expect(dialog().queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    expect((dialog().getByRole("button", { name: "Terima ke HOLD" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});

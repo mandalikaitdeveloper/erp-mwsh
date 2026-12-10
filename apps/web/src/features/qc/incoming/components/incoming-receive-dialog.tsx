@@ -49,11 +49,17 @@ const ReceiveCheckSchema = RequestQCIncomingSchema
 const ROW_FIELDS = ["received_qty", "supplier_batch", "over_receipt_reason"] as const;
 const isRowField = (value: string | undefined): value is (typeof ROW_FIELDS)[number] => ROW_FIELDS.some((field) => field === value);
 
-const pathMapper = (wireRows: readonly number[]) => (path: string): FieldPath<Values> | null => {
+// `wireItemSlugs` are the PO item slugs of the request items in their order: a refused destination of item N belongs to
+// the Tujuan select of that PO item (BR14).
+const pathMapper = (wireRows: readonly number[], wireItemSlugs: readonly string[]) => (path: string): FieldPath<Values> | null => {
   if (path === "received_on" || path === "notes" || path === "sj_number" || path === "sj_date") return path;
   // A refused Surat Jalan file (size, type, or the file rule of the server) shows on the file area.
   if (path === "sj_files" || path.startsWith("sj_files.")) return "sj_files";
   const match = /^items\.(\d+)(?:\.(\w+))?$/.exec(path);
+  if (match?.[2] === "destination_warehouse_slug") {
+    const poItemSlug = wireItemSlugs[Number(match[1])];
+    return poItemSlug === undefined ? null : `destinations.${poItemSlug}`;
+  }
   const row = match ? wireRows[Number(match[1])] : undefined;
   if (!match || row === undefined) return null;
   // A duplicate PO item without a different batch is reported on the item; show it on the batch field.
@@ -169,7 +175,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   useEffect(() => {
     if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
     const wireRows = buildReceiveItems(form.getValues("rows"), allocated).wireRows;
-    showReceiveError(refusal.error, form.setError, pathMapper(wireRows));
+    showReceiveError(refusal.error, form.setError, pathMapper(wireRows, refusal.attempt.payload.items.map((row) => row.po_item_slug)));
   }, [open, refusal, receive.acknowledge, form]);
 
   const receivedFor = (poItemSlug: string): number =>
@@ -179,7 +185,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const { items: wireItems, wireRows } = buildReceiveItems(values.rows, allocated);
     const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
     const body = { received_on: values.received_on, notes: optionalText(values.notes), items: sentItems };
-    const mapPath = pathMapper(wireRows);
+    const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
     const checked = ReceiveCheckSchema.safeParse(body);
     const problems = sjProblems(values, storedSj.length > 0);
     if (!checked.success) applyQCIssues(checked.error.issues, form.setError, mapPath);
@@ -289,7 +295,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                           options={item.paired_fg ? [...destinationWarehouses.options, ...destinationWarehouses.finishGoodsOptions] : destinationWarehouses.options}
                           placeholder="Pilih gudang tujuan"
                           isLoading={destinationWarehouses.isLoading}
-                          error={destinationWarehouses.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : undefined}
+                          error={destinationWarehouses.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : errors.destinations?.[item.po_item_slug]}
                         />
                       )}
                       {rows.fields.map((field, index) => field.po_item_slug === item.po_item_slug && (

@@ -156,6 +156,21 @@ describe("useFormTrackingArrival (FS12-2 outcome layer)", () => {
         });
     }
 
+    for (const code of ["QC_DESTINATION_NOT_ALLOWED", "WAREHOUSE_STOCK_ROLE_INVALID"]) {
+        test(`BRB-F1: a resend rejected with ${code} is a confirmed failure that unlocks the arrival`, async () => {
+            arrivalMock.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(rejected(422, code));
+            const { result } = mount();
+            await send(result, command());
+            await act(async () => { await result.current.arrive.resend().catch(() => undefined); });
+            expect(result.current.arrive.canResend).toBe(false);
+            expect(result.current.arrive.postReplayRejection).not.toBeNull();
+            act(() => { expect(result.current.arrive.acknowledge(result.current.arrive.postReplayRejection?.key ?? "")).toBe(true); });
+            expect(result.current.arrive.status).toBe("failure");
+            expect(result.current.slot.attempt).toBeNull();
+            expect(result.current.arrive.isSaving).toBe(false);
+        });
+    }
+
     test("FS12-2: an identity change before a resend sends no request and drops the attempt", async () => {
         arrivalMock.mockRejectedValueOnce(lostAnswer());
         const { result } = mount();

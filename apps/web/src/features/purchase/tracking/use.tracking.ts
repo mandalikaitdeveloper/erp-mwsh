@@ -213,7 +213,13 @@ export type TrackingShipmentAttemptSlot = CommandAttemptSlot<TrackingShipmentCom
 export const TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES = ["PO_NOT_EDITABLE"] as const;
 export const TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"] as const;
 /** Raised after the replay check only. The file checks and the arrival lock answer before it and stay uncertain. */
-export const TRACKING_ARRIVAL_POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "SHIPMENT_ALREADY_ARRIVED"] as const;
+export const TRACKING_ARRIVAL_POST_REPLAY_CODES = [
+    "STALE_VERSION",
+    "PO_NOT_EDITABLE",
+    "SHIPMENT_ALREADY_ARRIVED",
+    "WAREHOUSE_STOCK_ROLE_INVALID",
+    "QC_DESTINATION_NOT_ALLOWED",
+] as const;
 
 export const trackingShipmentIdentity = (scope: string, poSlug: string, shipmentSlug?: string): string =>
     JSON.stringify([scope, poSlug, shipmentSlug ?? null]);
