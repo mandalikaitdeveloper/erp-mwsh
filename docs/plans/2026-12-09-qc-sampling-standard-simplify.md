@@ -258,6 +258,7 @@ Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladit
 | T29 | fe | FE | Combine the receive slot of #879 and `useIncomingDecisionRecovery` of this branch in `incoming-detail.tsx`. Keep FS12-1 (receive attempt outlives the dialog) and the decision recovery of L472 | `apps/web/src/features/qc/incoming/`; `apps/web/src/test/qc/incoming/` | `frontend-forms`, `frontend-testing` | web gate green; `test:ui` qc/incoming green; logic tests of both PRs green | T27 |
 | T30 | verify | ARC | Full baseline on the merge result (O7 baseline) | – | `backend-verify`, `frontend-verify` | the backend and frontend Definition of done in `AGENTS.md`, `test:migration`, `check:parity --strict`, `check:security` | T28, T29 |
 | T31 | review | ARC | Whole-branch CODE review (O7), slices of five files or less in parallel, then the security delta of T27–T29 | `docs/reviews/2026-12-10-qc-sampling-standard-simplify-code-branch-r<n>.md` | `.agents/prompt-review.md` | codex:gpt-6-luna medium `APPROVED`; security evidence PASS | T30 |
+| T32 | fe | FE | Fix the duplicate React key `Rekomendasi` in the sidebar that live QA found (Q5); user decision 2026-12-11: fix it on this branch | `apps/web/src/components/layout/sidebar-nav.tsx`; `apps/web/src/test/layout/sidebar-nav.test.tsx` | `frontend-testing` | RED then GREEN of the UI test "QA Q5 …"; web gate green; delta CODE review | T31 |
 
 Then T23–T26 (QA) run as planned, and `branch-finish` pushes to `feature/qc-sampling-standard-simplify`.
 

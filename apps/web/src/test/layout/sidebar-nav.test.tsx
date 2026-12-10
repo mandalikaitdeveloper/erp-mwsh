@@ -39,6 +39,21 @@ describe("collapsed sidebar navigation", () => {
         expect(screen.queryByRole("link", { name: "Master RM" })).toBeNull();
         for (const name of ["FFO", "FP Import", "FP Local"]) expect(screen.getByRole("link", { name })).toBeTruthy();
     });
+    it("QA Q5 renders two Rekomendasi branches without a duplicate React key", () => {
+        // With FG forecast active, "Forecast RM" and "Sementara" both take the title "Rekomendasi" (sidebar.config.ts).
+        state.location = { pathname: "/forecast/rm", search: { group: "FFO" } };
+        state.permissions = [PERMISSIONS.forecastRm.read, PERMISSIONS.forecast.read];
+        state.fgActive = true;
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        try {
+            render(<SidebarNav />);
+            expect(screen.getAllByText("Rekomendasi").length).toBeGreaterThan(1);
+            const duplicateKeys = consoleError.mock.calls.filter((call) => String(call[0]).includes("two children with the same key"));
+            expect(duplicateKeys).toEqual([]);
+        } finally {
+            consoleError.mockRestore();
+        }
+    });
     it("splits RM sidebar groups and highlights only the selected group", () => {
         state.location = { pathname: "/forecast/rm", search: { group: "FP_IMPORT", start_year: 2026, start_month: 10, page: 4 } };
         state.permissions = [PERMISSIONS.forecastRm.read];
