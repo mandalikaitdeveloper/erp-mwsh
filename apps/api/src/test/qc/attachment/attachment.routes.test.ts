@@ -133,7 +133,7 @@ describe("QC attachment routes", () => {
         expect(((await accepted.json()) as { data: { document_type: string } }).data.document_type).toBe("OTHER");
     });
 
-    test("delete: a second Surat Jalan file goes with 200 and an activity log; the last one is 400 QC_SJ_DOCUMENT_REQUIRED", async () => {
+    test("delete: a second Surat Jalan file goes with 200 and an activity log; the last one is 400 QC_ARRIVAL_DOCUMENT_REQUIRED", async () => {
         // Two Surat Jalan files: the one of the create and one upload.
         const { slug, initialSj } = await seedAwaiting();
         const second = await uploadTyped(slug, "SURAT_JALAN");
@@ -147,7 +147,7 @@ describe("QC attachment routes", () => {
 
         const last = await removeRequest(tokens.writer, `${path}/${initialSj}`, await body());
         expect(last.status).toBe(400);
-        expect(((await last.json()) as ErrorBody).code).toBe("QC_SJ_DOCUMENT_REQUIRED");
+        expect(((await last.json()) as ErrorBody).code).toBe("QC_ARRIVAL_DOCUMENT_REQUIRED");
         expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, document_type: "SURAT_JALAN", deleted_at: null } })).toBe(1);
     });
 

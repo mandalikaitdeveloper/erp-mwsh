@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { multipartFilesBodyLimit } from "../../qc/incoming/internal/incoming-multipart.shared.js";
 import {
     ParamPurchaseTrackingPoSchema,
     ParamPurchaseTrackingProductionSchema,
@@ -23,7 +23,7 @@ import {
     detailHandler,
     listChangesHandler,
     listHandler,
-    listQcWarehousesHandler,
+    listDestinationWarehousesHandler,
     listShipmentsHandler,
     setProductionHandler,
     shipmentHandler,
@@ -41,25 +41,21 @@ import {
 const TRACKING_MAX_BODY_BYTES = 256 * 1024;
 const limitBody = () => bodyLimit({
     maxSize: TRACKING_MAX_BODY_BYTES,
-    onError: () => { throw new PayloadTooLargeError("Body pelacakan melebihi 256 KB"); },
+    onError: () => { throw new PayloadTooLargeError("Body PO Tracking melebihi 256 KB"); },
 });
 
 // The arrival is multipart (api.md): the files of one request are at most 100 MB, plus 1 MiB of multipart overhead.
 // The body is bounded before it is parsed (S06, S22). The controller parses the parts; the service checks the exact sizes.
-const ARRIVAL_MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
-const limitArrivalBody = () => bodyLimit({
-    maxSize: QC_ARRIVAL_MAX_TOTAL_BYTES +ARRIVAL_MULTIPART_OVERHEAD_BYTES,
-    onError: () => { throw new PayloadTooLargeError("Total ukuran file maksimal 100 MB", "DOCUMENT_FILE_TOO_LARGE"); },
-});
+// The limit is shared with the receive route (multipartFilesBodyLimit in the QC incoming internal folder).
 
 const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
     .get("/", requirePerm(PERMISSIONS.purchase.trackingRead), validate("query", QueryPurchaseTrackingSchema, 400), listHandler)
-    // Static path before `/:poSlug`. The Tandai Tiba keys gate it; the caller holds no Warehouse key (BR17, AC22, AC23).
+    // Static path before `/:poSlug`. The Tandai Tiba keys gate it; the caller holds no Warehouse key (BR12, AC29).
     .get(
-        "/qc-warehouses",
+        "/destination-warehouses",
         requirePerm(PERMISSIONS.purchase.trackingWrite),
         requirePerm(PERMISSIONS.qc.incomingCreate),
-        listQcWarehousesHandler,
+        listDestinationWarehousesHandler,
     )
     .get(
         "/:poSlug",
@@ -109,7 +105,7 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         "/:poSlug/shipments/:shipmentSlug/arrival",
         requirePerm(PERMISSIONS.purchase.trackingRead),
         requirePerm(PERMISSIONS.purchase.trackingWrite),
-        limitArrivalBody(),
+        multipartFilesBodyLimit(),
         validate("param", ParamPurchaseTrackingShipmentSchema, 400),
         arriveShipmentHandler,
     )

@@ -44,6 +44,10 @@ export type QCSignedQuantityDTO = z.infer<typeof QCSignedQuantitySchema>;
 export const QCWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string() });
 export type QCWarehouseReferenceDTO = z.infer<typeof QCWarehouseReferenceSchema>;
 
+// Destination warehouse of an incoming item or lot (part B): the stock kind comes with it.
+export const QCDestinationWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema });
+export type QCDestinationWarehouseReferenceDTO = z.infer<typeof QCDestinationWarehouseReferenceSchema>;
+
 export const QCRawMaterialReferenceSchema = z.object({
   slug: z.string(),
   code: z.string().nullable(),
@@ -176,6 +180,8 @@ export const QCIncomingItemInputSchema = z.strictObject({
   received_qty: RMStockQuantitySchema.optional(),
   over_receipt_reason: StockReasonSchema.optional(),
   supplier_batch: z.string().trim().min(1, "Batch supplier wajib diisi").max(100, "Batch supplier maksimal 100 karakter").optional(),
+  // Part B (BR14): QC may change the destination of a receive row; without it the arrival destination stays.
+  destination_warehouse_slug: StockSlugSchema.optional(),
 });
 export type QCIncomingItemInputDTO = z.input<typeof QCIncomingItemInputSchema>;
 
@@ -291,12 +297,18 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
 
 // ─── Arrival document limits ─────────────────────────────────────────────────
 // The multipart create of POST /qc/incoming is withdrawn. The arrival command (Tandai Tiba) of Purchase Tracking
-// carries the Surat Jalan files and uses these limits: `sj_files` (1–5 files) and `packing_list_files` (0–4 files)
-// together hold at most QC_ARRIVAL_MAX_FILES files and QC_ARRIVAL_MAX_TOTAL_BYTES bytes.
+// carries the Surat Jalan files and uses these limits: `sj_files` (0–5 files) and `packing_list_files` (0–5 files)
+// together hold 1–5 files, at most QC_ARRIVAL_MAX_FILES files and QC_ARRIVAL_MAX_TOTAL_BYTES bytes.
 // Each file keeps the QC_ATTACHMENT_MAX_BYTES limit. The route and the service enforce the counts and sizes.
 export const QC_ARRIVAL_MAX_FILES = 5;
-export const QC_ARRIVAL_MAX_PACKING_LIST_FILES = QC_ARRIVAL_MAX_FILES - 1;
+export const QC_ARRIVAL_MAX_PACKING_LIST_FILES = QC_ARRIVAL_MAX_FILES;
 export const QC_ARRIVAL_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
+
+// Multipart part names of the receive command (arrival-document api.md): part `payload` holds the JSON text and
+// `sj_files` holds up to QC_INCOMING_RECEIVE_MAX_SJ_FILES Surat Jalan files. The route and the service enforce the counts.
+export const QC_INCOMING_RECEIVE_PAYLOAD_FIELD = "payload";
+export const QC_INCOMING_RECEIVE_SJ_FILES_FIELD = "sj_files";
+export const QC_INCOMING_RECEIVE_MAX_SJ_FILES = QC_ARRIVAL_MAX_FILES;
 
 // ─── Response ────────────────────────────────────────────────────────────────
 const QCIncomingCountResponseSchema = z.object({
@@ -360,6 +372,8 @@ const QCIncomingLotResponseSchema = z.object({
   corrections: z.array(QCIncomingCorrectionResponseSchema),
   // Additive: the paired FG of the lot RM when the incoming goes to an FG warehouse.
   fg: QCFinishedGoodReferenceSchema.nullable().optional(),
+  // Additive (part B): the destination of a DIRECT lot; null or absent for an old row.
+  destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the live plan of a lot with HOLD, else the stored plan of its latest decision that is not corrected.
   // Absent when no plan exists. The list response omits it (api.md → state table).
   sampling_plan: QCSamplingPlanSchema.optional(),
@@ -376,8 +390,12 @@ const QCIncomingItemResponseSchema = z.object({
   // accepted − SJ; negative is a shortage that stays open on the PO.
   difference_qty: QCSignedQuantitySchema,
   lots: z.array(QCIncomingLotResponseSchema),
+  // Additive (part B): the destination of a DIRECT item; null or absent for an old row.
+  destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the PO item quantities of the one coverage source (receipt flow BR15).
   po_coverage: PurchaseItemQuantitiesSchema.optional(),
+  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
+  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
 
 // Condition balances, Goods Issue, handover, and supplier coverage stay separate (contract §7).
@@ -412,15 +430,15 @@ export const ResponseQCIncomingSchema = z.object({
     version: QCVersionSchema,
   }),
   supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
-  sj_number: z.string(),
-  sj_date: StockBusinessDateSchema,
+  sj_number: z.string().nullable(),
+  sj_date: StockBusinessDateSchema.nullable(),
   received_on: StockBusinessDateSchema.nullable(),
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for an incoming created by an arrival: QC picks the destination at the handover (receipt flow BR7, plan N6).
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
   // Additive: the arrival shipment; null for an incoming created before the release.
   shipment: z.object({ slug: z.string(), reference: z.string().nullable(), po_slug: z.string() }).nullable().optional(),
-  // Additive: LEGACY posts the receipt at physical receipt, COUNT at the count (receipt flow BR12).
+  // Additive: LEGACY posts the receipt at physical receipt, COUNT at the count (receipt flow BR12), DIRECT GOOD on the destination (part B).
   coverage_rule: QCIncomingCoverageRuleEnumSchema.optional(),
   // Additive: RM or FG (Kertas Tester to an FG warehouse); stored at create, never changes.
   destination_kind: QCDestinationKindEnumSchema.optional(),

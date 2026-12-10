@@ -13,6 +13,7 @@ import {
     SYSTEM_ACTOR,
     type QcContext,
 } from "./incoming.fixture.js";
+import { attachSjFile } from "../qc.fixture.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
@@ -23,6 +24,7 @@ type Incoming = Awaited<ReturnType<typeof incomingService.receive>>["incoming"];
 const countedIncoming = async (ctx: QcContext, batches: number[], countBatches = batches.map((_qty, index) => index)): Promise<Incoming> => {
     const total = batches.reduce((sum, qty) => sum + qty, 0);
     const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: total }] }), SYSTEM_ACTOR);
+    await attachSjFile(incoming.slug);
     let current = (await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: batches.map((qty, index) => ({ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty, supplier_batch: `B-${index + 1}` })),

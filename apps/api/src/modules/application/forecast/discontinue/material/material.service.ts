@@ -7,7 +7,7 @@ import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { hasKey } from "../../../../../lib/utils/has-key.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
-import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
+import { loadOperationalRmStock, loadQcRmStock } from "../../internal/forecast.stock.shared.js";
 import { fetchOpenPoQuantityMap } from "../../rm/internal/rm-open-po.shared.js";
 import { readRmNotes } from "../../rm/internal/rm-note.read.shared.js";
 import { lockFinalizedWorkOrderPeriods, workOrderPeriodKey } from "../../rm/internal/rm-work-order.shared.js";
@@ -87,16 +87,18 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promi
     }
 
     const rmIds = [...needs.keys()];
-    const [stock, openPo, notes] = await Promise.all([
+    const [stock, inQc, openPo, notes] = await Promise.all([
         loadOperationalRmStock(db, rmIds, period.month, period.year),
+        loadQcRmStock(db, rmIds, period.month, period.year),
         fetchOpenPoQuantityMap(db, rmIds),
         // rm-notes N3: one note query per material view, for the view's month.
         readRmNotes(db, rmIds, period.month, period.year),
     ]);
     return [...needs].map(([rmId, entry]) => {
         const rmStock = stock.get(rmId) ?? 0;
+        const rmInQc = inQc.get(rmId) ?? 0;
         const rmOpenPo = openPo.get(rmId) ?? 0;
-        const recommendationExact = recommendationOf(entry.total, rmStock, rmOpenPo);
+        const recommendationExact = recommendationOf(entry.total, rmStock, rmInQc, rmOpenPo);
         const order = workOrderByRm.get(rmId);
         return {
             rm_id: rmId,
@@ -105,6 +107,7 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promi
             rm_name: entry.rm_name,
             uom: entry.uom,
             stock: Math.max(0, rmStock),
+            in_qc: Math.max(0, rmInQc),
             open_po: Math.max(0, rmOpenPo),
             total_need: entry.total.toNumber(),
             recommendation: recommendationExact.toNumber(),
@@ -328,6 +331,7 @@ const REPORT_COLUMNS: Record<ReportColumn, { label: string; cell: (row: Material
     rm_name: { label: "Nama RM", cell: (row) => row.rm_name },
     uom: { label: "Satuan", cell: (row) => row.uom },
     stock: { label: "Stok", cell: (row) => row.stock },
+    in_qc: { label: "Di QC", cell: (row) => row.in_qc ?? null },
     open_po: { label: "Open PO", cell: (row) => row.open_po },
     total_need: { label: "Total Kebutuhan", cell: (row) => row.total_need },
     recommendation: { label: "Rekomendasi", cell: (row) => row.recommendation },

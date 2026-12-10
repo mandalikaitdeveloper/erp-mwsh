@@ -263,24 +263,25 @@ describe(`constraint trigger ${SJ_CONSTRAINT} queues events only for rows that c
     expect(message).toContain("pending trigger events");
   });
 
-  test("a delete of a Packing List file allows ALTER TABLE even on an arrival that requires a Surat Jalan file", async () => {
+  // Changed by arrival-document (data.md, Trigger change): the attachment trigger now watches PACKING_LIST too.
+  test("a delete of a Packing List file queues the event (ALTER TABLE is refused)", async () => {
     const required = "a1000000-0000-4000-8000-000000000013";
-    expect(await runInSavepoint(
+    const message = await runInSavepoint(
       incomingSql(required, "alter-pl-req", true),
       attachmentSql("sjdoc-alter-pl-sj", "INCOMING", { incoming: required }, "SURAT_JALAN"),
       attachmentSql("sjdoc-alter-pl-pl", "INCOMING", { incoming: required }, "PACKING_LIST"),
       ...FLUSH,
       `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-pl-pl'`,
-      ALTER_TABLE,
-      DROP_COLUMN,
-    )).toBeNull();
+      `ALTER TABLE "qc_attachments" ADD COLUMN "sjdoc_probe" TEXT`,
+    );
+    expect(message).toContain("pending trigger events");
   });
 
   test("an unrelated attachment or arrival update queues no event", async () => {
     expect(await runInSavepoint(
-      attachmentSql("sjdoc-alter-pl", "INCOMING", { incoming: INC_LEGACY }, "PACKING_LIST"),
+      attachmentSql("sjdoc-alter-pl", "INCOMING", { incoming: INC_LEGACY }, "OTHER"),
       ...FLUSH,
-      `UPDATE "qc_attachments" SET document_type = 'OTHER' WHERE slug = 'sjdoc-alter-pl'`,
+      `UPDATE "qc_attachments" SET title = 'Baru' WHERE slug = 'sjdoc-alter-pl'`,
       `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-pl'`,
       `UPDATE "qc_incomings" SET sj_document_required = false WHERE id = '${INC_LEGACY}'`,
       ALTER_TABLE,

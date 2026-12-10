@@ -17,8 +17,11 @@ import { useAttachmentDelete } from "../use.attachment";
 const DeleteFormSchema = RequestQCAttachmentSchema.pick({ reason: true }).required({ reason: true });
 type DeleteFormValues = { reason: string };
 
+// BR5: the same wording on the disabled Hapus row (attachment-list) and on the server refusal.
+export const LAST_ARRIVAL_FILE_MESSAGE = "Minimal satu file Surat Jalan atau Packing List harus tetap ada";
+
 const GUARD_MESSAGE: Record<string, string> = {
-  QC_SJ_DOCUMENT_REQUIRED: "Minimal satu file Surat Jalan harus ada",
+  QC_ARRIVAL_DOCUMENT_REQUIRED: LAST_ARRIVAL_FILE_MESSAGE,
   QC_ATTACHMENT_LOCKED: "Lampiran tidak dapat dihapus setelah kedatangan diterima",
 };
 

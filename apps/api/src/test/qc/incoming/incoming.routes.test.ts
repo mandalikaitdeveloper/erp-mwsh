@@ -1,14 +1,20 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import type { Client } from "pg";
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import {
+    QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
+    QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
+    ResponseQCIncomingSchema,
+} from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
+import * as s3Lib from "../../../lib/s3.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, SYSTEM_ACTOR, seedQcContext, type QcContext } from "./incoming.fixture.js";
+import { attachSjFile } from "../qc.fixture.js";
+import { cleanupQcIncoming, createInput, fakeS3Storage, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS, SYSTEM_ACTOR, seedQcContext, type QcContext } from "./incoming.fixture.js";
 import {
     countedLot,
     decisionRequestOf,
@@ -56,6 +62,19 @@ const legacyIncoming = async (input: ReturnType<typeof createInput>): Promise<In
     return { data: incoming };
 };
 
+// T26: the receive route is multipart (api.md → Receive request). Part `payload` holds the JSON fields, `sj_files` the files.
+const SJ_FIELDS = { sj_number: "SJ-ROUTE-01", sj_date: jakartaDate() };
+const receiveForm = (payload: Record<string, unknown>, files: File[] = [pdfFile()]): FormData => {
+    // A test file that restored its own spies still stores its files without S3 (same as arrivalFiles).
+    fakeS3Storage();
+    const form = new FormData();
+    form.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify({ ...SJ_FIELDS, ...payload }));
+    for (const file of files) form.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, file);
+    return form;
+};
+const sendReceive = (t: string, path: string, payload: Record<string, unknown>, files?: File[]) =>
+    app.request(path, { method: "POST", headers: auth(t), body: receiveForm(payload, files) });
+
 describe("POST /qc/incoming (refused since the receipt flow, AB5)", () => {
     test("401 without a token and 403 without qc:incoming:create", async () => {
         expect((await app.request(BASE, { method: "POST", body: JSON.stringify(createInput(ctx)) })).status).toBe(401);
@@ -70,7 +89,10 @@ describe("POST /qc/incoming (refused since the receipt flow, AB5)", () => {
         const refused = await send(tokens.local, "POST", BASE, payload);
 
         expect(refused.status).toBe(409);
-        expect(((await refused.json()) as { code?: string }).code).toBe("ARRIVAL_VIA_TRACKING");
+        const refusedBody = await refused.json() as { code?: string; message?: string };
+        expect(refusedBody.code).toBe("ARRIVAL_VIA_TRACKING");
+        // AC24 (BR10): the refusal names the screen as PO Tracking.
+        expect(refusedBody.message).toContain("PO Tracking (Tandai Tiba)");
         expect((await send(tokens.local, "POST", BASE, payload)).status).toBe(409);
         expect(await prisma.qCIncoming.count()).toBe(0);
         expect(await prisma.loggingActivity.count({ where: { description: { contains: ctx.po.po_slug } } })).toBe(2);
@@ -136,29 +158,139 @@ describe("POST /qc/incoming/:slug/receive", () => {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60, supplier_batch: "B-ROUTE" }],
         };
-        expect((await app.request(path, { method: "POST", body: JSON.stringify(payload) })).status).toBe(401);
+        expect((await app.request(path, { method: "POST", body: receiveForm(payload) })).status).toBe(401);
         const noReceive = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, ...LOCAL_PURCHASE_KEYS]);
-        expect((await send(noReceive, "POST", path, payload)).status).toBe(403);
-        expect((await send(tokens.local, "POST", path, { ...payload, received_on: undefined })).status).toBe(422);
-        expect((await send(tokens.local, "POST", path, { ...payload, items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60, sj_qty: 60 }] })).status).toBe(422);
-        expect((await send(tokens.local, "POST", path, { ...payload, items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 0 }] })).status).toBe(422);
+        expect((await sendReceive(noReceive, path, payload)).status).toBe(403);
+        expect((await sendReceive(tokens.local, path, { ...payload, received_on: undefined })).status).toBe(422);
+        expect((await sendReceive(tokens.local, path, { ...payload, items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60, sj_qty: 60 }] })).status).toBe(422);
+        expect((await sendReceive(tokens.local, path, { ...payload, items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 0 }] })).status).toBe(422);
 
-        const first = await send(tokens.local, "POST", path, payload);
+        const first = await sendReceive(tokens.local, path, payload);
         expect(first.status).toBe(201);
         const body = await first.json() as IncomingBody;
         expect(ResponseQCIncomingSchema.safeParse(body.data).success).toBe(true);
         expect(body.data.status).toBe("QUANTITY_CHECK");
-        const retry = await send(tokens.local, "POST", path, payload);
+        const retry = await sendReceive(tokens.local, path, payload);
         expect(retry.status).toBe(200);
         expect(await prisma.loggingActivity.count({ where: { description: { contains: `Received QC Incoming` } } })).toBe(1);
         expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
+    });
+
+    test("T26: 401 without a token, 403 without qc:incoming:receive, 422 for a file in an unknown part, and 400 for a JSON body", async () => {
+        const created = await legacyIncoming(createInput(ctx));
+        const path = `${BASE}/${created.data.slug}/receive`;
+        const payload = {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
+        };
+        expect((await app.request(path, { method: "POST", body: receiveForm(payload) })).status).toBe(401);
+        const noReceive = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, ...LOCAL_PURCHASE_KEYS]);
+        expect((await sendReceive(noReceive, path, payload)).status).toBe(403);
+        const unknownPart = receiveForm(payload);
+        unknownPart.append("lainnya", pdfFile("lain.pdf"));
+        expect((await app.request(path, { method: "POST", headers: auth(tokens.local), body: unknownPart })).status).toBe(422);
+        expect((await send(tokens.local, "POST", path, { ...payload, ...SJ_FIELDS })).status).toBe(400);
+        expect((await sendReceive(tokens.local, path, payload)).status).toBe(201);
+    });
+
+    test("AC9: an SJ file with an empty SJ number is refused with a field error on sj_number, and nothing is received", async () => {
+        const created = await legacyIncoming(createInput(ctx));
+        const path = `${BASE}/${created.data.slug}/receive`;
+        const payload = {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
+        };
+
+        const response = await sendReceive(tokens.local, path, { ...payload, sj_number: "" });
+
+        expect(response.status).toBe(422);
+        const error = await response.json() as { details: Array<{ path: unknown[] }> };
+        expect(error.details.some((detail) => detail.path[0] === "sj_number")).toBe(true);
+        const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: created.data.slug }, select: { status: true } });
+        expect(stored.status).toBe("AWAITING_RECEIPT");
+    });
+
+    test("AC11: an Incoming with a stored SJ-01 file and SJ date 2026-12-08 receives with the same SJ data and no new file (BR4)", async () => {
+        const created = await legacyIncoming(createInput(ctx, { sj_number: "SJ-01", sj_date: "2026-12-08" }));
+        await attachSjFile(created.data.slug);
+        const path = `${BASE}/${created.data.slug}/receive`;
+        const payload = {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: "2026-12-08",
+            sj_number: "SJ-01", sj_date: "2026-12-08", items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
+        };
+        const attachmentsBefore = await prisma.qCAttachment.count({ where: { incoming: { slug: created.data.slug } } });
+
+        const response = await sendReceive(tokens.local, path, payload, []);
+
+        expect(response.status).toBe(201);
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug: created.data.slug } } })).toBe(attachmentsBefore);
+        const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: created.data.slug }, select: { sj_number: true, status: true } });
+        expect(stored).toEqual({ sj_number: "SJ-01", status: "QUANTITY_CHECK" });
+    });
+
+    test("AB2: a receive without the SJ fields answers 422, and SJ fields without an SJ file answer 400 QC_SJ_DOCUMENT_REQUIRED and keep AWAITING_RECEIPT", async () => {
+        const created = await legacyIncoming(createInput(ctx));
+        const path = `${BASE}/${created.data.slug}/receive`;
+        const payload = {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
+        };
+
+        expect((await sendReceive(tokens.local, path, { ...payload, sj_number: undefined, sj_date: undefined })).status).toBe(422);
+        const noFile = await sendReceive(tokens.local, path, payload, []);
+
+        expect(noFile.status).toBe(400);
+        expect((await noFile.json() as { code?: string }).code).toBe("QC_SJ_DOCUMENT_REQUIRED");
+        const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: created.data.slug }, select: { status: true } });
+        expect(stored.status).toBe("AWAITING_RECEIPT");
+    });
+
+    test("AB4: a receive by an actor without the PO category receive grant answers 403 and stores no file", async () => {
+        const created = await legacyIncoming(createInput(ctx));
+        const path = `${BASE}/${created.data.slug}/receive`;
+        const actor = await token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localRead]);
+        const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+        putSpy.mockClear();
+        const payload = {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
+        };
+
+        const response = await sendReceive(actor, path, payload);
+
+        expect(response.status).toBe(403);
+        expect(putSpy).not.toHaveBeenCalled();
+        const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: created.data.slug }, select: { status: true } });
+        expect(stored.status).toBe("AWAITING_RECEIPT");
+    });
+
+    test("AB6: a 60 MB PDF answers 413 DOCUMENT_FILE_TOO_LARGE, and a .docx answers 400 DOCUMENT_FILE_INVALID; no receive", async () => {
+        const created = await legacyIncoming(createInput(ctx));
+        const path = `${BASE}/${created.data.slug}/receive`;
+        const payload = {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
+        };
+        const big = new File([new Uint8Array(60 * 1024 * 1024)], "besar.pdf", { type: "application/pdf" });
+        const docx = new File([new Uint8Array(Buffer.from("PK\u0003\u0004 surat"))], "surat.docx", {
+            type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        });
+
+        const large = await sendReceive(tokens.local, path, payload, [big]);
+        expect(large.status).toBe(413);
+        expect((await large.json() as { code?: string }).code).toBe("DOCUMENT_FILE_TOO_LARGE");
+        const wrongType = await sendReceive(tokens.local, path, payload, [docx]);
+        expect(wrongType.status).toBe(400);
+        expect((await wrongType.json() as { code?: string }).code).toBe("DOCUMENT_FILE_INVALID");
+        const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: created.data.slug }, select: { status: true } });
+        expect(stored.status).toBe("AWAITING_RECEIPT");
     });
 });
 
 describe("POST /qc/incoming/:slug/counts and /corrections", () => {
     const receiveOne = async () => {
         const created = await legacyIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
-        const received = await send(tokens.local, "POST", `${BASE}/${created.data.slug}/receive`, {
+        const received = await sendReceive(tokens.local, `${BASE}/${created.data.slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
         });
@@ -350,7 +482,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
 describe("POST /qc/incoming/:slug/decisions", () => {
     test("needs qc:incoming:decide; 422 for a zero total or a reject without reason; 201 then 200 on retry", async () => {
         const created = await legacyIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
-        const received = await (await send(tokens.local, "POST", `${BASE}/${created.data.slug}/receive`, {
+        const received = await (await sendReceive(tokens.local, `${BASE}/${created.data.slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
         })).json() as { data: { version: number; po: { version: number }; items: Array<{ lots: Array<{ slug: string; version: number }> }> } };
@@ -388,7 +520,7 @@ describe("Purchase category read on Incoming mutations (code-be r1 F3)", () => {
         const slug = created.data.slug;
         expect((await send(actor, "PATCH", `${BASE}/${slug}`, { expected_version: 1, idempotency_key: crypto.randomUUID(), notes: "x" })).status).toBe(403);
         expect((await send(actor, "POST", `${BASE}/${slug}/cancel`, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" })).status).toBe(403);
-        expect((await send(actor, "POST", `${BASE}/${slug}/receive`, {
+        expect((await sendReceive(actor, `${BASE}/${slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
         })).status).toBe(403);
@@ -399,7 +531,7 @@ describe("Purchase category read on Incoming mutations (code-be r1 F3)", () => {
     test("counts and RECEIVE corrections return 403 without the category read key", async () => {
         const actor = await noCategoryRead();
         const created = await legacyIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
-        const received = await (await send(tokens.local, "POST", `${BASE}/${created.data.slug}/receive`, {
+        const received = await (await sendReceive(tokens.local, `${BASE}/${created.data.slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
         })).json() as { data: { slug: string; version: number; po: { version: number }; items: Array<{ lots: Array<{ slug: string; version: number }> }> } };

@@ -29,6 +29,8 @@ const cleanup = async () => {
 };
 beforeEach(async () => {
     await cleanup();
+    // The arrival needs one active QC_INCOMING warehouse for its QC documents (A6, A7).
+    await seedQcWarehouse("QC Arrival base");
     putSpy.mockReset();
     putSpy.mockImplementation(async () => {});
     deleteSpy.mockReset();
@@ -36,20 +38,23 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
-const seedQcWarehouse = async (): Promise<string> => {
+const createWarehouse = async (stockRole: "STANDARD" | "QC_INCOMING", name?: string): Promise<string> => {
     const tag = crypto.randomUUID().slice(0, 8);
     const warehouse = await prisma.warehouse.create({
-        data: { slug: `${QC_WAREHOUSE_PREFIX}${tag}`, name: `QC Arrival ${tag}`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: "arrival-fixture@test.local" },
+        data: { slug: `${QC_WAREHOUSE_PREFIX}${tag}`, name: name ?? `Arrival ${tag}`, type: ["RAW_MATERIAL"], stock_role: stockRole, updated_by: "arrival-fixture@test.local" },
         select: { slug: true },
     });
     return warehouse.slug;
 };
+const seedQcWarehouse = (name?: string): Promise<string> => createWarehouse("QC_INCOMING", name);
+// The destination of the arrival: an active STANDARD RM warehouse (BR12).
+const seedDestination = (): Promise<string> => createWarehouse("STANDARD");
 
-const arrivalBody = (warehouseSlug: string, over: Record<string, unknown> = {}) => ({
+const arrivalBody = (destinationSlug: string, over: Record<string, unknown> = {}) => ({
     idempotency_key: crypto.randomUUID(),
     expected_revision: 1,
     arrived_on: jakartaDate(),
-    qc_warehouse_slug: warehouseSlug,
+    destination_warehouse_slug: destinationSlug,
     sj_number: "SJ-FILES-1",
     sj_date: jakartaDate(),
     ...over,
@@ -66,7 +71,7 @@ const MB = 1024 * 1024;
 const setup = async (quantities = [100], shipped = 60) => {
     const po = await seedTrackingPo({ quantities });
     const shipment = await seedShipment(po, { reference: "SJ-SUP-01", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: shipped }] });
-    return { po, shipment, warehouse: await seedQcWarehouse() };
+    return { po, shipment, warehouse: await seedDestination() };
 };
 const incomingsOf = (po: TrackingPoFixture) => prisma.qCIncoming.findMany({ where: { po_id: po.po_id } });
 const arrivedOn = async (shipmentId: string) => (await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipmentId }, select: { arrived_on: true } })).arrived_on;
@@ -130,6 +135,58 @@ describe("the arrival saves the files with the arrival (AC1, AC5, AB2, BR2)", ()
     });
 });
 
+describe("BR1 and BR2: one file of either type is enough, and the SJ number and date are optional (AC1, AC2, AC5, AC6)", () => {
+    test("AC1: one Packing List file and no SJ file saves the arrival with 60 kg and one Packing List file", async () => {
+        const { po, shipment, warehouse } = await setup();
+
+        const { arrival } = await trackingService.arriveShipment(
+            po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER, { sj_files: [], packing_list_files: [pdfFile("packing.pdf", "pl")] },
+        );
+
+        const [incoming] = await incomingsOf(po);
+        expect(incoming!.slug).toBe(arrival.qc_incoming.slug);
+        const items = await prisma.qCIncomingItem.findMany({ where: { incoming_id: incoming!.id }, select: { sj_qty: true } });
+        expect(items.map((item) => item.sj_qty.toNumber())).toEqual([60]);
+        const files = await prisma.qCAttachment.findMany({ where: { incoming_id: incoming!.id }, select: { document_type: true, title: true } });
+        expect(files).toEqual([{ document_type: "PACKING_LIST", title: "Packing List SJ-FILES-1" }]);
+    });
+
+    test("AC2: one Surat Jalan file saves the arrival with one Surat Jalan file", async () => {
+        const { po, shipment, warehouse } = await setup();
+
+        await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER, { sj_files: [pdfFile("sj.pdf", "sj")] });
+
+        const [incoming] = await incomingsOf(po);
+        const files = await prisma.qCAttachment.findMany({ where: { incoming_id: incoming!.id }, select: { document_type: true, title: true } });
+        expect(files).toEqual([{ document_type: "SURAT_JALAN", title: "Surat Jalan SJ-FILES-1" }]);
+    });
+
+    test("AC5: no reference, no ship date, a Packing List file, and empty SJ number and date save the arrival with null SJ data", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { items: [{ index: 0, qty: 60 }] });
+        const warehouse = await seedDestination();
+
+        await trackingService.arriveShipment(
+            po.po_slug, shipment.slug, arrivalBody(warehouse, { sj_number: null, sj_date: null }), ARRIVER, { sj_files: [], packing_list_files: [pdfFile("packing.pdf", "pl")] },
+        );
+
+        const [incoming] = await incomingsOf(po);
+        expect(incoming).toMatchObject({ sj_number: null, sj_date: null, sj_document_required: true });
+        const files = await prisma.qCAttachment.findMany({ where: { incoming_id: incoming!.id }, select: { document_type: true, title: true } });
+        expect(files).toEqual([{ document_type: "PACKING_LIST", title: `Packing List ${incoming!.incoming_number}` }]);
+    });
+
+    test("AC6: the shipment read carries the reference SJ-01 and the ship date 2026-12-08 that Tandai Tiba prefills", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { reference: "SJ-01", shipped_on: day("2026-12-08"), items: [{ index: 0, qty: 60 }] });
+
+        const read = await trackingService.getShipment(po.po_slug, shipment.slug, ARRIVER);
+
+        expect(read.reference).toBe("SJ-01");
+        expect(read.shipped_on?.toISOString().slice(0, 10)).toBe("2026-12-08");
+    });
+});
+
 describe("the files are checked before any object is stored (AC2–AC4, AC15, AC16, BR9)", () => {
     const expectUntouched = async (po: TrackingPoFixture, shipmentId: string) => {
         expect(putSpy).not.toHaveBeenCalled();
@@ -138,12 +195,15 @@ describe("the files are checked before any object is stored (AC2–AC4, AC15, AC
         expect(await arrivedOn(shipmentId)).toBeNull();
     };
 
-    test("no Surat Jalan file, or only a Packing List, is refused with the path of the Surat Jalan area (AC2, AC3)", async () => {
+    test("AC3: no file is refused with QC_ARRIVAL_DOCUMENT_REQUIRED at the documents path; no arrival exists and SH-01 stays not arrived", async () => {
         const { po, shipment, warehouse } = await setup();
         await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER, { sj_files: [] }))
-            .rejects.toMatchObject({ code: "QC_SJ_DOCUMENT_REQUIRED", statusCode: 400, details: [{ path: ["sj_files"] }] });
-        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER, { sj_files: [], packing_list_files: [pdfFile("packing.pdf")] }))
-            .rejects.toMatchObject({ code: "QC_SJ_DOCUMENT_REQUIRED", statusCode: 400, details: [{ path: ["sj_files"] }] });
+            .rejects.toMatchObject({
+                code: "QC_ARRIVAL_DOCUMENT_REQUIRED",
+                statusCode: 400,
+                message: "Lampirkan minimal 1 file Surat Jalan atau Packing List",
+                details: [{ path: ["documents"] }],
+            });
         await expectUntouched(po, shipment.id);
     });
 
@@ -208,7 +268,7 @@ describe("a second arrival after a QC cancel needs its own Surat Jalan file (AC1
 
         // a. no file: refused, nothing changes, no object is stored
         await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse, { expected_revision: reopened.revision }), ARRIVER, { sj_files: [] }))
-            .rejects.toMatchObject({ code: "QC_SJ_DOCUMENT_REQUIRED", statusCode: 400, details: [{ path: ["sj_files"] }] });
+            .rejects.toMatchObject({ code: "QC_ARRIVAL_DOCUMENT_REQUIRED", statusCode: 400, details: [{ path: ["documents"] }] });
         expect(await arrivedOn(shipment.id)).toBeNull();
         expect(await incomingsOf(po)).toHaveLength(1);
         expect(await prisma.qCAttachment.count()).toBe(1);
@@ -287,7 +347,7 @@ describe("a failure after the store deletes every stored object (BR2, T07)", () 
         const po = await seedTrackingPo({ quantities: [100] });
         const first = await seedShipment(po, { reference: "SJ-A", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 100 }] });
         const second = await seedShipment(po, { reference: "SJ-B", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 50 }] });
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         await trackingService.arriveShipment(po.po_slug, first.slug, arrivalBody(warehouse), ARRIVER, { sj_files: [pdfFile()] });
         putSpy.mockClear();
 

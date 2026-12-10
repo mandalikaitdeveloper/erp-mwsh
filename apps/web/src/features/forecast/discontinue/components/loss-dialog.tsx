@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatQuantity } from "@/lib/utils";
 import { formatIdr } from "@/lib/utils/currency";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
+import { DISCONTINUE_IN_QC_LABEL } from "../discontinue.labels";
 import { useDiscontinueLoss } from "../use.discontinue";
 
 export interface LossTarget {
@@ -31,6 +32,7 @@ function LossRows({ loss }: { loss: ResponseDiscontinueLossDTO }) {
                     <TableRow>
                         <TableHead>RM</TableHead>
                         <TableHead className="text-right">Stok</TableHead>
+                        <TableHead className="text-right">{DISCONTINUE_IN_QC_LABEL}</TableHead>
                         <TableHead className="text-right">Open PO</TableHead>
                         <TableHead className="text-right">Kebutuhan</TableHead>
                         <TableHead className="text-right">Perlu Beli</TableHead>
@@ -43,7 +45,7 @@ function LossRows({ loss }: { loss: ResponseDiscontinueLossDTO }) {
                 <TableBody>
                     {loss.rows.length === 0 && (
                         <TableRow>
-                            <TableCell colSpan={9} className="text-center text-sm text-muted-foreground">Resep FG ini tidak punya RM yang dihitung.</TableCell>
+                            <TableCell colSpan={10} className="text-center text-sm text-muted-foreground">Resep FG ini tidak punya RM yang dihitung.</TableCell>
                         </TableRow>
                     )}
                     {loss.rows.map((row) => (
@@ -53,6 +55,7 @@ function LossRows({ loss }: { loss: ResponseDiscontinueLossDTO }) {
                                 <span className="block text-[9px] text-muted-foreground">{`${row.rm_code ?? "—"} · ${row.uom ?? "—"}`}</span>
                             </TableCell>
                             <TableCell className={numberCell}>{formatQuantity(row.stock, 4)}</TableCell>
+                            <TableCell className={numberCell}>{formatQuantity(row.in_qc, 4)}</TableCell>
                             <TableCell className={numberCell}>{formatQuantity(row.open_po, 4)}</TableCell>
                             <TableCell className={numberCell}>{formatQuantity(row.need, 4)}</TableCell>
                             <TableCell className={numberCell}>{formatQuantity(row.need_to_buy, 4)}</TableCell>

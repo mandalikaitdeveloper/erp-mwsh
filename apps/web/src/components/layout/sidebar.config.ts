@@ -384,7 +384,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         ],
       },
       {
-        title: "Pelacakan PO",
+        title: "PO Tracking",
         url: "/purchase/tracking",
         icon: Truck,
         keywords: ["tracking", "produksi", "pengiriman", "eta"],

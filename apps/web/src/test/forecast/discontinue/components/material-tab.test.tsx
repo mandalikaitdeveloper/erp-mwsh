@@ -167,4 +167,18 @@ describe("MaterialTab", () => {
         expect(screen.getByRole("alert").textContent).toContain("Gagal");
         expect(screen.getByRole("button", { name: "Muat ulang" })).toBeTruthy();
     });
+
+    it("AC20: shows Di QC 58 under its column, stock 50, open PO 42, and the recommendation 50", () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow({ stock: 50, in_qc: 58, open_po: 42, total_need: 200, recommendation: 50 })]));
+
+        renderTab(READ);
+
+        const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent?.trim().toLowerCase());
+        const cells = screen.getByText("Alkohol").closest("tr")?.querySelectorAll("td") ?? [];
+        const valueOf = (label: string) => cells[headers.indexOf(label)]?.textContent?.trim();
+        expect(valueOf("di qc")).toBe("58");
+        expect(valueOf("stok")).toBe("50");
+        expect(valueOf("open po")).toBe("42");
+        expect(valueOf("rekomendasi")).toBe("50");
+    });
 });

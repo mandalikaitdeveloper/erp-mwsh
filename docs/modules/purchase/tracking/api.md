@@ -6,7 +6,7 @@ Base path `/api/app/purchase/tracking`. Shared contract `packages/shared/src/pur
 
 | Method | Path | Purpose | Permission | Success | Errors | Consumer |
 | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/` | Find accessible active or historical PO rows. Return paged results and the filtered count. | Tracking read | 200 | 400, 401, 403 | [List report](ui.md#pelacakan-po) |
+| GET | `/` | Find accessible active or historical PO rows. Return paged results and the filtered count. | Tracking read | 200 | 400, 401, 403 | [List report](ui.md#po-tracking) |
 | GET | `/:poSlug` | Read the PO, payment state, items, tracking availability, quantity summaries and capabilities. | Tracking read | 200 | 400, 401, 403, 404 | [Detail](ui.md#po-tracking-detail), [shipment form](ui.md#shipment-page) |
 | GET | `/:poSlug/shipments` | Read the paged shipment summaries and item allocations. | Tracking read | 200 | 400, 401, 403, 404 | [Shipments](ui.md#po-tracking-detail) |
 | GET | `/:poSlug/shipments/:shipmentSlug` | Read a shipment and its revision. | Tracking read | 200 | 400, 401, 403, 404 | [Shipment form](ui.md#shipment-page) |

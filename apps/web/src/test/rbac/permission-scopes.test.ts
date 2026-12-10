@@ -161,8 +161,8 @@ describe("permission scope hierarchy", () => {
         expect(scopes[0]).toMatchObject({
             id: "purchase-tracking",
             module: "purchase",
-            label: "Purchase Order — Pelacakan",
-            breadcrumb: ["Purchase", "Pelacakan PO"],
+            label: "Purchase Order — PO Tracking",
+            breadcrumb: ["Purchase", "PO Tracking"],
         });
         expect(scopes[0]?.items).toHaveLength(2);
         expect(classifyPermission(permission("purchase:po:local:read")).id).toBe("purchase-po-local");

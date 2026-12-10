@@ -13,7 +13,7 @@ flowchart LR
   Q -->|"Terima Fisik, Hitung, Keputusan"| Q
   Q -->|"lot GOOD"| H["Penyerahan RM editor (dialog on /qc/handover)"]
   P["PO detail /purchase/po/$slug"] -->|"Tindak lanjut (row)"| R["Tindak Lanjut REJECT dialog"]
-  P -->|"Pelacakan"| T
+  P -->|"PO Tracking"| T
   T -->|"Ubah progres (row)"| D["Produksi Supplier dialog"]
   W["PO wizard /purchase/po/new"] -->|"Buat Draf"| P
 ```

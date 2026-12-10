@@ -4,7 +4,7 @@ import { ResponseDiscontinueMaterialSchema } from "@erp/shared/forecast/disconti
 import { listMaterials } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import { createItem } from "../../../modules/application/item/item.service.js";
 import {
-  ACTOR, PERIOD, PREFIX, cleanupDiscontinue, createFg, createOpenPo, createPrismaCallCounter, createRm, createSupplier, setAnchor, setRecipe, setStock,
+  ACTOR, PERIOD, PREFIX, cleanupDiscontinue, createFg, createOpenPo, createPrismaCallCounter, createRm, createSupplier, setAnchor, setQcStock, setRecipe, setStock,
 } from "./discontinue.fixtures.js";
 
 beforeEach(cleanupDiscontinue);
@@ -117,6 +117,25 @@ describe("BR8 material view", () => {
     const row = (await listMaterials(query())).items.find((item) => item.rm_slug === orphan.slug);
 
     expect(row).toMatchObject({ total_need: 0, recommendation: 0, breakdown: [], work_order: { quantity: 4, status: "DRAFT" } });
+  });
+});
+
+describe("BR8 Di QC in the material view (AC20)", () => {
+  test("AC20: need 200 with stock 50, Di QC 58, Open PO 42 gives the supply 150 and the Recommendation 50", async () => {
+    const fg = await createFg("MQ1", { name: "FG Di QC" });
+    const rm = await createRm("q");
+    await setRecipe(fg.id, [{ rm_id: rm.id, quantity: 1 }]);
+    await setAnchor(fg.id, rm.id, 200);
+    await setStock(rm.id, 50);
+    await setQcStock(rm.id, 58);
+    const supplier = await createSupplier("mq");
+    await createOpenPo("mq", rm.id, supplier.id, 42);
+
+    const result = await listMaterials(query());
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ rm_slug: rm.slug, total_need: 200, stock: 50, in_qc: 58, open_po: 42, recommendation: 50 });
+    expect(ResponseDiscontinueMaterialSchema.parse(result.items[0])).toMatchObject({ in_qc: 58 });
   });
 });
 

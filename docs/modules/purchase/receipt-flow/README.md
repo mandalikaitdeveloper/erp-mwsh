@@ -103,8 +103,8 @@ Draft rules from question round 1 (sources in Clarifications). Examples follow a
 |---|---|---|---|---|
 | BR1 | One supplier delivery has one record: the Tracking shipment, which carries the SJ reference, items, and quantities. | Q3 | service | implemented |
 | BR2 | Marking a shipment arrived requires a QC warehouse and creates its QC incoming. | Q3 | service | implemented |
-| BR3 | Physical receipt posts the goods to QC HOLD and does not change the PO Open quantity. | Q1 | service | implemented |
-| BR4 | The QC count sets the received quantity and lowers the PO Open quantity by the counted quantity. | Q1 | service | implemented |
+| BR3 | Physical receipt posts the goods to QC HOLD and does not change the PO Open quantity. | Q1 | service | implemented; superseded for incomings received after the arrival-document part B release: the receive posts GOOD on the destination (arrival-document BR15, BR20) ([arrival-document](../../qc/arrival-document/README.md)) |
+| BR4 | The QC count sets the received quantity and lowers the PO Open quantity by the counted quantity. | Q1 | service | implemented; superseded for new incomings: the PO Open falls at the receive (arrival-document BR16); count deltas adjust it (BR17) ([arrival-document](../../qc/arrival-document/README.md)) |
 | BR5 | A new arrival is capped by the PO Open quantity minus active arrivals minus the quantity received but not yet counted. | Q1, weak point 1 | service | implemented |
 | BR6 | A REJECT decision leaves the rejected quantity "menunggu tindak lanjut Purchasing"; Purchasing then picks "minta pengganti", which reopens it in the PO Open, or "tutup kurang", which keeps it closed. | Q2, Q6 | service | implemented |
 | BR9 | One shipment has exactly one arrival and one QC incoming; a split delivery is two shipments. | Q7 | service + DB constraint | implemented |
@@ -150,7 +150,7 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | AC22 | BR17 | Given a Role with the Tandai Tiba keys and no Warehouse key, when it opens Tandai Tiba, then the select lists every active `QC_INCOMING` Warehouse | Tandai Tiba dialog | route test + UI test |
 | AC23 | BR17 | Given a token without `purchase:tracking:write`, or without `qc:incoming:create`, when it calls the lookup, then 403 | – | route test |
 | AC24 | BR17 | Given that same Role without a Warehouse key, then the sidebar shows no "Daftar Gudang" | sidebar | UI test |
-| BR7 | A PO has no destination warehouse; QC picks the RM or FG warehouse per lot at Penyerahan RM. | Q4 | service | implemented |
+| BR7 | A PO has no destination warehouse; QC picks the RM or FG warehouse per lot at Penyerahan RM. | Q4 | service | implemented; superseded for new incomings: Purchasing picks the destination at Tandai Tiba and QC may change it at Terima Fisik (arrival-document BR12–BR14); no Penyerahan RM for them ([arrival-document](../../qc/arrival-document/README.md)) |
 | BR8 | An FG destination at Penyerahan RM accepts only "Kertas Tester" RM that has an active paired FG. | Q4, `docs/modules/qc/handover-to-fg/README.md` BR2 | service | implemented |
 | BR17 | Tandai Tiba lists its QC warehouses through a tracking lookup: active `QC_INCOMING` Warehouses, slug and name only. The lookup needs `purchase:tracking:write` and `qc:incoming:create`. A purchasing Role needs no Warehouse key (BR7). | user 2026-11-22 (stock opname branch) | service + FE | implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)) |
 

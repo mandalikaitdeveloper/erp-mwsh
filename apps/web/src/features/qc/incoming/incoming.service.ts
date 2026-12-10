@@ -1,6 +1,13 @@
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import {
+  ResponsePurchaseTrackingDestinationWarehouseListSchema,
+  type ResponsePurchaseTrackingDestinationWarehouseListDTO,
+} from "@erp/shared/purchase/tracking/tracking.schema";
+import {
+  QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
+  QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   ResponseQCIncomingListSchema,
   ResponseQCIncomingSchema,
   type QCIncomingCountItemInputDTO,
@@ -24,6 +31,10 @@ export const list = async (
 ): Promise<PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>> =>
   parseQCResponse(ResponseQCIncomingListSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
 
+// Destination choices of Terima Fisik (BR14). Needs qc:incoming:receive only (FS01-B1); the same list as the Tandai Tiba lookup.
+export const destinationWarehouses = async (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
+  parseQCResponse(ResponsePurchaseTrackingDestinationWarehouseListSchema, await apiFetch<unknown>(`${BASE}/destination-warehouses`), INVALID);
+
 export const detail = async (slug: string, isCurrent: () => boolean): Promise<ResponseQCIncomingDTO> =>
   parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(path(slug), { isCurrent }), INVALID);
 
@@ -35,15 +46,35 @@ export const edit = (
     & { items?: Array<Required<Pick<QCIncomingItemInputDTO, "po_item_slug" | "sj_qty">>> },
 ): Promise<ResponseQCIncomingDTO> => post(path(slug), body, "PATCH");
 
-export const receive = (
+// One multipart request (arrival-document api.md): part `payload` holds the JSON text, then one `sj_files` part per file.
+// The route requires sj_number and sj_date (BR4); the form in the receive dialog enforces them, so both stay optional here.
+// A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
+export const receive = async (
   slug: string,
-  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes">
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "sj_number" | "sj_date">
     & Required<Pick<RequestQCIncomingDTO, "expected_version" | "expected_po_version" | "received_on">>
     & {
-      items: Array<Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch">
+      items: Array<Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch" | "destination_warehouse_slug">
         & Required<Pick<QCIncomingItemInputDTO, "received_qty">>>;
+      sj_files?: readonly QCFileSelection[];
     },
-): Promise<ResponseQCIncomingDTO> => post(path(slug, "receive"), body);
+  isCurrent?: () => boolean,
+): Promise<ResponseQCIncomingDTO> => {
+  const { sj_files = [], ...payload } = body;
+  const formData = new FormData();
+  formData.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify(payload));
+  for (const { file } of sj_files) formData.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, file);
+  return parseQCResponse(
+    ResponseQCIncomingSchema,
+    await apiFetch<unknown>(path(slug, "receive"), {
+      method: "POST",
+      formData,
+      throwOnUnknownOutcome: true,
+      ...(isCurrent ? { isCurrent } : {}),
+    }),
+    INVALID,
+  );
+};
 
 export const count = (
   slug: string,

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { supplierCoverageCtes } from "../../../../../lib/purchase-coverage/coverage.js";
+import { supplierCoverageCtes, uncountedReceiptsCte } from "../../../../../lib/purchase-coverage/coverage.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
 type OpenPoAggregateRow = {
@@ -11,6 +11,11 @@ export const OPEN_PO_STATUS = Prisma.sql`po.status IN ('ORDERED', 'PARTIALLY_REC
 
 // Open PO uses the Purchase supplier coverage (receipts, count corrections, legacy missing) on scoped_items.
 export const OPEN_PO_COVERAGE = supplierCoverageCtes(Prisma.raw("scoped_items"));
+
+// BR6 (note N3): the forecast Open PO of a PO item is its coverage open quantity less the received, uncounted quantity.
+// A reader adds OPEN_PO_UNCOUNTED to its CTE chain and `LEFT JOIN uncounted_receipts ur ON ur.po_item_id = <item id>`.
+export const OPEN_PO_UNCOUNTED = uncountedReceiptsCte(Prisma.raw("scoped_items"));
+export const FORECAST_OPEN_QTY = Prisma.sql`GREATEST(sc.open_qty - COALESCE(ur.uncounted_received_qty, 0), 0)`;
 
 /** Total outstanding open PO per RM, with no period filter. */
 export const fetchOpenPoQuantityMap = async (
@@ -27,12 +32,14 @@ export const fetchOpenPoQuantityMap = async (
             WHERE poi.rm_id = ANY(${rmIds}::text[])
               AND ${OPEN_PO_STATUS}
         ),
-        ${OPEN_PO_COVERAGE}
+        ${OPEN_PO_COVERAGE},
+        ${OPEN_PO_UNCOUNTED}
         SELECT
             si.rm_id,
-            COALESCE(SUM(sc.open_qty), 0) AS open_po_quantity
+            COALESCE(SUM(${FORECAST_OPEN_QTY}), 0) AS open_po_quantity
         FROM scoped_items si
         JOIN supplier_coverage sc ON sc.po_item_id = si.id
+        LEFT JOIN uncounted_receipts ur ON ur.po_item_id = si.id
         GROUP BY si.rm_id
     `);
 

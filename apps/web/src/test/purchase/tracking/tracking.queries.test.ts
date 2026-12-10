@@ -7,7 +7,7 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     shipments: vi.fn(),
     shipment: vi.fn(),
     changes: vi.fn(),
-    qcWarehouses: vi.fn(),
+    destinationWarehouses: vi.fn(),
 }));
 
 import * as trackingService from "@/features/purchase/tracking/tracking.service";
@@ -31,14 +31,14 @@ const detailMock = vi.mocked(trackingService.detail);
 const shipmentsMock = vi.mocked(trackingService.shipments);
 const shipmentMock = vi.mocked(trackingService.shipment);
 const changesMock = vi.mocked(trackingService.changes);
-const qcWarehousesMock = vi.mocked(trackingService.qcWarehouses);
+const destinationWarehousesMock = vi.mocked(trackingService.destinationWarehouses);
 
 const SCOPE = "u1.own.0.abc";
 const OTHER = "u2.own.0.xyz";
 const ACTIVE = { tab: "active" as const, page: 1, take: 25 };
 
 beforeEach(() => {
-    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, qcWarehousesMock]) mock.mockReset();
+    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, destinationWarehousesMock]) mock.mockReset();
 });
 afterEach(() => {
     vi.useRealTimers();
@@ -81,23 +81,23 @@ describe("trackingQueries", () => {
         shipmentsMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 10 } as never);
         shipmentMock.mockResolvedValueOnce({ slug: "ship-a" } as never);
         changesMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
-        qcWarehousesMock.mockResolvedValueOnce([{ slug: "qc-pusat", name: "QC Incoming Pusat" }]);
+        destinationWarehousesMock.mockResolvedValueOnce([{ slug: "rm-a", name: "Gudang RM A", kind: "RM" }]);
         const qc = new QueryClient();
         await qc.query({ ...trackingQueries.list(SCOPE, { ...ACTIVE, page: 2 }), staleTime: "static" });
         await qc.query({ ...trackingQueries.detail(SCOPE, "po-a"), staleTime: "static" });
         await qc.query({ ...trackingQueries.shipments(SCOPE, "po-a", { page: 1, take: 10 }), staleTime: "static" });
         await qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-a"), staleTime: "static" });
         await qc.query({ ...trackingQueries.changes(SCOPE, "po-a", { page: 1, take: 25 }), staleTime: "static" });
-        const warehouses = await qc.query({ ...trackingQueries.qcWarehouses(), staleTime: "static" });
-        expect(trackingQueries.qcWarehouses().queryKey).toEqual(purchaseTrackingKeys.qcWarehouses());
-        expect(purchaseTrackingKeys.qcWarehouses()).toEqual(["purchase-tracking", "qc-warehouses"]);
+        const warehouses = await qc.query({ ...trackingQueries.destinationWarehouses(), staleTime: "static" });
+        expect(trackingQueries.destinationWarehouses().queryKey).toEqual(purchaseTrackingKeys.destinationWarehouses());
+        expect(purchaseTrackingKeys.destinationWarehouses()).toEqual(["purchase-tracking", "destination-warehouses"]);
         expect(listMock.mock.calls).toEqual([[{ ...ACTIVE, page: 2 }]]);
         expect(detailMock.mock.calls).toEqual([["po-a"]]);
         expect(shipmentsMock.mock.calls).toEqual([["po-a", { page: 1, take: 10 }]]);
         expect(shipmentMock.mock.calls).toEqual([["po-a", "ship-a"]]);
         expect(changesMock.mock.calls).toEqual([["po-a", { page: 1, take: 25 }]]);
-        expect(qcWarehousesMock.mock.calls).toEqual([[]]);
-        expect(warehouses).toEqual([{ slug: "qc-pusat", name: "QC Incoming Pusat" }]);
+        expect(destinationWarehousesMock.mock.calls).toEqual([[]]);
+        expect(warehouses).toEqual([{ slug: "rm-a", name: "Gudang RM A", kind: "RM" }]);
     });
 
     it("stays idle without a session scope and without a shipment slug", () => {

@@ -13,6 +13,7 @@ import {
     ResponsePurchaseTrackingShipmentSchema,
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { pdfFile } from "../../qc/incoming/incoming.fixture.js";
 import { cleanupTracking, day, seedProduction, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.routes.test.ts
@@ -335,7 +336,7 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
         const noReason = await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody({ expected_revision: 1 }));
         expect(noReason.status).toBe(422);
         // AC4: the message names "Catatan", not "Alasan".
-        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai" });
+        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai" });
         expect((await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody({ expected_revision: 1, reason: "Koreksi tahap" }))).status).toBe(200);
         // C1: a first progress record on a completed PO is not a correction.
         const first = await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[1]}/production`, productionBody({ reason: "Catat tahap" }));
@@ -519,7 +520,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
         const noReason = await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-10" });
         expect(noReason.status).toBe(422);
-        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai" });
+        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai" });
         expect((await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-10", reason: "Salah input" })).status).toBe(200);
         const blocked = await send(tokens.writer, "PATCH", `/${cancelled.po_slug}/shipments/${stopped.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", reason: "x" });
         expect(blocked.status).toBe(409);
@@ -672,5 +673,26 @@ describe("AC17 and AB5: standard Purchase responses carry no tracking data", () 
         // A tracking writer sees the same standard PO response: tracking data only lives behind the tracking routes.
         const writerDetail = await (await app.request(`${PO_BASE}/${po.po_slug}`, { headers: auth(tokens.writer) })).text();
         expect(writerDetail.includes("REF-INTERNAL-1")).toBe(false);
+    });
+});
+
+describe("T26: the arrival route refuses a file in another part (AC4, BR1)", () => {
+    test("AC4: a file in a part other than sj_files or packing_list_files answers 422 and no arrival exists", async () => {
+        const arriver = await token([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate]);
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-AC4", items: [{ index: 0, qty: 40 }] });
+        const form = new FormData();
+        form.append("payload", JSON.stringify({}));
+        form.append("lainnya", pdfFile("lain.pdf"));
+
+        const response = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}/arrival`, {
+            method: "POST",
+            headers: auth(arriver),
+            body: form,
+        });
+
+        expect(response.status).toBe(422);
+        expect(await prisma.qCIncoming.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).arrived_on).toBeNull();
     });
 });

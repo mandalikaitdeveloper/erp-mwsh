@@ -13,7 +13,7 @@ import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingListSchema,
     ResponsePurchaseTrackingProductionSchema,
-    ResponsePurchaseTrackingQcWarehouseListSchema,
+    ResponsePurchaseTrackingDestinationWarehouseListSchema,
     ResponsePurchaseTrackingShipmentListSchema,
     ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
@@ -28,7 +28,7 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingProductionDTO,
-    type ResponsePurchaseTrackingQcWarehouseListDTO,
+    type ResponsePurchaseTrackingDestinationWarehouseListDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -101,9 +101,9 @@ export const changes = async (
     return readResponse(ResponsePurchaseTrackingChangeListSchema, response);
 };
 
-/** Active QC_INCOMING warehouses offered by the Tandai Tiba dialog (receipt-flow BR17, AC22). Needs no Warehouse key. */
-export const qcWarehouses = async (): Promise<ResponsePurchaseTrackingQcWarehouseListDTO> =>
-    readResponse(ResponsePurchaseTrackingQcWarehouseListSchema, await read(`${BASE}/qc-warehouses`));
+/** Active STANDARD warehouses (RM and FG) the Tandai Tiba dialog offers (BR12, BR13). Needs no Warehouse key. */
+export const destinationWarehouses = async (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
+    readResponse(ResponsePurchaseTrackingDestinationWarehouseListSchema, await read(`${BASE}/destination-warehouses`));
 
 export const setProduction = async (
     poSlug: string,
@@ -159,6 +159,7 @@ export const arrival = async (
         sj_files: readonly QCFileSelection[];
         packing_list_files: readonly QCFileSelection[];
     },
+    guard?: ReadGuard,
 ): Promise<ResponsePurchaseTrackingArrivalDTO> => {
     const formData = new FormData();
     formData.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify(input.payload));
@@ -166,6 +167,11 @@ export const arrival = async (
     for (const { file } of input.packing_list_files) formData.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
     return readResponse(
         ResponsePurchaseTrackingArrivalSchema,
-        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}/arrival`, { method: "POST", formData }),
+        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}/arrival`, {
+            method: "POST",
+            formData,
+            throwOnUnknownOutcome: true,
+            ...(guard ? { isCurrent: guard } : {}),
+        }),
     );
 };

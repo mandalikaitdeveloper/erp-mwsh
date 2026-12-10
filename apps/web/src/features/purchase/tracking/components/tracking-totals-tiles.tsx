@@ -1,31 +1,40 @@
-import type { ResponsePurchaseTrackingDetailDTO } from "@erp/shared/purchase/tracking/tracking.schema";
-import { InfoTile } from "@/components/ui/info-tile";
-import { formatOptionalTrackingQuantity, formatTrackingQuantity } from "../tracking-format";
+import type { ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { formatOptionalTrackingQuantity } from "../tracking-format";
+import { KPI_LABELS, KPI_ORDER, unitKpis, type KpiKey, type UnitKpis } from "../tracking-progress";
 
-/** Unit totals displayed as compact KPI tiles above the tracking sections. */
-export function TrackingTotalsTiles({ detail }: { detail: ResponsePurchaseTrackingDetailDTO }) {
-    if (detail.totals.length === 0) return null;
+type KpiValueProps = { kpi: KpiKey; groups: UnitKpis[]; itemCount: number };
 
+/** One KPI value: a sum when the PO has one unit, else the item count with each unit's sum (never one mixed sum). */
+function KpiValue({ kpi, groups, itemCount }: KpiValueProps) {
+    if (groups.length === 1) return <>{formatOptionalTrackingQuantity(groups[0].values[kpi], groups[0].unit)}</>;
     return (
-        <div aria-label="Total per satuan" role="group" className="flex flex-col gap-3">
-            {detail.totals.map((total) => {
-                const unit = total.unit ?? "tanpa satuan";
-                const tiles = [
-                    { label: "Dipesan", value: formatTrackingQuantity(total.ordered_qty, total.unit) },
-                    { label: "Dikirim", value: formatOptionalTrackingQuantity(total.shipped_qty, total.unit) },
-                    { label: "Sisa Kirim", value: formatOptionalTrackingQuantity(total.remaining_to_ship_qty, total.unit) },
-                    { label: "Diterima", value: formatTrackingQuantity(total.received_qty, total.unit) },
-                ];
+        <>
+            <span>{itemCount} item</span>
+            {groups.map((group) => (
+                <span key={group.unit ?? "none"} className="text-xs font-medium text-muted-foreground">
+                    {formatOptionalTrackingQuantity(group.values[kpi], group.unit)}
+                </span>
+            ))}
+        </>
+    );
+}
 
-                return (
-                    <div key={unit} className="flex flex-col gap-2">
-                        <h2 className="text-xs font-bold text-muted-foreground">Total {unit}</h2>
-                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                            {tiles.map((tile) => <InfoTile key={tile.label} label={tile.label} className="rounded-md p-3"><span className="tabular-nums">{tile.value}</span></InfoTile>)}
-                        </div>
-                    </div>
-                );
-            })}
+export type TrackingTotalsTilesProps = { items: ResponsePurchaseTrackingItemDTO[] };
+
+/** Header KPIs of the PO (Dipesan, Dikirim, Dalam QC, Diterima, Open), summed from the item quantities. */
+export function TrackingTotalsTiles({ items }: TrackingTotalsTilesProps) {
+    if (items.length === 0) return null;
+    const groups = unitKpis(items);
+    return (
+        <div role="group" aria-label="Ringkasan PO" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+            {KPI_ORDER.map((kpi) => (
+                <dl key={kpi} className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-card p-3">
+                    <dt className="text-xs font-bold text-muted-foreground">{KPI_LABELS[kpi]}</dt>
+                    <dd className="flex flex-col gap-0.5 text-base font-bold tabular-nums text-foreground">
+                        <KpiValue kpi={kpi} groups={groups} itemCount={items.length} />
+                    </dd>
+                </dl>
+            ))}
         </div>
     );
 }

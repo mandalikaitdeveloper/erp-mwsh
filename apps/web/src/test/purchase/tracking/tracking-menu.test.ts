@@ -13,7 +13,7 @@ import { testUser } from "./render-with-store";
 const TRACKING_READ = PERMISSIONS.purchase.trackingRead;
 const PO_READ = PERMISSIONS.purchase.importRead;
 
-describe("Pelacakan PO menu item (AC15)", () => {
+describe("PO Tracking menu item (AC15)", () => {
     const canFrom = (permissions: string[]): PermPredicate => (perm) => {
         const keys = Array.isArray(perm) ? perm : [perm];
         return keys.some((key) => permissions.includes(key));
@@ -30,15 +30,19 @@ describe("Pelacakan PO menu item (AC15)", () => {
         return found;
     };
 
+    it("AC22: the Purchasing menu item reads PO Tracking", () => {
+        expect(titles([TRACKING_READ, PERMISSIONS.purchase.localRead])).toContain("PO Tracking");
+    });
+
     it("hides the menu from a PO reader alone and from a tracking reader alone", () => {
-        expect(titles([PO_READ])).not.toContain("Pelacakan PO");
-        expect(titles([TRACKING_READ])).not.toContain("Pelacakan PO");
+        expect(titles([PO_READ])).not.toContain("PO Tracking");
+        expect(titles([TRACKING_READ])).not.toContain("PO Tracking");
     });
 
     const leafFor = (permissions: string[], isSystem = false) => {
         const can: PermPredicate = isSystem ? () => true : canFrom(permissions);
         const purchasing = filterSidebarGroups(SIDEBAR_GROUPS, can).find((group) => group.label === "Purchasing");
-        return purchasing?.items.find((entry) => entry.title === "Pelacakan PO");
+        return purchasing?.items.find((entry) => entry.title === "PO Tracking");
     };
 
     it.each([
@@ -69,20 +73,20 @@ describe("Pelacakan PO menu item (AC15)", () => {
             // The same predicate the shell builds in use.navigation.ts, on the hook's own `hasAny`.
             const can: PermPredicate = (perm) => result.current.hasAny(Array.isArray(perm) ? perm : [perm]);
             const purchasing = filterSidebarGroups(SIDEBAR_GROUPS, can).find((group) => group.label === "Purchasing");
-            return purchasing?.items.some((entry) => entry.title === "Pelacakan PO") ?? false;
+            return purchasing?.items.some((entry) => entry.title === "PO Tracking") ?? false;
         };
         expect(visible(testUser([], { is_system: true }))).toBe(true);
         expect(visible(testUser([]))).toBe(false);
     });
 
     it("shows the menu for tracking read plus any category read", () => {
-        expect(titles([TRACKING_READ, PERMISSIONS.purchase.localRead])).toContain("Pelacakan PO");
-        expect(titles([TRACKING_READ, PERMISSIONS.purchase.fragranceRead])).toContain("Pelacakan PO");
+        expect(titles([TRACKING_READ, PERMISSIONS.purchase.localRead])).toContain("PO Tracking");
+        expect(titles([TRACKING_READ, PERMISSIONS.purchase.fragranceRead])).toContain("PO Tracking");
     });
 
     it("links to the list report with the tracking read key as an extra requirement", () => {
         const purchasing = SIDEBAR_GROUPS.find((group) => group.label === "Purchasing");
-        const item = purchasing?.items.find((entry) => entry.title === "Pelacakan PO");
+        const item = purchasing?.items.find((entry) => entry.title === "PO Tracking");
         expect(item?.url).toBe("/purchase/tracking");
         expect(item?.allOf).toEqual([TRACKING_READ]);
     });

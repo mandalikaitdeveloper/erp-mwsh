@@ -1,10 +1,10 @@
 import type { Context } from "hono";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { sendSuccess } from "../../../../lib/api.response.js";
-import { ValidationError } from "../../../../lib/errors.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { ArrivalFilesInput } from "../../qc/incoming/internal/incoming-arrival-files.shared.js";
+import { filesOf, readMultipartPayload } from "../../qc/incoming/internal/incoming-multipart.shared.js";
 import {
     PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD,
     PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
@@ -30,8 +30,8 @@ export const listHandler = async (c: TrackingContext) => {
     return sendSuccess(c, await trackingService.list(query, c.get("user")), 200);
 };
 
-export const listQcWarehousesHandler = async (c: TrackingContext) =>
-    sendSuccess(c, await trackingService.listQcWarehouses(), 200);
+export const listDestinationWarehousesHandler = async (c: TrackingContext) =>
+    sendSuccess(c, await trackingService.listDestinationWarehouses(), 200);
 
 export const detailHandler =async (c: TrackingContext) => {
     const { poSlug } = getValidated<ParamPurchaseTrackingPoDTO>(c, "param");
@@ -74,55 +74,16 @@ export const createShipmentHandler = async (c: TrackingContext) => {
     return sendSuccess(c, shipment, 201);
 };
 
-const refuse = (message: string, path: Array<string | number>, statusCode = 400) => new ValidationError(message, [{ path, message }], statusCode);
-
-/** One or many parts of a field as files; a text value in a file part is refused (the service never sees it). */
-function filesOf(value: string | File | Array<string | File> | undefined, field: string): File[] {
-    const parts = value === undefined ? [] : Array.isArray(value) ? value : [value];
-    return parts.map((part, index) => {
-        if (!(part instanceof File)) throw refuse("Bagian ini harus berupa file", [field, index]);
-        return part;
-    });
-}
-
-// validate() supports json/query/param only; the multipart parts are parsed here with the shared schema (precedent: the attachment upload).
-const KNOWN_ARRIVAL_PARTS: ReadonlySet<string> = new Set([
-    PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
-    PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
-    PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD,
-]);
-
-// A valid payload has 7 short fields (under 1 KB); the cap stops a huge text part before JSON.parse builds an object graph (S22).
-const ARRIVAL_PAYLOAD_MAX_CHARS = 16 * 1024;
-
+// The arrival parts: `payload` (JSON), `sj_files`, and `packing_list_files` (the files). The shared reader checks the parts.
 async function parseArrivalParts(c: TrackingContext): Promise<{ payload: RequestPurchaseTrackingArrivalDTO; files: ArrivalFilesInput }> {
-    if (!c.req.header("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
-        throw refuse("Permintaan harus multipart/form-data dengan bagian payload dan file Surat Jalan", [PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD]);
-    }
-    // A broken multipart body (for example a missing boundary) makes parseBody throw; that is a client error, not a 500.
-    const parts = await c.req.parseBody({ all: true }).catch(() => {
-        throw refuse("Badan multipart tidak valid", [PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD]);
+    const { payload, parts } = await readMultipartPayload(c, {
+        payloadField: PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
+        knownParts: [PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD],
+        schema: RequestPurchaseTrackingArrivalSchema,
+        invalidMessage: "Data kedatangan tidak valid",
     });
-    const unknownPart = Object.keys(parts).find((key) => !KNOWN_ARRIVAL_PARTS.has(key));
-    if (unknownPart !== undefined) throw refuse("Bagian tidak dikenal", [unknownPart], 422);
-    const payloadText = parts[PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD];
-    if (typeof payloadText !== "string") throw refuse("Bagian payload wajib berisi teks JSON", [PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD]);
-    if (payloadText.length > ARRIVAL_PAYLOAD_MAX_CHARS) {
-        throw refuse("Bagian payload terlalu besar (maksimal 16 KiB)", [PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD], 422);
-    }
-    let raw: unknown;
-    try {
-        raw = JSON.parse(payloadText);
-    } catch {
-        throw refuse("Bagian payload bukan JSON yang valid", [PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD]);
-    }
-    // The field paths stay as the JSON route answered them, so the form maps each error onto its field.
-    const parsed = RequestPurchaseTrackingArrivalSchema.safeParse(raw);
-    if (!parsed.success) {
-        throw new ValidationError("Data kedatangan tidak valid", parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })), 422);
-    }
     return {
-        payload: parsed.data,
+        payload,
         files: {
             sj_files: filesOf(parts[PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD], PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD),
             packing_list_files: filesOf(parts[PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD], PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD),
