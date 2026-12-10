@@ -1,0 +1,165 @@
+# Plan: item slice S3b-2 — RM Recommendation on items (RM_ENGINE mode)
+
+Date: 2026-12-10 · Branch: `feature/item-s3b2-rm-engine` (flow §2.0) · Tier: Full
+Modules: [forecast rm-items](../modules/forecast/rm-items/README.md) ([ui](../modules/forecast/rm-items/ui.md),
+[api](../modules/forecast/rm-items/api.md), [data](../modules/forecast/rm-items/data.md),
+[flow](../modules/forecast/rm-items/flow.md)), [ADR 0029](../architecture/0029-item-key-on-legacy-tables.md),
+previous slice [S3b-1 plan](2026-12-09-item-s3b1-rm-recommendation.md) (PR #856, merged 2026-12-09)
+
+## Change brief
+
+S3b-2 moves the RM_ENGINE mode (FG Forecast inactive) of RM Recommendation onto items (README BR22–BR27,
+AC27–AC33). The run plans RM items and FG items with "Rencanakan Pembelian" from item issuance and the FG item
+issuance × the item recipe (BR23, BR24), and writes item-keyed `rm_forecasts`, `rm_safety_stocks`, and model
+decisions (BR22). Master RM and Sementara read those item rows in RM_ENGINE mode instead of the S3b-1 empty table and
+Alert (BR3, AC32). The write endpoints (manual update, safety ratio, safety %, reset, bulk reset) already take
+`item_id` on the wire since S3b-1, but their services still write old RM rows: S3b-2 moves them to item rows (BR25,
+AC29). With FG Forecast active the run answers 409 (BR22, AC33; new, see N1). No Prisma change: the S3b-1 migration
+`20261209120000_rm_planning_item_key` already gives `raw_material_forecast_params`, `rm_forecasts`,
+`rm_forecast_model_decisions`, and `rm_safety_stocks` their `item_id` uniques (`schema.prisma:2655,2675,2719,2751`;
+flow §6.2 step 1). The contract change is one response field (N3). Non-goals: PO and QC (S4), Prodev and
+Discontinue (S9), the S12 script, a z value editor (BR25). Legacy RM helpers with callers outside
+`forecast/rm` stay (N2). Rollout: drain `RM_FORECAST_RUN` before deploy (README → Rollout).
+
+Codebase findings (2026-12-10, origin/staging `9e74fa0b5`): `run.service.ts:29-34,64` refuses every run
+(`RM_ENGINE_NOT_ON_ITEMS`); `run/queue/run.worker.ts:18-26` refuses a queued job; `runRmForecast`
+(`internal/rm-forecast.run.shared.ts:806-993`) has no production caller and still reads `rawMaterial`, `rm_stocks`,
+`supplierMaterial`, and writes `ON CONFLICT ("rm_id", …)` (`:528,682,742`). `rm-forecast.service.ts:158-218` maps
+`item_id` to `rm_slug`, and `rm-forecast.mutation.shared.ts:175-543` and `rm-forecast.reset.shared.ts:232-334` look
+up `rawMaterial` by slug. `getForecastRm` (`rm-forecast.read.shared.ts:176`) returns an empty page with FG Forecast
+inactive; `buildItemRows` (`:52-156`) hard-codes `mode: "FG_BOM"`, no buffer, and no usage history. Item helpers
+that exist: `lockWritableItem(s)`, `findExcludedOthersItemIds` (`rm-write-eligibility.shared.ts:57-108`),
+`buildForecastItemKeyWhere`, `lockResetItemForecasts` (`rm-forecast.reset.shared.ts:141-187`),
+`loadLiveStockOfItems` (`forecast/internal/forecast.stock.shared.ts:71`), `loadRmForecastBufferContext`
+(`buffer/buffer.read.shared.ts:20`, no caller), `fetchPlannedItems` (`rm-planning.item-scope.shared.ts:45`),
+`loadItemSalesHistory` (`forecast/internal/forecast.run.shared.ts:673-689`, pattern for item issuance). Web:
+Alerts at `features/forecast/rm/components/index.tsx:244-249` and `forecast-rm-tmp-list.tsx:226-231`; service calls
+already send `item_id` (`rm.service.ts:107-171`).
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. One holder holds every position
+(mikaeladityan.99@gmail.com); the orchestrator session asks the boundary question at each hand-off.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | mikaeladityan.99@gmail.com | T1–T3 | Ready stop passed (2026-12-09); 2026-12-10 clarifications recorded in README | ARC |
+| ARC | mikaeladityan.99@gmail.com | T4–T7, T19–T20 | Start bundle approved, `self-review ARC` row, contract SHA (T5) with the shared gate green and app type errors only in the N3 callers. After both tracks: records (T19) | BE, FE; after T19: QA |
+| BE | mikaeladityan.99@gmail.com | T8–T15 | `be` tasks in the ledger, affected tests and API type check green, security evidence file, CODE review `be` APPROVED, merged into `feature/item-s3b2-rm-engine` | ARC for records |
+| FE | mikaeladityan.99@gmail.com | T16–T18 | `fe` task in the ledger, affected tests and web type check green, security evidence file, CODE review `fe` APPROVED, merged into `feature/item-s3b2-rm-engine` | ARC for records |
+| QA | mikaeladityan.99@gmail.com | T21–T24 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2, in the QA holder's session (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/forecast/rm-items/README.md` (BR22–BR27, AC27–AC33), `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-09 (README `## Ready`); done before this plan | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied by ARC from the SA hand-off note in README `## Ready` | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README `## Ready` (2026-12-09), next ARC. SA stops | T2 |
+| T4 | docs | ARC | docs | `docs/modules/forecast/rm-items/README.md` (BR22, BR25, AC33, Clarifications 2026-12-10), `api.md` (run rows, error `RM_RUN_FG_FORECAST_ACTIVE`, contract row), `flow.md` (run diagram) | `feature-design`, `module-documentation` | – | Design delta commit before this plan (N1); PLAN review reads it with the plan | T3 |
+| T5 | contract | ARC | shared contract | `packages/shared/src/forecast/rm/rm-forecast.schema.ts` (`ResponseForecastRmRunSchema`: `skipped_rms` → `skipped_items`), `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06, H07 | One contract-lock commit (L111, L522: no path under `apps/api/src/`). `cd packages/shared && bun test src/forecast/rm/rm-forecast.schema.test.ts` (the `skipped_items` case fails first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the N3 callers (L247) | T6 |
+| T6 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, `plan-checks.md` greps (N2, N3), every BR22–BR27 and AC27–AC33 maps to a Verification (N6) | T4 |
+| T7 | contract | ARC | hand-off | – | none (hand-off) | – | Hand-off message: contract SHA, N3 caller list with type errors, next BE and FE. ARC stops until the T15 and T18 hand-offs | T5, T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/forecast/rm/internal/rm-usage.shared.ts`, `internal/rm-forecast.issuance.shared.ts`, `internal/rm-forecast.bom.shared.ts` (item usage beside the legacy functions, N2), `internal/rm-forecast.run.shared.ts` (N3 caller fix only: `skipped_items`), `apps/api/src/test/forecast/rm/rm-usage.item.test.ts` (new), `apps/api/src/test/forecast/rm/rm-forecast.run.shared.test.ts` and `rm-forecast.run.service.test.ts` (N3 assertions only) | `backend-dev-flow`, `backend-database`, `backend-testing` | A04, D03, D05, D07 | `bun run --cwd apps/api test src/test/forecast/rm/rm-usage.item.test.ts` fails first: AC27 (R1 usage 2026-11 = 40 + 10 + 20 × 2 = 90), AC28 (flagged FG C usage = 15 + 5 = 20), recipe unit conversion, channel sum, Trash and unplanned items excluded; then green; `bun run --cwd apps/api typecheck` green (N3 closed on api) | T7 |
+| T9 | be | BE | service | `internal/rm-forecast.run.shared.ts` (item selection, parameters, live stock, lead time from `item_suppliers`, previous models, chunk SQL `ON CONFLICT` on `item_id`, `skipped_items` as SKUs), `internal/rm-forecast.db.shared.ts`, `internal/rm-forecast.types.shared.ts`, `apps/api/src/test/forecast/rm/rm-forecast.run.shared.test.ts`, `rm-forecast.run.lookup-count.test.ts`, `apps/api/src/test/arch/rm-item-readers.arch.test.ts` (engine files into `READERS`) | `backend-database`, `backend-testing` | A04, D03, D05, D07, D09, T09 | `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.run.shared.test.ts` fails first on items: AC27 end to end (R1 row 2026-11 usage 90), AC28, AC30 (Others item O1 gets no computed row), AC31 (FINALIZED item row unchanged), BR22 (FG item without "Rencanakan Pembelian", Trash item, and old RM rows untouched), BR25 (z value of the row, default without a row); `rm-forecast.run.lookup-count.test.ts` (no N+1, query count per chunk); `bun run --cwd apps/api test src/test/arch/rm-item-readers.arch.test.ts`; `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | jobs, endpoint | `apps/api/src/modules/application/forecast/rm/run/run.service.ts`, `run/run.controller.ts`, `run/run.schema.ts`, `run/queue/run.worker.ts`, `run/queue/run.queue.ts`, `rm-forecast.service.ts` (run wrapper), `apps/api/src/test/forecast/rm/rm-forecast.run.route.test.ts` (replaces `rm-forecast.run.refusal.test.ts`, which is deleted), `rm-forecast.run.service.test.ts`, `apps/api/src/test/lib/activity-logger.act-as.test.ts` (N5: RM run worker actor, RM run enqueue) | `backend-jobs`, `backend-endpoint`, `backend-auth`, `backend-testing` | J01, J02, J03, J04, J05, J06, S01, S02, E01 | `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.run.route.test.ts` fails first: 401, 403 without `forecast:rm:run`, 404 unknown or Trash `item_id`, 422 non-UUID `item_id`, AC33 (409 `RM_RUN_FG_FORECAST_ACTIVE`, queue empty), 202 with job id; worker: progress, activity log with the actor, lock released in `finally` and on the final attempt, worker refuses without a write when FG Forecast turned active after enqueue (held-lock race, N4, L381, L475); `bun run --cwd apps/api test src/test/lib/activity-logger.act-as.test.ts`; `bun run --cwd apps/api typecheck` | T9 |
+| T11 | be | BE | service, endpoint | `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts` (drop the `rm_slug` mapping), `internal/rm-forecast.mutation.shared.ts`, `internal/rm-forecast.reset.shared.ts`, `internal/rm-write-eligibility.shared.ts`, `apps/api/src/test/forecast/rm/rm-forecast.mutation.shared.test.ts`, `rm-write-eligibility.test.ts`, `rm-write-eligibility.race.test.ts`, `rm-forecast.routes.test.ts`, `apps/api/src/test/lib/activity-logger.act-as.test.ts` (N5: RM reset, RM bulk reset) | `backend-endpoint`, `backend-database`, `backend-testing` | A04, A05, D03, D05, E01, S02 | `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.mutation.shared.test.ts` fails first: manual update and safety ratio write the item `rm_forecasts` row (ADJUSTED), AC29 (safety % 10 → one parameter row with R1 `item_id`; second save updates the same row), reset and bulk reset touch item rows only (old RM row of the same month unchanged, BR3), FINALIZED item row → 409, 404 unknown `item_id`; `rm-write-eligibility.race.test.ts` held-lock race per write path with a mode gate (L381); `rm-forecast.routes.test.ts` 401, 403, 404, 422; `bun run --cwd apps/api test src/test/lib/activity-logger.act-as.test.ts`; `bun run --cwd apps/api typecheck` | T10 |
+| T12 | be | BE | service | `internal/rm-forecast.read.shared.ts` (RM_ENGINE page and detail), `internal/rm-planning.read.shared.ts`, `internal/rm-forecast.mapper.utils.ts`, `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`, `rm-forecast.routes.test.ts` (inactive-mode read), `rm-planning.source.test.ts`, `rm-issuance-order.test.ts` (N5, rewritten on items) | `backend-database`, `backend-testing` | A04, D03, D05, D07 | `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.read.shared.test.ts` fails first: AC32 (old RM X row and item R1 row for 2027-01 → only R1, totals count only R1), RM_ENGINE row shows `monthly_data` and `effective_safety_stock` of the item rows, usage history from item issuance, Sementara (`temporary_view`) reads the same rows, detail read 200 (no 404 in RM_ENGINE); `rm-issuance-order.test.ts` 11 inactive-mode order cases (issuance-mode BR8–BR10, BR12–BR15); `rm-planning.source.test.ts`; `bun run --cwd apps/api typecheck` | T11 |
+| T13 | be | BE | service | `apps/api/src/modules/application/forecast/rm/buffer/buffer.read.shared.ts`, `internal/rm-planning.scope.shared.ts`, `internal/rm-planning.buffer.legacy.shared.ts` (only when a caller moves; N2), `apps/api/src/test/forecast/rm/buffer/buffer.apply.test.ts`, `buffer/buffer.sort.test.ts`, `buffer/buffer.finalize.test.ts` (N5, rewritten on items) | `backend-database`, `backend-testing` | A04, D03, D07 | `bun run --cwd apps/api test src/test/forecast/rm/buffer/` fails first on items: BR26 buffer apply AA1, AA3, AA4 (read side and full cycle), BA4, AA7–AA9, BA6 horizon 1, BA7, BA9, AB8, F1 search `%` and `_`; sort BA10, AA10, AA13 regular and Others, Others pagination, no active buffer order, the .5 case SQL vs mapper, AA10 cells and legacy CSV row; `bun run --cwd apps/api test src/test/warehouse/transfer/transfer.cross-module.test.ts` stays green; `bun run --cwd apps/api typecheck` | T12 |
+| T14 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-12-10-item-s3b2-rm-engine-be-security.md`; ledger row `self-review BE`. No full gate here | T13 |
+| T15 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/item-s3b2-rm-engine-be` → CODE review `be` (codex) APPROVED → merged; next ARC for records. BE stops | T14 |
+| T16 | fe | FE | ui, tests | `apps/web/src/features/forecast/rm/components/index.tsx`, `forecast-rm-tmp-list.tsx`, `run-dialog.tsx` (result `skipped_items`), `apps/web/src/test/forecast/rm/components/item-identity.test.tsx`, `index.test.tsx`, `run-dialog.test.tsx`, `forecast-rm-tmp-list.test.tsx`, `apps/web/src/test/forecast/rm/use.rm.test.tsx` (N3) | `frontend-dev-flow`, `frontend-ui`, `frontend-testing` | FT02, FT08, DS-M01 | `bun run --cwd apps/web test:ui src/test/forecast/rm/components/item-identity.test.tsx` fails first (no Alert with FG Forecast inactive; Run visible; RM_ENGINE item row renders SKU, the `FG`/`RM` chip, month values, and "Safety" from the item rows, AC32 on screen, L217); `test:ui` `index.test.tsx`, `run-dialog.test.tsx` (skipped SKUs listed), `forecast-rm-tmp-list.test.tsx`; `bun run --cwd apps/web test:logic src/test/forecast/rm/use.rm.test.tsx`; `bun run --cwd apps/web typecheck`; `bun scripts/check-parity.ts --strict`; each `ui.md` Elements row and permission matrix line marked S3b-2 checked against the component (L230); visual: `/forecast/rm` and Sementara with FG Forecast inactive | T7 |
+| T17 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file `docs/reviews/2026-12-10-item-s3b2-rm-engine-fe-security.md`; ledger row `self-review FE`. No full gate here | T16 |
+| T18 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/item-s3b2-rm-engine-fe` → CODE review `fe` (codex) APPROVED → merged; next ARC for records. FE stops | T17 |
+| T19 | docs | ARC | docs | `docs/modules/forecast/rm-items/` (S3b-2 rows `implemented`, `staging` gap for RM_ENGINE removed, `ui.md` Alert row removed), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (run result `skipped_items`, 409 example), `docs/modules/item/slices-todo.md` (S3b-2 row) | `module-documentation` | – | Links resolve; S3b-2 rows `implemented`; PRD row `qa`, `Next: QA`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T15, T18 |
+| T20 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off message: records commit, next QA. ARC stops | T19 |
+| T21 | qa | QA | black box | `docs/qa/2026-12-10-item-s3b2-rm-engine.md` → Black box | `frontend-testing`, `backend-testing` | – | Per `docs/qa/README.md` → Black box testing: one BB case per AC27–AC33 with negative, boundary, and permission cases; live browser QA of `/forecast/rm` and Sementara in RM_ENGINE mode; every row PASS | T20 |
+| T22 | qa | QA | white box | `docs/qa/2026-12-10-item-s3b2-rm-engine.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | Per `docs/qa/README.md` → White box testing: one WB row per BR22–BR27 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T20 |
+| T23 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR has a WB row, every finding has a status; QA final review round `APPROVED` (`.agents/prompt-review.md` → Team mode) | T21, T22 |
+| T24 | qa | QA | hand-off | `docs/qa/2026-12-10-item-s3b2-rm-engine.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (push + draft PR to `staging` + CI check), end stop to the user. QA stops | T23 |
+
+T5 is the contract lock: one task and one commit. No Prisma change; the inspected models are in the change
+brief (flow §6.2 step 1). The `be` track runs one large task per launch (L215): T8; T9; T10; T11; T12; T13.
+
+Notes (only decisions a skill template cannot show):
+- N1 (design delta, T4, 2026-12-10). `api.md` and `flow.md` said "FG Forecast active → 409 as today"; on `main`
+  the run also ran in FG mode (`fc032c5c9^:apps/api/src/modules/application/forecast/rm/internal/rm-forecast.run.shared.ts:150,204`).
+  ARC decision, asked in the start bundle: on items the run answers 409 `RM_RUN_FG_FORECAST_ACTIVE` with FG Forecast
+  active (BR22, AC33). BR25 said S3b-2 edits the z value; `main` has no z value writer, so it stays read-only
+  (BR25). README → Clarifications → Session 2026-12-10.
+- N2 (legacy helpers stay). `fetchBomSalesMap`, `fetchDirectIssuanceMap`, `resolveRmUsageMap`,
+  `fetchBomEligibleRmIds`, `findExcludedOthersRmIds`, `loadOperationalRmStock`, and `bufferedNeedProduceSql` have
+  callers outside the RM engine: `forecast/discontinue/discontinue.service.ts`,
+  `forecast/discontinue/material/material.service.ts`, `inventory/rm/stock/stock.service.ts`,
+  `forecast/internal/forecast.stock.shared.ts`, and the tests `forecast/discontinue/discontinue.fixtures.ts`,
+  `forecast/forecast.stock.shared.test.ts`, `inventory/fg/builder/builder.bom.test.ts`,
+  `qc/handover/handover.receive.test.ts`, `qc/incoming/incoming.decision.test.ts`,
+  `warehouse/transfer/transfer.cross-module.test.ts`, `forecast/stock-condition-availability.test.ts`. T8–T13 write
+  the item versions beside them (S8 pattern, `flow.md` → Legacy helpers) and change none of these callers. A legacy
+  function is removed only when the RM engine was its last caller (`codegraph callers` before the removal).
+- N3 (contract callers). T5 renames `ResponseForecastRmRunSchema.skipped_rms`
+  (`packages/shared/src/forecast/rm/rm-forecast.schema.ts:232`) to `skipped_items` (`api.md` → Contract changes;
+  L516: `processed_rm_count`, `skipped_rm_count`, and the progress fields keep their names). Expected type errors
+  after the lock: api `internal/rm-forecast.run.shared.ts:427,992`, `src/test/forecast/rm/rm-forecast.run.service.test.ts:123`,
+  `rm-forecast.run.shared.test.ts:404` (T8 fixes them; the `result.skipped_rms` assertions at `:617,1228,1448,1480,1481,1500`
+  move in T8); web `src/test/forecast/rm/components/run-dialog.test.tsx:88`, `src/test/forecast/rm/use.rm.test.tsx:110` (T16).
+- N4 (run mode gate). The route checks `fg_forecast_active` before the lock and the enqueue (AC33). The worker
+  reads the setting again after it takes the run lock and refuses without a write when FG Forecast is active. T10
+  tests both: the route case, and a held-lock race that flips the setting while a job waits (L381, L475).
+- N5 (S3b-1 restore list, from S3b-1 plan N6). Source `git show 707b0ae79:<path>`; copies in
+  `/tmp/item-s3b2-rm-engine/s3b2-restore/`. The copies use `rm_slug` and the removed `fetchRmPlanningScope`, so each
+  is rewritten on items, not copied back. Map: `buffer/buffer.apply.test.ts`, `buffer.sort.test.ts`,
+  `buffer.finalize.test.ts` (AA4 full cycle) → T13; `rm-issuance-order.test.ts` (11 inactive-mode order cases) → T12;
+  `src/test/lib/activity-logger.act-as.test.ts`: RM run worker actor and RM run enqueue → T10, RM reset by RM and RM
+  bulk reset → T11. Each rule those tests proved is named in the T10–T13 Verification (L234).
+- N6 (coverage). BR22 → T9, T10; BR23 → T8; BR24 → T8; BR25 → T9 (read), T11 (write, AC29); BR26 → T9 (AC30), T13;
+  BR27 → T9 (AC31); BR3 in RM_ENGINE → T11, T12 (AC32), T16 (screen). AC27 → T8, T9; AC28 → T8, T9; AC29 → T11;
+  AC30 → T9; AC31 → T9; AC32 → T12, T16; AC33 → T10.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC holder; executor claude:sonnet | `feature/item-s3b2-rm-engine` | `packages/shared/src/forecast/rm/` (no route, no path under `apps/api/src/`, L522). Team mode: ARC keeps these after the lock | `apps/web/`, `apps/api/src/` |
+| be | BE holder; executor claude:sonnet | `feature/item-s3b2-rm-engine-be` | `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/test/forecast/rm/`, `apps/api/src/test/arch/rm-item-readers.arch.test.ts`, `apps/api/src/test/lib/activity-logger.act-as.test.ts`, `docs/reviews/2026-12-10-item-s3b2-rm-engine-be-security.md` | `apps/web/`, `packages/`, every N2 caller outside `forecast/rm` |
+| fe | FE holder; executor claude:sonnet | `feature/item-s3b2-rm-engine-fe` | `apps/web/src/features/forecast/rm/`, `apps/web/src/test/forecast/rm/`, `docs/reviews/2026-12-10-item-s3b2-rm-engine-fe-security.md` | `apps/api/`, `packages/` |
+| docs | ARC (orchestrator session) | `feature/item-s3b2-rm-engine`, after the tracks merge | `docs/modules/forecast/rm-items/`, `docs/prd/README.md`, Postman collection, `docs/modules/item/slices-todo.md`, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder (new session) | `feature/item-s3b2-rm-engine`, after the records commit | `docs/qa/2026-12-10-item-s3b2-rm-engine.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (workers through `orca worker-start`; codex reviewers through the CLI, read-only)
+- Orchestrator: `claude:opus-5.5` (this session)
+- Doc author: `claude:opus-5.5` (this session)
+- Doc reviewer: `codex:gpt-6-luna` medium (CLI); fallback `codex:gpt-6.1-terra` high
+- Main executor (contract): `claude:sonnet` (Orca worker, `--max-budget-usd 15`)
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (Orca workers, `--max-budget-usd 15` each)
+- Per-position fields: `SA executor = claude:opus-5.5 (2026-12-09); Contract executor = claude:sonnet; be run shape = pipeline; fe run shape = pipeline; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Code reviewer: `codex:gpt-6-luna` medium (CLI, read-only); fallback `codex:gpt-6.1-terra` high
+- Review cap: 3
+- Finish: push + draft PR to `staging` + CI check
+- GitHub tracking: `yes`
+- Team mode: `team` (`docs/team.md` at origin/staging)
+- Positions: `SA=mikaeladityan.99@gmail.com; ARC=mikaeladityan.99@gmail.com; BE=mikaeladityan.99@gmail.com; FE=mikaeladityan.99@gmail.com; QA=mikaeladityan.99@gmail.com`
+- QA report: `docs/qa/2026-12-10-item-s3b2-rm-engine.md` (README QA scope: S3b-2 black box AC27–AC33, white box BR22–BR27)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING` (origin/staging `9e74fa0b5` at branch creation)
+- Environment per track: `PENDING` (O3 proposal: contract DBs `flamboyan_s3b2_contract`, `flamboyan_s3b2_contract_test`; be DBs `flamboyan_s3b2_be`, `flamboyan_s3b2_be_test`; Redis 6382 without persistence, feature DB 0/1, be DB 3/2; API ports 3310 feature, 3311 be; fe needs no DB)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5.5 | – | copied from README `## Ready` SA hand-off (2026-12-09) | – | PASS: every answer of the 2026-12-09 sessions is in a BR, AC, or `ui.md`; ASSUMPTION rows A1–A3; each AC is a black-box case; every screen has a Screen flow node and an Elements table |
+| design delta | T4 | claude:opus-5.5 | `9e74fa0b5` → design commit | codebase check of origin/staging (Explore subagent, read-only) | – | N1: BR22 409, BR25 z value read-only, AC33 added, api.md refusal row `implemented (S3b-1)` |
