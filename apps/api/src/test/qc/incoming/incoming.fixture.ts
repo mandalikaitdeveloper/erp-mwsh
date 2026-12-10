@@ -156,7 +156,10 @@ const ARRIVAL_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin",
  */
 export const createArrivalWithFile = async (
     ctx: QcContext,
-    over: { sj_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser; sj_data?: false } = {},
+    over: {
+        sj_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser; sj_data?: false;
+        destination_warehouse_slug?: string; items?: Array<{ po_item_slug: string; destination_warehouse_slug: string }>;
+    } = {},
 ) => {
     fakeS3Storage();
     const poFixture = { ...ctx.po, category: "LOCAL" as const, supplier_slug: "", supplier_name: "" };
@@ -174,7 +177,8 @@ export const createArrivalWithFile = async (
         idempotency_key: crypto.randomUUID(),
         expected_revision: 1,
         arrived_on: jakartaDate(),
-        destination_warehouse_slug: ctx.destination.slug,
+        destination_warehouse_slug: over.destination_warehouse_slug ?? ctx.destination.slug,
+        ...(over.items ? { items: over.items } : {}),
         ...sjData,
     }, over.actor ?? ARRIVAL_ACTOR, over.files ?? arrivalFiles());
     // Old flow on purpose (BR20): the count and decision tests of this fixture keep the COUNT rule of a part A arrival.
