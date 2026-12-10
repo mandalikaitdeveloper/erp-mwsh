@@ -13,7 +13,8 @@ import { samplingStandardQueries as queries } from "@/features/qc/sampling-stand
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 
 const service = vi.hoisted(() => ({
-    list: vi.fn(), detail: vi.fn(), create: vi.fn(), save: vi.fn(), publish: vi.fn(), remove: vi.fn(),
+    list: vi.fn(), detail: vi.fn(), isoMatrix: vi.fn(), create: vi.fn(), save: vi.fn(), publish: vi.fn(), remove: vi.fn(),
+    setDefault: vi.fn(), archive: vi.fn(), restore: vi.fn(),
 }));
 vi.mock("@/features/qc/sampling-standard/sampling-standard.service", () => service);
 
@@ -23,19 +24,24 @@ const slug = "draft-1";
 const query = { page: 3, take: 25 };
 const replay = { slug, status: "DRAFT", replayed: true };
 const version = { expected_version: 4 };
+const create = { name: "Kritis AQL 1,0", aql: 1 as const, default_level: "II" as const };
 const save: Omit<RequestQCSamplingStandardSaveDTO, "idempotency_key"> = {
-    ...version, document_code: "QC-01", revision: "A", basis: "ISO", aql: 1.5, default_level: "II",
-    full_inspection_limit: 20, effective_from: "2026-12-05", notes: "Draft",
+    ...version, name: "Umum AQL 4,0", document_code: "QC-01", revision: "A", basis: "ISO", aql: 1.5, default_level: "II",
+    full_inspection_limit: 20, notes: "Draft",
     ranges: [{ lot_min: 1, lot_max: null, cells: QCInspectionLevel.map((level) => ({ level, ac: 0, sample_size: 2 })) }],
 };
-const codes = [
-    [404, "SAMPLING_STANDARD_NOT_FOUND"],
-    [409, "STALE_VERSION"],
-    [409, "SAMPLING_STANDARD_DRAFT_EXISTS"],
-    [409, "SAMPLING_STANDARD_PUBLISHED"],
-    [422, "SAMPLING_STANDARD_INCOMPLETE"],
-    [422, "SAMPLING_STANDARD_EFFECTIVE_DATE_PAST"],
-] as const;
+// docs/modules/qc/sampling-standard-simplify/flow.md → Post-replay codes, one list per write.
+type Code = readonly [status: number, code: string];
+const found: Code[] = [[404, "SAMPLING_STANDARD_NOT_FOUND"], [409, "STALE_VERSION"]];
+const postReplay: Record<Operation, readonly Code[]> = {
+    create: [[409, "SAMPLING_STANDARD_DRAFT_EXISTS"], [409, "SAMPLING_STANDARD_NAME_TAKEN"]],
+    save: [...found, [409, "SAMPLING_STANDARD_PUBLISHED"], [409, "SAMPLING_STANDARD_NAME_TAKEN"]],
+    publish: [...found, [409, "SAMPLING_STANDARD_PUBLISHED"], [422, "SAMPLING_STANDARD_INCOMPLETE"]],
+    delete: [...found, [409, "SAMPLING_STANDARD_PUBLISHED"]],
+    "set-default": [...found, [409, "SAMPLING_STANDARD_NOT_PUBLISHED"]],
+    archive: [...found, [409, "SAMPLING_STANDARD_NOT_PUBLISHED"], [409, "SAMPLING_STANDARD_IS_DEFAULT"]],
+    restore: [...found, [409, "SAMPLING_STANDARD_NOT_ARCHIVED"]],
+};
 const lost = new ApiOutcomeUnknownError("network", new TypeError("Lost answer"));
 const refusal = (status: number, code: string) => new ApiClientError(status, code, { code });
 
@@ -44,7 +50,8 @@ beforeEach(async () => {
     store = createStore();
     store.set(currentUserAtom, {
         id: "qc-a", role: "STAFF", email: "qc-a@example.test", status: "ACTIVE",
-        permissions: ["qc:sampling-standard:manage"], profile: { first_name: "QC", last_name: null, photo: null },
+        permissions: ["qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish"],
+        profile: { first_name: "QC", last_name: null, photo: null },
     });
     for (const mock of Object.values(service)) mock.mockReset();
     service.list.mockResolvedValue({ items: [] });
@@ -62,24 +69,33 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const cases = [
-    { operation: "create", send: service.create, body: {}, needsSlug: false },
+    { operation: "create", send: service.create, body: create, needsSlug: false },
     { operation: "save", send: service.save, body: save, needsSlug: true },
     { operation: "publish", send: service.publish, body: version, needsSlug: true },
     { operation: "delete", send: service.remove, body: version, needsSlug: true },
+    { operation: "set-default", send: service.setDefault, body: version, needsSlug: true },
+    { operation: "archive", send: service.archive, body: version, needsSlug: true },
+    { operation: "restore", send: service.restore, body: version, needsSlug: true },
 ] as const;
 type Operation = typeof cases[number]["operation"];
 
 function useCommands(operation: Operation) {
     const slot = hooks.useSamplingStandardAttemptSlot();
-    const create = hooks.useActionSamplingStandardCreate({ slot, query });
+    const created = hooks.useActionSamplingStandardCreate({ slot, query });
     const edit = hooks.useFormSamplingStandardSave({ slot, slug });
     const publish = hooks.useActionSamplingStandardPublish({ slot, slug });
     const remove = hooks.useActionSamplingStandardDelete({ slot, slug });
+    const setDefault = hooks.useActionSamplingStandardSetDefault({ slot, slug });
+    const archive = hooks.useActionSamplingStandardArchive({ slot, slug });
+    const restore = hooks.useActionSamplingStandardRestore({ slot, slug });
     const commands = {
-        create: { ...create, submit: () => create.submit() },
+        create: { ...created, submit: () => created.submit(create) },
         save: { ...edit, submit: () => edit.submit(save) },
         publish: { ...publish, submit: () => publish.submit(version) },
         delete: { ...remove, submit: () => remove.submit(version) },
+        "set-default": { ...setDefault, submit: () => setDefault.submit(version) },
+        archive: { ...archive, submit: () => archive.submit(version) },
+        restore: { ...restore, submit: () => restore.submit(version) },
     };
     return { ...commands[operation], slot };
 }
@@ -176,22 +192,23 @@ describe.each(cases)("$operation", ({ operation, send, body, needsSlug }) => {
         expect(client.getQueryState(oldPage)?.isInvalidated).toBe(true);
     });
 
-    it("T42.1 only a confirmed publish invalidates the cached Incoming reads", async () => {
+    it("T42.1 only a confirmed publish or default move invalidates the cached Incoming reads (BR11)", async () => {
         const incomingDetail = qcIncomingKeys.detail("incoming-1");
         client.setQueryData(incomingDetail, { slug: "incoming-1" });
         send.mockResolvedValueOnce(replay);
         const result = mount();
         await act(async () => { await result.current.submit(); });
-        expect(client.getQueryState(incomingDetail)?.isInvalidated).toBe(operation === "publish");
+        expect(client.getQueryState(incomingDetail)?.isInvalidated).toBe(operation === "publish" || operation === "set-default");
     });
 
-    it("T19.4 attempt stores exactly the six post-replay codes", async () => {
+    it("T16 attempt stores exactly the post-replay codes of its write (flow.md)", async () => {
         const result = mount();
         await loseAnswer(result);
-        expect([...(result.current.attempt?.postReplayCodes ?? [])].sort()).toEqual(codes.map(([, code]) => code).sort());
+        expect([...(result.current.attempt?.postReplayCodes ?? [])].sort())
+            .toEqual(postReplay[operation].map(([, code]) => code).sort());
     });
 
-    it.each(codes)("T19.4 resend with %i %s is a confirmed failure", async (status, code) => {
+    it.each(postReplay[operation])("T19.4 resend with %i %s is a confirmed failure", async (status, code) => {
         const result = mount();
         await loseAnswer(result);
         const error = refusal(status, code);
@@ -206,6 +223,7 @@ describe.each(cases)("$operation", ({ operation, send, body, needsSlug }) => {
     it.each([
         [404, "NOT_FOUND"], [422, "VALIDATION_ERROR"], [429, "RATE_LIMITED"],
         [401, "UNAUTHORIZED"], [403, "FORBIDDEN"], [409, "IDEMPOTENCY_CONFLICT"],
+        [422, "SAMPLING_STANDARD_EFFECTIVE_DATE_PAST"],
     ] as const)("T19.5 resend with %i %s keeps the uncertain key and payload", async (status, code) => {
         const result = mount();
         await loseAnswer(result);
@@ -216,9 +234,27 @@ describe.each(cases)("$operation", ({ operation, send, body, needsSlug }) => {
         expect(result.current.status).toBe("uncertain");
         expect(result.current.slot.attempt).toMatchObject({ key: first.key, payload: first.payload, target: first.target });
         expect(result.current.postReplayRejection).toBeNull();
+        expect(result.current.replayUnavailable).toBe(false);
         expect(result.current.acknowledge(first.key)).toBe(false);
         if (status === 401 || status === 403) expect(result.current.canResend).toBe(false);
         if (status === 422 || status === 429) expect(result.current.canResend).toBe(true);
+    });
+
+    it("T16 AC32 resend answered IDEMPOTENCY_REPLAY_UNAVAILABLE stays uncertain and asks for a page reload", async () => {
+        const result = mount();
+        await loseAnswer(result);
+        const first = result.current.slot.attempt!;
+        const error = refusal(409, "IDEMPOTENCY_REPLAY_UNAVAILABLE");
+        send.mockRejectedValueOnce(error);
+        await act(async () => { await expect(result.current.resend()).rejects.toBe(error); });
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.replayUnavailable).toBe(true);
+        expect(result.current.canResend).toBe(false);
+        expect(result.current.postReplayRejection).toBeNull();
+        expect(result.current.acknowledge(first.key)).toBe(false);
+        expect(result.current.slot.attempt).toMatchObject({ key: first.key, payload: first.payload, phase: "uncertain" });
+        await act(async () => { expect(await result.current.submit()).toEqual({ sent: false, reason: "blocked" }); });
+        expect(send).toHaveBeenCalledTimes(2);
     });
 
     it("T19.6 resend preserves the original slug, key and request fields", async () => {
@@ -240,7 +276,8 @@ describe.each(cases)("$operation", ({ operation, send, body, needsSlug }) => {
         } else {
             if (previous === "replay rejection") await loseAnswer(result);
             const reject = previous === "replay rejection" ? result.current.resend : result.current.submit;
-            const error = refusal(409, "STALE_VERSION");
+            const [status, code] = postReplay[operation][0]!;
+            const error = refusal(status, code);
             send.mockRejectedValueOnce(error);
             await act(async () => { await expect(reject()).rejects.toBe(error); });
             act(() => { expect(result.current.acknowledge(keyAt(0))).toBe(true); });
@@ -265,7 +302,50 @@ it("T19.6 create replay reuses the original key and returns the original slug", 
         expect(answer).toEqual({ sent: true, response: replay });
     });
     expect(service.create.mock.calls).toEqual([
-        [{ idempotency_key: expect.any(String) }, expect.any(Function)],
-        [{ idempotency_key: service.create.mock.calls[0]?.[0].idempotency_key }, expect.any(Function)],
+        [{ ...create, idempotency_key: expect.any(String) }, expect.any(Function)],
+        [{ ...create, idempotency_key: service.create.mock.calls[0]?.[0].idempotency_key }, expect.any(Function)],
     ]);
+});
+
+it("T16 FS10 one key per open of the create dialog: a refused name and a reopen with the same body send a new key", async () => {
+    const result = renderHook(() => hooks.useActionSamplingStandardCreate({ slot: hooks.useSamplingStandardAttemptSlot(), query }), { wrapper }).result;
+    const taken = refusal(409, "SAMPLING_STANDARD_NAME_TAKEN");
+    service.create.mockRejectedValueOnce(taken).mockResolvedValueOnce(replay);
+    await act(async () => { await expect(result.current.submit(create)).rejects.toBe(taken); });
+    const first = service.create.mock.calls[0]![0].idempotency_key;
+    act(() => { expect(result.current.acknowledge(first)).toBe(true); });
+    await act(async () => { expect((await result.current.submit(create)).sent).toBe(true); });
+    expect(service.create.mock.calls).toEqual([
+        [{ ...create, idempotency_key: first }, expect.any(Function)],
+        [{ ...create, idempotency_key: expect.not.stringMatching(first) }, expect.any(Function)],
+    ]);
+});
+
+describe("T16 reads for the edit form and the version choice", () => {
+    it("BR6 the ISO matrix reader fetches each AQL value once through the query cache", async () => {
+        const matrix = { aql: 1, ranges: [] };
+        service.isoMatrix.mockResolvedValue(matrix);
+        const read = renderHook(() => hooks.useSamplingStandardIsoMatrix(), { wrapper }).result.current;
+        await expect(read(1)).resolves.toEqual(matrix);
+        await expect(read(1)).resolves.toEqual(matrix);
+        expect(service.isoMatrix.mock.calls).toEqual([[1]]);
+    });
+
+    it("the published search sends no request while the combobox is closed", async () => {
+        const before = service.list.mock.calls.length;
+        const { result } = renderHook(() => hooks.useSamplingStandardPublishedSearch("kritis", false), { wrapper });
+        await waitFor(() => expect(result.current.fetchStatus).toBe("idle"));
+        expect(result.current.status).toBe("pending");
+        expect(service.list.mock.calls).toHaveLength(before);
+    });
+
+    it("the published search reads PUBLISHED versions by name while the combobox is open", async () => {
+        const items = [{ slug: "kritis", name: "Kritis AQL 1,0", is_default: false }];
+        service.list.mockResolvedValueOnce({ items, total: 1, page: 1, take: 25 });
+        const { result } = renderHook(() => hooks.useSamplingStandardPublishedSearch("kritis", true), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(service.list).toHaveBeenLastCalledWith({ status: "PUBLISHED", search: "kritis", page: 1, take: 25 });
+        expect(result.current.data?.pages[0]?.items).toEqual(items);
+        expect(result.current.hasNextPage).toBe(false);
+    });
 });

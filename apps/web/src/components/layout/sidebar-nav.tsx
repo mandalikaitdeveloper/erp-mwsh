@@ -190,10 +190,12 @@ function NavItems({
                         </span>
                     );
                 }
+                // Two siblings can share a title ("Rekomendasi" when the FG forecast is active), so the index keeps keys unique.
+                const key = `${idx}-${item.title ?? ""}`;
                 if (item.items?.length) {
                     return (
                         <BranchItem
-                            key={item.title ?? idx}
+                            key={key}
                             item={item}
                             pathname={pathname}
                             depth={depth}
@@ -204,7 +206,7 @@ function NavItems({
                 }
                 return (
                     <LeafItem
-                        key={item.title ?? idx}
+                        key={key}
                         item={item}
                         pathname={pathname}
                         depth={depth}

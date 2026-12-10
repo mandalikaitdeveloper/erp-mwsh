@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api";
 import { SamplingStandardListPage } from "@/features/qc/sampling-standard/components/sampling-standard-list-page";
 import { SamplingStandardPage } from "@/features/qc/sampling-standard/components/sampling-standard-page";
+import { isoVersion } from "./sampling-standard-iso.fixture";
 
 const reads = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/qc/sampling-standard/sampling-standard.service", () => reads);
@@ -79,10 +80,16 @@ it("T38.4 links back to the list", async () => {
     expect(screen.getByRole("link", { name: "Standar Sampling" }).getAttribute("href")).toBe("/qc/sampling-standard?page=1&take=25");
 });
 it.each([
-    ["DRAFT", null, "Standar Sampling: Draft"],
-    ["PUBLISHED", 2, "Standar Sampling: Versi 2"],
-])("T38.4 names the loaded %s version", async (status, version_number, title) => {
-    reads.detail.mockResolvedValue({ status, version_number });
+    ["DRAFT", null, "Umum AQL 4,0"],
+    ["PUBLISHED", 2, "Kritis AQL 1,0"],
+    ["ARCHIVED", 3, "Versi 3"],
+])("T38.4 titles the loaded %s version with its name (ui.md → Version page)", async (status, version_number, name) => {
+    reads.detail.mockResolvedValue({ ...isoVersion(4, { name }), status, version_number });
     await mount("detail");
-    expect(await screen.findByRole("heading", { name: String(title) })).toBeTruthy();
+    expect((await screen.findByRole("heading", { level: 1, name })).textContent).toBe(name);
+});
+it("T38.3 shows the list empty state with its headline", async () => {
+    reads.list.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: { page: 1, take: 25 } });
+    await mount("list");
+    expect(await screen.findByText("Belum ada standar sampling.")).toBeTruthy();
 });

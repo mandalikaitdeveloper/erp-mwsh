@@ -1,23 +1,23 @@
 import { useEffect, useState } from "react";
+import { useSetAtom } from "jotai";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, Warehouse, FileText, ShieldCheck, Undo2, XCircle } from "lucide-react";
-import { terminalIncomingError } from "../incoming-errors";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Can } from "@/components/auth/can";
-import { useSetAtom } from "jotai";
-import { notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
+import { notificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingCancel, useIncomingCorrect, useIncomingDecide, useIncomingDetail, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
+import { useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
+import { useIncomingDecisionRecovery, type DecisionRecovery } from "../use.incoming-decision-recovery";
 import { useQCSession } from "../../use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
@@ -37,7 +37,7 @@ import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
 import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
 import { isCountableLot } from "../incoming-forms";
-import { DecisionStatusNotice, IncomingDecisionDialog, type DecisionRecovery } from "./incoming-decision-dialog";
+import { DecisionStatusNotice, IncomingDecisionDialog } from "./incoming-decision-dialog";
 import { QueryQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
 import { HandoverEditor } from "@/features/qc/handover/components/handover-editor";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
@@ -337,73 +337,37 @@ export function IncomingDetailPage(props: PageProps) {
 }
 
 function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProps) {
-  const detail = useIncomingDetail(slug);
   const notify = useSetAtom(notificationAtom);
   const { has } = usePermissions();
-  const [decisionOpen, setDecisionOpen] = useState(false);
-  const [planChanged, setPlanChanged] = useState(false);
-  const [waitingForPlans, setWaitingForPlans] = useState(false);
-  const [saved, setSaved] = useState<"refreshing" | "failed" | null>(null);
   // The receive attempt lives on this page, so it outlives the dialog (FS12-1).
   const receiveSlot = useIncomingReceiveSlot();
   const [receiveStale, setReceiveStale] = useState(false);
-  const receive = useIncomingReceive(slug, receiveSlot, fresh => setReceiveStale(!fresh));
-  const terminal = detail.isError && terminalIncomingError(detail.error);
-  // A temporary retry failure cannot restore data hidden by an earlier access refusal.
-  const [accessEnded, setAccessEnded] = useState(false);
-  const hideDetail = terminal || (accessEnded && !detail.isSuccess);
-  const command = useIncomingDecide(slug, fresh => setSaved(fresh ? null : "failed"), () => {
-    notify({ title: "Keputusan tersimpan", message: "" });
-    setSaved("refreshing");
-  });
-
   const [receiveLanded, setReceiveLanded] = useState(false);
-
-  useEffect(() => {
-    if (hideDetail) {
-      setAccessEnded(true);
-      setDecisionOpen(false);
-      setPlanChanged(false);
-      setSaved(null);
-      setReceiveStale(false);
-    } else if (detail.isSuccess) {
-      setAccessEnded(false);
-    }
-  }, [hideDetail, detail.isSuccess, saved]);
-  // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
-  // confirmed success, so no resend can commit it again (FS12-1).
-  const reload = async () => {
-    const result = await detail.refetch();
-    if (result.isSuccess) {
-      setSaved(null);
+  const receive = useIncomingReceive(slug, receiveSlot, fresh => setReceiveStale(!fresh));
+  const { detail, command, decision, decisionOpen, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
+    pending: Boolean(receive.attempt || receiveStale),
+    // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
+    // confirmed success, so no resend can commit it again (FS12-1).
+    onReloaded: (incoming) => {
       setReceiveStale(false);
       const attempt = receiveSlot.get();
-      if (attempt?.phase === "uncertain" && result.data.status !== "AWAITING_RECEIPT" && result.data.status !== "CANCELLED") {
+      if (attempt?.phase === "uncertain" && incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED") {
         receiveSlot.release(attempt.key, true);
         // The discard resets the local outcome of the attempt, so the dialog never reads it as still uncertain.
         receive.discard();
-        notify({ title: "QC Incoming", message: `Incoming ${result.data.incoming_number} diterima.` });
+        notify({ title: "QC Incoming", message: `Incoming ${incoming.incoming_number} diterima.` });
         setReceiveLanded(true);
       }
-    }
-    return result.isSuccess;
-  };
-  const planRefused = async () => {
-    setPlanChanged(true);
-    setWaitingForPlans(true);
-    try { await reload(); } finally { setWaitingForPlans(false); }
-  };
-  const recovery = Boolean(command.attempt || planChanged || saved || receive.attempt || receiveStale);
+    },
+  });
+  useEffect(() => {
+    if (hideDetail) setReceiveStale(false);
+  }, [hideDetail]);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
-  const recoveryProps = {
-    command, planChanged, reloadReady: !waitingForPlans && !detail.isFetching && !detail.isError, reload,
-    onPlanChanged: () => void planRefused(), onAccept: () => setPlanChanged(false),
-  };
   const decisionKeys = detail.data ? [PERMISSIONS.qc.incomingDecide, poPermission(detail.data.po.category, "read")] : [];
   const allowDecision = !!detail.data && decisionKeys.every(has);
-  const showDetail = !!detail.data && !hideDetail && (!detail.isError || recovery);
   let content;
   if (detail.data && showDetail) {
     content = <>
@@ -412,10 +376,10 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       {receiveStale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={recoveryProps} receive={receive} receiveLanded={receiveLanded} decisionOpen={decisionOpen}
-        allowDecision={allowDecision} openDecision={() => setDecisionOpen(true)} resend={() => {
-          setDecisionOpen(true);
-          void command.resend().then(result => { if (result.sent) setDecisionOpen(false); }).catch(() => undefined);
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={decision} receive={receive} receiveLanded={receiveLanded} decisionOpen={decisionOpen}
+        allowDecision={allowDecision} openDecision={() => showDecision(true)} resend={() => {
+          showDecision(true);
+          void command.resend().then(result => { if (result.sent) showDecision(false); }).catch(() => undefined);
         }} />
     </>;
   } else if (hideDetail && command.attempt?.replay) {
@@ -424,7 +388,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     content = detail.isLoading ? <QCLoading /> : error;
   }
   return <>{content}
-    {detail.data && <Can allOf={decisionKeys}><IncomingDecisionDialog {...recoveryProps} incoming={detail.data}
-      onOpenChange={setDecisionOpen} open={decisionOpen && showDetail && allowDecision} /></Can>}
+    {detail.data && <Can allOf={decisionKeys}><IncomingDecisionDialog {...decision} incoming={detail.data}
+      onOpenChange={showDecision} open={decisionOpen && showDetail && allowDecision} /></Can>}
   </>;
 }

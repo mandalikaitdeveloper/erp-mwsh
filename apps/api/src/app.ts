@@ -82,6 +82,8 @@ export const OMIT_BODY: readonly RequestLogOmission[] = [
     { path: /^\/api\/app\/users\/[^/]+\/reset-password\/?$/ },
     // QC sampling standard: "Catatan" is free text that the key filter does not mask (S03, api.md → Request bounds).
     { path: /^\/api\/app\/qc\/sampling-standard(\/|$)/ },
+    // QC decision: "Alasan memakai standar ini" (sampling_reason) is free text that the key filter does not mask (S03, BR13).
+    { path: /^\/api\/app\/qc\/incoming\/[^/]+\/decisions\/?$/ },
 ];
 app.use("*", createRequestLogger({ omitBody: OMIT_BODY }));
 // The OIDC endpoints take signed tokens in the query (id_token_hint): log their path only (S03, S26).

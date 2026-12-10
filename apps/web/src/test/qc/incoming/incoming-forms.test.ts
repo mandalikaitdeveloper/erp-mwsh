@@ -346,6 +346,23 @@ describe("buildDecisionItems", () => {
   });
 });
 
+describe("buildDecisionItems version choice", () => {
+  const row = (lot_slug: string) => ({ lot_slug, expected_lot_version: 1, include: true, good_touched: false, good_qty: 80, reject_qty: 0, reason: "", notes: "" });
+  test("T18 BR12 BR13 sends each row's chosen version, trimmed reason, and plan key; a blank reason stays out", () => {
+    const kritis = "d".repeat(64);
+    const result = buildDecisionItems([row("lot-1"), row("lot-2"), row("lot-3")], ({ lot_slug }) => {
+      if (lot_slug === "lot-1") return { sampling_plan_key: kritis, sampling_standard_slug: "kritis", sampling_reason: "  Botol kaca  " };
+      if (lot_slug === "lot-2") return { sampling_plan_key: "e".repeat(64) };
+      return { sampling_plan_key: kritis, sampling_standard_slug: "kritis", sampling_reason: "   " };
+    });
+    expect(result.items).toEqual([
+      { lot_slug: "lot-1", expected_lot_version: 1, good_qty: 80, reject_qty: 0, sampling_plan_key: kritis, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca" },
+      { lot_slug: "lot-2", expected_lot_version: 1, good_qty: 80, reject_qty: 0, sampling_plan_key: "e".repeat(64) },
+      { lot_slug: "lot-3", expected_lot_version: 1, good_qty: 80, reject_qty: 0, sampling_plan_key: kritis, sampling_standard_slug: "kritis" },
+    ]);
+  });
+});
+
 describe("decision form rows", () => {
   test("sends only included lots and follows max(HOLD − REJECT, 0) until GOOD is typed", () => {
     expect(decisionGoodAfterReject(10, 3)).toBe(7);

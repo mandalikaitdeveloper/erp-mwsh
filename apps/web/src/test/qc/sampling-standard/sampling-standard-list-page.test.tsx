@@ -11,31 +11,36 @@ import { samplingStandardKeys } from "@/features/qc/sampling-standard/sampling-s
 import * as hooks from "@/features/qc/sampling-standard/use.sampling-standard";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { formatWib } from "@/lib/utils";
+import { notificationAtom } from "@/shared/store";
 
 const service = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn() }));
 vi.mock("@/features/qc/sampling-standard/sampling-standard.service", () => service);
 const listPath = "/qc/sampling-standard";
 const createLabel = "Buat Versi Baru";
 const uncertain = "Status penyimpanan belum pasti";
-const empty = "Belum ada standar sampling";
+const empty = "Belum ada standar sampling.";
+const maintainer = "Standar sampling diatur oleh pengguna dengan hak Ubah atau Terbitkan Standar Sampling.";
+const createBody = { name: "Umum AQL 4,0", aql: 4, default_level: "II" };
 const draftConflict = "Draft standar sampling sudah ada.";
 const probe = { status: "DRAFT", take: 1 };
 const firstPage = { page: 1, take: 25 };
 const createdAt = new Date("2026-12-05T02:00:00Z");
 const publishedAt = new Date("2026-12-05T06:35:00Z");
 const draft: ResponseQCSamplingStandardListItemDTO = {
-    slug: "draft-std", status: "DRAFT", version_number: null, is_active: false, version: 1,
+    slug: "draft-std", name: "Draft", status: "DRAFT", version_number: null, is_default: false, iso_based: false, version: 1,
     document_code: "", revision: "", basis: "", notes: "", default_level: "III", aql: 2.125,
     full_inspection_limit: 2, effective_from: "2026-12-05", created_at: createdAt,
     created_by: "staff@example.test", published_by: null, published_at: null,
 };
 function version(n: number): typeof draft {
-    return { ...draft, slug: "std-" + n, status: "PUBLISHED", version_number: n, is_active: n === 2,
+    return { ...draft, slug: "std-" + n, name: "Versi " + n, status: "PUBLISHED", version_number: n, is_default: n === 2,
         document_code: "QC-" + n, revision: "Rev 03", published_by: "lead@example.test", published_at: publishedAt };
 }
 const reader = { id: "qc", email: draft.created_by, role: "STAFF", status: "ACTIVE" as const,
-    permissions: ["qc:incoming:read"], profile: { first_name: "QC", last_name: null, photo: null } };
-const manager = { ...reader, permissions: [...reader.permissions, "qc:sampling-standard:manage"] };
+    permissions: ["qc:sampling-standard:read"], profile: { first_name: "QC", last_name: null, photo: null } };
+const manager = { ...reader, permissions: [...reader.permissions, "qc:sampling-standard:write", "qc:sampling-standard:publish"] };
+const editor = { ...reader, permissions: [...reader.permissions, "qc:sampling-standard:write"] };
+const publisher = { ...reader, permissions: [...reader.permissions, "qc:sampling-standard:publish"] };
 const lost = new ApiOutcomeUnknownError("network", new TypeError("Lost response"));
 const refusal = (status: number, code: string) => new ApiClientError(status, draftConflict, { code });
 let rows: typeof draft[];
@@ -61,7 +66,7 @@ beforeEach(() => {
     store.set(currentUserAtom, manager);
     rows = [version(3), version(2)];
     slots = observeSlot();
-    service.create.mockResolvedValue({ ...draft, ranges: [] });
+    service.create.mockResolvedValue({ ...draft, name: createBody.name, iso_based: true, aql: 4, default_level: "II", ranges: [] });
     service.list.mockImplementation(async ({ page = 1, take = 25, status }: Partial<QueryQCSamplingStandardDTO>) => {
         const filtered = rows.filter(row => !status || row.status === status);
         return { items: filtered.slice((page - 1) * take, page * take), total: filtered.length, page, take, query: { page, take, status } };
@@ -82,7 +87,23 @@ function mount(search = "") {
     render(<Provider store={store}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);
     return history;
 }
-async function submit() { fireEvent.click(await screen.findByRole("button", { name: createLabel })); }
+const createDialog = () => screen.getByRole("dialog", { name: createLabel });
+const field = (label: string) => within(createDialog()).getByLabelText(label, { exact: false });
+async function openCreate() {
+    fireEvent.click(await screen.findByRole("button", { name: createLabel }));
+    return within(createDialog());
+}
+async function choose(label: string, option: string) {
+    fireEvent.click(field(label));
+    fireEvent.click(await screen.findByRole("option", { name: option }));
+}
+/** Opens "Buat Versi Baru", fills name and AQL 4,0 (level II stays preselected), and clicks "Buat". */
+async function submit(name = createBody.name) {
+    const dialog = await openCreate();
+    fireEvent.change(field("Nama Versi"), { target: { value: name } });
+    await choose("Nilai AQL", "4,0");
+    fireEvent.click(dialog.getByRole("button", { name: "Buat" }));
+}
 async function lose() {
     service.create.mockRejectedValueOnce(lost);
     const history = mount();
@@ -99,7 +120,7 @@ async function closeUncertain() {
 function expectWrites(count: number) {
     const key: unknown = service.create.mock.calls[0]?.[0].idempotency_key;
     expect(key).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
-    expect(service.create.mock.calls).toEqual(Array.from({ length: count }, () => [{ idempotency_key: key }, expect.any(Function)]));
+    expect(service.create.mock.calls).toEqual(Array.from({ length: count }, () => [{ ...createBody, idempotency_key: key }, expect.any(Function)]));
 }
 function manyVersions() { rows = [draft, ...Array.from({ length: 25 }, (_, i) => version(25 - i))]; }
 async function openSelect(label: string) {
@@ -115,12 +136,45 @@ it.each([["Versi 3", "std-3"], ["Draft", draft.slug]])("T20.3 shows %s as the bo
     expect(link.getAttribute("href")).toBe(listPath + "/" + slug);
     expect(link.closest("td")?.cellIndex).toBe(0);
 });
-it.each([["document code", "QC-3"], ["revision", "Rev 03"], ["level", "III"], ["AQL", "2,125"],
-    ["effective date", "05 Des 2026"], ["published status", "Terbit"], ["publisher", "lead@example.test"], ["publication time", formatWib(publishedAt)]])(
+// The document code, revision and effective date rows proved the old list columns of ../sampling-standard/ui.md.
+// The simplify ui.md → Elements → Table row drops them; the column test below proves the new column set.
+it.each([["level", "III"], ["AQL", "2,125"], ["published status", "Terbit"], ["publisher", "lead@example.test"], ["publication time", formatWib(publishedAt)]])(
     "T20.3 displays the response %s", async (_field, value) => {
         mount();
         const link = await screen.findByRole("link", { name: "Versi 3" });
         expect(within(link.closest("tr")!).getByText(value)).toBeTruthy();
+    },
+);
+it("T17 shows the Elements columns: name, AQL, level, status, publisher, publication time", async () => {
+    mount();
+    await screen.findByRole("link", { name: "Versi 3" });
+    expect(within(screen.getByRole("table")).getAllByRole("columnheader").map(el => el.textContent))
+        .toEqual(["Nama Versi", "Nilai AQL", "Level Inspeksi", "Status", "Diterbitkan oleh", "Waktu Terbit"]);
+    expect(screen.queryByText("QC-3")).toBeNull();
+});
+it("T17 shows an ISO AQL value with one decimal", async () => {
+    rows = [{ ...version(3), aql: 4 }];
+    mount();
+    const link = await screen.findByRole("link", { name: "Versi 3" });
+    expect(within(link.closest("tr")!).getByText("4,0")).toBeTruthy();
+});
+it("T17 AC26 reads Draft, Terbit with Default, Terbit, and Arsip", async () => {
+    rows = [draft, version(2), version(1), { ...version(4), name: "Lama", status: "ARCHIVED" }];
+    store.set(currentUserAtom, reader);
+    mount();
+    await screen.findByRole("link", { name: "Lama" });
+    const statusOf = (name: string) => {
+        const row = screen.getByRole("link", { name }).closest("tr")!;
+        return within(row).getAllByRole("cell")[3]?.textContent;
+    };
+    expect(["Draft", "Versi 2", "Versi 1", "Lama"].map(statusOf)).toEqual(["Draft", "TerbitDefault", "Terbit", "Arsip"]);
+});
+it.each([["reader", reader, true], ["editor", editor, false], ["publisher", publisher, false], ["Kepala QC", manager, false]] as const)(
+    "T17 AC27 the maintainer note under the title shows for the %s=%s", async (_name, who, shown) => {
+        store.set(currentUserAtom, who);
+        mount();
+        await screen.findByRole("link", { name: "Versi 3" });
+        expect(Boolean(screen.queryByText(maintainer))).toBe(shown);
     },
 );
 it("T20.3 shows the Draft status in addition to the version label", async () => {
@@ -129,10 +183,10 @@ it("T20.3 shows the Draft status in addition to the version label", async () => 
     const link = await screen.findByRole("link", { name: "Draft" });
     expect(within(link.closest("tr")!).getAllByText("Draft")).toHaveLength(2);
 });
-it("T20.3 marks only the is_active row", async () => {
+it("T20.3 marks only the is_default row", async () => {
     mount();
-    expect((await screen.findByText("Aktif")).closest("tr")?.textContent).toContain("Versi 2");
-    expect(screen.getAllByText("Aktif")).toHaveLength(1);
+    expect((await screen.findByText("Default")).closest("tr")?.textContent).toContain("Versi 2");
+    expect(screen.getAllByText("Default")).toHaveLength(1);
 });
 it("T20.3 keeps the exact response order", async () => {
     rows = [version(2), draft, version(3)];
@@ -165,7 +219,7 @@ it("T20.4 shows version 1 alone on page 2", async () => {
     await screen.findByRole("link", { name: "Versi 1" });
     expect(rowLinks()).toEqual(["Versi 1"]);
 });
-it.each([["Semua status", "DRAFT", undefined], ["Draft", "PUBLISHED", "DRAFT"], ["Terbit", "DRAFT", "PUBLISHED"]] as const)(
+it.each([["Semua status", "DRAFT", undefined], ["Draft", "PUBLISHED", "DRAFT"], ["Terbit", "DRAFT", "PUBLISHED"], ["Arsip", "DRAFT", "ARCHIVED"]] as const)(
     "T20.5 selects %s and requests page 1", async (label, initial, status) => {
         const history = mount("?page=2&take=25&status=" + initial);
         const choices = await openSelect("Status");
@@ -212,27 +266,76 @@ it("T20.6 hides create for a reader with no draft", async () => {
     expect(service.list.mock.calls).toEqual([[firstPage]]);
     expect(createButton()).toBeNull();
 });
-it("T20.7 sends one create key directly and disables the pending action", async () => {
+it("T17 AC28 the create dialog has three fields, AQL empty and level II preselected", async () => {
+    mount();
+    const dialog = await openCreate();
+    expect(dialog.getByRole("heading", { name: createLabel })).toBeTruthy();
+    expect((field("Nama Versi") as HTMLInputElement).value).toBe("");
+    expect(field("Nilai AQL").textContent).toBe("Pilih Nilai AQL");
+    expect(field("Level Inspeksi").textContent).toBe("II");
+    expect(dialog.getByRole("button", { name: "Buat" }).className).toContain("bg-primary");
+    expect(dialog.getByRole("button", { name: "Batal" })).toBeTruthy();
+    fireEvent.click(field("Nilai AQL"));
+    expect((await screen.findAllByRole("option")).map(el => el.textContent)).toEqual(["0,65", "1,0", "1,5", "2,5", "4,0", "6,5"]);
+});
+it("T17 the create dialog marks the empty name and AQL value and sends nothing", async () => {
+    mount();
+    const dialog = await openCreate();
+    fireEvent.click(dialog.getByRole("button", { name: "Buat" }));
+    expect(await dialog.findByText("Nama versi wajib diisi")).toBeTruthy();
+    expect(dialog.getByText("Nilai AQL wajib dipilih")).toBeTruthy();
+    expect(service.create).not.toHaveBeenCalled();
+});
+it("T17 Batal closes the create dialog without a write", async () => {
+    mount();
+    const dialog = await openCreate();
+    fireEvent.click(dialog.getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(service.create).not.toHaveBeenCalled();
+});
+it("T17 AC7 a taken name shows Nama versi sudah dipakai at the field and keeps the dialog", async () => {
+    service.create.mockRejectedValueOnce(new ApiClientError(409, "Nama versi sudah dipakai", { code: "SAMPLING_STANDARD_NAME_TAKEN" }));
+    mount();
+    await submit(" umum aql 4,0 ");
+    expect(await within(createDialog()).findByText("Nama versi sudah dipakai")).toBeTruthy();
+    expect((field("Nama Versi") as HTMLInputElement).readOnly).toBe(false);
+    expect(attempt()).toBeNull();
+    expect(service.create.mock.calls[0]?.[0]).toMatchObject({ name: "umum aql 4,0" });
+});
+it("T20.7 AC1 sends one create with the name, AQL 4,0 and level II and disables Buat", async () => {
     service.create.mockImplementation(() => new Promise(() => {}));
     mount();
     await submit();
-    expect((await screen.findByRole("button", { name: "Menyimpan..." })).getAttribute("disabled")).not.toBeNull();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((await within(createDialog()).findByRole("button", { name: "Membuat..." })).getAttribute("disabled")).not.toBeNull();
     expectWrites(1);
 });
-it("T20.7 opens the returned slug with the create marker only in history state", async () => {
+it("T20.7 sends the chosen level", async () => {
+    mount();
+    const dialog = await openCreate();
+    fireEvent.change(field("Nama Versi"), { target: { value: "Kritis AQL 1,0" } });
+    await choose("Nilai AQL", "1,0");
+    await choose("Level Inspeksi", "S4");
+    fireEvent.click(dialog.getByRole("button", { name: "Buat" }));
+    await waitFor(() => expect(service.create).toHaveBeenCalledOnce());
+    expect(service.create.mock.calls[0]?.[0]).toEqual({ name: "Kritis AQL 1,0", aql: 1, default_level: "S4", idempotency_key: expect.any(String) });
+});
+it("T20.7 opens the returned slug with the create marker only in history state and a toast", async () => {
     const history = mount();
     await submit();
     await screen.findByText("Halaman versi");
     expect(history.location.pathname).toBe(listPath + "/" + draft.slug);
     expect(history.location.search).toBe("");
     expect(history.location.state.samplingStandardCreatedSlug).toBe(draft.slug);
+    expect(store.get(notificationAtom).title).toBe("Draft Umum AQL 4,0 dibuat");
 });
-it("T20.8 opens the uncertain dialog with a resend", async () => {
+it("T20.8 keeps the create dialog open, read-only, with the uncertain alert and a resend", async () => {
     await lose();
-    const dialog = within(screen.getByRole("dialog"));
+    const dialog = within(createDialog());
     expect(dialog.getByRole("alert").textContent).toContain(uncertain);
     expect(dialog.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Buat" })).toBeNull();
+    expect((field("Nama Versi") as HTMLInputElement).readOnly).toBe(true);
+    expect(field("Nilai AQL").getAttribute("disabled")).not.toBeNull();
 });
 it("T20.8 resends the original key and opens the replayed slug", async () => {
     const history = await lose();
@@ -322,6 +425,7 @@ it.each(["first send", "resend"])("T20.9 confirms a draft conflict on the %s and
     if (send === "resend") click("Kirim Ulang");
     else await submit();
     await screen.findByText(draftConflict);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain(draftConflict);
     await waitFor(() => expect(service.list.mock.calls).toEqual([[firstPage], [probe], [firstPage], [probe]]));
     expect(screen.queryByText(uncertain)).toBeNull();

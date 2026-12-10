@@ -1,11 +1,17 @@
+import { spyOn } from "bun:test";
 import { QCInspectionLevel } from "@erp/shared/enums";
-import { Client, DatabaseError, type QueryConfig } from "pg";
+import pg, { Client, DatabaseError, type QueryConfig } from "pg";
 import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
+import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 import { SAMPLING_TEMPLATE } from "../../../modules/application/qc/internal/sampling-template.shared.js";
-import type {
-    RequestQCSamplingStandardSaveDTO,
-    ResponseQCSamplingStandardDTO,
+import {
+    QCSamplingAqlSchema,
+    type RequestQCSamplingStandardCreateDTO,
+    type RequestQCSamplingStandardSaveDTO,
+    type ResponseQCSamplingCellDTO,
+    type ResponseQCSamplingRangeDTO,
+    type ResponseQCSamplingStandardDTO,
 } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
 import { seedLegacyReceipt } from "../../purchase/receipt/receipt.fixtures.js";
 import { seedTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
@@ -95,6 +101,8 @@ export const samplingState = async (client: Client): Promise<string> => {
 
 export type StandardInput = {
     slug?: string;
+    /** Required on every row (BR1); by default the slug, so each row has its own name (BR2). */
+    name?: string;
     status?: "DRAFT" | "PUBLISHED";
     version_number?: number | null;
     document_code?: string;
@@ -107,6 +115,11 @@ export type StandardInput = {
     notes?: string;
     published_by?: string | null;
     published?: boolean;
+    /**
+     * False only on a version from before plan 2026-12-09 (BR19). The insert guard refuses false, so
+     * `insertLegacyStandard` lifts the guard for its one insert, as the data migration left those rows.
+     */
+    iso_based?: boolean;
 };
 
 export type StandardRow = { id: string; slug: string };
@@ -119,12 +132,14 @@ export const standardInsert = (input: StandardInput = {}): { row: StandardRow; q
         row,
         query: sql`
             INSERT INTO "qc_sampling_standards"
-              ("id", "slug", "status", "version_number", "document_code", "revision", "basis", "aql", "default_level",
-               "full_inspection_limit", "effective_from", "notes", "created_by", "updated_at", "published_by", "published_at")
-            VALUES (${row.id}, ${row.slug}, ${input.status ?? "DRAFT"}, ${input.version_number ?? null},
+              ("id", "slug", "name", "status", "version_number", "document_code", "revision", "basis", "aql", "default_level",
+               "full_inspection_limit", "effective_from", "notes", "created_by", "updated_at", "published_by", "published_at",
+               "iso_based")
+            VALUES (${row.id}, ${row.slug}, ${input.name ?? row.slug}, ${input.status ?? "DRAFT"}, ${input.version_number ?? null},
                     ${input.document_code ?? "IK.QC.01.01"}, ${input.revision ?? "00"}, ${input.basis ?? ""}, ${input.aql ?? "1.000"},
                     ${input.default_level ?? "II"}, ${input.full_inspection_limit ?? 3}, ${input.effective_from ?? "2026-07-13"},
-                    ${input.notes ?? ""}, ${SAMPLING_FIXTURE_ACTOR}, NOW() AT TIME ZONE 'UTC', ${input.published_by ?? null}, ${publishedAt})`,
+                    ${input.notes ?? ""}, ${SAMPLING_FIXTURE_ACTOR}, NOW() AT TIME ZONE 'UTC', ${input.published_by ?? null}, ${publishedAt},
+                    ${input.iso_based ?? true})`,
     };
 };
 
@@ -134,10 +149,39 @@ export const insertStandard = async (client: Client, input: StandardInput = {}):
     return row;
 };
 
+/**
+ * A draft from before plan 2026-12-09 (BR19): `iso_based` false. Only the data migration leaves such a row, so the
+ * insert lifts the insert guard for this one statement, inside its own savepoint (L214). PostgreSQL refuses a
+ * savepoint outside a transaction block (25P01), so a caller without an open transaction gets that error before any
+ * trigger change. A refused statement rolls back to the savepoint: the guard is on again, and the caller's
+ * transaction stays usable.
+ */
+export const insertLegacyStandard = async (client: Client, input: Omit<StandardInput, "iso_based"> = {}): Promise<StandardRow> => {
+    await client.query(sql`SAVEPOINT legacy_insert`);
+    try {
+        await client.query(sql`ALTER TABLE "qc_sampling_standards" DISABLE TRIGGER "qc_sampling_standards_insert_guard"`);
+        const row = await insertStandard(client, { ...input, iso_based: false });
+        await client.query(sql`ALTER TABLE "qc_sampling_standards" ENABLE TRIGGER "qc_sampling_standards_insert_guard"`);
+        await client.query(sql`RELEASE SAVEPOINT legacy_insert`);
+        return row;
+    } catch (error) {
+        await client.query(sql`ROLLBACK TO SAVEPOINT legacy_insert`);
+        await client.query(sql`RELEASE SAVEPOINT legacy_insert`);
+        throw error;
+    }
+};
+
 export type LotBounds = readonly [lotMin: number, lotMax: number | null];
 export type RangeRow = { id: string; lot_min: number; lot_max: number | null };
 
-/** `count` contiguous ranges from lot 2, five lots wide; the last one is open. */
+/** The 15 lot ranges of ISO 2859-1 Table I (BR4): the only ranges that a version built from the ISO table publishes. */
+export const ISO_BOUNDS: readonly LotBounds[] = samplingIsoMatrix(4).map((range) => [range.lot_min, range.lot_max] as const);
+
+/** True when `bounds` are the 15 ISO ranges, bound for bound (the publish part of the state guard). */
+export const isIsoBounds = (bounds: readonly LotBounds[]): boolean =>
+    bounds.length === ISO_BOUNDS.length && bounds.every(([lotMin, lotMax], index) => ISO_BOUNDS[index]![0] === lotMin && ISO_BOUNDS[index]![1] === lotMax);
+
+/** `count` contiguous ranges from lot 2, five lots wide; the last one is open. A legacy version may hold them (BR19). */
 export const contiguousBounds = (count: number): LotBounds[] =>
     Array.from({ length: count }, (_, index) => [2 + index * 5, index === count - 1 ? null : 6 + index * 5] as const);
 
@@ -168,24 +212,33 @@ export const insertMatrix = async (client: Client, standardId: string, bounds: r
 
 export type PublishInput = { version_number?: number | null; published_by?: string | null; published_at?: boolean };
 
-/** The publish transition of the service: status, number, actor, and time in one update. */
+/**
+ * The publish transition of the service: status, number, actor, and time in one update. The first published version
+ * also takes the default mark (BR9), as the deferred rule `qc_sampling_standards_default_exists` needs at the commit.
+ */
 export const publishUpdate = (standardId: string, versionNumber: number, input: PublishInput = {}): SqlQuery => sql`
     UPDATE "qc_sampling_standards"
        SET "status" = 'PUBLISHED',
+           "is_default" = NOT EXISTS (SELECT 1 FROM "qc_sampling_standards" d WHERE d."is_default"),
            "version_number" = ${input.version_number === undefined ? versionNumber : input.version_number},
            "published_by" = ${input.published_by === undefined ? SAMPLING_FIXTURE_ACTOR : input.published_by},
            "published_at" = ${input.published_at === false ? null : PUBLISHED_AT},
            "version" = "version" + 1
      WHERE "id" = ${standardId}`;
 
-/** A draft with a contiguous matrix, published through the transition. */
+/**
+ * A draft with the 15 ISO ranges (n unit 2, Ac 0 in each cell), published through the transition. Other `bounds`
+ * give a legacy version (`iso_based` false, BR19): the publish guard allows other ranges only on such a row.
+ */
 export const insertPublishedStandard = async (
     client: Client,
     versionNumber: number,
     input: { slug?: string; bounds?: readonly LotBounds[] } = {},
 ): Promise<StandardRow & { ranges: RangeRow[] }> => {
-    const standard = await insertStandard(client, { ...(input.slug && { slug: input.slug }) });
-    const ranges = await insertMatrix(client, standard.id, input.bounds ?? contiguousBounds(2));
+    const bounds = input.bounds ?? ISO_BOUNDS;
+    const header = { ...(input.slug && { slug: input.slug }) };
+    const standard = isIsoBounds(bounds) ? await insertStandard(client, header) : await insertLegacyStandard(client, header);
+    const ranges = await insertMatrix(client, standard.id, bounds);
     await client.query(publishUpdate(standard.id, versionNumber));
     return { ...standard, ranges };
 };
@@ -206,12 +259,15 @@ export const standardStatus = async (client: Client, standardId: string): Promis
 };
 
 export type EventInput = {
-    event_type?: "CREATED" | "UPDATED" | "PUBLISHED" | "DELETED";
+    event_type?: "CREATED" | "UPDATED" | "PUBLISHED" | "DELETED" | "DEFAULT_SET" | "ARCHIVED" | "RESTORED";
     standard?: StandardRow;
     idempotency_scope?: string;
     idempotency_key?: string;
     before_state?: object | null;
     after_state?: object | null;
+    request_hash?: string;
+    /** 1 on an event from before plan 2026-12-09 (BR20); the column default 2 otherwise. */
+    result_version?: 1 | 2;
 };
 
 /** One event row. By default a valid CREATED event: `after_state` only (data.md → Data rules). */
@@ -222,12 +278,12 @@ export const eventInsert = (input: EventInput = {}): SqlQuery => {
     return sql`
         INSERT INTO "qc_sampling_standard_events"
           ("id", "event_type", "standard_id", "standard_slug", "actor_id", "actor_email", "idempotency_scope",
-           "idempotency_key", "request_hash", "before_state", "after_state", "result")
+           "idempotency_key", "request_hash", "before_state", "after_state", "result", "result_version")
         VALUES (${crypto.randomUUID()}, ${input.event_type ?? "CREATED"}, ${standard.id}, ${standard.slug},
                 ${SAMPLING_FIXTURE_ACTOR_ID}, ${SAMPLING_FIXTURE_ACTOR}, ${input.idempotency_scope ?? `create:${SAMPLING_FIXTURE_ACTOR_ID}`},
-                ${input.idempotency_key ?? crypto.randomUUID()}, ${"a".repeat(64)},
+                ${input.idempotency_key ?? crypto.randomUUID()}, ${input.request_hash ?? "a".repeat(64)},
                 ${before === null ? null : JSON.stringify(before)}, ${after === null ? null : JSON.stringify(after)},
-                ${JSON.stringify({ slug: standard.slug })})`;
+                ${JSON.stringify({ slug: standard.slug })}, ${input.result_version ?? 2})`;
 };
 
 export type PlanValues = {
@@ -396,54 +452,71 @@ export const committed = async <T>(client: Client, work: () => Promise<T>): Prom
 
 export type VersionInput = Omit<StandardInput, "status" | "version_number" | "published" | "published_by"> & { ranges?: readonly MatrixRange[] };
 
+/**
+ * The draft row of a version input. `iso_based` defaults to "the ranges are the 15 ISO ranges": only a version from
+ * before plan 2026-12-09 holds other ranges (BR19), and only the migration left `iso_based` false.
+ */
+const insertVersionRow = async (client: Client, input: VersionInput, ranges: readonly MatrixRange[]): Promise<StandardRow> => {
+    const { ranges: _ranges, iso_based: isoBased, ...header } = input;
+    const legacy = !(isoBased ?? isIsoBounds(ranges.map((range) => [range.lot_min, range.lot_max] as const)));
+    return legacy ? insertLegacyStandard(client, header) : insertStandard(client, header);
+};
+
 /** Commits a draft with the template matrix, or with `input.ranges`. */
 export const commitTemplateDraft = async (client: Client, input: VersionInput = {}): Promise<StandardRow> =>
     committed(client, async () => {
-        const standard = await insertStandard(client, input);
-        await insertMatrixRanges(client, standard.id, input.ranges ?? templateRanges());
+        const ranges = input.ranges ?? templateRanges();
+        const standard = await insertVersionRow(client, input, ranges);
+        await insertMatrixRanges(client, standard.id, ranges);
         return standard;
     });
 
 /** Commits a published version: a draft with the template matrix (or `input.ranges`), then the publish transition. */
 export const commitTemplateVersion = async (client: Client, versionNumber: number, input: VersionInput = {}): Promise<StandardRow> =>
     committed(client, async () => {
-        const standard = await insertStandard(client, input);
-        await insertMatrixRanges(client, standard.id, input.ranges ?? templateRanges());
+        const ranges = input.ranges ?? templateRanges();
+        const standard = await insertVersionRow(client, input, ranges);
+        await insertMatrixRanges(client, standard.id, ranges);
         await client.query(publishUpdate(standard.id, versionNumber));
         return standard;
     });
 
 /**
- * Commits `count` published versions, numbered after the highest number, each with one open range of seven
- * cells and the effective date 2026-07-13. One client statement: the one-draft index allows a single draft at a
- * time, and the insert guard allows no published insert, so each version passes draft → matrix → publish in a
- * database loop (no `await` in a loop over the rows, D09).
+ * Commits `count` published versions, numbered after the highest number, each named by its slug, with the 15 ISO
+ * ranges of seven cells and the effective date 2026-07-13. The first one takes the default mark when no default
+ * exists (BR9). One client statement: the one-draft index allows a single draft at a time, and the insert guard
+ * allows no published insert, so each version passes draft → matrix → publish in a database loop (no `await` in a
+ * loop over the rows, D09).
  */
 export const commitPublishedSeries = async (client: Client, count: number): Promise<void> => {
     await committed(client, async () => {
         await client.query(sql`SELECT set_config('qc_sampling_fixture.series_count', ${String(count)}, true)`);
+        await client.query(sql`SELECT set_config('qc_sampling_fixture.iso_bounds', ${JSON.stringify(ISO_BOUNDS)}, true)`);
         await client.query(sql`
             DO $series$
             DECLARE
               series_total int := current_setting('qc_sampling_fixture.series_count')::int;
+              iso_bounds jsonb := current_setting('qc_sampling_fixture.iso_bounds')::jsonb;
               first_number int;
               new_standard uuid;
-              new_range uuid;
             BEGIN
               SELECT coalesce(max("version_number"), 0) + 1 INTO first_number FROM "qc_sampling_standards";
               FOR series_number IN first_number .. first_number + series_total - 1 LOOP
                 new_standard := gen_random_uuid();
-                new_range := gen_random_uuid();
                 INSERT INTO "qc_sampling_standards"
-                  ("id", "slug", "status", "document_code", "revision", "aql", "default_level", "full_inspection_limit",
+                  ("id", "slug", "name", "status", "document_code", "revision", "aql", "default_level", "full_inspection_limit",
                    "effective_from", "created_by", "updated_at")
-                VALUES (new_standard, 'qcs-series-' || new_standard::text, 'DRAFT', 'IK.QC.01.01', '00', 1.000, 'II', 3,
-                        DATE '2026-07-13', 'qc-sampling-fixture@test.local', NOW() AT TIME ZONE 'UTC');
-                INSERT INTO "qc_sampling_ranges" ("id", "standard_id", "lot_min", "lot_max") VALUES (new_range, new_standard, 2, NULL);
+                VALUES (new_standard, 'qcs-series-' || new_standard::text, 'qcs-series-' || new_standard::text, 'DRAFT',
+                        'IK.QC.01.01', '00', 1.000, 'II', 3, DATE '2026-07-13', 'qc-sampling-fixture@test.local', NOW() AT TIME ZONE 'UTC');
+                INSERT INTO "qc_sampling_ranges" ("id", "standard_id", "lot_min", "lot_max")
+                SELECT gen_random_uuid(), new_standard, (bound ->> 0)::int, (bound ->> 1)::int FROM jsonb_array_elements(iso_bounds) AS bound;
                 INSERT INTO "qc_sampling_cells" ("range_id", "level", "sample_size", "ac")
-                SELECT new_range, series_level, 2, 0 FROM unnest(enum_range(NULL::"QCInspectionLevel")) AS series_level;
+                SELECT r."id", series_level, 2, 0
+                  FROM "qc_sampling_ranges" r CROSS JOIN unnest(enum_range(NULL::"QCInspectionLevel")) AS series_level
+                 WHERE r."standard_id" = new_standard;
                 UPDATE "qc_sampling_standards"
                    SET "status" = 'PUBLISHED', "version_number" = series_number, "published_by" = 'qc-sampling-fixture@test.local',
+                       "is_default" = NOT EXISTS (SELECT 1 FROM "qc_sampling_standards" d WHERE d."is_default"),
                        "published_at" = TIMESTAMP '2026-12-05 03:00:00', "version" = "version" + 1
                  WHERE "id" = new_standard;
               END LOOP;
@@ -458,18 +531,34 @@ export const commitLargestPageFixture = async (client: Client): Promise<Standard
     return commitTemplateDraft(client);
 };
 
-/** The save body of a loaded version: every key, the matrix without Re, its row version, and a new key. */
+/**
+ * The create body of api.md: a name for each key, AQL 4,0 (the template), and level II. The name comes from the key,
+ * so a resend of one key sends one body, and two keys never share a name (BR2).
+ */
+export const createInputFor = (key: string = crypto.randomUUID()): RequestQCSamplingStandardCreateDTO => ({
+    // The key is one key in any case (L469), so its upper-case and lower-case sends carry one body and one hash.
+    name: `Versi ${key.toLowerCase()}`,
+    aql: 4,
+    default_level: "II",
+    idempotency_key: key,
+});
+
+/**
+ * The save body of a loaded version: every key, the matrix without Re, its row version, and a new key. The body has
+ * no effective date: the draft keeps its creation date. Its AQL value must be one of the six (BR3); the parse
+ * refuses a legacy value, which a save must replace (BR19).
+ */
 export const saveInputFrom = (
     version: ResponseQCSamplingStandardDTO,
     overrides: Partial<RequestQCSamplingStandardSaveDTO> = {},
 ): RequestQCSamplingStandardSaveDTO => ({
+    name: version.name,
     document_code: version.document_code,
     revision: version.revision,
     basis: version.basis,
-    aql: version.aql,
+    aql: QCSamplingAqlSchema.parse(version.aql),
     default_level: version.default_level,
     full_inspection_limit: version.full_inspection_limit,
-    effective_from: version.effective_from,
     notes: version.notes,
     ranges: version.ranges.map((range) => ({
         lot_min: range.lot_min,
@@ -480,6 +569,37 @@ export const saveInputFrom = (
     idempotency_key: crypto.randomUUID(),
     ...overrides,
 });
+
+/** A cell of an answer without its ISO fields: the level, n unit, Ac, and Re (BR1). */
+export const answerCell = ({ level, sample_size, ac, re }: ResponseQCSamplingCellDTO) => ({ level, sample_size, ac, re });
+
+/** The matrix of an answer without the ISO fields of its cells. */
+export const answerMatrix = (ranges: readonly ResponseQCSamplingRangeDTO[]) =>
+    ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map(answerCell) }));
+
+// ─── Statement trace (N11, L473) ─────────────────────────────────────────────
+
+/** The SQL text of a driver call: a text, or a query config with `text`. */
+export const statementText = (query: unknown): string => {
+    if (typeof query === "string") return query;
+    return typeof query === "object" && query !== null && "text" in query && typeof query.text === "string" ? query.text : "";
+};
+
+/** A Prisma read of the table: Prisma writes `FROM "public"."<table>"`. */
+export const readsFrom = (text: string, table: string): boolean => new RegExp(`FROM\\s+"public"\\."${table}"`).test(text);
+
+/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L473). */
+export const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
+    const spy = spyOn(pg.Client.prototype, "query");
+    spy.mockClear();
+    try {
+        const result = await run();
+        const statements = spy.mock.calls.map(([query]) => statementText(query));
+        return { result, statements };
+    } finally {
+        spy.mockRestore();
+    }
+};
 
 // ─── T11: lock waits (plan N3) ───────────────────────────────────────────────
 
