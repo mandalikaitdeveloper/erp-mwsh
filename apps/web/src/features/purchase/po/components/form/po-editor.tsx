@@ -27,7 +27,7 @@ import { useSupplierCurrencySync } from "./use-supplier-currency-sync";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
-import { previewChargesFromForm } from "../../po-charge-preview";
+import { previewChargesFromForm, resolveChargePair } from "../../po-charge-preview";
 import { summarizeChargeScopes } from "../../po-charge-scope";
 import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-discount";
 import { POPaymentTermsEditor } from "./po-payment-terms-editor";
@@ -256,7 +256,9 @@ export function PurchaseOrderEditor({
         }
         return submitForm(event);
     };
-    const summaryValues = form.getValues();
+    // Step 4 shows each charge with the pair that the save gives it (po-discount BR8), as the step-3 preview does.
+    const formValues = form.getValues();
+    const summaryValues = { ...formValues, charges: formValues.charges?.map((charge) => ({ ...charge, treatment: resolveChargePair(charge, chargeCategories.bySlug).treatment ?? null })) };
 
     return (
         <RmLabelsContext.Provider value={rmLabels}>

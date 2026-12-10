@@ -468,3 +468,5 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L505 | 2026-12-10 | tooling | Run reviewers on the cli reviewer row with codex exec -o when the full reply matters. | orca, worker_done, reviewer, truncated, codex | active |
 | L506 | 2026-12-10 | process | Grep every caller of a changed service function before a plan note claims fixtures cover them. | plan, callers, fixtures, receive, undercount | active |
 | L507 | 2026-12-10 | docs | Check each AC setup against the state guards of the code before Ready. | acceptance, example, setup, guard, qc | active |
+| L508 | 2026-12-10 | frontend | A new screen that lists PO charges reads the treatment and shows a DISCOUNT row with formatDeduction. | discount, charge, treatment, formatdeduction, summary, wizard, po | active |
+| L509 | 2026-12-10 | process | When a PO money bug does not reproduce locally, read the deployment's `purchase_order_changes` and charge snapshots (read-only) before closing it. | discount, charge, treatment, snapshot, production, change log, amend, reproduce, po | active |
