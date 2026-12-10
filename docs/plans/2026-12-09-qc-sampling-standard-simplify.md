@@ -326,3 +326,8 @@ Then T23–T26 (QA) run as planned, and `branch-finish` pushes to `feature/qc-sa
 | review-QA (final) | 2 | codex:gpt-6-luna medium | 91e90875f | delta | APPROVED, 0 | ([r2](../reviews/2026-12-10-qc-sampling-standard-simplify-qa-final-r2.md)); QA sign-off waits for the end stop (T26) |
 
 | task | merge #881 | claude:claude-opus-5-5 | 3338eab0b | git merge --no-ff origin/main; web gate; test:ui purchase po-wizard-summary + qc/incoming; check:security | 0 | lessons README conflict only; branch lessons L508–L523 → L510–L523 range shift (+2); web logic 4745, ui 304 pass, security PASS (151 files); the PR diff under apps/ and packages/ is unchanged, so the CODE and QA reviews stay valid (prompt-review rule 4) |
+| QA live | T23 | claude:claude-haiku (orchestrated by claude-opus-5-5) | 72d987d78 | Orca browser, API :3030, web :3031, `flamboyan_qcss_live_test` | 0 | LB1–LB7 PASS (run 3); runs 1–2 blocked by a fixture account without a profile (Q4, test data); Q5 duplicate sidebar key found |
+| task | T32 | claude:claude-opus-5-5 | 72d987d78 → 2e1c4ae1e → 4f0ca517f | `vitest --config vitest.ui.config.ts src/test/layout/sidebar-nav.test.tsx`; web gate; test:ui layout + qc; check:security | 0 | RED (duplicate-key call) then GREEN; layout 71, ui 687, logic 4745 pass; security PASS (154 files); L524 |
+| review-CODE (branch) | 3 | codex:gpt-6-luna medium | 4f0ca517f | delta 72d987d78..4f0ca517f | APPROVED, 0 | ([r3](../reviews/2026-12-10-qc-sampling-standard-simplify-code-branch-r3.md)) |
+| hand-off | T26 | QA (mikaeladityan) | – | end stop | – | QA sign-off 2026-12-11; PR #857 ready for review |
+

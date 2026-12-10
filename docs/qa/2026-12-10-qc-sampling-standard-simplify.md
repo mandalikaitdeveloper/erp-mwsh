@@ -2,8 +2,8 @@
 
 Date: 2026-12-10 · Branch: `feature/qc-sampling-standard-simplify` (PR #857, base `main`) · Plan: [2026-12-09-qc-sampling-standard-simplify](../plans/2026-12-09-qc-sampling-standard-simplify.md)
 Modules: [qc/sampling-standard-simplify](../modules/qc/sampling-standard-simplify/README.md), neighbor [qc/arrival-document](../modules/qc/arrival-document/README.md)
-Head commit: `80d22783b` (code) · Team mode: team · QA holder: mikaeladityan
-Result: PASS (every BB and WB row) · Sign-off: pending (end stop, QA holder mikaeladityan)
+Head commit: `2e1c4ae1e` (code) · Team mode: team · QA holder: mikaeladityan
+Result: PASS · Sign-off: mikaeladityan (QA), 2026-12-11
 
 ## Environment
 
@@ -81,7 +81,7 @@ keys and hid "Buat Versi Baru" and failed the direct load of the Incoming detail
 
 Console: React "Encountered two children with the same key" with the key `Rekomendasi`. The source is
 `apps/web/src/components/layout/sidebar-nav.tsx:196` (`key={item.title ?? idx}`) with more than one "Rekomendasi" menu
-item (`sidebar.config.ts:786`). This branch does not change either line (Q5). Three "skipToken" errors came only in run 1,
+item (`sidebar.config.ts:786`). It was pre-existing on `main`; the user chose to fix it on this branch (Q5, `2e1c4ae1e`). Three "skipToken" errors came only in run 1,
 while `/api/app/me` answered 401; run 3 had none.
 
 ## White box
@@ -133,7 +133,7 @@ CODE review (another model family): codex:gpt-6-luna medium, round 2, verdict AP
 | Q2 | low | API gate T30 | The T28 test read `s.incoming.id` (undefined), so its fixture matched any Incoming (false green) | BE | fixed in `77c5efcb4` (L522) |
 | Q3 | low | QA coverage | AC23 had no API proof that the Incoming detail shows the plan name without the standard read key | BE | fixed in `80d22783b` |
 | Q4 | – | Live run 1, 2 | The fixture account had no profile row, so `/api/app/me` answered 401 and the UI showed no keys | QA (test data) | resolved in the QA database; not a product defect |
-| Q5 | low | Live console | Duplicate React key `Rekomendasi` in the sidebar (`sidebar-nav.tsx:196`); pre-existing on `main`, outside this branch | FE | open, outside scope; reported to the user |
+| Q5 | low | Live console | Duplicate React key `Rekomendasi` in the sidebar (`sidebar-nav.tsx:196`); pre-existing on `main` | FE | fixed in `2e1c4ae1e` on this branch (user decision 2026-12-11; T32, L524; CODE r3 APPROVED) |
 
 ## Sign-off
 
@@ -141,4 +141,4 @@ CODE review (another model family): codex:gpt-6-luna medium, round 2, verdict AP
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending; the QA holder signs at the end stop. Live browser QA LB1–LB7 PASS on 2026-12-11.
+QA sign-off: mikaeladityan, 2026-12-11 (end stop answer). Live browser QA LB1–LB7 PASS on 2026-12-11.
