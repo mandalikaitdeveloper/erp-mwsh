@@ -3,7 +3,7 @@
 The receipt flow states stay ([receipt-flow/flow.md](../../purchase/receipt-flow/flow.md)). This
 file shows where the SJ data and the documents enter, and where each forecast value moves.
 
-## Arrival and receive
+## Arrival and receive (part A; the receive posting shown is the old flow, `COUNT` incomings received before the part B release — part B below replaces it, BR20)
 
 ```mermaid
 sequenceDiagram
@@ -34,7 +34,7 @@ States of the SJ data:
 | `QUANTITY_CHECK` and later | required (I1) | ≥1 active SJ (I3) | nobody (S13) |
 | `CANCELLED` | as before the cancel | ≥1 active SJ or PL | nobody |
 
-## Forecast Open PO and Di QC per moment
+## Forecast Open PO and Di QC per moment (old flow `COUNT`, BR20; part B table below for `DIRECT`)
 
 Example PO-A of the README (ordered 100 kg, shipment 60 kg).
 

@@ -324,12 +324,13 @@ RM-1 60 kg, KT-1 50 pcs.
 | AC30 | BR12, BR13 | Given SH-B, when Purchasing picks "Gudang RM A" and sets KT-1 to "Gudang FG A", then the arrival is saved with RM-1 → Gudang RM A and KT-1 → Gudang FG A. | same | route test + QA black box |
 | AC31 | BR13 | Given an item that is not a Kertas Tester, when a client sends an FG warehouse for it, then the request is refused with a field error on that item. | `-` | route test |
 | AC32 | BR14 | Given the AC30 arrival, when QC opens `Terima Fisik`, then each item shows its destination, and QC can change RM-1 to "Gudang RM B" before submit. | `/qc/incoming/$slug` → `Terima Fisik` | UI test + QA black box |
-| AC33 | BR15, BR16 | Given the AC30 arrival, when QC receives RM-1 60 kg and KT-1 50 pcs, then Gudang RM A shows RM-1 GOOD 60, Gudang FG A shows FG-1 GOOD 50, the QC warehouse shows no HOLD, and PO-B shows Open RM-1 40 kg and KT-1 0 pcs. | stock screens, PO detail | service test + QA black box |
+| AC33 | BR15, BR16 | Given the AC30 arrival, when QC receives RM-1 60 kg and KT-1 50 pcs, then Gudang RM A shows RM-1 GOOD 60, Gudang FG A shows FG-1 GOOD 50, the QC warehouse shows no HOLD for the lots of this incoming, and PO-B shows Open RM-1 40 kg and KT-1 0 pcs. | stock screens, PO detail | service test + QA black box |
 | AC34 | BR17 | Given AC33, when QC counts RM-1 as 58 kg, then Gudang RM A shows RM-1 GOOD 58 and PO-B shows Open RM-1 42 kg. | `/qc/incoming/$slug` | service test |
 | AC35 | BR18 | Given AC34, when QC rejects 5 kg of RM-1, then Gudang RM A shows RM-1 GOOD 53 and REJECT 5, and the follow-up "menunggu tindak lanjut Purchasing" exists. | same | service test + QA black box |
 | AC36 | BR19 | Given AC33 and 55 kg of RM-1 already issued from Gudang RM A (GOOD 5 left), when QC rejects 10 kg, then the decision is refused with the stock opname message, and the stock stays GOOD 5. | same | service test |
 | AC37 | BR20 | Given an incoming received before the release with HOLD on the QC warehouse, when QC counts and decides it, then the old flow applies and `Penyerahan RM` still works for it. | `/qc/incoming/$slug`, `/qc/handover` | service test |
 | AC38 | BR21 | Given AC33 and RM-1 need + safety 200 kg with other stock 50 kg, when the planner reads the RM Recommendation of RM-1, then stock = 110, Open PO = 40, Di QC = 0, and Recommendation = max(0, 200 − 110 − 40 − 0) = 50 kg. | `/forecast/rm` | service test |
+| AC40 | BR15, BR17, BR18, BR19 | Given AC33 (FG-1 GOOD 50 in Gudang FG A from KT-1), when QC counts KT-1 as 48 pcs and then rejects 3 pcs, then Gudang FG A shows FG-1 GOOD 45 and REJECT 3 (entity FG, the paired FG), PO-B shows Open KT-1 2 pcs, and a QC goods issue of 50 pcs from that lot is refused with `STOCK_INSUFFICIENT`. | `/qc/incoming/$slug` | service test |
 | AC39 | BR22 | Given the approved layout option, when the user opens a PO Tracking detail, then the screen shows the header title, the status badges, the header KPIs, the anchor navigation, and the three sections of that option. | `/purchase/tracking/$poSlug` | UI test + visual before/after + QA black box |
 
 ### Abuse cases (part B)
@@ -339,6 +340,16 @@ RM-1 60 kg, KT-1 50 pcs.
 | AB7 | Destination outside the allowed set | A client sends a QC, IN_TRANSIT, inactive, or FG warehouse for a non-Kertas-Tester item | 422 on the item; no arrival | BR12, BR13 | route test | planned |
 | AB8 | Double posting | The same receive sent twice or in parallel | One GOOD posting per item; replay returns the first result | S11, D12 | route test | planned |
 | AB9 | Negative stock through QC | Parallel count decrease and goods issue on the last GOOD quantity | One succeeds, the other is refused (BR19); stock never negative | D12–D14 | race test | planned |
+
+### SOP decisions (part B)
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11, S13 | Posted stock and receipts are never edited: every QC correction of a `DIRECT` lot is a new correction row and a new ledger posting (append-only, as the old flow) | Audit and stock history |
+| D12, D14 | Lock order in each command: PO → incoming → lots → stock warehouses (`lockStockWarehouse`), one transaction; `postStockEntries` runs inside it and refuses a negative balance (`STOCK_INSUFFICIENT`, BR19) | No check-then-act race; AB9 |
+| D13 | CHECK on `qc_incoming_items`: `destination_warehouse_id` and `destination_kind` both null or both set; FK to warehouses; the service checks role, type, and the Kertas Tester pair | Invariant in the database |
+| S10 | Quantities, entity (RM or paired FG), and destination kind are server-computed; the client sends warehouse slugs only | Tampered payload |
+| S11 | The receive request hash covers the normalized per-item destinations; the same key with another destination answers 409 (idempotency conflict) | Double submit |
 
 ### Clarifications (part B)
 
@@ -358,7 +369,7 @@ RM-1 60 kg, KT-1 50 pcs.
 - Scope: semua di branch ini, setelah peringatan risiko (user).
 - ASSUMPTION A4: QC goods issue (sampling consumption, loan) of a new-flow lot takes GOOD stock of the lot's destination warehouse, under BR19.
 - ASSUMPTION A5: the Kertas Tester conversion at `Terima Fisik` uses the pair of handover-to-fg BR2 unchanged: `raw_materials.paired_fg_id`, quantity 1:1, whole numbers only (`qc/handover/internal/fg-pair.shared.ts`, `qc.shared.ts:297`; corrected after the code check: no multiplier).
-- ASSUMPTION A7: a new-flow arrival keeps `qc_incomings.qc_warehouse_id` (the place of its QC documents, A6): the arrival takes the active QC_INCOMING warehouse; with more than one, the first by name. Purchasing no longer picks it.
+- ASSUMPTION A7 (needs the user's approval in start bundle B): a new-flow arrival keeps `qc_incomings.qc_warehouse_id` (the place of its QC documents, A6): the arrival takes the active QC_INCOMING warehouse; with more than one, the first by name. Purchasing no longer picks it.
 - Q10 (design board): Q1=A Object Page + anchor bar, Q2=A compact item table with a stacked progress bar, Q3=A shipment cards with status steps, Q4=A timeline with a filter (user: "DEFAULT").
 - ASSUMPTION A6: the QC warehouse stays the place of the QC documents (incoming, lots, attachments) of the new flow; it holds no stock of new-flow incomings.
 

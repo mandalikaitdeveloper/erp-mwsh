@@ -78,13 +78,15 @@ delete is refused (arrival-sj-document BR7). The SJ data is not editable after t
 | enum `QCIncomingCoverageRule` | add `DIRECT`: the receipt item counts as PO coverage at the receipt (like `LEGACY`), count deltas adjust it, REJECT follow-ups exist (like `COUNT`). New arrivals default to `DIRECT`; `COUNT` rows keep the old flow (BR20) | BR16, BR17, BR20 |
 | `qc_incoming_items` | add `destination_warehouse_id` (FK warehouses, nullable for old rows) and `destination_kind` (`QCDestinationKind`, nullable); CHECK both null or both set | BR12, BR13 |
 | `qc_lots.destination_warehouse_id` | set at `Terima Fisik` for a `DIRECT` lot (the item destination after a QC change, BR14) | BR14, BR15 |
+| destination kind of a `DIRECT` lot | read from its incoming item (`qc_incoming_items.destination_kind`, a snapshot taken at `Terima Fisik` after a QC change). The old flow keeps reading `qc_incomings.destination_kind`. Every reader branches on the coverage rule: lot quantity validation (`qc.shared.ts:288-300`, FG whole numbers), the receive (`incoming.service.ts:916`), the issue (`issue.service.ts:399`), and the response mapping | BR13, BR15 |
 | `qc_lots.hold_qty` | meaning kept for both flows: the quantity that waits for the QC decision. For `DIRECT` it is not a HOLD stock balance; the stock is GOOD at the destination | BR15, BR17 |
 
 Postings per rule (`postStockEntries`, `apps/api/src/lib/stock-ledger.ts:270`; the ledger refuses a negative balance with `STOCK_INSUFFICIENT`, BR19):
 
 | Moment | `COUNT` (old) | `DIRECT` (new) |
 |---|---|---|
-| `Terima Fisik` | +HOLD on the QC warehouse | +GOOD on the destination (RM entity; FG entity = paired FG for a Kertas Tester item with an FG destination, 1:1) |
+| Entity of every `DIRECT` posting | RM `lot.rm_id` | RM `lot.rm_id` for an RM destination; FG = the paired FG of `lot.rm_id` (`raw_materials.paired_fg_id`) for an FG destination, at every moment below, 1:1 |
+| `Terima Fisik` | +HOLD on the QC warehouse | +GOOD on the destination (entity as above) |
 | QC count delta | ±HOLD on the QC warehouse | ±GOOD on the destination |
 | Decision | HOLD → GOOD + REJECT on the QC warehouse | GOOD → REJECT on the destination for the rejected part; the good part has no posting |
 | Receive correction | −HOLD on the QC warehouse | −GOOD on the destination |
