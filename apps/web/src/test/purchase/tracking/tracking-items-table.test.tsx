@@ -49,15 +49,16 @@ describe("AC39: PO Tracking item table columns", () => {
 });
 
 describe("AC39: PO Tracking item progress bar", () => {
-    test("AC39: the item row shows the bar segments Diterima 600 KG, Dalam QC 100 KG, Dikirim 100 KG and Open 200 KG of 1.000 KG", () => {
+    test("AC39: the item row shows the bar segments Diterima 600 KG, Dalam QC 100 KG, Dikirim 100 KG and Belum dikirim 200 KG of 1.000 KG", () => {
         const data = parseDetail({ items: [bankItem()] });
         render(<TrackingItemsTable detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
-        const bar = screen.getByRole("img", { name: "Progres Bahan A: Diterima 600 KG, Dalam QC 100 KG, Dikirim 100 KG, Open 200 KG" });
+        const bar = screen.getByRole("img", { name: "Progres Bahan A: Diterima 600 KG, Dalam QC 100 KG, Dikirim 100 KG, Belum dikirim 200 KG" });
         const numbers = within(bar.parentElement as HTMLElement);
         expect(numbers.getByText("Diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("600 KG");
         expect(numbers.getByText("Dalam QC", { selector: "dt" }).nextElementSibling?.textContent).toBe("100 KG");
         expect(numbers.getByText("Dikirim", { selector: "dt" }).nextElementSibling?.textContent).toBe("100 KG");
-        expect(numbers.getByText("Open", { selector: "dt" }).nextElementSibling?.textContent).toBe("200 KG");
+        expect(numbers.getByText("Belum dikirim", { selector: "dt" }).nextElementSibling?.textContent).toBe("200 KG");
+        expect(numbers.queryByText("Open", { selector: "dt" })).toBeNull();
     });
 
     test("AC39: the bar widths are the shares of the ordered quantity: 60, 10, 10 and 20 percent", () => {

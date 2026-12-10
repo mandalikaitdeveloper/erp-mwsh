@@ -37,9 +37,10 @@ const sumOf = (values: (number | null | undefined)[]): number | null => {
 };
 
 /**
- * Stacked progress of one item: Diterima, Dalam QC, Dikirim and Open.
- * Dikirim is the shipped part that has not arrived yet. It comes out of the open quantity, so the four parts
- * add up to the net ordered quantity. Without shipment data, Dikirim is `null` and Open keeps its full quantity.
+ * Stacked progress of one item: Diterima, Dalam QC, Dikirim and Belum dikirim.
+ * Dikirim is the shipped part that has not arrived yet. Belum dikirim is the open quantity that is not shipped yet
+ * (open minus Dikirim). The four parts add up to the net ordered quantity. Without shipment data, Dikirim is `null`
+ * and Belum dikirim keeps the full open quantity.
  */
 export function itemProgressSegments(item: ResponsePurchaseTrackingItemDTO): ProgressSegment[] {
     const received = item.received_qty;
@@ -50,7 +51,7 @@ export function itemProgressSegments(item: ResponsePurchaseTrackingItemDTO): Pro
         { key: "received", label: "Diterima", quantity: received },
         { key: "inQc", label: "Dalam QC", quantity: inQc },
         { key: "shipping", label: "Dikirim", quantity: shipping },
-        { key: "open", label: "Open", quantity: shipping === null ? open : open - shipping },
+        { key: "open", label: "Belum dikirim", quantity: shipping === null ? open : open - shipping },
     ];
     const base = item.net_ordered_qty;
     let offset = 0;

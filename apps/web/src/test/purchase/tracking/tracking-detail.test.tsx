@@ -782,9 +782,9 @@ describe("TrackingDetail item quantities (AC20, BR15)", () => {
         expect(kpiCell(kpis, "Dalam QC").textContent).toBe("12 KG");
         expect(kpiCell(kpis, "Diterima").textContent).toBe("30 KG");
         expect(kpiCell(kpis, "Open").textContent).toBe("33 KG");
-        // In the item row, Dikirim is the shipped part not yet arrived (70 − 30 − 12), and Open is the rest of the open quantity.
+        // In the item row, Dikirim is the shipped part not yet arrived (70 − 30 − 12), and Belum dikirim is the rest of the open quantity.
         expect(segmentValue(screen.getByRole("region", { name: "Item PO" }), "Dikirim")).toBe("28 KG");
-        expect(segmentValue(screen.getByRole("region", { name: "Item PO" }), "Open")).toBe("5 KG");
+        expect(segmentValue(screen.getByRole("region", { name: "Item PO" }), "Belum dikirim")).toBe("5 KG");
     });
 });
 
