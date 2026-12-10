@@ -81,8 +81,8 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
     { id: "accepted", header: "Diterima", cell: ({ row }) => num(row.original.summary.accepted_qty) },
     {
       id: "hold",
-      // QA-B: a DIRECT row waits for the QC decision; its hold is not a HOLD balance.
-      header: "HOLD",
+      // Covers both flows: HOLD stock of an old incoming, or the wait for the QC decision of a DIRECT incoming (QA-B).
+      header: "Dalam QC",
       cell: ({ row }) => (
         <div className="flex flex-col gap-0.5">
           {num(row.original.summary.hold_qty, "text-warning")}

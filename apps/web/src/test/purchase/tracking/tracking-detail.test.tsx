@@ -141,6 +141,16 @@ function renderWithStore(ui: ReactElement, options: { store?: ReturnType<typeof 
 }
 
 import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";
+import { PageTitleProvider } from "@/components/providers/page-title";
+import { brand } from "@/lib/brand";
+
+describe("AC22: browser title of the PO Tracking detail", () => {
+    test("AC22: the browser title of the PO Tracking detail contains PO Tracking", () => {
+        detailState = ok(parseDetail());
+        render(<PageTitleProvider><TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} /></PageTitleProvider>);
+        expect(document.title).toBe(`${brand.name} — PO Tracking`);
+    });
+});
 
 beforeAll(() => {
     Element.prototype.scrollIntoView = vi.fn();

@@ -41,6 +41,15 @@ describe("IncomingListTable destination (AC12)", () => {
     });
 });
 
+describe("Dalam QC column header of the list (addendum)", () => {
+    it("the hold column header reads Dalam QC, not HOLD", () => {
+        view([row()]);
+        const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+        expect(headers).toContain("Dalam QC");
+        expect(headers).not.toContain("HOLD");
+    });
+});
+
 describe("QA-B: DIRECT wording of the hold column", () => {
     it("QA-B: a DIRECT incoming row with a hold shows Menunggu keputusan QC under the number", () => {
         view([row({ coverage_rule: "DIRECT", summary: { ...wireIncoming.summary, hold_qty: 10 } })]);
