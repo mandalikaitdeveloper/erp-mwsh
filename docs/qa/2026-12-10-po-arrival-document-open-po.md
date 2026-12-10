@@ -2,7 +2,7 @@
 
 Date: 2026-12-10 · Branch: `bugfix/po-arrival-document-open-po` · Plan: [2026-12-10-po-arrival-document-open-po](../plans/2026-12-10-po-arrival-document-open-po.md)
 Modules: [qc/arrival-document](../modules/qc/arrival-document/README.md) (parts A and B)
-Head commit: see the sign-off line · Team mode: team · QA holder: mikaeladityan
+Head commit: `1be46d2c3` (code), final verify on it · Team mode: team · QA holder: mikaeladityan
 Result: PENDING (final QA review round and the user's end stop) · Sign-off: pending
 
 ## Environment
@@ -75,7 +75,9 @@ Result: PENDING (final QA review round and the user's end stop) · Sign-off: pen
 | fe | `docs/reviews/2026-12-10-po-arrival-document-open-po-fe-security.md` | 0 | PASS |
 
 CODE review (another model family): `codex:gpt-6-luna`; part A be r2, fe r3, branch r2 APPROVED; part B be r2, fe r1,
-branch part B r1 REVISE → fixes (re-review pending at the QA final review). Records in `docs/reviews/`.
+branch part B r2 APPROVED (a5732f7e3). Records in `docs/reviews/`.
+
+Final verify on 1be46d2c3: apps/api gate, apps/web gate (logic 4599), web test:ui, web build, check-parity --strict, check:security PASS (201 files, 2 scopes); API tests 9642 pass at 50b39350c, no apps/api source change since (bounded verification).
 
 ## Findings
 
