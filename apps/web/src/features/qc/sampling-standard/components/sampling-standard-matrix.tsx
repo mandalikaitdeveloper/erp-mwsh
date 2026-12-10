@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatNumber } from "@/lib/utils";
-import { QCStatusBadge } from "../../components/qc-ui";
+import { QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { formatLotRange, standardText } from "../sampling-standard.labels";
 
 type Cell = ResponseQCSamplingStandardDTO["ranges"][number]["cells"][number];

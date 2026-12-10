@@ -4,8 +4,8 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
 import type { QCSamplingPlanDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { cn, formatNumber } from "@/lib/utils";
-import { samplingPlanReason } from "../../components/qc-labels";
-import { qty } from "../../components/qc-ui";
+import { samplingPlanReason } from "@/features/qc/components/qc-labels";
+import { qty } from "@/features/qc/components/qc-ui";
 import { holdAfterDecision, updateDecisionReject, type DecisionRow, type DecisionValues } from "../incoming-forms";
 import { samplingLimits } from "./incoming-sampling-plan";
 
