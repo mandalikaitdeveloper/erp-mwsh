@@ -3,7 +3,7 @@ import { assertDocumentFile, DOCUMENT_FILE_MAX_BYTES, type DocumentFileMime } fr
 import { AppError, BadRequestError, PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
 import { logger } from "../../../../../lib/logger.js";
 import { deleteObject, putObject } from "../../../../../lib/s3.js";
-import { sjDocumentRequired } from "../../internal/qc.shared.js";
+import { arrivalDocumentRequired } from "../../internal/qc.shared.js";
 import {
     QC_ARRIVAL_MAX_FILES,
     QC_ARRIVAL_MAX_PACKING_LIST_FILES,
@@ -15,7 +15,7 @@ import {
 // runs its transaction through `createArrivalIncoming`. Every failure after the store deletes the stored objects.
 
 export type ArrivalFileKind = "SURAT_JALAN" | "PACKING_LIST";
-/** The files of one arrival request: 1 to 5 Surat Jalan files at least one, 0 to 4 Packing List files, 5 files in all. */
+/** The files of one arrival request: 0 to 5 Surat Jalan files, 0 to 5 Packing List files, 1 to 5 files in all (BR1). */
 export type ArrivalFilesInput = { sj_files: File[]; packing_list_files?: File[] | undefined };
 
 type ArrivalFileEntry = { kind: ArrivalFileKind; field: string; index: number; file: File };
@@ -31,16 +31,16 @@ const atFile = (error: AppError, field: string, index: number) =>
     new ValidationError(error.message, [{ path: [field, index], message: error.message }], error.statusCode, error.code);
 
 /**
- * Checks the count and the sizes before any byte is read: one Surat Jalan file at least (BR1), at most 5 files, 4 of them
- * Packing List, and 100 MB in total (BR9). The sizes come from the File objects, so an oversize request never reaches the
- * buffer copy.
+ * Checks the count and the sizes before any byte is read: one file of either type at least (BR1), at most 5 files in all,
+ * at most 5 Packing List files, and 100 MB in total (BR9). The sizes come from the File objects, so an oversize request
+ * never reaches the buffer copy.
  */
 export function checkArrivalFiles(data: ArrivalFilesInput): CheckedArrivalFiles {
     const packing = data.packing_list_files ?? [];
-    if (data.sj_files.length === 0) {
-        // The path names the part, so the screen shows the message at the Surat Jalan area.
-        const missing = sjDocumentRequired("File Surat Jalan wajib dilampirkan");
-        throw new ValidationError(missing.message, [{ path: ["sj_files"], message: missing.message }], missing.statusCode, missing.code);
+    if (data.sj_files.length + packing.length === 0) {
+        // The documents path names the one upload area of Tandai Tiba (BR1).
+        const missing = arrivalDocumentRequired("Lampirkan minimal 1 file Surat Jalan atau Packing List");
+        throw new ValidationError(missing.message, [{ path: ["documents"], message: missing.message }], missing.statusCode, missing.code);
     }
     if (data.sj_files.length + packing.length > QC_ARRIVAL_MAX_FILES || packing.length > QC_ARRIVAL_MAX_PACKING_LIST_FILES) {
         throw new BadRequestError(`Maksimal ${QC_ARRIVAL_MAX_FILES} file per kedatangan`, "DOCUMENT_LIMIT_REACHED");

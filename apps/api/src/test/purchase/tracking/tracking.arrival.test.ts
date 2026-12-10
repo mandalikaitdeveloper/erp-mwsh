@@ -549,16 +549,14 @@ describe("T27: the arrival route takes multipart (AC17, S06, S22)", () => {
         await expectNothingSaved(po, shipment.id);
     });
 
-    test("400 QC_SJ_DOCUMENT_REQUIRED without sj_files, and the error names the part", async () => {
+    test("AC3: 400 QC_ARRIVAL_DOCUMENT_REQUIRED without any file, and the error names the documents path", async () => {
         const { po, shipment, payload } = await setup();
 
-        for (const files of [{ sj_files: [] }, { sj_files: [], packing_list_files: [pdfFile("packing.pdf")] }]) {
-            const response = await postArrival(tokens.arriver, po, shipment.slug, payload, files);
-            expect(response.status).toBe(400);
-            const error = await response.json() as { code: string; details: Array<{ path: unknown[] }> };
-            expect(error.code).toBe("QC_SJ_DOCUMENT_REQUIRED");
-            expect(error.details[0]?.path).toEqual(["sj_files"]);
-        }
+        const response = await postArrival(tokens.arriver, po, shipment.slug, payload, { sj_files: [] });
+        expect(response.status).toBe(400);
+        const error = await response.json() as { code: string; details: Array<{ path: unknown[] }> };
+        expect(error.code).toBe("QC_ARRIVAL_DOCUMENT_REQUIRED");
+        expect(error.details[0]?.path).toEqual(["documents"]);
         await expectNothingSaved(po, shipment.id);
     });
 

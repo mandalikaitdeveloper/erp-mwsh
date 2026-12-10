@@ -197,7 +197,8 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             owner_type: "INCOMING" as const,
             incoming_id: incoming.id,
             document_type: item.kind,
-            title: `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"}${sjNumber ? ` ${sjNumber}` : ""}`.slice(0, 120),
+            // api.md: the SJ number names the file; without one, the incoming number does.
+            title: `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber ?? incomingNumber!}`.slice(0, 120),
             file_key: item.key,
             original_name: item.name.slice(0, 255),
             mime_type: item.mime,

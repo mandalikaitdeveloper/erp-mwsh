@@ -366,9 +366,9 @@ const SHIPMENT_ALREADY_ARRIVED = "SHIPMENT_ALREADY_ARRIVED";
 const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
 
 const staleRevision = (): ConflictError =>
-    new ConflictError("Data pelacakan sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
+    new ConflictError("Data PO Tracking sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
 const notEditable = (): ConflictError =>
-    new ConflictError("Status Purchase Order tidak mengizinkan perubahan pelacakan", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
+    new ConflictError("Status Purchase Order tidak mengizinkan perubahan PO Tracking", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
 const reasonRequired = (message: string): ValidationError =>
     new ValidationError(message, undefined, 422, PURCHASE_TRACKING_ERROR_CODE.REASON_REQUIRED);
 
@@ -468,7 +468,7 @@ type LockedPo = Awaited<ReturnType<typeof lockPurchaseOrder>>;
 const assertEditable = (po: LockedPo, input: { allowCompleted: boolean; reason: string | undefined }): void => {
     if (isActiveStatus(po.status)) return;
     if (po.status === "RECEIVED" && input.allowCompleted) {
-        if (!input.reason) throw reasonRequired("Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+        if (!input.reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
         return;
     }
     throw notEditable();
@@ -511,7 +511,7 @@ const runSetProduction = async (
             if (po.status === "RECEIVED") {
                 // A completed PO permits correction of existing progress only (BR20, flow.md): a first record is a new entry.
                 if (!existing) throw notEditable();
-                if (!reason) throw reasonRequired("Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+                if (!reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             }
             if (body.expected_revision !== (existing?.revision ?? 0)) throw staleRevision();
             if (
@@ -697,7 +697,7 @@ const runUpdateShipment = async (
             });
             if (!existing) throw new NotFoundError("Pengiriman tidak ditemukan");
             // The correction reason is asked once the shipment is known to belong to this PO (a child outside it is 404).
-            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             if (body.expected_revision !== existing.revision) throw staleRevision();
             // Receipt flow D1: after Tandai Tiba the items, the quantities, and the shipping date are locked.
             if (existing.arrived_on !== null && (body.items !== undefined || body.shipped_on !== undefined)) {

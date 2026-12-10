@@ -335,7 +335,7 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
         const noReason = await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody({ expected_revision: 1 }));
         expect(noReason.status).toBe(422);
         // AC4: the message names "Catatan", not "Alasan".
-        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai" });
+        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai" });
         expect((await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody({ expected_revision: 1, reason: "Koreksi tahap" }))).status).toBe(200);
         // C1: a first progress record on a completed PO is not a correction.
         const first = await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[1]}/production`, productionBody({ reason: "Catat tahap" }));
@@ -519,7 +519,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
         const noReason = await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-10" });
         expect(noReason.status).toBe(422);
-        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai" });
+        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai" });
         expect((await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-10", reason: "Salah input" })).status).toBe(200);
         const blocked = await send(tokens.writer, "PATCH", `/${cancelled.po_slug}/shipments/${stopped.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", reason: "x" });
         expect(blocked.status).toBe(409);

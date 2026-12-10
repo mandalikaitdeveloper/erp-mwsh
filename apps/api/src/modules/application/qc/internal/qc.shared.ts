@@ -31,6 +31,9 @@ export const approvalActorInvalid = (message: string) => new BadRequestError(mes
 // Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
 export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
 export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan wajib ada") => new BadRequestError(message, "QC_SJ_DOCUMENT_REQUIRED");
+// Arrival document (BR1, BR5): one file of type Surat Jalan or Packing List must stay on an arrival before the receive.
+export const arrivalDocumentRequired = (message = "Lampirkan minimal 1 file Surat Jalan atau Packing List") =>
+    new BadRequestError(message, "QC_ARRIVAL_DOCUMENT_REQUIRED");
 // A decision item names a sampling plan that is not the plan of its locked lot (sampling standard BR12, AB13).
 export const samplingPlanChanged = () =>
     new ConflictError("Rencana sampling sudah berubah. Tampilkan rencana terbaru, lalu simpan lagi.", "SAMPLING_PLAN_CHANGED");

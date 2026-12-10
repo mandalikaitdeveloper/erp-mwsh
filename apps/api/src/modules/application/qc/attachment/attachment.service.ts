@@ -16,7 +16,7 @@ import {
     qcNotFound,
     qcRequestHash,
     qcResultOf,
-    sjDocumentRequired,
+    arrivalDocumentRequired,
     staleVersion,
     toQcAttachment,
     toQcResultJson,
@@ -259,12 +259,12 @@ export const remove = async (
             if (type === "INCOMING" && await lockedIncomingStatus(tx, owner.id) !== "AWAITING_RECEIPT") throw deleteLocked();
             if (version !== input.expected_version) throw staleVersion();
             if (attachment.deleted_at) throw qcNotFound("Lampiran tidak ditemukan");
-            // BR6: the last active Surat Jalan file stays. One count under the lock; no per-row query (T09).
-            if (type === "INCOMING" && attachment.document_type === "SURAT_JALAN") {
+            // BR5: the last active Surat Jalan or Packing List file stays. One count under the lock; no per-row query (T09).
+            if (type === "INCOMING" && (attachment.document_type === "SURAT_JALAN" || attachment.document_type === "PACKING_LIST")) {
                 const others = await tx.qCAttachment.count({
-                    where: { incoming_id: owner.id, document_type: "SURAT_JALAN", deleted_at: null, id: { not: attachment.id } },
+                    where: { incoming_id: owner.id, document_type: { in: ["SURAT_JALAN", "PACKING_LIST"] }, deleted_at: null, id: { not: attachment.id } },
                 });
-                if (others === 0) throw sjDocumentRequired("Minimal satu file Surat Jalan harus tetap ada");
+                if (others === 0) throw arrivalDocumentRequired("Minimal satu file Surat Jalan atau Packing List harus tetap ada");
             }
             // Tombstone only: the metadata stays for audit; the object follows the retention policy.
             const updated = await tx.qCAttachment.update({
