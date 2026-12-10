@@ -29,6 +29,20 @@ beforeEach(cleanupTracking);
 afterEach(cleanupTracking);
 
 const headers = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
+// The shipment save is multipart (shipment-arrival api.md). `multipartOf` serializes the form to bytes with its boundary header,
+// so a test can declare a Content-Length.
+const isShipmentSave = (method: string, path: string): boolean => (method === "POST" || method === "PATCH") && /\/shipments(\/[^/]+)?$/.test(path);
+const multipartOf = async (payload: unknown): Promise<{ type: string; bytes: ArrayBuffer }> => {
+    const data = new FormData();
+    data.set("payload", JSON.stringify(payload));
+    const response = new Response(data);
+    return { type: response.headers.get("content-type")!, bytes: await response.arrayBuffer() };
+};
+const writeRequest = async (t: string, method: string, path: string, payload: unknown): Promise<Response> => {
+    if (!isShipmentSave(method, path)) return app.request(`${BASE}${path}`, { method, headers: headers(t), body: JSON.stringify(payload) });
+    const { type, bytes } = await multipartOf(payload);
+    return app.request(`${BASE}${path}`, { method, headers: { Authorization: `Bearer ${t}`, "content-type": type }, body: bytes });
+};
 const key = (): string => crypto.randomUUID();
 const bytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
 
@@ -52,27 +66,35 @@ const WRITES: Write[] = [
 ];
 
 describe("byte bound before JSON parsing", () => {
-    test("the largest valid body (100 allocations of escaped control-character slugs) fits the limit and reaches the service", async () => {
+    test("a large valid payload (100 allocations, a reference, and a note) fits the 64 KiB payload cap and reaches the service", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
-        // 255 control characters per slug: each is escaped to six bytes in JSON, the worst case of a valid string.
-        const worstSlug = "\u0001".repeat(255);
         const body = {
             idempotency_key: key(),
-            transport_method: "\u0001".repeat(30),
-            reference: "\u0001".repeat(100),
-            reason: "\u0001".repeat(500),
-            items: Array.from({ length: 100 }, (_, index) => ({ po_item_slug: `${index}`.padStart(3, "0") + worstSlug.slice(3), quantity: 1_000_000_000 })),
+            transport_method: "SEA",
+            reference: "R".repeat(100),
+            note: "N".repeat(500),
+            items: Array.from({ length: 100 }, (_, index) => ({ po_item_slug: `${index}`.padStart(3, "0") + "x".repeat(60), quantity: 1_000_000_000 })),
         };
 
-        expect(bytes(body)).toBeGreaterThan(100 * 1024);
-        expect(bytes(body)).toBeLessThan(MAX_BODY_BYTES);
-        const response = await app.request(`${BASE}/${po.po_slug}/shipments`, { method: "POST", headers: headers(tokens.writer), body: JSON.stringify(body) });
+        expect(bytes(body)).toBeGreaterThan(10 * 1024);
+        expect(bytes(body)).toBeLessThan(64 * 1024);
+        const response = await writeRequest(tokens.writer, "POST", `/${po.po_slug}/shipments`, body);
 
-        // Past the byte limit and the shared schema: the unknown items are a service 404, not a 413 or 422.
+        // Past the byte limits and the shared schema: the unknown items are a service 404, not a 413 or 422.
         expect(response.status).toBe(404);
     });
 
-    test("an oversized body is refused with 413 on all three writes, with and without a declared length", async () => {
+    test("a payload part above 64 KiB is refused with 422, also when the whole body is small", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const body = { idempotency_key: key(), transport_method: "SEA", reference: "x".repeat(70 * 1024), items: [{ po_item_slug: po.po_item_slugs[0], quantity: 1 }] };
+
+        const response = await writeRequest(tokens.writer, "POST", `/${po.po_slug}/shipments`, body);
+
+        expect(response.status).toBe(422);
+        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
+    });
+
+    test("an oversized JSON body is refused with 413 on the production write, with and without a declared length (the shipment saves have the 101 MiB multipart limit)", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
         const huge = JSON.stringify({ filler: "x".repeat(MAX_BODY_BYTES + 1024) });
@@ -80,7 +102,7 @@ describe("byte bound before JSON parsing", () => {
         const hugeBytes = Buffer.byteLength(huge);
         expect(hugeBytes).toBeGreaterThan(MAX_BODY_BYTES);
 
-        for (const write of WRITES) {
+        for (const write of WRITES.filter((candidate) => candidate.method === "PUT")) {
             const url = `http://localhost${BASE}${write.path(po, shipment.slug)}`;
             // One request carries the declared byte count: the header is present and equals the body size.
             const declaredRequest = new Request(url, { method: write.method, headers: { ...headers(tokens.writer), "content-length": String(hugeBytes) }, body: huge });
@@ -128,7 +150,7 @@ describe("guards run before validation (L1)", () => {
                 const response = await app.request(`${BASE}${write.path(po, shipment.slug)}`, { method: write.method, headers: headers(t), body: JSON.stringify({ unknown_field: true }) });
                 expect([write.method, response.status]).toEqual([write.method, 403]);
             }
-            const writer = await app.request(`${BASE}${write.path(po, shipment.slug)}`, { method: write.method, headers: headers(tokens.writer), body: JSON.stringify({ unknown_field: true }) });
+            const writer = await writeRequest(tokens.writer, write.method, write.path(po, shipment.slug), { unknown_field: true });
             expect([write.method, writer.status]).toEqual([write.method, 422]);
         }
     });
@@ -148,10 +170,8 @@ describe("request log omits tracking mutation bodies (S03)", () => {
         const active = await seedTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
         const secret = "RAHASIA-LOG-9X";
-        const accepted = await app.request(`${BASE}/${active.po_slug}/shipments`, {
-            method: "POST", headers: headers(tokens.writer),
-            body: JSON.stringify({ idempotency_key: key(), transport_method: "SEA", reference: secret, items: [{ po_item_slug: active.po_item_slugs[0], quantity: 1 }] }),
-        });
+        const acceptedPayload = { idempotency_key: key(), transport_method: "SEA", reference: secret, items: [{ po_item_slug: active.po_item_slugs[0], quantity: 1 }] };
+        const accepted = await writeRequest(tokens.writer, "POST", `/${active.po_slug}/shipments`, acceptedPayload);
         // Refused by validation (422), refused by the lifecycle (409 with a reason) and unauthenticated (401). Each
         // request declares its Content-Length, the condition under which the shared logger would re-read a small
         // refused body, so the omission (not a missing header) is what keeps the secret out of the log.
@@ -159,7 +179,13 @@ describe("request log omits tracking mutation bodies (S03)", () => {
             const text = JSON.stringify(payload);
             return { headers: { ...head, "content-length": String(Buffer.byteLength(text)) }, body: text };
         };
-        const invalid = await app.request(`${BASE}/${po.po_slug}/shipments`, { method: "POST", ...declared(headers(tokens.writer), { reference: secret }) });
+        // The multipart body of the refused shipment save declares its length as well.
+        const form = await multipartOf({ reference: secret });
+        const invalid = await app.request(`${BASE}/${po.po_slug}/shipments`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${tokens.writer}`, "content-type": form.type, "content-length": String(form.bytes.byteLength) },
+            body: form.bytes,
+        });
         const lifecycle = await app.request(`${BASE}/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, {
             method: "PUT", ...declared(headers(tokens.writer), { idempotency_key: key(), expected_revision: 0, stage: "WAITING", blocker_note: secret, reason: secret }),
         });
@@ -252,8 +278,8 @@ describe("route registration structure (BSEC001)", () => {
             if (method === "get") continue;
             const at = (needle: string) => registration.indexOf(needle);
             expect(at("requirePerm(PERMISSIONS.purchase.trackingRead)")).toBeLessThan(at("requirePerm(PERMISSIONS.purchase.trackingWrite)"));
-            // The arrival is multipart: it has its own limit and no JSON validator (the controller parses the parts, T27).
-            const isArrival = registration.includes("/arrival");
+            // The arrival and the shipment saves are multipart: they have their own limit and no JSON validator (the controller parses the parts).
+            const isArrival = registration.includes("/arrival") || (method !== "put" && registration.includes("/shipments"));
             const limit = isArrival ? "multipartFilesBodyLimit()" : "limitBody()";
             const firstValidator = isArrival ? 'validate("param"' : 'validate("json"';
             expect(at("requirePerm(PERMISSIONS.purchase.trackingWrite)")).toBeLessThan(at(limit));

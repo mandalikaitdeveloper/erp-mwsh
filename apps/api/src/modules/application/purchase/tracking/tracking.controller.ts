@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import type { z } from "zod";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
@@ -10,6 +11,8 @@ import {
     PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
     PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
     RequestPurchaseTrackingArrivalSchema,
+    RequestPurchaseTrackingShipmentCreateSchema,
+    RequestPurchaseTrackingShipmentUpdateSchema,
     type ParamPurchaseTrackingPoDTO,
     type ParamPurchaseTrackingProductionDTO,
     type ParamPurchaseTrackingShipmentDTO,
@@ -20,6 +23,7 @@ import {
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingShipmentDTO,
 } from "./tracking.schema.js";
 import * as trackingService from "./tracking.service.js";
 
@@ -65,12 +69,35 @@ export const setProductionHandler = async (c: TrackingContext) => {
     return sendSuccess(c, production, 200);
 };
 
+// The shipment save is multipart (shipment-arrival api.md): `payload` (JSON, at most 64 KiB), `sj_files`, `packing_list_files`.
+const SHIPMENT_PAYLOAD_MAX_BYTES = 64 * 1024;
+
+async function parseShipmentParts<T>(c: TrackingContext, schema: z.ZodType<T>): Promise<{ payload: T; files: ArrivalFilesInput }> {
+    const { payload, parts } = await readMultipartPayload(c, {
+        payloadField: PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
+        knownParts: [PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD],
+        schema,
+        invalidMessage: "Data pengiriman tidak valid",
+        payloadMaxBytes: SHIPMENT_PAYLOAD_MAX_BYTES,
+    });
+    return {
+        payload,
+        files: {
+            sj_files: filesOf(parts[PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD], PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD),
+            packing_list_files: filesOf(parts[PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD], PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD),
+        },
+    };
+}
+
+const incomingSuffix = (shipment: ResponsePurchaseTrackingShipmentDTO): string =>
+    shipment.incoming_created && shipment.qc_incoming ? `, created QC Incoming ${shipment.qc_incoming.code}` : "";
+
 export const createShipmentHandler = async (c: TrackingContext) => {
     const { poSlug } = getValidated<ParamPurchaseTrackingPoDTO>(c, "param");
-    const body = getValidated<RequestPurchaseTrackingShipmentCreateDTO>(c, "json");
-    const { shipment, replayed } = await trackingService.createShipment(poSlug, body, c.get("user"));
+    const { payload, files } = await parseShipmentParts<RequestPurchaseTrackingShipmentCreateDTO>(c, RequestPurchaseTrackingShipmentCreateSchema);
+    const { shipment, replayed } = await trackingService.createShipment(poSlug, payload, c.get("user"), undefined, files);
     if (replayed) return sendSuccess(c, shipment, 200);
-    await logActivity(c, "CREATE", `Created tracking shipment ${shipment.slug} for PO ${poSlug}`);
+    await logActivity(c, "CREATE", `Created tracking shipment ${shipment.slug} for PO ${poSlug}${incomingSuffix(shipment)}`);
     return sendSuccess(c, shipment, 201);
 };
 
@@ -104,8 +131,8 @@ export const arriveShipmentHandler = async (c: TrackingContext) => {
 
 export const updateShipmentHandler = async (c: TrackingContext) => {
     const { poSlug, shipmentSlug } = getValidated<ParamPurchaseTrackingShipmentDTO>(c, "param");
-    const body = getValidated<RequestPurchaseTrackingShipmentUpdateDTO>(c, "json");
-    const { shipment, replayed } = await trackingService.updateShipment(poSlug, shipmentSlug, body, c.get("user"));
-    if (!replayed) await logActivity(c, "UPDATE", `Updated tracking shipment ${shipment.slug} for PO ${poSlug}`);
+    const { payload, files } = await parseShipmentParts<RequestPurchaseTrackingShipmentUpdateDTO>(c, RequestPurchaseTrackingShipmentUpdateSchema);
+    const { shipment, replayed } = await trackingService.updateShipment(poSlug, shipmentSlug, payload, c.get("user"), undefined, files);
+    if (!replayed) await logActivity(c, "UPDATE", `Updated tracking shipment ${shipment.slug} for PO ${poSlug}${incomingSuffix(shipment)}`);
     return sendSuccess(c, shipment, 200);
 };

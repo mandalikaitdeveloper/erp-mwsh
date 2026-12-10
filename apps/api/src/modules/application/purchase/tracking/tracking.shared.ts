@@ -314,6 +314,7 @@ export const shipmentSnapshot = (
 // ─── Shipment and change rows ────────────────────────────────────────────────
 export type TrackingShipmentRow = {
     slug: string;
+    note?: string | null;
     transport_method: string;
     reference: string | null;
     shipped_on: Date | null;

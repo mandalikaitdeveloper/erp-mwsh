@@ -45,6 +45,8 @@ export type MultipartPayloadOptions<T> = {
     schema: z.ZodType<T>;
     /** The message of a schema failure (422) with the field paths of the JSON route. */
     invalidMessage: string;
+    /** The byte cap of the payload text; the default is the 16 KiB of the arrival and receive routes. */
+    payloadMaxBytes?: number;
 };
 
 /** Reads the JSON `payload` part, validates it with the shared schema, and returns the other parts for the file checks. */
@@ -63,8 +65,9 @@ export async function readMultipartPayload<T>(
     if (unknownPart !== undefined) throw refuse("Bagian tidak dikenal", [unknownPart], 422);
     const payloadText = parts[options.payloadField];
     if (typeof payloadText !== "string") throw refuse("Bagian payload wajib berisi teks JSON", [options.payloadField]);
-    if (Buffer.byteLength(payloadText, "utf8") > PAYLOAD_MAX_BYTES) {
-        throw refuse("Bagian payload terlalu besar (maksimal 16 KiB)", [options.payloadField], 422);
+    const payloadMaxBytes = options.payloadMaxBytes ?? PAYLOAD_MAX_BYTES;
+    if (Buffer.byteLength(payloadText, "utf8") > payloadMaxBytes) {
+        throw refuse(`Bagian payload terlalu besar (maksimal ${payloadMaxBytes / 1024} KiB)`, [options.payloadField], 422);
     }
     let raw: unknown;
     try {

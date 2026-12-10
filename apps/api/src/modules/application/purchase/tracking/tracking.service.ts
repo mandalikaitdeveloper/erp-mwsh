@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import prisma from "../../../../config/prisma.js";
 import { auditIdentityOf, type AuditIdentity } from "../../../../lib/activity-logger.js";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, hashRequest } from "../../../../lib/idempotency.js";
 import { listDestinationWarehouseOptions } from "../../qc/internal/destination-warehouse.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -15,13 +15,14 @@ import {
     derivePurchaseOrderCategory,
     supplierFromLockedPo,
 } from "../internal/purchase-order.shared.js";
-import { createArrivalIncoming, lockArrivalShipment } from "../../qc/incoming/internal/incoming-arrival.shared.js";
+import { createArrivalIncoming, lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import {
     arrivalFilesHash,
     checkArrivalFiles,
     discardArrivalObjects,
     readArrivalFiles,
     storeArrivalFiles,
+    type ArrivalFile,
     type ArrivalFilesInput,
     type StoredArrivalFile,
 } from "../../qc/incoming/internal/incoming-arrival-files.shared.js";
@@ -68,6 +69,7 @@ import {
     toShipment,
     type ShipmentAllocation,
     type TrackingFacts,
+    type TrackingShipmentRow,
     type TrackingPoRow,
     type TrackingProductionRow,
 } from "./tracking.shared.js";
@@ -105,6 +107,7 @@ type PoRecord = Prisma.PurchaseOrderGetPayload<{ select: typeof poSelect }>;
 
 const shipmentSelect = {
     slug: true,
+    note: true,
     transport_method: true,
     reference: true,
     shipped_on: true,
@@ -584,6 +587,8 @@ const assertShippable = async (
         requested: ReadonlyArray<{ po_item_slug: string; quantity: number }>;
         excludeShipmentId: string | null;
         previous?: ReadonlyMap<string, Prisma.Decimal>;
+        /** The quantity of the own incoming per PO Item slug: the coverage counts it as active, so it is added back (BR13). */
+        ownIncoming?: ReadonlyMap<string, Prisma.Decimal>;
     },
 ): Promise<void> => {
     if (input.requested.length === 0) return;
@@ -598,7 +603,7 @@ const assertShippable = async (
         const quantity = new Prisma.Decimal(row.quantity);
         const before = input.previous?.get(row.po_item_slug);
         if (!id || (before && !quantity.greaterThan(before))) return [];
-        const shippable = shippableQty(coverage.get(id), others.get(id));
+        const shippable = shippableQty(coverage.get(id), others.get(id)).plus(input.ownIncoming?.get(row.po_item_slug) ?? 0);
         return quantity.greaterThan(shippable)
             ? [{ code: "custom", path: ["items", index, "quantity"], message: `Kuantitas melebihi sisa yang dapat dikirim (${toQty(shippable)})` }]
             : [];
@@ -615,63 +620,256 @@ const allocationMap = (items: readonly ResolvedItem[], requested: ReadonlyArray<
 const canonicalItems = (items: ReadonlyArray<{ po_item_slug: string; quantity: number }> | undefined) =>
     items ? [...items].map((row) => ({ po_item_slug: row.po_item_slug, quantity: row.quantity })).sort((a, b) => a.po_item_slug.localeCompare(b.po_item_slug)) : null;
 
+// ─── Shipment save with documents (shipment-arrival T8) ──────────────────────
+type ShipmentSaveFields = {
+    destination_warehouse_slug?: string | undefined;
+    sj_number?: string | null | undefined;
+    sj_date?: string | null | undefined;
+    items?: ReadonlyArray<{ destination_warehouse_slug?: string | undefined }> | undefined;
+};
+
+/** True when the save writes to the incoming: a file, a destination, or SJ data (BR4; an edit of a linked shipment adds to it). */
+const touchesIncoming = (body: ShipmentSaveFields, fileCount: number): boolean =>
+    fileCount > 0 ||
+    body.destination_warehouse_slug !== undefined ||
+    body.sj_number !== undefined ||
+    body.sj_date !== undefined ||
+    (body.items ?? []).some((row) => row.destination_warehouse_slug !== undefined);
+
+const overridesOf = (items: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug?: string | undefined }>) =>
+    items.flatMap((row) => (row.destination_warehouse_slug === undefined ? [] : [{ po_item_slug: row.po_item_slug, destination_warehouse_slug: row.destination_warehouse_slug }]));
+
+const fieldRefused = (fields: ReadonlyArray<{ path: string[]; message: string }>): ValidationError =>
+    new ValidationError("Validasi gagal", fields.map((field) => ({ code: "custom", ...field })), 422);
+
+/** BR3: a save that leaves a document needs the ship date and the destination. */
+const assertDocumentFields = (input: { shippedOn: Date | null; destination: string | undefined }): void => {
+    const fields = [
+        ...(input.shippedOn === null ? [{ path: ["shipped_on"], message: "Tanggal kirim wajib diisi bila pengiriman memiliki dokumen" }] : []),
+        ...(input.destination === undefined ? [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib diisi bila pengiriman memiliki dokumen" }] : []),
+    ];
+    if (fields.length > 0) throw fieldRefused(fields);
+};
+
+/**
+ * Before any byte is read (X1, S01): file counts and sizes (422 for the count, AC4), the tracking keys, the scoped PO
+ * (404), and the incoming grants (qc:incoming:create and the PO category receive key, BR4). Only then the files are read
+ * and hashed. The command repeats the grants under the lock and stays the authority.
+ */
+const prepareShipmentFiles = async (
+    poSlug: string,
+    shipmentSlug: string | null,
+    body: ShipmentSaveFields,
+    actor: Actor,
+    files: ArrivalFilesInput | undefined,
+) => {
+    assertWriteAccess(actor);
+    const input = files ?? { sj_files: [] };
+    let entries: ReturnType<typeof checkArrivalFiles>;
+    try {
+        entries = checkArrivalFiles(input, { allowEmpty: true });
+    } catch (error) {
+        if (error instanceof AppError && error.code === "DOCUMENT_LIMIT_REACHED") {
+            throw new ValidationError(error.message, [{ path: ["documents"], message: error.message }], 422, error.code);
+        }
+        throw error;
+    }
+    const known = await prisma.purchaseOrder.findFirst({
+        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)) },
+        select: { id: true, supplier: { select: { source: true, is_fragrance: true } } },
+    });
+    if (!known) throw poNotFound();
+    const direct = touchesIncoming(body, entries.length);
+    const linked = !direct && shipmentSlug !== null
+        ? await prisma.qCIncoming.findFirst({ where: { po_id: known.id, tracking_shipment: { slug: shipmentSlug } }, select: { id: true } })
+        : null;
+    if (direct || linked) assertArrivalAccess(actor, derivePurchaseOrderCategory(known.supplier));
+    return { known, read: await readArrivalFiles(entries) };
+};
+
+type SaveCommandInput = { stored: readonly StoredArrivalFile[]; incomingId: string };
+
+/**
+ * The store and the transaction of one shipment save. Without files it is the plain command. With files: the Redis lock
+ * of the actor and key, the replay lookup (S11), the object store, the command, and the delete of the stored objects after
+ * any refusal or a replay found inside the transaction (best effort, plan N9).
+ */
+const executeShipmentSave = async (input: {
+    known: { id: string };
+    actor: Actor;
+    idempotencyKey: string;
+    hash: string;
+    read: readonly ArrivalFile[];
+    command: (files: SaveCommandInput) => Command<ResponsePurchaseTrackingShipmentDTO>;
+}): Promise<{ result: ResponsePurchaseTrackingShipmentDTO; replayed: boolean }> => {
+    const incomingId = crypto.randomUUID();
+    if (input.read.length === 0) return executeCommand(input.command({ stored: [], incomingId }));
+    const lookup = async () => {
+        const replay = await findStoredResponse(prisma, input.known.id, { actor: input.actor, idempotencyKey: input.idempotencyKey, hash: input.hash });
+        return replay.found ? { result: ResponsePurchaseTrackingShipmentSchema.parse(replay.response), replayed: true } : undefined;
+    };
+    return withArrivalLock(arrivalLockKey(input.known.id, input.actor.id, input.idempotencyKey), {
+        settled: lookup,
+        timeout: () => new ConflictError("Permintaan yang sama sedang diproses. Tunggu sebentar lalu coba lagi", ARRIVAL_IN_PROGRESS),
+        run: async () => {
+            const replayed = await lookup();
+            if (replayed) return replayed;
+            const stored = await storeArrivalFiles(incomingId, input.read);
+            try {
+                const outcome = await executeCommand(input.command({ stored, incomingId }));
+                if (outcome.replayed) await discardArrivalObjects(stored.map((item) => item.key));
+                return outcome;
+            } catch (error) {
+                await discardArrivalObjects(stored.map((item) => item.key));
+                throw error;
+            }
+        },
+    });
+};
+
+/** The destinations of the request for the replay hash, sorted by item, so the order of the items does not change the hash (S11). */
+const itemDestinationsOf = (items: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug?: string | undefined }> | undefined) =>
+    items
+        ? [...items].map((row) => ({ po_item_slug: row.po_item_slug, destination_warehouse_slug: row.destination_warehouse_slug ?? null }))
+            .sort((a, b) => a.po_item_slug.localeCompare(b.po_item_slug))
+        : null;
+
+const trimmedOrNull = (value: string | null | undefined): string | null | undefined => (value === undefined ? undefined : value?.trim() || null);
+
+/** The incoming of a shipment as the edit reads it under the PO and shipment locks (the sync locks the row itself). */
+const loadIncomingState = async (tx: Prisma.TransactionClient, shipmentId: string) => {
+    const row = await tx.qCIncoming.findUnique({
+        where: { tracking_shipment_id: shipmentId },
+        select: {
+            id: true,
+            status: true,
+            sj_number: true,
+            sj_date: true,
+            items: {
+                select: {
+                    sj_qty: true,
+                    destination_kind: true,
+                    po_item: { select: { slug: true } },
+                    destination_warehouse: { select: { slug: true } },
+                },
+            },
+            _count: { select: { attachments: { where: { deleted_at: null } } } },
+        },
+    });
+    if (!row) return null;
+    const warehouseOf = new Map(row.items.map((item) => [item.po_item.slug, item.destination_warehouse?.slug]));
+    return {
+        id: row.id,
+        status: row.status,
+        sj_number: row.sj_number,
+        sj_date: row.sj_date,
+        documents: row._count.attachments,
+        // The shipment default: the warehouse of the RM items. A Kertas Tester item keeps its own FG warehouse (BR13).
+        defaultDestination: row.items.find((item) => item.destination_kind === "RM")?.destination_warehouse?.slug,
+        warehouseOf,
+        fgOverrides: row.items.flatMap((item) =>
+            item.destination_kind === "FG" && item.destination_warehouse ? [{ po_item_slug: item.po_item.slug, destination_warehouse_slug: item.destination_warehouse.slug }] : []),
+        quantityOf: new Map(row.items.map((item) => [item.po_item.slug, item.sj_qty])),
+    };
+};
+
 const runCreateShipment = async (
     poSlug: string,
     body: RequestPurchaseTrackingShipmentCreateDTO,
     actor: Actor,
     now: Date = new Date(),
+    files?: ArrivalFilesInput,
 ): Promise<ShipmentResult> => {
-    const reason = body.reason?.trim() || undefined;
+    const note = (body.note ?? body.reason)?.trim() || undefined;
     const transport = body.transport_method.trim();
     const reference = body.reference?.trim() || null;
-    const outcome = await executeCommand<ResponsePurchaseTrackingShipmentDTO>({
-        poSlug,
-        actor,
-        idempotencyKey: body.idempotency_key,
-        hash: hashRequest({
-            action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
-            eta_date: body.eta_date ?? null, items: canonicalItems(body.items), reason: reason ?? null,
+    const sjNumber = trimmedOrNull(body.sj_number) ?? null;
+    const { known, read } = await prepareShipmentFiles(poSlug, null, body, actor, files);
+    const direct = touchesIncoming(body, read.length);
+    const hash = hashRequest({
+        action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
+        eta_date: body.eta_date ?? null, items: canonicalItems(body.items), note: note ?? null,
+        sj_number: sjNumber, sj_date: body.sj_date ?? null, destination_warehouse_slug: body.destination_warehouse_slug ?? null,
+        destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
+    });
+    const outcome = await executeShipmentSave({
+        known, actor, idempotencyKey: body.idempotency_key, hash, read,
+        command: ({ stored, incomingId }) => ({
+            poSlug,
+            actor,
+            idempotencyKey: body.idempotency_key,
+            hash,
+            authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
+            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
+            run: async (tx, po, identity) => {
+                // New entries need an active PO; a completed PO only corrects existing entries.
+                assertEditable(po, { allowCompleted: false, reason: note });
+                if (stored.length > 0) assertDocumentFields({ shippedOn: dayOrNull(body.shipped_on), destination: body.destination_warehouse_slug });
+                else if (sjNumber !== null || body.sj_date) throw fieldRefused([{ path: [sjNumber !== null ? "sj_number" : "sj_date"], message: "Data SJ hanya dapat disimpan bersama dokumen" }]);
+                const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
+                const requested = allocationMap(items, body.items);
+                await assertShippable(tx, { poId: po.id, items, requested: body.items, excludeShipmentId: null });
+                const header = await tx.purchaseTrackingShipment.create({
+                    data: {
+                        slug: `trk-${crypto.randomUUID()}`,
+                        po_id: po.id,
+                        transport_method: transport,
+                        reference,
+                        shipped_on: dayOrNull(body.shipped_on),
+                        eta_date: dayOrNull(body.eta_date),
+                        note: note ?? null,
+                        created_by: identity.email,
+                        updated_by: identity.email,
+                    },
+                    select: { id: true, slug: true },
+                });
+                await tx.purchaseTrackingShipmentItem.createMany({
+                    data: items.map((item) => ({ shipment_id: header.id, po_id: po.id, po_item_id: item.id, quantity: requested.get(item.id)! })),
+                });
+                // The shipment row is new and locked by this transaction; the incoming is created last (N3).
+                const sync = stored.length === 0 ? null : await syncShipmentIncoming(tx, {
+                    poId: po.id,
+                    shipment: { id: header.id, slug: header.slug, reference },
+                    items: body.items.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
+                    destination_warehouse_slug: body.destination_warehouse_slug!,
+                    destination_overrides: overridesOf(body.items),
+                    sj_number: sjNumber,
+                    sj_date: body.sj_date ?? null,
+                    shipped_on_set: null,
+                    actor: { id: actor.id, email: identity.email },
+                    incomingId,
+                    files: stored,
+                });
+                const created = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: header.id }, select: { id: true, ...shipmentSelect } });
+                const allocations: ShipmentAllocation[] = created.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
+                return {
+                    result: saveResult(po, created, now, sync?.created ?? false),
+                    change: {
+                        target: "SHIPMENT",
+                        target_id: created.id,
+                        operation: "CREATE",
+                        reason: note,
+                        before: null,
+                        after: { ...shipmentSnapshot(created, allocations), ...(sync && { qc_incoming_slug: sync.incoming.slug }) },
+                    },
+                };
+            },
         }),
-        parse: (stored) => ResponsePurchaseTrackingShipmentSchema.parse(stored),
-        run: async (tx, po, identity) => {
-            // New entries need an active PO; a completed PO only corrects existing entries.
-            assertEditable(po, { allowCompleted: false, reason });
-            const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
-            const requested = allocationMap(items, body.items);
-            await assertShippable(tx, { poId: po.id, items, requested: body.items, excludeShipmentId: null });
-            const header = await tx.purchaseTrackingShipment.create({
-                data: {
-                    slug: `trk-${crypto.randomUUID()}`,
-                    po_id: po.id,
-                    transport_method: transport,
-                    reference,
-                    shipped_on: dayOrNull(body.shipped_on),
-                    eta_date: dayOrNull(body.eta_date),
-                    created_by: identity.email,
-                    updated_by: identity.email,
-                },
-                select: { id: true },
-            });
-            await tx.purchaseTrackingShipmentItem.createMany({
-                data: items.map((item) => ({ shipment_id: header.id, po_id: po.id, po_item_id: item.id, quantity: requested.get(item.id)! })),
-            });
-            const created = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: header.id }, select: { id: true, ...shipmentSelect } });
-            const allocations: ShipmentAllocation[] = created.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
-            return {
-                result: toShipment(po.slug, po.status, created, now),
-                change: {
-                    target: "SHIPMENT",
-                    target_id: created.id,
-                    operation: "CREATE",
-                    reason,
-                    before: null,
-                    after: shipmentSnapshot(created, allocations),
-                },
-            };
-        },
     });
     return { shipment: outcome.result, replayed: outcome.replayed };
 };
+
+/** The save response: the shipment DTO plus the note, the received flag, and whether this save created the incoming (api.md). */
+const saveResult = (po: LockedPo, row: TrackingShipmentRow, now: Date, incomingCreated: boolean): ResponsePurchaseTrackingShipmentDTO => ({
+    ...toShipment(po.slug, po.status, row, now),
+    // The read DTOs keep their shape until T10; the save response also names the incoming number (api.md).
+    qc_incoming: row.qc_incoming ? { slug: row.qc_incoming.slug, code: row.qc_incoming.incoming_number, incoming_number: row.qc_incoming.incoming_number, status: row.qc_incoming.status } : null,
+    note: row.note ?? null,
+    is_received: row.arrived_on !== null,
+    incoming_created: incomingCreated,
+});
+
+const SHIPMENT_ALREADY_RECEIVED = "SHIPMENT_ALREADY_RECEIVED";
 
 const runUpdateShipment = async (
     poSlug: string,
@@ -679,110 +877,165 @@ const runUpdateShipment = async (
     body: RequestPurchaseTrackingShipmentUpdateDTO,
     actor: Actor,
     now: Date = new Date(),
+    files?: ArrivalFilesInput,
 ): Promise<ShipmentResult> => {
-    const reason = body.reason?.trim() || undefined;
+    const note = (body.note ?? body.reason)?.trim() || undefined;
     const transport = body.transport_method?.trim();
     const reference = body.reference === undefined ? undefined : body.reference?.trim() || null;
-    const outcome = await executeCommand<ResponsePurchaseTrackingShipmentDTO>({
-        poSlug,
-        actor,
-        idempotencyKey: body.idempotency_key,
-        hash: hashRequest({
-            action: "SHIPMENT_UPDATE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
-            transport_method: transport ?? null, reference: reference ?? null, reference_set: reference !== undefined,
-            shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
-            eta_date: body.eta_date ?? null, eta_date_set: body.eta_date !== undefined,
-            items: canonicalItems(body.items), reason: reason ?? null,
-        }),
-        parse: (stored) => ResponsePurchaseTrackingShipmentSchema.parse(stored),
-        run: async (tx, po, identity) => {
-            if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
-            const existing = await tx.purchaseTrackingShipment.findFirst({
-                where: { slug: shipmentSlug, po_id: po.id },
-                select: { id: true, ...shipmentSelect },
-            });
-            if (!existing) throw new NotFoundError("Pengiriman tidak ditemukan");
-            // The correction reason is asked once the shipment is known to belong to this PO (a child outside it is 404).
-            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
-            if (body.expected_revision !== existing.revision) throw staleRevision();
-            // Receipt flow D1: after Tandai Tiba the items, the quantities, and the shipping date are locked.
-            if (existing.arrived_on !== null && (body.items !== undefined || body.shipped_on !== undefined)) {
-                throw new ConflictError("Pengiriman sudah tiba; item, kuantitas, dan tanggal kirim tidak dapat diubah", SHIPMENT_ALREADY_ARRIVED);
-            }
+    const sjNumber = trimmedOrNull(body.sj_number);
+    const { known, read } = await prepareShipmentFiles(poSlug, shipmentSlug, body, actor, files);
+    const direct = touchesIncoming(body, read.length);
+    const hash = hashRequest({
+        action: "SHIPMENT_UPDATE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
+        transport_method: transport ?? null, reference: reference ?? null, reference_set: reference !== undefined,
+        shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
+        eta_date: body.eta_date ?? null, eta_date_set: body.eta_date !== undefined,
+        items: canonicalItems(body.items), note: note ?? null,
+        sj_number: sjNumber ?? null, sj_number_set: sjNumber !== undefined, sj_date: body.sj_date ?? null, sj_date_set: body.sj_date !== undefined,
+        destination_warehouse_slug: body.destination_warehouse_slug ?? null, destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
+    });
+    const outcome = await executeShipmentSave({
+        known, actor, idempotencyKey: body.idempotency_key, hash, read,
+        command: ({ stored, incomingId }) => ({
+            poSlug,
+            actor,
+            idempotencyKey: body.idempotency_key,
+            hash,
+            authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
+            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
+            run: async (tx, po, identity) => {
+                if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
+                const found = await tx.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: { id: true } });
+                if (!found) throw new NotFoundError("Pengiriman tidak ditemukan");
+                // Lock order PO → shipment → incoming (flow.md → Lock order, N3). The shipment is read again under its lock.
+                await lockArrivalShipment(tx, found.id);
+                const existing = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: found.id }, select: { id: true, ...shipmentSelect } });
+                const incoming = await loadIncomingState(tx, existing.id);
+                const category = derivePurchaseOrderCategory(supplierFromLockedPo(po));
+                if (incoming) assertArrivalAccess(actor, category);
+                // The correction note is asked once the shipment is known to belong to this PO (a child outside it is 404).
+                if (po.status === "RECEIVED" && !note) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
+                if (body.expected_revision !== existing.revision) throw staleRevision();
 
-            const shippedOn = body.shipped_on === undefined ? existing.shipped_on : dayOrNull(body.shipped_on);
+                const previousAllocations: ShipmentAllocation[] = existing.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
+                const requestedItems = body.items ? await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug)) : null;
+                const nextRequested = requestedItems && body.items ? allocationMap(requestedItems, body.items) : null;
+                // The items touched by this command: the new set, or the existing set when only dates change.
+                const existingItems = await tx.purchaseOrderItem.findMany({
+                    where: { po_id: po.id, slug: { in: previousAllocations.map((row) => row.po_item_slug) } },
+                    select: { id: true, slug: true },
+                });
+                const itemsInScope = new Map<string, ResolvedItem>([...existingItems, ...(requestedItems ?? [])].map((item) => [item.id, item]));
+                const bySlug = new Map([...itemsInScope.values()].map((item) => [item.slug, item.id]));
 
-            const previousAllocations: ShipmentAllocation[] = existing.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
-            const requestedItems = body.items ? await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug)) : null;
-            const nextRequested = requestedItems && body.items ? allocationMap(requestedItems, body.items) : null;
+                const sameAllocations = !nextRequested ||
+                    (nextRequested.size === previousAllocations.length &&
+                        previousAllocations.every((row) => {
+                            const id = bySlug.get(row.po_item_slug);
+                            const next = id ? nextRequested.get(id) : undefined;
+                            return next !== undefined && next.equals(row.quantity);
+                        }));
+                const shippedOn = body.shipped_on === undefined ? existing.shipped_on : dayOrNull(body.shipped_on);
+                const etaDate = body.eta_date === undefined ? existing.eta_date : dayOrNull(body.eta_date);
+                const shippedChanged = !sameDay(shippedOn, existing.shipped_on);
+                const etaChanged = !sameDay(etaDate, existing.eta_date);
+                const destinationChanged = incoming !== null && (
+                    (body.destination_warehouse_slug !== undefined && body.destination_warehouse_slug !== incoming.defaultDestination) ||
+                    (body.items ?? []).some((row) => row.destination_warehouse_slug !== undefined && row.destination_warehouse_slug !== incoming.warehouseOf.get(row.po_item_slug)));
+                const sjChanged = incoming !== null && (
+                    (sjNumber !== undefined && sjNumber !== incoming.sj_number) ||
+                    (body.sj_date !== undefined && (body.sj_date ?? null) !== (incoming.sj_date ? incoming.sj_date.toISOString().slice(0, 10) : null)));
 
-            // The items touched by this command: the new set, or the existing set when only dates change.
-            const existingItems = await tx.purchaseOrderItem.findMany({
-                where: { po_id: po.id, slug: { in: previousAllocations.map((row) => row.po_item_slug) } },
-                select: { id: true, slug: true },
-            });
-            const itemsInScope = new Map<string, ResolvedItem>([...existingItems, ...(requestedItems ?? [])].map((item) => [item.id, item]));
-            const bySlug = new Map([...itemsInScope.values()].map((item) => [item.slug, item.id]));
-            // BR31: only a raised quantity is checked; dates and a kept or lowered quantity always pass.
-            if (body.items) {
-                await assertShippable(tx, {
+                // BR6 (X4, S13): after Terima Fisik only transport, reference, and note change. `arrived_on` is the ATA; a
+                // status past AWAITING_RECEIPT is the same fact (the sync refuses such an incoming too).
+                const received = existing.arrived_on !== null || (incoming !== null && incoming.status !== "AWAITING_RECEIPT");
+                if (received && (!sameAllocations || shippedChanged || etaChanged || destinationChanged || sjChanged || stored.length > 0)) {
+                    throw new ConflictError("Pengiriman sudah diterima; item, kuantitas, tanggal, tujuan, data SJ, dan dokumen tidak dapat diubah", SHIPMENT_ALREADY_RECEIVED);
+                }
+                // BR12: a changed ship date or ETA that was set before needs a note.
+                if (!note && ((shippedChanged && existing.shipped_on !== null) || (etaChanged && existing.eta_date !== null))) {
+                    throw fieldRefused([{ path: ["note"], message: "Catatan wajib diisi saat tanggal kirim atau ETA berubah" }]);
+                }
+                // BR3: a shipment that keeps a document needs the ship date and the destination.
+                const documentsAfter = (incoming?.documents ?? 0) + stored.length;
+                const destination = body.destination_warehouse_slug ?? incoming?.defaultDestination;
+                if (documentsAfter > 0) assertDocumentFields({ shippedOn, destination });
+                else if ((sjNumber ?? null) !== null || body.sj_date) {
+                    throw fieldRefused([{ path: [sjNumber ? "sj_number" : "sj_date"], message: "Data SJ hanya dapat disimpan bersama dokumen" }]);
+                }
+
+                // BR31: only a raised quantity is checked; dates and a kept or lowered quantity always pass. The own incoming
+                // quantity is added back, because the coverage already counts it as active (T7 open point, AC8).
+                if (body.items) {
+                    await assertShippable(tx, {
+                        poId: po.id,
+                        items: requestedItems ?? [],
+                        requested: body.items,
+                        excludeShipmentId: existing.id,
+                        previous: new Map(previousAllocations.map((row) => [row.po_item_slug, row.quantity])),
+                        ...(incoming && { ownIncoming: incoming.quantityOf }),
+                    });
+                }
+
+                const noteChanged = note !== undefined && note !== (existing.note ?? undefined);
+                const shipmentChanged = !sameAllocations || shippedChanged || etaChanged || noteChanged ||
+                    (transport !== undefined && transport !== existing.transport_method) ||
+                    (reference !== undefined && reference !== existing.reference);
+                const syncNeeded = documentsAfter > 0 && (incoming === null || !sameAllocations || destinationChanged || sjChanged || stored.length > 0);
+                if (!shipmentChanged && !syncNeeded) return { result: saveResult(po, existing, now, false), change: null };
+
+                const updated = await tx.purchaseTrackingShipment.update({
+                    where: { id: existing.id },
+                    data: {
+                        ...(transport !== undefined && { transport_method: transport }),
+                        ...(reference !== undefined && { reference }),
+                        ...(body.shipped_on !== undefined && { shipped_on: shippedOn }),
+                        ...(body.eta_date !== undefined && { eta_date: etaDate }),
+                        ...(note !== undefined && { note }),
+                        revision: existing.revision + 1,
+                        updated_by: identity.email,
+                    },
+                    select: { id: true },
+                });
+                if (requestedItems && nextRequested) {
+                    await tx.purchaseTrackingShipmentItem.deleteMany({ where: { shipment_id: existing.id } });
+                    await tx.purchaseTrackingShipmentItem.createMany({
+                        data: requestedItems.map((item) => ({ shipment_id: existing.id, po_id: po.id, po_item_id: item.id, quantity: nextRequested.get(item.id)! })),
+                    });
+                }
+                const finalItems: Array<{ po_item_slug: string; quantity: Prisma.Decimal }> = body.items
+                    ? body.items.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) }))
+                    : previousAllocations;
+                const overrides = new Map((incoming?.fgOverrides ?? []).map((row) => [row.po_item_slug, row.destination_warehouse_slug]));
+                for (const row of overridesOf(body.items ?? [])) overrides.set(row.po_item_slug, row.destination_warehouse_slug);
+                const sync = !syncNeeded ? null : await syncShipmentIncoming(tx, {
                     poId: po.id,
-                    items: requestedItems ?? [],
-                    requested: body.items,
-                    excludeShipmentId: existing.id,
-                    previous: new Map(previousAllocations.map((row) => [row.po_item_slug, row.quantity])),
+                    shipment: { id: existing.id, slug: existing.slug, reference: reference === undefined ? existing.reference : reference },
+                    items: finalItems,
+                    destination_warehouse_slug: destination!,
+                    destination_overrides: finalItems.flatMap((row) => (overrides.has(row.po_item_slug) ? [{ po_item_slug: row.po_item_slug, destination_warehouse_slug: overrides.get(row.po_item_slug)! }] : [])),
+                    sj_number: sjNumber === undefined ? incoming?.sj_number ?? null : sjNumber,
+                    sj_date: body.sj_date === undefined ? (incoming?.sj_date ? incoming.sj_date.toISOString().slice(0, 10) : null) : body.sj_date,
+                    shipped_on_set: null,
+                    actor: { id: actor.id, email: identity.email },
+                    incomingId,
+                    files: stored,
                 });
-            }
-
-            const sameAllocations = !nextRequested ||
-                (nextRequested.size === previousAllocations.length &&
-                    previousAllocations.every((row) => {
-                        const id = bySlug.get(row.po_item_slug);
-                        const next = id ? nextRequested.get(id) : undefined;
-                        return next !== undefined && next.equals(row.quantity);
-                    }));
-            if (
-                sameAllocations &&
-                (transport === undefined || transport === existing.transport_method) &&
-                (reference === undefined || reference === existing.reference) &&
-                sameDay(shippedOn, existing.shipped_on) &&
-                (body.eta_date === undefined || sameDay(dayOrNull(body.eta_date), existing.eta_date))
-            ) {
-                return { result: toShipment(po.slug, po.status, existing, now), change: null };
-            }
-
-            const updated = await tx.purchaseTrackingShipment.update({
-                where: { id: existing.id },
-                data: {
-                    ...(transport !== undefined && { transport_method: transport }),
-                    ...(reference !== undefined && { reference }),
-                    ...(body.shipped_on !== undefined && { shipped_on: shippedOn }),
-                    ...(body.eta_date !== undefined && { eta_date: dayOrNull(body.eta_date) }),
-                    revision: existing.revision + 1,
-                    updated_by: identity.email,
-                },
-                select: { id: true },
-            });
-            if (requestedItems && nextRequested) {
-                await tx.purchaseTrackingShipmentItem.deleteMany({ where: { shipment_id: existing.id } });
-                await tx.purchaseTrackingShipmentItem.createMany({
-                    data: requestedItems.map((item) => ({ shipment_id: existing.id, po_id: po.id, po_item_id: item.id, quantity: nextRequested.get(item.id)! })),
-                });
-            }
-            const saved = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: updated.id }, select: shipmentSelect });
-            const allocations: ShipmentAllocation[] = saved.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
-            return {
-                result: toShipment(po.slug, po.status, saved, now),
-                change: {
-                    target: "SHIPMENT",
-                    target_id: existing.id,
-                    operation: "UPDATE",
-                    reason,
-                    before: shipmentSnapshot(existing, previousAllocations),
-                    after: shipmentSnapshot(saved, allocations),
-                },
-            };
-        },
+                const saved = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: updated.id }, select: shipmentSelect });
+                const allocations: ShipmentAllocation[] = saved.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
+                return {
+                    result: saveResult(po, saved, now, sync?.created ?? false),
+                    change: {
+                        target: "SHIPMENT",
+                        target_id: existing.id,
+                        operation: "UPDATE",
+                        reason: note,
+                        before: shipmentSnapshot(existing, previousAllocations),
+                        after: { ...shipmentSnapshot(saved, allocations), ...(sync && { qc_incoming_slug: sync.incoming.slug }) },
+                    },
+                };
+            },
+        }),
     });
     return { shipment: outcome.result, replayed: outcome.replayed };
 };
@@ -994,7 +1247,8 @@ export const createShipment = (
     body: RequestPurchaseTrackingShipmentCreateDTO,
     actor: Actor,
     now?: Date,
-): Promise<ShipmentResult> => runCreateShipment(poSlug, body, actor, now);
+    files?: ArrivalFilesInput,
+): Promise<ShipmentResult> => runCreateShipment(poSlug, body, actor, now, files);
 
 export const updateShipment = (
     poSlug: string,
@@ -1002,4 +1256,5 @@ export const updateShipment = (
     body: RequestPurchaseTrackingShipmentUpdateDTO,
     actor: Actor,
     now?: Date,
-): Promise<ShipmentResult> => runUpdateShipment(poSlug, shipmentSlug, body, actor, now);
+    files?: ArrivalFilesInput,
+): Promise<ShipmentResult> => runUpdateShipment(poSlug, shipmentSlug, body, actor, now, files);

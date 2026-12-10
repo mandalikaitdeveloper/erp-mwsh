@@ -156,7 +156,7 @@ describe("AC47: an old excess shipment stays editable", () => {
   test("an ETA change and a lower quantity are saved", async () => {
     const { po, shipment } = await seedExcess();
 
-    const eta = await patch(po, shipment.slug, 1, { eta_date: "2026-01-25" });
+    const eta = await patch(po, shipment.slug, 1, { eta_date: "2026-01-25", note: "Jadwal berubah" });
     const lowered = await patch(po, shipment.slug, 2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 150 }] });
 
     expect(eta.shipment.revision).toBe(2);

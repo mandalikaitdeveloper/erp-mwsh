@@ -14,8 +14,6 @@ import {
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
     RequestPurchaseTrackingProductionSchema,
-    RequestPurchaseTrackingShipmentCreateSchema,
-    RequestPurchaseTrackingShipmentUpdateSchema,
 } from "./tracking.schema.js";
 import {
     arriveShipmentHandler,
@@ -44,7 +42,7 @@ const limitBody = () => bodyLimit({
     onError: () => { throw new PayloadTooLargeError("Body PO Tracking melebihi 256 KB"); },
 });
 
-// The arrival is multipart (api.md): the files of one request are at most 100 MB, plus 1 MiB of multipart overhead.
+// The shipment save and the arrival are multipart (shipment-arrival api.md): the files of one request are at most 100 MB, plus 1 MiB of multipart overhead.
 // The body is bounded before it is parsed (S06, S22). The controller parses the parts; the service checks the exact sizes.
 // The limit is shared with the receive route (multipartFilesBodyLimit in the QC incoming internal folder).
 
@@ -96,9 +94,8 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         "/:poSlug/shipments",
         requirePerm(PERMISSIONS.purchase.trackingRead),
         requirePerm(PERMISSIONS.purchase.trackingWrite),
-        limitBody(),
+        multipartFilesBodyLimit(),
         validate("param", ParamPurchaseTrackingPoSchema, 400),
-        validate("json", RequestPurchaseTrackingShipmentCreateSchema),
         createShipmentHandler,
     )
     .post(
@@ -113,9 +110,8 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         "/:poSlug/shipments/:shipmentSlug",
         requirePerm(PERMISSIONS.purchase.trackingRead),
         requirePerm(PERMISSIONS.purchase.trackingWrite),
-        limitBody(),
+        multipartFilesBodyLimit(),
         validate("param", ParamPurchaseTrackingShipmentSchema, 400),
-        validate("json", RequestPurchaseTrackingShipmentUpdateSchema),
         updateShipmentHandler,
     );
 
