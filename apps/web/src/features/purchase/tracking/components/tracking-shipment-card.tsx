@@ -57,7 +57,8 @@ export type TrackingShipmentCardProps = {
 export function TrackingShipmentCard({ shipment, canWrite, canArrive, canOpenIncoming, onArrive, onOpenShipment }: TrackingShipmentCardProps) {
     const name = shipment.reference ?? shipment.transport_method;
     const arrived = shipment.arrived_on !== null;
-    const offerArrival = !arrived && shipment.is_shipped && canArrive;
+    // BR13: an unshipped shipment can be marked arrived; an empty ship date takes the arrival date.
+    const offerArrival = !arrived && canArrive;
     return (
         <article aria-label={`Pengiriman ${name}`} className="flex flex-col gap-3 rounded-md border border-border p-4">
             <header className="flex flex-wrap items-start justify-between gap-3">

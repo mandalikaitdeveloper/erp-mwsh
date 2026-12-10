@@ -154,3 +154,14 @@ describe("TrackingShipmentsSection cards (AC39)", () => {
         expect(stepState(card, "Diterima QC")).toBe("done");
     });
 });
+
+describe("TrackingShipmentsSection BR13", () => {
+    test("BR13: a not-shipped, not-arrived shipment still offers Tandai Tiba", () => {
+        const notShipped = shipment({ slug: "ship-new", reference: "SJ-OASE-0003", is_shipped: false, shipped_on: null });
+        shipmentsData = { items: [ResponsePurchaseTrackingShipmentSchema.parse(notShipped)], total: 1, page: 1, take: 10 };
+        view(ARRIVAL_PERMISSIONS);
+        const card = screen.getByRole("article", { name: "Pengiriman SJ-OASE-0003" });
+        expect(stepState(card, "Dikirim")).toBe("pending");
+        expect(within(card).getByRole("button", { name: "Tandai tiba pengiriman SJ-OASE-0003" })).toBeTruthy();
+    });
+});
