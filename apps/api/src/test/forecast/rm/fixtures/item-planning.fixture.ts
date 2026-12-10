@@ -148,8 +148,13 @@ export function itemPlanningFixture(prefix: string) {
     }
 
     /** Item issuance of an FG item in one month; the sales of M−1 rank its group. */
-    async function addIssuance(itemId: string, period: { year: number; month: number }, qty: number): Promise<void> {
-        const code = `${upper.replace(/[^A-Z0-9]/g, "_")}CH_1`;
+    async function addIssuance(
+        itemId: string,
+        period: { year: number; month: number },
+        qty: number,
+        options: { itemType?: "FG" | "RM"; channel?: string } = {},
+    ): Promise<void> {
+        const code = `${upper.replace(/[^A-Z0-9]/g, "_")}CH_${options.channel ?? "1"}`;
         const channel = await prisma.issuanceChannel.upsert({
             where: { code },
             create: { code, name: `${upper} channel`, created_by: ITEM_PLANNING_ACTOR },
@@ -157,7 +162,7 @@ export function itemPlanningFixture(prefix: string) {
             select: { id: true },
         });
         await prisma.itemIssuance.create({
-            data: { item_id: itemId, item_type: "FG", channel_id: channel.id, year: period.year, month: period.month, qty, created_by: ITEM_PLANNING_ACTOR },
+            data: { item_id: itemId, item_type: options.itemType ?? "FG", channel_id: channel.id, year: period.year, month: period.month, qty, created_by: ITEM_PLANNING_ACTOR },
         });
     }
 
@@ -199,6 +204,37 @@ export function itemPlanningFixture(prefix: string) {
                 forecast_for: anchorDate(month, year),
                 generated_in: anchorDate(month, year),
             },
+        });
+    }
+
+    /** A stored RM engine row of an item (the `rm_forecasts` row of `item_id`). */
+    async function setRmForecast(
+        itemId: string,
+        itemType: "FG" | "RM",
+        month: number,
+        year: number,
+        row: { base: number; final?: number; status?: ForecastStatus; actionable?: boolean },
+    ): Promise<void> {
+        await prisma.rMForecast.create({
+            data: {
+                item_id: itemId,
+                item_type: itemType,
+                month,
+                year,
+                base_forecast: new Prisma.Decimal(row.base),
+                final_forecast: new Prisma.Decimal(row.final ?? row.base),
+                status: row.status ?? "DRAFT",
+                is_actionable: row.actionable ?? false,
+                forecast_for: anchorDate(month, year),
+                generated_in: anchorDate(month, year),
+            },
+        });
+    }
+
+    /** The forecast parameter row of an item with its safety % (BR25). */
+    async function setSafetyPercentage(itemId: string, itemType: "FG" | "RM", percentage: number): Promise<void> {
+        await prisma.rawMaterialForecastParam.create({
+            data: { item_id: itemId, item_type: itemType, safety_percentage: new Prisma.Decimal(percentage) },
         });
     }
 
@@ -315,5 +351,5 @@ export function itemPlanningFixture(prefix: string) {
         warehouseId = undefined;
     }
 
-    return { cleanup, pinSetting, restoreSetting, createConversion, createRm, createFg, createGroup, addIssuance, addSupplier, setRecipe, setForecast, setSafety, setStock };
+    return { cleanup, pinSetting, restoreSetting, createConversion, createRm, createFg, createGroup, addIssuance, addSupplier, setRecipe, setForecast, setRmForecast, setSafetyPercentage, setSafety, setStock };
 }

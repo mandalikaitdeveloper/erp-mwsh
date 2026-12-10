@@ -12,6 +12,7 @@ export type ForecastRmReadDb = Pick<
     | "supplierMaterial"
     | "itemSupplier"
     | "fGRecipeItem"
+    | "productionRecipeLine"
     | "fGIssuance"
     | "forecastSetting"
     | "rmForecastBuffer"

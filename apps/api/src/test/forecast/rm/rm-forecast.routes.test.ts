@@ -182,14 +182,22 @@ describe("GET /api/app/forecast/rm on items", () => {
         expect((await app.request(`${base}?sortBy=code`, { headers: auth(readToken) })).status).toBe(400);
     });
 
-    test("FG Forecast inactive: 200 with an empty list", async () => {
-        await seedItems();
+    test("FG Forecast inactive (RM_ENGINE): 200 with the item rows, the stored need, and the usage safety; the detail answers 200", async () => {
+        const { r1 } = await seedItems();
+        await fixture.setRmForecast(r1.id, "RM", 1, 2027, { base: 60 });
+        await fixture.addIssuance(r1.id, { year: 2026, month: 12 }, 8, { itemType: "RM" });
         await fixture.pinSetting({ fgForecastActive: false });
 
-        const body = await (await app.request(`${base}?start_month=1&start_year=2027&search=${PREFIX}`, { headers: auth(readToken) })).json();
+        const res = await app.request(`${base}?start_month=1&start_year=2027&horizon=2&search=${PREFIX}R1`, { headers: auth(readToken) });
+        const body = await res.json();
+        const detail = await app.request(`${base}/${r1.id}?month=1&year=2027&horizon=2`, { headers: auth(readToken) });
 
-        expect(body.data.items).toEqual([]);
-        expect(body.data.total).toBe(0);
+        expect(res.status).toBe(200);
+        expect(body.data.total).toBe(1);
+        expect(body.data.items[0]).toMatchObject({ item_id: r1.id, total_forecast: 60, effective_safety_stock: 2, recommendation_quantity: 62 });
+        expect(body.data.items[0].planning.source).toBe("RM_ENGINE");
+        expect(detail.status).toBe(200);
+        expect((await detail.json()).data).toMatchObject({ item_id: r1.id, recommendation_quantity: 62 });
     });
 
     test("AC23: temporary_view reaches the list and the detail", async () => {
