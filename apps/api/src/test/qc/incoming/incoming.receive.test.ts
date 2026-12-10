@@ -387,4 +387,49 @@ describe("QC receive with SJ data and SJ file (BR3, BR4, BR9)", () => {
         }), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         expect(await prisma.qCAttachment.count({ where: { incoming_id: await idOf(incoming.slug), document_type: "SURAT_JALAN" } })).toBe(1);
     });
+
+    test("AB3: two parallel identical receives create one receive and one SJ attachment and delete the duplicate object", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const { incoming } = await createArrivalWithFile(ctx, { sj_data: false, files: { sj_files: [], packing_list_files: [pdfFile("pl.pdf", "pl")] } });
+        const put = spyOn(s3Lib, "putObject");
+        const del = spyOn(s3Lib, "deleteObject");
+        put.mockClear();
+        del.mockClear();
+        // Both requests store their object before either transaction starts, so both pass the early replay check.
+        const stored: string[] = [];
+        let releaseBoth!: () => void;
+        const bothStored = new Promise<void>((resolve) => { releaseBoth = resolve; });
+        put.mockImplementation(async (key: string) => {
+            stored.push(key);
+            if (stored.length === 2) releaseBoth();
+            await bothStored;
+        });
+        del.mockImplementation(async () => {});
+        const key = crypto.randomUUID();
+
+        try {
+            const settled = await Promise.all([
+                incomingService.receive(incoming.slug, sjReceive(ctx, incoming, { idempotency_key: key }), SYSTEM_ACTOR),
+                incomingService.receive(incoming.slug, sjReceive(ctx, incoming, { idempotency_key: key }), SYSTEM_ACTOR),
+            ]);
+
+            expect(settled.filter((result) => !result.replayed)).toHaveLength(1);
+            expect(settled.filter((result) => result.replayed)).toHaveLength(1);
+            expect(settled[0]!.incoming.slug).toBe(settled[1]!.incoming.slug);
+            expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
+            expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(60);
+
+            const sjFiles = await prisma.qCAttachment.findMany({
+                where: { incoming_id: await idOf(incoming.slug), document_type: "SURAT_JALAN", deleted_at: null },
+                select: { file_key: true },
+            });
+            expect(sjFiles).toHaveLength(1);
+            expect(stored).toHaveLength(2);
+            // The losing request deletes exactly the object it stored; the kept object stays in the attachment.
+            expect(del.mock.calls.map(([deletedKey]) => deletedKey)).toEqual(stored.filter((storedKey) => storedKey !== sjFiles[0]!.file_key));
+        } finally {
+            put.mockImplementation(async () => {});
+            del.mockImplementation(async () => {});
+        }
+    });
 });
