@@ -181,7 +181,7 @@ describe("FS12-1: receive outcome on the incoming detail page", () => {
   it.each([
     ["429", new ApiClientError(429, "Terlalu banyak permintaan")],
     ["generic 422", new ApiClientError(422, "Data tidak valid")],
-  ])("FS12-1: a rejected resend (%s) stays uncertain and read-only", async (_label, rejection) => {
+  ])("FS12-1: a rejected resend (429, generic 422) keeps the receive uncertain (%s)", async (_label, rejection) => {
     const p = page();
     await openReceive();
     p.write.mockRejectedValueOnce(new TypeError("Lost"));
