@@ -164,5 +164,5 @@ No new list. PO Tracking list and QC Incoming list keep their present mode.
 |---|---|---|---|---|
 | Section Keterangan | "Belum ada keterangan." | skeleton of the page | page error state | – |
 | Keterangan dialog | empty textarea | – | field error or `Alert` | `Menyimpan...`, close blocked |
-| Dokumen tersimpan (sheet) | hidden before the first document | skeleton row | "Dokumen gagal dimuat. Coba lagi." | delete shows `Menghapus...` |
+| Dokumen tersimpan (sheet) | hidden before the first document | – (comes with the shipment) | – (the sheet error state) | the delete ConfirmDialog shows `Memproses...` |
 | Shipment sheet | as today | as today | as today (uncertain outcome kept) | `Menyimpan...` |

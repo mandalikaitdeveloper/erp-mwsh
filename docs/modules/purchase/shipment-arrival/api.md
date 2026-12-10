@@ -80,8 +80,8 @@ No new permission key (S01). The keys come from `packages/shared/src/rbac/permis
 | `remark` | trimmed, 0–1,000 characters; empty clears it |
 | `note?` | required on a completed PO (tracking BR20), 1–500 |
 
-- 403 without the keys or the PO category read grant; 409 `PO_TRACKING_READ_ONLY` on a cancelled
-  PO (tracking BR23); 409 `STALE_VERSION` when `expected_version` differs.
+- 403 without the keys or the PO category read grant; 409 `PO_NOT_EDITABLE` (existing tracking code) on a
+  cancelled PO (tracking BR23); 409 `STALE_VERSION` when `expected_version` differs.
 - Response: `remark: { text, version, updated_by, updated_at }`.
 - The detail and the list return `remark` with the same shape (null when no row exists).
 

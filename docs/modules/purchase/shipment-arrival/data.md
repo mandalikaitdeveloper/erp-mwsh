@@ -9,7 +9,7 @@ Status: planned (`docs/plans/2026-12-11-qc-arrival-single-form.md`)
 | `purchase_tracking_shipments` | add `note VARCHAR(500) NULL`, CHECK `note IS NULL OR btrim(note) <> ''` | BR12 |
 | `purchase_tracking_shipments` | `arrived_on` now means ATA: written only by the `Terima Fisik` transaction | BR16 |
 | `purchase_tracking_po_remarks` (new) | `po_id` PK and FK to `purchase_orders` (Restrict), `remark VARCHAR(1000) NOT NULL`, `version INT NOT NULL CHECK (version >= 1)`, `updated_by VARCHAR(100)`, `updated_at` | BR21 |
-| `purchase_tracking_changes` | new `target` value `REMARK` (operation `SET`); shipment changes store `note` in `reason` | BR12, BR21 |
+| `purchase_tracking_changes` | new `target` value `REMARK` (operation `SET`): migration `20261211090100_tracking_change_target_remark` widens the CHECK `purchase_tracking_changes_target_valid` (L525); shipment changes store `note` in `reason` | BR12, BR21 |
 | `qc_incomings` | no column change; an incoming with `tracking_shipment_id` is owned by its shipment | BR5, BR8 |
 
 The destination per item, the SJ fields, and the attachments stay on `qc_incomings`,
