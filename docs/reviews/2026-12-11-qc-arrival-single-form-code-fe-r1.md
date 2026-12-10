@@ -91,3 +91,39 @@ Limitations: Saya tidak menjalankan tes atau gate, sesuai instruksi. Saya membac
 - B-F2 low DS-W04: accepted (cheap); fix dispatch.
 - C-F1 medium FS12: accepted; the remark dialog gets the outcome layer of the shipment sheet.
 - C-F2 medium FS12: rejected. `incoming-receive-dialog.tsx:376` is pre-existing (8939decbb3, 2026-12-10) and follows the approved close rule of the mutation outcome design: `docs/modules/purchase/tracking/ui.md` → Uncertain save outcome → Close ("`Tutup` closes the sheet and drops the pending save. The next open starts a new draft with a new key."). The track did not change it.
+
+## Round 2 — reviewed commit 28973d91e (delta 3d8520bb0..28973d91e)
+
+```text
+Verdict: REVISE  
+Summary: [Certain] B-F1 dan B-F2 sudah diperbaiki. Alur hasil tidak pasti pada dialog remark juga ditambahkan, tetapi saat izin tulis hilang, UI menyembunyikan status dan kontrol pemulihan yang diwajibkan FS12.
+
+Findings:
+- id: F1
+  severity: medium
+  rule: FS12
+  path: apps/web/src/features/purchase/tracking/components/tracking-remark-dialog.tsx:173
+  evidence: Cabang `!writable` mengganti seluruh UI dengan tampilan remark tersimpan dan tombol Tutup. Jika izin berubah ketika hasil penyimpanan tidak pasti, pengguna tidak melihat status tersebut atau bisa mengirim ulang payload yang sama.
+  fix: Tampilkan status tidak pasti dan payload terkunci tanpa bergantung pada `writable`. Sediakan Kirim Ulang sesuai aturan izin yang berlaku dan pertahankan konfirmasi sebelum membuang percobaan.
+
+Coverage: `.agents/skills/frontend-dev-flow/references/rules.md` (FS10, FS12); `/private/tmp/qc-arrival-single-form/review-fe-28973d91e.diff`; `apps/web/src/features/purchase/tracking/components/tracking-remark-dialog.tsx`.
+
+Limitations: Tidak menjalankan tes sesuai instruksi. Belum meninjau berkas di luar delta.
+```
+
+Disposition: F1 accepted (tracking ui.md → Uncertain save outcome, Access lost); fix dispatch.
+
+## Round 3 — reviewed commit dfe2f1f29 (delta 28973d91e..dfe2f1f29)
+
+```text
+Verdict: APPROVED
+Summary: **[Certain]** F1 dari putaran sebelumnya sudah diperbaiki. Status tidak pasti, payload terkunci, dan kontrol pemeriksaan tetap tampil tanpa izin tulis; “Kirim Ulang” tetap dibatasi izin, dan konfirmasi tutup tetap tersedia.
+
+Findings:
+- none
+
+Coverage: `.agents/skills/frontend-dev-flow/references/rules.md` (FS10, FS12); `apps/web/src/features/purchase/tracking/components/tracking-remark-dialog.tsx`; `apps/web/src/test/purchase/tracking/tracking-remark.test.tsx`
+Limitations: Tidak menjalankan tes sesuai instruksi.
+```
+
+CODE track fe loop closed: APPROVED at dfe2f1f29 (3 rounds, cap 5).
