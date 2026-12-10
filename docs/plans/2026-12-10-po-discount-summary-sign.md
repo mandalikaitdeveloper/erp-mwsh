@@ -58,6 +58,7 @@ Modules: [purchase/po-discount](../modules/purchase/po-discount/README.md)
 | self-review FE | T1 | claude:opus-5-5 | 65ea839ea | `frontend-security-review` checklist on the own diff | 0 | docs/reviews/2026-12-10-po-discount-summary-sign-fe-security.md: no finding; display-only change |
 | verify | T1 | claude:opus-5-5 | 65ea839ea | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui` | 0, 1 → 0 | gate: 490 files, 4599 tests passed. test:ui: 3783/3784 passed; `qc/sampling-standard/sampling-standard-edit.test.tsx` T22.15 timed out (74 s > 60 s) in the full run, outside this diff; the file alone passed 62/62 in 25 s. no lesson: load timeout of an unrelated file |
 | finish checks | – | claude:opus-5-5 | 65ea839ea | check:security, check-parity --strict, check:bun, check-commit-msg, check:plan-gate, check:golden, check:positions, check-protected-branch, lessons check | 0 | security-quality: PASS (10 changed files, 1 security scope(s)); parity 0 error; Bun 1.4.5; 8 subjects ok (1 length warning); plan-gate ok; golden ok; positions 0 error; lessons ok (118 active, fold due) |
+| CODE r2 | T1 | codex:gpt-6-luna medium | 47e2322af | `codex exec -s read-only` (delta) | 0 | APPROVED, 0 findings; docs/reviews/2026-12-10-po-discount-summary-sign-code-branch-r2.md |
 
 ## Record
 
