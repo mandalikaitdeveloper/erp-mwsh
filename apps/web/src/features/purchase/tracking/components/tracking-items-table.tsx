@@ -5,10 +5,11 @@ import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO
 import { Can } from "@/components/auth/can";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { TRACKING_WRITE } from "../tracking-access";
-import { formatOptionalTrackingQuantity, formatTrackingDate, formatTrackingQuantity, UNAVAILABLE } from "../tracking-format";
+import { formatTrackingDate, formatTrackingQuantity } from "../tracking-format";
 import { TRACKING_STAGE_LABELS } from "../tracking.labels";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingIconButton } from "./tracking-icon-button";
+import { TrackingProgressBar } from "./tracking-progress-bar";
 
 // Quantity columns align to the right, header and cells.
 const NUMERIC = { headerClassName: "text-right", getCellClassName: () => "text-right tabular-nums" } as const;
@@ -38,7 +39,7 @@ export type TrackingItemsTableProps = {
     onEditProduction: (item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => void;
 };
 
-/** PO items with server-computed quantities. Production stays visible when shipment data is unavailable. */
+/** PO items: name and code, ordered quantity, one progress bar, and supplier production. Production stays visible when shipment data is unavailable. */
 export function TrackingItemsTable({ detail, writable, onEditProduction }: TrackingItemsTableProps) {
     const mode = detail.capabilities.mode;
     const columns = useMemo<ColumnDef<ResponsePurchaseTrackingItemDTO>[]>(() => {
@@ -57,6 +58,18 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
                 ),
             },
             {
+                id: "ordered",
+                header: "Dipesan",
+                meta: NUMERIC,
+                cell: ({ row }) => (
+                    <>
+                        {formatTrackingQuantity(row.original.net_ordered_qty, row.original.unit)}
+                        {row.original.cancelled_qty > 0 && <span className="block text-[11px] text-muted-foreground">Dibatalkan {formatTrackingQuantity(row.original.cancelled_qty, row.original.unit)}</span>}
+                    </>
+                ),
+            },
+            { id: "progress", header: "Progres", cell: ({ row }) => <TrackingProgressBar item={row.original} /> },
+            {
                 id: "production",
                 header: "Produksi Supplier",
                 cell: ({ row }) => (
@@ -71,32 +84,6 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
                         )}
                     </div>
                 ),
-            },
-            {
-                id: "ordered",
-                header: "Dipesan",
-                meta: NUMERIC,
-                cell: ({ row }) => (
-                    <>
-                        {formatTrackingQuantity(row.original.net_ordered_qty, row.original.unit)}
-                        {row.original.cancelled_qty > 0 && <span className="block text-[11px] text-muted-foreground">Dibatalkan {formatTrackingQuantity(row.original.cancelled_qty, row.original.unit)}</span>}
-                    </>
-                ),
-            },
-            { id: "shipped", header: "Dikirim", meta: NUMERIC, cell: ({ row }) => formatOptionalTrackingQuantity(row.original.shipped_qty, row.original.unit) },
-            { id: "in_qc", header: "Dalam QC", meta: NUMERIC, cell: ({ row }) => formatOptionalTrackingQuantity(row.original.in_qc_qty ?? null, row.original.unit) },
-            { id: "received", header: "Diterima", meta: NUMERIC, cell: ({ row }) => formatTrackingQuantity(row.original.received_qty, row.original.unit) },
-            // An API without the additive field keeps the supplier open quantity, the same number from the same coverage source.
-            { id: "open", header: "Open", meta: NUMERIC, cell: ({ row }) => formatTrackingQuantity(row.original.open_qty ?? row.original.supplier_open_qty, row.original.unit) },
-            { id: "remaining", header: "Sisa Kirim", meta: NUMERIC, cell: ({ row }) => formatOptionalTrackingQuantity(row.original.remaining_to_ship_qty, row.original.unit) },
-            {
-                id: "excess",
-                header: "Selisih",
-                meta: NUMERIC,
-                cell: ({ row }) =>
-                    row.original.excess_shipped_qty !== null && row.original.excess_shipped_qty > 0
-                        ? <span className="font-bold text-warning">Lebih {formatTrackingQuantity(row.original.excess_shipped_qty, row.original.unit)}</span>
-                        : row.original.excess_shipped_qty === null ? UNAVAILABLE : "—",
             },
         ];
     }, [writable, mode, onEditProduction]);
