@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { skipToken, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useStore } from "jotai";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
@@ -35,22 +36,40 @@ export function useIncomingList(query: Partial<QueryQCIncomingDTO>, enabled = tr
   return useQuery({ ...incomingQueries.list(query), queryFn: enabled ? incomingQueries.list(query).queryFn : skipToken });
 }
 
-// QC warehouse choices for a new arrival (Tandai Tiba, receipt-flow BR17). The lookup needs the Tandai
-// Tiba keys only, never a Warehouse key. No request while disabled.
-export function useQCWarehouseOptions({ enabled }: { enabled: boolean }) {
+// Destination choices of Tandai Tiba (BR12, BR13). `options` holds the RM warehouses for the shipment destination;
+// `finishGoodsOptions` holds the FG warehouses for a Kertas Tester item. The lookup needs the Tandai Tiba keys
+// only, never a Warehouse key. No request while disabled.
+export function useDestinationWarehouseOptions({ enabled }: { enabled: boolean }) {
   const lookup = useQuery({
-    ...trackingQueries.qcWarehouses(),
-    queryFn: enabled ? trackingQueries.qcWarehouses().queryFn : skipToken,
+    ...trackingQueries.destinationWarehouses(),
+    queryFn: enabled ? trackingQueries.destinationWarehouses().queryFn : skipToken,
   });
-  const options = (lookup.data ?? []).map(({ slug, name }) => ({ value: slug, label: name }));
-  // Only a loaded empty list gets a message.
+  return useDestinationChoices(lookup, enabled);
+}
+
+// Destination choices of Terima Fisik (BR14). The QC route needs qc:incoming:receive only (FS01-B1); the receive dialog
+// uses this hook, never the Tandai Tiba lookup. No request while disabled.
+export function useReceiveDestinationOptions({ enabled }: { enabled: boolean }) {
+  const lookup = useQuery({
+    ...incomingQueries.destinationWarehouses(),
+    queryFn: enabled ? incomingQueries.destinationWarehouses().queryFn : skipToken,
+  });
+  return useDestinationChoices(lookup, enabled);
+}
+
+// Shapes a destination lookup into the picker choices: RM for the shipment destination, FG for a Kertas Tester item.
+function useDestinationChoices(lookup: Pick<UseQueryResult<ResponsePurchaseTrackingDestinationWarehouseListDTO>, "data" | "isSuccess" | "isError" | "isLoading" | "refetch">, enabled: boolean) {
+  const warehouses = lookup.data ?? [];
+  const options = warehouses.filter(({ kind }) => kind === "RM").map(({ slug, name }) => ({ value: slug, label: name }));
+  const finishGoodsOptions = warehouses.filter(({ kind }) => kind === "FG").map(({ slug, name }) => ({ value: slug, label: name }));
+  // Only a loaded list without an RM warehouse gets a message.
   const emptyMessage = !enabled || !lookup.isSuccess || options.length > 0
     ? null
-    : "Belum ada gudang dengan peran QC Incoming. Minta admin gudang menambahkannya.";
+    : "Belum ada gudang RM aktif. Minta admin gudang menambahkannya.";
   // A failed read leaves the picker empty: the caller shows the error and retry.
   const isError = enabled && lookup.isError;
   const retry = () => void lookup.refetch();
-  return { options, isLoading: lookup.isLoading, emptyMessage, isError, retry };
+  return { options, finishGoodsOptions, isLoading: lookup.isLoading, emptyMessage, isError, retry };
 }
 
 // skipToken (not enabled) also blocks a manual refetch without a slug.
@@ -69,13 +88,54 @@ export function useIncomingEdit(slug: string) {
   });
 }
 
-export function useIncomingReceive(slug: string) {
-  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.receive>[1]>>({
-    mutationFn: (body, idempotency_key) => incomingService.receive(slug, { ...body, idempotency_key }),
-    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
-    alsoInvalidate: invalidateAllRMStockCaches,
-    reloads: () => own(slug),
+type ReceivePayload = Vars<Parameters<typeof incomingService.receive>[1]>;
+export type IncomingReceiveSlot = CommandAttemptSlot<ReceivePayload, QCSession, string>;
+
+// The page owns the receive slot: its attempt outlives the dialog that started it (FS12-1).
+export const useIncomingReceiveSlot = (): IncomingReceiveSlot => useCommandAttemptSlot<ReceivePayload, QCSession, string>();
+
+// Codes the receive raises after its replay check (receive service, steps 5–7): a resend answered with one of them did
+// not commit, so the form unlocks (FS12). A file or item check before the replay check is not listed.
+export const RECEIVE_POST_REPLAY_CODES = [
+  "QC_STATE_INVALID",
+  "STALE_VERSION",
+  "STOCK_DATE_INVALID",
+  "QC_SJ_DOCUMENT_REQUIRED",
+  "QC_QUANTITY_MISMATCH",
+  "WAREHOUSE_STOCK_ROLE_INVALID",
+  "QC_DESTINATION_NOT_ALLOWED",
+] as const;
+
+// The attempt lives in the slot of the incoming page (FS12-1): a dialog that hides keeps an uncertain receive. The key
+// changes only with the payload (the files count by selection id) or after a confirmed success.
+export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRefreshResult?: (fresh: boolean) => void) {
+  const store = useStore();
+  const session = useQCSession();
+  const client = useQueryClient();
+  const outcome = useCommandOutcome<ReceivePayload, ResponseQCIncomingDTO, QCSession, string>({
+    slot,
+    target: slug,
+    readIdentity: () => store.get(qcSessionAtom),
+    execute: (payload, key, isCurrent, target) => incomingService.receive(target, { ...payload, idempotency_key: key }, isCurrent),
+    postReplayCodes: RECEIVE_POST_REPLAY_CODES,
+    refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, session.scope)],
+    onCommit: () => {
+      if (store.get(qcSessionAtom) !== session) return;
+      void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
+      void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
+      for (const queryKey of PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
+      void invalidateAllRMStockCaches(client);
+    },
+    onRefreshResult: (fresh) => {
+      if (store.get(qcSessionAtom) === session) onRefreshResult?.(fresh);
+    },
   });
+  // A retired page cannot leave a queued write in its slot.
+  useEffect(() => () => {
+    const attempt = slot.get();
+    if (attempt) slot.release(attempt.key);
+  }, [slot.get, slot.release]);
+  return outcome;
 }
 
 export function useIncomingCount(slug: string, sessionId: string) {

@@ -23,7 +23,7 @@ describe("IncomingListPage guidance", () => {
         useIncomingList.mockReturnValue({ data: { items: [], total: 0 }, isLoading: false, isError: false, refetch: vi.fn() });
         render(<IncomingListPage search={search} onPatch={vi.fn()} />);
 
-        expect(screen.getByText(/Kedatangan dicatat dari pengiriman di Pelacakan PO/)).toBeTruthy();
+        expect(screen.getByText(/Kedatangan dicatat dari pengiriman di PO Tracking/)).toBeTruthy();
         expect(screen.queryByText(/detail PO/)).toBeNull();
     });
 
@@ -32,7 +32,7 @@ describe("IncomingListPage guidance", () => {
         render(<IncomingListPage search={search} onPatch={vi.fn()} />);
 
         expect(screen.getByText("Belum ada Incoming")).toBeTruthy();
-        expect(screen.getByText(/tandai pengiriman tiba di Pelacakan PO/)).toBeTruthy();
+        expect(screen.getByText(/tandai pengiriman tiba di PO Tracking/)).toBeTruthy();
         expect(screen.queryByText(/PO Open/)).toBeNull();
     });
 });

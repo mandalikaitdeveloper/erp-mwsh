@@ -57,9 +57,9 @@ function emptyText(search: QueryPurchaseTrackingDTO): string {
     return search.tab === "active" ? "Belum ada PO aktif" : "Belum ada riwayat PO";
 }
 
-/** List report of Pelacakan PO. The URL search is the only list state; `useTrackingTableState` reads and writes it. */
+/** List report of PO Tracking. The URL search is the only list state; `useTrackingTableState` reads and writes it. */
 export function TrackingList() {
-    usePageTitle("Pelacakan PO");
+    usePageTitle("PO Tracking");
     const table = useTrackingTableState();
     const search = table.query;
     const query = useTrackingList(search);
@@ -106,7 +106,7 @@ export function TrackingList() {
             <div className="flex items-start gap-3">
                 <div className="rounded-md bg-primary/10 p-2.5 text-primary"><PackageSearch className="size-5" aria-hidden="true" /></div>
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">Pelacakan PO</h1>
+                    <h1 className="text-2xl font-bold tracking-tight text-foreground">PO Tracking</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Pantau produksi, pengiriman, dan penerimaan PO yang sudah dipesan.</p>
                 </div>
             </div>

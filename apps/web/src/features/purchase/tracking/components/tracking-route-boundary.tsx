@@ -19,7 +19,7 @@ export function TrackingListPending() {
 }
 
 export function TrackingRoutePending() {
-    return <div role="status" className="py-16 text-center text-sm text-muted-foreground">Memuat Pelacakan PO...</div>;
+    return <div role="status" className="py-16 text-center text-sm text-muted-foreground">Memuat PO Tracking...</div>;
 }
 
 export function TrackingRouteError({ error }: ErrorComponentProps) {
@@ -32,7 +32,7 @@ export function TrackingRouteError({ error }: ErrorComponentProps) {
     };
     return (
         <div role="alert" className="flex flex-col items-center gap-3 py-16 text-center">
-            <p className="text-sm font-semibold">{denied ? "Akses Pelacakan PO tidak tersedia" : "Gagal memuat Pelacakan PO"}</p>
+            <p className="text-sm font-semibold">{denied ? "Akses PO Tracking tidak tersedia" : "Gagal memuat PO Tracking"}</p>
             <p className="text-xs text-muted-foreground">
                 {denied ? error.message : "Silakan coba lagi. Jika masalah berlanjut, hubungi administrator."}
             </p>

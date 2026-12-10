@@ -17,7 +17,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingCancel, useIncomingCorrect, useIncomingDecide, useIncomingDetail } from "../use.incoming";
+import { useIncomingCancel, useIncomingCorrect, useIncomingDecide, useIncomingDetail, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
 import { useQCSession } from "../../use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
@@ -30,7 +30,7 @@ import {
   QCStatusBadge,
   QCTimeline,
   formatAuditTime,
-  formatBusinessDate,
+  formatBusinessDate, formatSjDate, formatSjNumber,
 } from "@/features/qc/components/qc-ui";
 import { IncomingLotHistory, IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
@@ -45,8 +45,11 @@ import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 
 type Dialog = "receive" | "count" | "cancel" | "attach" | "issue" | "handover" | "sj" | null;
 
-function IncomingDetailView({ incoming, listSearch, recovery, decisionOpen, allowDecision, openDecision, resend }: {
+function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLanded, decisionOpen, allowDecision, openDecision, resend }: {
   incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; recovery: DecisionRecovery;
+  receive: ReturnType<typeof useIncomingReceive>;
+  // True once Periksa Data found the uncertain receive landed: its dialog closes as a success (FS12-1).
+  receiveLanded: boolean;
   decisionOpen: boolean; allowDecision: boolean; openDecision: () => void; resend: () => void;
 }) {
   usePageTitle(incoming.incoming_number);
@@ -92,7 +95,9 @@ function IncomingDetailView({ incoming, listSearch, recovery, decisionOpen, allo
   const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
   const handoverRead = has(PERMISSIONS.qc.handoverRead);
   const hasHandover = lots.some((lot) => lot.allocated_good_qty > 0 || lot.handed_over_qty > 0);
-  const canDraft = received && freeItems.length > 0 && handoverRead && has(PERMISSIONS.qc.handoverWrite);
+  // Part B: a DIRECT incoming puts its goods in the destination warehouse at receipt, so it has no Penyerahan RM step.
+  const direct = incoming.coverage_rule === "DIRECT";
+  const canDraft = received && !direct && freeItems.length > 0 && handoverRead && has(PERMISSIONS.qc.handoverWrite);
   let inspectionTitle = status.label;
   if (canCount) inspectionTitle = "Cocokkan jumlah fisik per lot";
   else if (canDecide) inspectionTitle = "Tentukan jumlah GOOD dan REJECT";
@@ -106,6 +111,10 @@ function IncomingDetailView({ incoming, listSearch, recovery, decisionOpen, allo
 
   return (
     <div className="flex w-full flex-col gap-5">
+      {dialog !== "receive" && receive.attempt?.phase === "uncertain" && (
+        <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Buka Terima Fisik untuk memastikan status."
+          actionLabel={receive.canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void recovery.reload()} />
+      )}
       {recovery.command.attempt?.replay && !decisionOpen && canDecide && <div className="flex flex-wrap items-center gap-2">
         <DecisionStatusNotice canResend={recovery.command.canResend} busy={recovery.command.isSaving} reload={recovery.reload} />
         {recovery.command.canResend && <Can allOf={[PERMISSIONS.qc.incomingDecide, categoryReadKey]}>
@@ -128,7 +137,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, decisionOpen, allo
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <QCField label="Surat Jalan">
-              {incoming.sj_number} · {formatBusinessDate(incoming.sj_date)}
+              {formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}{(!incoming.sj_number || !incoming.sj_date) && <span className="block text-[11px] text-muted-foreground">Diisi gudang saat Terima Fisik</span>}
             </QCField>
             <QCField label="PO">
               {categoryRead ? (
@@ -208,9 +217,9 @@ function IncomingDetailView({ incoming, listSearch, recovery, decisionOpen, allo
                 <FileText aria-hidden /> Lihat SJ
               </Button>}
             </CardHeader>
-            <CardContent><IncomingLots items={items} /></CardContent>
+            <CardContent><IncomingLots items={items} direct={direct} /></CardContent>
           </Card>
-          {received && (freeItems.length > 0 || hasHandover) && (
+          {received && !direct && (freeItems.length > 0 || hasHandover) && (
             <Card>
               <CardHeader><CardTitle>Penyerahan ke gudang</CardTitle></CardHeader>
               <CardContent className="flex flex-wrap items-center justify-between gap-3">
@@ -278,7 +287,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, decisionOpen, allo
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
       {dialog === "handover" && has(PERMISSIONS.qc.handoverWrite) && handoverRead && <HandoverEditor open onOpenChange={close} sourceIncoming={incoming} />}
-      <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} />
+      <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={recovery.reload} canPreview={categoryRead} />
       <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
       {correction?.kind === "COUNT" && (
         <IncomingCountCorrectionDialog open onOpenChange={(open) => { if (!open) setCorrection(null); }} incoming={incoming} target={correction} />
@@ -335,6 +344,10 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
   const [planChanged, setPlanChanged] = useState(false);
   const [waitingForPlans, setWaitingForPlans] = useState(false);
   const [saved, setSaved] = useState<"refreshing" | "failed" | null>(null);
+  // The receive attempt lives on this page, so it outlives the dialog (FS12-1).
+  const receiveSlot = useIncomingReceiveSlot();
+  const [receiveStale, setReceiveStale] = useState(false);
+  const receive = useIncomingReceive(slug, receiveSlot, fresh => setReceiveStale(!fresh));
   const terminal = detail.isError && terminalIncomingError(detail.error);
   // A temporary retry failure cannot restore data hidden by an earlier access refusal.
   const [accessEnded, setAccessEnded] = useState(false);
@@ -344,19 +357,35 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     setSaved("refreshing");
   });
 
+  const [receiveLanded, setReceiveLanded] = useState(false);
+
   useEffect(() => {
     if (hideDetail) {
       setAccessEnded(true);
       setDecisionOpen(false);
       setPlanChanged(false);
       setSaved(null);
+      setReceiveStale(false);
     } else if (detail.isSuccess) {
       setAccessEnded(false);
     }
   }, [hideDetail, detail.isSuccess, saved]);
+  // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
+  // confirmed success, so no resend can commit it again (FS12-1).
   const reload = async () => {
     const result = await detail.refetch();
-    if (result.isSuccess) setSaved(null);
+    if (result.isSuccess) {
+      setSaved(null);
+      setReceiveStale(false);
+      const attempt = receiveSlot.get();
+      if (attempt?.phase === "uncertain" && result.data.status !== "AWAITING_RECEIPT" && result.data.status !== "CANCELLED") {
+        receiveSlot.release(attempt.key, true);
+        // The discard resets the local outcome of the attempt, so the dialog never reads it as still uncertain.
+        receive.discard();
+        notify({ title: "QC Incoming", message: `Incoming ${result.data.incoming_number} diterima.` });
+        setReceiveLanded(true);
+      }
+    }
     return result.isSuccess;
   };
   const planRefused = async () => {
@@ -364,7 +393,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     setWaitingForPlans(true);
     try { await reload(); } finally { setWaitingForPlans(false); }
   };
-  const recovery = Boolean(command.attempt || planChanged || saved);
+  const recovery = Boolean(command.attempt || planChanged || saved || receive.attempt || receiveStale);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
@@ -381,7 +410,9 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
       {detail.isError && error}
       {saved === "failed" && <MutationOutcomeNotice title="Keputusan tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={recoveryProps} decisionOpen={decisionOpen}
+      {receiveStale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
+        actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={recoveryProps} receive={receive} receiveLanded={receiveLanded} decisionOpen={decisionOpen}
         allowDecision={allowDecision} openDecision={() => setDecisionOpen(true)} resend={() => {
           setDecisionOpen(true);
           void command.resend().then(result => { if (result.sent) setDecisionOpen(false); }).catch(() => undefined);

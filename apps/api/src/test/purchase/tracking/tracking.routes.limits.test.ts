@@ -213,7 +213,7 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
             "GET /:poSlug/changes",
             "GET /:poSlug/shipments",
             "GET /:poSlug/shipments/:shipmentSlug",
-            "GET /qc-warehouses",
+            "GET /destination-warehouses",
             "PATCH /:poSlug/shipments/:shipmentSlug",
             "POST /:poSlug/shipments",
             "POST /:poSlug/shipments/:shipmentSlug/arrival",
@@ -241,8 +241,8 @@ describe("route registration structure (BSEC001)", () => {
         expect(registrations).toHaveLength(10);
         for (const registration of registrations) {
             const method = registration.slice(0, registration.indexOf("("));
-            // The QC warehouse lookup is gated by the Tandai Tiba keys, not the tracking read key (BR17, AC23).
-            if (registration.includes('"/qc-warehouses"')) {
+            // The destination lookup is gated by the Tandai Tiba keys, not the tracking read key (BR12, AC29).
+            if (registration.includes('"/destination-warehouses"')) {
                 expect(registration).toContain("requirePerm(PERMISSIONS.purchase.trackingWrite)");
                 expect(registration).toContain("requirePerm(PERMISSIONS.qc.incomingCreate)");
                 expect(registration).not.toContain("requirePerm(PERMISSIONS.purchase.trackingRead)");
@@ -254,7 +254,7 @@ describe("route registration structure (BSEC001)", () => {
             expect(at("requirePerm(PERMISSIONS.purchase.trackingRead)")).toBeLessThan(at("requirePerm(PERMISSIONS.purchase.trackingWrite)"));
             // The arrival is multipart: it has its own limit and no JSON validator (the controller parses the parts, T27).
             const isArrival = registration.includes("/arrival");
-            const limit = isArrival ? "limitArrivalBody()" : "limitBody()";
+            const limit = isArrival ? "multipartFilesBodyLimit()" : "limitBody()";
             const firstValidator = isArrival ? 'validate("param"' : 'validate("json"';
             expect(at("requirePerm(PERMISSIONS.purchase.trackingWrite)")).toBeLessThan(at(limit));
             expect(at(limit)).toBeLessThan(at(firstValidator));

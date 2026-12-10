@@ -30,6 +30,7 @@ export async function cleanupDiscontinue(): Promise<void> {
   await prisma.unit.deleteMany({ where: { slug: `${SLUG}-unit` } });
   await prisma.exchangeRateHistory.deleteMany({ where: { fetched_at: { gte: RATE_FETCHED_FROM } } });
   await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: "fdisc." } } });
+  await prisma.warehouse.deleteMany({ where: { slug: `${SLUG}-qc-wh` } });
 }
 
 export async function createRm(key: string, options: { barcode?: string | null; is_others?: boolean; deleted?: boolean } = {}) {
@@ -94,6 +95,19 @@ export async function createAnchorGroup(key: string, anchorRmId: string, stockPe
 export async function setStock(rmId: string, qty: number, period = PERIOD) {
   await prisma.rMStock.create({
     data: { rm_id: rmId, location_id: `${SLUG}-loc`, period_month: new Date(Date.UTC(period.year, period.month - 1, 1)), qty, updated_by: ACTOR },
+  });
+}
+
+/** Di QC (BR8): HOLD stock of the month in a QC_INCOMING warehouse with the FDISC prefix. */
+export async function setQcStock(rmId: string, qty: number, period = PERIOD) {
+  const warehouse = await prisma.warehouse.upsert({
+    where: { slug: `${SLUG}-qc-wh` },
+    create: { slug: `${SLUG}-qc-wh`, name: `${PREFIX} QC`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: ACTOR },
+    update: {},
+    select: { id: true },
+  });
+  await prisma.rMStock.create({
+    data: { rm_id: rmId, location_id: warehouse.id, stock_condition: "HOLD", period_month: new Date(Date.UTC(period.year, period.month - 1, 1)), qty, updated_by: ACTOR },
   });
 }
 

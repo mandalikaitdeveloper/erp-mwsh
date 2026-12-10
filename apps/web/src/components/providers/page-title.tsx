@@ -11,8 +11,15 @@ const PageTitleContext = createContext<PageTitleContextValue>({
     setTitle: () => {},
 });
 
+/** The browser title of a page: `Brand — page title`. A page without a title keeps the brand name. */
+export const pageDocumentTitle = (title: string): string => (title === brand.name ? brand.name : `${brand.name} — ${title}`);
+
 export function PageTitleProvider({ children }: { children: ReactNode }) {
     const [title, setTitle] = useState(brand.name);
+    // The browser title follows the page that is mounted, so every page that calls usePageTitle sets it (AC22).
+    useEffect(() => {
+        document.title = pageDocumentTitle(title);
+    }, [title]);
     return (
         <PageTitleContext.Provider value={{ title, setTitle }}>
             {children}

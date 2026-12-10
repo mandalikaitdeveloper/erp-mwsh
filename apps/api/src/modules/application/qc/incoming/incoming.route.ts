@@ -6,6 +6,7 @@ import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
 import {
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
@@ -20,6 +21,7 @@ import {
     createHandler,
     decisionHandler,
     detailHandler,
+    listDestinationWarehousesHandler,
     listHandler,
     receiveHandler,
     updateHandler,
@@ -42,15 +44,6 @@ const UpdateIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, sj_number: true, sj_date: true, qc_warehouse_slug: true, notes: true })
     .required({ expected_version: true })
     .extend({ items: ArrivalItemsSchema.optional() })
-    .superRefine(validateQCIncomingRequest);
-// Receive: every row has a positive received_qty; rows of one PO item differ by supplier batch.
-const ReceiveItemSchema = QCIncomingItemInputSchema
-    .pick({ po_item_slug: true, received_qty: true, over_receipt_reason: true, supplier_batch: true })
-    .required({ received_qty: true });
-const ReceiveIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, received_on: true, notes: true })
-    .required({ expected_version: true, expected_po_version: true, received_on: true })
-    .extend({ items: z.array(ReceiveItemSchema).min(1, "Minimal 1 item").max(100, "Maksimal 100 item") })
     .superRefine(validateQCIncomingRequest);
 const CountIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, count_items: true })
@@ -85,6 +78,8 @@ const incomingBodyLimit = bodyLimit({
 
 incomingRoute.get("/", requirePerm(PERMISSIONS.qc.incomingRead), validate("query", QueryQCIncomingSchema), listHandler);
 incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBodyLimit, validate("json", CreateIncomingSchema), createHandler);
+// FS01-B1: static path, registered before `/:slug`. Guard is the receive key only (BR14, S01).
+incomingRoute.get("/destination-warehouses", requirePerm(PERMISSIONS.qc.incomingReceive), listDestinationWarehousesHandler);
 incomingRoute.get("/:slug", requirePerm(PERMISSIONS.qc.incomingRead), validate("param", ParamQCIncomingSchema), detailHandler);
 incomingRoute.patch(
     "/:slug",
@@ -103,12 +98,12 @@ incomingRoute.post(
     cancelHandler,
 );
 
+// T26: the receive is multipart (api.md → Receive request). The body is bounded before it is parsed (S06, S22).
 incomingRoute.post(
     "/:slug/receive",
     requirePerm(PERMISSIONS.qc.incomingReceive),
     validate("param", ParamQCIncomingSchema),
-    incomingBodyLimit,
-    validate("json", ReceiveIncomingSchema),
+    multipartFilesBodyLimit(),
     receiveHandler,
 );
 

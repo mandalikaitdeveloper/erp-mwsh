@@ -6,7 +6,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatQuantity } from "@/lib/utils";
 import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
-import { DISCONTINUE_WORK_ORDER_STATUS_LABELS } from "../discontinue.labels";
+import { DISCONTINUE_IN_QC_LABEL, DISCONTINUE_WORK_ORDER_STATUS_LABELS } from "../discontinue.labels";
 
 interface Props {
     sortBy?: string;
@@ -22,7 +22,7 @@ const WORK_ORDER_PILL = {
 } as const;
 
 const plainHeader = (label: string) => <span className="text-[9px] uppercase">{label}</span>;
-const quantityCell = (value: number) => <span className="block text-right text-sm tabular-nums">{formatQuantity(value, 4)}</span>;
+const quantityCell = (value?: number | null) => <span className="block text-right text-sm tabular-nums">{formatQuantity(value, 4)}</span>;
 
 /** Column ids that match the CSV report keys, except `work_order` (two report keys) and `breakdown` (none). */
 export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort, period }: Props): ColumnDef<ResponseDiscontinueMaterialDTO>[] => [
@@ -49,6 +49,12 @@ export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort, period }:
         meta: { label: "STOK" },
         header: () => plainHeader("STOK"),
         cell: ({ row }) => quantityCell(row.original.stock),
+    },
+    {
+        id: "in_qc",
+        meta: { label: DISCONTINUE_IN_QC_LABEL },
+        header: () => plainHeader(DISCONTINUE_IN_QC_LABEL),
+        cell: ({ row }) => quantityCell(row.original.in_qc),
     },
     {
         id: "open_po",

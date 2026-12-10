@@ -18,7 +18,7 @@ import { useHandoverCreate, useHandoverDestinationOptions, useHandoverEdit, useH
 import { buildHandoverItems, fractionalFgRows, handoverDefaultDestination, handoverSource, type HandoverItemRow } from "../handover-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { QCDialogHeader, QCForm, QCFormError, formatSjNumber, qty } from "../../components/qc-ui";
 
 // A row keeps its display data; only lot_slug, expected_lot_version, and qty go on the wire.
 type Row = HandoverItemRow & {
@@ -113,11 +113,11 @@ export function HandoverEditor({ open, onOpenChange, handover, sourceIncoming }:
 
   const incomingOptions = (candidates.data?.items ?? [])
     .filter((row) => row.summary.good_qty - row.summary.allocated_good_qty > 0)
-    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · SJ ${row.sj_number}`, description: row.supplier.name }));
+    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · SJ ${formatSjNumber(row.sj_number)}`, description: row.supplier.name }));
   if (sourceIncoming && !search && !incomingOptions.some((option) => option.value === sourceIncoming.slug)) {
     incomingOptions.unshift({
       value: sourceIncoming.slug,
-      label: `${sourceIncoming.incoming_number} · SJ ${sourceIncoming.sj_number}`,
+      label: `${sourceIncoming.incoming_number} · SJ ${formatSjNumber(sourceIncoming.sj_number)}`,
       description: sourceIncoming.supplier.name,
     });
   }

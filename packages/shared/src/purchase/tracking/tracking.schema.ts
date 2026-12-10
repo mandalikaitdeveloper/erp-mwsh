@@ -5,6 +5,7 @@ import {
   PurchaseOrderCategory,
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseTrackingProductionStageEnumSchema,
+  QCDestinationKindEnumSchema,
   QCIncomingStatusEnumSchema,
 } from "../../enums.js";
 import {
@@ -216,7 +217,7 @@ export type RequestPurchaseTrackingShipmentUpdateDTO = z.input<typeof RequestPur
 
 // Multipart part names of the arrival command (api.md → "Arrival request (multipart)").
 // Part `payload` holds one JSON text that RequestPurchaseTrackingArrivalSchema validates;
-// `sj_files` (1–5 files) and `packing_list_files` (0–4 files) hold the files. The route and the service enforce
+// `sj_files` (0–5 files) and `packing_list_files` (0–5 files), together 1–5, hold the files. The route and the service enforce
 // the counts and sizes with QC_ARRIVAL_MAX_* from the QC incoming contract.
 export const PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD = "payload";
 export const PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD = "sj_files";
@@ -228,9 +229,20 @@ export const RequestPurchaseTrackingArrivalSchema = z.strictObject({
   idempotency_key: PurchaseTrackingCommandKeySchema,
   expected_revision: PurchaseTrackingRevisionSchema,
   arrived_on: StockBusinessDateSchema,
-  qc_warehouse_slug: StockSlugSchema,
-  sj_number: z.string({ error: "Nomor SJ wajib diisi" }).trim().min(1, "Nomor SJ wajib diisi").max(100, "Nomor SJ maksimal 100 karakter"),
-  sj_date: StockBusinessDateSchema,
+  // Part B: the arrival goes straight to this RM warehouse (BR12). items overrides the destination of a Kertas Tester item (BR13).
+  destination_warehouse_slug: StockSlugSchema,
+  items: z
+    .array(z.strictObject({ po_item_slug: StockSlugSchema, destination_warehouse_slug: StockSlugSchema }))
+    .min(1, "Minimal 1 item")
+    .max(100, "Maksimal 100 item")
+    .refine((rows) => new Set(rows.map((row) => row.po_item_slug)).size === rows.length, "Item PO tidak boleh duplikat")
+    .optional(),
+  // BR2: Tandai Tiba accepts an empty SJ number and an empty SJ date. A blank SJ number counts as absent.
+  sj_number: z.string().trim().max(100, "Nomor SJ maksimal 100 karakter").transform((value) => (value === "" ? null : value)).nullable().optional(),
+  // An empty or blank SJ date (an empty date field) counts as null; any other value must be a valid date.
+  sj_date: z
+    .union([z.string().trim().max(0).transform(() => null), StockBusinessDateSchema, z.null()])
+    .optional(),
   notes: StockNotesSchema.optional(),
 });
 export type RequestPurchaseTrackingArrivalDTO = z.input<typeof RequestPurchaseTrackingArrivalSchema>;
@@ -265,6 +277,8 @@ export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   quantity: z.number().positive(),
   // Additive: the room the Tandai Tiba dialog offers for this PO item (receipt flow BR5).
   arrival_room_qty: z.number().nonnegative().optional(),
+  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
+  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
 export type ResponsePurchaseTrackingShipmentItemDTO = z.infer<typeof ResponsePurchaseTrackingShipmentItemSchema>;
 
@@ -312,15 +326,16 @@ export const ResponsePurchaseTrackingArrivalSchema = z.object({
 });
 export type ResponsePurchaseTrackingArrivalDTO = z.infer<typeof ResponsePurchaseTrackingArrivalSchema>;
 
-// GET /qc-warehouses: the active QC_INCOMING Warehouses the Tandai Tiba dialog offers, by name, no paging.
-// A bare array of slug and name only; it needs no Warehouse key (receipt-flow BR17, AC22).
-export const ResponsePurchaseTrackingQcWarehouseSchema = z.object({
+// GET /destination-warehouses: the active STANDARD Warehouses the Tandai Tiba dialog offers, by name, no paging.
+// kind RM (type RAW_MATERIAL) or FG (type FINISH_GOODS). It needs no Warehouse key.
+export const ResponsePurchaseTrackingDestinationWarehouseSchema = z.object({
   slug: z.string(),
   name: z.string(),
+  kind: QCDestinationKindEnumSchema,
 });
-export type ResponsePurchaseTrackingQcWarehouseDTO = z.infer<typeof ResponsePurchaseTrackingQcWarehouseSchema>;
-export const ResponsePurchaseTrackingQcWarehouseListSchema = z.array(ResponsePurchaseTrackingQcWarehouseSchema);
-export type ResponsePurchaseTrackingQcWarehouseListDTO = z.infer<typeof ResponsePurchaseTrackingQcWarehouseListSchema>;
+export type ResponsePurchaseTrackingDestinationWarehouseDTO = z.infer<typeof ResponsePurchaseTrackingDestinationWarehouseSchema>;
+export const ResponsePurchaseTrackingDestinationWarehouseListSchema = z.array(ResponsePurchaseTrackingDestinationWarehouseSchema);
+export type ResponsePurchaseTrackingDestinationWarehouseListDTO = z.infer<typeof ResponsePurchaseTrackingDestinationWarehouseListSchema>;
 
 export const ResponsePurchaseTrackingShipmentListSchema = z.object({
   items: z.array(ResponsePurchaseTrackingShipmentSchema),
@@ -406,6 +421,8 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   // Shippable quantity (BR31): arrival room minus the other shipments that have not arrived.
   shippable_qty: z.number().nonnegative(),
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
+  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
+  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
 export type ResponsePurchaseTrackingItemDTO = z.infer<typeof ResponsePurchaseTrackingItemSchema>;
 
