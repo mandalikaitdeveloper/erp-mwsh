@@ -1,6 +1,6 @@
 # RM Recommendation on items (item slice S3b)
 
-Status: S3b-1 (FG mode, BR1–BR21) implemented on `feature/item-s3b-rm-recommendation`; S3b-2 (BR22–BR27) planned. Module docs: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md))
+Status: S3b-1 (FG mode, BR1–BR21) implemented on `feature/item-s3b-rm-recommendation`; S3b-2 (BR22–BR27) planned ([plan S3b-2](../../../plans/2026-12-10-item-s3b2-rm-engine.md)). Module docs: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/lib/planning/recipe-bom.utils.ts`, `apps/api/src/modules/application/forecast/internal/sign-off/`; contract `packages/shared/src/forecast/rm/`; frontend `apps/web/src/features/forecast/rm/`, `apps/web/src/features/forecast/settings/` (anchor group section removed)
 Base path: `/api/app/forecast/rm`
 Branch: `feature/item-s3b-rm-recommendation` (from `staging` c7d64cd8d)
@@ -281,7 +281,7 @@ QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC17b, AC26b), 
 
 ### Session 2026-12-10 (S3b-2 plan, codebase check)
 
-- Finding: `api.md` and `flow.md` said "FG Forecast active → 409 as today". On `main` (`fc032c5c9^:…/rm-forecast.run.shared.ts:150,204`) the run also ran in FG mode (`BOM_ONLY`, MAE safety); only the web hid Run. Decision (ARC, confirmed in the S3b-2 start bundle): on items FG mode needs no run (BR4 computes the need on read), so the run answers 409 with FG Forecast active. Applied: BR22, AC33, `api.md`, `flow.md`.
+- Finding: `api.md` and `flow.md` said "FG Forecast active → 409 as today". On `main` (`fc032c5c9^:…/rm-forecast.run.shared.ts:150,204`) the run also ran in FG mode (`BOM_ONLY`, MAE safety); only the web hid Run. Decision (ARC; user confirmed in the S3b-2 start bundle, 2026-12-10: "409, tidak ada job"): on items FG mode needs no run (BR4 computes the need on read), so the run answers 409 with FG Forecast active. Applied: BR22, AC33, `api.md`, `flow.md`.
 - Finding: BR25 said S3b-2 edits the z value. On `main` no endpoint writes `raw_material_forecast_params.z_value`; the run reads the row value or `DEFAULT_RM_Z_VALUE`. Decision (ARC): keep it read-only; only safety % gets an editor (`/safety-percentage`). Applied: BR25.
 - Finding: the S3b-1 migration `20261209120000_rm_planning_item_key` already re-keyed `raw_material_forecast_params` (`item_id` unique). S3b-2 adds no migration. Weak point 4 is history.
 

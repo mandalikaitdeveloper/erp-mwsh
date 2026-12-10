@@ -131,7 +131,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-10)
 - Transport: `orca` (workers through `orca worker-start`; codex reviewers through the CLI, read-only)
 - Orchestrator: `claude:opus-5.5` (this session)
 - Doc author: `claude:opus-5.5` (this session)
@@ -166,3 +166,4 @@ Notes (only decisions a skill template cannot show):
 | review PLAN r1 | – | codex:gpt-6-luna medium | `35d2cd2f5` | `codex exec -s read-only` | 0 | REVISE: F1 medium (BR25 z value read-only had no Verification) accepted, fixed in T11; `docs/reviews/2026-12-10-item-s3b2-rm-engine-plan-r1.md` |
 | review PLAN r2 | – | codex:gpt-6-luna medium | `1ad893cf2` | `codex exec -s read-only`, delta round | 0 | APPROVED, no findings; `docs/reviews/2026-12-10-item-s3b2-rm-engine-plan-r2.md` |
 | self-review ARC | – | claude:opus-5.5 | `1ad893cf2` | `feature-plan` checklist; `plan-checks.md` greps (`skipped_rms`, Alert text, legacy helper callers: N2, N3); `check:workflow`, `check:plan-gate` | 0 | PASS: every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; BR22–BR27 and AC27–AC33 mapped (N6); no path in two tracks; lock has no `apps/api/src/` path (L522); PRD row `designed`, `Next: USER`; board `.design-board/item-s3b2.html` |
+| start bundle | – | user | `82941c0f5` | AskUserQuestion | – | Approved docs (delta `798ce9997`) and plan; mode 1; executors contract, be, fe = claude:sonnet; N1 confirmed: 409 with FG Forecast active |
