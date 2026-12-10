@@ -143,3 +143,4 @@ Notes:
 | review-DESIGN | r1 | codex:gpt-6-luna (high), Orca worker | b84163ad5 | `.agents/prompt-review.md` DESIGN | REVISE, 1 high | `docs/reviews/2026-12-10-po-arrival-document-open-po-design-r1.md` |
 | review-DESIGN | r2 | codex:gpt-6-luna (high), cli read-only | a3aab3dbc | `.agents/prompt-review.md` DESIGN, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-design-r2.md` |
 | review-PLAN | r1 | codex:gpt-6-luna (high), cli read-only | 261f1a49d | `.agents/prompt-review.md` PLAN | REVISE, 4 medium + 1 low; 1 rejected with evidence | `docs/reviews/2026-12-10-po-arrival-document-open-po-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6-luna (high), cli read-only | 6a64b8d75 | `.agents/prompt-review.md` PLAN, delta | REVISE, 1 medium (F6) | `docs/reviews/2026-12-10-po-arrival-document-open-po-plan-r2.md` |
