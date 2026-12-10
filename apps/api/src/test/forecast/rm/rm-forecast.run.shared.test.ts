@@ -358,7 +358,11 @@ const chunkArgs = (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
 });
 
 describe("processRmRunChunk", () => {
-    beforeEach(() => fixture.cleanup());
+    // A chunk reads the mode first (S22, D14): these tests need FG Forecast inactive.
+    beforeEach(async () => {
+        await fixture.cleanup();
+        await setRunSettings({ fg_forecast_active: false });
+    });
     afterEach(() => fixture.cleanup());
 
     test("revalidates deleted_at while holding the item row lock", async () => {
@@ -426,6 +430,48 @@ describe("processRmRunChunk", () => {
         expect(Number(safetyStock.safety_stock_quantity)).toBe(20);
         expect(Number(safetyStock.safety_stock_ratio)).toBe(5);
         expect(Number(safetyStock.need_produce)).toBe(Number(forecast.need_produce));
+    });
+
+    test("S22, D14: FG Forecast turns active after chunk 1 commits: chunk 2 writes nothing and answers 409, chunk 1 rows stay", async () => {
+        const first = await fixture.createRm({ sku: `${PREFIX}FL1` });
+        const second = await fixture.createRm({ sku: `${PREFIX}FL2` });
+        const rowOf = (itemId: string) => ({
+            item_id: itemId,
+            month: 1,
+            year: 2026,
+            base_forecast: 50,
+            trend: "UP" as const,
+            model_used: "LINEAR_REGRESSION" as const,
+            system_ratio: 10,
+            is_actionable: true,
+            absolute_error: 1,
+            mape: 5,
+            current_stock: 0,
+        });
+        const seedOf = (itemId: string) => ({
+            item_id: itemId, mae: 1, ss_qty: 0, ss_ratio: 0, z_value: 1.65, lead_time_used: null, total_forecast: 50, avg_forecast: 50,
+        });
+        const chunkFor = (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0], itemId: string) => ({
+            ...chunkArgs(tx, itemId, false),
+            rowsByItem: new Map([[itemId, [rowOf(itemId)]]]),
+            safetyStockSeeds: new Map([[itemId, seedOf(itemId)]]),
+        });
+        const snapshot = await snapshotForecastSetting();
+        try {
+            await setRunSettings({ fg_forecast_active: false });
+            const firstResult = await prisma.$transaction((tx) => processRmRunChunk(chunkFor(tx, first.id)));
+            expect(firstResult.recordCount).toBe(1);
+
+            await setRunSettings({ fg_forecast_active: true });
+            await expect(prisma.$transaction((tx) => processRmRunChunk(chunkFor(tx, second.id))))
+                .rejects.toMatchObject({ statusCode: 409, code: "RM_RUN_FG_FORECAST_ACTIVE" });
+
+            expect(await prisma.rMForecast.count({ where: { item_id: first.id } })).toBe(1);
+            expect(await prisma.rMForecast.count({ where: { item_id: second.id } })).toBe(0);
+            expect(await prisma.rMSafetyStock.count({ where: { item_id: second.id } })).toBe(0);
+        } finally {
+            await restoreForecastSetting(snapshot);
+        }
     });
 });
 

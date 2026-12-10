@@ -68,7 +68,7 @@ const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
 const FORECAST_HISTORY_MONTHS = 14;
 /** One-step points that score a model (BR2). */
 const RM_MODE_SCORING_WINDOW = 6;
-export const ITEM_NOT_ACTIVE ="Item tidak ditemukan / tidak aktif";
+export const ITEM_NOT_ACTIVE = "Item tidak ditemukan / tidak aktif";
 const ITEM_NOT_ELIGIBLE = "Item tidak ditemukan / tidak eligible forecast";
 
 export type ForecastRmSkipReason =
@@ -551,6 +551,8 @@ export const processRmRunChunk = async ({
     actorEmail,
     modelDecisions,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
+    // S22, D14: one `FOR SHARE` read per chunk. A mode save waits for this chunk, and a later chunk refuses (BR22).
+    await assertRmRunModeInactive(tx);
     const lockedItems = await tx.$queryRaw<
         Array<{ id: string; type: ItemType; deleted_at: Date | null; is_others: boolean; plan_purchase: boolean }>
     >`

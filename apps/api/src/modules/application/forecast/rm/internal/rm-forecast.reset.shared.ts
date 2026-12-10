@@ -20,7 +20,7 @@ const assertNoPurchaseAllocations = async (
     skippedOwnerIds: string[] = [],
 ): Promise<void> => {
     if (ownerIds?.length === 0) return;
-    const owner = Prisma.raw("item_id");
+    const owner = Prisma.sql`item_id`;
     // Share the Work Order lock with PO allocation writers before checking references.
     const orders = await tx.$queryRaw<Array<{ id: number }>>(Prisma.sql`
         SELECT id FROM rm_work_orders
@@ -62,7 +62,7 @@ export const resettableRmPeriod = (
 
 type ForecastItemPeriodKey = { item_id: string; month: number; year: number };
 
-export const buildForecastItemKeyWhere =(keys: ForecastItemPeriodKey[]): Prisma.RMForecastWhereInput => ({
+export const buildForecastItemKeyWhere = (keys: ForecastItemPeriodKey[]): Prisma.RMForecastWhereInput => ({
     OR: keys.map(({ item_id, month, year }) => ({ item_id, month, year })),
 });
 

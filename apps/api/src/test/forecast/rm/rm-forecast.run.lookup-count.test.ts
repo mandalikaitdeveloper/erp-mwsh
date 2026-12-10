@@ -115,12 +115,19 @@ describe("RM engine statement count (D09, T09)", () => {
     afterEach(cleanup);
 
     test("a chunk of 3 and a chunk of 30 items run the same number of statements", async () => {
-        const few = await chunkStatements(await seed(3, "a"));
-        await cleanup();
-        const many = await chunkStatements(await seed(30, "b"));
+        // The chunk reads the mode first (S22, D14): the chunk needs FG Forecast inactive.
+        const setting = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: false } });
+        try {
+            const few = await chunkStatements(await seed(3, "a"));
+            await cleanup();
+            const many = await chunkStatements(await seed(30, "b"));
 
-        expect(few).toBeGreaterThan(0);
-        expect(many).toBe(few);
+            expect(few).toBeGreaterThan(0);
+            expect(many).toBe(few);
+        } finally {
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: setting.fg_forecast_active } });
+        }
     });
 
     test("a run of 3 and a run of 30 items run the same number of top-level statements", async () => {
