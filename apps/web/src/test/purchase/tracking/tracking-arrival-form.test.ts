@@ -5,22 +5,25 @@ import {
     arrivalFormDefaults,
     arrivalFormSchema,
     arrivalFormToRequest,
+    splitArrivalDocuments,
     type ArrivalFormValues,
 } from "@/features/purchase/tracking/tracking-arrival-form.schema";
+import type { ArrivalDocument, ArrivalDocumentKind } from "@/features/qc/incoming/incoming-forms";
 import { KEY, shipment } from "./fixtures";
 
 const saved = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingShipmentSchema.parse(shipment(overrides));
 const chosen = (id: string, name = "sj.pdf") => ({ id, file: new File(["%PDF-1.7"], name, { type: "application/pdf" }) });
+const document = (kind: ArrivalDocumentKind, id = "sel-1", name = "sj.pdf"): ArrivalDocument => ({ selection: chosen(id, name), kind });
 const values = (overrides: Partial<ArrivalFormValues> = {}): ArrivalFormValues => ({
     arrived_on: "2026-11-21",
     qc_warehouse_slug: "qc-pusat",
     sj_number: "SJ-OASE-0001",
     sj_date: "2026-11-12",
     notes: "",
-    sj_files: [chosen("sel-1")],
-    packing_list_files: [],
+    documents: [document("SURAT_JALAN")],
     ...overrides,
 });
+const ARRIVAL_DOCUMENT_REQUIRED = "Lampirkan minimal 1 file Surat Jalan atau Packing List";
 
 describe("arrival form defaults", () => {
     it("prefills the SJ number from the reference and the SJ date from the ship date", () => {
@@ -30,8 +33,7 @@ describe("arrival form defaults", () => {
             sj_number: "SJ-OASE-0001",
             sj_date: "2026-11-12",
             notes: "",
-            sj_files: [],
-            packing_list_files: [],
+            documents: [],
         });
     });
 
@@ -39,6 +41,12 @@ describe("arrival form defaults", () => {
         const defaults = arrivalFormDefaults(saved({ reference: null, shipped_on: null, is_shipped: false }), "2026-11-21");
         expect(defaults.sj_number).toBe("");
         expect(defaults.sj_date).toBe("2026-11-21");
+    });
+
+    it("AC6: a known reference SJ-01 and ship date 2026-12-08 prefill the SJ number and the SJ date", () => {
+        const defaults = arrivalFormDefaults(saved({ reference: "SJ-01", shipped_on: "2026-12-08T00:00:00.000Z" }), "2026-12-10");
+        expect(defaults.sj_number).toBe("SJ-01");
+        expect(defaults.sj_date).toBe("2026-12-08");
     });
 });
 
@@ -53,29 +61,44 @@ describe("arrivalFormSchema", () => {
         expect(result.error?.issues.map((issue) => issue.path.join("."))).toContain("qc_warehouse_slug");
     });
 
-    it("requires the arrival date, the SJ number and the SJ date", () => {
-        const result = arrivalFormSchema.safeParse(values({ arrived_on: "", sj_number: "  ", sj_date: "" }));
-        expect(result.error?.issues.map((issue) => issue.path.join(".")).sort()).toEqual(expect.arrayContaining(["arrived_on", "sj_date", "sj_number"]));
+    it("requires the arrival date", () => {
+        const result = arrivalFormSchema.safeParse(values({ arrived_on: "" }));
+        expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["arrived_on"]);
     });
 
-    it("requires a Surat Jalan file and names the message of ui.md at the sj_files area (AC2)", () => {
-        const result = arrivalFormSchema.safeParse(values({ sj_files: [] }));
+    it("AC5: accepts an empty SJ number and an empty SJ date (BR2)", () => {
+        expect(arrivalFormSchema.safeParse(values({ sj_number: "  ", sj_date: "" })).success).toBe(true);
+    });
+
+    it("AC1: accepts one Packing List document and no Surat Jalan document", () => {
+        expect(arrivalFormSchema.safeParse(values({ documents: [document("PACKING_LIST", "sel-pl", "pl.pdf")] })).success).toBe(true);
+    });
+
+    it("AC2: accepts one Surat Jalan document", () => {
+        expect(arrivalFormSchema.safeParse(values({ documents: [document("SURAT_JALAN")] })).success).toBe(true);
+    });
+
+    it("AC3: refuses a form without any document with the Surat Jalan or Packing List message at documents", () => {
+        const result = arrivalFormSchema.safeParse(values({ documents: [] }));
         expect(result.success).toBe(false);
-        expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([["sj_files", "File Surat Jalan wajib diunggah"]]);
+        expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([["documents", ARRIVAL_DOCUMENT_REQUIRED]]);
     });
 
-    it("refuses a form with only a Packing List file (AC3)", () => {
-        const result = arrivalFormSchema.safeParse(values({ sj_files: [], packing_list_files: [chosen("sel-pl", "pl.pdf")] }));
-        expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["sj_files"]);
+    it("limits the documents to 5 files", () => {
+        const six = [1, 2, 3, 4, 5, 6].map((n) => document("PACKING_LIST", `sel-${n}`, `${n}.pdf`));
+        const result = arrivalFormSchema.safeParse(values({ documents: six }));
+        expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["documents"]);
     });
 
-    it("accepts a Packing List file next to the Surat Jalan file (AC5)", () => {
-        expect(arrivalFormSchema.safeParse(values({ packing_list_files: [chosen("sel-pl", "pl.pdf")] })).success).toBe(true);
+    it("refuses a document kind that is not Surat Jalan or Packing List", () => {
+        // reason: a wrong kind that the typed form never builds; the schema is the last guard.
+        const result = arrivalFormSchema.safeParse(values({ documents: [{ selection: chosen("sel-x"), kind: "LAINNYA" as ArrivalDocumentKind }] }));
+        expect(result.success).toBe(false);
     });
 
     it("refuses an entry that is not a chosen file", () => {
         // reason: a wrong shape that the typed form never builds; the schema is the last guard.
-        const result = arrivalFormSchema.safeParse({ ...values(), sj_files: [{ id: "sel-x", file: "sj.pdf" }] });
+        const result = arrivalFormSchema.safeParse(values({ documents: [{ selection: { id: "sel-x", file: "sj.pdf" }, kind: "SURAT_JALAN" }] as unknown as ArrivalDocument[] }));
         expect(result.success).toBe(false);
     });
 
@@ -103,22 +126,60 @@ describe("arrivalFormToRequest", () => {
         expect(arrivalFormToRequest(values(), 1)).not.toHaveProperty("notes");
     });
 
+    it("AC5: leaves the SJ number and the SJ date out of the wire body when they are empty", () => {
+        const body = arrivalFormToRequest(values({ sj_number: "  ", sj_date: "" }), 1);
+        expect(body).not.toHaveProperty("sj_number");
+        expect(body).not.toHaveProperty("sj_date");
+        expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, idempotency_key: KEY }).success).toBe(true);
+    });
+
     it("keeps the chosen files out of the wire body (they travel as multipart parts)", () => {
-        const body = arrivalFormToRequest(values({ packing_list_files: [chosen("sel-pl", "pl.pdf")] }), 1);
+        const body = arrivalFormToRequest(values({ documents: [document("PACKING_LIST", "sel-pl", "pl.pdf")] }), 1);
         expect(body).not.toHaveProperty("sj_files");
         expect(body).not.toHaveProperty("packing_list_files");
     });
 });
 
+describe("splitArrivalDocuments", () => {
+    it("AC1: a Packing List document goes to packing_list_files only", () => {
+        const pl = document("PACKING_LIST", "sel-pl", "pl.pdf");
+        expect(splitArrivalDocuments([pl])).toEqual({ sj_files: [], packing_list_files: [pl.selection] });
+    });
+
+    it("AC2: a Surat Jalan document goes to sj_files only, in the order of the area", () => {
+        const first = document("SURAT_JALAN", "sel-1", "a.pdf");
+        const packing = document("PACKING_LIST", "sel-2", "b.pdf");
+        const second = document("SURAT_JALAN", "sel-3", "c.pdf");
+        expect(splitArrivalDocuments([first, packing, second])).toEqual({
+            sj_files: [first.selection, second.selection],
+            packing_list_files: [packing.selection],
+        });
+    });
+});
+
 describe("arrivalFieldForApiPath", () => {
     it("maps a wire path to its control and leaves unknown paths to the form message", () => {
-        expect(arrivalFieldForApiPath("qc_warehouse_slug")).toBe("qc_warehouse_slug");
-        expect(arrivalFieldForApiPath(["sj_number"])).toBe("sj_number");
-        expect(arrivalFieldForApiPath("expected_revision")).toBeNull();
-        expect(arrivalFieldForApiPath("sj_files")).toBe("sj_files");
-        expect(arrivalFieldForApiPath(["sj_files", 1])).toBe("sj_files");
-        expect(arrivalFieldForApiPath("packing_list_files.0")).toBe("packing_list_files");
-        expect(arrivalFieldForApiPath("payload.sj_files")).toBeNull();
-        expect(arrivalFieldForApiPath("items.0.quantity")).toBeNull();
+        const documents: ArrivalDocument[] = [];
+        expect(arrivalFieldForApiPath("qc_warehouse_slug", documents)).toBe("qc_warehouse_slug");
+        expect(arrivalFieldForApiPath(["sj_number"], documents)).toBe("sj_number");
+        expect(arrivalFieldForApiPath("expected_revision", documents)).toBeNull();
+        expect(arrivalFieldForApiPath("payload.sj_files", documents)).toBeNull();
+        expect(arrivalFieldForApiPath("items.0.quantity", documents)).toBeNull();
+    });
+
+    it("maps the arrival document path to the documents area", () => {
+        expect(arrivalFieldForApiPath("documents", [])).toBe("documents");
+        expect(arrivalFieldForApiPath(["documents"], [])).toBe("documents");
+    });
+
+    it("maps a file part to the document of its kind and index", () => {
+        const documents = [document("PACKING_LIST", "sel-1"), document("SURAT_JALAN", "sel-2"), document("SURAT_JALAN", "sel-3")];
+        expect(arrivalFieldForApiPath("sj_files.1", documents)).toBe("documents.2");
+        expect(arrivalFieldForApiPath(["sj_files", 0], documents)).toBe("documents.1");
+        expect(arrivalFieldForApiPath("packing_list_files.0", documents)).toBe("documents.0");
+    });
+
+    it("maps a file part without an index to the documents area", () => {
+        expect(arrivalFieldForApiPath("sj_files", [document("SURAT_JALAN")])).toBe("documents");
     });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldErrors } from "react-hook-form";
 import { useSetAtom } from "jotai";
 import { CircleAlert, PackageCheck, RefreshCw } from "lucide-react";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -12,25 +12,35 @@ import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { ArrivalFiles } from "@/features/qc/incoming/components/arrival-files";
-import { SJ_FILE_REQUIRED_MESSAGE } from "@/features/qc/incoming/incoming-forms";
+import type { ArrivalDocument } from "@/features/qc/incoming/incoming-forms";
 import { useQCWarehouseOptions } from "@/features/qc/incoming/use.incoming";
-import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { todayInJakarta } from "@/features/qc/qc-form";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
 import { setNotificationAtom } from "@/shared/store";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import {
+    ARRIVAL_DOCUMENT_REQUIRED_MESSAGE,
     arrivalFieldForApiPath,
     arrivalFormDefaults,
     arrivalFormSchema,
     arrivalFormToRequest,
+    splitArrivalDocuments,
     type ArrivalFormValues,
 } from "../tracking-arrival-form.schema";
 import { useFormTrackingArrival, useRefreshTracking } from "../use.tracking";
 
 const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang QC gagal dimuat.";
-const QC_SJ_DOCUMENT_REQUIRED_CODE = "QC_SJ_DOCUMENT_REQUIRED";
+const QC_ARRIVAL_DOCUMENT_REQUIRED_CODE = "QC_ARRIVAL_DOCUMENT_REQUIRED";
+
+/** The area shows one message: the rule of the list, or the message of a document that the server refused. */
+function documentsMessage(documents: FieldErrors<ArrivalFormValues>["documents"]): string | undefined {
+    if (documents?.message) return documents.message;
+    for (const entry of Object.values(documents ?? {})) {
+        if (entry && typeof entry === "object" && "message" in entry && typeof entry.message === "string") return entry.message;
+    }
+    return undefined;
+}
 
 export type TrackingArrivalSheetProps = {
     open: boolean;
@@ -65,31 +75,32 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment }: T
 
     const submit = form.handleSubmit(async (values) => {
         setConflict(null);
+        const { sj_files, packing_list_files } = splitArrivalDocuments(values.documents);
         try {
             const result = await arrive.mutateAsync({
                 poSlug,
                 shipmentSlug: shipment.slug,
                 body: arrivalFormToRequest(values, shipment.revision),
-                sj_files: values.sj_files,
-                packing_list_files: values.packing_list_files,
+                sj_files,
+                packing_list_files,
             });
-            notify({ title: "PO Tracking",message: `${label} ditandai tiba. Dokumen QC ${result.qc_incoming.code} dibuat.` });
+            notify({ title: "PO Tracking", message: `${label} ditandai tiba. Dokumen QC ${result.qc_incoming.code} dibuat.` });
             onOpenChange(false);
         } catch (error) {
             if (!(error instanceof ApiClientError)) {
                 form.setError("root", { message: "Pengiriman gagal ditandai tiba. Coba lagi." });
                 return;
             }
-            // The server code belongs to the Surat Jalan area, not to the dialog.
-            if (apiErrorCode(error) === QC_SJ_DOCUMENT_REQUIRED_CODE) form.setError("sj_files", { type: "server", message: SJ_FILE_REQUIRED_MESSAGE });
+            // The server code belongs to the document area, not to the dialog.
+            if (apiErrorCode(error) === QC_ARRIVAL_DOCUMENT_REQUIRED_CODE) form.setError("documents", { type: "server", message: ARRIVAL_DOCUMENT_REQUIRED_MESSAGE });
             else if (error.status === 409) setConflict(error.message);
-            else applyTrackingApiError(error, form.setError, arrivalFieldForApiPath);
+            else applyTrackingApiError(error, form.setError, (path) => arrivalFieldForApiPath(path, values.documents));
         }
     });
 
-    const setFiles = (field: "sj_files" | "packing_list_files") => (files: QCFileSelection[]) => {
-        form.setValue(field, files);
-        form.clearErrors(field);
+    const setDocuments = (documents: ArrivalDocument[]) => {
+        form.setValue("documents", documents);
+        form.clearErrors("documents");
         form.clearErrors("root");
     };
     const { errors } = form.formState;
@@ -166,15 +177,12 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment }: T
                                 <RefreshCw className="size-4" aria-hidden />Coba lagi
                             </Button>
                         )}
-                        <InputForm control={form.control} name="sj_number" label="Nomor SJ" required maxLength={100} error={form.formState.errors.sj_number} />
-                        <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" required error={form.formState.errors.sj_date} />
+                        <InputForm control={form.control} name="sj_number" label="Nomor SJ" maxLength={100} error={form.formState.errors.sj_number} />
+                        <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" error={form.formState.errors.sj_date} />
                         <ArrivalFiles
-                            sjFiles={form.watch("sj_files")}
-                            packingFiles={form.watch("packing_list_files")}
-                            onSjChange={setFiles("sj_files")}
-                            onPackingChange={setFiles("packing_list_files")}
-                            sjError={errors.sj_files?.message}
-                            packingError={errors.packing_list_files?.message}
+                            documents={form.watch("documents")}
+                            onChange={setDocuments}
+                            error={documentsMessage(errors.documents)}
                             disabled={locked}
                         />
                         <TextareaForm control={form.control} name="notes" label="Catatan" maxLength={2000} error={form.formState.errors.notes} />
