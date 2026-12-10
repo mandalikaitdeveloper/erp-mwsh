@@ -27,6 +27,8 @@ through `tracking_shipment_id`; nothing is copied.
 | I5 | `arrived_on` is not null exactly when the linked incoming has a receipt | service (receive transaction); migration below |
 | I6 | The incoming items equal the shipment items until the receive | service (same transaction, BR5) |
 
+QC attachment upload and delete on a linked incoming stay allowed before the receive (`qc:incoming:create`, arrival-document BR5). The attachments belong to the incoming; the shipment reads them live through `tracking_shipment_id`, so an attachment change does not raise the shipment `revision` (BE security review BE-SEC-05, accepted).
+
 I4–I6 stay service rules: a DB trigger across the purchase and QC tables would couple the two
 modules in SQL. Tests cover them (plan).
 
