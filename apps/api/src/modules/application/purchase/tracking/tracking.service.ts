@@ -4,7 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { auditIdentityOf, type AuditIdentity } from "../../../../lib/activity-logger.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, hashRequest } from "../../../../lib/idempotency.js";
-import { listDestinationWarehouseOptions } from "../../qc/internal/destination-warehouse.shared.js";
+import { listDestinationWarehouseOptions } from "../../qc/incoming/internal/incoming-destination.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {

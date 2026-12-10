@@ -17,7 +17,6 @@ export const F002_BASELINE: ReadonlySet<string> = new Set([
     "src/features/qc/handover/use.handover.ts#useHandoverCancel",
     "src/features/qc/handover/use.handover.ts#useHandoverReverse",
     "src/features/qc/incoming/use.incoming.ts#useIncomingEdit",
-    "src/features/qc/incoming/use.incoming.ts#useIncomingReceive",
     "src/features/qc/incoming/use.incoming.ts#useIncomingCount",
     "src/features/qc/incoming/use.incoming.ts#useIncomingCorrect",
     "src/features/qc/incoming/use.incoming.ts#useIncomingCancel",
