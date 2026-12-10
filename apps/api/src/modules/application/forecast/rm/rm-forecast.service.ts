@@ -173,21 +173,19 @@ export const run = async (
     return runRmForecast(prisma, body, actorEmail);
 };
 
-// S3b-2 boundary (BR22, BR25): the manual update, the safety ratio, the safety percentage, and the two resets write the
-// old RM forecast rows by slug. They take `item_id` on the wire now and hand it down as the slug, so an item id finds no
-// old RM row (404) and no item row changes before the run task moves them.
+// BR22, BR25: the manual update, the safety ratio, the safety percentage, and the two resets write item rows only.
 export const updateManual = async (
     body: Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year">> &
         Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
-    updateManualRmForecast(prisma, { ...body, rm_slug: body.item_id }, actorEmail);
+    updateManualRmForecast(prisma, body, actorEmail);
 
 export const upsertSafetyRatio = async (
     body: Required<Pick<RequestForecastRmDTO, "item_id" | "month" | "year" | "add_ss_ratio">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
-    updateSafetyRatioRm(prisma, { ...body, rm_slug: body.item_id }, actorEmail);
+    updateSafetyRatioRm(prisma, body, actorEmail);
 
 export const finalize = async (
     data: Required<Pick<RequestForecastRmDTO, "month" | "year">>,
@@ -233,7 +231,7 @@ export const upsertSafetyPercentage = async (
     body: Required<Pick<RequestForecastRmDTO, "item_id" | "safety_percentage">>,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> =>
-    upsertSafetyPercentageRm(prisma, { ...body, rm_slug: body.item_id }, actorEmail);
+    upsertSafetyPercentageRm(prisma, body, actorEmail);
 
 export const setPlanningHorizon = async (
     body: Required<Pick<RequestRmPlanningDTO, "item_ids" | "total_need_horizon">>,

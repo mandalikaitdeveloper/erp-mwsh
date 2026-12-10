@@ -234,6 +234,9 @@ describe("forecast reset paths (BR12)", () => {
     const FG_PREFIX = `${P}-fg-`;
     const fgFixture = itemForecastFixture({ prefix: FG_PREFIX });
     let fgItemId = "";
+    // S3b-2 T11: the RM reset paths write item rows, so the RM cases use an RM item (BR12).
+    const rmFixture = itemPlanningFixture(`${P}-rmreset-`);
+    let rmItemId = "";
     const app = new Hono<{ Variables: { user: RequestUser } }>();
     app.onError(errorHandler);
     app.use("*", async (c, next) => { c.set("user", { ...targetUser, is_system: true }); await next(); });
@@ -242,10 +245,12 @@ describe("forecast reset paths (BR12)", () => {
 
     const cleanFixtures = async () => {
         await fgFixture.cleanup();
+        await rmFixture.cleanup();
     };
     beforeEach(async () => {
         await cleanFixtures();
         fgItemId = (await fgFixture.createFgItem({ suffix: "1", withParam: false })).id;
+        rmItemId = (await rmFixture.createRm({ sku: `${P}-rmreset-RM` })).id;
     });
     afterAll(cleanFixtures);
 
@@ -264,11 +269,13 @@ describe("forecast reset paths (BR12)", () => {
         ["FG bulk reset", "PATCH", "/fg/bulk-reset", { item_ids: ["{item}"], month: 1, year: 2026 }],
         ["FG others bulk reset", "PATCH", "/fg/others/bulk-reset", { item_ids: ["{item}"], month: 1, year: 2026 }],
         ["RM delete period", "DELETE", `/rm/period?${q}`, null],
-        // S3b-2 (returns with the run): "RM reset by RM" and "RM bulk reset" write old RM rows by slug and the wire takes item_id.
+        // S3b-2 T11 (N5): "RM reset by RM" and "RM bulk reset" take the RM item id; "{rmitem}" stands for it.
+        ["RM reset by RM", "DELETE", `/rm/reset/{rmitem}?${q}`, null],
+        ["RM bulk reset", "PATCH", "/rm/bulk-reset", { item_ids: ["{rmitem}"], month: 1, year: 2026 }],
     ];
 
     test.each(cases)("%s: every entry names the actor with the prefix, none names the target", async (_name, method, path, body) => {
-        const fill = (text: string) => text.replaceAll("{item}", fgItemId);
+        const fill = (text: string) => text.replaceAll("{item}", fgItemId).replaceAll("{rmitem}", rmItemId);
         const res = await send(method, fill(path), body === null ? null : JSON.parse(fill(JSON.stringify(body))));
 
         expect(res.status).toBe(200);

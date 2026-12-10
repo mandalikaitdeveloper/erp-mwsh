@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import {
-    buildForecastRmKeyWhere,
+    buildForecastItemKeyWhere,
     resettableRmPeriod,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.reset.shared.js";
 
@@ -12,11 +12,12 @@ describe("resettableRmPeriod", () => {
     });
 });
 
-describe("buildForecastRmKeyWhere", () => {
-    test("builds an OR clause per (rm_id, month, year) key", () => {
-        const where = buildForecastRmKeyWhere([
-            { rm_id: "rm-1", month: 6, year: 2026 },
+// S3b-2 T11 (L234): replaces "builds an OR clause per (rm_id, month, year) key". The reset reads item keys only (BR3).
+describe("buildForecastItemKeyWhere", () => {
+    test("builds an OR clause per (item_id, month, year) key", () => {
+        const where = buildForecastItemKeyWhere([
+            { item_id: "item-1", month: 6, year: 2026 },
         ]);
-        expect(where.OR).toEqual([{ rm_id: "rm-1", month: 6, year: 2026 }]);
+        expect(where.OR).toEqual([{ item_id: "item-1", month: 6, year: 2026 }]);
     });
 });
