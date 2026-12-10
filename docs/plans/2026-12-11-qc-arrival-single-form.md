@@ -131,7 +131,14 @@ Notes:
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `acc7bc61d` (origin/main at branch creation)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): job Redis `127.0.0.1:6383` (no persistence; indexes 0–3 empty at O3)
+
+  | Owner | Worktree | Dev DB | Test DB | Redis 6383 index (dev / test) | Command scope |
+  |---|---|---|---|---|---|
+  | contract (ARC, sonnet) | `Fix-PO-QC-Incoming-flow` | `flamboyan_qcasf_contract` | `flamboyan_qcasf_contract_test` | 0 / 1 | migration, `test:migration`, `packages/shared` tests |
+  | be (BE, sonnet) | `Fix-PO-QC-Incoming-flow-be` | `flamboyan_qcasf_be` | `flamboyan_qcasf_be_test` | 2 / 3 | scoped `bun run --cwd apps/api test <path>` |
+  | fe (FE, sonnet) | `Fix-PO-QC-Incoming-flow-fe` | – | – | – | Vitest only |
+  | orchestrator O7 baseline, QA | `Fix-PO-QC-Incoming-flow` | reuses the contract slot after the tracks settle | – | 0 / 1 | full gate (parallel suite on 6380) |
 
 ## GitHub
 
@@ -153,3 +160,4 @@ Notes:
 | review PLAN r1 | – | codex:gpt-6-luna high | e456b398d | Orca dispatch ctx_d53fed68c038 | 0 | REVISE: F1 medium AC21 has no UI test; accepted: AC21 added to T15 and T16, AC5, AC7, AC8 UI tests added to T15 |
 | review PLAN r2 | – | codex:gpt-6-luna high | 959ef57aa | Orca dispatch ctx_2ad39d54ced3 | 0 | APPROVED; `docs/reviews/2026-12-11-qc-arrival-single-form-plan-r1.md` |
 | start bundle | – | user | aa3c94837 | design + plan + A1–A5 approved; mode 1 | 0 | user answer 2026-12-11; GitHub milestone #76, issues #883–#887 |
+| O3 readiness | – | claude:opus | a04013726 | createdb ×4; redis 6383; migrate deploy contract dev and test | 0 | smoke tests reused: claude sonnet orca worker pass 2026-12-10, codex gpt-6-luna orca reviewer worked in this run (DESIGN r1–r3, PLAN r1–r2), agy gemini-4-neon-high orca reviewer pass 2026-12-05 (`docs/testing/agent-transport-probes.md`); the fallback is probed again only if used |
