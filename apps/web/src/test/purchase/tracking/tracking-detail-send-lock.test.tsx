@@ -89,7 +89,7 @@ function renderDetail(poSlug = "po-a") {
 
 const detailKey = (poSlug = "po-a") => purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), poSlug);
 const refetchDetail = (poSlug = "po-a") => act(async () => { await queryClient.refetchQueries({ queryKey: detailKey(poSlug), exact: true }).catch(() => undefined); });
-const keyOf = (call: number) => (createShipmentMock.mock.calls[call]?.[1] as { idempotency_key: string }).idempotency_key;
+const keyOf = (call: number) => (createShipmentMock.mock.calls[call]?.[1] as { payload: { idempotency_key: string } }).payload.idempotency_key;
 
 /** Opens the sheet, fills one quantity and saves: the create request stays in flight until the test settles it. */
 async function startSave(post: Deferred) {

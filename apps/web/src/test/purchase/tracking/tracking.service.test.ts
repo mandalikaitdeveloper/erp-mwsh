@@ -113,32 +113,74 @@ describe("tracking.service writes", () => {
         expect(result.revision).toBe(3);
     });
 
-    test("createShipment POSTs the body", async () => {
+    const file = (name: string) => new File(["x"], name, { type: "application/pdf" });
+    const selection = (id: string, name: string) => ({ id, file: file(name) });
+
+    test("createShipment POSTs one multipart body: payload JSON text, then sj_files and packing_list_files", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment());
-        const body = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 40 }] };
-        await trackingService.createShipment("po-a", body);
-        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments", { method: "POST", json: body, throwOnUnknownOutcome: true }]]);
+        const payload = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "item-a", quantity: 40 }], sj_number: "SJ-1" };
+        const sj = selection("s1", "sj.pdf");
+        const pl = selection("p1", "pl.pdf");
+        await trackingService.createShipment("po-a", { payload, sj_files: [sj], packing_list_files: [pl] });
+        expect(calls()).toHaveLength(1);
+        const [path, init] = calls()[0] as [string, { method: string; formData: FormData; json?: unknown; throwOnUnknownOutcome: boolean }];
+        expect(path).toBe("/purchase/tracking/po-a/shipments");
+        expect(Object.keys(init).sort()).toEqual(["formData", "method", "throwOnUnknownOutcome"]);
+        expect(init.method).toBe("POST");
+        expect(init.throwOnUnknownOutcome).toBe(true);
+        expect([...init.formData.keys()]).toEqual(["payload", "sj_files", "packing_list_files"]);
+        expect(init.formData.get("payload")).toBe(JSON.stringify(payload));
+        expect(init.formData.getAll("sj_files")).toEqual([sj.file]);
+        expect(init.formData.getAll("packing_list_files")).toEqual([pl.file]);
     });
 
-    test("updateShipment PATCHes only the given body", async () => {
+    test("updateShipment PATCHes multipart with the given payload and no file part when none is chosen", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
-        const body = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
-        const result = await trackingService.updateShipment("po-a", "ship-a", body);
-        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments/ship-a", { method: "PATCH", json: body, throwOnUnknownOutcome: true }]]);
+        const payload = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01", note: "Mundur" };
+        const result = await trackingService.updateShipment("po-a", "ship-a", { payload, sj_files: [], packing_list_files: [] });
+        const [path, init] = calls()[0] as [string, { method: string; formData: FormData }];
+        expect(calls()).toHaveLength(1);
+        expect(path).toBe("/purchase/tracking/po-a/shipments/ship-a");
+        expect(init.method).toBe("PATCH");
+        expect([...init.formData.keys()]).toEqual(["payload"]);
+        expect(init.formData.get("payload")).toBe(JSON.stringify(payload));
         expect(result.revision).toBe(2);
+    });
+
+    test("a resend builds the same payload text and the same files", async () => {
+        apiFetchMock.mockResolvedValue(shipment());
+        const input = {
+            payload: { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "item-a", quantity: 40 }] },
+            sj_files: [selection("s1", "sj.pdf")],
+            packing_list_files: [],
+        };
+        await trackingService.createShipment("po-a", input);
+        await trackingService.createShipment("po-a", input);
+        const [first, second] = calls().map((call) => (call[1] as { formData: FormData }).formData);
+        expect(first?.get("payload")).toBe(second?.get("payload"));
+        expect(first?.getAll("sj_files")).toEqual(second?.getAll("sj_files"));
     });
 
     test("the shipment writes pass the identity guard and opt in to unknown outcomes", async () => {
         const guard = () => true;
         apiFetchMock.mockResolvedValueOnce(shipment()).mockResolvedValueOnce(shipment({ revision: 2 }));
-        const createBody = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 40 }] };
-        const updateBody = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
-        await trackingService.createShipment("po-a", createBody, guard);
-        await trackingService.updateShipment("po-a", "ship-a", updateBody, guard);
+        const createPayload = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "item-a", quantity: 40 }] };
+        const updatePayload = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
+        await trackingService.createShipment("po-a", { payload: createPayload, sj_files: [], packing_list_files: [] }, guard);
+        await trackingService.updateShipment("po-a", "ship-a", { payload: updatePayload, sj_files: [], packing_list_files: [] }, guard);
         expect(calls()).toEqual([
-            ["/purchase/tracking/po-a/shipments", { method: "POST", json: createBody, throwOnUnknownOutcome: true, isCurrent: guard }],
-            ["/purchase/tracking/po-a/shipments/ship-a", { method: "PATCH", json: updateBody, throwOnUnknownOutcome: true, isCurrent: guard }],
+            ["/purchase/tracking/po-a/shipments", { method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true, isCurrent: guard }],
+            ["/purchase/tracking/po-a/shipments/ship-a", { method: "PATCH", formData: expect.any(FormData), throwOnUnknownOutcome: true, isCurrent: guard }],
         ]);
+    });
+
+    test("setRemark PATCHes the remark body as JSON and returns the saved remark", async () => {
+        const saved = { remark: { text: "DP sudah dibayar", version: 2, updated_by: "buyer@test.local", updated_at: "2026-12-14T00:00:00.000Z" } };
+        apiFetchMock.mockResolvedValueOnce(saved);
+        const body = { idempotency_key: KEY, expected_version: 1, remark: "DP sudah dibayar" };
+        const result = await trackingService.setRemark("po-a", body);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/remark", { method: "PATCH", json: body }]]);
+        expect(result.remark.text).toBe("DP sudah dibayar");
     });
 
     test.each([
@@ -147,8 +189,9 @@ describe("tracking.service writes", () => {
     ])("a write response with %s is a generic status 500 API error without details", async (_name, response) => {
         const shipmentBody = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "a", quantity: 1 }] };
         const writes = [
-            () => trackingService.createShipment("po-a", shipmentBody),
-            () => trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, reference: "X" }),
+            () => trackingService.createShipment("po-a", { payload: shipmentBody, sj_files: [], packing_list_files: [] }),
+            () => trackingService.updateShipment("po-a", "ship-a", { payload: { idempotency_key: KEY, expected_revision: 1, reference: "X" }, sj_files: [], packing_list_files: [] }),
+            () => trackingService.setRemark("po-a", { idempotency_key: KEY, expected_version: 0, remark: "X" }),
             () => trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const }),
         ];
         for (const write of writes) {
@@ -160,16 +203,19 @@ describe("tracking.service writes", () => {
         }
     });
 
-    test("a cleared ETA is serialized as null in the request body at the service boundary", async () => {
+    test("a cleared ETA is serialized as null in the payload part at the service boundary", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
-        await trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, eta_date: null });
-        // One request, the intended path and method, and a body that still carries the null after serialization.
+        await trackingService.updateShipment("po-a", "ship-a", {
+            payload: { idempotency_key: KEY, expected_revision: 1, eta_date: null },
+            sj_files: [],
+            packing_list_files: [],
+        });
         expect(calls()).toHaveLength(1);
-        const [path, init] = calls()[0] as [string, { method: string; json: unknown }];
+        const [path, init] = calls()[0] as [string, { method: string; formData: FormData }];
         expect(path).toBe("/purchase/tracking/po-a/shipments/ship-a");
-        expect(Object.keys(init).sort()).toEqual(["json", "method", "throwOnUnknownOutcome"]);
+        expect(Object.keys(init).sort()).toEqual(["formData", "method", "throwOnUnknownOutcome"]);
         expect(init.method).toBe("PATCH");
-        expect(JSON.parse(JSON.stringify(init.json))).toEqual({ idempotency_key: KEY, expected_revision: 1, eta_date: null });
+        expect(JSON.parse(String(init.formData.get("payload")))).toEqual({ idempotency_key: KEY, expected_revision: 1, eta_date: null });
     });
 
     test("a cleared production date is serialized as null in the request body at the service boundary", async () => {
@@ -194,7 +240,11 @@ describe("tracking.service writes", () => {
     test("a stale revision error keeps its status and code for the caller", async () => {
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah", { success: false, code: "STALE_VERSION" }));
         await expect(
-            trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, reference: "X" }),
+            trackingService.updateShipment("po-a", "ship-a", {
+                payload: { idempotency_key: KEY, expected_revision: 1, reference: "X" },
+                sj_files: [],
+                packing_list_files: [],
+            }),
         ).rejects.toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
     });
 });

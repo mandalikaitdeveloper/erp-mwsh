@@ -13,6 +13,7 @@ import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingListSchema,
     ResponsePurchaseTrackingProductionSchema,
+    ResponsePurchaseTrackingRemarkResultSchema,
     ResponsePurchaseTrackingDestinationWarehouseListSchema,
     ResponsePurchaseTrackingShipmentListSchema,
     ResponsePurchaseTrackingShipmentSchema,
@@ -21,6 +22,7 @@ import {
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingProductionDTO,
+    type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingArrivalDTO,
@@ -28,6 +30,7 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingProductionDTO,
+    type ResponsePurchaseTrackingRemarkResultDTO,
     type ResponsePurchaseTrackingDestinationWarehouseListDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
@@ -115,16 +118,35 @@ export const setProduction = async (
         await apiFetch<unknown>(`${poPath(poSlug)}/items/${encodeURIComponent(poItemSlug)}/production`, { method: "PUT", json: body }),
     );
 
+/**
+ * One multipart request for a shipment save (shipment-arrival api.md → Shipment create and edit): the body as JSON text,
+ * then the files of the two areas. A resend of the same input builds the same parts (FS10). The selection id only tells
+ * two chosen files apart for the idempotency key; it never goes on the wire.
+ */
+export type ShipmentSaveInput<T> = {
+    payload: T;
+    sj_files: readonly QCFileSelection[];
+    packing_list_files: readonly QCFileSelection[];
+};
+
+function shipmentForm(input: ShipmentSaveInput<unknown>): FormData {
+    const formData = new FormData();
+    formData.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify(input.payload));
+    for (const { file } of input.sj_files) formData.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+    for (const { file } of input.packing_list_files) formData.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
+    return formData;
+}
+
 export const createShipment = async (
     poSlug: string,
-    body: RequestPurchaseTrackingShipmentCreateDTO,
+    input: ShipmentSaveInput<RequestPurchaseTrackingShipmentCreateDTO>,
     guard?: ReadGuard,
 ): Promise<ResponsePurchaseTrackingShipmentDTO> =>
     readResponse(
         ResponsePurchaseTrackingShipmentSchema,
         await apiFetch<unknown>(`${poPath(poSlug)}/shipments`, {
             method: "POST",
-            json: body,
+            formData: shipmentForm(input),
             throwOnUnknownOutcome: true,
             ...(guard ? { isCurrent: guard } : {}),
         }),
@@ -133,18 +155,22 @@ export const createShipment = async (
 export const updateShipment = async (
     poSlug: string,
     shipmentSlug: string,
-    body: RequestPurchaseTrackingShipmentUpdateDTO,
+    input: ShipmentSaveInput<RequestPurchaseTrackingShipmentUpdateDTO>,
     guard?: ReadGuard,
 ): Promise<ResponsePurchaseTrackingShipmentDTO> =>
     readResponse(
         ResponsePurchaseTrackingShipmentSchema,
         await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`, {
             method: "PATCH",
-            json: body,
+            formData: shipmentForm(input),
             throwOnUnknownOutcome: true,
             ...(guard ? { isCurrent: guard } : {}),
         }),
     );
+
+/** PATCH /:poSlug/remark: replaces the PO remark `Keterangan` (BR21, BR22). */
+export const setRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkDTO): Promise<ResponsePurchaseTrackingRemarkResultDTO> =>
+    readResponse(ResponsePurchaseTrackingRemarkResultSchema, await apiFetch<unknown>(`${poPath(poSlug)}/remark`, { method: "PATCH", json: body }));
 
 /**
  * Tandai Tiba: sets the arrival and creates the QC incoming of the shipment with its files in one command (receipt flow

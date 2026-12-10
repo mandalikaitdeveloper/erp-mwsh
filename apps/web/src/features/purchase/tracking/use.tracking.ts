@@ -11,10 +11,12 @@ import {
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingArrivalDTO,
+    type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingArrivalDTO,
+    type ResponsePurchaseTrackingRemarkResultDTO,
     type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -194,12 +196,15 @@ export type TrackingArrivalVariables = {
     sj_files: readonly QCFileSelection[];
     packing_list_files: readonly QCFileSelection[];
 };
-export type TrackingShipmentCreateVariables = { poSlug: string; body: WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> };
-export type TrackingShipmentUpdateVariables = {
+/** Files of a shipment save. Missing lists mean no files. The selection id tells two choices of one file apart for the key (FS10). */
+type ShipmentFiles = { sj_files?: readonly QCFileSelection[]; packing_list_files?: readonly QCFileSelection[] };
+export type TrackingShipmentCreateVariables = ShipmentFiles & { poSlug: string; body: WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> };
+export type TrackingShipmentUpdateVariables = ShipmentFiles & {
     poSlug: string;
     shipmentSlug: string;
     body: WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO>;
 };
+export type TrackingRemarkVariables = { poSlug: string; body: WithoutKey<RequestPurchaseTrackingRemarkDTO> };
 
 type TrackingShipmentCreateCommand = { kind: "create"; variables: TrackingShipmentCreateVariables };
 type TrackingShipmentUpdateCommand = { kind: "update"; variables: TrackingShipmentUpdateVariables };
@@ -236,6 +241,22 @@ export function useFormTrackingProduction() {
             command.send(variables, (key) =>
                 trackingService.setProduction(variables.poSlug, variables.poItemSlug, { ...variables.body, idempotency_key: key }),
             ),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
+        },
+    });
+}
+
+/**
+ * PO remark `Keterangan` save (BR21, BR22). A save changes the remark, the change history, and the worklist column, so
+ * every tracking query refreshes. The caller shows a 403 or a stale version (409) as an error.
+ */
+export function useFormTrackingRemark() {
+    const queryClient = useQueryClient();
+    const command = useCommandKey();
+    return useMutation<ResponsePurchaseTrackingRemarkResultDTO, ApiClientError, TrackingRemarkVariables>({
+        mutationFn: (variables) =>
+            command.send(variables, (key) => trackingService.setRemark(variables.poSlug, { ...variables.body, idempotency_key: key })),
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
         },
@@ -296,9 +317,13 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
     );
     const outcome = useCommandOutcome<TrackingShipmentCommand, ResponsePurchaseTrackingShipmentDTO, string, TrackingShipmentTarget>({
         execute: (command, key, isCurrent) => {
-            if (command.kind === "create") return trackingService.createShipment(command.variables.poSlug, { ...command.variables.body, idempotency_key: key }, isCurrent);
+            if (command.kind === "create") {
+                const { poSlug, body, sj_files = [], packing_list_files = [] } = command.variables;
+                return trackingService.createShipment(poSlug, { payload: { ...body, idempotency_key: key }, sj_files, packing_list_files }, isCurrent);
+            }
             if (command.kind === "update") {
-                return trackingService.updateShipment(command.variables.poSlug, command.variables.shipmentSlug, { ...command.variables.body, idempotency_key: key }, isCurrent);
+                const { poSlug, shipmentSlug, body, sj_files = [], packing_list_files = [] } = command.variables;
+                return trackingService.updateShipment(poSlug, shipmentSlug, { payload: { ...body, idempotency_key: key }, sj_files, packing_list_files }, isCurrent);
             }
             // ownsAttempt never hands an arrival to this hook, so this branch cannot run.
             throw new Error("An arrival attempt is not a shipment command.");

@@ -19,6 +19,7 @@ const changesMock = vi.fn();
 const setProductionMock = vi.fn();
 const createShipmentMock = vi.fn();
 const updateShipmentMock = vi.fn();
+const setRemarkMock = vi.fn();
 
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
@@ -29,12 +30,14 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     setProduction: (...args: unknown[]) => setProductionMock(...args),
     createShipment: (...args: unknown[]) => createShipmentMock(...args),
     updateShipment: (...args: unknown[]) => updateShipmentMock(...args),
+    setRemark: (...args: unknown[]) => setRemarkMock(...args),
 }));
 
 import { TRACKING_REVALIDATE, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import {
     useFormTrackingProduction,
+    useFormTrackingRemark,
     useFormTrackingShipment,
     useRefreshTracking,
     useTrackingChanges,
@@ -63,13 +66,18 @@ function wrapper({ children }: { children: ReactNode }) {
 const ACTIVE = { tab: "active" as const, page: 1, take: 25 };
 const page = (slug: string) => ({ items: [{ slug }], total: 1, page: 1, take: 25, query: ACTIVE });
 const KEY_PATTERN = /^[0-9a-f-]{36}$/;
-const keysOf = (mock: ReturnType<typeof vi.fn>, index: number) => mock.mock.calls.map((call) => (call[index] as { idempotency_key: string }).idempotency_key);
+// A shipment write sends `{ payload, sj_files, packing_list_files }`; the other writes send the body itself.
+const keysOf = (mock: ReturnType<typeof vi.fn>, index: number) =>
+    mock.mock.calls.map((call) => {
+        const arg = call[index] as { idempotency_key?: string; payload?: { idempotency_key: string } };
+        return arg.payload ? arg.payload.idempotency_key : String(arg.idempotency_key);
+    });
 
 beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     store = createStore();
     store.set(currentUserAtom, user("a"));
-    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock]) mock.mockReset();
+    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock, setRemarkMock]) mock.mockReset();
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
@@ -1000,6 +1008,35 @@ describe("useFormTrackingShipment", () => {
         expect(result.current.create.status).toBe("success");
     });
 
+    test("sends the chosen files to the service and resends the same files and key after a lost answer (FS10)", async () => {
+        createShipmentMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        await waitFor(() => expect(shipmentsMock).toHaveBeenCalledTimes(1));
+        const sj = { id: "s1", file: new File(["x"], "sj.pdf", { type: "application/pdf" }) };
+        const pl = { id: "p1", file: new File(["y"], "pl.pdf", { type: "application/pdf" }) };
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody, sj_files: [sj], packing_list_files: [pl] }).catch(() => undefined); });
+        await act(() => result.current.create.resend());
+        expect(createShipmentMock.mock.calls).toHaveLength(2);
+        for (const call of createShipmentMock.mock.calls) {
+            expect(call[0]).toBe("po-a");
+            expect(call[1]).toEqual({
+                payload: { ...createBody, idempotency_key: expect.stringMatching(KEY_PATTERN) },
+                sj_files: [sj],
+                packing_list_files: [pl],
+            });
+        }
+        expect(keysOf(createShipmentMock, 1)[0]).toBe(keysOf(createShipmentMock, 1)[1]);
+    });
+
+    test("a save without files sends empty file lists", async () => {
+        createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        await waitFor(() => expect(shipmentsMock).toHaveBeenCalledTimes(1));
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }); });
+        expect(createShipmentMock.mock.calls[0]?.[1]).toMatchObject({ sj_files: [], packing_list_files: [] });
+    });
+
     test.each([
         ["create", "PO_NOT_EDITABLE", true],
         ["create", "STALE_VERSION", false],
@@ -1072,5 +1109,44 @@ describe("useRefreshTracking", () => {
 
         detailMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
         await expect(act(() => result.current())).rejects.toBeInstanceOf(ApiClientError);
+    });
+});
+
+describe("useFormTrackingRemark (BR21, AC28, AC29)", () => {
+    const body = { expected_version: 0, remark: "Supplier minta DP 30% sebelum kirim" };
+    const vars = { poSlug: "po-a", body };
+
+    test("sends a lazily created key to setRemark and invalidates all tracking queries (detail and list) on success", async () => {
+        const uuid = vi.spyOn(crypto, "randomUUID");
+        setRemarkMock.mockResolvedValueOnce({ remark: { text: body.remark, version: 1, updated_by: "a", updated_at: "2026-12-14T00:00:00.000Z" } });
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useFormTrackingRemark(), { wrapper });
+        expect(uuid).not.toHaveBeenCalled();
+        await act(() => result.current.mutateAsync(vars));
+        expect(setRemarkMock.mock.calls).toEqual([["po-a", { ...body, idempotency_key: expect.stringMatching(KEY_PATTERN) }]]);
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: purchaseTrackingKeys.all, type: "all" });
+    });
+
+    test("reuses the key for a retry of the same payload and rotates it for a changed remark", async () => {
+        setRemarkMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
+        setRemarkMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
+        setRemarkMock.mockResolvedValueOnce({ remark: { text: "B", version: 1, updated_by: "a", updated_at: "2026-12-14T00:00:00.000Z" } });
+        const { result } = renderHook(() => useFormTrackingRemark(), { wrapper });
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync({ poSlug: "po-a", body: { ...body, remark: "B" } }); });
+        const keys = keysOf(setRemarkMock, 1);
+        expect(keys[0]).toBe(keys[1]);
+        expect(keys[2]).not.toBe(keys[1]);
+    });
+
+    test("a 403 stays an ApiClientError for the caller (AC31) and invalidates nothing", async () => {
+        setRemarkMock.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"));
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useFormTrackingRemark(), { wrapper });
+        const error = await act(() => result.current.mutateAsync(vars).catch((caught: unknown) => caught));
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 403 });
+        expect(invalidate).not.toHaveBeenCalled();
     });
 });
