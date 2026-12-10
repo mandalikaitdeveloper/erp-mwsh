@@ -104,8 +104,8 @@ CODE review (another model family): codex:gpt-6-luna medium, round 2, verdict AP
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | medium | CODE r1 s01-F1 | A chosen version without `sampling_plan_key` skipped the BR14 plan check | BE | fixed in `a5c2dd2b4` (L521) |
-| Q2 | low | API gate T30 | The T28 test read `s.incoming.id` (undefined), so its fixture matched any Incoming (false green) | BE | fixed in `77c5efcb4` (L520) |
+| Q1 | medium | CODE r1 s01-F1 | A chosen version without `sampling_plan_key` skipped the BR14 plan check | BE | fixed in `a5c2dd2b4` (L523) |
+| Q2 | low | API gate T30 | The T28 test read `s.incoming.id` (undefined), so its fixture matched any Incoming (false green) | BE | fixed in `77c5efcb4` (L522) |
 | Q3 | low | QA coverage | AC23 had no API proof that the Incoming detail shows the plan name without the standard read key | BE | fixed in `80d22783b` |
 
 ## Sign-off

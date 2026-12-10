@@ -1,4 +1,4 @@
-# L518 — Model a multi-read recovery as one state machine
+# L520 — Model a multi-read recovery as one state machine
 
 Date: 2026-12-09 · Area: frontend · Source: review · Status: active
 Keywords: recovery, 409, refresh, state machine, response order, table test, snapshot, dialog, review rounds

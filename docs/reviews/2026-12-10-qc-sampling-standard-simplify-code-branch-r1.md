@@ -23,7 +23,7 @@ s04 first ran BLOCKED: the reviewer stopped after one minute with a progress rep
 
 ## Dispositions
 
-- s01-F1 (medium, BR14): **accepted**. A decision item with `sampling_standard_slug` and no `sampling_plan_key` skipped the plan check. Fix a5c2dd2b4: the shared schema answers 422 on `sampling_plan_key`; the API reason table and the 403 cases now send the key. Lesson L521.
+- s01-F1 (medium, BR14): **accepted**. A decision item with `sampling_standard_slug` and no `sampling_plan_key` skipped the plan check. Fix a5c2dd2b4: the shared schema answers 422 on `sampling_plan_key`; the API reason table and the 403 cases now send the key. Lesson L523.
 - s02-F1 (medium, D13): **rejected**. The only writer of the name is `QCSamplingStandardNameSchema` (`packages/shared/src/qc/sampling-standard/sampling-standard.schema.ts:42`), which applies Zod `.trim()`. That is `String.prototype.trim`, which removes tabs, newlines, and every Unicode space. A name such as `	Nama	` is stored as `Nama`, so the unique index on `lower(btrim(name))` sees the same key. The index is defense in depth for writes that never pass the API.
 
 ## Candidate lessons

@@ -1,4 +1,4 @@
-# L520 — Type-check a new test before its first green run
+# L522 — Type-check a new test before its first green run
 
 Date: 2026-12-10 · Area: backend · Source: execution · Status: active
 Keywords: bun test, typecheck, tsc, undefined, prisma where, false green, fixture, DTO

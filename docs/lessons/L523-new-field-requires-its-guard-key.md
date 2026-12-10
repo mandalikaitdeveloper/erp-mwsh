@@ -1,4 +1,4 @@
-# L521 — A new choice field makes its guard key required
+# L523 — A new choice field makes its guard key required
 
 Date: 2026-12-10 · Area: backend · Source: review · Status: active
 Keywords: optional, sampling_plan_key, guard key, optimistic check, H06, old client, new field, contract, superRefine

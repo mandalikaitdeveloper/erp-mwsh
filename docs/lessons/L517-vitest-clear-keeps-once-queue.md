@@ -1,4 +1,4 @@
-# L515 — Reset mocks of a new group in beforeEach
+# L517 — Reset mocks of a new group in beforeEach
 
 Date: 2026-12-09 · Area: frontend · Source: review · Status: active
 Keywords: vitest, clearAllMocks, mockReset, mockResolvedValueOnce, once, beforeEach, leak, order

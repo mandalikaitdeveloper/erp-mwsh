@@ -1,4 +1,4 @@
-# L508 — Clear comment-only values in a copied .env.test
+# L510 — Clear comment-only values in a copied .env.test
 
 Date: 2026-12-09 · Area: tooling · Source: execution · Status: active
 Keywords: env.test, comment, parseEnvironmentFile, test-parallel, S3_ENDPOINT, worktree-env, copy, inline comment

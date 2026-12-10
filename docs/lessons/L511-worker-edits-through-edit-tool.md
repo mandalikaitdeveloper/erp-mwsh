@@ -1,4 +1,4 @@
-# L509 — Require Edit or Write in every worker spec
+# L511 — Require Edit or Write in every worker spec
 
 Date: 2026-12-09 · Area: process · Source: execution · Status: active
 Keywords: worker, spec, Edit, Write, sed -i, python, heredoc, rewrite, append

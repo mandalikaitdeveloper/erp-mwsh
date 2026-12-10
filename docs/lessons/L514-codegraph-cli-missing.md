@@ -1,4 +1,4 @@
-# L512 — Check the codegraph CLI at launch
+# L514 — Check the codegraph CLI at launch
 
 Date: 2026-12-09 · Area: tooling · Source: execution · Status: active
 Keywords: codegraph, CLI, missing, command not found, discovery, rg, launch

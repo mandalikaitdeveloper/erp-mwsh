@@ -1,4 +1,4 @@
-# L519 — Give a no-match grep gate a positive control
+# L521 — Give a no-match grep gate a positive control
 
 Date: 2026-12-09 · Area: tooling · Source: verify · Status: active
 Keywords: rg, grep, exit 1, no match, rtk, rewrite, positive control, gate, verification

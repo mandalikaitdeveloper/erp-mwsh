@@ -1,4 +1,4 @@
-# L510 — Copy every Constraints line into a worker spec
+# L512 — Copy every Constraints line into a worker spec
 
 Date: 2026-12-09 · Area: process · Source: security · Status: active
 Keywords: worker spec, template, Constraints, L214, test slot, constraint, by hand, orchestrator
