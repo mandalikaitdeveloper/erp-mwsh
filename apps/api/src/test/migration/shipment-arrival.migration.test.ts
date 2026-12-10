@@ -201,3 +201,22 @@ describe("BR21: the PO remark table", () => {
     expect(failure).toMatchObject({ code: "22001" });
   });
 });
+
+describe("BR21: the change journal target REMARK", () => {
+  const change = (target: string, operation: string): string => `
+    INSERT INTO "purchase_tracking_changes" ("id", "po_id", "target", "target_id", "operation", "idempotency_key", "request_hash",
+      "actor_id", "created_by", "after", "response")
+    VALUES (gen_random_uuid(), 'sam-po', '${target}', 'sam-po', '${operation}', gen_random_uuid(), '${HASH}', 'actor-1', 'a@test.local',
+      '{}'::jsonb, '{}'::jsonb)`;
+
+  test("accepts a REMARK / SET change row", async () => {
+    expect(await attempt(change("REMARK", "SET"))).toBeNull();
+  });
+
+  test("still refuses an unknown target", async () => {
+    expect(await attempt(change("OTHER", "SET"))).toMatchObject({
+      code: CHECK_VIOLATION,
+      constraint: "purchase_tracking_changes_target_valid",
+    });
+  });
+});

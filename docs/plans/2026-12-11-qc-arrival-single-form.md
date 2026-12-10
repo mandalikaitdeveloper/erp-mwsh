@@ -128,7 +128,7 @@ Notes:
 - Team mode: `team` (from `docs/team.md` at `origin/main`)
 - Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=mikaeladityan`
 - QA report: `docs/qa/2026-12-11-qc-arrival-single-form.md` (README → QA scope: black box AC1–AC3, AC7, AC8, AC11, AC13–AC16, AC18, AC19, AC21, AC23–AC25, AC28, AC29, AC34; white box BR1–BR23)
-- Contract SHA: `392e64820` (amended from 69b24b57d to add the `REMARK` change target; expected type errors only in `apps/api/src/modules/application/purchase/tracking/tracking.shared.ts:398` (T7 fixes) and `apps/web/src/features/purchase/tracking/tracking-change.ts:9` (T14 fixes), L115)
+- Contract SHA: `392e64820`, follow-up `bf95f632b` (optional `qc_incoming.version`; merged into the tracks before T10 and the FE fix) (amended from 69b24b57d to add the `REMARK` change target; expected type errors only in `apps/api/src/modules/application/purchase/tracking/tracking.shared.ts:398` (T7 fixes) and `apps/web/src/features/purchase/tracking/tracking-change.ts:9` (T14 fixes), L115)
 - Fork SHA (track worktrees start here): `392e64820`
 - Base commit: `acc7bc61d` (origin/main at branch creation)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): job Redis `127.0.0.1:6383` (no persistence; indexes 0–3 empty at O3)
@@ -168,3 +168,7 @@ Notes:
 | T14 | T14 | claude:sonnet | 392e64820 → 681a5ac2d | Orca ctx_2867c2ce4028: test:logic tracking 354, web gate, test:ui tracking 306, typecheck, check:parity | 0 | RED 14 failing; service tests assert exact multipart keys and call list; orchestrator rerun web typecheck 0 |
 | T7 | T7 | claude:sonnet | 392e64820 → 0ce36799b | Orca ctx_743a4f6e8fb2: sync+shippable 27 pass, regression 268 pass, api typecheck | 0 | RED twice; orchestrator rerun 27 pass; tests cover create, sync qty, version, room, rollback, parallel saves |
 | launch | T8 | claude:sonnet | 0ce36799b | Orca ctx_8de858d8a2cf (be); T15 Orca ctx_fd6daac5b432 (fe) | – | running |
+| T8 | T8 | claude:sonnet | 0ce36799b → 365060987 | Orca ctx_8de858d8a2cf: new tests 32, tracking 286, purchase+qc+forecast/rm 3280, API gate, typecheck | 0 | RED 28; orchestrator rerun tracking.write 59 pass. Accepted guesses: SJ data without a document → 422; destination without a document ignored (low, UI sends it only with documents); replay = HTTP 200 vs 201 (no `replayed` field) |
+| T15 | T15 | claude:sonnet | 681a5ac2d → 0a508677b | Orca ctx_fd6daac5b432: test:logic 323, test:ui 310, web gate, parity | 0 | RED per group; orchestrator rerun documents test 23 pass. Gap: incoming version not in the shipment DTO → contract follow-up ctx_f58169e0c0ab. File-only save resends the destination (update schema needs one changed field) — accepted low |
+| launch | T9, T16–T17 | claude:sonnet | 365060987, 0a508677b | Orca ctx_9ff5d1af5cc5 (be), ctx_89570ead1ae9 (fe) | – | running |
+| contract follow-up | T4 | claude:sonnet | fefa2069b → bf95f632b | Orca ctx_f58169e0c0ab: shared gate 2394 pass; typecheck only the 2 known lock errors | 0 | optional `qc_incoming.version` on the shipment DTO (T15 gap); new contract SHA for the tracks: bf95f632b |
