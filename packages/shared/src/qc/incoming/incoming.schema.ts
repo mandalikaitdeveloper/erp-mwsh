@@ -43,6 +43,10 @@ export type QCSignedQuantityDTO = z.infer<typeof QCSignedQuantitySchema>;
 export const QCWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string() });
 export type QCWarehouseReferenceDTO = z.infer<typeof QCWarehouseReferenceSchema>;
 
+// Destination warehouse of an incoming item or lot (part B): the stock kind comes with it.
+export const QCDestinationWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema });
+export type QCDestinationWarehouseReferenceDTO = z.infer<typeof QCDestinationWarehouseReferenceSchema>;
+
 export const QCRawMaterialReferenceSchema = z.object({
   slug: z.string(),
   code: z.string().nullable(),
@@ -175,6 +179,8 @@ export const QCIncomingItemInputSchema = z.strictObject({
   received_qty: RMStockQuantitySchema.optional(),
   over_receipt_reason: StockReasonSchema.optional(),
   supplier_batch: z.string().trim().min(1, "Batch supplier wajib diisi").max(100, "Batch supplier maksimal 100 karakter").optional(),
+  // Part B (BR14): QC may change the destination of a receive row; without it the arrival destination stays.
+  destination_warehouse_slug: StockSlugSchema.optional(),
 });
 export type QCIncomingItemInputDTO = z.input<typeof QCIncomingItemInputSchema>;
 
@@ -365,6 +371,8 @@ const QCIncomingLotResponseSchema = z.object({
   corrections: z.array(QCIncomingCorrectionResponseSchema),
   // Additive: the paired FG of the lot RM when the incoming goes to an FG warehouse.
   fg: QCFinishedGoodReferenceSchema.nullable().optional(),
+  // Additive (part B): the destination of a DIRECT lot; null or absent for an old row.
+  destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the live plan of a lot with HOLD, else the stored plan of its latest decision that is not corrected.
   // Absent when no plan exists. The list response omits it (api.md → state table).
   sampling_plan: QCSamplingPlanSchema.optional(),
@@ -381,6 +389,8 @@ const QCIncomingItemResponseSchema = z.object({
   // accepted − SJ; negative is a shortage that stays open on the PO.
   difference_qty: QCSignedQuantitySchema,
   lots: z.array(QCIncomingLotResponseSchema),
+  // Additive (part B): the destination of a DIRECT item; null or absent for an old row.
+  destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the PO item quantities of the one coverage source (receipt flow BR15).
   po_coverage: PurchaseItemQuantitiesSchema.optional(),
 });
@@ -425,7 +435,7 @@ export const ResponseQCIncomingSchema = z.object({
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
   // Additive: the arrival shipment; null for an incoming created before the release.
   shipment: z.object({ slug: z.string(), reference: z.string().nullable(), po_slug: z.string() }).nullable().optional(),
-  // Additive: LEGACY posts the receipt at physical receipt, COUNT at the count (receipt flow BR12).
+  // Additive: LEGACY posts the receipt at physical receipt, COUNT at the count (receipt flow BR12), DIRECT GOOD on the destination (part B).
   coverage_rule: QCIncomingCoverageRuleEnumSchema.optional(),
   // Additive: RM or FG (Kertas Tester to an FG warehouse); stored at create, never changes.
   destination_kind: QCDestinationKindEnumSchema.optional(),

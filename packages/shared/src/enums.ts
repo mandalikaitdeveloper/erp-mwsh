@@ -125,8 +125,8 @@ export const FGStockCondition = ["GOOD", "REJECT"] as const;
 // QC Incoming. Each array matches the Prisma enum with the same name (enum parity).
 export const QCIncomingStatus = ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"] as const;
 export const QCIncomingCorrectionKind = ["RECEIVE", "COUNT", "DECISION"] as const;
-// LEGACY: the receipt posts at physical receipt. COUNT: the receipt posts at the count.
-export const QCIncomingCoverageRule = ["LEGACY", "COUNT"] as const;
+// LEGACY: the receipt posts at physical receipt. COUNT: the receipt posts at the count. DIRECT: GOOD posts on the destination warehouse.
+export const QCIncomingCoverageRule = ["LEGACY", "COUNT", "DIRECT"] as const;
 export const QCIssueType = ["CONSUMPTION", "LOAN"] as const;
 export const QCIssuePurpose = ["SAMPLING", "CUSTOMS", "OTHER"] as const;
 export const QCIssueStatus = ["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"] as const;
@@ -222,7 +222,7 @@ export const ConditionDocumentStatusEnumSchema = z.enum(ConditionDocumentStatus)
 export const ConditionDocumentOperationEnumSchema = z.enum(ConditionDocumentOperation);
 export const QCIncomingStatusEnumSchema = z.enum(QCIncomingStatus, { error: "Status Incoming QC tidak valid" });
 export const QCIncomingCorrectionKindEnumSchema = z.enum(QCIncomingCorrectionKind, { error: "Jenis koreksi harus RECEIVE, COUNT, atau DECISION" });
-export const QCIncomingCoverageRuleEnumSchema = z.enum(QCIncomingCoverageRule, { error: "Aturan coverage harus LEGACY atau COUNT" });
+export const QCIncomingCoverageRuleEnumSchema = z.enum(QCIncomingCoverageRule, { error: "Aturan coverage harus LEGACY, COUNT, atau DIRECT" });
 export const QCIssueTypeEnumSchema = z.enum(QCIssueType, { error: "Jenis pengeluaran harus CONSUMPTION atau LOAN" });
 export const QCIssuePurposeEnumSchema = z.enum(QCIssuePurpose, { error: "Tujuan pengeluaran harus SAMPLING, CUSTOMS, atau OTHER" });
 export const QCIssueStatusEnumSchema = z.enum(QCIssueStatus, { error: "Status Goods Issue tidak valid" });

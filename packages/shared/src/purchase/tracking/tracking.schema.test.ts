@@ -23,7 +23,8 @@ import {
   ResponsePurchaseTrackingDetailSchema,
   ResponsePurchaseTrackingListSchema,
   ResponsePurchaseTrackingProductionSchema,
-  ResponsePurchaseTrackingQcWarehouseListSchema,
+  ResponsePurchaseTrackingDestinationWarehouseListSchema,
+  type ResponsePurchaseTrackingDestinationWarehouseListDTO,
   ResponsePurchaseTrackingShipmentListSchema,
   ResponsePurchaseTrackingShipmentSchema,
 } from "./tracking.schema.js";
@@ -482,7 +483,7 @@ describe("base request schemas (no refinement)", () => {
 
 describe("arrival command contract (receipt flow)", () => {
   const body = {
-    idempotency_key: KEY, expected_revision: 2, arrived_on: "2026-11-21", qc_warehouse_slug: "gudang-qc",
+    idempotency_key: KEY, expected_revision: 2, arrived_on: "2026-11-21", destination_warehouse_slug: "gudang-rm",
     sj_number: "SJ-001", sj_date: "2026-11-20", notes: "Pintu 2",
   };
 
@@ -508,9 +509,32 @@ describe("arrival command contract (receipt flow)", () => {
   });
 
   test("request refuses a missing key, revision, date, warehouse, or SJ field", () => {
-    for (const field of ["idempotency_key", "expected_revision", "arrived_on", "qc_warehouse_slug"] as const) {
+    for (const field of ["idempotency_key", "expected_revision", "arrived_on", "destination_warehouse_slug"] as const) {
       expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, [field]: undefined }).success).toBe(false);
     }
+  });
+
+  test("request accepts a Kertas Tester destination override per item (BR12, BR13)", () => {
+    const parsed = RequestPurchaseTrackingArrivalSchema.parse({
+      ...body, items: [{ po_item_slug: "poi-kt", destination_warehouse_slug: "gudang-fg" }],
+    });
+    expect(parsed.items).toEqual([{ po_item_slug: "poi-kt", destination_warehouse_slug: "gudang-fg" }]);
+  });
+
+  test("request refuses qc_warehouse_slug (strict object) and a missing destination", () => {
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, qc_warehouse_slug: "gudang-qc" }).success).toBe(false);
+    const { destination_warehouse_slug: _destination, ...withoutDestination } = body;
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse(withoutDestination).success).toBe(false);
+  });
+
+  test("request refuses duplicate po_item_slug, empty items, over 100 items, and extra item fields", () => {
+    const row = { po_item_slug: "poi-kt", destination_warehouse_slug: "gudang-fg" };
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: [row, row] }).success).toBe(false);
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: [] }).success).toBe(false);
+    const many = Array.from({ length: 101 }, (_v, index) => ({ ...row, po_item_slug: `poi-${index}` }));
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: many }).success).toBe(false);
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: [{ ...row, qty: 1 }] }).success).toBe(false);
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: [{ po_item_slug: "poi-kt" }] }).success).toBe(false);
   });
 
   test("request accepts an arrival without SJ number and SJ date (BR2)", () => {
@@ -566,24 +590,25 @@ describe("arrival command contract (receipt flow)", () => {
   });
 });
 
-// GET /qc-warehouses (receipt-flow BR17, AC22): a bare array of { slug, name }, no paging.
-describe("QC warehouse options response", () => {
-  const options = [{ slug: "gudang-qc-a", name: "Gudang QC A" }, { slug: "gudang-qc-b", name: "Gudang QC B" }];
+// GET /destination-warehouses (part B): a bare array of { slug, name, kind }, no paging.
+describe("destination warehouse options response", () => {
+  const options: ResponsePurchaseTrackingDestinationWarehouseListDTO = [{ slug: "gudang-rm", name: "Gudang RM", kind: "RM" }, { slug: "gudang-fg", name: "Gudang FG", kind: "FG" }];
 
-  test("parses an array of slug and name, and an empty array", () => {
-    expect(ResponsePurchaseTrackingQcWarehouseListSchema.parse(options)).toEqual(options);
-    expect(ResponsePurchaseTrackingQcWarehouseListSchema.parse([])).toEqual([]);
+  test("parses an array of slug, name, and kind, and an empty array", () => {
+    expect(ResponsePurchaseTrackingDestinationWarehouseListSchema.parse(options)).toEqual(options);
+    expect(ResponsePurchaseTrackingDestinationWarehouseListSchema.parse([])).toEqual([]);
   });
 
-  test("an option carries slug and name only: other fields are dropped", () => {
-    const parsed = ResponsePurchaseTrackingQcWarehouseListSchema.parse([{ slug: "gudang-qc-a", name: "Gudang QC A", stock_role: "QC_INCOMING", address: "Jl. A" }]);
-    expect(parsed).toEqual([{ slug: "gudang-qc-a", name: "Gudang QC A" }]);
+  test("an option carries slug, name, and kind only: other fields are dropped", () => {
+    const first = { slug: "gudang-rm", name: "Gudang RM", kind: "RM" } as const;
+    const parsed = ResponsePurchaseTrackingDestinationWarehouseListSchema.parse([{ ...first, stock_role: "STANDARD", address: "Jl. A" }]);
+    expect(parsed).toEqual([first]);
   });
 
-  test("refuses a missing slug or name and a non-array body", () => {
-    expect(ResponsePurchaseTrackingQcWarehouseListSchema.safeParse([{ slug: "gudang-qc-a" }]).success).toBe(false);
-    expect(ResponsePurchaseTrackingQcWarehouseListSchema.safeParse([{ name: "Gudang QC A" }]).success).toBe(false);
-    expect(ResponsePurchaseTrackingQcWarehouseListSchema.safeParse({ items: options }).success).toBe(false);
+  test("refuses a missing field, an unknown kind, and a non-array body", () => {
+    expect(ResponsePurchaseTrackingDestinationWarehouseListSchema.safeParse([{ slug: "gudang-rm", name: "Gudang RM" }]).success).toBe(false);
+    expect(ResponsePurchaseTrackingDestinationWarehouseListSchema.safeParse([{ slug: "gudang-rm", name: "Gudang RM", kind: "WIP" }]).success).toBe(false);
+    expect(ResponsePurchaseTrackingDestinationWarehouseListSchema.safeParse({ items: options }).success).toBe(false);
   });
 });
 

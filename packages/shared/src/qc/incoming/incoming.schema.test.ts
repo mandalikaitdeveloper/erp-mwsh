@@ -28,6 +28,7 @@ import {
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   QCIncomingDecisionItemInputSchema,
   QCIncomingItemInputSchema,
+  type QCDestinationWarehouseReferenceDTO,
   QCLotReferenceSchema,
   QCSamplingPlanApplicableSchema,
   QCSamplingPlanKeySchema,
@@ -383,9 +384,44 @@ describe("receive multipart parts (arrival-document api.md)", () => {
   });
 });
 
+describe("part B direct receipt", () => {
+  test("a receive row accepts destination_warehouse_slug and refuses an empty one (BR14)", () => {
+    const row = { po_item_slug: "poi-a", received_qty: 10, destination_warehouse_slug: "gudang-rm" };
+    expect(receiveRequest.safeParse({ expected_version: 1, expected_po_version: 1, idempotency_key: KEY, received_on: "2026-10-05", items: [row] }).success).toBe(true);
+    expect(QCIncomingItemInputSchema.safeParse({ ...row, destination_warehouse_slug: "" }).success).toBe(false);
+    expect(QCIncomingItemInputSchema.safeParse({ po_item_slug: "poi-a", received_qty: 10 }).success).toBe(true);
+  });
+
+  test("a DIRECT response carries the destination on the item and the lot", () => {
+    const destination: QCDestinationWarehouseReferenceDTO = { slug: "gudang-rm", name: "Gudang RM", kind: "RM" };
+    const parsed = ResponseQCIncomingSchema.parse({
+      ...incoming, coverage_rule: "DIRECT",
+      items: [{
+        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
+        destination_warehouse: destination, lots: [{ ...lot, destination_warehouse: destination }],
+      }],
+    });
+    expect(parsed.coverage_rule).toBe("DIRECT");
+    expect(parsed.items?.[0]?.destination_warehouse).toEqual(destination);
+    expect(parsed.items?.[0]?.lots[0]?.destination_warehouse).toEqual(destination);
+  });
+
+  test("an old row has a null or absent destination; an unknown kind is refused", () => {
+    const item = {
+      slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+    };
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, destination_warehouse: null }] }).success).toBe(true);
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [item] }).success).toBe(true);
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, destination_warehouse: { slug: "g", name: "G", kind: "WIP" } }] }).success).toBe(false);
+  });
+});
+
 describe("receipt flow additive and nullable fields", () => {
   test("coverage rule enum matches the Prisma enum", () => {
-    expect([...QCIncomingCoverageRule]).toEqual(["LEGACY", "COUNT"]);
+    expect([...QCIncomingCoverageRule]).toEqual(["LEGACY", "COUNT", "DIRECT"]);
+    expect(QCIncomingCoverageRuleEnumSchema.safeParse("DIRECT").success).toBe(true);
     expect(QCIncomingCoverageRuleEnumSchema.safeParse("COUNT").success).toBe(true);
     expect(QCIncomingCoverageRuleEnumSchema.safeParse("NEW").success).toBe(false);
   });
