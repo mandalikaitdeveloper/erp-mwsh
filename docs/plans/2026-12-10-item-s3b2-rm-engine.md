@@ -149,7 +149,7 @@ Notes (only decisions a skill template cannot show):
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING` (origin/staging `9e74fa0b5` at branch creation)
-- Environment per track: `PENDING` (O3 proposal: contract DBs `flamboyan_s3b2_contract`, `flamboyan_s3b2_contract_test`; be DBs `flamboyan_s3b2_be`, `flamboyan_s3b2_be_test`; Redis 6382 without persistence, feature DB 0/1, be DB 3/2; API ports 3310 feature, 3311 be; fe needs no DB)
+- Environment per track (O3, 2026-12-10): contract/feature worktree `item-s3b-rm-recommendation`: dev `flamboyan_s3b2_contract`, test `flamboyan_s3b2_contract_test`, Redis 6382 (no persistence) DB 0 dev / DB 1 test, API port 3310 (owner: contract executor, then the orchestrator in O7). be worktree `item-s3b-rm-recommendation-be` (O5): dev `flamboyan_s3b2_be`, test `flamboyan_s3b2_be_test`, Redis 6382 DB 3 dev / DB 2 test, API port 3311 (owner: be executor). fe worktree (O5): no DB, no Redis; Vitest only. Parallel full suite (O7): test Redis 6380, worker index = worker id. Each index checked with `dbsize` = 0 before use (L105)
 
 ## GitHub
 
@@ -168,3 +168,4 @@ Notes (only decisions a skill template cannot show):
 | review PLAN r2 | – | codex:gpt-6-luna medium | `1ad893cf2` | `codex exec -s read-only`, delta round | 0 | APPROVED, no findings; `docs/reviews/2026-12-10-item-s3b2-rm-engine-plan-r2.md` |
 | self-review ARC | – | claude:opus-5.5 | `1ad893cf2` | `feature-plan` checklist; `plan-checks.md` greps (`skipped_rms`, Alert text, legacy helper callers: N2, N3); `check:workflow`, `check:plan-gate` | 0 | PASS: every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; BR22–BR27 and AC27–AC33 mapped (N6); no path in two tracks; lock has no `apps/api/src/` path (L522); PRD row `designed`, `Next: USER`; board `.design-board/item-s3b2.html` |
 | start bundle | – | user | `82941c0f5` | AskUserQuestion | – | Approved docs (delta `798ce9997`) and plan; mode 1; executors contract, be, fe = claude:sonnet; N1 confirmed: 409 with FG Forecast active |
+| readiness O3 | – | claude:opus-5.5 | `00768a99a` | `createdb` ×4, `redis-server --port 6382`, `.env`/`.env.test` → s3b2 contract DBs, `prisma migrate deploy` (dev, test), `prisma generate`, `bun run build` | 0 | Smoke rows: claude:sonnet orca worker pass 2026-12-05 (Claude 2.1.332, same CLI); codex gpt-6-luna CLI read-only ran PLAN r1, r2 in this session with a clean `git status`. Orca 1.4.300 |
