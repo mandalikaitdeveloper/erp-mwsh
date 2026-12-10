@@ -39,15 +39,17 @@ describe("collapsed sidebar navigation", () => {
         expect(screen.queryByRole("link", { name: "Master RM" })).toBeNull();
         for (const name of ["FFO", "FP Import", "FP Local"]) expect(screen.getByRole("link", { name })).toBeTruthy();
     });
-    it("QA Q5 renders two Rekomendasi branches without a duplicate React key", () => {
-        // With FG forecast active, "Forecast RM" and "Sementara" both take the title "Rekomendasi" (sidebar.config.ts).
+    it("QA Q5 renders the two recommendation branches without a duplicate React key", () => {
+        // With FG forecast active, "Forecast RM" reads "Rekomendasi" and "Sementara" reads "Rekomendasi Sementara" on staging
+        // (sidebar.config.ts); the sibling key still joins the index (main PR #857, L545).
         state.location = { pathname: "/forecast/rm", search: { group: "FFO" } };
         state.permissions = [PERMISSIONS.forecastRm.read, PERMISSIONS.forecast.read];
         state.fgActive = true;
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
         try {
             render(<SidebarNav />);
-            expect(screen.getAllByText("Rekomendasi").length).toBeGreaterThan(1);
+            expect(screen.getByText("Rekomendasi")).toBeTruthy();
+            expect(screen.getByText("Rekomendasi Sementara")).toBeTruthy();
             const duplicateKeys = consoleError.mock.calls.filter((call) => String(call[0]).includes("two children with the same key"));
             expect(duplicateKeys).toEqual([]);
         } finally {

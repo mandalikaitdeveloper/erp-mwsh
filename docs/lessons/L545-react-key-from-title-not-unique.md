@@ -22,3 +22,5 @@ UI test `apps/web/src/test/layout/sidebar-nav.test.tsx` → "QA Q5 renders two R
 ## Evidence
 
 `docs/qa/2026-12-10-qc-sampling-standard-simplify.md` → Live browser QA, finding Q5; fix commit 2e1c4ae1e.
+
+Staging note (back-merge 2026-12-11): `staging` already names the Sementara branch "Rekomendasi Sementara" (`sidebar.config.ts:822`), so only the key guard and the test came over.
