@@ -45,14 +45,19 @@ import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 
 type Dialog = "receive" | "count" | "cancel" | "attach" | "issue" | "handover" | "sj" | null;
 
-function IncomingDetailView({ incoming, listSearch, recovery, receive, decisionOpen, allowDecision, openDecision, resend }: {
+function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLanded, decisionOpen, allowDecision, openDecision, resend }: {
   incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; recovery: DecisionRecovery;
   receive: ReturnType<typeof useIncomingReceive>;
+  // True once Periksa Data found the uncertain receive landed: its dialog closes as a success (FS12-1).
+  receiveLanded: boolean;
   decisionOpen: boolean; allowDecision: boolean; openDecision: () => void; resend: () => void;
 }) {
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
+  useEffect(() => {
+    if (receiveLanded) setDialog(current => (current === "receive" ? null : current));
+  }, [receiveLanded]);
   const [correction, setCorrection] = useState<IncomingCorrectionTarget | null>(null);
   const cancel = useIncomingCancel(incoming.slug);
   const correct = useIncomingCorrect(incoming.slug);
@@ -353,11 +358,18 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     setSaved("refreshing");
   });
 
-  // A received Incoming answers an uncertain receive: the attempt ends, so no resend can commit it again.
+  // A received Incoming answers an uncertain receive: the attempt ends as a confirmed success, so no resend can commit it again.
   const landed = detail.data !== undefined && detail.data.status !== "AWAITING_RECEIPT" && detail.data.status !== "CANCELLED";
+  const incomingNumber = detail.data?.incoming_number;
+  const [receiveLanded, setReceiveLanded] = useState(false);
   useEffect(() => {
-    if (landed && receiveSlot.attempt?.phase === "uncertain") receiveSlot.release(receiveSlot.attempt.key, true);
-  }, [landed, receiveSlot.attempt, receiveSlot.release]);
+    if (!landed || receiveSlot.attempt?.phase !== "uncertain") return;
+    receiveSlot.release(receiveSlot.attempt.key, true);
+    // The discard resets the local outcome of the attempt, so the dialog never reads it as still uncertain.
+    receive.discard();
+    notify({ title: "QC Incoming", message: `Incoming ${incomingNumber} diterima.` });
+    setReceiveLanded(true);
+  }, [landed, incomingNumber, receiveSlot.attempt, receiveSlot.release, receive.discard, notify]);
 
   useEffect(() => {
     if (hideDetail) {
@@ -402,7 +414,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       {receiveStale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={recoveryProps} receive={receive} decisionOpen={decisionOpen}
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={recoveryProps} receive={receive} receiveLanded={receiveLanded} decisionOpen={decisionOpen}
         allowDecision={allowDecision} openDecision={() => setDecisionOpen(true)} resend={() => {
           setDecisionOpen(true);
           void command.resend().then(result => { if (result.sent) setDecisionOpen(false); }).catch(() => undefined);

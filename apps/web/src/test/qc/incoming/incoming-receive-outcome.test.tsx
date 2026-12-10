@@ -8,6 +8,7 @@ import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/share
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { ApiClientError } from "@/lib/api";
 import { actAsOwnUserAtom, actAsTokenAtom } from "@/features/auth/auth.store";
+import { notificationAtom } from "@/shared/store";
 import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
@@ -136,6 +137,23 @@ describe("FS12-1b: DS-M07 uncertain text and Periksa Data", () => {
     await waitFor(() => expect(p.read).toHaveBeenCalledTimes(before + 1));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(p.read).toHaveBeenCalledTimes(before + 1);
+    expect(p.write).toHaveBeenCalledTimes(1);
+  });
+
+  it("CR-fe F1: Periksa Data that finds the receive landed closes the dialog with the success state", async () => {
+    const p = page();
+    await openReceive();
+    p.write.mockRejectedValueOnce(new TypeError("Lost"));
+    submit();
+    await dialog().findByText(uncertainTitle);
+    p.read.mockResolvedValue(received());
+
+    fireEvent.click(dialog().getByRole("button", { name: "Periksa Data" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(p.store.get(notificationAtom)).toEqual({ title: "QC Incoming", message: `Incoming ${received().incoming_number} diterima.` });
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    expect(screen.queryByText(uncertainTitle)).toBeNull();
     expect(p.write).toHaveBeenCalledTimes(1);
   });
 });
