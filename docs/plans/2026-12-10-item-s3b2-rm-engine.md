@@ -146,9 +146,9 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `team` (`docs/team.md` at origin/staging)
 - Positions: `SA=mikaeladityan.99@gmail.com; ARC=mikaeladityan.99@gmail.com; BE=mikaeladityan.99@gmail.com; FE=mikaeladityan.99@gmail.com; QA=mikaeladityan.99@gmail.com`
 - QA report: `docs/qa/2026-12-10-item-s3b2-rm-engine.md` (README QA scope: S3b-2 black box AC27–AC33, white box BR22–BR27)
-- Contract SHA: `PENDING`
+- Contract SHA: `7462be55d`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING` (origin/staging `9e74fa0b5` at branch creation)
+- Base commit: `9e74fa0b5` (origin/staging at branch creation)
 - Environment per track (O3, 2026-12-10): contract/feature worktree `item-s3b-rm-recommendation`: dev `flamboyan_s3b2_contract`, test `flamboyan_s3b2_contract_test`, Redis 6382 (no persistence) DB 0 dev / DB 1 test, API port 3310 (owner: contract executor, then the orchestrator in O7). be worktree `item-s3b-rm-recommendation-be` (O5): dev `flamboyan_s3b2_be`, test `flamboyan_s3b2_be_test`, Redis 6382 DB 3 dev / DB 2 test, API port 3311 (owner: be executor). fe worktree (O5): no DB, no Redis; Vitest only. Parallel full suite (O7): test Redis 6380, worker index = worker id. Each index checked with `dbsize` = 0 before use (L105)
 
 ## GitHub
@@ -169,3 +169,5 @@ Notes (only decisions a skill template cannot show):
 | self-review ARC | – | claude:opus-5.5 | `1ad893cf2` | `feature-plan` checklist; `plan-checks.md` greps (`skipped_rms`, Alert text, legacy helper callers: N2, N3); `check:workflow`, `check:plan-gate` | 0 | PASS: every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; BR22–BR27 and AC27–AC33 mapped (N6); no path in two tracks; lock has no `apps/api/src/` path (L522); PRD row `designed`, `Next: USER`; board `.design-board/item-s3b2.html` |
 | start bundle | – | user | `82941c0f5` | AskUserQuestion | – | Approved docs (delta `798ce9997`) and plan; mode 1; executors contract, be, fe = claude:sonnet; N1 confirmed: 409 with FG Forecast active |
 | readiness O3 | – | claude:opus-5.5 | `00768a99a` | `createdb` ×4, `redis-server --port 6382`, `.env`/`.env.test` → s3b2 contract DBs, `prisma migrate deploy` (dev, test), `prisma generate`, `bun run build` | 0 | Smoke rows: claude:sonnet orca worker pass 2026-12-05 (Claude 2.1.332, same CLI); codex gpt-6-luna CLI read-only ran PLAN r1, r2 in this session with a clean `git status`. Orca 1.4.300 |
+| launch | T5 | claude:sonnet (orca) | `1ae2a6537` → `7462be55d` | dispatch `ctx_1697fc83e3e7`, spec `spec-T5.md`; schema test RED → GREEN; `packages/shared gate`; `check:parity`; api and web `typecheck` | 1→0; 0; 0; api 2, web 0 | succeeded: schema test 49 pass (orchestrator reran: 49 pass), shared gate 3072 pass. Api type errors only in N3 callers: `rm-forecast.run.shared.ts:427,992`, `rm-forecast.run.shared.test.ts:617,1228,1448,1480,1481,1500` (T8). Web typecheck 0: the N3 web fixtures are untyped mocks; T16 still renames them. Transcript: no forbidden command |
+| hand-off ARC | T7 | claude:opus-5.5 | `7462be55d` → hand-off commit | PRD row `contract-locked`, `Next: BE, FE`; GitHub #860, #861 comments | – | Contract SHA `7462be55d`; N3 caller list handed to BE (T8) and FE (T16) |
