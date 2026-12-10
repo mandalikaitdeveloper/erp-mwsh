@@ -208,3 +208,5 @@ Notes:
 | review CODE branch r3 (cli) | – | codex:gpt-6-luna medium | f396b3e98 | delta bd9c67590..f396b3e98 | 0 | APPROVED |
 | live QA L10 | – | claude:haiku (subagent) | f396b3e98 | edit after the Q5 fix | 0 | PASS: no refresh failure notice, fresh reopen |
 | self-review QA | T25 | claude:opus | bf13a24f8 | QA checklist (`docs/qa/README.md` → Findings and result) | 0 | every AC1–AC34 has a BB case, every BR1–BR23 a WB row, live L1–L10 PASS; Q1 accepted risk (user at the end stop), Q2/Q4/Q5 fixed, Q3 closed; evidence without credentials |
+| self-review BE | T12 | claude:sonnet | c1bafedaf → f2b0492f5 | backend-security-review on `git diff 392e64820..HEAD -- apps/api/src/` | 0 | `docs/reviews/2026-12-11-qc-arrival-single-form-be-security.md`, Status PASS (restated row) |
+| self-review FE | T18 | claude:sonnet | 7b819f55b → 3d8520bb0 | frontend-security-review on `git diff 392e64820..HEAD -- apps/web/`; L230 table | 0 | `docs/reviews/2026-12-11-qc-arrival-single-form-fe-security.md`, Status PASS (restated row) |
