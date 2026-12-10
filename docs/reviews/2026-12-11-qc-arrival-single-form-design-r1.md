@@ -58,3 +58,16 @@ Coverage: r1 dispositions; delta of README.md, api.md, flow.md; QC receive, canc
 - F1 — accepted. flow.md: QC `PATCH` and cancel lock PO → shipment (when linked) → incoming, re-read
   `tracking_shipment_id` from the locked row, and refuse before any write. Added why the link cannot
   change inside the transaction (no unlink path after BR10).
+
+# Round 3 — reviewed commit 5b4284cd8 (delta 572fb8a4b..5b4284cd8)
+
+```text
+Verdict: APPROVED
+Summary: [Certain] Round-2 F1 is fixed: QC PATCH and cancel lock PO → shipment → incoming when linked and re-read the link from the locked row. The delta adds no visible design defect.
+Findings:
+- No findings.
+Coverage: dispositions of rounds 1 and 2; the whole delta 572fb8a4b..5b4284cd8 in flow.md; the unlink claim against BR10.
+Limitations: no tests or gates; static review of the delta only.
+```
+
+DESIGN loop closed: APPROVED at 5b4284cd8 (3 rounds, cap 5). `git status` of the review worktree was clean after every round.
