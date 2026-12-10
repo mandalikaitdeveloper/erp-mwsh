@@ -256,3 +256,4 @@ Notes:
 | review-CODE branch B | r2 | codex:gpt-6-luna (medium), cli | a5732f7e3 | CODE, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-branch-partb-r2.md` |
 | review-QA final | r1 | codex:gpt-6-luna (medium), cli | 64ced63cd | QA final review | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-qa-final-r1.md` |
 | self-review QA | T43 | claude:opus (QA) | 64ced63cd | docs/qa/README.md checklist | pass | every AC has a BB case, every BR a WB row, every finding a status; sign-off written |
+| finish | O8 | claude:opus | c9a9adb43 | branch-finish checks (protected branch, commit messages, workflow); git push; gh.ts pr create --draft | done | draft PR #879; CI not monitored (billing); screenshots to attach by hand from .design-board/qa/po-arrival-document-open-po/shots-b/ |
