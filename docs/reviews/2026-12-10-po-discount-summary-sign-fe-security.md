@@ -25,5 +25,5 @@ Coverage (owasp.md): Access control n/a (no route or key change) · Injection n/
 unchanged · Race conditions n/a (display only) · N+1 / HTTP N+1 none (no API call added) · Sensitive data none.
 
 Remediation: none needed
-Re-review: PENDING
+Re-review: `bun run check:security -- --base ef111a377 --head HEAD` → security-quality: PASS (5 changed files, 1 security scope(s))
 Status: PASS
