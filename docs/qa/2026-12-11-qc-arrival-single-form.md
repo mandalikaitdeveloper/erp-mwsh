@@ -3,7 +3,7 @@
 Date: 2026-12-11 · Branch: `feature/qc-arrival-single-form` · Plan: [2026-12-11-qc-arrival-single-form](../plans/2026-12-11-qc-arrival-single-form.md)
 Modules: [purchase/shipment-arrival](../modules/purchase/shipment-arrival/README.md), neighbors [purchase/tracking](../modules/purchase/tracking/README.md), [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md), [qc/arrival-document](../modules/qc/arrival-document/README.md)
 Head commit: `310a3cc12` (reviewed code head `bd9c67590`; later commits are docs only) · Team mode: team · QA holder: mikaeladityan
-Result: PENDING (live browser QA not yet added) · Sign-off: pending
+Result: PASS · Sign-off: pending (QA final review round)
 
 ## Environment
 
@@ -174,7 +174,24 @@ W1-F1 (pre-check after the DDL, medium) is fixed in `7cdaf221d` with a new test;
 
 ## Live browser QA (2026-12-11)
 
-Pending: the orchestrator adds the live results from .design-board/qa/qc-arrival-single-form/live-qa-report.md.
+Environment: web `http://localhost:3031` and API `:3020` from this worktree; database `flamboyan_qcasf_qa` (a clone of the development database plus every migration of the branch); local MinIO `127.0.0.1:9100` bucket `erp-qa`; Orca embedded browser, narrow pane (368 px wide). Login used the QA account of the credentials file; no credential is in this report. Runner: Haiku subagent; the orchestrator checked the screenshots of L6, L8, L9, and L10. Full log: `.design-board/qa/qc-arrival-single-form/live-qa-report.md`, screenshots in `.design-board/qa/qc-arrival-single-form/shots/`.
+
+Run 1 failed at login (the account password of an older QA database) and run 2 failed at L3 with "Failed to upload file" (502: the worktree `.env` pointed at the cloud storage). Both were environment issues, fixed by a QA password hash in the QA database and the local MinIO. Run 2 found Q4 and Q5.
+
+| ID | AC | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|
+| L1 | AC1, AC13 | PO POI20261121001: "Tambah Pengiriman", Laut (SEA), 10 Pcs, ETA 9 Des 2026, no document | Toast without a QC document; card without "Tandai Tiba" | "Pengiriman disimpan."; no "Tandai Tiba", no QC code | PASS | `shots/L1-03-after-save.png` |
+| L2 | AC3 | Ubah: Packing List file, Gudang tujuan, no Tanggal Kirim; Simpan | Field error on Tanggal Kirim; no QC document | "Tanggal Kirim wajib diisi jika ada dokumen"; sheet open | PASS | `shots/L2-06-tanggal-kirim-error.png` |
+| L3 | AC2 | Ubah: Packing List, Tanggal Kirim 8 Des 2026, GRM Manukan; Simpan | Toast with the QC code; card step Di QC | "Pengiriman disimpan. Dokumen QC QCI-202612-00001 dibuat."; Di QC ✓ | PASS | `shots/R2-L3-02-after-save.png`, `shots/R2-L3-04-card.png` |
+| L4 | AC15, AC16 | ETA 10 Des 2026 without Catatan; then "Kapal ditunda supplier" | Field error; then saved with the history row | "Catatan wajib diisi jika Tanggal Kirim atau ETA diubah"; Riwayat "ETA: 9 Des 2026 → 10 Des 2026", note shown | PASS | `shots/L4-02-catatan-error.png`, `shots/L4-05-riwayat-detail.png` |
+| L5 | AC28, AC34, AC23, AC25 | Keterangan "Supplier minta DP 30% sebelum kirim"; open the list | Section text; list ETA, ATA "-", Terlambat, Keterangan one line + full text | ETA 10 Des 2026, ATA "-", "TERLAMBAT 1 HARI", Keterangan truncated, opens in full | PASS | `shots/L5-02-keterangan-saved.png`, `shots/R2-L5-01-list.png`, `shots/L5-04-keterangan-open.png` |
+| L6 | AC24, AC14, AC18 | QC list; open QCI-202612-00001; Terima Fisik | Dalam Perjalanan + ETA + Terlambat; no Batal; dialog lists the Packing List and asks SJ | "DALAM PERJALANAN"; no "Batal"; "Dokumen tersimpan: packing-list-qa.pdf · Packing List", Nomor SJ and Tanggal SJ required | PASS | `shots/R2-L6-01-list.png`, `shots/R2-L6-02-detail.png`, `shots/R2-L6-03-terima-fisik-dialog.png` |
+| L7 | AC20 | Terima Fisik with receive date 7 Des 2026 (ship date 8 Des) | Field error; nothing received | "Tanggal terima tidak boleh sebelum tanggal kirim 2026-12-08." | PASS | `shots/R2-L7-03-submit-error.png` |
+| L8 | AC21 | Receive date 11 Des 2026, Tanggal SJ 8 Des, SJ file | Status moves on; card Tiba + ATA; list ATA, no Terlambat | "HITUNG KUANTITAS"; card "Tiba ✓", ATA 11 Des 2026; list ATA 11 Des 2026, "Tidak ada" | PASS | `shots/R2-L8-02-after-receive.png`, `shots/R2-L8-03-tracking-card.png`, `shots/R2-L8-04-list.png` |
+| L9 | AC9 | Ubah on the received shipment | Lock note; dates and quantities read-only | "Sudah diterima QC. Hanya Metode, Referensi, dan Catatan yang dapat diubah."; dates and quantity disabled | PASS | `shots/R2-L9-01-received-sheet.png` |
+| L10 | Q5 | After the fix 14c4e631e: Ubah the received shipment, Referensi "REF-QA-10", Simpan; open again | No refresh failure notice; fresh data on reopen | Toast "Pengiriman disimpan."; no notice; reopen shows "REF-QA-10" | PASS | `shots/R3-L10-01-after-save.png`, `shots/R3-L10-02-reopen.png` |
+
+Observation (not a finding): after `Terima Fisik` the KPI header shows "Dalam QC 10 Pcs" and "Diterima 10 Pcs" together while the lot waits for the count. That is the existing quantity rule of the receipt flow (BR15) and arrival-document part B, unchanged by this branch.
 
 ## Findings
 
@@ -182,17 +199,20 @@ Found while mapping. None blocks the result.
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB7, BB19, WB7 | Test titles reuse AC numbers of older modules. `T/tracking.read.test.ts` "AC25: shipped above the net ordered quantity shows the excess and flags EXCESS_SHIPPED" collides with AC25 of this module (ETA and ATA). `WQ/incoming-receive-dialog.test.tsx` "AC7"–"AC11" and `QA/attachment.service.test.ts` "AC13"/"AC14" use arrival-document numbers. A grep for an AC number mixes two meanings. The tests prove the right rules; the titles mislead. | BE, FE | open (traceability only) |
-| Q2 | low | BB22, WB16 | AC22 says the history keeps the 2026-12-09 arrival. The migration test asserts the `arrived_on` values only. It has no assertion that a `purchase_tracking_changes` row stays. The data SQL writes no change row, so the claim holds by reading the SQL (`migration.sql:55-62`), not by a test. | BE | open |
-| Q3 | low | WB11 | BR11 (no shipment cancel or delete) is a negative rule. Its only proof is the route inventory test. A new route with another name would fail that test, which is the intended guard. | – | open (no action needed) |
+| Q1 | low | BB7, BB19, WB7 | Test titles reuse AC numbers of older modules. `T/tracking.read.test.ts` "AC25: shipped above the net ordered quantity shows the excess and flags EXCESS_SHIPPED" collides with AC25 of this module (ETA and ATA). `WQ/incoming-receive-dialog.test.tsx` "AC7"–"AC11" and `QA/attachment.service.test.ts` "AC13"/"AC14" use arrival-document numbers. A grep for an AC number mixes two meanings. The tests prove the right rules; the titles mislead. | BE, FE | accepted risk (low): the titles name the AC of the module each test belongs to; renaming old tests is churn outside the scope; listed for the user at the end stop |
+| Q2 | low | BB22, WB16 | AC22 says the history keeps the 2026-12-09 arrival. The migration test asserts the `arrived_on` values only. It has no assertion that a `purchase_tracking_changes` row stays. The data SQL writes no change row, so the claim holds by reading the SQL (`migration.sql:55-62`), not by a test. | ARC | fixed in f396b3e98 (the migration test seeds an old change row and asserts it stays) |
+| Q3 | low | WB11 | BR11 (no shipment cancel or delete) is a negative rule. Its only proof is the route inventory test. A new route with another name would fail that test, which is the intended guard. | – | closed: not a defect; the route inventory test is the intended guard of a negative rule |
+
+| Q4 | low | Live run 2, L3 | The storage error texts of `apps/api/src/lib/s3.ts` were English ("Failed to upload file") and the screens showed them. Pre-existing on `main`. | BE | fixed in 58419e6b6 ("Gagal mengunggah file. Coba lagi.") |
+| Q5 | medium | Live run 2, L3 and L4 | After a successful shipment edit the detail showed "Pengiriman tersimpan. Data terbaru gagal dimuat." The save refresh targeted the shipment read of the closing sheet; the cancelled fetch counted as not fresh (L526). | FE | fixed in 14c4e631e; live L10 PASS; CODE review r3 APPROVED |
 
 No high or medium finding is open. No BR or AC lacks a proving test.
 
 ## Sign-off
 
-- [x] Every BB and WB row is PASS (50 BB, 23 WB).
+- [x] Every BB, WB, and live row is PASS (50 BB, 23 WB, 10 live).
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
-- [ ] Live browser QA rows added and PASS (pending).
+- [x] Live browser QA rows added and PASS (L1–L10).
 
 Sign-off: pending

@@ -202,3 +202,8 @@ Notes:
 | review CODE branch r1 (cli) result | – | codex:gpt-6-luna medium | b9a3fb302 | 4 slices | 0 | W2, W3 APPROVED; W1-F1 medium (pre-check after DDL) accepted; W1-F2, W4-F1 low doc fixes 6b5ee1b61; `docs/reviews/2026-12-11-qc-arrival-single-form-code-branch-r1.md` |
 | migration fix | – | claude:sonnet | 6b5ee1b61 → 7cdaf221d | Orca ctx_efc464a79701: contract DBs recreated by the orchestrator; migrate deploy + status, test:migration 540 pass, parity | 0 | pre-check first; new test: a raised pre-check leaves no column and no table (RED → GREEN) |
 | review CODE branch r2 (cli) | – | codex:gpt-6-luna medium | bd9c67590 | delta | 0 | APPROVED |
+| T23, T24 | T23, T24 | claude:sonnet | 310a3cc12 → 37f6b0091 | Orca ctx_2ed63cebcbf4: QA report from tests | 0 | 50 BB, 23 WB PASS; Q1–Q3 low |
+| live QA | T23 | claude:haiku (subagent) | 37f6b0091 | Orca browser, web :3031, API :3020, DB flamboyan_qcasf_qa, MinIO :9100 | 0 | run 1 login (env), run 2 L3 storage (env) + Q4, Q5; run 3 L1–L9 PASS; orchestrator checked shots |
+| QA fixes | – | claude:sonnet | 37f6b0091 → 14c4e631e, 58419e6b6, f396b3e98 | Orca ctx_be82831d83ed: web gate 4730, test:ui tracking 352, api me+attachment 217, test:migration 540 | 0 | Q5 root cause L526 (RED → GREEN); Q4 Indonesian storage texts; Q2 history row asserted |
+| review CODE branch r3 (cli) | – | codex:gpt-6-luna medium | f396b3e98 | delta bd9c67590..f396b3e98 | 0 | APPROVED |
+| live QA L10 | – | claude:haiku (subagent) | f396b3e98 | edit after the Q5 fix | 0 | PASS: no refresh failure notice, fresh reopen |
