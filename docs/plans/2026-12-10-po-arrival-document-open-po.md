@@ -137,7 +137,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-10, A1–A3 included). Part B: `PENDING` (start bundle B)
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-10, A1–A3 included). Part B: `1` (start bundle B approved by the user 2026-12-10, A4–A7 included)
 - Transport: `orca` (workers); reviewers on the `cli` reviewer row from design review r2 on, because Orca cut the reviewer's `worker_done` body (design review r1 record)
 - Orchestrator: `claude:opus` (this Orca chat)
 - Doc author: `claude:opus` (orchestrator; SA and ARC)
@@ -166,7 +166,7 @@ Notes:
 ## GitHub
 
 - Milestone: #75
-- Issues: contract #868, be #869, fe #870, docs #871, qa #872
+- Issues: contract #868, be #869, fe #870, docs #871, qa #872; part B: contract #874, be #875, fe #876, docs #877, qa #878
 - Branch cleanup: ask after merge (repo setting off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger

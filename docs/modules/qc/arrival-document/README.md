@@ -369,7 +369,7 @@ RM-1 60 kg, KT-1 50 pcs.
 - Scope: semua di branch ini, setelah peringatan risiko (user).
 - ASSUMPTION A4: QC goods issue (sampling consumption, loan) of a new-flow lot takes GOOD stock of the lot's destination warehouse, under BR19.
 - ASSUMPTION A5: the Kertas Tester conversion at `Terima Fisik` uses the pair of handover-to-fg BR2 unchanged: `raw_materials.paired_fg_id`, quantity 1:1, whole numbers only (`qc/handover/internal/fg-pair.shared.ts`, `qc.shared.ts:297`; corrected after the code check: no multiplier).
-- ASSUMPTION A7 (needs the user's approval in start bundle B): a new-flow arrival keeps `qc_incomings.qc_warehouse_id` (the place of its QC documents, A6): the arrival takes the active QC_INCOMING warehouse; with more than one, the first by name. Purchasing no longer picks it.
+- ASSUMPTION A7 (approved by the user in start bundle B, 2026-12-10): a new-flow arrival keeps `qc_incomings.qc_warehouse_id` (the place of its QC documents, A6): the arrival takes the active QC_INCOMING warehouse; with more than one, the first by name. Purchasing no longer picks it.
 - Q10 (design board): Q1=A Object Page + anchor bar, Q2=A compact item table with a stacked progress bar, Q3=A shipment cards with status steps, Q4=A timeline with a filter (user: "DEFAULT").
 - ASSUMPTION A6: the QC warehouse stays the place of the QC documents (incoming, lots, attachments) of the new flow; it holds no stock of new-flow incomings.
 
