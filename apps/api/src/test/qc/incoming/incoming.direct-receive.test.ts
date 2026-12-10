@@ -252,12 +252,13 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
         const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
         // 1000 kg exceeds the PO remainder; the refusal comes after the ATA write.
         const request = { ...receiveLinked(linked, jakartaDate(-1)), items: [{ po_item_slug: linked.po.po_item_slugs[0]!, received_qty: 1000 }] };
+        const before = await shipmentOf(linked.shipment.id);
 
         await expect(incomingService.receive(linked.incoming.slug, request, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH" });
 
         const shipment = await shipmentOf(linked.shipment.id);
         expect(shipment.arrived_on).toBeNull();
-        expect(shipment.revision).toBe(linked.shipment.revision + 1);
+        expect(shipment.revision).toBe(before.revision);
     });
 
     test("N3: the receive waits for a held shipment lock and then finishes", async () => {
