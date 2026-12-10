@@ -10,8 +10,12 @@ Result: PASS (every BB and WB row) · Sign-off: pending (end stop, QA holder mik
 - Bun 1.4.5. The branch merged `origin/main` at `b15fa9e38` (PR #879, PO arrival document and DIRECT lots).
 - PostgreSQL: `flamboyan_qcss_merge` (development) and `flamboyan_qcss_merge_test`; never production.
 - Redis: port 6383 (development index 0, test index 1); the parallel suite uses port 6380, one index per worker.
-- Black box uses the API through `app.request` and the service boundary, and jsdom UI tests (Vitest). This follows the QA of
-  PR #753 for the same module. No live browser run: the testing policy needs the user's yes for browser or E2E work.
+- Black box uses the API through `app.request` and the service boundary, and jsdom UI tests (Vitest), as in the QA of
+  PR #753. A live browser run followed on 2026-12-11 after the user said yes (section Live browser QA).
+- Live run: API `localhost:3030`, web `localhost:3031` (Vite dev), database `flamboyan_qcss_live_test` (seeded by the
+  DIRECT fixture: one PCS lot received 60, counted 58; "Umum AQL 4,0" default and "Kritis AQL 1,0"). Orca embedded browser
+  driven by a claude-haiku subagent, screenshots checked by the orchestrator. Evidence folder (not in the repository):
+  `.design-board/qa/qc-sampling-standard-simplify/` (`live-qa-report.md`, `shots/`).
 - Accounts per role: test tokens from `encryptAccess` and `staffActor` with the named permission keys; no password.
 
 ## Black box
@@ -58,6 +62,27 @@ evidence names the test that runs it.
 | BB35 | merge (BR11) | main | DIRECT PCS lot, decide without a version | Default plan stored, `was_default` true | As expected | PASS | `incoming.direct-sampling.test.ts` → "T28 a DIRECT lot decided without a version …" |
 | BB36 | BR14 (review s01-F1) | negative | Decision with a chosen version and reason, without `sampling_plan_key` | 422 on `sampling_plan_key`; nothing stored | As expected | PASS | `incoming.sampling-decision.test.ts` → "T13 a direct request with %s: 422 VALIDATION_ERROR; nothing stored" (row "a version and a reason without sampling_plan_key"); `incoming.schema.test.ts` → "CODE branch r1 s01-F1 (BR14) …" |
 | BB37 | merge (arrival-document FS12-1) | state | Detail page with an uncertain receive, then "Periksa Data" | The receive attempt outlives the dialog; a landed receive closes as success | As expected | PASS | `incoming-receive-outcome.test.tsx` → "FS12-1: receive outcome on the incoming detail page", "FS12-1b: Periksa Data reloads the incoming detail once"; `use.incoming.test.tsx` → "FS12-1: a resend of a lost receive sends the same key and the same payload" (test:ui 840 pass on the merged page) |
+
+## Live browser QA (2026-12-11)
+
+Runs 1 and 2 used a fixture account without a profile row: `GET /api/app/me` answered 401, so the UI held no permission
+keys and hid "Buat Versi Baru" and failed the direct load of the Incoming detail. That was test data, not product code
+(Q4). Run 3 used the same account with a profile and explicit keys.
+
+| ID | AC | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|
+| LB1 | AC26 | Open Standar Sampling | "Umum AQL 4,0" Terbit + Default; "Kritis AQL 1,0" Terbit | As expected; after LB2 also "Uji QA AQL 2,5" Terbit | PASS | `shots/L1-list-before.png`, `shots/R3-R3-list-labels.png` |
+| LB2 | AC6, AC8 | "Buat Versi Baru" with empty fields; then "Uji QA AQL 2,5", AQL 2,5, save, "Terbitkan" | Refusal; then Terbit without Default | "Nama versi wajib diisi", "Nilai AQL wajib dipilih"; then Terbit | PASS | `shots/R3-R2-empty-name-refusal.png`, `shots/R3-R2-published.png` |
+| LB3 | AC9 | "Jadikan Default" on "Kritis AQL 1,0", then back to "Umum AQL 4,0" | The Default mark moves each time | As expected (two `set-default` 200 in the API log) | PASS | `shots/L3-list-after-kritis-default.png`, `shots/L3-list-after-umum-default.png` |
+| LB4 | AC10, AC11 | Open the default; archive and restore "Uji QA AQL 2,5" | No "Arsipkan" on the default; Arsip, then Terbit | As expected | PASS | `shots/R3-R3-umum-default-no-arsipkan.png`, `shots/R3-R3-uji-qa-archived.png`, `shots/R3-R3-uji-qa-restored.png` |
+| LB5 | AC13 | Open the DIRECT Incoming by URL (direct load) | Detail loads; the PCS lot plan shows the default name and n / Ac / Re | "Umum AQL 4,0", "13 pcs · Ac 1 / Re 2"; direct load twice OK | PASS | `shots/L5-sampling-plan-text.png`, `shots/R3-R1-direct-goto-1.png` |
+| LB6 | AC14, AC16 | "Keputusan Kualitas": lot version "Kritis AQL 1,0", empty reason, GOOD 55, REJECT 3, Simpan; then reason, Simpan | "Alasan wajib diisi", nothing sent; then saved | As expected; the lot line showed "Sampel 13 pcs · Ac 0 / Re 1"; one `POST …/decisions` 201 | PASS | `shots/L6-reason-required-refusal.png`, `shots/L6-after-save-success.png` |
+| LB7 | AC17, merge BR18 | "Riwayat"; database read of the stored plan and the stock | "Kritis AQL 1,0" without Default, the reason; REJECT on the destination | "Alasan standar: Supplier baru, uji QA"; plan row Kritis, n 13, Ac 0, `was_default` false; Gudang RM A GOOD 55, REJECT 3 | PASS | `shots/L7-riwayat-tab.png`; `psql` on the QA database |
+
+Console: React "Encountered two children with the same key" with the key `Rekomendasi`. The source is
+`apps/web/src/components/layout/sidebar-nav.tsx:196` (`key={item.title ?? idx}`) with more than one "Rekomendasi" menu
+item (`sidebar.config.ts:786`). This branch does not change either line (Q5). Three "skipToken" errors came only in run 1,
+while `/api/app/me` answered 401; run 3 had none.
 
 ## White box
 
@@ -107,6 +132,8 @@ CODE review (another model family): codex:gpt-6-luna medium, round 2, verdict AP
 | Q1 | medium | CODE r1 s01-F1 | A chosen version without `sampling_plan_key` skipped the BR14 plan check | BE | fixed in `a5c2dd2b4` (L523) |
 | Q2 | low | API gate T30 | The T28 test read `s.incoming.id` (undefined), so its fixture matched any Incoming (false green) | BE | fixed in `77c5efcb4` (L522) |
 | Q3 | low | QA coverage | AC23 had no API proof that the Incoming detail shows the plan name without the standard read key | BE | fixed in `80d22783b` |
+| Q4 | – | Live run 1, 2 | The fixture account had no profile row, so `/api/app/me` answered 401 and the UI showed no keys | QA (test data) | resolved in the QA database; not a product defect |
+| Q5 | low | Live console | Duplicate React key `Rekomendasi` in the sidebar (`sidebar-nav.tsx:196`); pre-existing on `main`, outside this branch | FE | open, outside scope; reported to the user |
 
 ## Sign-off
 
@@ -114,4 +141,4 @@ CODE review (another model family): codex:gpt-6-luna medium, round 2, verdict AP
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending; the QA holder signs at the end stop. A live browser run was not done (testing policy: browser only after the user says yes).
+QA sign-off: pending; the QA holder signs at the end stop. Live browser QA LB1–LB7 PASS on 2026-12-11.
