@@ -73,7 +73,7 @@ let optionsError = false;
 vi.mock("@/features/qc/incoming/use.incoming", () => ({
     useDestinationWarehouseOptions: () => ({
         options: [{ value: "gudang-rm-a", label: "Gudang RM A" }],
-        finishGoodsOptions: [],
+        finishGoodsOptions: [{ value: "gudang-fg-a", label: "Gudang FG A" }],
         isLoading: false,
         emptyMessage: null,
         isError: optionsError,
@@ -451,5 +451,39 @@ describe("TrackingArrivalSheet", () => {
             expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeTruthy();
             expect(onOpenChange).not.toHaveBeenCalledWith(false);
         });
+    });
+});
+
+describe("TrackingArrivalSheet Kertas Tester destinations (AC30, AC31)", () => {
+    // Item-a is a Kertas Tester with an active pair (paired_fg); item-b has no pair.
+    const pairedRow = ResponsePurchaseTrackingShipmentSchema.parse(
+        shipment({
+            reference: "SJ-OASE-0001",
+            revision: 3,
+            items: [
+                { po_item_slug: "item-a", rm_code: "KT-1", rm_name: "Kertas Tester 1", unit: "KG", quantity: 600, arrival_room_qty: 1000, paired_fg: { slug: "fg-kt-1", name: "FG KT-1" } },
+                { po_item_slug: "item-b", rm_code: "RM-B", rm_name: "Bahan B", unit: "KG", quantity: 300, arrival_room_qty: 500, paired_fg: null },
+            ],
+        }),
+    );
+
+    test("AC31: only rows with a paired FG offer FG warehouses", () => {
+        view(signInWith(WRITER_PERMISSIONS), pairedRow);
+        const select = screen.getByLabelText("Tujuan Kertas Tester 1");
+        expect(within(select).getByRole("option", { name: "Gudang FG A" })).toBeTruthy();
+        expect(screen.queryByLabelText("Tujuan Bahan B")).toBeNull();
+    });
+
+    test("AC30: a Kertas Tester row set to Gudang FG A sends items[] with that destination", async () => {
+        mutateAsync.mockResolvedValueOnce(ARRIVED);
+        view(signInWith(WRITER_PERMISSIONS), pairedRow);
+        chooseWarehouse();
+        fireEvent.change(screen.getByLabelText("Tujuan Kertas Tester 1"), { target: { value: "gudang-fg-a" } });
+        choose(docInput(), fileOf("sj.pdf"));
+        submit();
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+        expect(mutateAsync.mock.calls[0]?.[0].body).toEqual(
+            expect.objectContaining({ destination_warehouse_slug: "gudang-rm-a", items: [{ po_item_slug: "item-a", destination_warehouse_slug: "gudang-fg-a" }] }),
+        );
     });
 });

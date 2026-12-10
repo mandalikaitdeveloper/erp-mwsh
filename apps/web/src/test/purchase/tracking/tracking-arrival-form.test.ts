@@ -3,6 +3,7 @@ import { RequestPurchaseTrackingArrivalSchema, ResponsePurchaseTrackingShipmentS
 import {
     arrivalFieldForApiPath,
     arrivalFormDefaults,
+    arrivalFormFromAttempt,
     arrivalFormSchema,
     arrivalFormToRequest,
     splitArrivalDocuments,
@@ -20,6 +21,7 @@ const values = (overrides: Partial<ArrivalFormValues> = {}): ArrivalFormValues =
     sj_number: "SJ-OASE-0001",
     sj_date: "2026-11-12",
     notes: "",
+    item_destinations: {},
     documents: [document("SURAT_JALAN")],
     ...overrides,
 });
@@ -33,6 +35,7 @@ describe("arrival form defaults", () => {
             sj_number: "SJ-OASE-0001",
             sj_date: "2026-11-12",
             notes: "",
+            item_destinations: {},
             documents: [],
         });
     });
@@ -54,6 +57,10 @@ describe("arrival form defaults", () => {
 describe("arrivalFormSchema", () => {
     it("accepts a complete form", () => {
         expect(arrivalFormSchema.safeParse(values()).success).toBe(true);
+    });
+
+    it("AC30: accepts a Kertas Tester row with an FG warehouse next to the RM destination", () => {
+        expect(arrivalFormSchema.safeParse(values({ item_destinations: { "item-a": "gudang-fg-a" } })).success).toBe(true);
     });
 
     it("AC29: requires one destination warehouse and shows the Gudang tujuan message", () => {
@@ -125,6 +132,23 @@ describe("arrivalFormToRequest", () => {
         expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, idempotency_key: KEY }).success).toBe(true);
     });
 
+    it("AC30: sends items[] with the FG warehouse of a Kertas Tester row and keeps the RM destination", () => {
+        const body = arrivalFormToRequest(values({ item_destinations: { "item-a": "gudang-fg-a" } }), 3);
+        expect(body).toEqual({
+            expected_revision: 3,
+            arrived_on: "2026-11-21",
+            destination_warehouse_slug: "gudang-rm-a",
+            items: [{ po_item_slug: "item-a", destination_warehouse_slug: "gudang-fg-a" }],
+            sj_number: "SJ-OASE-0001",
+            sj_date: "2026-11-12",
+        });
+        expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, idempotency_key: KEY }).success).toBe(true);
+    });
+
+    it("AC30: a row that keeps the Gudang tujuan and a row left empty add no items entry", () => {
+        expect(arrivalFormToRequest(values({ item_destinations: { "item-a": "gudang-rm-a", "item-b": "" } }), 3)).not.toHaveProperty("items");
+    });
+
     it("leaves out empty notes", () => {
         expect(arrivalFormToRequest(values(), 1)).not.toHaveProperty("notes");
     });
@@ -184,5 +208,16 @@ describe("arrivalFieldForApiPath", () => {
 
     it("maps a file part without an index to the documents area", () => {
         expect(arrivalFieldForApiPath("sj_files", [document("SURAT_JALAN")])).toBe("documents");
+    });
+
+    it("AC31: maps a refused destination of item 1 to the row of that item", () => {
+        expect(arrivalFieldForApiPath("items.1.destination_warehouse_slug", [], ["item-a", "item-b"])).toBe("item_destinations.item-b");
+    });
+});
+
+describe("arrivalFormFromAttempt", () => {
+    it("AC30: a restored attempt shows the FG warehouse of its Kertas Tester row", () => {
+        const body = arrivalFormToRequest(values({ item_destinations: { "item-a": "gudang-fg-a" } }), 3);
+        expect(arrivalFormFromAttempt(body, [], []).item_destinations).toEqual({ "item-a": "gudang-fg-a" });
     });
 });

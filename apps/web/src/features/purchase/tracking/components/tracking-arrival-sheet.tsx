@@ -27,6 +27,7 @@ import {
     arrivalFormFromAttempt,
     arrivalFormSchema,
     arrivalFormToRequest,
+    arrivalItemDestinations,
     splitArrivalDocuments,
     type ArrivalFormValues,
 } from "../tracking-arrival-form.schema";
@@ -96,6 +97,9 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
         values: restoredValues,
         resetOptions: { keepDefaultValues: true },
     });
+    // BR13: a Kertas Tester row offers the shipment's RM destination (the default) and the FG warehouses.
+    const shipmentDestination = form.watch("destination_warehouse_slug");
+    const rowDestinationOptions = [...warehouses.options.filter((option) => option.value === shipmentDestination), ...warehouses.finishGoodsOptions];
 
     // A restored sheet closes when its own command is confirmed by a send elsewhere. Its form would otherwise offer the
     // same shipment again with a new key.
@@ -114,7 +118,7 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
     const fail = (error: ApiClientError) => {
         if (apiErrorCode(error) === QC_ARRIVAL_DOCUMENT_REQUIRED_CODE) form.setError("documents", { type: "server", message: ARRIVAL_DOCUMENT_REQUIRED_MESSAGE });
         else if (error.status === 409) setConflict(error.message);
-        else applyTrackingApiError(error, form.setError, (path) => arrivalFieldForApiPath(path, form.getValues("documents")));
+        else applyTrackingApiError(error, form.setError, (path) => arrivalFieldForApiPath(path, form.getValues("documents"), arrivalItemDestinations(form.getValues()).map((row) => row.po_item_slug)));
     };
 
     // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) is held by the slot
@@ -230,9 +234,20 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
                         <h2 className="text-sm font-bold">Item Pengiriman</h2>
                         <ul className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 p-3 text-xs">
                             {shipment.items.map((item) => (
-                                <li key={item.po_item_slug}>
+                                <li key={item.po_item_slug} className="flex flex-col gap-2">
                                     {item.rm_name} · {formatQuantity(item.quantity)}{item.unit ? ` ${item.unit}` : ""}
                                     {item.arrival_room_qty !== undefined && ` · Dapat tiba ${formatQuantity(item.arrival_room_qty)}${item.unit ? ` ${item.unit}` : ""}`}
+                                    {item.paired_fg && (
+                                        <SelectForm
+                                            control={form.control}
+                                            name={`item_destinations.${item.po_item_slug}`}
+                                            label={`Tujuan ${item.rm_name}`}
+                                            disabled={locked}
+                                            options={rowDestinationOptions}
+                                            placeholder="Sama dengan Gudang tujuan"
+                                            error={form.formState.errors.item_destinations?.[item.po_item_slug]}
+                                        />
+                                    )}
                                 </li>
                             ))}
                         </ul>

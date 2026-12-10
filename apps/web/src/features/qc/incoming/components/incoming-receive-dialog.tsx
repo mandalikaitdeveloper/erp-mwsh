@@ -285,7 +285,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                           name={`destinations.${item.po_item_slug}`}
                           control={form.control}
                           label={`Tujuan ${item.rm.name}`}
-                          options={destinationWarehouses.options}
+                          // BR14: a Kertas Tester item with a paired FG may also go to an FG warehouse (BR13).
+                          options={item.paired_fg ? [...destinationWarehouses.options, ...destinationWarehouses.finishGoodsOptions] : destinationWarehouses.options}
                           placeholder="Pilih gudang tujuan"
                           isLoading={destinationWarehouses.isLoading}
                           error={destinationWarehouses.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : undefined}

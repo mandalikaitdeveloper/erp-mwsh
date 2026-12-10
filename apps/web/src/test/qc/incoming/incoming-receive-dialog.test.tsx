@@ -274,3 +274,42 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
     expect(dialog().queryByLabelText("Tujuan Bahan A")).toBeNull();
   });
 });
+
+describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => {
+  // The paired item keeps its RM destination and may move to an FG warehouse (BR13, BR14).
+  const pairedIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+    ...storedSjIncoming(),
+    coverage_rule: "DIRECT",
+    items: [{ ...directItem, paired_fg: { slug: "fg-kt-1", name: "FG KT-1" } }],
+  });
+
+  it("AC31: only a Kertas Tester item offers FG warehouses in its Tujuan select", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+
+    const select = await destinationSelect("Tujuan Bahan A");
+    expect(within(select).queryByRole("option", { name: "Gudang FG A" })).toBeNull();
+  });
+
+  it("AC31: a Kertas Tester item with a paired FG offers the FG warehouse in its Tujuan select", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={pairedIncoming()} />, { wrapper });
+
+    const select = await destinationSelect("Tujuan Bahan A");
+    expect(within(select).getByRole("option", { name: "Gudang FG A" })).toBeTruthy();
+  });
+
+  it("AC32: a Kertas Tester item can move to an FG warehouse at Terima Fisik", async () => {
+    receiveMock.mockResolvedValueOnce(pairedIncoming());
+    const { wrapper } = setupQueryClient();
+    const onOpenChange = vi.fn();
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={pairedIncoming()} />, { wrapper });
+
+    fireEvent.change(await destinationSelect("Tujuan Bahan A"), { target: { value: "gudang-fg-a" } });
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1].items).toEqual([expect.objectContaining({ po_item_slug: "po-item-a", destination_warehouse_slug: "gudang-fg-a" })]);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+});
