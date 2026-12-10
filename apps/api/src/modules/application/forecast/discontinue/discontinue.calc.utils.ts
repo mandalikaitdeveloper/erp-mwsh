@@ -63,6 +63,7 @@ export const computeAnchorNeeds = (
 export type DiscontinueLossValues = {
     stock: number;
     open_po: number;
+    in_qc: number;
     need: number;
     need_to_buy: number;
     remaining: number;
@@ -74,15 +75,20 @@ export type DiscontinueLossValues = {
 const value = (quantity: Prisma.Decimal, unitPrice: Prisma.Decimal | null): number | null =>
     unitPrice === null ? null : quantity.mul(unitPrice).toDecimalPlaces(VALUE_DECIMALS, Prisma.Decimal.ROUND_HALF_UP).toNumber();
 
-/** BR6: one loss row. Negative stock or Open PO counts as 0; a missing price gives null values (BR7). */
-export const computeLossRow = (input: { stock: number; openPo: number; need: Prisma.Decimal; unitPrice: Prisma.Decimal | null }): DiscontinueLossValues => {
+/**
+ * BR6, BR8: one loss row. Negative stock, Di QC, or Open PO counts as 0; a missing price gives null values (BR7).
+ * Supply = stock + Di QC + Open PO (BR8, A3): the goods in QC become stock, so they also count in `remaining`.
+ */
+export const computeLossRow = (input: { stock: number; openPo: number; inQc: number; need: Prisma.Decimal; unitPrice: Prisma.Decimal | null }): DiscontinueLossValues => {
     const stock = Prisma.Decimal.max(0, input.stock);
     const openPo = Prisma.Decimal.max(0, input.openPo);
-    const needToBuy = Prisma.Decimal.max(0, input.need.sub(stock).sub(openPo));
-    const remaining = Prisma.Decimal.max(0, stock.sub(input.need));
+    const inQc = Prisma.Decimal.max(0, input.inQc);
+    const needToBuy = Prisma.Decimal.max(0, input.need.sub(stock).sub(inQc).sub(openPo));
+    const remaining = Prisma.Decimal.max(0, stock.add(inQc).sub(input.need));
     return {
         stock: stock.toNumber(),
         open_po: openPo.toNumber(),
+        in_qc: inQc.toNumber(),
         need: input.need.toNumber(),
         need_to_buy: needToBuy.toNumber(),
         remaining: remaining.toNumber(),
@@ -102,9 +108,12 @@ export const sumLoss = (rows: DiscontinueLossValues[]): { remaining_value: numbe
 /** Work Order quantity scale, DECIMAL(18,2). */
 const WORK_ORDER_DECIMALS = 2;
 
-/** BR8: recommendation = max(0, total need − stock − Open PO), rounded half-up to the Work Order scale. */
-export const recommendationOf = (totalNeed: Prisma.Decimal, stock: number, openPo: number): Prisma.Decimal =>
-    Prisma.Decimal.max(0, totalNeed.sub(Math.max(0, stock)).sub(Math.max(0, openPo)))
+/**
+ * BR8: recommendation = max(0, total need − stock − Di QC − Open PO), rounded half-up to the Work Order scale.
+ * Negative supply counts as 0.
+ */
+export const recommendationOf = (totalNeed: Prisma.Decimal, stock: number, inQc: number, openPo: number): Prisma.Decimal =>
+    Prisma.Decimal.max(0, totalNeed.sub(Math.max(0, stock)).sub(Math.max(0, inQc)).sub(Math.max(0, openPo)))
         .toDecimalPlaces(WORK_ORDER_DECIMALS, Prisma.Decimal.ROUND_HALF_UP);
 
 export type DiscontinueRates ={ usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null };

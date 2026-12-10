@@ -302,10 +302,18 @@ describe("PurchaseOrderDetail", () => {
         heldPermissions.add(PERMISSIONS.purchase.localRead);
         render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED" }} />, { wrapper });
 
-        const link = screen.getByRole("link", { name: /lihat pelacakan/i });
+        const link = screen.getByRole("link", { name: /lihat po tracking/i });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
         expect(link.getAttribute("data-params")).toBe(JSON.stringify({ poSlug: "po-a" }));
         expect(link.getAttribute("data-search")).toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "active" })));
+    });
+
+    test("AC23: the PO detail header link reads Lihat PO Tracking", () => {
+        heldPermissions.add(PERMISSIONS.purchase.trackingRead);
+        heldPermissions.add(PERMISSIONS.purchase.localRead);
+        render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED" }} />, { wrapper });
+
+        expect(screen.getByRole("link", { name: "Lihat PO Tracking" })).toBeTruthy();
     });
 
     test("opens tracking history for a RECEIVED PO", () => {
@@ -313,7 +321,7 @@ describe("PurchaseOrderDetail", () => {
         heldPermissions.add(PERMISSIONS.purchase.localRead);
         render(<PurchaseOrderDetail po={{ ...po, status: "RECEIVED" }} />, { wrapper });
 
-        expect(screen.getByRole("link", { name: /lihat pelacakan/i }).getAttribute("data-search"))
+        expect(screen.getByRole("link", { name: /lihat po tracking/i }).getAttribute("data-search"))
             .toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "history" })));
     });
 
@@ -322,7 +330,7 @@ describe("PurchaseOrderDetail", () => {
         heldPermissions.add(PERMISSIONS.purchase.localRead);
         render(<PurchaseOrderDetail po={{ ...po, status: "CANCELLED" }} />, { wrapper });
 
-        expect(screen.getByRole("link", { name: /lihat pelacakan/i }).getAttribute("data-search"))
+        expect(screen.getByRole("link", { name: /lihat po tracking/i }).getAttribute("data-search"))
             .toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "history" })));
     });
 
@@ -331,14 +339,14 @@ describe("PurchaseOrderDetail", () => {
         heldPermissions.add(PERMISSIONS.purchase.localRead);
         render(<PurchaseOrderDetail po={{ ...po, status }} />, { wrapper });
 
-        expect(screen.queryByRole("link", { name: /lihat pelacakan/i })).toBeNull();
+        expect(screen.queryByRole("link", { name: /lihat po tracking/i })).toBeNull();
     });
 
     test("hides tracking link without tracking read access", () => {
         heldPermissions.add(PERMISSIONS.purchase.localRead);
         render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED" }} />, { wrapper });
 
-        expect(screen.queryByRole("link", { name: /lihat pelacakan/i })).toBeNull();
+        expect(screen.queryByRole("link", { name: /lihat po tracking/i })).toBeNull();
     });
 
     test("shows the manual-quantity reason under the line matched by item slug (AC9)", () => {

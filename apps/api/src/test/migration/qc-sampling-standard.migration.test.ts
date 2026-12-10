@@ -109,8 +109,8 @@ const SIMPLIFY_MIGRATIONS = [
     "20261206125745_qc_sampling_standard",
     "20261206174748_qc_sampling_plan_published_standard",
 ].map((folder) => new URL(`../../../prisma/migrations/${folder}/migration.sql`, import.meta.url));
-const SIMPLIFY_ENUMS = new URL("../../../prisma/migrations/20261209100000_qc_sampling_standard_simplify_enums/migration.sql", import.meta.url);
-const SIMPLIFY = new URL("../../../prisma/migrations/20261209100100_qc_sampling_standard_simplify/migration.sql", import.meta.url);
+const SIMPLIFY_ENUMS = new URL("../../../prisma/migrations/20261210090000_qc_sampling_standard_simplify_enums/migration.sql", import.meta.url);
+const SIMPLIFY = new URL("../../../prisma/migrations/20261210090100_qc_sampling_standard_simplify/migration.sql", import.meta.url);
 
 describe("20261209100000 and 20261209100100 qc_sampling_standard_simplify on data from before the change (plan 2026-12-09 N1)", () => {
     const scratch = new Client({ connectionString: env.DATABASE_URL });

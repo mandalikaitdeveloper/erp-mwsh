@@ -38,9 +38,11 @@ import {
     useIncomingList,
     useIncomingMutationSession,
     useIncomingReceive,
+    useIncomingReceiveSlot,
     useIncomingSamplingPlans,
 } from "@/features/qc/incoming/use.incoming";
 import { invalidatedKeys, keySet, PURCHASE_KEYS, RM_STOCK_KEYS, setupQueryClient } from "../qc.render";
+import { selectQCFile } from "@/features/qc/qc-file-selection";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const LISTS = ["qc.incoming", "list"];
@@ -233,14 +235,6 @@ describe("incoming mutation hooks", () => {
             service: incomingService.edit,
             args: (vars: object, key: string) => ["inc-1", { ...vars, idempotency_key: key }],
             keys: [LISTS, DETAIL, ...PURCHASE_KEYS],
-        },
-        {
-            name: "useIncomingReceive",
-            hook: () => useIncomingReceive("inc-1"),
-            vars: receiveVars,
-            service: incomingService.receive,
-            args: (vars: object, key: string) => ["inc-1", { ...vars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RM_STOCK_KEYS],
         },
         {
             name: "useIncomingCount",
@@ -439,24 +433,76 @@ describe("incoming idempotency and conflicts", () => {
         expect(bodies.every((sent) => !("sessionId" in sent))).toBe(true);
     });
 
-    it("retries the same payload with the same key and uses a new key for the next action", async () => {
+    it("FS12-1: a resend of a lost receive sends the same key and the same payload", async () => {
         const { wrapper } = setupQueryClient();
-        const { result } = renderHook(() => useIncomingReceive("inc-1"), { wrapper });
+        const { result } = renderHook(() => {
+            const slot = useIncomingReceiveSlot();
+            return useIncomingReceive("inc-1", slot);
+        }, { wrapper });
         vi.mocked(incomingService.receive).mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
         await act(async () => {
-            await result.current.mutateAsync(receiveVars).catch(() => undefined);
+            await result.current.submit(receiveVars).catch(() => undefined);
         });
         await act(async () => {
-            await result.current.mutateAsync(receiveVars);
+            await result.current.resend();
+        });
+
+        const calls = vi.mocked(incomingService.receive).mock.calls;
+        expect(calls).toHaveLength(2);
+        expect(calls[1]?.[1]).toEqual(calls[0]?.[1]);
+    });
+
+    it.each(["QC_DESTINATION_NOT_ALLOWED", "WAREHOUSE_STOCK_ROLE_INVALID"])("BRB-F1: a resend rejected with %s is a confirmed failure that unlocks the receive", async (code) => {
+        const { wrapper } = setupQueryClient();
+        const { result } = renderHook(() => {
+            const slot = useIncomingReceiveSlot();
+            return useIncomingReceive("inc-1", slot);
+        }, { wrapper });
+        vi.mocked(incomingService.receive)
+            .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+            .mockRejectedValueOnce(new ApiClientError(422, "Gudang tujuan tidak valid", { code }));
+
+        await act(async () => {
+            await result.current.submit(receiveVars).catch(() => undefined);
         });
         await act(async () => {
-            await result.current.mutateAsync(receiveVars);
+            await result.current.resend().catch(() => undefined);
+        });
+
+        expect(result.current.canResend).toBe(false);
+        expect(result.current.postReplayRejection).not.toBeNull();
+        act(() => {
+            expect(result.current.acknowledge(result.current.postReplayRejection?.key ?? "")).toBe(true);
+        });
+        expect(result.current.status).toBe("failure");
+        expect(result.current.isSaving).toBe(false);
+    });
+
+    it("FS10: a receive whose files changed after a confirmed rejection sends a new key", async () => {
+        const { wrapper } = setupQueryClient();
+        const { result } = renderHook(() => {
+            const slot = useIncomingReceiveSlot();
+            return useIncomingReceive("inc-1", slot);
+        }, { wrapper });
+        vi.mocked(incomingService.receive).mockRejectedValueOnce(new ApiClientError(400, "Status berubah", { code: "QC_STATE_INVALID" }));
+        const first = { ...receiveVars, sj_number: "SJ-1", sj_date: "2026-10-16", sj_files: [selectQCFile(new File(["a"], "a.pdf"))] };
+
+        await act(async () => {
+            await result.current.submit(first).catch(() => undefined);
+        });
+        const failed = result.current.firstSendFailure;
+        expect(failed).not.toBeNull();
+        act(() => {
+            result.current.acknowledge(failed!.key);
+        });
+        await act(async () => {
+            await result.current.submit({ ...first, sj_files: [selectQCFile(new File(["b"], "b.pdf"))] });
         });
 
         const keys = vi.mocked(incomingService.receive).mock.calls.map(([, body]) => body.idempotency_key);
-        expect(keys[1]).toBe(keys[0]);
-        expect(keys[2]).not.toBe(keys[0]);
+        expect(keys).toHaveLength(2);
+        expect(keys[1]).not.toBe(keys[0]);
     });
 
     it("reloads the detail and lists on 409 so the next attempt sends the current version", async () => {

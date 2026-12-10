@@ -103,6 +103,8 @@ export const cleanupQcIncoming = async (): Promise<void> => {
     await prisma.purchaseTrackingChange.deleteMany({ where: poFilter });
     await prisma.purchaseTrackingShipmentItem.deleteMany({ where: poFilter });
     await prisma.purchaseTrackingShipment.deleteMany({ where: poFilter });
+    // Receipt items link the stock movements of the receive (HOLD, and GOOD or FG of a DIRECT receive); delete them first.
+    await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } } } } });
     const ktFgs = await prisma.finishGood.findMany({ where: { code: { startsWith: KT_FG_PREFIX } }, select: { id: true } });
     const ktFgIds = ktFgs.map(({ id }) => id);
     await prisma.stockMovement.deleteMany({ where: { entity_type: "FG", entity_id: { in: ktFgIds } } });
@@ -110,8 +112,6 @@ export const cleanupQcIncoming = async (): Promise<void> => {
     await prisma.rawMaterial.updateMany({ where: { paired_fg_id: { in: ktFgIds } }, data: { paired_fg_id: null } });
     const rms = await prisma.rawMaterial.findMany({ where: { barcode: { startsWith: RECEIPT_PREFIX } }, select: { id: true } });
     const rmIds = rms.map(({ id }) => id);
-    // Receipt items link the QC HOLD movements; delete them before the movements.
-    await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } } } } });
     await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds }, correction_of_id: { not: null } } });
     await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds } } });
     await prisma.rMStock.deleteMany({ where: { rm_id: { in: rmIds } } });
@@ -156,7 +156,10 @@ const ARRIVAL_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin",
  */
 export const createArrivalWithFile = async (
     ctx: QcContext,
-    over: { sj_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser } = {},
+    over: {
+        sj_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser; sj_data?: false;
+        destination_warehouse_slug?: string; items?: Array<{ po_item_slug: string; destination_warehouse_slug: string }>;
+    } = {},
 ) => {
     fakeS3Storage();
     const poFixture = { ...ctx.po, category: "LOCAL" as const, supplier_slug: "", supplier_name: "" };
@@ -165,14 +168,21 @@ export const createArrivalWithFile = async (
         shipped_on: new Date("2026-11-10T00:00:00.000Z"),
         items: ctx.po.po_item_ids.map((_id, index) => ({ index, qty: over.qty ?? 60 })),
     });
+    // `sj_data: false` is the Packing List only arrival of BR2 (no SJ number, no SJ date).
+    const sjData = over.sj_data === false ? {} : {
+        sj_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+        sj_date: jakartaDate(),
+    };
     const { arrival } = await arriveShipment(ctx.po.po_slug, shipment.slug, {
         idempotency_key: crypto.randomUUID(),
         expected_revision: 1,
         arrived_on: jakartaDate(),
-        qc_warehouse_slug: ctx.qcWarehouse.slug,
-        sj_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
-        sj_date: jakartaDate(),
+        destination_warehouse_slug: over.destination_warehouse_slug ?? ctx.destination.slug,
+        ...(over.items ? { items: over.items } : {}),
+        ...sjData,
     }, over.actor ?? ARRIVAL_ACTOR, over.files ?? arrivalFiles());
+    // Old flow on purpose (BR20): the count and decision tests of this fixture keep the COUNT rule of a part A arrival.
+    await prisma.qCIncoming.update({ where: { slug: arrival.qc_incoming.slug }, data: { coverage_rule: "COUNT" } });
     const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
     return { incoming, shipment, arrival };
 };

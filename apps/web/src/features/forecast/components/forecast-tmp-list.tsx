@@ -6,7 +6,7 @@ import { useAuthQuery } from "@/features/auth/use.auth";
 import { getForecastGroupColors } from "./forecast-group-colors";
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Search, Play, Lock, LockOpen, Printer } from "lucide-react";
+import { Search, Play, Printer } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,11 +21,9 @@ import { TableLoadError } from "@/components/table-load-error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { useActionUnfinalizeForecast, useForecastQuery } from "../use.forecast";
+import { useForecastQuery } from "../use.forecast";
 import { useForecastTmpTableState } from "../use.forecast-tmp";
 import { RunForecastDialog } from "./run-dialog";
-import { FinalizeForecastDialog } from "./finalize-dialog";
-import { UnfinalizeForecastDialog } from "./unfinalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
@@ -54,23 +52,19 @@ const STATUS_OPTIONS = [
 function useForecastDialogs() {
     const [runOpen, setRunOpen] = useState(false);
     const [runRow, setRunRow] = useState<ResponseForecastDTO | null>(null);
-    const [finalizeOpen, setFinalizeOpen] = useState(false);
-    const [unfinalizeOpen, setUnfinalizeOpen] = useState(false);
     const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastDTO | null>(null);
     const [resetRow, setResetRow] = useState<ResponseForecastDTO | null>(null);
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
 
     return {
         runOpen, setRunOpen, runRow, setRunRow,
-        finalizeOpen, setFinalizeOpen,
-        unfinalizeOpen, setUnfinalizeOpen,
         safetyRatioRow, setSafetyRatioRow,
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
     };
 }
 
-/** Temporary copy of ForecastList: every number leaves out Safety Stock Toko and Gudang (docs/plans/2026-12-08-forecast-fg-tmp.md). */
+/** Temporary copy of ForecastList: no Toko and Gudang, the Top 6 safety boost, no Finalize (docs/plans/2026-12-08-forecast-fg-tmp.md). */
 export function ForecastTmpList() {
     usePageTitle("Forecast FG (Sementara)");
     const { user } = useAuthQuery();
@@ -82,13 +76,10 @@ export function ForecastTmpList() {
     const { data: forecasts, meta, isLoading, isError, refetch } = useForecastQuery(table.queryParams);
     const {
         runOpen, setRunOpen, runRow, setRunRow,
-        finalizeOpen, setFinalizeOpen,
-        unfinalizeOpen, setUnfinalizeOpen,
         safetyRatioRow, setSafetyRatioRow,
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
     } = useForecastDialogs();
-    const unfinalize = useActionUnfinalizeForecast();
     const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: "forecast.fg", query: table.queryParams });
     const { rowSelection, onRowSelectionChange: setRowSelection } = reportSelection;
     const report = useActionForecastReport(false);
@@ -171,7 +162,7 @@ export function ForecastTmpList() {
                         Forecast FG (Sementara)
                     </h1>
                     <p className="text-sm text-muted-foreground font-medium">
-                        Forecast FG tanpa Safety Stock Toko dan Gudang.
+                        Forecast FG tanpa Safety Stock Toko dan Gudang, dengan %Safety +100 untuk Top 6.
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -179,16 +170,6 @@ export function ForecastTmpList() {
                     <Button size="sm" variant="outline" className="font-bold" disabled={reportBlocked} onClick={() => void report.printPdf(reportOptions("ALL"))}>
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>
-                    {fgForecastActive && <Can perm={PERMISSIONS.forecast.finalize}>
-                        <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" disabled={isLoading || meta?.period_finalized === true} onClick={() => setFinalizeOpen(true)}>
-                            <Lock className="h-4 w-4 mr-2" /> {meta?.period_finalized ? "Sudah Finalized" : "Finalize Periode"}
-                        </Button>
-                    </Can>}
-                    {fgForecastActive && <Can perm={PERMISSIONS.forecast.unfinalize}>
-                        <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" disabled={isLoading} onClick={() => setUnfinalizeOpen(true)}>
-                            <LockOpen className="h-4 w-4 mr-2" /> Unfinalize Periode
-                        </Button>
-                    </Can>}
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.run}>
                         <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={() => { setRunRow(null); setRunOpen(true); }}>
                             <Play className="h-4 w-4 mr-2" /> Run Forecast
@@ -350,16 +331,6 @@ export function ForecastTmpList() {
                 open={runOpen} onOpenChange={setRunOpen}
                                 fg_slug={runRow?.fg_slug} fg_name={runRow?.fg_name}
                 horizon={table.horizon} onRunCompleted={table.applyRunView}
-            />
-            <UnfinalizeForecastDialog
-                open={unfinalizeOpen} onOpenChange={setUnfinalizeOpen}
-                scopeLabel="Forecast FG" month={table.start_month} year={table.start_year}
-                isPending={unfinalize.isPending}
-                onConfirm={() => unfinalize.mutate({ month: table.start_month, year: table.start_year }, { onSuccess: () => setUnfinalizeOpen(false) })}
-            />
-            <FinalizeForecastDialog
-                open={finalizeOpen} onOpenChange={setFinalizeOpen}
-                defaultMonth={table.start_month} defaultYear={table.start_year}
             />
             <SafetyRatioDialog
                 open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)}

@@ -9,7 +9,8 @@ export function rmMasterRedirectGroup(group: RmPlanningGroupDTO | undefined, fgF
 
 export function rmPlanningNavigation(pathname: string, search: unknown, group: RmNavigationGroup) {
     const parsed = QueryForecastRmSchema.safeParse(search);
-    const current = pathname === "/forecast/rm" && parsed.success ? parsed.data : {};
+    // Recommendation Sementara (/forecast/rm-tmp) keeps its filters the same way.
+    const current = (pathname === "/forecast/rm" || pathname === "/forecast/rm-tmp") && parsed.success ? parsed.data : {};
     const nextGroup = group === "ALL" ? undefined : group;
     return { ...current, ...(current.group !== nextGroup ? { sortBy: undefined, sortOrder: nextGroup ? "desc" as const : "asc" as const } : {}), group: nextGroup, page: 1 };
 }

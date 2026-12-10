@@ -105,7 +105,7 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
             {
                 onSettled: () => { submitting.current = false; },
                 onSuccess: () => {
-                    notify({ title: "Pelacakan PO", message: `Progres produksi ${base.rm.name} disimpan.` });
+                    notify({ title: "PO Tracking",message: `Progres produksi ${base.rm.name} disimpan.` });
                     onOpenChange(false);
                 },
                 onError: (error) => {

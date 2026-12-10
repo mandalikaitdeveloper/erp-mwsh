@@ -457,7 +457,7 @@
     },
     {
       "name": "RBAC",
-      "description": "Manajemen RBAC: Division \u2192 Position \u2192 Role \u2192 Account \u2192 Permission. Base: /api/app/rbac. Docs: docs/application/rbac/README.md",
+      "description": "Manajemen RBAC: Division → Position → Role → Account → Permission. Base: /api/app/rbac. Docs: docs/application/rbac/README.md",
       "item": [
         {
           "name": "Division",
@@ -657,7 +657,7 @@
             },
             {
               "name": "Update Division - Change Parent",
-              "description": "Contoh pindah induk. Ganti nilai parent_id dengan id Divisi induk. Induk = diri sendiri atau sub-divisi \u2192 409 DIVISION_CYCLE; induk tersembunyi \u2192 404.",
+              "description": "Contoh pindah induk. Ganti nilai parent_id dengan id Divisi induk. Induk = diri sendiri atau sub-divisi → 409 DIVISION_CYCLE; induk tersembunyi → 404.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -975,7 +975,7 @@
         },
         {
           "name": "Role",
-          "description": "Jabatan (Division \u00d7 Position) dan permission-nya. Base: /api/app/rbac/roles. Docs: docs/application/rbac/role/README.md",
+          "description": "Jabatan (Division × Position) dan permission-nya. Base: /api/app/rbac/roles. Docs: docs/application/rbac/role/README.md",
           "item": [
             {
               "name": "List Roles",
@@ -1089,7 +1089,7 @@
             },
             {
               "name": "Update Role Permissions",
-              "description": "Ganti seluruh daftar key. Role system \u2192 422. Key yang tidak dimiliki aktor \u2192 403 (aturan delegasi). Saat FG Forecast aktif (RM Issuance off), server mempertahankan key `inventory:rm-issuance:*` milik role dan mengabaikan yang dikirim (issuance-mode BR4).",
+              "description": "Ganti seluruh daftar key. Role system → 422. Key yang tidak dimiliki aktor → 403 (aturan delegasi). Saat FG Forecast aktif (RM Issuance off), server mempertahankan key `inventory:rm-issuance:*` milik role dan mengabaikan yang dikirim (issuance-mode BR4).",
               "request": {
                 "method": "PUT",
                 "header": [
@@ -1249,7 +1249,7 @@
             },
             {
               "name": "Assign Role to Account",
-              "description": "Aturan proteksi dan delegasi berlaku. Divisi tersembunyi \u2192 409 ROLE_DIVISION_HIDDEN. Refresh token target dicabut.",
+              "description": "Aturan proteksi dan delegasi berlaku. Divisi tersembunyi → 409 ROLE_DIVISION_HIDDEN. Refresh token target dicabut.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -2140,7 +2140,7 @@
                 }
               ]
             },
-            "description": "Download suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows \u2014 use filters to reduce."
+            "description": "Download suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows — use filters to reduce."
           },
           "response": []
         },
@@ -2311,7 +2311,7 @@
                     "{{supplier_slug}}"
                   ]
                 },
-                "description": "Enqueue manual resync satu supplier non-fragrance ke Google Sheet. Requires `supplier:update`. Trash \u2192 delete row; aktif \u2192 upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / fragrance; 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_SHEET_ID, GOOGLE_SUPPLIER_TAB_NAME"
+                "description": "Enqueue manual resync satu supplier non-fragrance ke Google Sheet. Requires `supplier:update`. Trash → delete row; aktif → upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / fragrance; 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_SHEET_ID, GOOGLE_SUPPLIER_TAB_NAME"
               }
             },
             {
@@ -2665,7 +2665,7 @@
                     }
                   ]
                 },
-                "description": "Download fragrance suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows \u2014 use filters to reduce."
+                "description": "Download fragrance suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows — use filters to reduce."
               },
               "response": []
             },
@@ -2841,7 +2841,7 @@
                         "{{supplier_slug}}"
                       ]
                     },
-                    "description": "Enqueue manual resync satu supplier fragrance ke Google Sheet. Requires `supplier:fragrance:update`. Trash \u2192 delete row; aktif \u2192 upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / non-fragrance (guard polarity); 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_FRAGRANCE_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_FRAGRANCE_SHEET_ID, GOOGLE_SUPPLIER_FRAGRANCE_TAB_NAME"
+                    "description": "Enqueue manual resync satu supplier fragrance ke Google Sheet. Requires `supplier:fragrance:update`. Trash → delete row; aktif → upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / non-fragrance (guard polarity); 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_FRAGRANCE_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_FRAGRANCE_SHEET_ID, GOOGLE_SUPPLIER_FRAGRANCE_TAB_NAME"
                   }
                 },
                 {
@@ -5693,7 +5693,7 @@
           "description": "Upload JSON bulanan Sales/BARDAT ke file lokal VPS. Permission: outlet:sales:upload / outlet:bardat:upload. Detail: apps/api/docs/application/outlet/upload/README.md.",
           "item": [
             {
-              "name": "Sales Upload \u2014 Preview",
+              "name": "Sales Upload — Preview",
               "request": {
                 "method": "POST",
                 "header": [],
@@ -5721,7 +5721,7 @@
               }
             },
             {
-              "name": "Sales Upload \u2014 Get Preview",
+              "name": "Sales Upload — Get Preview",
               "request": {
                 "method": "GET",
                 "header": [],
@@ -5739,7 +5739,7 @@
               }
             },
             {
-              "name": "Sales Upload \u2014 Execute",
+              "name": "Sales Upload — Execute",
               "request": {
                 "method": "POST",
                 "header": [
@@ -5772,7 +5772,7 @@
               }
             },
             {
-              "name": "BARDAT Upload \u2014 Preview",
+              "name": "BARDAT Upload — Preview",
               "request": {
                 "method": "POST",
                 "header": [],
@@ -5800,7 +5800,7 @@
               }
             },
             {
-              "name": "BARDAT Upload \u2014 Get Preview",
+              "name": "BARDAT Upload — Get Preview",
               "request": {
                 "method": "GET",
                 "header": [],
@@ -5818,7 +5818,7 @@
               }
             },
             {
-              "name": "BARDAT Upload \u2014 Execute",
+              "name": "BARDAT Upload — Execute",
               "request": {
                 "method": "POST",
                 "header": [
@@ -6246,7 +6246,7 @@
             },
             {
               "name": "Update Profile",
-              "description": "Partial PATCH \u2014 kirim hanya field yang berubah. Absent = tidak diubah, null = clear.",
+              "description": "Partial PATCH — kirim hanya field yang berubah. Absent = tidak diubah, null = clear.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -6346,7 +6346,7 @@
             },
             {
               "name": "Change Password",
-              "description": "Sukses \u2192 semua refresh token di-revoke. FE wajib redirect ke login.",
+              "description": "Sukses → semua refresh token di-revoke. FE wajib redirect ke login.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -6484,7 +6484,7 @@
             },
             {
               "name": "Update Address",
-              "description": "Partial PATCH \u2014 kirim hanya field yang berubah.",
+              "description": "Partial PATCH — kirim hanya field yang berubah.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -7273,7 +7273,7 @@
                 }
               ]
             },
-            "description": "user:update and a system account. Replaces the Division set (1\u2013100 ids). 409 ACT_AS_GRANTEE_SYSTEM, 409 DIVISION_HIDDEN.",
+            "description": "user:update and a system account. Replaces the Division set (1–100 ids). 409 ACT_AS_GRANTEE_SYSTEM, 409 DIVISION_HIDDEN.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"division_ids\": [\"{{division_id}}\"]\n}"
@@ -7801,7 +7801,7 @@
                     }
                   ]
                 },
-                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
+                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
               },
               "response": []
             },
@@ -7868,7 +7868,7 @@
                     }
                   ]
                 },
-                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
+                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
               },
               "response": []
             },
@@ -7944,7 +7944,7 @@
             {
               "name": "Material detail",
               "request": {
-                "description": "Forecast BOM material detail. Requires forecast:recipe:read. Commercial fields additionally require inventory:rm:read. commercial.price is native supplier unit price; commercial.currency is IDR/USD/CNY/EUR/JPY or null without a preferred supplier. No FX conversion. Material metadata and calculations share one RepeatableRead snapshot. The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. The same guard covers total requirement.",
+                "description": "Forecast BOM material detail. Requires forecast:recipe:read. Commercial fields additionally require inventory:rm:read. commercial.price is native supplier unit price; commercial.currency is IDR/USD/CNY/EUR/JPY or null without a preferred supplier. No FX conversion. Material metadata and calculations share one RepeatableRead snapshot. The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. The same guard covers total requirement.",
                 "method": "GET",
                 "header": [
                   {
@@ -8451,7 +8451,7 @@
                     "csv"
                   ]
                 },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
               },
               "response": []
             },
@@ -8494,7 +8494,7 @@
                     "print"
                   ]
                 },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
               },
               "response": []
             }
@@ -9402,7 +9402,7 @@
                     }
                   ]
                 },
-                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
+                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
               }
             },
             {
@@ -9443,7 +9443,7 @@
                     }
                   ]
                 },
-                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
+                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
               }
             },
             {
@@ -9483,7 +9483,7 @@
                     }
                   ]
                 },
-                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
+                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
               }
             },
             {
@@ -9525,7 +9525,7 @@
                     "csv"
                   ]
                 },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
               },
               "response": []
             },
@@ -9568,7 +9568,7 @@
                     "print"
                   ]
                 },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}"
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}"
               },
               "response": []
             },
@@ -9685,7 +9685,7 @@
                 {
                   "name": "Preview anchor group",
                   "request": {
-                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. The preview includes non-member demand in anchor.stock_unit_need. A rounded Model safety line above Number.MAX_SAFE_INTEGER returns 400 BAD_REQUEST. If a non-member FG safety line times its recipe exceeds that bound, the preview returns 400 BAD_REQUEST with the prefix \"Grup anchor <nama>: \".",
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. The preview includes non-member demand in anchor.stock_unit_need. A rounded Model safety line above Number.MAX_SAFE_INTEGER returns 400 BAD_REQUEST. If a non-member FG safety line times its recipe exceeds that bound, the preview returns 400 BAD_REQUEST with the prefix \"Grup anchor <nama>: \".",
                     "method": "GET",
                     "header": [
                       {
@@ -9816,7 +9816,7 @@
                 {
                   "name": "Recommendation TESTER tab",
                   "request": {
-                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER.",
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER.",
                     "method": "GET",
                     "header": [
                       {
@@ -9864,7 +9864,7 @@
                   "name": "Master RM filtered by RM category",
                   "request": {
                     "method": "GET",
-                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. rm-category-filter: category_slugs is one comma-separated list of 1-50 RM category slugs. The same field filters /export, /planning/report, and the report POST bodies. 400 for a malformed list.",
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. rm-category-filter: category_slugs is one comma-separated list of 1-50 RM category slugs. The same field filters /export, /planning/report, and the report POST bodies. 400 for a malformed list.",
                     "header": [
                       {
                         "key": "Authorization",
@@ -10423,7 +10423,7 @@
                         "revoke"
                       ]
                     },
-                    "description": "Approver revoke (DIRILIS \u2192 DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
                   }
                 }
               ]
@@ -11100,7 +11100,7 @@
                         "revoke"
                       ]
                     },
-                    "description": "Approver revoke (DIRILIS \u2192 DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
                   }
                 }
               ]
@@ -11175,7 +11175,7 @@
                     }
                   ]
                 },
-                "description": "Permission forecast:read. Paged FG rows with month qty, MoM, total; periods of the window (BR1\u2013BR11). 422 on range > 24 months, end after the latest closed period, unknown channel code."
+                "description": "Permission forecast:read. Paged FG rows with month qty, MoM, total; periods of the window (BR1–BR11). 422 on range > 24 months, end after the latest closed period, unknown channel code."
               }
             },
             {
@@ -11686,7 +11686,7 @@
                         "status"
                       ]
                     },
-                    "description": "Progress job resync-all untuk polling FE (interval \u00b12s). Requires `inventory:fg:read`. Returns 200 { jobId, state, synced, total, percent }; stop poll saat state completed/failed. 404 bila job belum pernah jalan atau sudah expired (>1 jam setelah selesai)."
+                    "description": "Progress job resync-all untuk polling FE (interval ±2s). Requires `inventory:fg:read`. Returns 200 { jobId, state, synced, total, percent }; stop poll saat state completed/failed. 404 bila job belum pernah jalan atau sudah expired (>1 jam setelah selesai)."
                   }
                 }
               ]
@@ -11790,7 +11790,7 @@
               }
             },
             {
-              "name": "List FG \u2014 Search",
+              "name": "List FG — Search",
               "request": {
                 "method": "GET",
                 "header": [
@@ -11814,7 +11814,7 @@
               }
             },
             {
-              "name": "List FG \u2014 Filter Gender",
+              "name": "List FG — Filter Gender",
               "request": {
                 "method": "GET",
                 "header": [
@@ -11838,7 +11838,7 @@
               }
             },
             {
-              "name": "List FG \u2014 Trash",
+              "name": "List FG — Trash",
               "request": {
                 "method": "GET",
                 "header": [
@@ -11923,11 +11923,11 @@
                     }
                   }
                 },
-                "description": "POST / \u2014 201 on success. code duplikat \u2192 400.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "POST / — 201 on success. code duplikat → 400.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
-              "name": "Create FG \u2014 With Paired RM",
+              "name": "Create FG — With Paired RM",
               "request": {
                 "method": "POST",
                 "header": [
@@ -11961,7 +11961,7 @@
                     }
                   }
                 },
-                "description": "POST / with paired_rm \u2014 201. The FG and its paired RM save in one transaction (README PC1\u2013PC3). paired_rm: { mode: \"NEW\" } creates the RM from the FG (name, unit, code as barcode); { mode: \"EXISTING\", rm_slug } links an unpaired live RM with the same unit. The RM goes into the recipe with quantity 1. Response: ResponseFGDTO with paired_rm. Errors: 403 without inventory:rm:write or forecast:recipe:write (and inventory:rm:read for EXISTING); 404 RM not found; 409 RM_ALREADY_PAIRED / RM_BARCODE_TAKEN; 422 PAIR_UNIT_MISMATCH. A refused pair creates no FG."
+                "description": "POST / with paired_rm — 201. The FG and its paired RM save in one transaction (README PC1–PC3). paired_rm: { mode: \"NEW\" } creates the RM from the FG (name, unit, code as barcode); { mode: \"EXISTING\", rm_slug } links an unpaired live RM with the same unit. The RM goes into the recipe with quantity 1. Response: ResponseFGDTO with paired_rm. Errors: 403 without inventory:rm:write or forecast:recipe:write (and inventory:rm:read for EXISTING); 404 RM not found; 409 RM_ALREADY_PAIRED / RM_BARCODE_TAKEN; 422 PAIR_UNIT_MISMATCH. A refused pair creates no FG."
               }
             },
             {
@@ -12000,7 +12000,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
@@ -12094,11 +12094,11 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set). RM pasangan yang live ikut masuk trash dalam transaksi yang sama. Response: { slug, paired_rm: { slug, barcode, name } | null }. 409 FG_PAIRED_RM_IN_USE bila FG live lain memakai RM itu di resep (details: rm_slug, fg_codes, total). Query trash_paired_rm (boolean, default true). Response juga membawa released_rm (null di sini). Permission: inventory:fg:delete."
+                "description": "DELETE /:slug — soft delete. Record masuk trash (deleted_at set). RM pasangan yang live ikut masuk trash dalam transaksi yang sama. Response: { slug, paired_rm: { slug, barcode, name } | null }. 409 FG_PAIRED_RM_IN_USE bila FG live lain memakai RM itu di resep (details: rm_slug, fg_codes, total). Query trash_paired_rm (boolean, default true). Response juga membawa released_rm (null di sini). Permission: inventory:fg:delete."
               }
             },
             {
-              "name": "Soft Delete FG \u2014 Keep Paired RM",
+              "name": "Soft Delete FG — Keep Paired RM",
               "request": {
                 "method": "DELETE",
                 "header": [
@@ -12126,7 +12126,7 @@
                     }
                   ]
                 },
-                "description": "DELETE /:slug?trash_paired_rm=false \u2014 only the FG goes to trash (README TD1\u2013TD4). The paired RM keeps its deleted_at, loses paired_fg_id, and leaves its anchor group. No FG_PAIRED_RM_IN_USE check. Response: { slug, paired_rm: null, released_rm: { slug, barcode, name } | null }. A non-boolean value \u2192 422. Permission: inventory:fg:delete."
+                "description": "DELETE /:slug?trash_paired_rm=false — only the FG goes to trash (README TD1–TD4). The paired RM keeps its deleted_at, loses paired_fg_id, and leaves its anchor group. No FG_PAIRED_RM_IN_USE check. Response: { slug, paired_rm: null, released_rm: { slug, barcode, name } | null }. A non-boolean value → 422. Permission: inventory:fg:delete."
               }
             },
             {
@@ -12153,11 +12153,11 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "PATCH /restore/:slug \u2014 restore dari trash. RM pasangan yang ada di trash ikut dipulihkan dalam transaksi yang sama. Response: ResponseFGDTO dengan paired_rm. Permission: inventory:fg:write."
+                "description": "PATCH /restore/:slug — restore dari trash. RM pasangan yang ada di trash ikut dipulihkan dalam transaksi yang sama. Response: ResponseFGDTO dengan paired_rm. Permission: inventory:fg:write."
               }
             },
             {
-              "name": "Pair RM \u2014 Link Existing RM",
+              "name": "Pair RM — Link Existing RM",
               "request": {
                 "method": "POST",
                 "header": [
@@ -12193,11 +12193,11 @@
                     "paired-rm"
                   ]
                 },
-                "description": "POST /:slug/paired-rm mode EXISTING \u2014 hubungkan RM yang belum berpasangan, live, bukan Others, dan unitnya sama dengan unit FG (422 PAIR_UNIT_MISMATCH bila beda). Butuh juga inventory:rm:read. Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
+                "description": "POST /:slug/paired-rm mode EXISTING — hubungkan RM yang belum berpasangan, live, bukan Others, dan unitnya sama dengan unit FG (422 PAIR_UNIT_MISMATCH bila beda). Butuh juga inventory:rm:read. Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
               }
             },
             {
-              "name": "Pair RM \u2014 Create RM from FG",
+              "name": "Pair RM — Create RM from FG",
               "request": {
                 "method": "POST",
                 "header": [
@@ -12233,7 +12233,7 @@
                     "paired-rm"
                   ]
                 },
-                "description": "POST /:slug/paired-rm mode NEW \u2014 buat RM dari FG (nama, unit, barcode = kode FG). 422 bila FG tanpa unit atau kode > 50 karakter. 409 RM_BARCODE_TAKEN bila barcode sudah dipakai RM lain (details rm_slug, rm_name, is_deleted hanya untuk pemilik inventory:rm:read). Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
+                "description": "POST /:slug/paired-rm mode NEW — buat RM dari FG (nama, unit, barcode = kode FG). 422 bila FG tanpa unit atau kode > 50 karakter. 409 RM_BARCODE_TAKEN bila barcode sudah dipakai RM lain (details rm_slug, rm_name, is_deleted hanya untuk pemilik inventory:rm:read). Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
               }
             },
             {
@@ -12259,7 +12259,7 @@
                     "clean"
                   ]
                 },
-                "description": "DELETE /clean \u2014 hapus permanen semua record di trash."
+                "description": "DELETE /clean — hapus permanen semua record di trash."
               }
             },
             {
@@ -12289,7 +12289,7 @@
                         "stock?page=1&take=25"
                       ]
                     },
-                    "description": "List stok pivot FG per lokasi (paginated). Requires `inventory:fg:read`. Query: search, location_id, page, take, sortBy (code|name|updated_at \u2014 'total' TIDAK sortable, computed pivot value), sortOrder."
+                    "description": "List stok pivot FG per lokasi (paginated). Requires `inventory:fg:read`. Query: search, location_id, page, take, sortBy (code|name|updated_at — 'total' TIDAK sortable, computed pivot value), sortOrder."
                   }
                 },
                 {
@@ -12828,7 +12828,7 @@
               }
             },
             {
-              "name": "Edit FG \u2014 Attach group",
+              "name": "Edit FG — Attach group",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -12863,7 +12863,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -12879,7 +12879,7 @@
               ]
             },
             {
-              "name": "Edit FG \u2014 Change role/source",
+              "name": "Edit FG — Change role/source",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -12914,7 +12914,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -12930,7 +12930,7 @@
               ]
             },
             {
-              "name": "Edit FG \u2014 Move group",
+              "name": "Edit FG — Move group",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -12965,7 +12965,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -12981,7 +12981,7 @@
               ]
             },
             {
-              "name": "Edit FG \u2014 Detach group",
+              "name": "Edit FG — Detach group",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -13016,7 +13016,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -13118,7 +13118,7 @@
               "response": []
             },
             {
-              "name": "Create FG \u2014 Paired FG stock setting",
+              "name": "Create FG — Paired FG stock setting",
               "request": {
                 "method": "POST",
                 "header": [
@@ -13157,7 +13157,7 @@
               "response": []
             },
             {
-              "name": "Create Complete FG \u2014 Paired FG stock setting",
+              "name": "Create Complete FG — Paired FG stock setting",
               "request": {
                 "method": "POST",
                 "header": [
@@ -13197,7 +13197,7 @@
               "response": []
             },
             {
-              "name": "Edit FG \u2014 Paired FG stock setting",
+              "name": "Edit FG — Paired FG stock setting",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -13249,13 +13249,13 @@
               "response": []
             }
           ],
-          "description": "Inventory Finish Goods \u2014 CRUD, lifecycle status, soft-delete/restore/clean, ForecastParam (RBAC-gated)."
+          "description": "Inventory Finish Goods — CRUD, lifecycle status, soft-delete/restore/clean, ForecastParam (RBAC-gated)."
         },
         {
           "name": "FG Master",
           "item": [
             {
-              "name": "Master \u2014 Sizes",
+              "name": "Master — Sizes",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13280,7 +13280,7 @@
               }
             },
             {
-              "name": "Master \u2014 FG Categories",
+              "name": "Master — FG Categories",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13305,7 +13305,7 @@
               }
             },
             {
-              "name": "Master \u2014 Units",
+              "name": "Master — Units",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13499,7 +13499,7 @@
                         "{{rm_slug}}"
                       ]
                     },
-                    "description": "Enqueue manual resync satu RM ke Google Sheet. Requires `inventory:rm:write`. Returns 202 queued.\n\n**Env vars diperlukan:** RM_SHEET_SYNC_ENABLED=true, GOOGLE_RM_SHEET_ID, GOOGLE_RM_TAB_NAME\n\nAction ditentukan dari `deleted_at`: null \u2192 upsert, not-null \u2192 delete."
+                    "description": "Enqueue manual resync satu RM ke Google Sheet. Requires `inventory:rm:write`. Returns 202 queued.\n\n**Env vars diperlukan:** RM_SHEET_SYNC_ENABLED=true, GOOGLE_RM_SHEET_ID, GOOGLE_RM_TAB_NAME\n\nAction ditentukan dari `deleted_at`: null → upsert, not-null → delete."
                   }
                 },
                 {
@@ -13719,7 +13719,7 @@
               }
             },
             {
-              "name": "List RM \u2014 Search",
+              "name": "List RM — Search",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13758,7 +13758,7 @@
               }
             },
             {
-              "name": "List RM \u2014 Filter Category / Unit / Supplier",
+              "name": "List RM — Filter Category / Unit / Supplier",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13807,7 +13807,7 @@
               }
             },
             {
-              "name": "List RM \u2014 Trash",
+              "name": "List RM — Trash",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13888,11 +13888,11 @@
                     "rm"
                   ]
                 },
-                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string \u2014 BE auto getOrCreate.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation. Limit (rm-supplier-limit BR1, BR7): at most 5 supplier rows, else 422 VALIDATION_ERROR; body at most 512 KB, else 413 PAYLOAD_TOO_LARGE."
+                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string — BE auto getOrCreate.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation. Limit (rm-supplier-limit BR1, BR7): at most 5 supplier rows, else 422 VALIDATION_ERROR; body at most 512 KB, else 413 PAYLOAD_TOO_LARGE."
               }
             },
             {
-              "name": "Create RM \u2014 Inline Supplier",
+              "name": "Create RM — Inline Supplier",
               "request": {
                 "method": "POST",
                 "header": [
@@ -13926,7 +13926,7 @@
                     "rm"
                   ]
                 },
-                "description": "Create RM dengan inline-create supplier baru (via objek supplier). unit dan raw_mat_category juga auto-create jika belum ada. BE upsert supplier by slug \u2014 idempoten jika nama sama dipanggil ulang.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "Create RM dengan inline-create supplier baru (via objek supplier). unit dan raw_mat_category juga auto-create jika belum ada. BE upsert supplier by slug — idempoten jika nama sama dipanggil ulang.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
@@ -14127,7 +14127,7 @@
                         "stock?page=1&take=25"
                       ]
                     },
-                    "description": "List stok pivot RM per lokasi (paginated). Requires `inventory:rm:read`. Query: search, location_id, page, take, sortBy (barcode|name|updated_at \u2014 'total' TIDAK sortable, computed pivot value), sortOrder."
+                    "description": "List stok pivot RM per lokasi (paginated). Requires `inventory:rm:read`. Query: search, location_id, page, take, sortBy (barcode|name|updated_at — 'total' TIDAK sortable, computed pivot value), sortOrder."
                   }
                 },
                 {
@@ -14302,7 +14302,7 @@
           "description": "Master thin-selectors (read-only) untuk field di form RM. unit shared dengan FG, rm-category baru. Inline-create terjadi di RM service bukan endpoint ini.",
           "item": [
             {
-              "name": "Master \u2014 Units",
+              "name": "Master — Units",
               "request": {
                 "method": "GET",
                 "header": [
@@ -14343,7 +14343,7 @@
               }
             },
             {
-              "name": "Master \u2014 RM Categories",
+              "name": "Master — RM Categories",
               "request": {
                 "method": "GET",
                 "header": [
@@ -15044,7 +15044,7 @@
           ]
         }
       ],
-      "description": "Modul Inventory \u2014 Finish Goods (CRUD + master selectors)"
+      "description": "Modul Inventory — Finish Goods (CRUD + master selectors)"
     },
     {
       "name": "Purchase",
@@ -15793,14 +15793,14 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and purchase:tracking:write, plus the PO category receive key and qc:incoming:create (checked in the service). Multipart: part payload (JSON text), parts sj_files (1 to 5, Surat Jalan, required) and packing_list_files (0 to 4); at most 5 files, 50 MB each, 100 MB in total. One transaction: saves the files as typed attachments, sets arrived_on (and shipped_on when empty), creates one QC incoming (coverage_rule COUNT, no destination) from the shipment items, and allocates arrival room. 201 first save; 200 replay with replayed=true. Errors: 400 QC_SJ_DOCUMENT_REQUIRED, DOCUMENT_LIMIT_REACHED, a JSON body; 413 DOCUMENT_FILE_TOO_LARGE; 401, 403, 404, 409 SHIPMENT_ALREADY_ARRIVED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 ARRIVAL_ROOM_EXCEEDED, QC warehouse not QC_INCOMING, VALIDATION_ERROR.",
+                "description": "Tandai Tiba (arrival-document part B). Requires purchase:tracking:read and purchase:tracking:write, plus the PO category receive key and qc:incoming:create (checked in the service). Multipart: part payload (JSON: idempotency_key, expected_revision, arrived_on, destination_warehouse_slug = an active RM warehouse, optional items[] { po_item_slug, destination_warehouse_slug } that moves a Kertas Tester item with an active paired FG to an FG warehouse, optional sj_number and sj_date, notes); parts sj_files (0 to 5, Surat Jalan) and packing_list_files (0 to 5, Packing List), together 1 to 5 files, 50 MB each, 100 MB in total. One transaction creates the QC incoming with coverage_rule DIRECT, the per-item destinations, and the typed attachments; the QC warehouse is taken automatically (A7). 201 new, 200 replay; 400 QC_ARRIVAL_DOCUMENT_REQUIRED, VALIDATION_ERROR (not multipart); 409 idempotency conflict (same key, other payload, files, or destinations), stale revision, already arrived; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED (items.N.destination_warehouse_slug).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "payload",
                       "type": "text",
-                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"arrived_on\": \"{{qc_today}}\",\n  \"qc_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"notes\": \"Opsional\"\n}"
+                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"arrived_on\": \"{{qc_today}}\",\n  \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\",\n  \"items\": [{ \"po_item_slug\": \"{{qc_po_item_slug}}\", \"destination_warehouse_slug\": \"{{fg_warehouse_slug}}\" }],\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"notes\": \"Opsional\"\n}"
                     },
                     {
                       "key": "sj_files",
@@ -15814,6 +15814,34 @@
                     }
                   ]
                 }
+              },
+              "response": []
+            },
+            {
+              "name": "Destination warehouses for Tandai Tiba",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/destination-warehouses",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    "destination-warehouses"
+                  ]
+                },
+                "description": "Active STANDARD warehouses { slug, name, kind RM|FG } for Tandai Tiba (arrival-document BR12, BR13). Requires purchase:tracking:write and qc:incoming:create. 200; 401; 403."
               },
               "response": []
             }
@@ -16681,12 +16709,12 @@
                     }
                   }
                 },
-                "description": "Batalkan status PAID pada payment term secara transaksional. Requires purchase:po:{category}:pay. Body strict; reason 1\u2013500 karakter. Returns 200, 400, 403, 404, 409, or 422 (DRAFT domain rule)."
+                "description": "Batalkan status PAID pada payment term secara transaksional. Requires purchase:po:{category}:pay. Body strict; reason 1–500 karakter. Returns 200, 400, 403, 404, 409, or 422 (DRAFT domain rule)."
               },
               "response": []
             },
             {
-              "name": "Candidates \u2014 Legacy Combined",
+              "name": "Candidates — Legacy Combined",
               "event": [
                 {
                   "listen": "test",
@@ -16740,7 +16768,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Fragrance",
+              "name": "Candidates — Fragrance",
               "request": {
                 "method": "GET",
                 "header": [
@@ -16779,7 +16807,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 General Local",
+              "name": "Candidates — General Local",
               "request": {
                 "method": "GET",
                 "header": [
@@ -16819,7 +16847,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 General Import",
+              "name": "Candidates — General Import",
               "request": {
                 "method": "GET",
                 "header": [
@@ -16859,7 +16887,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Legacy Supplier Compare",
+              "name": "Candidates — Legacy Supplier Compare",
               "event": [
                 {
                   "listen": "test",
@@ -16905,7 +16933,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Fragrance Supplier Compare (Scoped)",
+              "name": "Candidates — Fragrance Supplier Compare (Scoped)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -16936,7 +16964,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Add Fragrance to Draft (Scoped)",
+              "name": "Candidates — Add Fragrance to Draft (Scoped)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -16987,7 +17015,7 @@
               ]
             },
             {
-              "name": "Candidates \u2014 Approve Work Order (Scoped)",
+              "name": "Candidates — Approve Work Order (Scoped)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -17039,7 +17067,7 @@
               ]
             },
             {
-              "name": "Candidates \u2014 Bulk Approve Work Orders (Fragrance)",
+              "name": "Candidates — Bulk Approve Work Orders (Fragrance)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -17070,7 +17098,7 @@
                     "approve-bulk"
                   ]
                 },
-                "description": "Requires purchase:po:fragrance:candidate-approve. 1\u2013100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
+                "description": "Requires purchase:po:fragrance:candidate-approve. 1–100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
@@ -17084,7 +17112,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Bulk Approve Work Orders (General Local)",
+              "name": "Candidates — Bulk Approve Work Orders (General Local)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -17116,7 +17144,7 @@
                     "approve-bulk"
                   ]
                 },
-                "description": "Requires purchase:po:local:candidate-approve. 1\u2013100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
+                "description": "Requires purchase:po:local:candidate-approve. 1–100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
@@ -17130,7 +17158,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Bulk Approve Work Orders (General Import)",
+              "name": "Candidates — Bulk Approve Work Orders (General Import)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -17162,7 +17190,7 @@
                     "approve-bulk"
                   ]
                 },
-                "description": "Requires purchase:po:import:candidate-approve. 1\u2013100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
+                "description": "Requires purchase:po:import:candidate-approve. 1–100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
@@ -17176,7 +17204,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Save Correction (Scoped)",
+              "name": "Candidates — Save Correction (Scoped)",
               "request": {
                 "method": "PUT",
                 "header": [
@@ -17227,7 +17255,7 @@
               ]
             },
             {
-              "name": "Candidates \u2014 Approvers (General Import)",
+              "name": "Candidates — Approvers (General Import)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -17266,7 +17294,7 @@
               }
             },
             {
-              "name": "Candidates \u2014 Approvers (General Local)",
+              "name": "Candidates — Approvers (General Local)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -17305,7 +17333,7 @@
               }
             },
             {
-              "name": "Candidates \u2014 Approvers (Fragrance)",
+              "name": "Candidates — Approvers (Fragrance)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -18855,7 +18883,7 @@
                     }
                   ]
                 },
-                "description": "Approver revoke (DIRILIS \u2192 DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
               }
             }
           ]
@@ -19184,18 +19212,13 @@
               "response": []
             },
             {
-              "name": "Receive QC Incoming into HOLD",
+              "name": "Receive QC Incoming (Terima Fisik)",
               "request": {
                 "method": "POST",
                 "header": [
                   {
                     "key": "Authorization",
                     "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
                     "type": "text"
                   }
                 ],
@@ -19213,15 +19236,21 @@
                     "receive"
                   ]
                 },
-                "description": "Post the PO receipt at the QC warehouse and one lot per row into HOLD. Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_QUANTITY_MISMATCH (NO_REMAINING, REASON_REQUIRED, OVER_TOLERANCE), STOCK_DATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Terima Fisik: multipart/form-data with part payload (JSON, at most 16 KiB; sj_number and sj_date required; items[] rows with received_qty, optional supplier_batch, optional destination_warehouse_slug to change the destination, BR14) and 0-5 parts sj_files (Surat Jalan; PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total). The incoming must hold at least one active Surat Jalan file after the request. For a DIRECT incoming (every arrival after the part B release) the receive posts GOOD on each item destination (RM item, or the paired FG for a Kertas Tester item with an FG destination) and lowers the PO Open at once; an old COUNT incoming keeps the old flow (HOLD on the QC warehouse, Open falls at the QC count). Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_SJ_DOCUMENT_REQUIRED, QC_STATE_INVALID, QC_QUANTITY_MISMATCH, STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload, files, or destinations), STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED.",
                 "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"received_on\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 10,\n      \"supplier_batch\": \"BATCH-A\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"received_on\": \"{{qc_today}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 10,\n      \"supplier_batch\": \"BATCH-A\",\n      \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    },
+                    {
+                      "key": "sj_files",
+                      "type": "file",
+                      "src": []
                     }
-                  }
+                  ]
                 }
               },
               "event": [
@@ -19347,7 +19376,7 @@
                     "decisions"
                   ]
                 },
-                "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md \u2192 Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason, answers 422. The request log keeps no body of this route.",
+                "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md → Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason, answers 422. The request log keeps no body of this route.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"good_qty\": 8,\n      \"reject_qty\": 1,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -19408,7 +19437,7 @@
                         "decisions"
                       ]
                     },
-                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md \u2192 Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason, answers 422. The request log keeps no body of this route.",
+                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md → Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason, answers 422. The request log keeps no body of this route.",
                     "body": {
                       "mode": "raw",
                       "raw": "{\n  \"expected_version\": 5,\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n      \"expected_lot_version\": 2,\n      \"good_qty\": 9990,\n      \"reject_qty\": 10,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n    }\n  ],\n  \"idempotency_key\": \"4f1c2b7e-9a3d-4e8b-b6c5-2d1e0f9a8b7c\"\n}",
@@ -19460,7 +19489,7 @@
                         "decisions"
                       ]
                     },
-                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md \u2192 Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason, answers 422. The request log keeps no body of this route.",
+                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md → Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason, answers 422. The request log keeps no body of this route.",
                     "body": {
                       "mode": "raw",
                       "raw": "{\n  \"expected_version\": 5,\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n      \"expected_lot_version\": 2,\n      \"good_qty\": 9990,\n      \"reject_qty\": 10,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n    }\n  ],\n  \"idempotency_key\": \"4f1c2b7e-9a3d-4e8b-b6c5-2d1e0f9a8b7c\"\n}",
@@ -19512,7 +19541,7 @@
                         "decisions"
                       ]
                     },
-                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md \u2192 Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason, answers 422. The request log keeps no body of this route.",
+                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md → Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason, answers 422. The request log keeps no body of this route.",
                     "body": {
                       "mode": "raw",
                       "raw": "{\n  \"expected_version\": 5,\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n      \"expected_lot_version\": 2,\n      \"good_qty\": 9990,\n      \"reject_qty\": 10,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n    }\n  ],\n  \"idempotency_key\": \"4f1c2b7e-9a3d-4e8b-b6c5-2d1e0f9a8b7c\"\n}",
@@ -19772,6 +19801,34 @@
                   }
                 }
               ],
+              "response": []
+            },
+            {
+              "name": "Destination warehouses for Terima Fisik",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/destination-warehouses",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "destination-warehouses"
+                  ]
+                },
+                "description": "The same destination list for the Terima Fisik dialog (arrival-document BR14, security FS01-B1). Requires qc:incoming:receive. 200; 401; 403."
+              },
               "response": []
             }
           ]
@@ -21151,7 +21208,7 @@
                     }
                   ]
                 },
-                "description": "Requires qc:sampling-standard:read. Query: status (DRAFT, PUBLISHED, or ARCHIVED), search (part of the name, case ignored, at most 100 characters), page, take (1 to 500, default 25; page \u00d7 take at most 10,000). Order: the draft, then the default, then the published versions by number newest first, then the archived versions. With search, the exact name match (case and outer spaces ignored) comes first. 200 paginated list; each row carries name, is_default, and iso_based. 422 VALIDATION_ERROR."
+                "description": "Requires qc:sampling-standard:read. Query: status (DRAFT, PUBLISHED, or ARCHIVED), search (part of the name, case ignored, at most 100 characters), page, take (1 to 500, default 25; page × take at most 10,000). Order: the draft, then the default, then the published versions by number newest first, then the archived versions. With search, the exact name match (case and outer spaces ignored) comes first. 200 paginated list; each row carries name, is_default, and iso_based. 422 VALIDATION_ERROR."
               },
               "event": [
                 {
@@ -21212,7 +21269,7 @@
                         }
                       ]
                     },
-                    "description": "Requires qc:sampling-standard:read. Query: status (DRAFT, PUBLISHED, or ARCHIVED), search (part of the name, case ignored, at most 100 characters), page, take (1 to 500, default 25; page \u00d7 take at most 10,000). Order: the draft, then the default, then the published versions by number newest first, then the archived versions. With search, the exact name match (case and outer spaces ignored) comes first. 200 paginated list; each row carries name, is_default, and iso_based. 422 VALIDATION_ERROR."
+                    "description": "Requires qc:sampling-standard:read. Query: status (DRAFT, PUBLISHED, or ARCHIVED), search (part of the name, case ignored, at most 100 characters), page, take (1 to 500, default 25; page × take at most 10,000). Order: the draft, then the default, then the published versions by number newest first, then the archived versions. With search, the exact name match (case and outer spaces ignored) comes first. 200 paginated list; each row carries name, is_default, and iso_based. 422 VALIDATION_ERROR."
                   },
                   "status": "OK",
                   "code": 200,
@@ -21516,7 +21573,7 @@
               ],
               "response": [
                 {
-                  "name": "Saved: cell 281\u2013500 \u00d7 III set to n 50, Ac 5",
+                  "name": "Saved: cell 281–500 × III set to n 50, Ac 5",
                   "originalRequest": {
                     "method": "PUT",
                     "header": [
@@ -22559,7 +22616,7 @@
                 "token"
               ]
             },
-            "description": "Called by the satellite server only. Basic auth = base64(client code:SSO secret). Returns id_token (ES256) and an opaque access_token that no ERP route accepts (RFC 6749 \u00a75.1). OAuth errors: invalid_client 401, invalid_grant 400, unsupported_grant_type 400, temporarily_unavailable 503. Cache-Control: no-store."
+            "description": "Called by the satellite server only. Basic auth = base64(client code:SSO secret). Returns id_token (ES256) and an opaque access_token that no ERP route accepts (RFC 6749 §5.1). OAuth errors: invalid_client 401, invalid_grant 400, unsupported_grant_type 400, temporarily_unavailable 503. Cache-Control: no-store."
           }
         }
       ]

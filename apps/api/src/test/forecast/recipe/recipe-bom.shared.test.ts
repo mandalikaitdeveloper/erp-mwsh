@@ -479,6 +479,35 @@ describe("loadBomProjection — Safety Stock Gudang per scope (percentage-settin
     }
   }
 
+  test("Recommendation Sementara: no Toko and Gudang; a Top 6 MAIN_BOTTLE FG takes Safety FC + avg (%Safety + 100), a SINGLE FG keeps it", async () => {
+    const main = await createGroupFg("TMP-MB", "tmp", 800);
+    const single = await createFG("TMP-SGL");
+    const group = await prisma.forecastGroup.findFirstOrThrow({ where: { name_key: `${GROUP_PREFIX}tmp` } });
+    await prisma.finishGoodForecastParam.update({ where: { fg_id: main.id }, data: { forecast_role: "MAIN_BOTTLE", safety_percentage: 200 } });
+    await prisma.finishGoodForecastParam.create({ data: { fg_id: single.id, forecast_group_id: group.id, forecast_role: "SINGLE", safety_percentage: 200 } });
+    for (const fg of [main, single]) {
+      await createPercentageWindow(fg.id, [1000, 1000, 1000, 1000]);
+      await prisma.fGSafetyStock.create({ data: {
+        fg_id: fg.id, month: ANCHOR.start_month, year: ANCHOR.start_year, mean_absolute_error: 0, safety_stock_quantity: 800,
+        safety_stock_ratio: 0, z_value_used: 0, avg_forecast: 400,
+      } });
+    }
+    await pinSetting({ top6: { percentage: 20, window: 1, months: 6 } });
+    const toko = new Map([[main.code, 120], [single.code, 120]]);
+
+    const plain = await loadBomProjection(prisma, [main.id, single.id], ANCHOR, toko);
+    const temporary = await loadBomProjection(prisma, [main.id, single.id], ANCHOR, toko, undefined, undefined, undefined, true);
+
+    // Forecast FG: Toko 120 + Gudang 20 % of 800 = 280 in every month; the stored Safety FC is 800.
+    expect(values(plain.get(main.id)!.projection.forecast)).toEqual([1280, 1280, 1280, 1280]);
+    expect(plain.get(main.id)!.projection.safety_stock.value).toBe(800);
+    // Sementara: the stored forecast, and 800 + 400 = 400 × (200 + 100) ÷ 100 for the Top 6 Main Bottle.
+    expect(values(temporary.get(main.id)!.projection.forecast)).toEqual([1000, 1000, 1000, 1000]);
+    expect(temporary.get(main.id)!.projection.safety_stock.value).toBe(1200);
+    expect(values(temporary.get(single.id)!.projection.forecast)).toEqual([1000, 1000, 1000, 1000]);
+    expect(temporary.get(single.id)!.projection.safety_stock.value).toBe(800);
+  });
+
   test("AC8: a Lainnya FG with n 3 and a window of 4 months projects 780, 1,280, 1,280, 1,000; the paired gross is 1,280, 1,280, 1,280, 1,000", async () => {
     const fg = await createFG("AC8");
     await createPercentageWindow(fg.id, [1000, 1000, 1000, 1000]);

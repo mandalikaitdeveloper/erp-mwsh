@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { auditIdentityOf, type AuditIdentity } from "../../../../lib/activity-logger.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, hashRequest } from "../../../../lib/idempotency.js";
+import { listDestinationWarehouseOptions } from "../../qc/internal/destination-warehouse.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -44,10 +45,10 @@ import {
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingArrivalDTO,
     type ResponsePurchaseTrackingChangeListDTO,
+    type ResponsePurchaseTrackingDestinationWarehouseListDTO,
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingProductionDTO,
-    type ResponsePurchaseTrackingQcWarehouseListDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
 } from "./tracking.schema.js";
@@ -96,7 +97,7 @@ const poSelect = {
             rm_uom_snapshot: true,
             ordered_qty: true,
             cancelled_qty: true,
-            rm: { select: { slug: true } },
+            rm: { select: { slug: true, paired_fg: { select: { slug: true, name: true, deleted_at: true } } } },
         },
     },
 } satisfies Prisma.PurchaseOrderSelect;
@@ -120,7 +121,15 @@ const shipmentSelect = {
         orderBy: [{ po_item: { created_at: "asc" } }, { po_item: { slug: "asc" } }],
         select: {
             quantity: true,
-            po_item: { select: { slug: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true } },
+            po_item: {
+                select: {
+                    slug: true,
+                    rm_code_snapshot: true,
+                    rm_name_snapshot: true,
+                    rm_uom_snapshot: true,
+                    rm: { select: { paired_fg: { select: { slug: true, name: true, deleted_at: true } } } },
+                },
+            },
         },
     },
 } satisfies Prisma.PurchaseTrackingShipmentSelect;
@@ -269,19 +278,10 @@ export const list = async (
     });
 };
 
-// ─── QC warehouse options ────────────────────────────────────────────────────
-// The select of the Tandai Tiba dialog (receipt-flow BR17, AC22). It reads the Warehouse master without a Warehouse key,
-// so it returns slug and name of active QC_INCOMING rows only. The route guards are the access check.
-// The list feeds one select, so a hard cap bounds the read and there is no paging.
-const QC_WAREHOUSE_OPTION_LIMIT = 100;
-
-export const listQcWarehouses = (): Promise<ResponsePurchaseTrackingQcWarehouseListDTO> =>
-    prisma.warehouse.findMany({
-        where: { stock_role: "QC_INCOMING", deleted_at: null },
-        select: { slug: true, name: true },
-        orderBy: [{ name: "asc" }, { id: "asc" }],
-        take: QC_WAREHOUSE_OPTION_LIMIT,
-    });
+// ─── Destination options ─────────────────────────────────────────────────────
+// The select of the Tandai Tiba dialog (BR12, BR13, AC29). The list is shared with the QC lookup (FS01-B1).
+export const listDestinationWarehouses = (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
+    listDestinationWarehouseOptions(prisma);
 
 // ─── Detail ──────────────────────────────────────────────────────────────────
 export const detail = async (poSlug: string, actor: Actor, now: Date = new Date()): Promise<ResponsePurchaseTrackingDetailDTO> => {
@@ -366,9 +366,9 @@ const SHIPMENT_ALREADY_ARRIVED = "SHIPMENT_ALREADY_ARRIVED";
 const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
 
 const staleRevision = (): ConflictError =>
-    new ConflictError("Data pelacakan sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
+    new ConflictError("Data PO Tracking sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
 const notEditable = (): ConflictError =>
-    new ConflictError("Status Purchase Order tidak mengizinkan perubahan pelacakan", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
+    new ConflictError("Status Purchase Order tidak mengizinkan perubahan PO Tracking", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
 const reasonRequired = (message: string): ValidationError =>
     new ValidationError(message, undefined, 422, PURCHASE_TRACKING_ERROR_CODE.REASON_REQUIRED);
 
@@ -468,7 +468,7 @@ type LockedPo = Awaited<ReturnType<typeof lockPurchaseOrder>>;
 const assertEditable = (po: LockedPo, input: { allowCompleted: boolean; reason: string | undefined }): void => {
     if (isActiveStatus(po.status)) return;
     if (po.status === "RECEIVED" && input.allowCompleted) {
-        if (!input.reason) throw reasonRequired("Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+        if (!input.reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
         return;
     }
     throw notEditable();
@@ -511,7 +511,7 @@ const runSetProduction = async (
             if (po.status === "RECEIVED") {
                 // A completed PO permits correction of existing progress only (BR20, flow.md): a first record is a new entry.
                 if (!existing) throw notEditable();
-                if (!reason) throw reasonRequired("Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+                if (!reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             }
             if (body.expected_revision !== (existing?.revision ?? 0)) throw staleRevision();
             if (
@@ -697,7 +697,7 @@ const runUpdateShipment = async (
             });
             if (!existing) throw new NotFoundError("Pengiriman tidak ditemukan");
             // The correction reason is asked once the shipment is known to belong to this PO (a child outside it is 404).
-            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             if (body.expected_revision !== existing.revision) throw staleRevision();
             // Receipt flow D1: after Tandai Tiba the items, the quantities, and the shipping date are locked.
             if (existing.arrived_on !== null && (body.items !== undefined || body.shipped_on !== undefined)) {
@@ -832,7 +832,7 @@ const runArriveShipment = async (
     actor: Actor,
     files: ArrivalFilesInput,
 ): Promise<ArrivalResult> => {
-    const sjNumber = body.sj_number.trim();
+    const sjNumber = body.sj_number?.trim() || null;
     const notes = body.notes?.trim() || undefined;
     const entries = checkArrivalFiles(files);
 
@@ -841,8 +841,8 @@ const runArriveShipment = async (
     const read = await readArrivalFiles(entries);
     const hash = hashRequest({
         action: "SHIPMENT_ARRIVE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
-        arrived_on: body.arrived_on, qc_warehouse_slug: body.qc_warehouse_slug, sj_number: sjNumber, sj_date: body.sj_date, notes: notes ?? null,
-        files: arrivalFilesHash(read),
+        arrived_on: body.arrived_on, destination_warehouse_slug: body.destination_warehouse_slug, destinations: destinationsOf(body),
+        sj_number: sjNumber, sj_date: body.sj_date, notes: notes ?? null, files: arrivalFilesHash(read),
     });
     const lookup = async (): Promise<ArrivalResult | undefined> => {
         const replay = await findStoredResponse(prisma, known.id, { actor, idempotencyKey: body.idempotency_key, hash });
@@ -862,13 +862,19 @@ const runArriveShipment = async (
 
 type KnownArrivalPo = Awaited<ReturnType<typeof findArrivalPo>>;
 
+// The destinations of the request for the replay hash, sorted by item, so the order of the items does not change the hash (S11).
+const destinationsOf = (body: RequestPurchaseTrackingArrivalDTO) =>
+    (body.items ?? [])
+        .map((row) => ({ po_item_slug: row.po_item_slug, destination_warehouse_slug: row.destination_warehouse_slug }))
+        .sort((a, b) => a.po_item_slug.localeCompare(b.po_item_slug));
+
 const storeAndArrive = async (
     known: KnownArrivalPo,
     poSlug: string,
     shipmentSlug: string,
     body: RequestPurchaseTrackingArrivalDTO,
     actor: Actor,
-    input: { hash: string; sjNumber: string; notes: string | undefined; read: Awaited<ReturnType<typeof readArrivalFiles>> },
+    input: { hash: string; sjNumber: string | null; notes: string | undefined; read: Awaited<ReturnType<typeof readArrivalFiles>> },
 ): Promise<ArrivalResult> => {
     const { hash, sjNumber, notes, read } = input;
     // The unlocked read keeps a closed PO, a missing, arrived, or changed shipment away from storage. The checks under the
@@ -892,7 +898,7 @@ const storeAndArrive = async (
     return { arrival: outcome.result, replayed: outcome.replayed };
 };
 
-type ArrivalRun = { hash: string; sjNumber: string; notes: string | undefined; incomingId: string; storedFiles: readonly StoredArrivalFile[] };
+type ArrivalRun = { hash: string; sjNumber: string | null; notes: string | undefined; incomingId: string; storedFiles: readonly StoredArrivalFile[] };
 
 const executeArrival = (poSlug: string, shipmentSlug: string, body: RequestPurchaseTrackingArrivalDTO, actor: Actor, input: ArrivalRun) => {
     const { sjNumber, notes } = input;
@@ -925,9 +931,10 @@ const executeArrival = (poSlug: string, shipmentSlug: string, body: RequestPurch
                 poId: po.id,
                 shipment,
                 items: allocations.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
-                qc_warehouse_slug: body.qc_warehouse_slug,
+                destination_warehouse_slug: body.destination_warehouse_slug,
+                destination_overrides: body.items ?? [],
                 sj_number: sjNumber,
-                sj_date: body.sj_date,
+                sj_date: body.sj_date ?? null,
                 notes,
                 shipped_on_set: shippedOnSet,
                 actor: { id: actor.id, email: identity.email },

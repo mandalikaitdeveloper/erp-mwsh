@@ -71,6 +71,10 @@ export const formatBusinessDate = (value: string | null | undefined): string => 
     .format(new Date(Date.UTC(year, month - 1, day)));
 };
 
+// An empty SJ number or SJ date shows "-" until the receive fills it (BR2, AC5).
+export const formatSjNumber = (value: string | null | undefined): string => value || "-";
+export const formatSjDate = (value: string | null | undefined): string => (value ? formatBusinessDate(value) : "-");
+
 // Audit times are server UTC; the UI shows Asia/Jakarta (contract §2).
 export const formatAuditTime = (value: Date | null | undefined): string => (value ? formatWib(value) : "—");
 

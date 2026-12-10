@@ -1,11 +1,12 @@
-import { useId, useRef, useState, type DragEvent } from "react";
+import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { FileUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { QC_ATTACHMENT_ACCEPT, formatFileSize } from "@/features/qc/attachment/qc-attachment-files";
 import { selectQCFile, type QCFileSelection } from "@/features/qc/qc-file-selection";
-import { validateArrivalFile, type ArrivalFileArea } from "../incoming-forms";
+import { ARRIVAL_DOCUMENT_KINDS, validateArrivalFile, type ArrivalDocument, type ArrivalFileArea } from "../incoming-forms";
 
 type AreaProps = {
   area: ArrivalFileArea;
@@ -13,16 +14,18 @@ type AreaProps = {
   hint: string;
   files: readonly QCFileSelection[];
   // The files of the other area count toward the same limits.
-  otherFiles: readonly QCFileSelection[];
+  otherFiles?: readonly QCFileSelection[];
   onChange: (files: QCFileSelection[]) => void;
   // A message from the form: the required check or a server issue for this area.
   error?: string;
   disabled: boolean;
+  // An extra control on each listed file, such as the kind of an arrival document.
+  renderFileControl?: (file: QCFileSelection) => ReactNode;
 };
 
-// One upload area of the Catat Kedatangan dialog. It checks each file when chosen (UX only; the server
-// checks again), keeps the accepted files, and shows the first refusal under the area.
-function ArrivalFileAreaField({ area, title, hint, files, otherFiles, onChange, error, disabled }: AreaProps) {
+// One upload area. It checks each file when chosen (UX only; the server checks again), keeps the accepted files,
+// and shows the first refusal under the area.
+export function ArrivalFileAreaField({ area, title, hint, files, otherFiles = [], onChange, error, disabled, renderFileControl }: AreaProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const [dragging, setDragging] = useState(false);
@@ -86,26 +89,29 @@ function ArrivalFileAreaField({ area, title, hint, files, otherFiles, onChange, 
           />
           {files.length > 0 && (
             <ul className="flex flex-col gap-1">
-              {files.map(({ id, file }) => (
-                <li key={id} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1">
+              {files.map((selection) => (
+                <li key={selection.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1">
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-bold">{file.name}</p>
-                    <p className="text-[11px] text-muted-foreground">{formatFileSize(file.size)}</p>
+                    <p className="truncate text-xs font-bold">{selection.file.name}</p>
+                    <p className="text-[11px] text-muted-foreground">{formatFileSize(selection.file.size)}</p>
                   </div>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="size-7"
-                    disabled={disabled}
-                    aria-label={`Hapus file ${file.name}`}
-                    onClick={() => {
-                      setLocalError(null);
-                      onChange(files.filter((item) => item.id !== id));
-                    }}
-                  >
-                    <X className="size-4" aria-hidden />
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {renderFileControl?.(selection)}
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="size-7"
+                      disabled={disabled}
+                      aria-label={`Hapus file ${selection.file.name}`}
+                      onClick={() => {
+                        setLocalError(null);
+                        onChange(files.filter((item) => item.id !== selection.id));
+                      }}
+                    >
+                      <X className="size-4" aria-hidden />
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -117,38 +123,44 @@ function ArrivalFileAreaField({ area, title, hint, files, otherFiles, onChange, 
   );
 }
 
-// The two areas of the arrival: Surat Jalan (required) and Packing List (optional).
-export function ArrivalFiles({ sjFiles, packingFiles, onSjChange, onPackingChange, sjError, packingError, disabled }: {
-  sjFiles: readonly QCFileSelection[];
-  packingFiles: readonly QCFileSelection[];
-  onSjChange: (files: QCFileSelection[]) => void;
-  onPackingChange: (files: QCFileSelection[]) => void;
-  sjError?: string;
-  packingError?: string;
+const KIND_LABEL = { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List" } as const;
+
+// The one document area of the arrival. A file is a Surat Jalan or a Packing List; a new file is a Packing List.
+// Every file counts toward the limits of one area, so the area checks its files as Packing List files.
+export function ArrivalFiles({ documents, onChange, error, disabled }: {
+  documents: readonly ArrivalDocument[];
+  onChange: (documents: ArrivalDocument[]) => void;
+  error?: string;
   disabled: boolean;
 }) {
+  const kindOf = (id: string) => documents.find((document) => document.selection.id === id)?.kind ?? "PACKING_LIST";
+  const setKind = (id: string, value: string) => {
+    const kind = ARRIVAL_DOCUMENT_KINDS.find((item) => item === value);
+    if (kind === undefined) return;
+    onChange(documents.map((document) => (document.selection.id === id ? { ...document, kind } : document)));
+  };
+
   return (
-    <div className="flex flex-col gap-3">
-      <ArrivalFileAreaField
-        area="sj"
-        title="Surat Jalan (wajib)"
-        hint="PDF, JPG, PNG, atau WebP. Maks. 50 MB per file."
-        files={sjFiles}
-        otherFiles={packingFiles}
-        onChange={onSjChange}
-        error={sjError}
-        disabled={disabled}
-      />
-      <ArrivalFileAreaField
-        area="packing_list"
-        title="Packing List (opsional)"
-        hint="Maksimal 5 file per simpan, total 100 MB."
-        files={packingFiles}
-        otherFiles={sjFiles}
-        onChange={onPackingChange}
-        error={packingError}
-        disabled={disabled}
-      />
-    </div>
+    <ArrivalFileAreaField
+      area="packing_list"
+      title="Dokumen kedatangan"
+      hint="Minimal 1 file Surat Jalan atau Packing List. PDF, JPG, PNG, atau WebP. Maks. 50 MB per file, 5 file, total 100 MB."
+      files={documents.map((document) => document.selection)}
+      onChange={(files) => onChange(files.map((selection) => ({ selection, kind: kindOf(selection.id) })))}
+      error={error}
+      disabled={disabled}
+      renderFileControl={(selection) => (
+        <Select value={kindOf(selection.id)} onValueChange={(value) => setKind(selection.id, value)} disabled={disabled}>
+          <SelectTrigger size="sm" aria-label={`Jenis ${selection.file.name}`} className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ARRIVAL_DOCUMENT_KINDS.map((kind) => (
+              <SelectItem key={kind} value={kind}>{KIND_LABEL[kind]}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    />
   );
 }

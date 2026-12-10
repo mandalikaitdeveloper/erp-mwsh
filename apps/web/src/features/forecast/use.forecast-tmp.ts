@@ -91,7 +91,7 @@ export function useForecastTmpTableState(sharedHorizon?: number) {
             gender: search.gender,
             month: search.month,
             year: search.year,
-            exclude_store_safety: true,
+            temporary_view: true,
         }),
         [search, sortBy, sortOrder, horizon],
     );

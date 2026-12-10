@@ -14,6 +14,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { ResponsePurchaseTrackingArrivalSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { givePairUnit } from "../../fixtures/pair-unit.js";
 import { arrivalFiles, jakartaDate, pdfFile } from "../../qc/incoming/incoming.fixture.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
 
@@ -23,6 +24,7 @@ import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type
 const BASE = "/api/app/purchase/tracking";
 const P = PERMISSIONS.purchase;
 const QC_WAREHOUSE_PREFIX = "trk-arr-wh-";
+const FG_PREFIX = "trk-arr-fg-";
 const ARRIVER = trackingActor([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate], "arriver");
 const OTHER_ARRIVER = trackingActor([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate], "other-arriver");
 
@@ -41,8 +43,13 @@ beforeAll(async () => {
 const cleanup = async () => {
     await cleanupTracking();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: QC_WAREHOUSE_PREFIX } } });
+    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: FG_PREFIX } } });
 };
-beforeEach(cleanup);
+// Every test has one active QC_INCOMING warehouse: the arrival stores it as the place of its QC documents (A6, A7).
+beforeEach(async () => {
+    await cleanup();
+    await seedQcWarehouse({ name: "QC Arrival base" });
+});
 afterEach(cleanup);
 
 const key = (): string => crypto.randomUUID();
@@ -51,26 +58,48 @@ const key = (): string => crypto.randomUUID();
 const arrive = (poSlug: string, shipmentSlug: string, payload: Parameters<typeof trackingService.arriveShipment>[2], actor: Parameters<typeof trackingService.arriveShipment>[3]) =>
     trackingService.arriveShipment(poSlug, shipmentSlug, payload, actor, arrivalFiles());
 
-const seedQcWarehouse = async (over: { stock_role?: "QC_INCOMING" | "STANDARD" } = {}): Promise<string> => {
+type WarehouseOver = { name?: string; type?: Array<"RAW_MATERIAL" | "FINISH_GOODS">; stock_role?: "STANDARD" | "QC_INCOMING" | "IN_TRANSIT"; deleted?: boolean };
+
+const createWarehouse = async (over: WarehouseOver): Promise<string> => {
     const tag = crypto.randomUUID().slice(0, 8);
     const warehouse = await prisma.warehouse.create({
         data: {
             slug: `${QC_WAREHOUSE_PREFIX}${tag}`,
-            name: `QC Arrival ${tag}`,
-            type: ["RAW_MATERIAL"],
-            stock_role: over.stock_role ?? "QC_INCOMING",
+            name: over.name ?? `Arrival ${tag}`,
+            type: over.type ?? ["RAW_MATERIAL"],
+            stock_role: over.stock_role ?? "STANDARD",
+            deleted_at: over.deleted ? new Date() : null,
             updated_by: "arrival-fixture@test.local",
         },
         select: { slug: true },
     });
     return warehouse.slug;
 };
+const seedQcWarehouse = (over: { name?: string; deleted?: boolean } = {}): Promise<string> => createWarehouse({ ...over, stock_role: "QC_INCOMING" });
+// A destination of the arrival: STANDARD, RM by default (BR12), or FG for a Kertas Tester override (BR13).
+const seedDestination = (over: WarehouseOver = {}): Promise<string> => createWarehouse(over);
+const idOf = async (slug: string): Promise<string> => (await prisma.warehouse.findUniqueOrThrow({ where: { slug }, select: { id: true } })).id;
 
-const arrivalBody = (warehouseSlug: string, over: Record<string, unknown> = {}) => ({
+// The system IN_TRANSIT warehouse (ADR 0009) is the only one of its role; the database keeps its type empty.
+const inTransitSlug = async (): Promise<string> =>
+    (await prisma.warehouse.findFirstOrThrow({ where: { stock_role: "IN_TRANSIT" }, select: { slug: true } })).slug;
+
+// A Kertas Tester: the RM at `index` of the PO gets an FG pair (handover-to-fg BR2, 1:1).
+const seedKertasTester = async (po: TrackingPoFixture, index: number) => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const fg = await prisma.finishGood.create({
+        data: { code: `${FG_PREFIX}${tag}`, slug: `${FG_PREFIX}${tag}`, name: `Kertas Tester ${tag}`, status: "ACTIVE", updated_by: "arrival-fixture@test.local" },
+    });
+    const unitId = await givePairUnit(fg.id);
+    await prisma.rawMaterial.update({ where: { id: po.rm_ids[index]! }, data: { unit_id: unitId, paired_fg_id: fg.id } });
+    return fg;
+};
+
+const arrivalBody = (destinationSlug: string, over: Record<string, unknown> = {}) => ({
     idempotency_key: key(),
     expected_revision: 1,
     arrived_on: jakartaDate(),
-    qc_warehouse_slug: warehouseSlug,
+    destination_warehouse_slug: destinationSlug,
     sj_number: "SJ-ARR-001",
     sj_date: jakartaDate(),
     ...over,
@@ -101,7 +130,7 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
     test("creates the incoming with SJ qty = shipment quantity, no destination, COUNT rule, and sets arrived_on", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 600);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
 
         const { arrival, replayed } = await arrive(
             po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-12", sj_number: " SJ-01 ", notes: "Pintu 3" }), ARRIVER,
@@ -121,7 +150,7 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
             tracking_shipment_id: shipment.id,
             destination_warehouse_id: null,
             destination_kind: null,
-            coverage_rule: "COUNT",
+            coverage_rule: "DIRECT",
             sj_number: "SJ-01",
             notes: "Pintu 3",
             status: "AWAITING_RECEIPT",
@@ -129,6 +158,9 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
         expect(incoming!.items).toHaveLength(1);
         expect(Number(incoming!.items[0]!.sj_qty)).toBe(600);
         expect(Number(incoming!.items[0]!.allocated_qty)).toBe(600);
+        // BR12: the arrival destination fills the destination of every item (RM kind).
+        expect(incoming!.items[0]).toMatchObject({ destination_warehouse_id: await idOf(warehouse), destination_kind: "RM" });
+        expect(incoming!.qc_warehouse_id).toBe((await prisma.warehouse.findFirstOrThrow({ where: { name: "QC Arrival base" }, select: { id: true } })).id);
         const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
         expect(stored.arrived_on?.toISOString().slice(0, 10)).toBe("2026-11-12");
         expect(stored.revision).toBe(2);
@@ -137,7 +169,7 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
     test("writes the tracking change row (UPDATE of the shipment) and the QC audit event with the shipment reference", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await shippedOnly(po, 40);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
 
         const { arrival } = await arrive(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER);
 
@@ -154,7 +186,7 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
     test("route answers 201 with the shipment and the incoming, and writes one activity log row", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await shippedOnly(po, 40);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
 
         const response = await postArrival(tokens.arriver, po, shipment.slug, arrivalBody(warehouse));
 
@@ -168,7 +200,7 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
         const po = await seedTrackingPo({ quantities: [100] });
         const arrivedShipment = await shippedOnly(po, 40);
         const openShipment = await shippedOnly(po, 10);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const arrived = await postArrival(tokens.arriver, po, arrivedShipment.slug, arrivalBody(warehouse));
         expect(arrived.status).toBe(201);
         const incoming = (await body<{ qc_incoming: { slug: string; code: string; status: string } }>(arrived)).qc_incoming;
@@ -187,36 +219,129 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
     });
 });
 
-describe("AC3: a QC warehouse is required and must be QC_INCOMING", () => {
-    test("route refuses a body without qc_warehouse_slug with 422 and creates no incoming", async () => {
+describe("AC3: a destination warehouse is required", () => {
+    test("route refuses a body without destination_warehouse_slug with 422 and creates no incoming", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await shippedOnly(po, 40);
-        const { qc_warehouse_slug: _omit, ...withoutWarehouse } = arrivalBody("x");
+        const { destination_warehouse_slug: _omit, ...withoutDestination } = arrivalBody("x");
 
-        const response = await postArrival(tokens.arriver, po, shipment.slug, withoutWarehouse);
+        const response = await postArrival(tokens.arriver, po, shipment.slug, withoutDestination);
 
         expect(response.status).toBe(422);
         expect(await incomingsOf(po)).toHaveLength(0);
     });
+});
 
-    test("refuses a warehouse that is not QC_INCOMING with 422 and changes nothing", async () => {
+// Default destination (BR12): an active STANDARD RM warehouse. Every other kind is refused on the arrival, with no incoming.
+describe("AB7: the default destination must be an active STANDARD RM warehouse", () => {
+    test.each([
+        ["the system IN_TRANSIT warehouse", inTransitSlug],
+        ["a QC_INCOMING warehouse", () => seedQcWarehouse({ name: "AB7 QC as destination" })],
+        ["an inactive RM warehouse", () => seedDestination({ deleted: true })],
+        ["an FG warehouse", () => seedDestination({ type: ["FINISH_GOODS"] })],
+        ["an unknown slug", () => Promise.resolve("no-such-warehouse")],
+    ])("AB7: a destination that is %s answers 422 WAREHOUSE_STOCK_ROLE_INVALID and changes nothing", async (_label, make) => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await shippedOnly(po, 40);
-        const standard = await seedQcWarehouse({ stock_role: "STANDARD" });
+        const destination = await make();
 
-        await expect(arrive(po.po_slug, shipment.slug, arrivalBody(standard), ARRIVER)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(arrive(po.po_slug, shipment.slug, arrivalBody(destination), ARRIVER))
+            .rejects.toMatchObject({ statusCode: 422, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
 
         expect(await incomingsOf(po)).toHaveLength(0);
         const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
         expect(stored.arrived_on).toBeNull();
         expect(stored.revision).toBe(1);
     });
+});
 
-    test("404 for an unknown QC warehouse slug", async () => {
+describe("AC30, AC31, AB7: the destination of each item (BR12, BR13)", () => {
+    test("AC30: Gudang RM A for RM-1 and Gudang FG A for KT-1 saves RM-1 to Gudang RM A and KT-1 to Gudang FG A", async () => {
+        const po = await seedTrackingPo({ quantities: [60, 50] });
+        const shipment = await seedShipment(po, { reference: "SJ-SUP-AC30", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 60 }, { index: 1, qty: 50 }] });
+        await seedKertasTester(po, 1);
+        const gudangRmA = await seedDestination({ name: "Gudang RM A AC30" });
+        const gudangFgA = await seedDestination({ name: "Gudang FG A AC30", type: ["FINISH_GOODS"] });
+
+        const { arrival } = await arrive(
+            po.po_slug, shipment.slug,
+            arrivalBody(gudangRmA, { items: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: gudangFgA }] }),
+            ARRIVER,
+        );
+
+        const [incoming] = await incomingsOf(po);
+        expect(incoming!.slug).toBe(arrival.qc_incoming.slug);
+        expect(incoming!.coverage_rule).toBe("DIRECT");
+        const itemOf = (poItemId: string) => incoming!.items.find((item) => item.po_item_id === poItemId)!;
+        expect(itemOf(po.po_item_ids[0]!)).toMatchObject({ destination_warehouse_id: await idOf(gudangRmA), destination_kind: "RM" });
+        expect(itemOf(po.po_item_ids[1]!)).toMatchObject({ destination_warehouse_id: await idOf(gudangFgA), destination_kind: "FG" });
+    });
+
+    test("AC30: the route answers 201 for the same two destinations and stores them on the items", async () => {
+        const po = await seedTrackingPo({ quantities: [60, 50] });
+        const shipment = await seedShipment(po, { reference: "SJ-SUP-AC30R", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 60 }, { index: 1, qty: 50 }] });
+        await seedKertasTester(po, 1);
+        const gudangRmA = await seedDestination({ name: "Gudang RM A route" });
+        const gudangFgA = await seedDestination({ name: "Gudang FG A route", type: ["FINISH_GOODS"] });
+
+        const response = await postArrival(tokens.arriver, po, shipment.slug, arrivalBody(gudangRmA, {
+            items: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: gudangFgA }],
+        }));
+
+        expect(response.status).toBe(201);
+        const [incoming] = await incomingsOf(po);
+        expect(incoming!.items.find((item) => item.po_item_id === po.po_item_ids[1])?.destination_kind).toBe("FG");
+    });
+
+    test("AC31: an FG warehouse sent for an item that is not a Kertas Tester answers 422 on that item and creates no arrival", async () => {
+        const po = await seedTrackingPo({ quantities: [60, 50] });
+        const shipment = await seedShipment(po, { reference: "SJ-SUP-AC31", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 60 }, { index: 1, qty: 50 }] });
+        const gudangRmA = await seedDestination({ name: "Gudang RM A AC31" });
+        const gudangFgA = await seedDestination({ name: "Gudang FG A AC31", type: ["FINISH_GOODS"] });
+
+        const response = await postArrival(tokens.arriver, po, shipment.slug, arrivalBody(gudangRmA, {
+            items: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: gudangFgA }],
+        }));
+
+        expect(response.status).toBe(422);
+        expect((await errorBody(response)).code).toBe("QC_DESTINATION_NOT_ALLOWED");
+        expect(await incomingsOf(po)).toHaveLength(0);
+    });
+
+    test.each([
+        ["a QC_INCOMING warehouse", () => seedQcWarehouse({ name: "AB7 QC override" })],
+        ["the system IN_TRANSIT warehouse", inTransitSlug],
+        ["an inactive FG warehouse", () => seedDestination({ type: ["FINISH_GOODS"], deleted: true })],
+        ["an RM warehouse", () => seedDestination({ name: "AB7 RM override" })],
+    ])("AB7: a Kertas Tester item with %s answers 422 QC_DESTINATION_NOT_ALLOWED and creates no arrival", async (_label, make) => {
+        const po = await seedTrackingPo({ quantities: [60, 50] });
+        const shipment = await seedShipment(po, { reference: "SJ-SUP-AB7", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 60 }, { index: 1, qty: 50 }] });
+        await seedKertasTester(po, 1);
+        const gudangRmA = await seedDestination({ name: "Gudang RM A AB7" });
+        const override = await make();
+
+        await expect(arrive(po.po_slug, shipment.slug, arrivalBody(gudangRmA, {
+            items: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: override }],
+        }), ARRIVER)).rejects.toMatchObject({ statusCode: 422, code: "QC_DESTINATION_NOT_ALLOWED" });
+
+        expect(await incomingsOf(po)).toHaveLength(0);
+    });
+});
+
+describe("A7: the arrival stores the first active QC_INCOMING warehouse by name", () => {
+    test("A7: with several active QC_INCOMING warehouses the arrival stores the first by name and skips a deleted one", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await shippedOnly(po, 40);
+        const destination = await seedDestination();
+        await seedQcWarehouse({ name: "ZZZ A7 QC" });
+        const first = await seedQcWarehouse({ name: "AAA A7 QC" });
+        await seedQcWarehouse({ name: "0 A7 retired", deleted: true });
 
-        await expect(arrive(po.po_slug, shipment.slug, arrivalBody("no-such-warehouse"), ARRIVER)).rejects.toMatchObject({ statusCode: 404 });
+        const { arrival } = await arrive(po.po_slug, shipment.slug, arrivalBody(destination), ARRIVER);
+
+        const [incoming] = await incomingsOf(po);
+        expect(incoming!.qc_warehouse_id).toBe(await idOf(first));
+        expect(arrival.qc_incoming.slug).toBe(incoming!.slug);
     });
 });
 
@@ -226,7 +351,7 @@ describe("AC6: the arrival room caps the quantity (no clamping)", () => {
         const first = await shippedOnly(po, 600);
         const tooMuch = await shippedOnly(po, 500);
         const fits = await shippedOnly(po, 400);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         await arrive(po.po_slug, first.slug, arrivalBody(warehouse), ARRIVER);
 
         await expect(arrive(po.po_slug, tooMuch.slug, arrivalBody(warehouse), ARRIVER)).rejects.toMatchObject({ statusCode: 422 });
@@ -246,7 +371,7 @@ describe("#397: the room message names the RM", () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const first = await shippedOnly(po, 600);
         const tooMuch = await shippedOnly(po, 500);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         await arrive(po.po_slug, first.slug, arrivalBody(warehouse), ARRIVER);
         const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug: po.po_slug } }, select: { slug: true, rm_code_snapshot: true, rm_name_snapshot: true } });
 
@@ -265,7 +390,7 @@ describe("AC14 and AB1: one arrival per shipment", () => {
     test("a second arrival of the same shipment answers 409 and keeps one incoming", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         await arrive(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER);
 
         const second = await postArrival(tokens.arriver, po, shipment.slug, arrivalBody(warehouse, { expected_revision: 2 }));
@@ -277,7 +402,7 @@ describe("AC14 and AB1: one arrival per shipment", () => {
     test("a stale expected_revision answers 409 STALE_VERSION and changes nothing", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
 
         await expect(arrive(po.po_slug, shipment.slug, arrivalBody(warehouse, { expected_revision: 7 }), ARRIVER))
             .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
@@ -288,7 +413,7 @@ describe("AC14 and AB1: one arrival per shipment", () => {
     test("AB1: ten parallel arrivals of one shipment with different keys create one incoming", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
 
         const results = await Promise.allSettled(Array.from({ length: 10 }, () =>
             arrive(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER)));
@@ -303,7 +428,7 @@ describe("AC18: an arrival without a ship date sets it (BR13)", () => {
     test("shipped_on takes the arrival date and Dikirim counts the shipment", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await seedShipment(po, { reference: "SJ-03", items: [{ index: 0, qty: 250 }] });
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
 
         const { arrival } = await arrive(po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-21" }), ARRIVER);
 
@@ -317,7 +442,7 @@ describe("AC18: an arrival without a ship date sets it (BR13)", () => {
     test("an existing ship date stays and an arrival before it answers 422", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
 
         await expect(arrive(po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-01" }), ARRIVER))
             .rejects.toMatchObject({ statusCode: 422 });
@@ -331,7 +456,7 @@ describe("AB2: parallel arrivals never pass the cap", () => {
         const po = await seedTrackingPo({ quantities: [400] });
         const a = await shippedOnly(po, 400);
         const b = await shippedOnly(po, 400);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
 
         const results = await Promise.allSettled([a, b].map((shipment) =>
             arrive(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER)));
@@ -348,7 +473,7 @@ describe("T08: idempotency of the arrival", () => {
     test("the same key and payload replays the first response with replayed: true and writes no second incoming", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const payload = arrivalBody(warehouse);
 
         const first = await arrive(po.po_slug, shipment.slug, payload, ARRIVER);
@@ -364,7 +489,7 @@ describe("T08: idempotency of the arrival", () => {
     test("route answers 201 first, then 200 with replayed: true and one activity log row", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const payload = arrivalBody(warehouse);
 
         const first = await postArrival(tokens.arriver, po, shipment.slug, payload);
@@ -379,7 +504,7 @@ describe("T08: idempotency of the arrival", () => {
     test("the same key with another payload answers 409 IDEMPOTENCY_CONFLICT", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const payload = arrivalBody(warehouse);
         await arrive(po.po_slug, shipment.slug, payload, ARRIVER);
 
@@ -387,10 +512,23 @@ describe("T08: idempotency of the arrival", () => {
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
     });
 
+    test("S11: the same key with another destination answers 409 IDEMPOTENCY_CONFLICT and creates no second incoming", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const first = await seedDestination();
+        const other = await seedDestination();
+        const payload = arrivalBody(first);
+        await arrive(po.po_slug, shipment.slug, payload, ARRIVER);
+
+        await expect(arrive(po.po_slug, shipment.slug, { ...payload, destination_warehouse_slug: other }, ARRIVER))
+            .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await incomingsOf(po)).toHaveLength(1);
+    });
+
     test("the same key sent in parallel creates one incoming and one replay", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const payload = arrivalBody(warehouse);
 
         const results = await Promise.all(Array.from({ length: 5 }, () => arrive(po.po_slug, shipment.slug, payload, ARRIVER)));
@@ -404,7 +542,7 @@ describe("T08: idempotency of the arrival", () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const one = await shippedOnly(po, 100);
         const two = await shippedOnly(po, 100);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const payload = arrivalBody(warehouse);
         await arrive(po.po_slug, one.slug, payload, ARRIVER);
 
@@ -421,7 +559,7 @@ describe("401 and 403", () => {
     const setup = async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await shippedOnly(po, 40);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         return { po, shipment, payload: arrivalBody(warehouse) };
     };
 
@@ -510,7 +648,7 @@ describe("T27: the arrival route takes multipart (AC17, S06, S22)", () => {
     const setup = async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await shippedOnly(po, 40);
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         return { po, shipment, payload: arrivalBody(warehouse) };
     };
     const expectNothingSaved = async (po: TrackingPoFixture, shipmentId: string) => {
@@ -549,16 +687,14 @@ describe("T27: the arrival route takes multipart (AC17, S06, S22)", () => {
         await expectNothingSaved(po, shipment.id);
     });
 
-    test("400 QC_SJ_DOCUMENT_REQUIRED without sj_files, and the error names the part", async () => {
+    test("AC3: 400 QC_ARRIVAL_DOCUMENT_REQUIRED without any file, and the error names the documents path", async () => {
         const { po, shipment, payload } = await setup();
 
-        for (const files of [{ sj_files: [] }, { sj_files: [], packing_list_files: [pdfFile("packing.pdf")] }]) {
-            const response = await postArrival(tokens.arriver, po, shipment.slug, payload, files);
-            expect(response.status).toBe(400);
-            const error = await response.json() as { code: string; details: Array<{ path: unknown[] }> };
-            expect(error.code).toBe("QC_SJ_DOCUMENT_REQUIRED");
-            expect(error.details[0]?.path).toEqual(["sj_files"]);
-        }
+        const response = await postArrival(tokens.arriver, po, shipment.slug, payload, { sj_files: [] });
+        expect(response.status).toBe(400);
+        const error = await response.json() as { code: string; details: Array<{ path: unknown[] }> };
+        expect(error.code).toBe("QC_ARRIVAL_DOCUMENT_REQUIRED");
+        expect(error.details[0]?.path).toEqual(["documents"]);
         await expectNothingSaved(po, shipment.id);
     });
 

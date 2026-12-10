@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useStore } from "jotai";
@@ -203,13 +203,23 @@ export type TrackingShipmentUpdateVariables = {
 
 type TrackingShipmentCreateCommand = { kind: "create"; variables: TrackingShipmentCreateVariables };
 type TrackingShipmentUpdateCommand = { kind: "update"; variables: TrackingShipmentUpdateVariables };
-export type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand;
+type TrackingArrivalCommand = { kind: "arrival"; variables: TrackingArrivalVariables };
+/** Every write of a shipment, Tandai Tiba included, shares the one attempt slot of the PO. */
+export type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand | TrackingArrivalCommand;
 /** The shipment a command belongs to: no slug for a new shipment, the slug of the edited shipment otherwise. */
 export type TrackingShipmentTarget = { shipmentSlug?: string };
 export type TrackingShipmentCommandAttempt = CommandSlotAttempt<TrackingShipmentCommand, string, TrackingShipmentTarget>;
 export type TrackingShipmentAttemptSlot = CommandAttemptSlot<TrackingShipmentCommand, string, TrackingShipmentTarget>;
 export const TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES = ["PO_NOT_EDITABLE"] as const;
 export const TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"] as const;
+/** Raised after the replay check only. The file checks and the arrival lock answer before it and stay uncertain. */
+export const TRACKING_ARRIVAL_POST_REPLAY_CODES = [
+    "STALE_VERSION",
+    "PO_NOT_EDITABLE",
+    "SHIPMENT_ALREADY_ARRIVED",
+    "WAREHOUSE_STOCK_ROLE_INVALID",
+    "QC_DESTINATION_NOT_ALLOWED",
+] as const;
 
 export const trackingShipmentIdentity = (scope: string, poSlug: string, shipmentSlug?: string): string =>
     JSON.stringify([scope, poSlug, shipmentSlug ?? null]);
@@ -232,6 +242,33 @@ export function useFormTrackingProduction() {
     });
 }
 
+/**
+ * The reads a shipment command refreshes. Read when they are used, not when the hook renders: a page added to the cache
+ * later is still included. "Periksa Data" reads the PO detail, the shipment list, and the shipment on edit (BR13). A
+ * confirmed save also refreshes the change history of the PO.
+ */
+function useShipmentCommandReads(poSlug: string, shipmentSlug?: string) {
+    const { current } = useScope();
+    const queryClient = useQueryClient();
+    const checkQueryKeys = useCallback(() => {
+        const scope = current();
+        return [
+            ...(shipmentSlug ? [purchaseTrackingKeys.shipment(scope, poSlug, shipmentSlug)] : []),
+            purchaseTrackingKeys.detail(scope, poSlug),
+            ...trackingPoReadKeys(queryClient, scope, poSlug, ["shipments"]),
+        ];
+    }, [current, poSlug, shipmentSlug, queryClient]);
+    const refreshQueryKeys = useCallback(
+        () => [...checkQueryKeys(), ...trackingPoReadKeys(queryClient, current(), poSlug, ["changes"])],
+        [checkQueryKeys, current, poSlug, queryClient],
+    );
+    // The reads just refreshed stay as they are. Every other tracking read (the worklist, other pages) turns stale.
+    const markOtherReadsStale = useCallback(() => {
+        void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all", refetchType: "none" });
+    }, [queryClient]);
+    return { checkQueryKeys, refreshQueryKeys, markOtherReadsStale };
+}
+
 type TrackingShipmentOutcomeOptions = {
     poSlug: string;
     shipmentSlug?: string;
@@ -242,49 +279,30 @@ type TrackingShipmentOutcomeOptions = {
 
 /**
  * Shipment create and update use the shared outcome layer; the detail page owns the command attempt in its slot. One
- * outcome serves both commands: the attempt in the slot says which one it is, and belongs to its shipment target.
+ * outcome serves both commands: the attempt in the slot says which one it is, and belongs to its shipment target. An
+ * arrival attempt of the same PO is never owned here: its own hook (`useFormTrackingArrival`) resends it.
  */
 export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions) {
     const { current } = useScope();
-    const queryClient = useQueryClient();
     const readIdentity = useCallback(
         () => trackingShipmentIdentity(current(), options.poSlug, options.shipmentSlug),
         [current, options.poSlug, options.shipmentSlug],
     );
-    // Read when they are used, not when this hook renders: a page added to the cache later is still included.
-    // "Periksa Data" reads the PO detail, the shipment list, and the shipment on edit (BR13).
-    const checkQueryKeys = useCallback(() => {
-        const scope = current();
-        return [
-            ...(options.shipmentSlug ? [purchaseTrackingKeys.shipment(scope, options.poSlug, options.shipmentSlug)] : []),
-            purchaseTrackingKeys.detail(scope, options.poSlug),
-            ...trackingPoReadKeys(queryClient, scope, options.poSlug, ["shipments"]),
-        ];
-    }, [current, options.poSlug, options.shipmentSlug, queryClient]);
-    // A confirmed save also refreshes the change history of the PO.
-    const refreshQueryKeys = useCallback(
-        () => [...checkQueryKeys(), ...trackingPoReadKeys(queryClient, current(), options.poSlug, ["changes"])],
-        [checkQueryKeys, current, options.poSlug, queryClient],
-    );
-    // The reads just refreshed stay as they are. Every other tracking read (the worklist, other pages) turns stale.
-    const markOtherReadsStale = useCallback(() => {
-        void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all", refetchType: "none" });
-    }, [queryClient]);
+    const { checkQueryKeys, refreshQueryKeys, markOtherReadsStale } = useShipmentCommandReads(options.poSlug, options.shipmentSlug);
     const ownsAttempt = useCallback(
         (attempt: TrackingShipmentCommandAttempt) =>
-            attempt.payload.variables.poSlug === options.poSlug && attempt.target.shipmentSlug === options.shipmentSlug,
+            attempt.payload.kind !== "arrival" && attempt.payload.variables.poSlug === options.poSlug && attempt.target.shipmentSlug === options.shipmentSlug,
         [options.poSlug, options.shipmentSlug],
     );
     const outcome = useCommandOutcome<TrackingShipmentCommand, ResponsePurchaseTrackingShipmentDTO, string, TrackingShipmentTarget>({
-        execute: (command, key, isCurrent) =>
-            command.kind === "create"
-                ? trackingService.createShipment(command.variables.poSlug, { ...command.variables.body, idempotency_key: key }, isCurrent)
-                : trackingService.updateShipment(
-                      command.variables.poSlug,
-                      command.variables.shipmentSlug,
-                      { ...command.variables.body, idempotency_key: key },
-                      isCurrent,
-                  ),
+        execute: (command, key, isCurrent) => {
+            if (command.kind === "create") return trackingService.createShipment(command.variables.poSlug, { ...command.variables.body, idempotency_key: key }, isCurrent);
+            if (command.kind === "update") {
+                return trackingService.updateShipment(command.variables.poSlug, command.variables.shipmentSlug, { ...command.variables.body, idempotency_key: key }, isCurrent);
+            }
+            // ownsAttempt never hands an arrival to this hook, so this branch cannot run.
+            throw new Error("An arrival attempt is not a shipment command.");
+        },
         readIdentity,
         slot: options.slot,
         target: { shipmentSlug: options.shipmentSlug },
@@ -309,39 +327,68 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
     };
 }
 
+export type TrackingArrivalOutcomeOptions = {
+    poSlug: string;
+    shipmentSlug: string;
+    /** The attempt slot of the PO (the detail page). Tandai Tiba and the shipment sheets share it (FS12 pilot). */
+    slot: TrackingShipmentAttemptSlot;
+    onRefreshResult?: (fresh: boolean) => void;
+};
+
 /**
- * Tandai Tiba. One command key per dialog open (FS10): opening the dialog renews it, a retry of the same payload reuses
- * it, a changed payload or a success renews it. The chosen files are part of the payload for the key through their
- * selection ids (a `File` has no JSON form): a file added, removed, moved to the other area, or chosen again makes a
- * new key, while a retry of the same selection keeps it. The arrival creates a QC incoming and moves PO quantities, so
- * the PO and QC incoming caches refresh with the tracking caches.
+ * Tandai Tiba uses the shared outcome layer on the attempt slot of its PO. The chosen files are part of the payload, so
+ * the key follows the selection (FS10): a file added, removed, moved to the other area, or chosen again makes a new key,
+ * and a retry of the same selection keeps it. A `File` has no JSON form and serializes to `{}`; the selection id tells
+ * two choices apart. The arrival creates a QC incoming and moves PO quantities, so the PO and QC incoming caches refresh
+ * with the tracking caches after a confirmed save.
  */
-export function useFormTrackingArrival(open: boolean) {
+export function useFormTrackingArrival(options: TrackingArrivalOutcomeOptions) {
     const queryClient = useQueryClient();
-    const command = useCommandKey();
-    const { reset } = command;
-    useEffect(() => {
-        if (open) reset();
-    }, [open, reset]);
-    return useMutation<ResponsePurchaseTrackingArrivalDTO, ApiClientError, TrackingArrivalVariables>({
-        mutationFn: (variables) => {
-            const keyed = {
-                ...variables,
-                sj_files: variables.sj_files.map(({ id }) => id),
-                packing_list_files: variables.packing_list_files.map(({ id }) => id),
-            };
-            return command.send(keyed, (key) =>
-                trackingService.arrival(variables.poSlug, variables.shipmentSlug, {
-                    payload: { ...variables.body, idempotency_key: key },
-                    sj_files: variables.sj_files,
-                    packing_list_files: variables.packing_list_files,
-                }),
+    const { current } = useScope();
+    const readIdentity = useCallback(
+        () => trackingShipmentIdentity(current(), options.poSlug, options.shipmentSlug),
+        [current, options.poSlug, options.shipmentSlug],
+    );
+    // Tandai Tiba reads the shipment list, not one shipment record: a single-shipment key would never be cached, so it
+    // is not a refresh target here (a target without data makes the refresh fail).
+    const { checkQueryKeys, refreshQueryKeys, markOtherReadsStale } = useShipmentCommandReads(options.poSlug);
+    const ownsAttempt = useCallback(
+        (attempt: TrackingShipmentCommandAttempt) =>
+            attempt.payload.kind === "arrival" &&
+            attempt.payload.variables.poSlug === options.poSlug &&
+            attempt.payload.variables.shipmentSlug === options.shipmentSlug,
+        [options.poSlug, options.shipmentSlug],
+    );
+    const onCommit = useCallback(() => {
+        markOtherReadsStale();
+        void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
+        void queryClient.invalidateQueries({ queryKey: qcIncomingKeys.all, type: "all" });
+    }, [markOtherReadsStale, queryClient]);
+    const outcome = useCommandOutcome<TrackingShipmentCommand, ResponsePurchaseTrackingArrivalDTO, string, TrackingShipmentTarget>({
+        execute: (command, key, isCurrent) => {
+            // ownsAttempt never hands a shipment command to this hook, so this branch cannot run.
+            if (command.kind !== "arrival") throw new Error("A shipment command is not an arrival.");
+            const { poSlug, shipmentSlug, body, sj_files, packing_list_files } = command.variables;
+            return trackingService.arrival(
+                poSlug,
+                shipmentSlug,
+                { payload: { ...body, idempotency_key: key }, sj_files, packing_list_files },
+                isCurrent,
             );
         },
-        onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
-            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
-            void queryClient.invalidateQueries({ queryKey: qcIncomingKeys.all, type: "all" });
-        },
+        readIdentity,
+        slot: options.slot,
+        target: { shipmentSlug: options.shipmentSlug },
+        ownsAttempt,
+        postReplayCodes: TRACKING_ARRIVAL_POST_REPLAY_CODES,
+        refreshQueryKeys,
+        checkQueryKeys,
+        onRefreshResult: options.onRefreshResult,
+        onCommit,
     });
+
+    return {
+        ...outcome,
+        submit: (variables: TrackingArrivalVariables) => outcome.submit({ kind: "arrival", variables }),
+    };
 }

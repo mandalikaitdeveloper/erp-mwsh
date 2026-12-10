@@ -23,8 +23,12 @@ import {
   QC_ARRIVAL_MAX_FILES,
   QC_ARRIVAL_MAX_PACKING_LIST_FILES,
   QC_ARRIVAL_MAX_TOTAL_BYTES,
+  QC_INCOMING_RECEIVE_MAX_SJ_FILES,
+  QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
+  QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   QCIncomingDecisionItemInputSchema,
   QCIncomingItemInputSchema,
+  type QCDestinationWarehouseReferenceDTO,
   QCLotReferenceSchema,
   QCSamplingPlanApplicableSchema,
   QCSamplingPlanKeySchema,
@@ -301,6 +305,21 @@ describe("ResponseQCIncomingSchema", () => {
     expect(ResponseQCIncomingSchema.safeParse({ ...incoming, status: "RECEIVED" }).success).toBe(false);
   });
 
+  test("an arrival before the receive has a null SJ number and SJ date", () => {
+    const parsed = ResponseQCIncomingSchema.parse({ ...incoming, sj_number: null, sj_date: null });
+    expect(parsed.sj_number).toBeNull();
+    expect(parsed.sj_date).toBeNull();
+  });
+
+  test("lot reference refuses a null SJ number", () => {
+    expect(QCLotReferenceSchema.safeParse({
+      slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: "B1", version: 3,
+      incoming_slug: "incoming-a", incoming_number: "QCI-202610-0001", po_slug: "po-a", po_number: "PO-202610-0001",
+      sj_number: null, rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
+    }).success).toBe(false);
+  });
+
   test("lot reference keeps PO, SJ, and warehouse snapshots", () => {
     expect(QCLotReferenceSchema.safeParse({
       slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: "B1", version: 3,
@@ -354,14 +373,57 @@ describe("QueryQCIncomingSchema and ParamQCIncomingSchema", () => {
 describe("arrival document limits (used by the arrival command)", () => {
   test("keeps the file count and size limits of api.md", () => {
     expect(QC_ARRIVAL_MAX_FILES).toBe(5);
-    expect(QC_ARRIVAL_MAX_PACKING_LIST_FILES).toBe(4);
+    expect(QC_ARRIVAL_MAX_PACKING_LIST_FILES).toBe(5);
     expect(QC_ARRIVAL_MAX_TOTAL_BYTES).toBe(104_857_600);
+  });
+});
+
+describe("receive multipart parts (arrival-document api.md)", () => {
+  test("names the payload and SJ file parts and caps SJ files at 5", () => {
+    expect(QC_INCOMING_RECEIVE_PAYLOAD_FIELD).toBe("payload");
+    expect(QC_INCOMING_RECEIVE_SJ_FILES_FIELD).toBe("sj_files");
+    expect(QC_INCOMING_RECEIVE_MAX_SJ_FILES).toBe(5);
+  });
+});
+
+describe("part B direct receipt", () => {
+  test("a receive row accepts destination_warehouse_slug and refuses an empty one (BR14)", () => {
+    const row = { po_item_slug: "poi-a", received_qty: 10, destination_warehouse_slug: "gudang-rm" };
+    expect(receiveRequest.safeParse({ expected_version: 1, expected_po_version: 1, idempotency_key: KEY, received_on: "2026-10-05", items: [row] }).success).toBe(true);
+    expect(QCIncomingItemInputSchema.safeParse({ ...row, destination_warehouse_slug: "" }).success).toBe(false);
+    expect(QCIncomingItemInputSchema.safeParse({ po_item_slug: "poi-a", received_qty: 10 }).success).toBe(true);
+  });
+
+  test("a DIRECT response carries the destination on the item and the lot", () => {
+    const destination: QCDestinationWarehouseReferenceDTO = { slug: "gudang-rm", name: "Gudang RM", kind: "RM" };
+    const parsed = ResponseQCIncomingSchema.parse({
+      ...incoming, coverage_rule: "DIRECT",
+      items: [{
+        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
+        destination_warehouse: destination, lots: [{ ...lot, destination_warehouse: destination }],
+      }],
+    });
+    expect(parsed.coverage_rule).toBe("DIRECT");
+    expect(parsed.items?.[0]?.destination_warehouse).toEqual(destination);
+    expect(parsed.items?.[0]?.lots[0]?.destination_warehouse).toEqual(destination);
+  });
+
+  test("an old row has a null or absent destination; an unknown kind is refused", () => {
+    const item = {
+      slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+    };
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, destination_warehouse: null }] }).success).toBe(true);
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [item] }).success).toBe(true);
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, destination_warehouse: { slug: "g", name: "G", kind: "WIP" } }] }).success).toBe(false);
   });
 });
 
 describe("receipt flow additive and nullable fields", () => {
   test("coverage rule enum matches the Prisma enum", () => {
-    expect([...QCIncomingCoverageRule]).toEqual(["LEGACY", "COUNT"]);
+    expect([...QCIncomingCoverageRule]).toEqual(["LEGACY", "COUNT", "DIRECT"]);
+    expect(QCIncomingCoverageRuleEnumSchema.safeParse("DIRECT").success).toBe(true);
     expect(QCIncomingCoverageRuleEnumSchema.safeParse("COUNT").success).toBe(true);
     expect(QCIncomingCoverageRuleEnumSchema.safeParse("NEW").success).toBe(false);
   });
@@ -590,5 +652,18 @@ describe("sampling plan contract (QC sampling standard)", () => {
       expect(ResponseQCIncomingSamplingPlansSchema.safeParse(answer).success).toBe(true);
       expect(ResponseQCIncomingSamplingPlansSchema.safeParse({ ...answer, lots: [{ lot_slug: "lot-a", sampling_plan: storedPlan }] }).success).toBe(false);
     });
+  });
+
+  test("an item carries the paired FG, null, or nothing (part B, BR13)", () => {
+    const pair = { slug: "fg-tester", name: "Kertas Tester FG" };
+    const item = {
+      slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+    };
+    const parse = (value: object) => ResponseQCIncomingSchema.parse({ ...incoming, items: [value] }).items?.[0]?.paired_fg;
+    expect(parse(item)).toBeUndefined();
+    expect(parse({ ...item, paired_fg: null })).toBeNull();
+    expect(parse({ ...item, paired_fg: pair })).toEqual(pair);
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, paired_fg: { slug: "x" } }] }).success).toBe(false);
   });
 });

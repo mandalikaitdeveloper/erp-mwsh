@@ -4,6 +4,7 @@ import { notificationAtom } from "@/shared/store";
 import { terminalIncomingError } from "./incoming-errors";
 import { useIncomingDecide, useIncomingDetail } from "./use.incoming";
 import type { DetailRead } from "./use.incoming-decision-refresh";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 
 /** What the detail page gives "Keputusan Kualitas" to recover a refused or uncertain decision. */
 export type DecisionRecovery = {
@@ -24,7 +25,14 @@ export type DecisionRecovery = {
  * a changed plan, a refused decision, and a saved decision whose refresh failed. Each one keeps the detail through a
  * temporary read failure (503). A terminal read (403, 404) ends each one and hides the detail.
  */
-export function useIncomingDecisionRecovery(slug: string) {
+export type PageRecovery = {
+  /** Another recovery of the page runs, such as an uncertain receive (FS12-1): a failed read keeps the detail. */
+  pending?: boolean;
+  /** Called after each successful detail read of `reload`, so another recovery can learn its outcome. */
+  onReloaded?: (incoming: ResponseQCIncomingDTO) => void;
+};
+
+export function useIncomingDecisionRecovery(slug: string, page: PageRecovery = {}) {
   const detail = useIncomingDetail(slug);
   const notify = useSetAtom(notificationAtom);
   const [decisionOpen, setDecisionOpen] = useState(false);
@@ -55,7 +63,10 @@ export function useIncomingDecisionRecovery(slug: string) {
   }, [hideDetail, detail.isSuccess, saved]);
   const reload = async () => {
     const result = await detail.refetch();
-    if (result.isSuccess) setSaved(null);
+    if (result.isSuccess) {
+      setSaved(null);
+      page.onReloaded?.(result.data);
+    }
     return result.isSuccess;
   };
   const planRefused = async () => {
@@ -71,7 +82,7 @@ export function useIncomingDecisionRecovery(slug: string) {
     setDecisionOpen(open);
     if (!open) setRefused(false);
   };
-  const recovery = Boolean(command.attempt || planChanged || refused || saved);
+  const recovery = Boolean(command.attempt || planChanged || refused || saved || page.pending);
   // BR14: the dialog waits for the read of planRefused in its refresh cycle. A read paused offline ("paused") has not answered.
   const detailRead: DetailRead = waitingForPlans || detail.fetchStatus !== "idle" ? "loading" : detail.isError ? "failed" : "ready";
   const decision: DecisionRecovery = { command, planChanged, detailRead, reload, onPlanChanged: planRefused,

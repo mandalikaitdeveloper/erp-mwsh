@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
-import { cleanupQcIncoming, seedKtContext, seedQcContext } from "../../../qc/incoming/incoming.fixture.js";
+import { cleanupQcIncoming, createArrivalWithFile, jakartaDate, seedKtContext, seedQcContext, SYSTEM_ACTOR } from "../../../qc/incoming/incoming.fixture.js";
+import * as incomingService from "../../../../modules/application/qc/incoming/incoming.service.js";
 import { receiveAndCount } from "../../../qc/qc-flow.fixture.js";
 import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
@@ -112,5 +113,32 @@ describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
 
         expect(source.get(memberRmId)!.anchor!.inQc).toBe(0);
         expect(source.get(memberRmId)!.anchor!.sheets[0]).toBe(40);
+    });
+});
+
+describe("AC28: the anchor-group member cover reads Open PO without the received, uncounted quantity (BR6)", () => {
+    test("AC28: Kertas Tester member with PO 100 and 60 received into a kind FG incoming, not counted, covers 100 pcs (not 160)", async () => {
+        const ctx = await seedKtContext({ ordered: [100] });
+        // BR12: the default destination is an RM warehouse; the Kertas Tester item goes to the FG warehouse by override.
+        const { incoming: arrived } = await createArrivalWithFile(ctx, {
+            qty: 60,
+            destination_warehouse_slug: ctx.po.warehouse_slug,
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, destination_warehouse_slug: ctx.destination.slug }],
+        });
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } });
+        const received = (await incomingService.receive(arrived.slug, {
+            expected_version: arrived.version, expected_po_version: po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 60 }],
+        }, SYSTEM_ACTOR)).incoming;
+        const memberRmId = ctx.po.rm_ids[0]!;
+        const period = periodOf(received.received_on);
+        // Member FG demand 400 with multiplier 1: sheets = (400 − member available) ÷ 10 yield.
+        // Member available = (paired FG stock 0 + Di QC 60) × 1 + open PO 40 = 100 pcs, so 30 sheets.
+        const anchor = await groupOf(memberRmId, ctx.fgIds[0]!, 1, 400, period);
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, memberRmId], period);
+
+        expect(source.get(memberRmId)!.anchor!.inQc).toBe(60);
+        expect(source.get(memberRmId)!.anchor!.sheets[0]).toBe(30);
     });
 });

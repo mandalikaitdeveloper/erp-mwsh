@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { INCOMING_STATUS } from "../../components/qc-labels";
-import { QCQty, QCStatusBadge, formatBusinessDate } from "../../components/qc-ui";
+import { QCQty, QCStatusBadge, formatSjDate, formatSjNumber } from "../../components/qc-ui";
 
 type Row = ResponseQCIncomingDTO;
 
@@ -39,7 +39,7 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
         <div className="flex flex-col">
           <span className="font-mono text-sm font-bold text-foreground">{row.original.po.po_number ?? "—"}</span>
           <span className="text-[9px] text-muted-foreground">
-            SJ {row.original.sj_number} · {formatBusinessDate(row.original.sj_date)}
+            SJ {formatSjNumber(row.original.sj_number)} · {formatSjDate(row.original.sj_date)}
           </span>
         </div>
       ),
@@ -79,7 +79,19 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
       },
     },
     { id: "accepted", header: "Diterima", cell: ({ row }) => num(row.original.summary.accepted_qty) },
-    { id: "hold", header: "HOLD", cell: ({ row }) => num(row.original.summary.hold_qty, "text-warning") },
+    {
+      id: "hold",
+      // Covers both flows: HOLD stock of an old incoming, or the wait for the QC decision of a DIRECT incoming (QA-B).
+      header: "Dalam QC",
+      cell: ({ row }) => (
+        <div className="flex flex-col gap-0.5">
+          {num(row.original.summary.hold_qty, "text-warning")}
+          {row.original.coverage_rule === "DIRECT" && row.original.summary.hold_qty > 0 && (
+            <span className="text-[9px] text-muted-foreground">Menunggu keputusan QC</span>
+          )}
+        </div>
+      ),
+    },
     { id: "good", header: "GOOD", cell: ({ row }) => num(row.original.summary.good_qty, "text-success") },
     { id: "reject", header: "REJECT", cell: ({ row }) => num(row.original.summary.reject_qty, "text-destructive") },
     { id: "issue", header: "Pemakaian", cell: ({ row }) => num(row.original.summary.permanent_issue_qty) },

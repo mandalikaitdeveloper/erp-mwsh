@@ -860,6 +860,7 @@ model Warehouse {
 
   qc_incomings_as_qc          QCIncoming[]  @relation("QCIncomingQCWarehouse")
   qc_incomings_as_destination QCIncoming[]  @relation("QCIncomingDestinationWarehouse")
+  qc_incoming_items_as_destination QCIncomingItem[] @relation("QCIncomingItemDestinationWarehouse")
   qc_issues                   QCIssue[]
   stock_opnames               StockOpname[]
   qc_handovers_as_source      QCHandover[]  @relation("QCHandoverSourceWarehouse")
@@ -2980,6 +2981,7 @@ enum QCIncomingCorrectionKind {
 enum QCIncomingCoverageRule {
   LEGACY
   COUNT
+  DIRECT
 }
 
 enum PurchaseRejectFollowupStatus {
@@ -3138,8 +3140,8 @@ model QCIncoming {
   destination_kind         QCDestinationKind?
   // Phase B backfills LEGACY on existing rows before the default becomes COUNT.
   coverage_rule            QCIncomingCoverageRule @default(COUNT)
-  sj_number                String                 @db.VarChar(100)
-  sj_date                  DateTime               @db.Date
+  sj_number                String?                @db.VarChar(100)
+  sj_date                  DateTime?              @db.Date
   status                   QCIncomingStatus       @default(AWAITING_RECEIPT)
   version                  Int                    @default(1)
   // Business date of the physical receipt; sets receipt_date and the stock period.
@@ -3197,17 +3199,22 @@ model QCIncomingItem {
   sj_qty        Decimal  @db.Decimal(18, 2)
   allocated_qty Decimal  @default(0) @db.Decimal(18, 2)
   received_qty  Decimal  @default(0) @db.Decimal(18, 2)
+  // Part B: item destination of a DIRECT arrival; both null or both set (CHECK in SQL). Null for old rows.
+  destination_warehouse_id String?             @db.VarChar(255)
+  destination_kind         QCDestinationKind?
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 
   incoming QCIncoming        @relation(fields: [incoming_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incoming_items_incoming_po_id_fkey")
   po_item  PurchaseOrderItem @relation(fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
   lots     QCLot[]
+  destination_warehouse Warehouse? @relation("QCIncomingItemDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
 
   @@unique([incoming_id, po_item_id])
   @@unique([id, incoming_id, po_item_id, rm_id])
   @@index([po_item_id])
   @@index([po_id])
+  @@index([destination_warehouse_id])
   @@map("qc_incoming_items")
 }
 

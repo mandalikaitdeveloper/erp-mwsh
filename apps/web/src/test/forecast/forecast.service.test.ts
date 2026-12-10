@@ -79,13 +79,13 @@ describe("forecastService.list", () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
         vi.mocked(apiFetchBlob).mockResolvedValueOnce(new Blob(["csv"]));
 
-        await forecastService.list({ exclude_store_safety: true, page: 1, take: 25 });
-        await forecastService.exportCsv({ exclude_store_safety: true, export_columns: "fg_code" });
-        const report = buildForecastTableReportRequest({ scope: "ALL", query: { exclude_store_safety: true }, columnIds: ["fg_code"], selectedIds: [] });
+        await forecastService.list({ temporary_view: true, page: 1, take: 25 });
+        await forecastService.exportCsv({ temporary_view: true, export_columns: "fg_code" });
+        const report = buildForecastTableReportRequest({ scope: "ALL", query: { temporary_view: true }, columnIds: ["fg_code"], selectedIds: [] });
 
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast", { searchParams: expect.objectContaining({ exclude_store_safety: true }) });
-        expect(apiFetchBlob).toHaveBeenCalledWith("/forecast/export", expect.objectContaining({ searchParams: expect.objectContaining({ exclude_store_safety: true }) }));
-        expect(report.query).toMatchObject({ exclude_store_safety: true });
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast", { searchParams: expect.objectContaining({ temporary_view: true }) });
+        expect(apiFetchBlob).toHaveBeenCalledWith("/forecast/export", expect.objectContaining({ searchParams: expect.objectContaining({ temporary_view: true }) }));
+        expect(report.query).toMatchObject({ temporary_view: true });
     });
 });
 

@@ -118,3 +118,50 @@ describe("TrackingShipmentsSection arrival (AC1, AC2, AC14)", () => {
         expect(screen.queryByRole("button", { name: /Tandai tiba pengiriman/ })).toBeNull();
     });
 });
+
+// The step state of one shipment card: "done" or "pending" on each step item.
+const stepState = (card: HTMLElement, label: string) => {
+    const steps = within(within(card).getByRole("list", { name: "Tahap pengiriman" }));
+    return steps.getAllByRole("listitem").find((item) => item.getAttribute("aria-label")?.startsWith(`${label}:`))?.getAttribute("data-state");
+};
+
+describe("TrackingShipmentsSection cards (AC39)", () => {
+    test("AC39: a shipped shipment that has not arrived shows Dibuat and Dikirim done, Tiba and Diterima QC pending, and offers Tandai Tiba", () => {
+        shipmentsData = { items: [ResponsePurchaseTrackingShipmentSchema.parse(OPEN)], total: 1, page: 1, take: 10 };
+        view(ARRIVAL_PERMISSIONS);
+        const card = screen.getByRole("article", { name: "Pengiriman SJ-OASE-0001" });
+        expect(stepState(card, "Dibuat")).toBe("done");
+        expect(stepState(card, "Dikirim")).toBe("done");
+        expect(stepState(card, "Tiba")).toBe("pending");
+        expect(stepState(card, "Diterima QC")).toBe("pending");
+        expect(within(card).getByRole("button", { name: "Tandai tiba pengiriman SJ-OASE-0001" })).toBeTruthy();
+    });
+
+    test("AC39: an arrived shipment shows its QC code, marks Tiba done, and offers no Tandai Tiba", () => {
+        shipmentsData = { items: [ResponsePurchaseTrackingShipmentSchema.parse(ARRIVED)], total: 1, page: 1, take: 10 };
+        view(ARRIVAL_PERMISSIONS);
+        const card = screen.getByRole("article", { name: "Pengiriman SJ-OASE-0002" });
+        expect(stepState(card, "Tiba")).toBe("done");
+        expect(within(card).getByRole("link", { name: "Buka dokumen QC QCI-0003" })).toBeTruthy();
+        expect(within(card).queryByRole("button", { name: /Tandai tiba/ })).toBeNull();
+    });
+
+    test("AC39: Diterima QC is done once the QC incoming leaves AWAITING_RECEIPT", () => {
+        const received = shipment({ ...ARRIVED, slug: "ship-qc", reference: "SJ-OASE-0003", qc_incoming: { slug: "qci-4", code: "QCI-0004", status: "QUANTITY_CHECK" } });
+        shipmentsData = { items: [ResponsePurchaseTrackingShipmentSchema.parse(received)], total: 1, page: 1, take: 10 };
+        view(ARRIVAL_PERMISSIONS);
+        const card = screen.getByRole("article", { name: "Pengiriman SJ-OASE-0003" });
+        expect(stepState(card, "Diterima QC")).toBe("done");
+    });
+});
+
+describe("TrackingShipmentsSection BR13", () => {
+    test("BR13: a not-shipped, not-arrived shipment still offers Tandai Tiba", () => {
+        const notShipped = shipment({ slug: "ship-new", reference: "SJ-OASE-0003", is_shipped: false, shipped_on: null });
+        shipmentsData = { items: [ResponsePurchaseTrackingShipmentSchema.parse(notShipped)], total: 1, page: 1, take: 10 };
+        view(ARRIVAL_PERMISSIONS);
+        const card = screen.getByRole("article", { name: "Pengiriman SJ-OASE-0003" });
+        expect(stepState(card, "Dikirim")).toBe("pending");
+        expect(within(card).getByRole("button", { name: "Tandai tiba pengiriman SJ-OASE-0003" })).toBeTruthy();
+    });
+});

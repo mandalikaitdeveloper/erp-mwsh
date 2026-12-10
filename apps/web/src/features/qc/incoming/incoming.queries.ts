@@ -14,6 +14,7 @@ export const qcIncomingKeys = {
   // Under the scoped detail: a scope change, a decision, and a default move retire it with the detail.
   samplingPlans: (slug: string, scope: string, standard: string) =>
     [...qcIncomingKeys.scopedDetail(slug, scope), "sampling-plans", standard] as const,
+  destinationWarehouses: () => [...qcIncomingKeys.all, "destination-warehouses"] as const,
 };
 
 // A read of one session scope. Cancellation belongs to this read even when its grants later return.
@@ -33,6 +34,11 @@ export const incomingQueries = {
     queryOptions({
       queryKey: qcIncomingKeys.list(query),
       queryFn: () => incomingService.list(query),
+    }),
+  destinationWarehouses: () =>
+    queryOptions({
+      queryKey: qcIncomingKeys.destinationWarehouses(),
+      queryFn: () => incomingService.destinationWarehouses(),
     }),
   detail: (slug: string, scope: string, currentScope: () => string) =>
     queryOptions({

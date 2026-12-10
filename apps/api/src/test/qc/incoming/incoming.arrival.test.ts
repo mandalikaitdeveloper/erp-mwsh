@@ -43,12 +43,23 @@ const seedQcWarehouse = async (): Promise<string> => {
     return warehouse.slug;
 };
 
+// The destination of an arrival (BR12): an active STANDARD RM warehouse. The arrival also needs one active QC_INCOMING warehouse (A6).
+const seedDestination = async (): Promise<string> => {
+    await seedQcWarehouse();
+    const tag = crypto.randomUUID().slice(0, 8);
+    const warehouse = await prisma.warehouse.create({
+        data: { slug: `${QC_WAREHOUSE_PREFIX}dst-${tag}`, name: `Arrival destination ${tag}`, type: ["RAW_MATERIAL"], stock_role: "STANDARD", updated_by: "arrival-fixture@test.local" },
+        select: { slug: true },
+    });
+    return warehouse.slug;
+};
+
 const arrive = (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, expectedRevision = 1) =>
     trackingService.arriveShipment(po.po_slug, shipmentSlug, {
         idempotency_key: crypto.randomUUID(),
         expected_revision: expectedRevision,
         arrived_on: jakartaDate(),
-        qc_warehouse_slug: warehouse,
+        destination_warehouse_slug: warehouse,
         sj_number: "SJ-QC-001",
         sj_date: jakartaDate(),
     }, ARRIVER, arrivalFiles());
@@ -96,7 +107,7 @@ describe("a QC cancel of an arrival incoming reopens the shipment", () => {
     test("clears arrived_on and the ship date the arrival set, unlinks the incoming, and keeps the shipment reference in the audit event", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { reference: "SJ-SUP-09", items: [{ index: 0, qty: 40 }] });
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const { arrival } = await arrive(po, shipment.slug, warehouse);
 
         const { incoming } = await cancelArrival(arrival.qc_incoming.slug);
@@ -116,7 +127,7 @@ describe("a QC cancel of an arrival incoming reopens the shipment", () => {
     test("keeps a ship date that the arrival did not set", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 40 }] });
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const { arrival } = await arrive(po, shipment.slug, warehouse);
 
         await cancelArrival(arrival.qc_incoming.slug);
@@ -129,7 +140,7 @@ describe("a QC cancel of an arrival incoming reopens the shipment", () => {
     test("the shipment can arrive again after the cancel, with a second incoming", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 40 }] });
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const first = await arrive(po, shipment.slug, warehouse);
         await cancelArrival(first.arrival.qc_incoming.slug);
 
@@ -176,7 +187,7 @@ describe("T07: a QC cancel racing a second arrival (held PO lock)", () => {
         const po = await seedTrackingPo({ quantities: [400] });
         const first = await seedShipment(po, { shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 400 }] });
         const second = await seedShipment(po, { shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 400 }] });
-        const warehouse = await seedQcWarehouse();
+        const warehouse = await seedDestination();
         const { arrival } = await arrive(po, first.slug, warehouse);
         return { po, first, second, warehouse, incomingSlug: arrival.qc_incoming.slug };
     };

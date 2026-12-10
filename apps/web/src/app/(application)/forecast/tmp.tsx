@@ -16,7 +16,7 @@ export const Route = createFileRoute("/(application)/forecast/tmp")({
         if (cached) startQuery(context.queryClient, settingsQueries.global(), { revalidate: true });
         const setting = cached ?? (await context.queryClient.query(settingsQueries.global()));
         const horizon = deps.search.horizon ?? setting.fg_horizon_months;
-        startQuery(context.queryClient, forecastQueries.list({ ...deps.search, horizon, exclude_store_safety: true }));
+        startQuery(context.queryClient, forecastQueries.list({ ...deps.search, horizon, temporary_view: true }));
     },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecast.read),
     component: ForecastTmpListPage,

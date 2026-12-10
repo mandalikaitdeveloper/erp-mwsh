@@ -4,6 +4,7 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn(), apiFetchBlob: vi.fn() }));
 
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import * as forecastRmService from "@/features/forecast/rm/rm.service";
+import { buildRmPlanningTableReportRequest } from "@/features/forecast/rm/use.planning-report";
 
 const apiFetchMock = vi.mocked(apiFetch);
 const apiFetchBlobMock = vi.mocked(apiFetchBlob);
@@ -291,5 +292,26 @@ describe("planning list and export filters", () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} });
         await forecastRmService.list({ category_slugs: "botol,kemasan", page: 1, take: 25 }).catch(() => undefined);
         expect(apiFetchMock.mock.calls.at(-1)?.[1]?.searchParams).toMatchObject({ category_slugs: "botol,kemasan" });
+    });
+});
+
+describe("Recommendation Sementara: temporary_view", () => {
+    test("the list, the CSV export, and the table report request carry the flag", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        apiFetchBlobMock.mockResolvedValueOnce(new Blob(["csv"]));
+
+        await forecastRmService.list({ temporary_view: true, group: "FFO" });
+        await forecastRmService.exportCsv({ temporary_view: true, group: "FFO" });
+        const report = buildRmPlanningTableReportRequest({ query: { temporary_view: true, group: "FFO" }, columnIds: ["rm_code"], selectedSlugs: [] });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm", { searchParams: expect.objectContaining({ temporary_view: true }) });
+        expect(apiFetchBlobMock).toHaveBeenCalledWith("/forecast/rm/export", expect.objectContaining({ searchParams: expect.objectContaining({ temporary_view: true }) }));
+        expect(report.query).toMatchObject({ temporary_view: true });
+    });
+
+    test("Forecast RM without the flag sends no temporary_view key", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await forecastRmService.list({ group: "FFO" });
+        expect(apiFetchMock.mock.calls.at(-1)?.[1]).not.toHaveProperty("searchParams.temporary_view");
     });
 });

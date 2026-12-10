@@ -31,6 +31,9 @@ export const approvalActorInvalid = (message: string) => new BadRequestError(mes
 // Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
 export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
 export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan wajib ada") => new BadRequestError(message, "QC_SJ_DOCUMENT_REQUIRED");
+// Arrival document (BR1, BR5): one file of type Surat Jalan or Packing List must stay on an arrival before the receive.
+export const arrivalDocumentRequired = (message = "Lampirkan minimal 1 file Surat Jalan atau Packing List") =>
+    new BadRequestError(message, "QC_ARRIVAL_DOCUMENT_REQUIRED");
 // A decision item names a sampling plan that is not the plan of its locked lot (sampling standard BR12, AB13).
 export const samplingPlanChanged = () =>
     new ConflictError("Rencana sampling sudah berubah. Tampilkan rencana terbaru, lalu simpan lagi.", "SAMPLING_PLAN_CHANGED");
@@ -282,7 +285,7 @@ export async function lockLots(tx: QCClient, ids: readonly string[]) {
     await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
     return tx.qCLot.findMany({
         where: { id: { in: unique } },
-        include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true } } },
+        include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true, coverage_rule: true } } },
         orderBy: { id: "asc" },
     });
 }
@@ -359,6 +362,18 @@ export async function lockLotsWithIncomings(tx: QCClient, lotIds: readonly strin
     return lockLots(tx, unique);
 }
 
+/**
+ * SJ number and date of an incoming past the receive. The CHECK qc_incomings_sj_after_receipt_check refuses
+ * a NULL here (data.md I1), so a NULL means a broken invariant: throw a plain Error. errorHandler logs it once
+ * and answers the generic 500, so no internal text reaches the client (BE-SEC-02).
+ */
+export const receivedSjOf = (incoming: { sj_number: string | null; sj_date: Date | null }): { sj_number: string; sj_date: Date } => {
+    if (incoming.sj_number === null || incoming.sj_date === null) {
+        throw new Error("QC_SJ_DATA_MISSING: received incoming has no SJ number or SJ date");
+    }
+    return { sj_number: incoming.sj_number, sj_date: incoming.sj_date };
+};
+
 // ─── Lot reference for issue and handover responses ──────────────────────────
 export const lotReferenceSelect = {
     id: true,
@@ -392,7 +407,7 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
     incoming_number: lot.incoming.incoming_number,
     po_slug: lot.incoming.po.slug,
     po_number: lot.incoming.po.po_number,
-    sj_number: lot.incoming.sj_number,
+    sj_number: receivedSjOf(lot.incoming).sj_number,
     rm: {
         slug: lot.incoming_item.po_item.rm.slug,
         code: lot.incoming_item.po_item.rm_code_snapshot ?? lot.incoming_item.po_item.rm.barcode,

@@ -103,11 +103,9 @@ describe("validateArrivalFile", () => {
     expect(validateArrivalFile(pdf("5.pdf"), current, "sj")).toBeNull();
   });
 
-  test("keeps one place for the Surat Jalan: Packing List holds at most 4 files", () => {
+  test("the fifth Packing List file is accepted: one arrival area holds 5 files of both kinds (QC_ARRIVAL_MAX_FILES)", () => {
     const current = { sj: [] as File[], packing_list: [pdf("1.pdf"), pdf("2.pdf"), pdf("3.pdf"), pdf("4.pdf")] };
-    expect(validateArrivalFile(pdf("5.pdf"), current, "packing_list")).toBe(
-      "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.",
-    );
+    expect(validateArrivalFile(pdf("5.pdf"), current, "packing_list")).toBeNull();
     expect(validateArrivalFile(pdf("5.pdf"), current, "sj")).toBeNull();
   });
 

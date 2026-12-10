@@ -5,6 +5,7 @@ import {
   computeLossRow,
   effectiveQuantityByRm,
   priceInIdr,
+  recommendationOf,
   sumLoss,
 } from "../../../modules/application/forecast/discontinue/discontinue.calc.utils.js";
 
@@ -98,29 +99,51 @@ describe("BR5 anchor needs", () => {
 
 describe("BR6 loss row and totals", () => {
   test("need to buy, remaining, and values", () => {
-    const row = computeLossRow({ stock: 30, openPo: 20, need: D("80"), unitPrice: D("1500") });
+    const row = computeLossRow({ stock: 30, openPo: 20, inQc: 0, need: D("80"), unitPrice: D("1500") });
 
-    expect(row).toEqual({ stock: 30, open_po: 20, need: 80, need_to_buy: 30, remaining: 0, unit_price: 1500, remaining_value: 0, purchase_value: 45000 });
+    expect(row).toEqual({ stock: 30, open_po: 20, in_qc: 0, need: 80, need_to_buy: 30, remaining: 0, unit_price: 1500, remaining_value: 0, purchase_value: 45000 });
   });
 
   test("stock above need leaves a remaining value and no purchase", () => {
-    const row = computeLossRow({ stock: 100, openPo: 5, need: D("40.5"), unitPrice: D("2.5") });
+    const row = computeLossRow({ stock: 100, openPo: 5, inQc: 0, need: D("40.5"), unitPrice: D("2.5") });
 
     expect(row).toMatchObject({ need_to_buy: 0, remaining: 59.5, remaining_value: 148.75, purchase_value: 0 });
   });
 
   test("negative stock and Open PO count as 0", () => {
-    const row = computeLossRow({ stock: -10, openPo: -3, need: D("4"), unitPrice: D("1") });
+    const row = computeLossRow({ stock: -10, openPo: -3, inQc: 0, need: D("4"), unitPrice: D("1") });
 
     expect(row).toMatchObject({ stock: 0, open_po: 0, need_to_buy: 4, remaining: 0 });
   });
 
   test("a missing price gives null values; the totals count it in missing_prices", () => {
-    const priced = computeLossRow({ stock: 10, openPo: 0, need: D("4"), unitPrice: D("100") });
-    const missing = computeLossRow({ stock: 0, openPo: 0, need: D("4"), unitPrice: null });
+    const priced = computeLossRow({ stock: 10, openPo: 0, inQc: 0, need: D("4"), unitPrice: D("100") });
+    const missing = computeLossRow({ stock: 0, openPo: 0, inQc: 0, need: D("4"), unitPrice: null });
 
     expect(missing).toMatchObject({ unit_price: null, remaining_value: null, purchase_value: null });
     expect(sumLoss([priced, missing])).toEqual({ remaining_value: 600, purchase_value: 0, missing_prices: 1 });
+  });
+});
+
+describe("BR8 Di QC in the Discontinue supply", () => {
+  test("AC27: need 200 with stock 50, Di QC 58, Open PO 42 gives need to buy 50 and remaining 0", () => {
+    const row = computeLossRow({ stock: 50, inQc: 58, openPo: 42, need: D("200"), unitPrice: null });
+
+    expect(row).toMatchObject({ stock: 50, in_qc: 58, open_po: 42, need_to_buy: 50, remaining: 0 });
+  });
+
+  test("AC27: need 80 with the same supply gives need to buy 0 and remaining 28", () => {
+    const row = computeLossRow({ stock: 50, inQc: 58, openPo: 42, need: D("80"), unitPrice: null });
+
+    expect(row).toMatchObject({ need_to_buy: 0, remaining: 28 });
+  });
+
+  test("AC20: the material Recommendation of need 200 with stock 50, Di QC 58, Open PO 42 is 50", () => {
+    expect(recommendationOf(D("200"), 50, 58, 42).toNumber()).toBe(50);
+  });
+
+  test("AC20: the Recommendation counts Di QC once and never goes below 0", () => {
+    expect(recommendationOf(D("80"), 50, 58, 42).toNumber()).toBe(0);
   });
 });
 

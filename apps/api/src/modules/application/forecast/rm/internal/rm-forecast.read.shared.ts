@@ -29,7 +29,7 @@ import {
 
 export { fetchDirectIssuanceMap };
 import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
-import { OPEN_PO_COVERAGE, OPEN_PO_STATUS, fetchOpenPoQuantityMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
+import { FORECAST_OPEN_QTY, OPEN_PO_COVERAGE, OPEN_PO_STATUS, OPEN_PO_UNCOUNTED, fetchOpenPoQuantityMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
 import { pairedPlanningStock } from "./rm-planning.paired-stock.shared.js";
 import { GENERAL_WORK_ORDER_WHERE, generalWorkOrderSql } from "./rm-work-order-source.shared.js";
@@ -100,14 +100,16 @@ const fetchOpenPoMonthlyMap = async (
               AND po.po_date < ${horizonCeiling}
         ),
         ${OPEN_PO_COVERAGE},
+        ${OPEN_PO_UNCOUNTED},
         monthly AS (
             SELECT
                 si.rm_id,
                 si.po_year AS year,
                 si.po_month AS month,
-                COALESCE(SUM(sc.open_qty), 0) AS open_po_quantity
+                COALESCE(SUM(${FORECAST_OPEN_QTY}), 0) AS open_po_quantity
             FROM scoped_items si
             JOIN supplier_coverage sc ON sc.po_item_id = si.id
+            LEFT JOIN uncounted_receipts ur ON ur.po_item_id = si.id
             GROUP BY si.rm_id, si.po_year, si.po_month
         )
         SELECT monthly.rm_id, monthly.year, monthly.month, monthly.open_po_quantity
@@ -381,6 +383,7 @@ export const getForecastRm = async (
             activeMode: fgForecastActive,
             buffer: bufferContext,
             safetyContext,
+            temporaryView: query.temporary_view === true,
             others: useDirectIssuance,
             report,
             skip,
@@ -490,7 +493,7 @@ export const getForecastRm = async (
                   month: anchorMonth,
                   year: anchorYear,
                   horizon,
-              }, undefined, { safetyContext }),
+              }, undefined, { safetyContext, temporaryView: query.temporary_view === true }),
               fetchPlanningGroupMap(db, rmIds),
               loadQcRmStock(db, rmIds, anchorMonth, anchorYear),
               fetchProdevSupplyMap(db, rmIds),
@@ -587,6 +590,7 @@ export const getForecastRmDetail = async (
     month: number,
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
+    temporaryView = false,
 ): Promise<ResponseForecastRmDTO> => {
     const rm = await db.rawMaterial.findFirst({
         where: { slug: rmSlug, deleted_at: null },
@@ -705,6 +709,7 @@ export const getForecastRmDetail = async (
         fetchPlanningFinalizedKeys(db, [rm_id], readPeriods),
         loadRmPlanningSource(db, [rm_id], { month, year, horizon }, undefined, {
             safetyContext: lazyForecastSafetyContext(db, { year, month }, { settings: safetySettings }),
+            temporaryView,
         }),
         fetchPlanningGroupMap(db, [rm_id]),
         loadQcRmStock(db, [rm_id], month, year),
@@ -808,6 +813,7 @@ export const getForecastRmOpenPo = async (
               AND po.po_date < ${monthEnd}
         ),
         ${OPEN_PO_COVERAGE},
+        ${OPEN_PO_UNCOUNTED},
         lines AS (
             SELECT
                 si.id AS po_item_id,
@@ -821,9 +827,10 @@ export const getForecastRmOpenPo = async (
                 si.rm_uom_snapshot AS uom,
                 si.ordered_qty - si.cancelled_qty AS ordered_qty,
                 sc.supplier_received_qty AS received_qty,
-                sc.open_qty AS open_qty
+                ${FORECAST_OPEN_QTY} AS open_qty
             FROM scoped_items si
             JOIN supplier_coverage sc ON sc.po_item_id = si.id
+            LEFT JOIN uncounted_receipts ur ON ur.po_item_id = si.id
         )
         SELECT
             lines.po_slug,
@@ -871,11 +878,13 @@ export const getForecastRmOpenPo = async (
               AND po.po_date >= ${monthStart}
               AND po.po_date < ${monthEnd}
         ),
-        ${OPEN_PO_COVERAGE}
+        ${OPEN_PO_COVERAGE},
+        ${OPEN_PO_UNCOUNTED}
         SELECT COUNT(*)::int AS total_count
         FROM scoped_items si
         JOIN supplier_coverage sc ON sc.po_item_id = si.id
-        WHERE sc.open_qty > 0
+        LEFT JOIN uncounted_receipts ur ON ur.po_item_id = si.id
+        WHERE ${FORECAST_OPEN_QTY} > 0
     `);
 
     return { items, total: countRows[0]?.total_count ?? 0, page, take, query };

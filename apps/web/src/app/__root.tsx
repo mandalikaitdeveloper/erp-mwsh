@@ -33,7 +33,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         content: 'notranslate',
       },
       {
-        title: `${brand.name} — Dashboard`,
+        // The page title sets the browser title after hydration (PageTitleProvider); this is the first paint only.
+        title: brand.name,
       },
     ],
     links: [
