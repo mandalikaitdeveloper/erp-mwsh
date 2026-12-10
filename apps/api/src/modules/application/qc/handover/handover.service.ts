@@ -271,6 +271,13 @@ async function assertHandoverCategories(tx: QCClient, lotIds: readonly string[],
     assertLotCategories(actor, lots);
 }
 
+/** Part B: a DIRECT lot is already GOOD at its destination, so it has no Penyerahan RM (data.md → Postings per rule). */
+function assertNotDirectSource(lots: readonly LockedLot[]): void {
+    if (!lots.some((lot) => lot.incoming.coverage_rule === "DIRECT")) return;
+    const message = "Lot ini sudah masuk gudang tujuan saat diterima; tidak perlu Penyerahan RM.";
+    throw new ValidationError(message, [{ path: ["items"], message }], 422, "HANDOVER_SOURCE_DIRECT");
+}
+
 type HandoverWarehouses = { sourceId: string; destinationId: string; destinationKind: QCDestinationKind };
 
 /**
@@ -420,6 +427,7 @@ export const create = async (data: CreateHandoverInput, actor: QCActor): Promise
 
     return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const lots = await lockLots(tx, [...ids.values()]);
+        assertNotDirectSource(lots);
         await assertHandoverCategories(tx, [...ids.values()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.handover_id) return null;
@@ -482,6 +490,7 @@ export const revise = async (slug: string, data: ReviseHandoverInput, actor: QCA
 
     return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id, [...newIds.values()]);
+        assertNotDirectSource([...lots.values()]);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.handover_id) return null;
