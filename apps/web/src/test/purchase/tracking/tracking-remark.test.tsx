@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor, render as baseRender } from "@testing-library/react";
+import { screen, fireEvent, waitFor, act, render as baseRender } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider } from "jotai";
 import type { ReactElement } from "react";
 import { ResponsePurchaseTrackingRemarkSchema, ResponsePurchaseTrackingDetailSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { detail } from "./fixtures";
-import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith, testUser } from "./render-with-store";
 
 // The dialog runs on the real outcome hook; only the HTTP service is replaced.
 const setRemarkMock = vi.fn();
@@ -258,6 +259,40 @@ describe("Keterangan dialog", () => {
             expect(onOpenChange).not.toHaveBeenCalled();
             fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
             await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        });
+
+        test("keeps the notice and the locked payload when the write permission is removed", async () => {
+            setRemarkMock.mockRejectedValueOnce(LOST());
+            const store = signInWith(WRITER_PERMISSIONS);
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+            const wrap = (ui: ReactElement) => <Provider store={store}><QueryClientProvider client={client}>{ui}</QueryClientProvider></Provider>;
+            const view = baseRender(wrap(<TrackingRemarkDialog {...props({ remark: remark() })} />));
+            fireEvent.change(field(), { target: { value: "DP sudah dibayar" } });
+            save();
+            await screen.findByText("Status penyimpanan belum pasti");
+            act(() => { store.set(currentUserAtom, testUser(READER_PERMISSIONS)); });
+            view.rerender(wrap(<TrackingRemarkDialog {...props({ remark: remark(), capabilities: capabilities("READ_ONLY") })} />));
+            expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Periksa Data" })).toBeTruthy();
+            expect(field().value).toBe("DP sudah dibayar");
+            expect(fieldLocked()).toBe(true);
+            expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+            fireEvent.click(screen.getByRole("button", { name: /^(Batal|Tutup)$/ }));
+            expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeTruthy();
+            expect(onOpenChange).not.toHaveBeenCalled();
+        });
+
+        test("keeps Kirim Ulang when only the PO turns read-only and the write key stays", async () => {
+            setRemarkMock.mockRejectedValueOnce(LOST());
+            const store = signInWith(WRITER_PERMISSIONS);
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+            const wrap = (ui: ReactElement) => <Provider store={store}><QueryClientProvider client={client}>{ui}</QueryClientProvider></Provider>;
+            const view = baseRender(wrap(<TrackingRemarkDialog {...props({ remark: remark() })} />));
+            save();
+            await screen.findByText("Status penyimpanan belum pasti");
+            view.rerender(wrap(<TrackingRemarkDialog {...props({ remark: remark(), capabilities: capabilities("READ_ONLY") })} />));
+            expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
         });
 
         test("a confirmed rejection of the first send is not uncertain", async () => {

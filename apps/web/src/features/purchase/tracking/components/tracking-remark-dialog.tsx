@@ -59,6 +59,7 @@ export function TrackingRemarkDialog({ open, onOpenChange, poSlug, remark, capab
     const [checkingData, setCheckingData] = useState(false);
     const saving = outcome.isSaving;
     // While the outcome is uncertain the form stays as the attempt sent it (FS12, DS-M07).
+    // The uncertain state does not depend on `writable`: the locked payload stays and the server answers a resend.
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const locked = saving || uncertain;
 
@@ -179,7 +180,7 @@ export function TrackingRemarkDialog({ open, onOpenChange, poSlug, remark, capab
                     </div>
                 </DialogHeader>
 
-                {!writable ? (
+                {!writable && !uncertain ? (
                     <div className="flex flex-col gap-4">
                         <p role="note" className="rounded-md border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
                             PO ini tidak dapat diubah lagi atau Anda tidak memiliki izin tulis. Keterangan hanya dapat dilihat.
