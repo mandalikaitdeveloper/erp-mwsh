@@ -74,8 +74,9 @@ Today the receive locks PO → incoming (`incoming.service.ts:959-961`) and the 
 PO → shipment → incoming (`incoming.service.ts:872-876`). The receive adds the shipment lock
 between the two, because it now writes `arrived_on`. The PO lock comes first in every path, so
 the shipment edit and `Terima Fisik` of one PO run one after the other. The second one sees the
-result of the first: an edit after the receive gets 409 (BR6, X3); a receive after an edit
-receives the new quantities. File storage happens before the transaction; no lock is held
+result of the first: an edit after the receive gets 409 (BR6, X3). The sync of an edit
+increments the incoming `version`, so a receive sent with the version read before the edit gets
+409 `STALE_VERSION`, and the warehouse reloads the new quantities. File storage happens before the transaction; no lock is held
 during the upload.
 
 ## Cross-module calls
