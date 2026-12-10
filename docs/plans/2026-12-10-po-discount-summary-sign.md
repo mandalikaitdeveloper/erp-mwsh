@@ -15,8 +15,9 @@ Modules: [purchase/po-discount](../modules/purchase/po-discount/README.md)
 - Symptom (user, 2026-12-10): on create (manual or WO) and on edit, a "Diskon" row is not shown as "−",
   although the total goes down. On edit it "sometimes works": step 3 shows "− Rp100.000", step 4 shows
   "Diskon: Rp100.000 · Diskon". Live repro: draft `po-752c8fe4-b57`, `/tmp/po-discount/shots/04-*.png`, `07-*.png`.
-- Not reproduced: a discount that adds to the total. Nine live sequences and 44 backend discount tests
+- Not reproduced locally: a discount that adds to the total. Nine live sequences and 44 backend discount tests
   subtracted it every time (server `purchase-order.shared.ts:216-218`, preview `po-charge-scope.ts:40`).
+  Production showed the cause: an old PO row with the snapshot LANDED_COST (BR9), see Record → Related risks.
 - Expected result source: `docs/modules/purchase/po-discount/README.md` BR2 ("every screen shows it as a
   deduction", `po-discount.ts:8`) and AC15.
 - Root cause: `po-wizard-summary.tsx:98` formats every charge with `formatCurrencyAmount` and never reads
@@ -64,11 +65,11 @@ Test: po-wizard-summary.test.tsx "shows a discount row with a minus sign" — fa
 Verification: test:ui po-wizard-summary + po-editor.wizard.integration + po-editor.wo-single-approval.integration: 3 files, 48 passed; web typecheck (heap 8192) exit 0; live check of draft po-752c8fe4-b57 step 4 shows "Diskon: − Rp50.000". Backend discount suites (writers, lifecycle, calc, routes): 44 passed. The full gate follows in branch-finish §2.
 Security: none — checked: display-only change, React text rendering, treatment never sent (po-form-payload.ts:94-96), no new API call; check:security PASS (5 changed files, 1 security scope(s)); docs/reviews/2026-12-10-po-discount-summary-sign-fe-security.md.
 Review: docs/reviews/2026-12-10-po-discount-summary-sign-code-branch-r1.md — APPROVED (round 1, codex:gpt-6-luna medium, commit 7f8eff5e9)
-Related risks: "Total PO goes up" was reported but not reproduced (9 live sequences, 44 backend tests); a production category "Diskon" still on LANDED_COST would add (Rollout step 3 of po-discount) — not checkable from this checkout. Typing a large value while the type is "Persentase" shows a negative payable preview until the type changes (the warning shows; the server refuses).
-Lessons: L508
-Fold due: 117 active lessons
+Related risks: "Total PO goes up" was not reproduced locally (9 live sequences, 44 backend tests). The production check (2026-12-10, read-only) found its cause: PO-202611-0007 was ordered on 2026-11-10 with a "Diskon" row snapshot LANDED_COST, before the category became DISCOUNT (2026-11-11). BR9 keeps that snapshot, and the amend drawer sends `charges` only when they change (`po-amend-payload.ts:73`). A user amend that changed the label on 2026-12-10 corrected it (total 1,789,886,032 → 1,708,625,968). No stale row is left. The user chose a Rollout note, not code: po-discount README → Rollout step 4. Typing a large value while the type is "Persentase" shows a negative payable preview until the type changes (the warning shows; the server refuses).
+Lessons: L508, L509
+Fold due: 118 active lessons
 ```
 
 QA report: PENDING
 
-Lessons: L508
+Lessons: L508, L509
