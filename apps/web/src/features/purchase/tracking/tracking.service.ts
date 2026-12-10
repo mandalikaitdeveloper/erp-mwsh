@@ -166,5 +166,13 @@ export const updateShipment = async (
     );
 
 /** PATCH /:poSlug/remark: replaces the PO remark `Keterangan` (BR21, BR22). */
-export const setRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkDTO): Promise<ResponsePurchaseTrackingRemarkResultDTO> =>
-    readResponse(ResponsePurchaseTrackingRemarkResultSchema, await apiFetch<unknown>(`${poPath(poSlug)}/remark`, { method: "PATCH", json: body }));
+export const setRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkDTO, guard?: ReadGuard): Promise<ResponsePurchaseTrackingRemarkResultDTO> =>
+    readResponse(
+        ResponsePurchaseTrackingRemarkResultSchema,
+        await apiFetch<unknown>(`${poPath(poSlug)}/remark`, {
+            method: "PATCH",
+            json: body,
+            throwOnUnknownOutcome: true,
+            ...(guard ? { isCurrent: guard } : {}),
+        }),
+    );

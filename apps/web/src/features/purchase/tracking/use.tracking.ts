@@ -229,22 +229,6 @@ export function useFormTrackingProduction() {
 }
 
 /**
- * PO remark `Keterangan` save (BR21, BR22). A save changes the remark, the change history, and the worklist column, so
- * every tracking query refreshes. The caller shows a 403 or a stale version (409) as an error.
- */
-export function useFormTrackingRemark() {
-    const queryClient = useQueryClient();
-    const command = useCommandKey();
-    return useMutation<ResponsePurchaseTrackingRemarkResultDTO, ApiClientError, TrackingRemarkVariables>({
-        mutationFn: (variables) =>
-            command.send(variables, (key) => trackingService.setRemark(variables.poSlug, { ...variables.body, idempotency_key: key })),
-        onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
-        },
-    });
-}
-
-/**
  * The reads a shipment command refreshes. Read when they are used, not when the hook renders: a page added to the cache
  * later is still included. "Periksa Data" reads the PO detail, the shipment list, and the shipment on edit (BR13). A
  * confirmed save also refreshes the change history of the PO.
@@ -269,6 +253,32 @@ function useShipmentCommandReads(poSlug: string, shipmentSlug?: string) {
         void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all", refetchType: "none" });
     }, [queryClient]);
     return { checkQueryKeys, refreshQueryKeys, markOtherReadsStale };
+}
+
+export type TrackingRemarkTarget = { poSlug: string };
+export type TrackingRemarkAttemptSlot = CommandAttemptSlot<TrackingRemarkVariables, string, TrackingRemarkTarget>;
+export const TRACKING_REMARK_POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"] as const;
+
+/**
+ * PO remark `Keterangan` save (BR21, BR22) with the shared outcome layer (FS12). The dialog owns the attempt slot while
+ * it is mounted: closing it drops a pending save. A confirmed save refreshes the detail and the change history and marks
+ * every other tracking read stale. The caller shows a 403 or a stale version (409) as an error.
+ */
+export function useFormTrackingRemark(options: { poSlug: string; slot: TrackingRemarkAttemptSlot }) {
+    const { current } = useScope();
+    const readIdentity = useCallback(() => trackingShipmentIdentity(current(), options.poSlug), [current, options.poSlug]);
+    const { checkQueryKeys, refreshQueryKeys, markOtherReadsStale } = useShipmentCommandReads(options.poSlug);
+    return useCommandOutcome<TrackingRemarkVariables, ResponsePurchaseTrackingRemarkResultDTO, string, TrackingRemarkTarget>({
+        execute: (variables, key, isCurrent) => trackingService.setRemark(variables.poSlug, { ...variables.body, idempotency_key: key }, isCurrent),
+        readIdentity,
+        slot: options.slot,
+        target: { poSlug: options.poSlug },
+        ownsAttempt: (attempt) => attempt.target.poSlug === options.poSlug,
+        postReplayCodes: TRACKING_REMARK_POST_REPLAY_CODES,
+        refreshQueryKeys,
+        checkQueryKeys,
+        onCommit: markOtherReadsStale,
+    });
 }
 
 type TrackingShipmentOutcomeOptions = {

@@ -36,8 +36,8 @@ export function TrackingDocumentDeleteDialog({ fileName, open, onOpenChange, pen
             open={open}
             onOpenChange={onOpenChange}
             variant="destructive"
-            title="Hapus Dokumen"
-            description={`"${fileName}" dihapus dari dokumen QC. Catatan dicatat di riwayat.`}
+            title={`Hapus dokumen ${fileName}?`}
+            description="Dokumen dihapus dari dokumen QC. Catatan dicatat di riwayat."
             confirmLabel="Hapus"
             isPending={pending}
             confirmDisabled={note.trim() === ""}

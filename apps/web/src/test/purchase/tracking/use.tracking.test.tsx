@@ -48,7 +48,7 @@ import {
     useTrackingShipment,
     useTrackingShipments,
 } from "@/features/purchase/tracking/use.tracking";
-import type { TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
+import type { TrackingRemarkTarget, TrackingRemarkVariables, TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
 
 const user = (id: string, permissions = ["purchase:tracking:read", "purchase:po:import:read"]): AuthUser => ({
     id,
@@ -1126,41 +1126,47 @@ describe("useRefreshTracking", () => {
     });
 });
 
-describe("useFormTrackingRemark (BR21, AC28, AC29)", () => {
+describe("useFormTrackingRemark (BR21, AC28, AC29, FS12)", () => {
     const body = { expected_version: 0, remark: "Supplier minta DP 30% sebelum kirim" };
     const vars = { poSlug: "po-a", body };
+    const saved = { remark: { text: body.remark, version: 1, updated_by: "a", updated_at: "2026-12-14T00:00:00.000Z" } };
+    const useRemark = () => {
+        const slot = useCommandAttemptSlot<TrackingRemarkVariables, string, TrackingRemarkTarget>();
+        return { ...useFormTrackingRemark({ poSlug: "po-a", slot }), slot };
+    };
 
-    test("sends a lazily created key to setRemark and invalidates all tracking queries (detail and list) on success", async () => {
+    test("sends a lazily created key to setRemark with the session guard and marks the other tracking reads stale on success", async () => {
         const uuid = vi.spyOn(crypto, "randomUUID");
-        setRemarkMock.mockResolvedValueOnce({ remark: { text: body.remark, version: 1, updated_by: "a", updated_at: "2026-12-14T00:00:00.000Z" } });
+        setRemarkMock.mockResolvedValueOnce(saved);
         const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-        const { result } = renderHook(() => useFormTrackingRemark(), { wrapper });
+        const { result } = renderHook(() => useRemark(), { wrapper });
         expect(uuid).not.toHaveBeenCalled();
-        await act(() => result.current.mutateAsync(vars));
-        expect(setRemarkMock.mock.calls).toEqual([["po-a", { ...body, idempotency_key: expect.stringMatching(KEY_PATTERN) }]]);
-        expect(invalidate).toHaveBeenCalledWith({ queryKey: purchaseTrackingKeys.all, type: "all" });
+        await act(() => result.current.submit(vars));
+        expect(setRemarkMock.mock.calls).toEqual([["po-a", { ...body, idempotency_key: expect.stringMatching(KEY_PATTERN) }, expect.any(Function)]]);
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: purchaseTrackingKeys.all, type: "all", refetchType: "none" });
     });
 
-    test("reuses the key for a retry of the same payload and rotates it for a changed remark", async () => {
-        setRemarkMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
-        setRemarkMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
-        setRemarkMock.mockResolvedValueOnce({ remark: { text: "B", version: 1, updated_by: "a", updated_at: "2026-12-14T00:00:00.000Z" } });
-        const { result } = renderHook(() => useFormTrackingRemark(), { wrapper });
-        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
-        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
-        await act(async () => { await result.current.mutateAsync({ poSlug: "po-a", body: { ...body, remark: "B" } }); });
-        const keys = keysOf(setRemarkMock, 1);
-        expect(keys[0]).toBe(keys[1]);
-        expect(keys[2]).not.toBe(keys[1]);
+    test("a lost answer is uncertain and Kirim Ulang resends the same key and payload", async () => {
+        setRemarkMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        setRemarkMock.mockResolvedValueOnce(saved);
+        const { result } = renderHook(() => useRemark(), { wrapper });
+        await act(async () => { await result.current.submit(vars).catch(() => undefined); });
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.canResend).toBe(true);
+        await act(async () => { await result.current.resend(); });
+        expect(setRemarkMock).toHaveBeenCalledTimes(2);
+        expect(setRemarkMock.mock.calls[1]?.[1]).toEqual(setRemarkMock.mock.calls[0]?.[1]);
+        expect(result.current.slot.attempt).toBeNull();
     });
 
-    test("a 403 stays an ApiClientError for the caller (AC31) and invalidates nothing", async () => {
-        setRemarkMock.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"));
+    test("a 403 stays an ApiClientError for the caller (AC31), is a confirmed failure, and invalidates nothing", async () => {
+        setRemarkMock.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { success: false }));
         const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-        const { result } = renderHook(() => useFormTrackingRemark(), { wrapper });
-        const error = await act(() => result.current.mutateAsync(vars).catch((caught: unknown) => caught));
+        const { result } = renderHook(() => useRemark(), { wrapper });
+        const error = await act(() => result.current.submit(vars).catch((caught: unknown) => caught));
         expect(error).toBeInstanceOf(ApiClientError);
         expect(error).toMatchObject({ status: 403 });
+        expect(result.current.status).not.toBe("uncertain");
         expect(invalidate).not.toHaveBeenCalled();
     });
 });

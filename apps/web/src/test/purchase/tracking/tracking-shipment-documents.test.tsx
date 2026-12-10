@@ -217,6 +217,16 @@ describe("stored documents and their delete (BR7, AC11)", () => {
         expect(screen.queryByRole("button", { name: /Hapus dokumen/ })).toBeNull();
     });
 
+    test("B-F1: the delete control is gone while the sheet saves or waits for an uncertain save", () => {
+        const saved = parse({ qc_incoming: INCOMING, documents: two });
+        const idle = view(saved);
+        expect(screen.getByRole("button", { name: "Hapus dokumen sj-0123.pdf" })).toBeTruthy();
+        idle.unmount();
+        view(saved, KEYS, { disabled: true });
+        expect(screen.queryByRole("button", { name: /Hapus dokumen/ })).toBeNull();
+        expect(screen.getByText("sj-0123.pdf · Surat Jalan")).toBeTruthy();
+    });
+
     test("F2: the delete needs the QC create key and the category read key, not the category receive key", () => {
         const saved = parse({ qc_incoming: INCOMING, documents: two });
         const withoutReceive = view(saved, [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreate]);
@@ -230,6 +240,7 @@ describe("stored documents and their delete (BR7, AC11)", () => {
         view(parse({ qc_incoming: INCOMING, documents: two }));
         fireEvent.click(screen.getByRole("button", { name: "Hapus dokumen sj-0123.pdf" }));
         const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Hapus dokumen sj-0123.pdf?")).toBeTruthy();
         const confirm = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Hapus" });
         expect(confirm.disabled).toBe(true);
         fireEvent.change(within(dialog).getByLabelText("Catatan"), { target: { value: "File salah" } });

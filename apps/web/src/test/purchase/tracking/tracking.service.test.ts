@@ -178,8 +178,9 @@ describe("tracking.service writes", () => {
         const saved = { remark: { text: "DP sudah dibayar", version: 2, updated_by: "buyer@test.local", updated_at: "2026-12-14T00:00:00.000Z" } };
         apiFetchMock.mockResolvedValueOnce(saved);
         const body = { idempotency_key: KEY, expected_version: 1, remark: "DP sudah dibayar" };
-        const result = await trackingService.setRemark("po-a", body);
-        expect(calls()).toEqual([["/purchase/tracking/po-a/remark", { method: "PATCH", json: body }]]);
+        const guard = () => true;
+        const result = await trackingService.setRemark("po-a", body, guard);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/remark", { method: "PATCH", json: body, throwOnUnknownOutcome: true, isCurrent: guard }]]);
         expect(result.remark.text).toBe("DP sudah dibayar");
     });
 
