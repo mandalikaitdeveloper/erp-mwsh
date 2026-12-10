@@ -2,11 +2,17 @@ import { canShowForecastModel, resolveForecastModel } from "@erp/shared/forecast
 import prisma from "../../../../config/prisma.js";
 import type { AuditActor } from "../../../../lib/activity-logger.js";
 import { withRmPlanningSnapshot } from "./internal/rm-planning.snapshot.shared.js";
+import {
+    assertRmRunModeInactive,
+    runRmForecast,
+    type RunForecastRmRequest,
+} from "./internal/rm-forecast.run.shared.js";
 import { Prisma } from "@prisma/client";
 import type {
     RequestForecastRmDTO,
     QueryForecastRmDTO,
     ResponseForecastRmDTO,
+    ResponseForecastRmRunDTO,
     ResponseForecastRmResetDTO,
     ResponseForecastRmCountDTO,
     ResponseForecastRmMutationDTO,
@@ -154,6 +160,18 @@ export const listOpenPo = async (
     query: QueryForecastRmOpenPoDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> =>
     getForecastRmOpenPo(prisma, item_id, query);
+
+/**
+ * The RM run on items (BR22), called by the worker. N4: the mode is read again here, after the run lock the route took,
+ * and the run writes nothing while FG Forecast is active.
+ */
+export const run = async (
+    body: RunForecastRmRequest,
+    actorEmail: string,
+): Promise<ResponseForecastRmRunDTO> => {
+    await assertRmRunModeInactive(prisma);
+    return runRmForecast(prisma, body, actorEmail);
+};
 
 // S3b-2 boundary (BR22, BR25): the manual update, the safety ratio, the safety percentage, and the two resets write the
 // old RM forecast rows by slug. They take `item_id` on the wire now and hand it down as the slug, so an item id finds no

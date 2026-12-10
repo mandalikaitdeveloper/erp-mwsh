@@ -23,6 +23,11 @@ import { getForecastRunQueue } from "../../modules/application/forecast/run/queu
 import * as runService from "../../modules/application/forecast/run/run.service.js";
 import type { RequestUser } from "../../types/index.js";
 import { itemForecastFixture } from "../forecast/fixtures/item-forecast.fixture.js";
+import * as rmForecastService from "../../modules/application/forecast/rm/rm-forecast.service.js";
+import { processForecastRmRunJob } from "../../modules/application/forecast/rm/run/queue/run.worker.js";
+import { getForecastRmRunQueue } from "../../modules/application/forecast/rm/run/queue/run.queue.js";
+import * as rmRunService from "../../modules/application/forecast/rm/run/run.service.js";
+import { itemPlanningFixture } from "../forecast/rm/fixtures/item-planning.fixture.js";
 
 // BR12 (AC24): in act-as the log holds the real actor's email and starts with "[act-as <target>]".
 const P = `aal-${Date.now()}`;
@@ -127,6 +132,23 @@ describe("queued paths", () => {
         expect(await rows(TARGET)).toHaveLength(0);
     });
 
+    test("RM forecast run worker logs with the real actor", async () => {
+        const run = spyOn(rmForecastService, "run").mockResolvedValue({ message: "ok", processed_rm_count: 1, processed_record_count: 2, skipped_rm_count: 0, skipped_items: [] });
+        try {
+            await processForecastRmRunJob({
+                data: { request: { item_id: ITEM_ID, start_month: 1, start_year: 2026 }, actorEmail: TARGET, actAsActorEmail: ACTOR },
+                updateProgress: async () => undefined,
+            });
+            expect(run.mock.calls[0]?.[1]).toBe(TARGET); // the business identity stays the target
+        } finally {
+            run.mockRestore();
+        }
+
+        const [entry] = await rows(ACTOR);
+        expect(entry?.description.startsWith(`${PREFIX}Forecast RM Run:`)).toBe(true);
+        expect(await rows(TARGET)).toHaveLength(0);
+    });
+
     test("a run job without actAsActorEmail logs the actor email, no prefix", async () => {
         const run = spyOn(forecastService, "run").mockResolvedValue({ processed_fg_count: 1, processed_record_count: 2 } as never);
         try {
@@ -168,6 +190,25 @@ describe("enqueue paths put the real actor in the payload", () => {
         } finally {
             await job?.remove();
             await runFixture.cleanup();
+        }
+    });
+
+    test("RM run enqueue", async () => {
+        // The enqueue path reads the FG Forecast mode and checks that the item is planned.
+        const rmFixture = itemPlanningFixture(`${P}-rmrun-`);
+        await rmFixture.cleanup();
+        await rmFixture.pinSetting({ fgForecastActive: false });
+        const rmItem = await rmFixture.createRm({ sku: `${P}-rmrun-RM` });
+        let job: Awaited<ReturnType<ReturnType<typeof getForecastRmRunQueue>["getJob"]>>;
+        try {
+            const { jobId } = await rmRunService.enqueue({ item_id: rmItem.id, start_month: 1, start_year: 2026 }, TARGET, ACTOR);
+            job = await getForecastRmRunQueue().getJob(jobId);
+            expect(job?.data.actorEmail).toBe(TARGET);
+            expect(job?.data.actAsActorEmail).toBe(ACTOR);
+        } finally {
+            await job?.remove();
+            await rmFixture.restoreSetting();
+            await rmFixture.cleanup();
         }
     });
 

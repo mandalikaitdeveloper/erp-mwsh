@@ -411,3 +411,30 @@ describe("the wiring of the item keys on the write routes (behavior is T11)", ()
         expect(res.status).toBe(400);
     });
 });
+
+// Moved unchanged from `rm-forecast.run.refusal.test.ts` (S3b-2 T10; only the token set-up is local to this block).
+describe("anchor group route is removed (AC16, BR12)", () => {
+    const ANCHOR_URL = "/api/app/forecast/rm/anchor-groups";
+    let anchorToken = "";
+    beforeAll(async () => {
+        anchorToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read", "forecast:rm:anchor-groups"], is_system: false, email: ACTOR });
+    });
+
+    test("the anchor group paths answer 404 for a token with forecast:rm:anchor-groups", async () => {
+        const calls = [
+            app.request(ANCHOR_URL, { method: "POST", headers: json(anchorToken), body: "{}" }),
+            app.request(`${ANCHOR_URL}/${UNKNOWN_ID}`, { headers: json(anchorToken) }),
+            app.request(`${ANCHOR_URL}/lookup/materials`, { headers: json(anchorToken) }),
+            app.request(`${ANCHOR_URL}/${UNKNOWN_ID}`, { method: "DELETE", headers: json(anchorToken) }),
+        ];
+
+        expect((await Promise.all(calls)).map((res) => res.status)).toEqual([404, 404, 404, 404]);
+    });
+
+    // `GET /anchor-groups` now matches `GET /:item_id`. The param is not a GUID, so the item detail route answers 422.
+    // It never runs an anchor group handler. The plan text of AC16 says 404; reported to the orchestrator.
+    test("GET /api/app/forecast/rm/anchor-groups reaches the item detail route and fails its param check", async () => {
+        const res = await app.request(ANCHOR_URL, { headers: json(anchorToken) });
+        expect(res.status).toBe(422);
+    });
+});

@@ -44,13 +44,31 @@ import { EXCLUDED_FORECAST_SKUS } from "@erp/shared/forecast/rm/planning-constan
 export type RunForecastRmRequest = Pick<RequestForecastRmDTO, "horizon" | "model_used" | "item_id"> &
     Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>;
 
+/** One code and one message for every refusal of an RM run in FG mode: the route, the worker, and the engine (AC33). */
+export const RM_RUN_FG_FORECAST_ACTIVE_CODE = "RM_RUN_FG_FORECAST_ACTIVE";
+export const RM_RUN_FG_FORECAST_ACTIVE_MESSAGE = "Run RM hanya untuk mode RM Issuance. Forecast FG sedang aktif.";
+
+/**
+ * Refuses the run (409) while FG Forecast is active. A missing settings row counts as active, as in the engine read.
+ * The mode is read `FOR SHARE`: a settings save that is still open makes this read wait and then see the saved value.
+ * The route calls it before the lock and the enqueue. The worker calls it again before its first write (N4, L142).
+ */
+export const assertRmRunModeInactive = async (db: Pick<PrismaClient, "$queryRaw">): Promise<void> => {
+    const rows = await db.$queryRaw<Array<{ fg_forecast_active: boolean }>>`
+        SELECT fg_forecast_active FROM forecast_settings WHERE id = 1 FOR SHARE
+    `;
+    if (rows[0]?.fg_forecast_active ?? true) {
+        throw new ConflictError(RM_RUN_FG_FORECAST_ACTIVE_MESSAGE, RM_RUN_FG_FORECAST_ACTIVE_CODE);
+    }
+};
+
 const DEFAULT_FORECAST_HORIZON = 4;
 const FORECAST_RUN_CHUNK_SIZE = 500;
 const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
 const FORECAST_HISTORY_MONTHS = 14;
 /** One-step points that score a model (BR2). */
 const RM_MODE_SCORING_WINDOW = 6;
-const ITEM_NOT_ACTIVE = "Item tidak ditemukan / tidak aktif";
+export const ITEM_NOT_ACTIVE ="Item tidak ditemukan / tidak aktif";
 const ITEM_NOT_ELIGIBLE = "Item tidak ditemukan / tidak eligible forecast";
 
 export type ForecastRmSkipReason =
@@ -785,7 +803,7 @@ export const runRmForecast = async (
     // this guard keeps a direct caller from writing item rows in FG mode.
     const setting = await getRunSetting(db);
     if (setting.fg_forecast_active) {
-        throw new ConflictError("FG Forecast aktif: RM run tidak dijalankan.", "RM_RUN_FG_FORECAST_ACTIVE");
+        throw new ConflictError(RM_RUN_FG_FORECAST_ACTIVE_MESSAGE, RM_RUN_FG_FORECAST_ACTIVE_CODE);
     }
     const { items, skippedItemIds: invalidItemIds } = await findEligibleItemsForRun(db, itemId);
 
