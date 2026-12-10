@@ -189,6 +189,60 @@ describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", ()
   });
 });
 
+describe("IncomingReceiveDialog stored documents (AC18, AC19, AC20)", () => {
+  it("AC18: lists the Packing List file and still asks for the SJ number, SJ date, and SJ file", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+
+    expect(dialog().getByText("Dokumen tersimpan")).toBeDefined();
+    expect(dialog().getByText("att-pl.pdf")).toBeDefined();
+    expect(dialog().getByText("Packing List")).toBeDefined();
+    expect((dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("");
+    expect((dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("");
+    expect(dialog().getByText("Wajib jika belum ada file Surat Jalan")).toBeDefined();
+    submit();
+    expect(await dialog().findByText(SJ_FILE_REQUIRED)).toBeDefined();
+    expect(dialog().getByText("Nomor SJ wajib diisi")).toBeDefined();
+    expect(dialog().getByText("Tanggal SJ wajib diisi")).toBeDefined();
+    expect(receiveMock).not.toHaveBeenCalled();
+  });
+
+  it("AC19: lists every stored document, the SJ and the Packing List, with the SJ data prefilled", () => {
+    const { wrapper } = setupQueryClient();
+    const both = ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, packingList] });
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={both} />, { wrapper });
+
+    expect(dialog().getByText("sj-0123.pdf")).toBeDefined();
+    expect(dialog().getByText("att-pl.pdf")).toBeDefined();
+    expect(dialog().getByText("sj-0123.pdf").closest("li")?.textContent).toContain("Surat Jalan");
+    expect(dialog().getByText("att-pl.pdf").closest("li")?.textContent).toContain("Packing List");
+    expect((dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("SJ-01");
+    expect((dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("2026-12-08");
+  });
+
+  it("does not list a deleted document", () => {
+    const { wrapper } = setupQueryClient();
+    const deleted = { ...packingList, deleted_at: new Date("2026-12-09T03:00:00.000Z") };
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), attachments: [storedSj, deleted] })} />, { wrapper });
+    expect(dialog().queryByText("att-pl.pdf")).toBeNull();
+  });
+
+  it("AC20: shows a 422 detail at received_on on the receive date field", async () => {
+    const message = "Tanggal terima tidak boleh sebelum tanggal kirim 12 Des 2026.";
+    receiveMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { success: false, details: [{ path: ["received_on"], message }] }));
+    const { wrapper } = setupQueryClient();
+    const onOpenChange = vi.fn();
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={storedSjIncoming()} />, { wrapper });
+
+    fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2026-12-11" } });
+    submit();
+
+    const shown = await dialog().findByText(message);
+    expect(screen.getByLabelText(/Tanggal terima fisik/).closest("div")?.contains(shown)).toBe(true);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
 describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
   it("AC11: shows SJ-01 and 2026-12-08, lists the stored SJ file, and receives without a new file", async () => {
     receiveMock.mockResolvedValueOnce(storedSjIncoming());
@@ -197,7 +251,7 @@ describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
 
     expect((dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("SJ-01");
     expect((dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("2026-12-08");
-    expect(dialog().getByText("File SJ tersimpan")).toBeDefined();
+    expect(dialog().getByText("Dokumen tersimpan")).toBeDefined();
     expect(dialog().getByText("sj-0123.pdf")).toBeDefined();
     expect(dialog().getByText("Opsional: file Surat Jalan sudah ada")).toBeDefined();
 
