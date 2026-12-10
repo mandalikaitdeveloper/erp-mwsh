@@ -18,17 +18,13 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
 vi.mock("@/components/ui/form/date-picker", () => import("@/test/purchase/tracking/date-picker.stub"));
 vi.mock("@/components/ui/form/select", () => import("@/test/purchase/tracking/select.stub"));
-// The Tujuan choices come from the destination lookup (BR12, BR14): RM warehouses and one FG warehouse.
-vi.mock("@/features/purchase/tracking/tracking.service", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/features/purchase/tracking/tracking.service")>()),
-  destinationWarehouses: async () => [
-    { slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" },
-    { slug: "gudang-rm-b", name: "Gudang RM B", kind: "RM" },
-    { slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" },
-  ],
-}));
-
 let receiveMock: MockInstance<typeof service.receive>;
+// The Tujuan choices come from the QC destination lookup (BR14, FS01-B1): RM warehouses and one FG warehouse.
+const DESTINATIONS = [
+  { slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" as const },
+  { slug: "gudang-rm-b", name: "Gudang RM B", kind: "RM" as const },
+  { slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" as const },
+];
 
 import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incoming-receive-dialog";
 import type { ReactNode } from "react";
@@ -104,6 +100,7 @@ const chooseFile = (name: string) => {
 
 beforeEach(() => {
   receiveMock = vi.spyOn(service, "receive");
+  vi.spyOn(service, "destinationWarehouses").mockResolvedValue(DESTINATIONS);
   // The form starts with today in Asia/Jakarta: pin the clock so the date defaults are fixed (rule L183).
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-10T03:00:00.000Z"));
@@ -311,5 +308,18 @@ describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
     expect(receiveMock.mock.calls[0]?.[1].items).toEqual([expect.objectContaining({ po_item_slug: "po-item-a", destination_warehouse_slug: "gudang-fg-a" })]);
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+});
+
+describe("IncomingReceiveDialog destination lookup (FS01-B1)", () => {
+  it("FS01-B1: a user with qc:incoming:receive only loads the destination options in Terima Fisik", async () => {
+    // The QC route reads the options; the tracking lookup needs the Tandai Tiba keys and is not called here.
+    const lookup = vi.mocked(service.destinationWarehouses);
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={directIncoming()} />, { wrapper });
+
+    const select = await destinationSelect("Tujuan Bahan A");
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(Array.from(select.options).map((option) => option.textContent)).toContain("Gudang RM B");
   });
 });

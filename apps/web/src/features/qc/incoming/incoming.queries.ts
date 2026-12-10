@@ -11,6 +11,7 @@ export const qcIncomingKeys = {
   details: () => [...qcIncomingKeys.all, "detail"] as const,
   detail: (slug: string) => [...qcIncomingKeys.details(), slug] as const,
   scopedDetail: (slug: string, scope: string) => [...qcIncomingKeys.detail(slug), scope] as const,
+  destinationWarehouses: () => [...qcIncomingKeys.all, "destination-warehouses"] as const,
 };
 
 export const incomingQueries = {
@@ -18,6 +19,11 @@ export const incomingQueries = {
     queryOptions({
       queryKey: qcIncomingKeys.list(query),
       queryFn: () => incomingService.list(query),
+    }),
+  destinationWarehouses: () =>
+    queryOptions({
+      queryKey: qcIncomingKeys.destinationWarehouses(),
+      queryFn: () => incomingService.destinationWarehouses(),
     }),
   detail: (slug: string, scope: string, currentScope: () => string) =>
     queryOptions({

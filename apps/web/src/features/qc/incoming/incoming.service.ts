@@ -2,6 +2,10 @@ import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import {
+  ResponsePurchaseTrackingDestinationWarehouseListSchema,
+  type ResponsePurchaseTrackingDestinationWarehouseListDTO,
+} from "@erp/shared/purchase/tracking/tracking.schema";
+import {
   QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   ResponseQCIncomingListSchema,
@@ -26,6 +30,10 @@ export const list = async (
   query: Partial<QueryQCIncomingDTO> = {},
 ): Promise<PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>> =>
   parseQCResponse(ResponseQCIncomingListSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
+
+// Destination choices of Terima Fisik (BR14). Needs qc:incoming:receive only (FS01-B1); the same list as the Tandai Tiba lookup.
+export const destinationWarehouses = async (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
+  parseQCResponse(ResponsePurchaseTrackingDestinationWarehouseListSchema, await apiFetch<unknown>(`${BASE}/destination-warehouses`), INVALID);
 
 export const detail = async (slug: string, isCurrent: () => boolean): Promise<ResponseQCIncomingDTO> =>
   parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(path(slug), { isCurrent }), INVALID);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useStore } from "jotai";
@@ -43,6 +44,21 @@ export function useDestinationWarehouseOptions({ enabled }: { enabled: boolean }
     ...trackingQueries.destinationWarehouses(),
     queryFn: enabled ? trackingQueries.destinationWarehouses().queryFn : skipToken,
   });
+  return useDestinationChoices(lookup, enabled);
+}
+
+// Destination choices of Terima Fisik (BR14). The QC route needs qc:incoming:receive only (FS01-B1); the receive dialog
+// uses this hook, never the Tandai Tiba lookup. No request while disabled.
+export function useReceiveDestinationOptions({ enabled }: { enabled: boolean }) {
+  const lookup = useQuery({
+    ...incomingQueries.destinationWarehouses(),
+    queryFn: enabled ? incomingQueries.destinationWarehouses().queryFn : skipToken,
+  });
+  return useDestinationChoices(lookup, enabled);
+}
+
+// Shapes a destination lookup into the picker choices: RM for the shipment destination, FG for a Kertas Tester item.
+function useDestinationChoices(lookup: Pick<UseQueryResult<ResponsePurchaseTrackingDestinationWarehouseListDTO>, "data" | "isSuccess" | "isError" | "isLoading" | "refetch">, enabled: boolean) {
   const warehouses = lookup.data ?? [];
   const options = warehouses.filter(({ kind }) => kind === "RM").map(({ slug, name }) => ({ value: slug, label: name }));
   const finishGoodsOptions = warehouses.filter(({ kind }) => kind === "FG").map(({ slug, name }) => ({ value: slug, label: name }));

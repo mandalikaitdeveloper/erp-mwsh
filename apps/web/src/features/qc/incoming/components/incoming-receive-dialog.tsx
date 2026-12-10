@@ -19,7 +19,7 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { useDestinationWarehouseOptions, type useIncomingReceive } from "../use.incoming";
+import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
 import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, type ReceiveRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
@@ -145,7 +145,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
-  const destinationWarehouses = useDestinationWarehouseOptions({ enabled: open && direct });
+  const destinationWarehouses = useReceiveDestinationOptions({ enabled: open && direct });
   const startRequest = useQCDialogSession(open);
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors, isSubmitting } = form.formState;

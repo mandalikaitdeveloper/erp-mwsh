@@ -186,3 +186,18 @@ describe("incomingService errors", () => {
         expect(error).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
     });
 });
+
+describe("incomingService destination lookup (FS01-B1)", () => {
+    it("FS01-B1: GETs /qc/incoming/destination-warehouses with no search params and parses the RM and FG warehouses", async () => {
+        const warehouses = [
+            { slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" },
+            { slug: "gudang-fg-a", name: "Gudang FG A", kind: "FG" },
+        ];
+        apiFetchMock.mockResolvedValueOnce(warehouses);
+
+        const res = await incomingService.destinationWarehouses();
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/destination-warehouses"]]);
+        expect(res).toEqual(warehouses);
+    });
+});
