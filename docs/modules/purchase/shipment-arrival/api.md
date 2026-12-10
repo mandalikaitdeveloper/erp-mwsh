@@ -53,8 +53,7 @@ No new permission key (S01). The keys come from `packages/shared/src/rbac/permis
   identical replay returns the first response with `replayed: true` and stores nothing.
 - Order of work: file counts and sizes → keys and PO category grant → read and hash files →
   replay lookup → store files in object storage → transaction → on refusal, delete the stored
-  objects (best effort). The transaction locks the PO, the shipment row, and the incoming row
-  (`FOR UPDATE`) in that order.
+  objects (best effort). The transaction takes the locks of flow.md → Lock order.
 - Response: the shipment DTO (below) plus `qc_incoming: { slug, incoming_number, status } | null`
   and `incoming_created: boolean` (true only on the save that created it; the toast reads it).
 

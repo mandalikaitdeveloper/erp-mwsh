@@ -99,6 +99,31 @@ Exists:
   `apps/web/src`, `apps/api/src`, `packages/shared/src`. Tests on the arrival route: 4 files;
   tests and fixtures that call the arrival service: about 18 files.
 
+Affected callers (inventory 2026-12-11, `grep -rl` in `apps/` and `packages/`):
+- Arrival route and service (removed by BR9): `purchase/tracking/tracking.route.ts`,
+  `tracking.controller.ts`, `tracking.service.ts` (`runArriveShipment`, `storeAndArrive`,
+  `executeArrival`, `assertArrivalAllowed`); contract `RequestPurchaseTrackingArrivalSchema` and its
+  test (`packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts`);
+  web `tracking.service.ts`, `use.tracking.ts` (`useFormTrackingArrival`),
+  `tracking-arrival-form.schema.ts`, `components/tracking-arrival-sheet.tsx`,
+  `components/tracking-shipments-section.tsx`, `components/tracking-shipment-card.tsx`.
+- `reopenArrivalShipment` (removed with QC cancel for shipment incomings, BR10):
+  `qc/incoming/internal/incoming-arrival.shared.ts:404`, its only caller
+  `qc/incoming/incoming.service.ts:885`.
+- `createArrivalIncoming` callers: `purchase/tracking/tracking.service.ts`,
+  `qc/incoming/internal/incoming-arrival.shared.ts`, `incoming-arrival-files.shared.ts`.
+- Tests that call the arrival route or service: API `test/purchase/tracking/{tracking.arrival,
+  tracking.routes, tracking.routes.limits, tracking.quantities, tracking.shippable,
+  tracking.arrival-files}.test.ts`, `test/forecast/rm/rm-open-po.received.test.ts`,
+  `test/qc/incoming/{incoming.arrival, incoming.coverage, incoming.count-over-receipt-rows,
+  incoming.count-correction.coverage, incoming.direct-destination, incoming.direct-receive,
+  incoming.reject-followup}.test.ts`; web `test/purchase/tracking/{tracking.arrival.service,
+  tracking-arrival-form, use.tracking-arrival, tracking-arrival-sheet,
+  tracking-shipments-arrival}.test.*`.
+- Fixtures that build incomings through the arrival service and move to the shipment save:
+  `test/qc/incoming/{incoming.fixture, incoming.direct.fixture, incoming.coverage.fixture,
+  incoming.sampling-plan.fixture}.ts`, `test/purchase/po/reject-followup.fixture.ts`.
+
 Reuse:
 - The arrival file checks, storage, hash, and cleanup (`incoming-arrival-files.shared.ts`).
 - `createArrivalIncoming`, `resolveArrivalDestinations`, `assertArrivalRoom`, and the arrival lock.

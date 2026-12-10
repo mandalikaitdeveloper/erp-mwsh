@@ -57,8 +57,26 @@ the SJ fields from the shipment, while the incoming is `AWAITING_RECEIPT` under 
 1. refuses `received_on < shipment.shipped_on` (BR15);
 2. sets `shipment.arrived_on = received_on` (BR16).
 
-The receive locks the incoming row first. A parallel shipment edit waits for that lock and
-then sees the status `QUANTITY_CHECK`, so BR6 refuses it (X3).
+## Lock order
+
+Every write that touches a shipment with an incoming takes its row locks in one order, inside
+one transaction, before any check that decides the write:
+
+| Write | Locks (`FOR UPDATE`, in order) | Re-checked after the locks |
+|---|---|---|
+| Shipment create or edit (`purchase/tracking`) | PO → shipment → incoming (when linked) | PO status, shipment `revision`, incoming status `AWAITING_RECEIPT`, room (BR13) |
+| `Terima Fisik` (`qc/incoming` receive) | PO → shipment (when linked, new) → incoming | incoming status and `version`, PO `version`, ship date (BR15) |
+| QC `PATCH` and cancel of a linked incoming | PO → incoming | `tracking_shipment_id` is not null → 409 before any write (BR8, BR10) |
+| Count, decision, correction (unchanged) | PO → incoming → lots | unchanged |
+| PO remark | PO | remark `version` |
+
+Today the receive locks PO → incoming (`incoming.service.ts:959-961`) and the cancel locks
+PO → shipment → incoming (`incoming.service.ts:872-876`). The receive adds the shipment lock
+between the two, because it now writes `arrived_on`. The PO lock comes first in every path, so
+the shipment edit and `Terima Fisik` of one PO run one after the other. The second one sees the
+result of the first: an edit after the receive gets 409 (BR6, X3); a receive after an edit
+receives the new quantities. File storage happens before the transaction; no lock is held
+during the upload.
 
 ## Cross-module calls
 
