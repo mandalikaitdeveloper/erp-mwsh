@@ -62,7 +62,7 @@ function RemarkCell({ row }: FollowUpCellProps) {
     return (
         <Popover>
             <PopoverTrigger asChild>
-                <button type="button" aria-label={`Keterangan ${row.po_number ?? row.slug}`} className="block max-w-56 truncate text-left text-sm text-foreground hover:underline">{text}</button>
+                <Button type="button" variant="link" size="sm" aria-label={`Keterangan ${row.po_number ?? row.slug}`} className="block h-auto max-w-56 justify-start truncate p-0 text-left text-sm font-normal text-foreground">{text}</Button>
             </PopoverTrigger>
             <PopoverContent className="w-80 whitespace-pre-wrap break-words text-sm">{text}</PopoverContent>
         </Popover>

@@ -217,6 +217,15 @@ describe("stored documents and their delete (BR7, AC11)", () => {
         expect(screen.queryByRole("button", { name: /Hapus dokumen/ })).toBeNull();
     });
 
+    test("F2: the delete needs the QC create key and the category read key, not the category receive key", () => {
+        const saved = parse({ qc_incoming: INCOMING, documents: two });
+        const withoutReceive = view(saved, [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreate]);
+        expect(screen.getByRole("button", { name: "Hapus dokumen sj-0123.pdf" })).toBeTruthy();
+        withoutReceive.unmount();
+        view(saved, [PERMISSIONS.purchase.trackingRead, PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.localRead, PERMISSIONS.qc.incomingCreate]);
+        expect(screen.queryByRole("button", { name: /Hapus dokumen/ })).toBeNull();
+    });
+
     test("a delete needs a Catatan, then sends it with the document and closes", async () => {
         view(parse({ qc_incoming: INCOMING, documents: two }));
         fireEvent.click(screen.getByRole("button", { name: "Hapus dokumen sj-0123.pdf" }));

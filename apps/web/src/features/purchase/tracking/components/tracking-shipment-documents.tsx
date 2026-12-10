@@ -98,7 +98,7 @@ function StoredDocuments({ documents, canDelete, onDelete }: {
 
 /** Group `Dokumen dan tujuan` of the shipment sheet: new files, stored documents, SJ data, destination, and the QC hint. */
 export function TrackingShipmentDocuments({ form, category, saved, warehouses, locked, disabled }: TrackingShipmentDocumentsProps) {
-    const { canSend, canOpenIncoming } = useTrackingDocumentAccess(category);
+    const { canSend, canDelete, canOpenIncoming } = useTrackingDocumentAccess(category);
     const incoming = saved?.qc_incoming ?? null;
     const stored = saved?.documents ?? [];
     const deleting = useActionTrackingDocumentDelete(incoming);
@@ -115,7 +115,7 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
         <section aria-label="Dokumen dan tujuan" className="flex flex-col gap-3">
             <h2 className="text-sm font-bold text-foreground">Dokumen dan tujuan</h2>
             {stored.length > 0 && (
-                <StoredDocuments documents={stored} canDelete={canSend && !locked && deleting.ready} onDelete={setToDelete} />
+                <StoredDocuments documents={stored} canDelete={canDelete && !locked && deleting.ready} onDelete={setToDelete} />
             )}
             {!canSend ? (
                 <p role="note" className="rounded-md border border-border bg-muted/50 p-3 text-sm text-muted-foreground">{NO_DOCUMENT_ACCESS_MESSAGE}</p>
