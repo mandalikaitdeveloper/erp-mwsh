@@ -19,14 +19,19 @@ import {
     type QcContext,
 } from "./incoming.fixture.js";
 import { createArrivalWithFile, pdfFile } from "./incoming.fixture.js";
+import { attachSjFile } from "../qc.fixture.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
 
-const arrival = async (ctx: QcContext, sjQty: number[] = ctx.po.po_item_slugs.map(() => 60)) =>
-    (await incomingService.create(createInput(ctx, {
+const arrival = async (ctx: QcContext, sjQty: number[] = ctx.po.po_item_slugs.map(() => 60)) => {
+    const { incoming } = await incomingService.create(createInput(ctx, {
         items: ctx.po.po_item_slugs.map((slug, index) => ({ po_item_slug: slug, sj_qty: sjQty[index]! })),
-    }), SYSTEM_ACTOR)).incoming;
+    }), SYSTEM_ACTOR);
+    // BR3: the legacy create holds no Surat Jalan file, so the receive needs one.
+    await attachSjFile(incoming.slug);
+    return incoming;
+};
 
 const receiveInput = (ctx: QcContext, items: Array<{ index?: number; qty: number; batch?: string; reason?: string }>, overrides: Partial<{
     expected_version: number; expected_po_version: number; received_on: string; idempotency_key: string;
