@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ResponsePurchaseTrackingRowSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
+import { PageTitleProvider } from "@/components/providers/page-title";
+import { brand } from "@/lib/brand";
 import { row } from "./fixtures";
 
 const refetch = vi.fn();
@@ -289,5 +291,14 @@ describe("TrackingList states", () => {
         state.data = page([], 0, search);
         renderList(search);
         expect(screen.getByText(text)).toBeTruthy();
+    });
+});
+
+describe("AC22: browser title", () => {
+    test("AC22: the browser title of the PO Tracking list and detail contains PO Tracking", () => {
+        state = { data: page([parse()]), isPending: false, isError: false, isFetching: false, refetch };
+        router.search = { ...ACTIVE };
+        render(<PageTitleProvider><TrackingList /></PageTitleProvider>);
+        expect(document.title).toBe(`${brand.name} — PO Tracking`);
     });
 });

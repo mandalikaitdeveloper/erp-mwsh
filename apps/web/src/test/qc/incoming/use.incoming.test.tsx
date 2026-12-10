@@ -383,6 +383,32 @@ describe("incoming idempotency and conflicts", () => {
         expect(calls[1]?.[1]).toEqual(calls[0]?.[1]);
     });
 
+    it.each(["QC_DESTINATION_NOT_ALLOWED", "WAREHOUSE_STOCK_ROLE_INVALID"])("BRB-F1: a resend rejected with %s is a confirmed failure that unlocks the receive", async (code) => {
+        const { wrapper } = setupQueryClient();
+        const { result } = renderHook(() => {
+            const slot = useIncomingReceiveSlot();
+            return useIncomingReceive("inc-1", slot);
+        }, { wrapper });
+        vi.mocked(incomingService.receive)
+            .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+            .mockRejectedValueOnce(new ApiClientError(422, "Gudang tujuan tidak valid", { code }));
+
+        await act(async () => {
+            await result.current.submit(receiveVars).catch(() => undefined);
+        });
+        await act(async () => {
+            await result.current.resend().catch(() => undefined);
+        });
+
+        expect(result.current.canResend).toBe(false);
+        expect(result.current.postReplayRejection).not.toBeNull();
+        act(() => {
+            expect(result.current.acknowledge(result.current.postReplayRejection?.key ?? "")).toBe(true);
+        });
+        expect(result.current.status).toBe("failure");
+        expect(result.current.isSaving).toBe(false);
+    });
+
     it("FS10: a receive whose files changed after a confirmed rejection sends a new key", async () => {
         const { wrapper } = setupQueryClient();
         const { result } = renderHook(() => {

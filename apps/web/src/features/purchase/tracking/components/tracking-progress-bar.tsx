@@ -4,7 +4,6 @@ import { itemProgressSegments, type ProgressSegment } from "../tracking-progress
 
 const SEGMENT_CLASS: Record<ProgressSegment["key"], string> = {
     received: "bg-success",
-    inQc: "bg-info",
     shipping: "bg-primary",
     open: "bg-border",
 };
@@ -24,14 +23,15 @@ export function TrackingProgressBar({ item }: TrackingProgressBarProps) {
                     <span key={segment.key} data-progress-segment={segment.key} className={`h-full ${SEGMENT_CLASS[segment.key]}`} style={{ width: `${segment.percent}%` }} />
                 ))}
             </div>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+            <dl className="flex flex-col gap-0.5 text-xs">
                 {segments.map((segment) => (
-                    <div key={segment.key} className="flex justify-between gap-2">
-                        <dt className="text-muted-foreground">{segment.label}</dt>
-                        <dd className="font-bold tabular-nums">{formatOptionalTrackingQuantity(segment.quantity, item.unit)}</dd>
+                    <div key={segment.key} className="flex flex-wrap justify-between gap-x-3">
+                        <dt className="min-w-0 text-muted-foreground">{segment.label}</dt>
+                        <dd className="shrink-0 font-bold tabular-nums">{formatOptionalTrackingQuantity(segment.quantity, item.unit)}</dd>
                     </div>
                 ))}
             </dl>
+            <p className="text-xs text-muted-foreground">Dalam QC {formatOptionalTrackingQuantity(item.in_qc_qty ?? null, item.unit)}</p>
             {item.remaining_to_ship_qty !== null && <p className="text-xs text-muted-foreground">Sisa Kirim {formatTrackingQuantity(item.remaining_to_ship_qty, item.unit)}</p>}
             {item.excess_shipped_qty !== null && item.excess_shipped_qty > 0 && <p className="text-xs font-bold text-warning">Lebih {formatTrackingQuantity(item.excess_shipped_qty, item.unit)}</p>}
         </div>

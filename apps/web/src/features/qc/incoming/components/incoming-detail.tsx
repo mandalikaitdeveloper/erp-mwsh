@@ -217,7 +217,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
                 <FileText aria-hidden /> Lihat SJ
               </Button>}
             </CardHeader>
-            <CardContent><IncomingLots items={items} /></CardContent>
+            <CardContent><IncomingLots items={items} direct={direct} /></CardContent>
           </Card>
           {received && !direct && (freeItems.length > 0 || hasHandover) && (
             <Card>

@@ -79,7 +79,19 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
       },
     },
     { id: "accepted", header: "Diterima", cell: ({ row }) => num(row.original.summary.accepted_qty) },
-    { id: "hold", header: "HOLD", cell: ({ row }) => num(row.original.summary.hold_qty, "text-warning") },
+    {
+      id: "hold",
+      // Covers both flows: HOLD stock of an old incoming, or the wait for the QC decision of a DIRECT incoming (QA-B).
+      header: "Dalam QC",
+      cell: ({ row }) => (
+        <div className="flex flex-col gap-0.5">
+          {num(row.original.summary.hold_qty, "text-warning")}
+          {row.original.coverage_rule === "DIRECT" && row.original.summary.hold_qty > 0 && (
+            <span className="text-[9px] text-muted-foreground">Menunggu keputusan QC</span>
+          )}
+        </div>
+      ),
+    },
     { id: "good", header: "GOOD", cell: ({ row }) => num(row.original.summary.good_qty, "text-success") },
     { id: "reject", header: "REJECT", cell: ({ row }) => num(row.original.summary.reject_qty, "text-destructive") },
     { id: "issue", header: "Pemakaian", cell: ({ row }) => num(row.original.summary.permanent_issue_qty) },
