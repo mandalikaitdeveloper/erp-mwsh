@@ -35,22 +35,25 @@ export function useIncomingList(query: Partial<QueryQCIncomingDTO>, enabled = tr
   return useQuery({ ...incomingQueries.list(query), queryFn: enabled ? incomingQueries.list(query).queryFn : skipToken });
 }
 
-// QC warehouse choices for a new arrival (Tandai Tiba, receipt-flow BR17). The lookup needs the Tandai
-// Tiba keys only, never a Warehouse key. No request while disabled.
-export function useQCWarehouseOptions({ enabled }: { enabled: boolean }) {
+// Destination choices of Tandai Tiba (BR12, BR13). `options` holds the RM warehouses for the shipment destination;
+// `finishGoodsOptions` holds the FG warehouses for a Kertas Tester item. The lookup needs the Tandai Tiba keys
+// only, never a Warehouse key. No request while disabled.
+export function useDestinationWarehouseOptions({ enabled }: { enabled: boolean }) {
   const lookup = useQuery({
-    ...trackingQueries.qcWarehouses(),
-    queryFn: enabled ? trackingQueries.qcWarehouses().queryFn : skipToken,
+    ...trackingQueries.destinationWarehouses(),
+    queryFn: enabled ? trackingQueries.destinationWarehouses().queryFn : skipToken,
   });
-  const options = (lookup.data ?? []).map(({ slug, name }) => ({ value: slug, label: name }));
-  // Only a loaded empty list gets a message.
+  const warehouses = lookup.data ?? [];
+  const options = warehouses.filter(({ kind }) => kind === "RM").map(({ slug, name }) => ({ value: slug, label: name }));
+  const finishGoodsOptions = warehouses.filter(({ kind }) => kind === "FG").map(({ slug, name }) => ({ value: slug, label: name }));
+  // Only a loaded list without an RM warehouse gets a message.
   const emptyMessage = !enabled || !lookup.isSuccess || options.length > 0
     ? null
-    : "Belum ada gudang dengan peran QC Incoming. Minta admin gudang menambahkannya.";
+    : "Belum ada gudang RM aktif. Minta admin gudang menambahkannya.";
   // A failed read leaves the picker empty: the caller shows the error and retry.
   const isError = enabled && lookup.isError;
   const retry = () => void lookup.refetch();
-  return { options, isLoading: lookup.isLoading, emptyMessage, isError, retry };
+  return { options, finishGoodsOptions, isLoading: lookup.isLoading, emptyMessage, isError, retry };
 }
 
 // skipToken (not enabled) also blocks a manual refetch without a slug.

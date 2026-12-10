@@ -13,7 +13,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { ArrivalFiles } from "@/features/qc/incoming/components/arrival-files";
 import type { ArrivalDocument } from "@/features/qc/incoming/incoming-forms";
-import { useQCWarehouseOptions } from "@/features/qc/incoming/use.incoming";
+import { useDestinationWarehouseOptions } from "@/features/qc/incoming/use.incoming";
 import { todayInJakarta } from "@/features/qc/qc-form";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
@@ -66,7 +66,7 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment, slo
     const arrive = useFormTrackingArrival({ poSlug, shipmentSlug: shipment.slug, slot, onRefreshResult });
     const refresh = useRefreshTracking();
     const notify = useSetAtom(setNotificationAtom);
-    const warehouses = useQCWarehouseOptions({ enabled: open });
+    const warehouses = useDestinationWarehouseOptions({ enabled: open });
     const [conflict, setConflict] = useState<string | null>(null);
     const [reloading, setReloading] = useState(false);
     const [confirmDiscard, setConfirmDiscard] = useState(false);
