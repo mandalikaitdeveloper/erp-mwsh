@@ -90,7 +90,7 @@ Re-review: FE track re-check on 2026-12-10 after the fix commits.
 
 Open findings: 0 (Medium 0, Low 0).
 
-Status: OPEN
+Status: PASS
 
 Branch scan (orchestrator O7 baseline, integrated branch at 1aa5cef5c): `security-quality: PASS (147 changed files, 2 security scope(s))`.
 
@@ -109,13 +109,13 @@ Entry points reviewed: 4
 1. **FS01-B1 — Low — `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx:148` and `:292`**
    Evidence: For a DIRECT incoming, the dialog opens the destination lookup (`useDestinationWarehouseOptions({ enabled: open && direct })`, `use.incoming.ts`). That lookup calls `GET /purchase/tracking/destination-warehouses` (`tracking.service.ts:105-106`). The planned route needs `purchase:tracking:write` and `qc:incoming:create` (`docs/modules/qc/arrival-document/ui.md:262`: the Warehouse column is deny). The dialog needs only `qc:incoming:receive`. A warehouse user therefore gets a 403 and the message "Pilihan gudang tujuan gagal dimuat." (line 292). The UI and the permission matrix disagree. No data is exposed. The route key is [Kemungkinan Besar] until the backend merges.
    Proposed fix: give the receive dialog a lookup that `qc:incoming:receive` allows, or hide the destination picker when the user lacks the lookup keys and keep the stored destinations. Add a UI test for the warehouse role. The backend `requirePerm` remains the authority.
-   Disposition: open. Not fixed in this review (the task says do not fix findings now). Status of this finding is OPEN until a fix task closes it.
+   Disposition: accepted as a functional gap (BR14), fixed in 908a4d747. The receive dialog reads `GET /qc/incoming/destination-warehouses` through `useReceiveDestinationOptions` (`qc:incoming:receive` only). The tracking lookup is no longer called from the dialog. Tests named "FS01-B1" in `apps/web/src/test/qc/incoming/incoming.service.test.ts` and `incoming-receive-dialog.test.tsx`. The backend route is on the be track (V5).
 
 ### Verify after merge (not findings of this track)
 
 - V3. Backend `tracking` arrival and the `qc` receive must check each item destination kind. The RM warehouse is the default for every item. An FG warehouse is allowed only for a paired Kertas Tester item (BR13). The web filters in `tracking-arrival-sheet.tsx` (`rowDestinationOptions`) and `incoming-receive-dialog.tsx` (line 292 options) are display only.
 - V4. Backend receive must accept a destination only when it belongs to the item's allowed set (BR12, BR14). The client sends `destination_warehouse_slug` only for changed rows (`withChangedDestinations`, `incoming-receive-dialog.tsx:180`).
-- V5. Backend destination lookup route and its keys (see FS01-B1). Confirm after merge.
+- V5. Backend destination lookup route and its keys (see FS01-B1). Resolved: the be track adds `GET /api/app/qc/incoming/destination-warehouses` with `qc:incoming:receive` (fix in 908a4d747 reads it). Confirm the route against this path after the be merge.
 
 ### Checked, no issue
 
@@ -131,11 +131,14 @@ Entry points reviewed: 4
 
 ### Remediation
 
-- FS01-B1: open. Proposed fix in Findings 1.
+- FS01-B1: fixed in 908a4d747. See Findings 1.
 
 ### Re-review
 
-- Static review of the diff at HEAD `5f4aa8949` (this review commit follows it). No code change was made.
+- Static review of the diff at HEAD `5f4aa8949`. The FS01-B1 fix is 908a4d747.
+- Ran `bun run --cwd apps/web test:logic src/test/qc/incoming` (exit 0, 123 passed) and `test:ui src/test/qc/incoming` (exit 0, 217 passed).
+- Ran the web typecheck (8 GB heap): web clean; the 3 BE-owned errors in `apps/api/.../tracking.service.ts` remain (not in this scope).
+- Ran `verify-greps --include-ui`: no hit.
 - Not run in this review: `check:security` (the CI gate runs it) and `bun run check:audit` (no dependency change).
 
-Open findings (part B): 1 (Low 1, Medium 0, High 0). Open findings (file total, including Part A): 1.
+Open findings (part B): 0 (Low 0, Medium 0, High 0). Open findings (file total, including Part A): 0.
