@@ -207,3 +207,4 @@ Notes:
 | QA fixes | – | claude:sonnet | 37f6b0091 → 14c4e631e, 58419e6b6, f396b3e98 | Orca ctx_be82831d83ed: web gate 4730, test:ui tracking 352, api me+attachment 217, test:migration 540 | 0 | Q5 root cause L526 (RED → GREEN); Q4 Indonesian storage texts; Q2 history row asserted |
 | review CODE branch r3 (cli) | – | codex:gpt-6-luna medium | f396b3e98 | delta bd9c67590..f396b3e98 | 0 | APPROVED |
 | live QA L10 | – | claude:haiku (subagent) | f396b3e98 | edit after the Q5 fix | 0 | PASS: no refresh failure notice, fresh reopen |
+| self-review QA | T25 | claude:opus | bf13a24f8 | QA checklist (`docs/qa/README.md` → Findings and result) | 0 | every AC1–AC34 has a BB case, every BR1–BR23 a WB row, live L1–L10 PASS; Q1 accepted risk (user at the end stop), Q2/Q4/Q5 fixed, Q3 closed; evidence without credentials |
