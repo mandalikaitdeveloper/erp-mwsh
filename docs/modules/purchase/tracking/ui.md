@@ -9,7 +9,7 @@ Mutation outcome states for the shipment sheet: implemented ([plan](../../../pla
 ```mermaid
 flowchart LR
   A["Purchase menu: PO Tracking"] --> B["PO Tracking · Aktif / Riwayat"]
-  P["PO detail: Lihat Pelacakan"] -->|"ORDERED or PARTIALLY_RECEIVED: active; RECEIVED or CANCELLED: history"| C["PO tracking detail"]
+  P["PO detail: Lihat PO Tracking"] -->|"ORDERED or PARTIALLY_RECEIVED: active; RECEIVED or CANCELLED: history"| C["PO tracking detail"]
   B -->|"Open PO"| C
   C -->|"Edit progress"| D["Production progress dialog"]
   C -->|"Add or edit shipment"| E["Shipment sheet"]
