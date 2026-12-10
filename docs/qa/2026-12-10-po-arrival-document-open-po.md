@@ -3,7 +3,7 @@
 Date: 2026-12-10 · Branch: `bugfix/po-arrival-document-open-po` · Plan: [2026-12-10-po-arrival-document-open-po](../plans/2026-12-10-po-arrival-document-open-po.md)
 Modules: [qc/arrival-document](../modules/qc/arrival-document/README.md) (parts A and B)
 Head commit: `1be46d2c3` (code), final verify on it · Team mode: team · QA holder: mikaeladityan
-Result: PENDING (final QA review round and the user's end stop) · Sign-off: pending
+Result: PASS · Sign-off: mikaeladityan (QA), 2026-12-10
 
 ## Environment
 
@@ -89,8 +89,8 @@ Final verify on 1be46d2c3: apps/api gate, apps/web gate (logic 4599), web test:u
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS.
-- [ ] No high or medium finding is open.
+- [x] Every BB and WB row is PASS.
+- [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending (after Q2 and the final review round).
+QA sign-off: mikaeladityan (QA holder), 2026-12-10. QA final review: `docs/reviews/2026-12-10-po-arrival-document-open-po-qa-final-r1.md` (APPROVED).

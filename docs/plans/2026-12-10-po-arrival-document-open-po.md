@@ -254,3 +254,5 @@ Notes:
 | fe | branch B fixes | claude:haiku (Orca ctx_1ec58c9ee0aa, ctx_7af6ac990d63, ctx_aff5aeb4054f) | 98ac7e3d7+ → b0d8317cb → d92e90e8f → d6cd9a88b | logic 612, UI 602, typecheck api+web 0, verify-greps | succeeded | FS12 destination codes; DIRECT wording + disjoint bar (live QA Q1); AC22 browser title (Q2) and list header "Dalam QC" |
 | review-CODE branch B | r1 | codex:gpt-6-luna (medium), cli, 3 slices | 50b39350c | CODE | REVISE, 2 medium | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-branch-partb-r1.md` |
 | review-CODE branch B | r2 | codex:gpt-6-luna (medium), cli | a5732f7e3 | CODE, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-branch-partb-r2.md` |
+| review-QA final | r1 | codex:gpt-6-luna (medium), cli | 64ced63cd | QA final review | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-qa-final-r1.md` |
+| self-review QA | T43 | claude:opus (QA) | 64ced63cd | docs/qa/README.md checklist | pass | every AC has a BB case, every BR a WB row, every finding a status; sign-off written |
