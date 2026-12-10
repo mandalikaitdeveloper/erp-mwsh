@@ -108,6 +108,18 @@ function splitStatements(sql: string): string[] {
 
 const objectExists = async (query: string): Promise<boolean> => (await client.query(query)).rows.length > 0;
 
+// The change row of an old `Tandai Tiba` save: its `after.arrived_on` is the only copy of the old date once the data SQL runs.
+const changeSql = (name: string): string => `
+  INSERT INTO "purchase_tracking_changes" ("id", "po_id", "target", "target_id", "operation", "idempotency_key",
+    "request_hash", "actor_id", "created_by", "before", "after", "response")
+  VALUES ('sam-ch-${name}', 'sam-po', 'SHIPMENT', 'sam-sh-${name}', 'UPDATE', gen_random_uuid(), '${HASH}',
+    'sam-actor', 'a@test.local', '{"arrived_on": null}'::jsonb, '{"arrived_on": "${OLD_TANDAI_TIBA}"}'::jsonb, '{}'::jsonb)`;
+
+const changeAfter = async (name: string): Promise<unknown> => {
+  const rows = (await client.query<{ after: unknown }>(`SELECT "after" FROM "purchase_tracking_changes" WHERE "id" = $1`, [`sam-ch-${name}`])).rows;
+  return rows[0]?.after ?? null;
+};
+
 const arrivedOn = async (name: string): Promise<string | null> => {
   const rows = (await client.query<{ arrived_on: string | null }>(
     `SELECT to_char("arrived_on", 'YYYY-MM-DD') AS arrived_on FROM "purchase_tracking_shipments" WHERE "id" = $1`,
@@ -154,7 +166,7 @@ describe("BR16, AC22: the data steps set arrived_on to the receive date", () => 
         shipmentSql("quantity"), incomingSql("quantity", "QUANTITY_CHECK", "2026-11-03"),
         shipmentSql("quality"), incomingSql("quality", "QUALITY_CHECK", "2026-11-04"),
         shipmentSql("done"), incomingSql("done", "INSPECTION_COMPLETED", "2026-11-05"),
-        shipmentSql("awaiting"), incomingSql("awaiting", "AWAITING_RECEIPT"),
+        shipmentSql("awaiting"), incomingSql("awaiting", "AWAITING_RECEIPT"), changeSql("awaiting"),
         shipmentSql("cancelled"), incomingSql("cancelled", "CANCELLED"),
         shipmentSql("none"),
       ]) await client.query(statement);
@@ -167,6 +179,7 @@ describe("BR16, AC22: the data steps set arrived_on to the receive date", () => 
       expect(await arrivedOn("awaiting")).toBeNull();
       expect(await arrivedOn("cancelled")).toBeNull();
       expect(await arrivedOn("none")).toBeNull();
+      expect(await changeAfter("awaiting")).toEqual({ arrived_on: OLD_TANDAI_TIBA });
     } finally {
       await client.query("ROLLBACK TO SAVEPOINT data_run");
     }
