@@ -1,6 +1,6 @@
 # QC Incoming — arrival document and forecast Open PO at physical receipt
 
-Status: implemented (`docs/plans/2026-12-10-po-arrival-document-open-po.md`, branch `bugfix/po-arrival-document-open-po`)
+Status: part A implemented; part B planned (`docs/plans/2026-12-10-po-arrival-document-open-po.md`, branch `bugfix/po-arrival-document-open-po`)
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/qc/attachment/`, `apps/api/src/modules/application/forecast/`; contract `packages/shared/src/purchase/tracking/`, `packages/shared/src/qc/incoming/`; frontend `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/purchase/tracking`, `/api/app/qc/incoming`, `/api/app/forecast/rm`
 Plans: `docs/plans/2026-12-10-po-arrival-document-open-po.md` (written by `feature-plan`)
@@ -256,14 +256,120 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 - ASSUMPTION A3: in the Discontinue loss check, "remaining" counts stock + Di QC, because the goods in QC become stock after `Penyerahan RM`; Open PO stays outside "remaining" as today (`discontinue.calc.utils.ts:82`). Raised by DESIGN review r1 F1.
 - ASSUMPTION A2: the Prodev allocation share (`prodevSupplySql`, BR8 and BR16 of the forecast) keeps the PO coverage (open + received). A physical receipt does not change which PO line covers which Work Order. The supply then holds the received quantity once (in "Di QC"), and the reservation subtracts the Prodev part of the PO line once, as before.
 
+
+## Part B — direct receipt into the destination warehouse and the PO Tracking object page (added 2026-12-10)
+
+### Problem and impact (part B)
+
+- Problem 6: Purchasing picks only a QC warehouse in `Tandai Tiba`. The user wants Purchasing to pick the RM warehouse
+  where the goods go, and the goods to become stock there at `Terima Fisik`, without waiting for the QC count and the
+  quality decision. QC results then correct the stock of that warehouse. Who: Purchasing, the warehouse, QC, planners.
+- Problem 7: the PO Tracking detail is hard to read (header and totals, item table, shipments and `Tandai Tiba`,
+  change history). The user wants an SAP Fiori object page layout and to pick one of several layout options.
+- Outcome: a received quantity is usable stock in its destination at once; the PO Open quantity falls at `Terima
+  Fisik` on every screen; QC count and REJECT adjust that stock later; the PO Tracking detail follows one approved
+  Fiori layout.
+- Non-goals: an organization or tenant boundary; changing the old flow of incomings received before the release (BR20).
+- Risk recorded on the user's decision (2026-12-10): stock is usable before QC finishes. BR19 keeps stock from going
+  negative; a QC correction that finds the stock already used waits for a stock opname.
+
+### Codebase findings (part B)
+
+- `Terima Fisik` posts HOLD on the QC warehouse (`qc/incoming/incoming.service.ts` receive, HOLD posting); the count
+  posts HOLD deltas; the decision moves HOLD to GOOD and REJECT on the QC warehouse; `Penyerahan RM` moves QC GOOD into
+  the RM or FG warehouse (`qc/handover/handover.service.ts:407-876`).
+- Coverage: a `COUNT` incoming earns PO coverage at the QC count; a `LEGACY` incoming earns it at the receipt item
+  (`purchase/internal/purchase.coverage.shared.ts:14-17`; enum `QCIncomingCoverageRule` LEGACY, COUNT).
+- `qc_incomings.destination_warehouse_id` and `destination_kind` (RM, FG) exist, null for an arrival
+  (`schema.prisma` model QCIncoming); `qc_incoming_items` has no destination; `qc_lots.destination_warehouse_id` holds
+  the handover history.
+- Stock conditions: GOOD, HOLD, REJECT (`enum StockCondition`). Warehouses: one `stock_role` (STANDARD, QC_INCOMING,
+  IN_TRANSIT) and types RAW_MATERIAL / FINISH_GOODS. The development data has 1 QC warehouse, 4 RM and 4 FG warehouses.
+- Kertas Tester to FG: handover-to-fg BR2, BR11 (paired FG, multiplier) and anchor-group BR8.
+- QC goods issue (sampling consumption, loan) takes GOOD stock of the QC warehouse today (QC-10, QC-11).
+- The forecast part A: "Di QC" reads HOLD + GOOD on QC_INCOMING warehouses; BR6 subtracts the received but not counted
+  quantity of `COUNT` incomings only.
+- PO Tracking detail: `apps/web/src/features/purchase/tracking/components/tracking-detail.tsx` (ObjectPageHeader,
+  sections Item PO, Pengiriman, Riwayat Perubahan, `tracking-totals-tiles.tsx`, `tracking-items-table.tsx`).
+- Practice: SAP S/4HANA allows a goods receipt into unrestricted-use stock without quality inspection; later QC results
+  post a transfer or a return. Source: SAP Help, "Goods Receipt" and "Quality Management in Procurement". [Likely]
+- Practice: SAP Fiori object page floorplan (header title, header facets/KPIs, anchor navigation, sections with
+  tables). Source: SAP Fiori Design Guidelines, "Object Page Floorplan". `frontend-design` maps it to this stack.
+
+### Business rules (part B)
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR12 | `Tandai Tiba` requires one "Gudang tujuan" for the shipment: an active STANDARD warehouse of type RAW_MATERIAL. It fills the destination of every item. It replaces the QC warehouse choice. | User, Q4, Q11, screenshot 2026-12-10 | contract, service, form | planned |
+| BR13 | An item whose RM is a Kertas Tester with an active paired FG may take, per item, an active STANDARD warehouse of type FINISH_GOODS. A shipment with RM items only uses the one destination. | User, Q9, Q11; handover-to-fg BR2 | contract, service, form | planned |
+| BR14 | `Terima Fisik` shows the destination of each item; QC may change it before the receive posts. | User, Q12 | contract, service, form | planned |
+| BR15 | `Terima Fisik` posts the received quantity of each item as GOOD stock in its destination warehouse. A Kertas Tester item with an FG destination posts the paired FG stock (quantity × multiplier, handover-to-fg rule). Nothing posts on the QC warehouse, and no `Penyerahan RM` exists for such an incoming. | User (Q2 answer, Q9) | service | planned |
+| BR16 | `Terima Fisik` lowers the PO Open quantity on every screen (Purchase, Tracking, QC, forecast) by the received quantity; a fully received PO becomes RECEIVED. Replaces part A BR7 and receipt-flow BR3, BR4 for new incomings. | User, Q7 | service (coverage) | planned |
+| BR17 | The QC count of a received lot adjusts the GOOD stock of its destination and the PO coverage by the difference: a shortfall raises the PO Open quantity again; a surplus follows the over-receipt guard. | User (Q2 answer: "calculate kembali dari stock di RM") | service | planned |
+| BR18 | A QC REJECT moves the rejected quantity from GOOD to REJECT in the destination warehouse; the Purchasing follow-up ("minta pengganti" or "tutup kurang", receipt-flow BR6) stays. | User, Q13 | service | planned |
+| BR19 | A count decrease, a REJECT, or a QC goods issue that needs more GOOD stock than the destination holds now is refused with a message to run a stock opname first. Stock never goes negative. | User, Q6 | service | planned |
+| BR20 | An incoming received before the release keeps the old flow (HOLD on the QC warehouse, count, decision, `Penyerahan RM`) until it is closed. Every arrival after the release uses BR12–BR19. | User, Q8; receipt-flow BR12 pattern | service + data | planned |
+| BR21 | Forecast: for an incoming of the new flow the received quantity is stock of its destination, not Open PO and not "Di QC"; BR6 keeps subtracting only the received but not counted quantity of old-flow incomings. | Follows BR15, BR16 | forecast read | planned |
+| BR22 | The PO Tracking detail uses an SAP Fiori object page layout (header title with status, header KPIs, anchor navigation, sections Item PO, Pengiriman, Riwayat Perubahan). The user picks one layout option in the design phase. | User, Q10 | UI | planned |
+
+### Acceptance criteria (part B)
+
+Example PO-B: items RM-1 (100 kg, RM) and KT-1 (Kertas Tester, 50 pcs, paired FG FG-1 with multiplier 1), status
+ORDERED. RM warehouse "Gudang RM A" holds RM-1 GOOD 0; FG warehouse "Gudang FG A" holds FG-1 GOOD 0. Shipment SH-B:
+RM-1 60 kg, KT-1 50 pcs.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC29 | BR12 | Given SH-B, when Purchasing opens `Tandai Tiba`, then the field "Gudang tujuan" lists the active RM warehouses only and no QC warehouse, and it is required. | Tracking detail → `Tandai Tiba` | UI test + QA black box |
+| AC30 | BR12, BR13 | Given SH-B, when Purchasing picks "Gudang RM A" and sets KT-1 to "Gudang FG A", then the arrival is saved with RM-1 → Gudang RM A and KT-1 → Gudang FG A. | same | route test + QA black box |
+| AC31 | BR13 | Given an item that is not a Kertas Tester, when a client sends an FG warehouse for it, then the request is refused with a field error on that item. | `-` | route test |
+| AC32 | BR14 | Given the AC30 arrival, when QC opens `Terima Fisik`, then each item shows its destination, and QC can change RM-1 to "Gudang RM B" before submit. | `/qc/incoming/$slug` → `Terima Fisik` | UI test + QA black box |
+| AC33 | BR15, BR16 | Given the AC30 arrival, when QC receives RM-1 60 kg and KT-1 50 pcs, then Gudang RM A shows RM-1 GOOD 60, Gudang FG A shows FG-1 GOOD 50, the QC warehouse shows no HOLD, and PO-B shows Open RM-1 40 kg and KT-1 0 pcs. | stock screens, PO detail | service test + QA black box |
+| AC34 | BR17 | Given AC33, when QC counts RM-1 as 58 kg, then Gudang RM A shows RM-1 GOOD 58 and PO-B shows Open RM-1 42 kg. | `/qc/incoming/$slug` | service test |
+| AC35 | BR18 | Given AC34, when QC rejects 5 kg of RM-1, then Gudang RM A shows RM-1 GOOD 53 and REJECT 5, and the follow-up "menunggu tindak lanjut Purchasing" exists. | same | service test + QA black box |
+| AC36 | BR19 | Given AC33 and 55 kg of RM-1 already issued from Gudang RM A (GOOD 5 left), when QC rejects 10 kg, then the decision is refused with the stock opname message, and the stock stays GOOD 5. | same | service test |
+| AC37 | BR20 | Given an incoming received before the release with HOLD on the QC warehouse, when QC counts and decides it, then the old flow applies and `Penyerahan RM` still works for it. | `/qc/incoming/$slug`, `/qc/handover` | service test |
+| AC38 | BR21 | Given AC33 and RM-1 need + safety 200 kg with other stock 50 kg, when the planner reads the RM Recommendation of RM-1, then stock = 110, Open PO = 40, Di QC = 0, and Recommendation = max(0, 200 − 110 − 40 − 0) = 50 kg. | `/forecast/rm` | service test |
+| AC39 | BR22 | Given the approved layout option, when the user opens a PO Tracking detail, then the screen shows the header title, the status badges, the header KPIs, the anchor navigation, and the three sections of that option. | `/purchase/tracking/$poSlug` | UI test + visual before/after + QA black box |
+
+### Abuse cases (part B)
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB7 | Destination outside the allowed set | A client sends a QC, IN_TRANSIT, inactive, or FG warehouse for a non-Kertas-Tester item | 422 on the item; no arrival | BR12, BR13 | route test | planned |
+| AB8 | Double posting | The same receive sent twice or in parallel | One GOOD posting per item; replay returns the first result | S11, D12 | route test | planned |
+| AB9 | Negative stock through QC | Parallel count decrease and goods issue on the last GOOD quantity | One succeeds, the other is refused (BR19); stock never negative | D12–D14 | race test | planned |
+
+### Clarifications (part B)
+
+#### Session 2026-12-10 (scope added after part A review)
+
+- Q: Pilihan gudang di Tandai Tiba? → A: Gudang RM (bukan QC), dipilih Purchasing (user, screenshot).
+- Q: Barang tetap lewat QC? → A: Tetap ada QC, tetapi stok GOOD langsung masuk gudang RM pilihan saat diterima; hasil QC menghitung ulang stok gudang itu (user).
+- Q4: Daftar gudang → A: gudang RM aktif (user).
+- Q6: Koreksi QC saat stok sudah terpakai → A: tolak koreksi, minta stok opname (user).
+- Q7: Open PO semua layar turun saat Terima Fisik → A: ya; menggantikan keputusan 1 (user).
+- Q8: Incoming lama → A: selesaikan dengan alur lama (user).
+- Q9: Kertas Tester → A: juga langsung; Purchasing bisa memilih gudang FG; Penyerahan RM dihapus untuk alur baru (user).
+- Q11: Tujuan per item atau per pengiriman → A: satu tujuan untuk RM semua; per item bila ada RM dan FG (user).
+- Q12: Perbaikan tujuan → A: QC saat Terima Fisik (user).
+- Q13: Lokasi REJECT → A: kondisi REJECT di gudang tujuan (user).
+- Q10: Fiori → A: semua bagian (header, tabel item, pengiriman, riwayat); buatkan pilihan layout (user).
+- Scope: semua di branch ini, setelah peringatan risiko (user).
+- ASSUMPTION A4: QC goods issue (sampling consumption, loan) of a new-flow lot takes GOOD stock of the lot's destination warehouse, under BR19.
+- ASSUMPTION A5: the Kertas Tester conversion at `Terima Fisik` uses the paired FG and multiplier of handover-to-fg BR2/BR11 unchanged.
+- ASSUMPTION A6: the QC warehouse stays the place of the QC documents (incoming, lots, attachments) of the new flow; it holds no stock of new-flow incomings.
+
 ## Ready
 
 Ready: 2026-12-10, user (SA = mikaeladityan) — the Definition of Ready holds (`feature-discovery` step 7).
 
 Scope added after Ready by the user on 2026-12-10: BR10, BR11, AC22–AC26. The start bundle shows them.
 
+Part B (BR12–BR22, AC29–AC39, AB7–AB9) added by the user on 2026-12-10 after the part A reviews; Ready stop of part B: pending.
+
 SA hand-off (2026-12-10, mikaeladityan): self-review passed (every BR has an AC, every rejecting BR has a negative AC, every `ui.md` element names its source); `ui.md` requirements written in b84163ad5. Open questions for ARC: none (A1–A3 approved in the start bundle). Next: ARC.
 
 ## Open questions
 
-- None open. A1, A2, and A3 are shown in the start bundle.
+- None open. A1–A6 are shown in the start bundle of part B.
