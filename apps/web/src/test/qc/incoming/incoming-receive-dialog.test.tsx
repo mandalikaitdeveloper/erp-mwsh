@@ -1,0 +1,206 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ApiClientError } from "@/lib/api";
+import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import { wireIncoming } from "@/test/qc/qc.fixtures";
+import { setupQueryClient } from "@/test/qc/qc.render";
+import * as service from "@/features/qc/incoming/incoming.service";
+import { useIncomingReceive, useIncomingReceiveSlot } from "@/features/qc/incoming/use.incoming";
+
+class ResizeObserverMock {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+
+vi.mock("@/components/ui/form/date-picker", () => import("@/test/purchase/tracking/date-picker.stub"));
+
+let receiveMock: MockInstance<typeof service.receive>;
+
+import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incoming-receive-dialog";
+import type { ReactNode } from "react";
+
+// The page owns the receive attempt (FS12-1): the host holds the slot and the real hook, as the incoming page does.
+function ReceiveHost({ incoming, onOpenChange }: { incoming: ResponseQCIncomingDTO; onOpenChange: (open: boolean) => void }): ReactNode {
+  const slot = useIncomingReceiveSlot();
+  const receive = useIncomingReceive(incoming.slug, slot);
+  return <IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={incoming} receive={receive} reload={async () => true} />;
+}
+
+const SJ_FILE_REQUIRED = "File Surat Jalan wajib diunggah";
+
+const attachmentOf = (slug: string, title: string, document_type: ResponseQCAttachmentDTO["document_type"]): ResponseQCAttachmentDTO => ({
+  slug,
+  owner_type: "INCOMING",
+  document_type,
+  title,
+  original_name: `${slug}.pdf`,
+  mime_type: "application/pdf",
+  size_bytes: 2048,
+  uploaded_by: "purchase@example.com",
+  created_at: new Date("2026-12-08T03:00:00.000Z"),
+  deleted_at: null,
+});
+
+const packingList = attachmentOf("att-pl", "Packing List SJ-02", "PACKING_LIST");
+const storedSj = attachmentOf("sj-0123", "Surat Jalan SJ-01", "SURAT_JALAN");
+
+const item = {
+  slug: "item-a",
+  po_item_slug: "po-item-a",
+  rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
+  sj_qty: 100,
+  allocated_qty: 100,
+  received_qty: 0,
+  accepted_qty: 0,
+  difference_qty: 0,
+  lots: [],
+};
+
+// The AC1 arrival: Packing List only, no SJ number, no SJ date.
+const plOnlyIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+  ...wireIncoming,
+  status: "AWAITING_RECEIPT",
+  sj_number: null,
+  sj_date: null,
+  received_on: null,
+  items: [item],
+  timeline: [],
+  attachments: [packingList],
+});
+
+// The AC2 arrival: a stored Surat Jalan with SJ-01 and 2026-12-08.
+const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+  ...wireIncoming,
+  status: "AWAITING_RECEIPT",
+  sj_number: "SJ-01",
+  sj_date: "2026-12-08",
+  received_on: null,
+  items: [item],
+  timeline: [],
+  attachments: [storedSj],
+});
+
+const dialog = () => within(screen.getByRole("dialog"));
+const submit = () => fireEvent.click(dialog().getByRole("button", { name: "Terima ke HOLD" }));
+const chooseFile = (name: string) => {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+  if (!input) throw new Error("file input not rendered");
+  fireEvent.change(input, { target: { files: [new File(["%PDF-1.7"], name, { type: "application/pdf" })] } });
+};
+
+beforeEach(() => {
+  receiveMock = vi.spyOn(service, "receive");
+  // The form starts with today in Asia/Jakarta: pin the clock so the date defaults are fixed (rule L183).
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T03:00:00.000Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("IncomingReceiveDialog Surat Jalan before the receive (AC7–AC10)", () => {
+  it("AC7: receives a Packing List only arrival with SJ-01, 2026-12-08, and one SJ file, and sends them", async () => {
+    const { wrapper } = setupQueryClient();
+    const onOpenChange = vi.fn();
+    receiveMock.mockResolvedValueOnce(storedSjIncoming());
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+
+    fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
+    fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
+    chooseFile("SJ-01.pdf");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    const body = receiveMock.mock.calls[0]?.[1];
+    expect(body.sj_number).toBe("SJ-01");
+    expect(body.sj_date).toBe("2026-12-08");
+    expect(body?.sj_files?.map((selection: { file: File }) => selection.file.name)).toEqual(["SJ-01.pdf"]);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("AC8: refuses the receive without an SJ file when none is stored, shows the SJ file message, and sends nothing", async () => {
+    const { wrapper } = setupQueryClient();
+    const onOpenChange = vi.fn();
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+
+    fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
+    fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
+    submit();
+
+    expect((await screen.findByRole("alert")).textContent).toBe(SJ_FILE_REQUIRED);
+    expect(receiveMock).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("AC8: maps a server QC_SJ_DOCUMENT_REQUIRED to the Surat Jalan file field and keeps the dialog open", async () => {
+    receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Minimal satu file Surat Jalan wajib ada", { code: "QC_SJ_DOCUMENT_REQUIRED" }));
+    const { wrapper } = setupQueryClient();
+    const onOpenChange = vi.fn();
+    render(<ReceiveHost onOpenChange={onOpenChange} incoming={plOnlyIncoming()} />, { wrapper });
+
+    fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
+    fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
+    chooseFile("SJ-01.pdf");
+    submit();
+
+    expect((await screen.findByRole("alert")).textContent).toBe(SJ_FILE_REQUIRED);
+    expect(receiveMock).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("AC9: refuses an empty SJ number with a field error on the SJ number and sends nothing", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+
+    fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-08" } });
+    chooseFile("SJ-01.pdf");
+    submit();
+
+    expect(await dialog().findByText("Nomor SJ wajib diisi")).toBeDefined();
+    expect(receiveMock).not.toHaveBeenCalled();
+  });
+
+  it("AC10: shows the server SJ date message on the receive date when the receive is on 2026-12-10 and the SJ date is 2026-12-11", async () => {
+    receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Tanggal terima tidak boleh sebelum tanggal SJ", { code: "STOCK_DATE_INVALID" }));
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={plOnlyIncoming()} />, { wrapper });
+
+    fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2026-12-10" } });
+    fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-01" } });
+    fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-11" } });
+    chooseFile("SJ-01.pdf");
+    submit();
+
+    const message = await dialog().findByText("Tanggal terima tidak boleh sebelum tanggal SJ");
+    expect(screen.getByLabelText(/Tanggal terima fisik/).closest("div")?.contains(message)).toBe(true);
+  });
+});
+
+describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
+  it("AC11: shows SJ-01 and 2026-12-08, lists the stored SJ file, and receives without a new file", async () => {
+    receiveMock.mockResolvedValueOnce(storedSjIncoming());
+    const { wrapper } = setupQueryClient();
+    render(<ReceiveHost onOpenChange={vi.fn()} incoming={storedSjIncoming()} />, { wrapper });
+
+    expect((dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("SJ-01");
+    expect((dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("2026-12-08");
+    expect(dialog().getByText("File SJ tersimpan")).toBeDefined();
+    expect(dialog().getByText("sj-0123.pdf")).toBeDefined();
+    expect(dialog().getByText("Opsional: file Surat Jalan sudah ada")).toBeDefined();
+
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    const body = receiveMock.mock.calls[0]?.[1];
+    expect(body.sj_number).toBe("SJ-01");
+    expect(body.sj_date).toBe("2026-12-08");
+    expect(body.sj_files).toEqual([]);
+    expect(screen.queryByText(SJ_FILE_REQUIRED)).toBeNull();
+  });
+});

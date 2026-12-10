@@ -43,9 +43,9 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "purchase-po-import", module: "purchase", family: "import", label: "Purchase Order — Import", breadcrumb: ["Purchase", "Purchase Order", "Import"], prefixes: ["purchase:po:import:"] },
     { id: "purchase-po-local", module: "purchase", family: "local", label: "Purchase Order — Local", breadcrumb: ["Purchase", "Purchase Order", "Local"], prefixes: ["purchase:po:local:"] },
     {
-        id: "purchase-tracking", module: "purchase", label: "Purchase Order — Pelacakan", breadcrumb: ["Purchase", "Pelacakan PO"], prefixes: ["purchase:tracking:"],
-        description: "Membuka Pelacakan PO membutuhkan izin baca ini serta izin baca pada kategori PO terkait.",
-        writeDescription: "Mencatat produksi dan pengiriman membutuhkan izin ini, izin baca Pelacakan PO, dan izin baca pada kategori PO terkait.",
+        id: "purchase-tracking", module: "purchase", label: "Purchase Order — PO Tracking", breadcrumb: ["Purchase", "PO Tracking"], prefixes: ["purchase:tracking:"],
+        description: "Membuka PO Tracking membutuhkan izin baca ini serta izin baca pada kategori PO terkait.",
+        writeDescription: "Mencatat produksi dan pengiriman membutuhkan izin ini, izin baca PO Tracking, dan izin baca pada kategori PO terkait.",
     },
     { id: "qc-incoming", module: "qc", family: "incoming", label: "QC — Incoming", breadcrumb: ["QC", "Incoming"], prefixes: ["qc:incoming:"] },
     { id: "qc-issue", module: "qc", family: "issue", label: "QC — Goods Issue", breadcrumb: ["QC", "Goods Issue"], prefixes: ["qc:issue:"] },

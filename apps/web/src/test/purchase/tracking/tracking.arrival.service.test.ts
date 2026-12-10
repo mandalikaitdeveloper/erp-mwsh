@@ -64,7 +64,7 @@ describe("tracking.service arrival", () => {
         });
         expect(calls()).toHaveLength(1);
         expect(calls()[0]?.[0]).toBe("/purchase/tracking/po%2Fa%20b/shipments/ship%2Fa/arrival");
-        expect(calls()[0]?.[1]).toEqual({ method: "POST", formData: expect.any(FormData) });
+        expect(calls()[0]?.[1]).toEqual({ method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true });
         expect(calls()[0]?.[1]).not.toHaveProperty("json");
         const form = sentForm();
         expect([...form.keys()]).toEqual(["payload", "sj_files", "sj_files", "packing_list_files"]);

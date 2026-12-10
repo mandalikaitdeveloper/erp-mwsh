@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { INCOMING_STATUS } from "../../components/qc-labels";
-import { QCQty, QCStatusBadge, formatBusinessDate } from "../../components/qc-ui";
+import { QCQty, QCStatusBadge, formatSjDate, formatSjNumber } from "../../components/qc-ui";
 
 type Row = ResponseQCIncomingDTO;
 
@@ -39,7 +39,7 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
         <div className="flex flex-col">
           <span className="font-mono text-sm font-bold text-foreground">{row.original.po.po_number ?? "—"}</span>
           <span className="text-[9px] text-muted-foreground">
-            SJ {row.original.sj_number} · {formatBusinessDate(row.original.sj_date)}
+            SJ {formatSjNumber(row.original.sj_number)} · {formatSjDate(row.original.sj_date)}
           </span>
         </div>
       ),

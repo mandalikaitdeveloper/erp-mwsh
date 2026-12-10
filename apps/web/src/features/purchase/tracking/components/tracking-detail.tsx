@@ -88,8 +88,10 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
         [detail.items, shipmentRows],
     );
 
-    // The attempt belongs to one target. The sheet of another shipment cannot save while it exists.
-    const attemptOpen = pendingShipment !== null && shipmentEditor !== null && pendingShipment.target.shipmentSlug === shipmentEditor.shipmentSlug;
+    // The attempt belongs to one target. The sheet of another shipment cannot save while it exists. A pending arrival is
+    // never the shipment sheet's attempt: the shipment sheet of that shipment stays read-only until the arrival ends.
+    const attemptOpen =
+        pendingShipment !== null && pendingShipment.payload.kind !== "arrival" && shipmentEditor !== null && pendingShipment.target.shipmentSlug === shipmentEditor.shipmentSlug;
 
     const reloadItem = async (itemSlug: string): Promise<ResponsePurchaseTrackingItemDTO | null> => {
         const fresh = await reload();
@@ -99,7 +101,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
     return (
         <div className="flex w-full flex-col gap-5">
             {refreshFailed && !savedRefreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
-            {pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(pendingShipment)} actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
+            {pendingShipment && pendingShipment.payload.kind !== "arrival" && shipmentEditor === null && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(pendingShipment)} actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
 
             <ObjectPageHeader
                 backLink={<BackToList listSearch={listSearch} />}
@@ -111,7 +113,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
                 actions={mode === "EDIT" && writable && pendingShipment === null && detail.items.some((item) => item.shippable_qty > 0) ? <Can perm={TRACKING_WRITE}><Button onClick={() => onShipmentEditorChange({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
                 sections={[{ id: "tracking-items", label: "Item PO" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
-                navigationLabel="Bagian Pelacakan PO"
+                navigationLabel="Bagian PO Tracking"
             />
 
             {!detail.tracking_available && (
@@ -139,7 +141,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
             </ObjectPageSection>
 
-            <ObjectPageSection id="tracking-shipments" label="Pengiriman"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable && pendingShipment === null} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => onShipmentEditorChange(slug ? { shipmentSlug: slug } : {})} savedRefreshFailed={savedRefreshFailed} savedRefreshRetrying={savedRefreshRetrying} onRetrySavedRefresh={onRetrySavedRefresh} /></ObjectPageSection>
+            <ObjectPageSection id="tracking-shipments" label="Pengiriman"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable && pendingShipment === null} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => onShipmentEditorChange(slug ? { shipmentSlug: slug } : {})} savedRefreshFailed={savedRefreshFailed} savedRefreshRetrying={savedRefreshRetrying} onRetrySavedRefresh={onRetrySavedRefresh} slot={slot} onArrivalRefreshResult={(shipmentSlug, fresh) => onShipmentRefreshResult({ shipmentSlug }, fresh)} /></ObjectPageSection>
             <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
 
             {editing && (
@@ -162,7 +164,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
 export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO };
 
 export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
-    usePageTitle("Pelacakan PO");
+    usePageTitle("PO Tracking");
     const query = useTrackingDetail(poSlug);
     const scope = useTrackingAuthScope();
     const queryClient = useQueryClient();

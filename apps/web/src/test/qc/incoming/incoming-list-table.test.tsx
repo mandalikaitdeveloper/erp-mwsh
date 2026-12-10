@@ -22,6 +22,13 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 const row = (overrides: Record<string, unknown> = {}) => ResponseQCIncomingSchema.parse({ ...wireIncoming, ...overrides });
 const view = (rows: ReturnType<typeof row>[]) => render(<IncomingListTable rows={rows} total={rows.length} page={1} take={25} onPage={vi.fn()} onTake={vi.fn()} />);
 
+describe("IncomingListTable SJ before the receive (AC5)", () => {
+    it("AC5: shows - for a missing SJ number and a missing SJ date", () => {
+        view([row({ sj_number: null, sj_date: null })]);
+        expect(screen.getByText("SJ - · -")).toBeTruthy();
+    });
+});
+
 describe("IncomingListTable destination (AC12)", () => {
     it("shows the QC warehouse and the destination when the incoming holds one", () => {
         view([row()]);

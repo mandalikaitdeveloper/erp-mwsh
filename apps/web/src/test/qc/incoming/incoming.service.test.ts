@@ -20,13 +20,6 @@ const editBody: Parameters<typeof incomingService.edit>[1] = {
     sj_number: "SJ-001A",
     items: [{ po_item_slug: "poi-1", sj_qty: 90 }],
 };
-const receiveBody: Parameters<typeof incomingService.receive>[1] = {
-    expected_version: 3,
-    expected_po_version: 5,
-    idempotency_key: KEY_1,
-    received_on: "2026-10-17",
-    items: [{ po_item_slug: "poi-1", received_qty: 100, supplier_batch: "B-1" }],
-};
 const countBody: Parameters<typeof incomingService.count>[1] = {
     expected_version: 3,
     expected_po_version: 5,
@@ -82,7 +75,6 @@ describe("incomingService mutations", () => {
     const isCurrent = () => true;
     const cases = [
         { name: "edit", call: () => incomingService.edit("inc-1", editBody), path: "/qc/incoming/inc-1", method: "PATCH", body: editBody },
-        { name: "receive", call: () => incomingService.receive("inc-1", receiveBody), path: "/qc/incoming/inc-1/receive", method: "POST", body: receiveBody },
         { name: "count", call: () => incomingService.count("inc-1", countBody), path: "/qc/incoming/inc-1/counts", method: "POST", body: countBody },
         { name: "T24.1 decide", call: () => incomingService.decide("inc-1", decideBody, isCurrent), path: "/qc/incoming/inc-1/decisions", method: "POST", body: decideBody },
         { name: "correct", call: () => incomingService.correct("inc-1", correctBody), path: "/qc/incoming/inc-1/corrections", method: "POST", body: correctBody },
@@ -103,6 +95,55 @@ describe("incomingService mutations", () => {
         apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
 
         const error = await call().catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 502 });
+    });
+});
+
+describe("incomingService receive (multipart)", () => {
+    const sjFile = (id: string, name: string) => ({ id, file: new File(["%PDF-1.4"], name, { type: "application/pdf" }) });
+    const receiveWithFiles = {
+        expected_version: 3,
+        expected_po_version: 5,
+        idempotency_key: KEY_1,
+        received_on: "2026-12-10",
+        sj_number: "SJ-01",
+        sj_date: "2026-12-08",
+        items: [{ po_item_slug: "poi-1", received_qty: 60 }],
+    };
+    it("AC7: sends one payload part and one sj_files part per file, in order, with no JSON body", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const sj_files = [sjFile("sel-1", "sj-1.pdf"), sjFile("sel-2", "sj-2.pdf")];
+
+        await incomingService.receive("inc-1", { ...receiveWithFiles, sj_files });
+
+        expect(apiFetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = apiFetchMock.mock.calls[0] ?? [];
+        expect(url).toBe("/qc/incoming/inc-1/receive");
+        expect(Object.keys(init ?? {}).sort()).toEqual(["formData", "method", "throwOnUnknownOutcome"]);
+        expect(init?.method).toBe("POST");
+        expect(init?.throwOnUnknownOutcome).toBe(true);
+        const form = init?.formData as FormData;
+        expect([...form.keys()]).toEqual(["payload", "sj_files", "sj_files"]);
+        expect(JSON.parse(form.get("payload") as string)).toEqual(receiveWithFiles);
+        expect((form.getAll("sj_files") as File[]).map((file) => file.name)).toEqual(["sj-1.pdf", "sj-2.pdf"]);
+    });
+
+    it("AC7: sends only the payload part when the request has no SJ file", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+
+        await incomingService.receive("inc-1", receiveWithFiles);
+
+        const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
+        expect([...form.keys()]).toEqual(["payload"]);
+        expect(JSON.parse(form.get("payload") as string)).toEqual(receiveWithFiles);
+    });
+
+    it("AC7: throws ApiClientError(502) when the multipart response fails the shared schema", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
+
+        const error = await incomingService.receive("inc-1", receiveWithFiles).catch((e: unknown) => e);
 
         expect(error).toBeInstanceOf(ApiClientError);
         expect(error).toMatchObject({ status: 502 });

@@ -1,18 +1,70 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
+import { useState } from "react";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ResponsePurchaseTrackingShipmentSchema } from "@erp/shared/purchase/tracking/tracking.schema";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { notificationAtom } from "@/shared/store";
 import { shipment } from "./fixtures";
 import { WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 const mutateAsync = vi.fn();
+const resendMutate = vi.fn();
 const refresh = vi.fn();
 let pending = false;
 
+type FakeState = { status: "idle" | "failure" | "uncertain"; held: { key: string; error: ApiClientError } | null; resending: boolean };
+const IDLE: FakeState = { status: "idle", held: null, resending: false };
+
+/**
+ * The outcome layer as the sheet reads it. A confirmed rejection of the first send waits in `held` until the sheet
+ * acknowledges it; a lost answer leaves the attempt uncertain, and a rejected resend keeps it uncertain.
+ */
+function useFakeArrivalOutcome() {
+    const [state, setState] = useState<FakeState>(IDLE);
+    const submit = async (variables: unknown) => {
+        try {
+            const response = await mutateAsync(variables);
+            setState(IDLE);
+            return { sent: true, response };
+        } catch (error) {
+            const confirmed = error instanceof ApiClientError && classifyMutationOutcome(error) === "failure";
+            setState(confirmed ? { status: "failure", held: { key: "key-1", error: error as ApiClientError }, resending: false } : { status: "uncertain", held: null, resending: false });
+            throw error;
+        }
+    };
+    const resend = async () => {
+        setState((previous) => ({ ...previous, resending: true }));
+        try {
+            const response = await resendMutate();
+            setState(IDLE);
+            return { sent: true, response };
+        } catch (error) {
+            setState((previous) => ({ ...previous, resending: false }));
+            throw error;
+        }
+    };
+    return {
+        submit,
+        resend,
+        acknowledge: () => { setState(IDLE); return true; },
+        checkData: async () => true,
+        discard: () => { setState(IDLE); return true; },
+        status: state.status,
+        isSaving: pending,
+        resending: state.resending,
+        attempt: null,
+        canResend: state.status === "uncertain",
+        error: state.held?.error ?? null,
+        reloadError: null,
+        postReplayRejection: null,
+        firstSendFailure: state.held ? { key: state.held.key, error: state.held.error, attempt: null } : null,
+    };
+}
+
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
-    useFormTrackingArrival: () => ({ mutateAsync, isPending: pending }),
+    useFormTrackingArrival: () => useFakeArrivalOutcome(),
     useRefreshTracking: () => refresh,
 }));
 const retryOptions = vi.fn();
@@ -33,8 +85,8 @@ const row = ResponsePurchaseTrackingShipmentSchema.parse(
     }),
 );
 const onOpenChange = vi.fn();
-const view = (store = signInWith(WRITER_PERMISSIONS)) =>
-    render(<TrackingArrivalSheet open onOpenChange={onOpenChange} poSlug="po-a" shipment={row} />, { store });
+const view = (store = signInWith(WRITER_PERMISSIONS), shipmentRow = row) =>
+    render(<TrackingArrivalSheet open onOpenChange={onOpenChange} poSlug="po-a" shipment={shipmentRow} />, { store });
 const submit = () => fireEvent.click(screen.getByRole("button", { name: "Tandai Tiba" }));
 
 const MB = 1024 * 1024;
@@ -43,16 +95,20 @@ const fileOf = (name: string, size = 10, type = "application/pdf"): File => {
     Object.defineProperty(file, "size", { value: size });
     return file;
 };
-const fileInputs = (): HTMLInputElement[] => Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]'));
-const sjInput = () => fileInputs()[0] as HTMLInputElement;
-const packingInput = () => fileInputs()[1] as HTMLInputElement;
+const docInput = (): HTMLInputElement => document.querySelector<HTMLInputElement>('input[type="file"]') as HTMLInputElement;
+const area = () => screen.getByRole("group", { name: /Dokumen kedatangan/ });
 const choose = (input: HTMLInputElement, ...files: File[]) => fireEvent.change(input, { target: { files } });
-const sjArea = () => screen.getByRole("group", { name: /Surat Jalan \(wajib\)/ });
-const packingArea = () => screen.getByRole("group", { name: /Packing List \(opsional\)/ });
+const setKind = (fileName: string, kind: "Surat Jalan" | "Packing List") => {
+    fireEvent.keyDown(within(area()).getByRole("combobox", { name: `Jenis ${fileName}` }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: kind }));
+};
 const chooseWarehouse = () => fireEvent.change(screen.getByLabelText("Gudang QC"), { target: { value: "qc-pusat" } });
+const ARRIVAL_DOCUMENT_REQUIRED = "Lampirkan minimal 1 file Surat Jalan atau Packing List";
+const ARRIVED = { qc_incoming: { slug: "qci-1", code: "QCI-0003", status: "AWAITING_RECEIPT" } };
 
 beforeEach(() => {
     mutateAsync.mockReset();
+    resendMutate.mockReset();
     refresh.mockReset();
     onOpenChange.mockReset();
     retryOptions.mockReset();
@@ -83,21 +139,48 @@ describe("TrackingArrivalSheet", () => {
         expect(screen.getByText(/Bahan A · 600 KG · Dapat tiba 1\.000 KG/)).toBeTruthy();
     });
 
+    test("AC6: a known reference SJ-01 and ship date 2026-12-08 prefill both SJ fields, and neither is marked required", () => {
+        view(undefined, ResponsePurchaseTrackingShipmentSchema.parse(shipment({ reference: "SJ-01", shipped_on: "2026-12-08T00:00:00.000Z", revision: 3 })));
+        expect((screen.getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("SJ-01");
+        expect((screen.getByLabelText(/Tanggal SJ/) as HTMLInputElement).value).toBe("2026-12-08");
+        expect(screen.getByText("Nomor SJ", { selector: "label" }).textContent).toBe("Nomor SJ");
+        expect(screen.getByText("Tanggal SJ", { selector: "label" }).textContent).toBe("Tanggal SJ");
+    });
+
     test("refuses a missing QC warehouse at the field and sends nothing (AC3)", async () => {
         view();
-        choose(sjInput(), fileOf("sj.pdf"));
+        choose(docInput(), fileOf("sj.pdf"));
         submit();
         expect(await screen.findByText("Gudang QC wajib dipilih")).toBeTruthy();
         expect(mutateAsync).not.toHaveBeenCalled();
     });
 
-    test("sends the arrival with the shipment revision and the Surat Jalan file, tells the QC code and closes (AC1, AC18)", async () => {
+    test("AC1: one Packing List file and no Surat Jalan file sends the arrival with packing_list_files only", async () => {
+        mutateAsync.mockResolvedValueOnce(ARRIVED);
+        view();
+        const packing = fileOf("pl.pdf");
+        chooseWarehouse();
+        choose(docInput(), packing);
+        submit();
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+        expect(mutateAsync.mock.calls[0]?.[0]).toEqual({
+            poSlug: "po-a",
+            shipmentSlug: "ship-a",
+            body: expect.objectContaining({ expected_revision: 3, qc_warehouse_slug: "qc-pusat", sj_number: "SJ-OASE-0001", sj_date: "2026-11-12" }),
+            sj_files: [],
+            packing_list_files: [{ id: expect.any(String), file: packing }],
+        });
+        expect(mutateAsync.mock.calls[0]?.[0].body).not.toHaveProperty("packing_list_files");
+    });
+
+    test("AC2: a file switched to Surat Jalan goes to sj_files and tells the QC code and closes", async () => {
         const store = signInWith(WRITER_PERMISSIONS);
-        mutateAsync.mockResolvedValueOnce({ qc_incoming: { slug: "qci-1", code: "QCI-0003", status: "AWAITING_RECEIPT" } });
+        mutateAsync.mockResolvedValueOnce(ARRIVED);
         view(store);
         const sj = fileOf("sj.pdf");
         chooseWarehouse();
-        choose(sjInput(), sj);
+        choose(docInput(), sj);
+        setKind("sj.pdf", "Surat Jalan");
         submit();
         await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
         expect(mutateAsync.mock.calls[0]?.[0]).toEqual({
@@ -112,159 +195,135 @@ describe("TrackingArrivalSheet", () => {
         expect(store.get(notificationAtom).message).toBe("SJ-OASE-0001 ditandai tiba. Dokumen QC QCI-0003 dibuat.");
     });
 
-    test("sends the Packing List file in its own list next to the Surat Jalan file (AC5)", async () => {
-        mutateAsync.mockResolvedValueOnce({ qc_incoming: { slug: "qci-1", code: "QCI-0003", status: "AWAITING_RECEIPT" } });
-        view();
-        const sj = fileOf("sj.pdf");
-        const packing = fileOf("packing.png", 20, "image/png");
-        chooseWarehouse();
-        choose(sjInput(), sj);
-        choose(packingInput(), packing);
-        submit();
-        await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
-        const sent = mutateAsync.mock.calls[0]?.[0];
-        expect(sent.sj_files).toEqual([{ id: expect.any(String), file: sj }]);
-        expect(sent.packing_list_files).toEqual([{ id: expect.any(String), file: packing }]);
-    });
-
-    test("gives the same file chosen twice two different selection ids", async () => {
-        mutateAsync.mockResolvedValueOnce({ qc_incoming: { slug: "qci-1", code: "QCI-0003", status: "AWAITING_RECEIPT" } });
+    test("AC3: no file refuses the arrival at the document area with the Surat Jalan or Packing List message and sends no request", async () => {
         view();
         chooseWarehouse();
-        choose(sjInput(), fileOf("sj.pdf"));
-        choose(sjInput(), fileOf("sj.pdf"));
         submit();
-        await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
-        const ids = mutateAsync.mock.calls[0]?.[0].sj_files.map((entry: { id: string }) => entry.id);
-        expect(ids).toHaveLength(2);
-        expect(ids[0]).not.toBe(ids[1]);
+        expect(await within(area()).findByText(ARRIVAL_DOCUMENT_REQUIRED)).toBeTruthy();
+        expect(mutateAsync).not.toHaveBeenCalled();
+        expect(onOpenChange).not.toHaveBeenCalled();
     });
 
-    test("shows read-only shipment items before the arrival fields and keeps both file areas before Catatan (AC7)", () => {
+    test("AC5: an empty SJ number and an empty SJ date send the arrival without both fields", async () => {
+        mutateAsync.mockResolvedValueOnce(ARRIVED);
+        view();
+        chooseWarehouse();
+        choose(docInput(), fileOf("pl.pdf"));
+        fireEvent.change(screen.getByLabelText(/Nomor SJ/), { target: { value: "" } });
+        fireEvent.change(screen.getByLabelText(/Tanggal SJ/), { target: { value: "" } });
+        submit();
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+        const body = mutateAsync.mock.calls[0]?.[0].body;
+        expect(body).toEqual(expect.objectContaining({ expected_revision: 3, qc_warehouse_slug: "qc-pusat" }));
+        expect(body).not.toHaveProperty("sj_number");
+        expect(body).not.toHaveProperty("sj_date");
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    });
+
+    test("shows read-only shipment items before the arrival fields and keeps the document area before Catatan (AC7)", () => {
         view();
         const before = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
         const items = screen.getByRole("region", { name: "Item Pengiriman" });
         expect(before(screen.getByRole("heading", { name: "Item Pengiriman" }), screen.getByLabelText("Tanggal Tiba"))).toBe(true);
-        expect(before(screen.getByLabelText(/Tanggal SJ/), sjArea())).toBe(true);
-        expect(before(sjArea(), packingArea())).toBe(true);
-        expect(before(packingArea(), screen.getByLabelText("Catatan"))).toBe(true);
+        expect(before(screen.getByLabelText(/Tanggal SJ/), area())).toBe(true);
+        expect(before(area(), screen.getByLabelText("Catatan"))).toBe(true);
         expect(items.querySelectorAll("input, textarea, select")).toHaveLength(0);
     });
 
-    test("AC2: without a Surat Jalan file it names the Surat Jalan area and sends no request", async () => {
+    test("choosing a file clears the required message of the document area", async () => {
         view();
         chooseWarehouse();
         submit();
-        expect(await within(sjArea()).findByText("File Surat Jalan wajib diunggah")).toBeTruthy();
+        await within(area()).findByText(ARRIVAL_DOCUMENT_REQUIRED);
+        choose(docInput(), fileOf("sj.pdf"));
+        expect(within(area()).queryByText(ARRIVAL_DOCUMENT_REQUIRED)).toBeNull();
+    });
+
+    test("AC15: another file type is refused in the area before any request", () => {
+        view();
+        choose(docInput(), fileOf("sj.docx", 10, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
+        expect(within(area()).getByText("Tipe file harus PDF, JPG, PNG, atau WebP")).toBeTruthy();
+        expect(within(area()).queryByText("sj.docx")).toBeNull();
         expect(mutateAsync).not.toHaveBeenCalled();
     });
 
-    test("AC3: with only a Packing List file it still names the Surat Jalan area and sends no request", async () => {
+    test("BR9: a file over 50 MB is refused in the area", () => {
         view();
-        chooseWarehouse();
-        choose(packingInput(), fileOf("packing.pdf"));
-        submit();
-        expect(await within(sjArea()).findByText("File Surat Jalan wajib diunggah")).toBeTruthy();
-        expect(within(packingArea()).queryByText("File Surat Jalan wajib diunggah")).toBeNull();
-        expect(mutateAsync).not.toHaveBeenCalled();
-    });
-
-    test("choosing a Surat Jalan file clears the required message of the area", async () => {
-        view();
-        chooseWarehouse();
-        submit();
-        await within(sjArea()).findByText("File Surat Jalan wajib diunggah");
-        choose(sjInput(), fileOf("sj.pdf"));
-        expect(within(sjArea()).queryByText("File Surat Jalan wajib diunggah")).toBeNull();
-    });
-
-    test("AC15: another file type is refused in its area before any request", () => {
-        view();
-        choose(sjInput(), fileOf("sj.docx", 10, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
-        expect(within(sjArea()).getByText("Tipe file harus PDF, JPG, PNG, atau WebP")).toBeTruthy();
-        expect(within(sjArea()).queryByText("sj.docx")).toBeNull();
-        expect(mutateAsync).not.toHaveBeenCalled();
-    });
-
-    test("BR9: a file over 50 MB is refused in its area", () => {
-        view();
-        choose(packingInput(), fileOf("big.pdf", 50 * MB + 1));
-        expect(within(packingArea()).getByText("Ukuran file maksimal 50 MB")).toBeTruthy();
+        choose(docInput(), fileOf("big.pdf", 50 * MB + 1));
+        expect(within(area()).getByText("Ukuran file maksimal 50 MB")).toBeTruthy();
     });
 
     test("BR9: the sixth file is refused in the area with the wording of ui.md and the five stay", () => {
         view();
-        choose(sjInput(), fileOf("1.pdf"), fileOf("2.pdf"), fileOf("3.pdf"));
-        choose(packingInput(), fileOf("4.pdf"), fileOf("5.pdf"));
-        choose(sjInput(), fileOf("6.pdf"));
-        expect(within(sjArea()).getByText("Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.")).toBeTruthy();
+        choose(docInput(), fileOf("1.pdf"), fileOf("2.pdf"), fileOf("3.pdf"), fileOf("4.pdf"), fileOf("5.pdf"));
+        choose(docInput(), fileOf("6.pdf"));
+        expect(within(area()).getByText("Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.")).toBeTruthy();
         expect(screen.queryByText("6.pdf")).toBeNull();
         expect(screen.getByText("5.pdf")).toBeTruthy();
     });
 
     test("BR9: a file that brings the total over 100 MB is refused in the area with the wording of ui.md", () => {
         view();
-        choose(sjInput(), fileOf("a.pdf", 50 * MB));
-        choose(packingInput(), fileOf("b.pdf", 50 * MB));
-        choose(sjInput(), fileOf("c.pdf", 1));
-        expect(within(sjArea()).getByText("Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman dokumen QC.")).toBeTruthy();
+        choose(docInput(), fileOf("a.pdf", 50 * MB));
+        choose(docInput(), fileOf("b.pdf", 50 * MB));
+        choose(docInput(), fileOf("c.pdf", 1));
+        expect(within(area()).getByText("Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman dokumen QC.")).toBeTruthy();
         expect(screen.queryByText("c.pdf")).toBeNull();
     });
 
     test("lists a chosen file with its size and removes it with its control; Batal drops the files on the next open", () => {
         const first = view();
-        choose(sjInput(), fileOf("sj.pdf", 2048));
-        expect(within(sjArea()).getByText("sj.pdf")).toBeTruthy();
-        expect(within(sjArea()).getByText("2 KB")).toBeTruthy();
-        fireEvent.click(within(sjArea()).getByRole("button", { name: "Hapus file sj.pdf" }));
-        expect(within(sjArea()).queryByText("sj.pdf")).toBeNull();
-        choose(sjInput(), fileOf("again.pdf"));
+        choose(docInput(), fileOf("sj.pdf", 2048));
+        expect(within(area()).getByText("sj.pdf")).toBeTruthy();
+        expect(within(area()).getByText("2 KB")).toBeTruthy();
+        fireEvent.click(within(area()).getByRole("button", { name: "Hapus file sj.pdf" }));
+        expect(within(area()).queryByText("sj.pdf")).toBeNull();
+        choose(docInput(), fileOf("again.pdf"));
         first.unmount();
         view();
         expect(screen.queryByText("again.pdf")).toBeNull();
     });
 
-    test("maps QC_SJ_DOCUMENT_REQUIRED from the server to the Surat Jalan area and keeps the dialog and the files", async () => {
-        mutateAsync.mockRejectedValueOnce(new ApiClientError(400, "File Surat Jalan wajib diunggah", { code: "QC_SJ_DOCUMENT_REQUIRED" }));
+    test("maps QC_ARRIVAL_DOCUMENT_REQUIRED from the server to the document area and keeps the dialog and the files", async () => {
+        mutateAsync.mockRejectedValueOnce(new ApiClientError(400, ARRIVAL_DOCUMENT_REQUIRED, { code: "QC_ARRIVAL_DOCUMENT_REQUIRED" }));
         view();
         chooseWarehouse();
-        choose(sjInput(), fileOf("sj.pdf"));
+        choose(docInput(), fileOf("pl.pdf"));
         submit();
-        expect(await within(sjArea()).findByText("File Surat Jalan wajib diunggah")).toBeTruthy();
-        expect(within(sjArea()).getByText("sj.pdf")).toBeTruthy();
+        expect(await within(area()).findByText(ARRIVAL_DOCUMENT_REQUIRED)).toBeTruthy();
+        expect(within(area()).getByText("pl.pdf")).toBeTruthy();
         expect(onOpenChange).not.toHaveBeenCalled();
     });
 
-    test("maps a file detail of a 422 to the area of that file", async () => {
+    test("maps a file detail of a 422 to the document area of that file", async () => {
         mutateAsync.mockRejectedValueOnce(
             new ApiClientError(422, "Data tidak valid", { details: [{ path: ["packing_list_files", 0], message: "Tipe file harus PDF, JPG, PNG, atau WebP" }] }),
         );
         view();
         chooseWarehouse();
-        choose(sjInput(), fileOf("sj.pdf"));
-        choose(packingInput(), fileOf("packing.pdf"));
+        choose(docInput(), fileOf("pl.pdf"));
         submit();
-        expect(await within(packingArea()).findByText("Tipe file harus PDF, JPG, PNG, atau WebP")).toBeTruthy();
-        expect(within(sjArea()).queryByText("Tipe file harus PDF, JPG, PNG, atau WebP")).toBeNull();
+        expect(await within(area()).findByText("Tipe file harus PDF, JPG, PNG, atau WebP")).toBeTruthy();
+        expect(within(area()).getByText("pl.pdf")).toBeTruthy();
     });
 
     test("a server error without a field shows on the dialog and keeps the files (413)", async () => {
         mutateAsync.mockRejectedValueOnce(new ApiClientError(413, "Ukuran file maksimal 50 MB", { code: "DOCUMENT_FILE_TOO_LARGE" }));
         view();
         chooseWarehouse();
-        choose(sjInput(), fileOf("sj.pdf"));
+        choose(docInput(), fileOf("sj.pdf"));
         submit();
         expect((await screen.findByText("Ukuran file maksimal 50 MB")).getAttribute("role")).toBe("alert");
-        expect(within(sjArea()).getByText("sj.pdf")).toBeTruthy();
+        expect(within(area()).getByText("sj.pdf")).toBeTruthy();
         expect(onOpenChange).not.toHaveBeenCalled();
     });
 
     test("shows a stale or double arrival (409) as an alert with Muat ulang and keeps the dialog open", async () => {
-        mutateAsync.mockRejectedValueOnce(new ApiClientError(409, "Pengiriman sudah tiba"));
+        mutateAsync.mockRejectedValueOnce(new ApiClientError(409, "Pengiriman sudah tiba", { code: "SHIPMENT_ALREADY_ARRIVED" }));
         refresh.mockResolvedValueOnce(undefined);
         view();
         chooseWarehouse();
-        choose(sjInput(), fileOf("sj.pdf"));
+        choose(docInput(), fileOf("sj.pdf"));
         submit();
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toContain("Pengiriman sudah tiba");
@@ -278,7 +337,7 @@ describe("TrackingArrivalSheet", () => {
         mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { details: [{ path: ["qc_warehouse_slug"], message: "Gudang bukan QC Incoming" }] }));
         view();
         chooseWarehouse();
-        choose(sjInput(), fileOf("sj.pdf"));
+        choose(docInput(), fileOf("sj.pdf"));
         submit();
         expect(await screen.findByText("Gudang bukan QC Incoming")).toBeTruthy();
     });
@@ -288,21 +347,87 @@ describe("TrackingArrivalSheet", () => {
         mutateAsync.mockRejectedValueOnce(new ApiClientError(422, message, { code: "ARRIVAL_ROOM_EXCEEDED" }));
         view();
         fireEvent.change(screen.getByLabelText("Gudang QC"), { target: { value: "qc-pusat" } });
-        // BR1: the dialog sends no request without a Surat Jalan file.
-        choose(sjInput(), fileOf("sj.pdf"));
+        // BR1: the dialog sends the request only with a Surat Jalan or Packing List file.
+        choose(docInput(), fileOf("sj.pdf"));
         submit();
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toBe(message);
         expect(onOpenChange).not.toHaveBeenCalled();
     });
 
-    test("locks the buttons and both file areas while the request runs", () => {
+    test("locks the buttons, the file area and the Jenis controls while the request runs", () => {
         pending = true;
         view();
         expect((screen.getByRole("button", { name: "Menyimpan..." }) as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("button", { name: "Batal" }) as HTMLButtonElement).disabled).toBe(true);
-        expect(fileInputs()).toHaveLength(2);
-        expect(fileInputs().every((input) => input.disabled)).toBe(true);
-        expect(screen.getAllByRole("button", { name: /^Pilih file/ }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+        expect(docInput().disabled).toBe(true);
+        expect((screen.getByRole("button", { name: /^Pilih file/ }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    describe("FS12-2: the outcome states of Tandai Tiba", () => {
+        const fieldsetOf = (element: Element) => element.closest("fieldset");
+        const LOST_ANSWER = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+        const sendValid = () => {
+            chooseWarehouse();
+            choose(docInput(), fileOf("sj.pdf"));
+            submit();
+        };
+
+        test("FS12-2: a confirmed rejection of the first send unlocks the fields and the button", async () => {
+            mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR" }));
+            view();
+            sendValid();
+            await screen.findByText("Data tidak valid");
+            expect(fieldsetOf(screen.getByLabelText(/Nomor SJ/))?.disabled).toBe(false);
+            expect(docInput().closest("fieldset")?.disabled).toBe(false);
+            expect((screen.getByRole("button", { name: "Tandai Tiba" }) as HTMLButtonElement).disabled).toBe(false);
+            expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        });
+
+        test("FS12-2: a lost answer locks the fields and the document area and offers Kirim Ulang", async () => {
+            mutateAsync.mockRejectedValueOnce(LOST_ANSWER());
+            view();
+            sendValid();
+            expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+            expect(fieldsetOf(screen.getByLabelText(/Nomor SJ/))?.disabled).toBe(true);
+            expect(docInput().closest("fieldset")?.disabled).toBe(true);
+            expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Tandai Tiba" })).toBeNull();
+        });
+
+        test("FS12-2: Kirim Ulang sends the resend and closes the sheet on its answer", async () => {
+            mutateAsync.mockRejectedValueOnce(LOST_ANSWER());
+            resendMutate.mockResolvedValueOnce(ARRIVED);
+            view();
+            sendValid();
+            fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+            await waitFor(() => expect(resendMutate).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+            expect(mutateAsync).toHaveBeenCalledTimes(1);
+        });
+
+        test("FS12-2: a rejected resend (429) keeps the attempt uncertain and the sheet open", async () => {
+            mutateAsync.mockRejectedValueOnce(LOST_ANSWER());
+            resendMutate.mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "TOO_MANY_REQUESTS" }));
+            view();
+            sendValid();
+            fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+            await waitFor(() => expect(resendMutate).toHaveBeenCalledTimes(1));
+            expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+            expect(fieldsetOf(screen.getByLabelText(/Nomor SJ/))?.disabled).toBe(true);
+            expect(onOpenChange).not.toHaveBeenCalled();
+        });
+
+        test("FS12-2: closing an uncertain form asks before it discards the attempt", async () => {
+            mutateAsync.mockRejectedValueOnce(LOST_ANSWER());
+            view();
+            sendValid();
+            // The normal footer has a Batal too: wait for the uncertain footer before the click.
+            await screen.findByText("Status penyimpanan belum pasti");
+            fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+            expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeTruthy();
+            expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        });
     });
 });

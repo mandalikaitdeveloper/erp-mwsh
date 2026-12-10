@@ -28,7 +28,7 @@ export function IncomingListPage({ search, onPatch }: {
     <div className="flex w-full flex-col gap-5">
       <QCPageHeader
         title="QC Incoming"
-        subtitle="Kedatangan RM dari PO: terima fisik, hitung, dan keputusan kualitas per lot. Kedatangan dicatat dari pengiriman di Pelacakan PO."
+        subtitle="Kedatangan RM dari PO: terima fisik, hitung, dan keputusan kualitas per lot. Kedatangan dicatat dari pengiriman di PO Tracking."
       />
       <QCFilterBar
         search={search.search ?? ""}
@@ -54,7 +54,7 @@ export function IncomingListPage({ search, onPatch }: {
           ) : isError ? (
             <QCError message="Gagal memuat daftar Incoming." onRetry={() => void refetch()} />
           ) : rows.length === 0 ? (
-            <QCEmpty title="Belum ada Incoming" hint="Sesuaikan filter atau tandai pengiriman tiba di Pelacakan PO." />
+            <QCEmpty title="Belum ada Incoming" hint="Sesuaikan filter atau tandai pengiriman tiba di PO Tracking." />
           ) : (
             <IncomingListTable
               rows={rows}
