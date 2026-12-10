@@ -13,14 +13,12 @@ import {
   QueryPurchaseTrackingChangeSchema,
   QueryPurchaseTrackingSchema,
   QueryPurchaseTrackingShipmentSchema,
-  RequestPurchaseTrackingArrivalSchema,
   RequestPurchaseTrackingProductionBaseSchema,
   RequestPurchaseTrackingProductionSchema,
   RequestPurchaseTrackingRemarkSchema,
   RequestPurchaseTrackingShipmentCreateBaseSchema,
   RequestPurchaseTrackingShipmentCreateSchema,
   RequestPurchaseTrackingShipmentUpdateSchema,
-  ResponsePurchaseTrackingArrivalSchema,
   ResponsePurchaseTrackingChangeListSchema,
   ResponsePurchaseTrackingDetailSchema,
   ResponsePurchaseTrackingItemSchema,
@@ -188,7 +186,6 @@ describe("shipment create command", () => {
       reference: " BL-001 ",
       shipped_on: "2026-11-05",
       eta_date: "2026-11-20",
-      reason: "Kelebihan kirim",
     }).success).toBe(true);
   });
 
@@ -483,17 +480,12 @@ describe("base request schemas (no refinement)", () => {
 
   test("the base schemas can be omitted and extended", () => {
     expect(() => RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true })).not.toThrow();
-    expect(() => RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true }).extend({ items: RequestPurchaseTrackingShipmentCreateBaseSchema.shape.reason })).not.toThrow();
+    expect(() => RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true }).extend({ items: RequestPurchaseTrackingShipmentCreateBaseSchema.shape.note })).not.toThrow();
   });
 });
 
-describe("arrival command contract (receipt flow)", () => {
-  const body = {
-    idempotency_key: KEY, expected_revision: 2, arrived_on: "2026-11-21", destination_warehouse_slug: "gudang-rm",
-    sj_number: "SJ-001", sj_date: "2026-11-20", notes: "Pintu 2",
-  };
-
-  test("names the three multipart parts of api.md → Arrival request (multipart)", () => {
+describe("shipment save multipart parts", () => {
+  test("names the three multipart parts of api.md → Shipment create and edit", () => {
     expect(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD).toBe("payload");
     expect(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD).toBe("sj_files");
     expect(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD).toBe("packing_list_files");
@@ -502,97 +494,6 @@ describe("arrival command contract (receipt flow)", () => {
       PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
       PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD,
     ]).size).toBe(3);
-  });
-
-  test("the payload part is validated by the arrival request schema", () => {
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse(body).success).toBe(true);
-  });
-
-  test("request accepts the api.md fields and trims the SJ number", () => {
-    expect(RequestPurchaseTrackingArrivalSchema.parse({ ...body, sj_number: " SJ-001 " }).sj_number).toBe("SJ-001");
-    const { notes: _notes, ...withoutNotes } = body;
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse(withoutNotes).success).toBe(true);
-  });
-
-  test("request refuses a missing key, revision, date, warehouse, or SJ field", () => {
-    for (const field of ["idempotency_key", "expected_revision", "arrived_on", "destination_warehouse_slug"] as const) {
-      expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, [field]: undefined }).success).toBe(false);
-    }
-  });
-
-  test("request accepts a Kertas Tester destination override per item (BR12, BR13)", () => {
-    const parsed = RequestPurchaseTrackingArrivalSchema.parse({
-      ...body, items: [{ po_item_slug: "poi-kt", destination_warehouse_slug: "gudang-fg" }],
-    });
-    expect(parsed.items).toEqual([{ po_item_slug: "poi-kt", destination_warehouse_slug: "gudang-fg" }]);
-  });
-
-  test("request refuses qc_warehouse_slug (strict object) and a missing destination", () => {
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, qc_warehouse_slug: "gudang-qc" }).success).toBe(false);
-    const { destination_warehouse_slug: _destination, ...withoutDestination } = body;
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse(withoutDestination).success).toBe(false);
-  });
-
-  test("request refuses duplicate po_item_slug, empty items, over 100 items, and extra item fields", () => {
-    const row = { po_item_slug: "poi-kt", destination_warehouse_slug: "gudang-fg" };
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: [row, row] }).success).toBe(false);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: [] }).success).toBe(false);
-    const many = Array.from({ length: 101 }, (_v, index) => ({ ...row, po_item_slug: `poi-${index}` }));
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: many }).success).toBe(false);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: [{ ...row, qty: 1 }] }).success).toBe(false);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, items: [{ po_item_slug: "poi-kt" }] }).success).toBe(false);
-  });
-
-  test("request accepts an arrival without SJ number and SJ date (BR2)", () => {
-    const { sj_number: _number, sj_date: _date, ...withoutSj } = body;
-    const parsed = RequestPurchaseTrackingArrivalSchema.parse(withoutSj);
-    expect(parsed.sj_number == null).toBe(true);
-    expect(parsed.sj_date == null).toBe(true);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_number: null, sj_date: null }).success).toBe(true);
-  });
-
-  test("a blank SJ number counts as absent (BR2)", () => {
-    const parsed = RequestPurchaseTrackingArrivalSchema.parse({ ...body, sj_number: "   " });
-    expect(parsed.sj_number == null).toBe(true);
-    expect(RequestPurchaseTrackingArrivalSchema.parse({ ...body, sj_number: "" }).sj_number == null).toBe(true);
-  });
-
-  test("arrival: sj_date \"\" parses as null", () => {
-    const result = RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_date: "" });
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.sj_date).toBeNull();
-  });
-
-  test("arrival: sj_date \"   \" parses as null", () => {
-    const result = RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_date: "   " });
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.sj_date).toBeNull();
-  });
-
-  test("request bounds: SJ number 100, notes 2000, revision at least 1, calendar dates only", () => {
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_number: "x".repeat(101) }).success).toBe(false);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_number: "x".repeat(100) }).success).toBe(true);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, notes: "x".repeat(2001) }).success).toBe(false);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, expected_revision: 0 }).success).toBe(false);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, arrived_on: "21-11-2026" }).success).toBe(false);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_date: "2026-02-30" }).success).toBe(false);
-  });
-
-  test("request refuses server fields", () => {
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, shipped_on: "2026-11-19" }).success).toBe(false);
-  });
-
-  test("response carries the shipment dates, revision, and the created QC incoming", () => {
-    const response = {
-      slug: "ship-1", arrived_on: "2026-11-21", shipped_on: "2026-11-19", revision: 3,
-      qc_incoming: { slug: "incoming-a", code: "QCI-202611-0001", status: "AWAITING_RECEIPT" },
-    };
-    const parsed = ResponsePurchaseTrackingArrivalSchema.parse(response);
-    expect(parsed.qc_incoming.code).toBe("QCI-202611-0001");
-    expect(parsed.arrived_on).toBeInstanceOf(Date);
-    expect(ResponsePurchaseTrackingArrivalSchema.parse({ ...response, replayed: true }).replayed).toBe(true);
-    expect(ResponsePurchaseTrackingArrivalSchema.safeParse({ ...response, qc_incoming: undefined }).success).toBe(false);
-    expect(ResponsePurchaseTrackingArrivalSchema.safeParse({ ...response, qc_incoming: { ...response.qc_incoming, status: "DONE" } }).success).toBe(false);
   });
 });
 
@@ -708,12 +609,10 @@ describe("shipment arrival in one form: request additions (N2)", () => {
       sj_date: "2026-12-01",
       destination_warehouse_slug: "gudang-rm",
       items: [{ po_item_slug: "item-1", quantity: 600, destination_warehouse_slug: "gudang-fg" }],
-      reason: "Kelebihan kirim",
     });
     expect(parsed.note).toBe("Kapal terlambat");
     expect(parsed.sj_number).toBe("SJ-001");
     expect(parsed.items[0]?.destination_warehouse_slug).toBe("gudang-fg");
-    expect(parsed.reason).toBe("Kelebihan kirim");
   });
 
   test("create bounds note 1-500, SJ number 1-100, and refuses a bad SJ date", () => {
@@ -735,9 +634,9 @@ describe("shipment arrival in one form: request additions (N2)", () => {
     expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, note: "" }).success).toBe(false);
   });
 
-  test("the arrival command and the reason field stay until T20 (L212)", () => {
-    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, eta_date: "2026-12-20", reason: "Revisi" }).success).toBe(true);
-    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ idempotency_key: KEY, expected_revision: 1, arrived_on: "2026-12-09", destination_warehouse_slug: "g" }).success).toBe(true);
+  test("create and update refuse the removed reason field; note replaces it", () => {
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, reason: "Kelebihan kirim" }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, eta_date: "2026-12-20", reason: "Revisi" }).success).toBe(false);
   });
 });
 
