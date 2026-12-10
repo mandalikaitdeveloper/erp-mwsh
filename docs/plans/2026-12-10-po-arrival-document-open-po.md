@@ -151,7 +151,7 @@ Notes:
 - Team mode: `team` (from `docs/team.md` at `origin/main`)
 - Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=mikaeladityan`
 - QA report: `docs/qa/2026-12-10-po-arrival-document-open-po.md` (README → QA scope: black box AC1–AC3, AC5–AC8, AC11, AC13, AC15, AC19, AC20, AC22, AC25, AC26, AC27; white box BR1–BR11)
-- Contract SHA: `98f949e73`
+- Contract SHA: `98f949e73`; part B `2d0feab93`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `fab57cab9` (origin/main at branch creation)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): job Redis `127.0.0.1:6383` (no persistence; port 6379 indexes 3–15 were in use)
@@ -226,3 +226,5 @@ Notes:
 | review-DESIGN+PLAN B | r2 | codex:gpt-6-luna (high), cli | 38f9ee257+ | delta | REVISE, 1 medium (T42 AC40) | `docs/reviews/2026-12-10-po-arrival-document-open-po-partb-r2.md` |
 | review-DESIGN+PLAN B | r3 | codex:gpt-6-luna (high), cli | 271364c09 | delta, fix-only | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-partb-r3.md` |
 | self-review ARC (part B) | – | claude:opus | 271364c09 | feature-plan checklist + plan-checks (part B) | pass | BR12–BR22, AC29–AC40, AB7–AB9 mapped to T29–T43; N5 callers listed; ownership covers part B paths |
+| contract | T29 | claude:sonnet (Orca ctx_bd2ea7f4a573 A, ctx_978b0566bfe7 B) | 350fef405 → 2d0feab93 | migrate diff (orchestrator; 3 unintended DROP INDEX removed by the worker); migrate deploy dev, test, QA DB; test:migration; shared tests; shared gate; parity; typecheck | succeeded | orchestrator rerun: shared 104 pass; API errors only tracking.service.ts:50/844/928 + arrival tests; web errors only tracking arrival form/service, shipment form body:127, use.incoming.ts:45 + tests (N5) |
+| hand-off ARC (part B) | T29 | claude:opus | 2d0feab93 | contract SHA B to BE and FE | done | Contract SHA B 2d0feab93 |
