@@ -1,6 +1,6 @@
 # Purchase — Shipment arrival in one form
 
-Status: discovery (plan: `docs/plans/2026-12-11-qc-arrival-single-form.md`, written by `feature-plan`)
+Status: designed (plan: `docs/plans/2026-12-11-qc-arrival-single-form.md`, written by `feature-plan`)
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/qc/attachment/`; contract `packages/shared/src/purchase/tracking/`, `packages/shared/src/qc/incoming/`; frontend `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/purchase/tracking`, `/api/app/qc/incoming`
 Plans: `docs/plans/2026-12-11-qc-arrival-single-form.md`
