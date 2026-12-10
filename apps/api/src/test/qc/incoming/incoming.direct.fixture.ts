@@ -1,5 +1,5 @@
 import prisma from "../../../config/prisma.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage, type SupplierCoverageRow } from "../../../lib/purchase-coverage/coverage.js";
 import { arriveShipment } from "../../../modules/application/purchase/tracking/tracking.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
@@ -81,6 +81,6 @@ export const movementsOf = (entityId: string, locationId: string) =>
 
 export const openQtyOf = async (s: Scenario, index: number): Promise<number> => {
     const rows = await loadSupplierCoverage(prisma, [s.po.po_id]);
-    const row = rows.find((line) => line.po_item_id === s.po.po_item_ids[index]);
+    const row = rows.find((line: SupplierCoverageRow) => line.po_item_id === s.po.po_item_ids[index]);
     return Number(row?.open_qty ?? -1);
 };

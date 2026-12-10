@@ -19,7 +19,7 @@ import {
 } from "./incoming.coverage.fixture.js";
 import { day, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
 import { attachSjFile } from "../qc.fixture.js";
-import { arrivalRoomQty, toItemQuantities } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { arrivalRoomQty, toItemQuantities } from "../../../lib/purchase-coverage/coverage.js";
 
 // bun test --serial src/test/qc/incoming/incoming.coverage.test.ts
 // Receipt flow T5: a COUNT incoming posts HOLD at the physical receipt and supplier coverage at the QC count

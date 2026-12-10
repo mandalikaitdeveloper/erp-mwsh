@@ -6,6 +6,7 @@ import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tra
 import { ResponsePurchaseTrackingRowSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
 import { PageTitleProvider } from "@/components/providers/page-title";
+import { appEnv } from "@/lib/app-env";
 import { brand } from "@/lib/brand";
 import { row } from "./fixtures";
 
@@ -299,6 +300,6 @@ describe("AC22: browser title", () => {
         state = { data: page([parse()]), isPending: false, isError: false, isFetching: false, refetch };
         router.search = { ...ACTIVE };
         render(<PageTitleProvider><TrackingList /></PageTitleProvider>);
-        expect(document.title).toBe(`${brand.name} — PO Tracking`);
+        expect(document.title).toBe(`${appEnv.titlePrefix}${brand.name} — PO Tracking`);
     });
 });
