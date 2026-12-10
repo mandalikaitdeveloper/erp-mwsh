@@ -622,3 +622,46 @@ describe("shipments and changes", () => {
         await expect(trackingService.listChanges(draft.po_slug, { page: 1, take: 25 }, TRACKING_READER)).rejects.toBeInstanceOf(NotFoundError);
     });
 });
+
+describe("list: ETA, ATA, and remark columns (shipment-arrival T10, BR17, BR18, BR21)", () => {
+    test("AC25: ETA is the earliest ETA of the open shipments; ATA is the latest receive date", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        await seedShipment(po, { shipped_on: day("2026-01-01"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 10 }] });
+        await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-18"), items: [{ index: 0, qty: 10 }] });
+        await seedShipment(po, { shipped_on: day("2026-01-03"), eta_date: day("2026-01-09"), arrived_on: day("2026-01-10"), items: [{ index: 0, qty: 10 }] });
+        await seedShipment(po, { shipped_on: day("2026-01-03"), eta_date: day("2026-01-05"), arrived_on: day("2026-01-08"), items: [{ index: 0, qty: 10 }] });
+
+        const found = await row(po.po_slug);
+
+        expect(found).toMatchObject({ eta_date: day("2026-01-18"), ata_date: day("2026-01-10") });
+    });
+
+    test("a PO without shipments shows no ETA and no ATA", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const found = await row(po.po_slug);
+
+        expect(found).toMatchObject({ eta_date: null, ata_date: null, remark: null });
+    });
+
+    test("AC23: an open shipment with ETA 2026-01-09 shows 3 days late on 12 January; a received one is not late", async () => {
+        const open = await seedTrackingPo({ quantities: [100] });
+        await seedShipment(open, { shipped_on: day("2026-01-01"), eta_date: day("2026-01-09"), items: [{ index: 0, qty: 10 }] });
+        const received = await seedTrackingPo({ quantities: [100] });
+        await seedShipment(received, { shipped_on: day("2026-01-01"), eta_date: day("2026-01-09"), arrived_on: day("2026-01-11"), items: [{ index: 0, qty: 10 }] });
+
+        expect(await row(open.po_slug)).toMatchObject({ overdue_days: 3, eta_date: day("2026-01-09") });
+        expect(await row(received.po_slug)).toMatchObject({ overdue_days: null, eta_date: null, ata_date: day("2026-01-11") });
+    });
+
+    test("the list and the detail carry the remark of the PO (BR21)", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        await prisma.purchaseTrackingPoRemark.create({ data: { po_id: po.po_id, remark: "Menunggu dokumen", version: 3, updated_by: "buyer@test.local" } });
+
+        const found = await row(po.po_slug);
+        const detail = ResponsePurchaseTrackingDetailSchema.parse(await trackingService.detail(po.po_slug, TRACKING_READER, NOW));
+
+        expect(found?.remark).toMatchObject({ text: "Menunggu dokumen", version: 3, updated_by: "buyer@test.local" });
+        expect(detail.remark).toMatchObject({ text: "Menunggu dokumen", version: 3 });
+    });
+});

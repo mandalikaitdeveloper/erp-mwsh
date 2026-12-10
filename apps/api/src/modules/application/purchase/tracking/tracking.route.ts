@@ -14,11 +14,9 @@ import {
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
     RequestPurchaseTrackingProductionSchema,
-    RequestPurchaseTrackingShipmentCreateSchema,
-    RequestPurchaseTrackingShipmentUpdateSchema,
+    RequestPurchaseTrackingRemarkSchema,
 } from "./tracking.schema.js";
 import {
-    arriveShipmentHandler,
     createShipmentHandler,
     detailHandler,
     listChangesHandler,
@@ -26,7 +24,9 @@ import {
     listDestinationWarehousesHandler,
     listShipmentsHandler,
     setProductionHandler,
+    setRemarkHandler,
     shipmentHandler,
+    shipmentUploadGuard,
     updateShipmentHandler,
 } from "./tracking.controller.js";
 
@@ -44,13 +44,13 @@ const limitBody = () => bodyLimit({
     onError: () => { throw new PayloadTooLargeError("Body PO Tracking melebihi 256 KB"); },
 });
 
-// The arrival is multipart (api.md): the files of one request are at most 100 MB, plus 1 MiB of multipart overhead.
-// The body is bounded before it is parsed (S06, S22). The controller parses the parts; the service checks the exact sizes.
+// The shipment save is multipart (shipment-arrival api.md): the files of one request are at most 100 MB, plus 1 MiB of multipart overhead.
+// The upload guard runs first (grants for a body that can carry files, BE-SEC-01). Then the body is bounded before it is parsed (S06, S22). The controller parses the parts; the service checks the exact sizes.
 // The limit is shared with the receive route (multipartFilesBodyLimit in the QC incoming internal folder).
 
 const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
     .get("/", requirePerm(PERMISSIONS.purchase.trackingRead), validate("query", QueryPurchaseTrackingSchema, 400), listHandler)
-    // Static path before `/:poSlug`. The Tandai Tiba keys gate it; the caller holds no Warehouse key (BR12, AC29).
+    // Static path before `/:poSlug`. The keys of a save with documents gate it; the caller holds no Warehouse key (BR12, AC29).
     .get(
         "/destination-warehouses",
         requirePerm(PERMISSIONS.purchase.trackingWrite),
@@ -92,30 +92,31 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         validate("json", RequestPurchaseTrackingProductionSchema),
         setProductionHandler,
     )
-    .post(
-        "/:poSlug/shipments",
+    .patch(
+        "/:poSlug/remark",
         requirePerm(PERMISSIONS.purchase.trackingRead),
         requirePerm(PERMISSIONS.purchase.trackingWrite),
         limitBody(),
         validate("param", ParamPurchaseTrackingPoSchema, 400),
-        validate("json", RequestPurchaseTrackingShipmentCreateSchema),
-        createShipmentHandler,
+        validate("json", RequestPurchaseTrackingRemarkSchema),
+        setRemarkHandler,
     )
     .post(
-        "/:poSlug/shipments/:shipmentSlug/arrival",
+        "/:poSlug/shipments",
         requirePerm(PERMISSIONS.purchase.trackingRead),
         requirePerm(PERMISSIONS.purchase.trackingWrite),
+        validate("param", ParamPurchaseTrackingPoSchema, 400),
+        shipmentUploadGuard,
         multipartFilesBodyLimit(),
-        validate("param", ParamPurchaseTrackingShipmentSchema, 400),
-        arriveShipmentHandler,
+        createShipmentHandler,
     )
     .patch(
         "/:poSlug/shipments/:shipmentSlug",
         requirePerm(PERMISSIONS.purchase.trackingRead),
         requirePerm(PERMISSIONS.purchase.trackingWrite),
-        limitBody(),
         validate("param", ParamPurchaseTrackingShipmentSchema, 400),
-        validate("json", RequestPurchaseTrackingShipmentUpdateSchema),
+        shipmentUploadGuard,
+        multipartFilesBodyLimit(),
         updateShipmentHandler,
     );
 
