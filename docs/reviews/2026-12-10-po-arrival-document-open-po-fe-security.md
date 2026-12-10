@@ -18,15 +18,19 @@ Findings:
 1. **FS12-1 — Medium — `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx:116-140`**
    Evidence: `submit` calls `receive.mutateAsync` at line 128. On a non-409 error (network loss, timeout, 5xx), `showReceiveError` runs at line 139 and the form stays editable. `isSubmitting` only disables the file area and the submit button (lines 186, 233). The user can change `notes` or a quantity. The new payload gets a new key from `createQCIdempotencyTracker` (`qc-mutation.ts`, `keyFor`). The first attempt may have committed. The receive guards are `status` and `expected_version`, so a second commit should fail with 409. This mitigation is [Kemungkinan Besar], not verified against the receive service.
    Proposed fix: after an uncertain outcome (no `ApiClientError`, or status 5xx), keep the form read-only. Keep the key and payload. Unlock only on success or on the post-replay codes. Show `MutationOutcomeNotice` (already used in `incoming-detail.tsx`). Add a UI test for the lost-answer path.
+   Disposition: accepted and fixed in 8939decbb (outcome layer) and 699dd4a1f (DS-M07 text, Periksa Data). Tests named "FS12-1" and "FS12-1b" in `apps/web/src/test/qc/incoming/incoming-receive-outcome.test.tsx`. The close-and-discard path is the DS-M07 close ("Tutup tanpa memastikan status?"). The server guards (status, expected_version) refuse a second receive.
 
 2. **FS12-2 — Medium — `apps/web/src/features/purchase/tracking/components/tracking-arrival-sheet.tsx:61` and `:75-98`**
    Evidence: `locked = arrive.isPending` (line 61) unlocks the form when the request fails with a non-release error. `useCommandKey.send` (`apps/web/src/hooks/use-command-key.ts`) keeps the key on any error except `IDEMPOTENCY_CONFLICT`. A changed form value then creates a new key for the same shipment. The arrival creates a QC incoming, so a second arrival may be sent after the first committed. The guard is `expected_revision` and "one arrival per shipment" [Kemungkinan Besar].
    Proposed fix: same as FS12-1. Keep the sheet locked after an uncertain outcome. Show the outcome notice. Resend only with the same key and payload.
+   Disposition: accepted and fixed in 46c9b449f (Tandai Tiba outcome layer). Tests named "FS12-2" in `apps/web/src/test/purchase/tracking/tracking-arrival-sheet.test.tsx` and `use.tracking-arrival.test.tsx`.
 
 ## Verify after merge (not findings of this track)
 
 - V1. `apps/api/src/modules/application/qc/incoming/incoming.route.ts:108-113`: the receive route still validates JSON (`validate("json", ReceiveIncomingSchema)`) in this checkout. The web now sends multipart (`payload` part and `sj_files` parts). The `be` track must accept multipart. Its body limit must allow the file sizes. Re-check after merge.
+  Disposition: resolved on the be track (fa005c65b: the receive route is multipart).
 - V2. `apps/api/src/modules/application/purchase/tracking/tracking.route.ts:108-115`: the arrival route in this checkout has `purchase:tracking:read` and `purchase:tracking:write` only. The web gate also needs `qc:incoming:create`. The plan requires that key on the backend. Confirm after merge that the route or the service checks it. Until then, the web gate is UX only.
+  Disposition: not a finding. The arrival service checks `qc:incoming:create` with the PO category receive key (`apps/api/src/modules/application/purchase/tracking/tracking.service.ts:788`), as `docs/modules/qc/arrival-document/api.md` states.
 
 ## Checked, no issue
 
@@ -68,8 +72,22 @@ Remediation:
 - FS12-1: open. Proposed fix in Findings 1.
 - FS12-2: open. Proposed fix in Findings 2.
 
-Re-review: not run. The findings FS12-1 and FS12-2 are open. The fix commit must come first.
+Remediation:
 
-Open findings: 2 (Medium 2, Low 0).
+- FS12-1: fixed in 8939decbb and 699dd4a1f. See Findings 1.
+- FS12-2: fixed in 46c9b449f. See Findings 2.
+- V1: resolved on the be track (fa005c65b).
+- V2: not a finding. The service check is at `tracking.service.ts:788`.
 
-Status: OPEN
+Re-review: FE track re-check on 2026-12-10 after the fix commits.
+
+- Ran `bun run --cwd apps/web test:ui src/test/qc`. It passed.
+- Ran `bun run --cwd apps/web test:logic src/test/qc`. It passed.
+- The FS12-1 tests cover the lost answer, the read-only form, the resend with the same key and files, the rejected resend, the identity change, and the refresh failure. The FS12-1b tests cover the DS-M07 text and "Periksa Data".
+- The FS12-2 tests cover the Tandai Tiba outcome layer.
+- Ran `verify-greps --include-ui` on the added lines. It reported no hit.
+- Not run: `check:security` (the BE track and the gate CI run it). The evidence scan was not rerun in this session.
+
+Open findings: 0 (Medium 0, Low 0).
+
+Status: PASS
