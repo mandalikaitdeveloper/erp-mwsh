@@ -1,6 +1,6 @@
 # QC Incoming — arrival document and forecast Open PO at physical receipt
 
-Status: planned (plan follows in `feature-plan`)
+Status: planned (`docs/plans/2026-12-10-po-arrival-document-open-po.md`)
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/qc/attachment/`, `apps/api/src/modules/application/forecast/`; contract `packages/shared/src/purchase/tracking/`, `packages/shared/src/qc/incoming/`; frontend `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/purchase/tracking`, `/api/app/qc/incoming`, `/api/app/forecast/rm`
 Plans: `docs/plans/2026-12-10-po-arrival-document-open-po.md` (written by `feature-plan`)
@@ -168,7 +168,7 @@ reference `SJ-01`, ship date 2026-12-08. RM-1 has operational stock 50 kg and ne
 | AC1 | BR1 | Given SH-01, when Purchasing marks it arrived with one PDF of type Packing List and no SJ file, then the arrival is saved with 60 kg and one Packing List file. | Tracking detail → `Tandai Tiba` | route test + QA black box |
 | AC2 | BR1 | Given SH-01, when Purchasing marks it arrived with one PDF of type Surat Jalan, then the arrival is saved with one Surat Jalan file. | same | route test + QA black box |
 | AC3 | BR1 | Given SH-01, when Purchasing marks it arrived with no file, then the request is refused with the message that an SJ or Packing List file is required, no arrival exists, and SH-01 stays not arrived. | same | route test + QA black box |
-| AC4 | BR1 | Given SH-01, when Purchasing marks it arrived with only a file of type Lainnya, then the request is refused as in AC3. | same | route test |
+| AC4 | BR1 | Given SH-01, when a client sends the arrival with one file in a part other than `sj_files` or `packing_list_files`, then the request is refused with 422 and no arrival exists. | `-` | route test |
 | AC5 | BR2 | Given SH-01 without a reference and without a ship date, when Purchasing marks it arrived with a Packing List file and empty SJ number and SJ date, then the arrival is saved and its SJ number and SJ date show "-". | same; `/qc/incoming/$slug` | route test + QA black box |
 | AC6 | BR2 | Given SH-01 with reference `SJ-01`, when Purchasing opens `Tandai Tiba`, then the SJ number shows `SJ-01` and the SJ date shows 2026-12-08, both editable and not required. | Tracking detail → `Tandai Tiba` | logic test + QA black box |
 | AC7 | BR3, BR4 | Given the AC1 arrival (Packing List only, no SJ number, no SJ date), when the warehouse receives it with SJ number `SJ-01`, SJ date 2026-12-08, and one SJ PDF, then the incoming moves to `QUANTITY_CHECK` and shows `SJ-01`, 2026-12-08, one Surat Jalan file, and one Packing List file. | `/qc/incoming/$slug` → `Terima Fisik` | route test + QA black box |
@@ -205,6 +205,17 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 | AB4 | Cross-scope receive | A warehouse user without the PO category receive grant receives the incoming with an SJ file | 403 or 404 as today; no file is stored | S09 | existing scope test stays green | planned |
 | AB5 | Delete the last document | Two parallel deletes of the last SJ file and the last Packing List file | One delete succeeds, the other is refused; one SJ or Packing List file stays (DB trigger) | BR5, D12 | route test | planned |
 | AB6 | Oversized or wrong file at receive | A 60 MB PDF or a `.docx` as the SJ file | Refused with the file message; no receive | arrival-sj-document BR9 | route test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Arrival files keep the soft delete with a reason, only before the receive | arrival-sj-document BR6, BR7 |
+| D12, D14 | The receive checks BR3 under the incoming row lock; a deferred trigger and a CHECK back it (`data.md` I1–I3) | A parallel delete and receive cannot leave a received incoming without an SJ |
+| S11 | The receive request hash covers the payload and the SHA-256 of each file; a replay stores nothing | Double submit (AB3) |
+| S13 | SJ data and files are fixed after the receive | Posted receipt |
+| S06, S22 | The receive route sets the multipart body limit before parsing | Large uploads (AB6) |
+| H06 | Breaking request and response changes have one web consumer each, updated in the same change; no integration consumer | `api.md` → Contract changes |
 
 ## Coverage
 

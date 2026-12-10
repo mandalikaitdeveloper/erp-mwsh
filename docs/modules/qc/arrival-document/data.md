@@ -1,0 +1,70 @@
+# QC Incoming — arrival document and forecast Open PO — Data
+
+Source of truth after the contract lock: `apps/api/prisma/schema.prisma` and the migration of this
+change. No new table and no new column. The forecast part changes reads only.
+
+## Changed columns
+
+| Table | Column | Today | After | Rule |
+|---|---|---|---|---|
+| `qc_incomings` | `sj_number` | `VARCHAR(100) NOT NULL` | `VARCHAR(100)` NULL | BR2 |
+| `qc_incomings` | `sj_date` | `DATE NOT NULL` | `DATE` NULL | BR2 |
+
+The trigram index on `sj_number` and the index on `sj_date` stay; both accept NULL. The existing
+CHECK `received_on IS NULL OR received_on >= sj_date` (migration `20261019090000_qc_incoming`) stays.
+
+## Invariants
+
+| ID | Invariant | Database constraint | Old rows |
+|---|---|---|---|
+| I1 | An incoming past the receive has an SJ number and an SJ date (BR3). | New CHECK `qc_incomings_sj_after_receipt_check`: `status IN ('AWAITING_RECEIPT', 'CANCELLED') OR (sj_number IS NOT NULL AND sj_date IS NOT NULL)` | Every existing row has both values (NOT NULL today), so the CHECK validates at once |
+| I2 | An arrival with `sj_document_required = true` in `AWAITING_RECEIPT` or `CANCELLED` keeps at least one active `SURAT_JALAN` or `PACKING_LIST` file (BR1, BR5). | Changed deferred constraint trigger `qc_arrival_sj_document_check` | Rows with the flag `false` (before arrival-sj-document) stay outside the trigger until their receive sets the flag (A1, L223) |
+| I3 | An arrival with `sj_document_required = true` in any other status keeps at least one active `SURAT_JALAN` file (BR3). | Same trigger, status branch | as I2 |
+| I4 | `sj_document_required` never goes from true to false. | Same trigger (unchanged) | – |
+
+### Trigger change (I2, I3)
+
+- The function reads the current `status` and `sj_document_required` of the incoming from the
+  table, not from `NEW`. A deferred event runs at commit, after later updates of the same row.
+- Required document set: `SURAT_JALAN` or `PACKING_LIST` when the status is `AWAITING_RECEIPT` or
+  `CANCELLED`; `SURAT_JALAN` in every other status.
+- The incoming update trigger fires on `UPDATE OF sj_document_required, status` with
+  `WHEN ((OLD.sj_document_required OR NEW.sj_document_required) AND (OLD.sj_document_required IS DISTINCT FROM NEW.sj_document_required OR (OLD.status = 'AWAITING_RECEIPT' AND NEW.status NOT IN ('AWAITING_RECEIPT', 'CANCELLED'))))`.
+  Only the receive and the flag change queue an event; a count or a decision does not.
+- The attachment trigger fires when `OLD.document_type IN ('SURAT_JALAN', 'PACKING_LIST')`.
+- The insert trigger stays (`WHEN NEW.sj_document_required`).
+- The receive sets `sj_document_required = true` on every incoming it receives. A legacy row with
+  the flag `false` then needs an SJ file (A1).
+
+## Migration
+
+One migration, `<timestamp>_qc_arrival_document_optional_sj`, data-preserving:
+
+1. `ALTER TABLE qc_incomings ALTER COLUMN sj_number DROP NOT NULL, ALTER COLUMN sj_date DROP NOT NULL`.
+2. `ADD CONSTRAINT qc_incomings_sj_after_receipt_check CHECK (...)` of I1.
+3. `CREATE OR REPLACE FUNCTION qc_arrival_sj_document_check()` with the status branch.
+4. Drop and create `qc_arrival_sj_document_incoming_update` and `qc_arrival_sj_document_attachment`
+   with the new `UPDATE OF` lists and `WHEN` clauses.
+
+No row is updated. Prisma marks `sj_number String?` and `sj_date DateTime? @db.Date`. The CHECK
+and the trigger live only in the SQL (L261); `test:migration` covers them. Production runs only
+`migrate deploy`.
+
+## Forecast reads (no schema change)
+
+| Value | Today | After | Rule |
+|---|---|---|---|
+| Forecast Open PO per PO item | coverage `open_qty` | `GREATEST(open_qty − uncounted_received_qty, 0)` | BR6 |
+| `uncounted_received_qty` per PO item | computed in `loadCoverage` only | one shared SQL fragment in `purchase/internal/purchase.coverage.shared.ts`: `SUM(lot.received_qty)` of lots of `COUNT` incomings with `counted_at IS NULL` and no `RECEIVE` correction; the same expression as `qc_lot_totals` and `arrivalRoomQty` | BR6, receipt flow BR5 |
+| Forecast Open PO readers | `fetchOpenPoQuantityMap`, monthly Open PO (`rm-forecast.read.shared.ts:90-125, 800-880`) | all use the forecast Open PO expression | BR6 |
+| Discontinue supply | `loadOperationalRmStock` + `fetchOpenPoQuantityMap` | + `loadQcRmStock` for the view month (HOLD + GOOD on `QC_INCOMING` warehouses) | BR8 |
+| Prodev counted quantity (`prodevSupplySql`) | coverage `open_qty` + received | unchanged | A2 |
+| Purchase, Tracking, QC coverage (`loadCoverage`, `toItemQuantities`) | coverage `open_qty` | unchanged | BR7 |
+
+Indexes: `qc_lots.po_item_id` and `qc_incoming_corrections.lot_id` serve the fragment as they
+serve `loadCoverage` today. The plan measures the RM list read before and after (`EXPLAIN ANALYZE`).
+
+## Delete strategy (D11)
+
+Unchanged. Arrival files are soft deleted with a reason before the receive; after the receive a
+delete is refused (arrival-sj-document BR7). The SJ data is not editable after the receive (S13).
