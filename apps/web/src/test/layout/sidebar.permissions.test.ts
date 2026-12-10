@@ -86,9 +86,14 @@ const GATED = [
 ] as const;
 const UNGATED = ["Dashboard", "Kurs Valuta"] as const;
 
-it("T20.2 shows Standar Sampling with Incoming read", () => {
-    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.incomingRead]));
+it("T17 BR15 shows Standar Sampling with only the standard read key", () => {
+    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.samplingStandardRead]));
     expect(itemsByUrl(groups, "/qc/sampling-standard").map(item => item.title)).toEqual(["Standar Sampling"]);
+});
+it("T17 AC23 hides Standar Sampling with Incoming read and without the standard read key", () => {
+    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide]));
+    expect(itemsByUrl(groups, "/qc/sampling-standard")).toEqual([]);
+    expect(itemsByUrl(groups, "/qc/incoming").map(item => item.title)).toEqual(["Incoming"]);
 });
 it("T20.2 places Standar Sampling fourth after Penyerahan RM", () => {
     expect(groupNamed(SIDEBAR_GROUPS, "QC Incoming")?.items.slice(2, 4).map(item => item.title))
@@ -96,7 +101,7 @@ it("T20.2 places Standar Sampling fourth after Penyerahan RM", () => {
 });
 it("T20.2 hides Standar Sampling without Incoming read", () => {
     expect(itemsByUrl(SIDEBAR_GROUPS, "/qc/sampling-standard")).toHaveLength(1);
-    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.samplingStandardManage]));
+    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.samplingStandardWrite]));
     expect(itemsByUrl(groups, "/qc/sampling-standard")).toEqual([]);
 });
 

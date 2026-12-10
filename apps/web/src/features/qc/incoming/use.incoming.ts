@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { skipToken, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { skipToken, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
@@ -181,6 +181,25 @@ export function useIncomingDecide(slug: string, onRefreshResult?: (fresh: boolea
     if (attempt) slot.release(attempt.key);
   }, [slot.get, slot.release]);
   return outcome;
+}
+
+// The plans of the chosen versions for "Keputusan Kualitas" (BR12, BR14), one read per version. No request without a
+// version or a session. read() takes a fresh read for a choice change; the reads stay mounted, so a reload of the detail
+// compares each chosen version with a new read (ui.md → comparison). A mounted read does not repeat read().
+// enabled false (a closed dialog, or no choose key) keeps every read idle, also when the detail is invalidated (FD06).
+export function useIncomingSamplingPlans(slug: string, standards: readonly string[], enabled: boolean) {
+  const store = useStore();
+  const scope = useAuthScope();
+  const client = useQueryClient();
+  const options = (standard: string) => incomingQueries.samplingPlans(slug, standard, scope, () => authScopeFromStore(store));
+  const reads = useQueries({
+    queries: standards.map(standard => {
+      const query = options(standard);
+      return { ...query, queryFn: enabled && standard && scope ? query.queryFn : skipToken, refetchOnMount: false };
+    }),
+  });
+  const read = (standard: string) => client.query({ ...options(standard), staleTime: 0 });
+  return { reads, read };
 }
 
 // A count correction passes a dialog-open sessionId; reason-dialog corrections pass none.

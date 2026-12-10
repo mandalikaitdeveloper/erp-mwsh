@@ -1,36 +1,66 @@
 import { useState } from "react";
+import type { ResponseQCSamplingStandardDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
-import { PERMISSIONS } from "@/shared/permissions";
-import { formatBusinessDate } from "@/features/qc/components/qc-ui";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
+import { reloadPage } from "../reload-page";
 import { standardNotice } from "../sampling-standard.labels";
 import type { useActionSamplingStandardPublish } from "../use.sampling-standard";
 
+/** The confirmed actions: publish cannot be undone, delete destroys data (DS-M03). */
 export type VersionAction = "publish" | "delete";
-export type VersionConfirmation = {
-    kind: VersionAction;
-    expectedVersion: number;
-    effectiveFrom: string;
-    scope: string;
-};
+/** Reversible actions run at once and confirm with a toast (ui.md → Confirmations). */
+export type VersionTransition = "set-default" | "archive" | "restore";
+export type VersionConfirmation = { kind: VersionAction; expectedVersion: number; scope: string };
 type Outcome = ReturnType<typeof useActionSamplingStandardPublish>;
+// The recovery parts read no submit, so every standard write (create included) fits them.
+type RecoveryOutcome = Pick<Outcome, "reloadError" | "attempt" | "canResend" | "checkData" | "isSaving" | "replayUnavailable">;
+const { samplingStandardWrite: write, samplingStandardPublish: publish } = PERMISSIONS.qc;
+/** The key a resend needs: the same key as the first send of that write. */
+export const writeKey = (kind: VersionAction | VersionTransition | "save" | "create"): PermissionKey =>
+    kind === "delete" || kind === "save" || kind === "create" ? write : publish;
 
-export function SamplingStandardActions({ onOpen, onEdit }: { onOpen: (kind: VersionAction) => void; onEdit: () => void }) {
-    return (
-        <Can perm={PERMISSIONS.qc.samplingStandardManage}>
-            <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => onOpen("publish")}>Terbitkan</Button>
-                <Button size="sm" variant="outline" onClick={onEdit}>Ubah</Button>
+/**
+ * ui.md → Header actions: one primary at most, by status and key. A default version has no action (AC10).
+ */
+export function SamplingStandardActions({ version, onOpen, onEdit, onTransition }: {
+    version: Pick<ResponseQCSamplingStandardDTO, "status" | "is_default">;
+    onOpen: (kind: VersionAction) => void;
+    onEdit: () => void;
+    onTransition: (kind: VersionTransition) => void;
+}) {
+    const { has } = usePermissions();
+    if (version.status === "DRAFT") {
+        return <div className="flex flex-wrap gap-2">
+            <Can perm={publish}><Button size="sm" onClick={() => onOpen("publish")}>Terbitkan</Button></Can>
+            <Can perm={write}>
+                <Button size="sm" variant={has(publish) ? "outline" : "default"} onClick={onEdit}>Ubah</Button>
                 <Button size="sm" variant="destructive" onClick={() => onOpen("delete")}>Hapus Draft</Button>
-            </div>
-        </Can>
-    );
+            </Can>
+        </div>;
+    }
+    if (version.status === "ARCHIVED") {
+        return <Can perm={publish}><Button size="sm" variant="outline" onClick={() => onTransition("restore")}>Pulihkan</Button></Can>;
+    }
+    if (version.is_default) return null;
+    return <Can perm={publish}>
+        <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => onTransition("set-default")}>Jadikan Default</Button>
+            <Button size="sm" variant="outline" onClick={() => onTransition("archive")}>Arsipkan</Button>
+        </div>
+    </Can>;
 }
 
-export function RecoveryNotice({ outcome }: { outcome: Pick<Outcome, "reloadError" | "attempt" | "canResend" | "checkData" | "isSaving"> }) {
+export function RecoveryNotice({ outcome }: { outcome: RecoveryOutcome }) {
+    // AC32: the server cannot replay this send, so only a page reload shows its result (BR20).
+    if (outcome.replayUnavailable) {
+        return <MutationOutcomeNotice title={standardNotice.uncertain} description={standardNotice.replayUnavailable}
+            actionLabel="Muat Ulang" onAction={reloadPage} />;
+    }
     const description = outcome.reloadError ? "Data terbaru gagal dimuat. Coba lagi."
         : !outcome.attempt ? "Sesi berubah. Muat ulang halaman."
         : outcome.canResend ? "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."
@@ -40,16 +70,16 @@ export function RecoveryNotice({ outcome }: { outcome: Pick<Outcome, "reloadErro
         onAction={() => void outcome.checkData()} disabled={outcome.isSaving} />;
 }
 
-function ResendButton({ outcome, onResend }: { outcome: Outcome; onResend: () => void }) {
-    return outcome.canResend && <Can perm={PERMISSIONS.qc.samplingStandardManage}>
+function ResendButton({ outcome, perm, onResend }: { outcome: RecoveryOutcome; perm: PermissionKey; onResend: () => void }) {
+    return outcome.canResend && <Can perm={perm}>
         <Button size="sm" disabled={outcome.isSaving} onClick={onResend}>Kirim Ulang</Button>
     </Can>;
 }
 
-export function SamplingStandardRecovery({ outcome, onResend }: { outcome: Outcome; onResend: () => void }) {
+export function SamplingStandardRecovery({ outcome, perm, onResend }: { outcome: RecoveryOutcome; perm: PermissionKey; onResend: () => void }) {
     return <div className="flex flex-col items-stretch gap-2">
         <RecoveryNotice outcome={outcome} />
-        <div className="self-end"><ResendButton outcome={outcome} onResend={onResend} /></div>
+        <div className="self-end"><ResendButton outcome={outcome} perm={perm} onResend={onResend} /></div>
     </div>;
 }
 
@@ -62,16 +92,14 @@ export function SamplingStandardActionDialog({ confirmation, outcome, uncertain,
     onClose: () => void;
 }) {
     const [confirmClose, setConfirmClose] = useState(false);
-    const publish = confirmation.kind === "publish";
-    const title = publish ? "Terbitkan standar sampling?" : "Hapus draft standar sampling?";
-    const description = publish
-        ? `Versi ini berlaku mulai ${formatBusinessDate(confirmation.effectiveFrom)}. Versi yang terbit tidak dapat diubah atau dihapus.`
-        : "Draft yang dihapus tidak dapat dipulihkan.";
+    const isPublish = confirmation.kind === "publish";
+    const title = isPublish ? "Terbitkan standar sampling?" : "Hapus draft standar sampling?";
+    const description = isPublish ? "Versi yang terbit tidak dapat diubah atau dihapus." : "Draft yang dihapus tidak dapat dipulihkan.";
     if (!uncertain) {
-        const label = publish ? "Terbitkan" : "Hapus";
+        const label = isPublish ? "Terbitkan" : "Hapus";
         return <ConfirmDialog open title={title} description={description}
-            variant={publish ? "default" : "destructive"} confirmDisabled={outcome.isSaving}
-            confirmLabel={outcome.isSaving ? (publish ? "Menerbitkan..." : "Menghapus...") : label}
+            variant={isPublish ? "default" : "destructive"} confirmDisabled={outcome.isSaving}
+            confirmLabel={outcome.isSaving ? (isPublish ? "Menerbitkan..." : "Menghapus...") : label}
             onConfirm={onSubmit} onOpenChange={open => { if (!open) onClose(); }} />;
     }
     const requestClose = () => { if (!outcome.isSaving) setConfirmClose(true); };
@@ -82,7 +110,7 @@ export function SamplingStandardActionDialog({ confirmation, outcome, uncertain,
                 <RecoveryNotice outcome={outcome} />
                 <DialogFooter>
                     <Button size="sm" variant="outline" onClick={requestClose} disabled={outcome.isSaving}>Tutup</Button>
-                    <ResendButton outcome={outcome} onResend={onResend} />
+                    <ResendButton outcome={outcome} perm={writeKey(confirmation.kind)} onResend={onResend} />
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -10,6 +10,7 @@ import { multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js
 import {
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
+    QueryQCIncomingSamplingPlansSchema,
     QueryQCIncomingSchema,
     RequestQCIncomingSchema,
     validateQCIncomingRequest,
@@ -24,6 +25,7 @@ import {
     listDestinationWarehousesHandler,
     listHandler,
     receiveHandler,
+    samplingPlansHandler,
     updateHandler,
 } from "./incoming.controller.js";
 
@@ -81,6 +83,15 @@ incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBody
 // FS01-B1: static path, registered before `/:slug`. Guard is the receive key only (BR14, S01).
 incomingRoute.get("/destination-warehouses", requirePerm(PERMISSIONS.qc.incomingReceive), listDestinationWarehousesHandler);
 incomingRoute.get("/:slug", requirePerm(PERMISSIONS.qc.incomingRead), validate("param", ParamQCIncomingSchema), detailHandler);
+// sampling-standard-simplify api.md: the choose key and the read key; the service checks the PO category grant (S05).
+incomingRoute.get(
+    "/:slug/sampling-plans",
+    requirePerm(PERMISSIONS.qc.incomingRead),
+    requirePerm(PERMISSIONS.qc.incomingSamplingChoose),
+    validate("param", ParamQCIncomingSchema),
+    validate("query", QueryQCIncomingSamplingPlansSchema),
+    samplingPlansHandler,
+);
 incomingRoute.patch(
     "/:slug",
     requirePerm(PERMISSIONS.qc.incomingCreate),

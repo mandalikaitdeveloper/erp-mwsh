@@ -230,6 +230,7 @@ const CATALOG = {
     incomingDecide: { key: "qc:incoming:decide", description: "Tetapkan jumlah GOOD dan REJECT lot", group: "QC — Incoming" },
     incomingCorrect: { key: "qc:incoming:correct", description: "Koreksi penerimaan, hitung, atau keputusan lot", group: "QC — Incoming" },
     incomingCancel: { key: "qc:incoming:cancel", description: "Batalkan kedatangan sebelum diterima", group: "QC — Incoming" },
+    incomingSamplingChoose: { key: "qc:incoming:sampling-choose", description: "Pilih standar sampling selain default saat keputusan lot", group: "QC — Incoming" },
     issueRead: { key: "qc:issue:read", description: "Lihat Goods Issue dan pinjaman QC", group: "QC — Goods Issue" },
     issueWrite: { key: "qc:issue:write", description: "Catat pengeluaran permanen atau pinjaman", group: "QC — Goods Issue" },
     issueReturn: { key: "qc:issue:return", description: "Catat pengembalian pinjaman", group: "QC — Goods Issue" },
@@ -244,7 +245,9 @@ const CATALOG = {
     handoverCancel: { key: "qc:handover:cancel", description: "Batalkan penyerahan sebelum diterima", group: "QC — Penyerahan RM" },
     handoverReverse: { key: "qc:handover:reverse", description: "Balik penyerahan yang sudah diterima", group: "QC — Penyerahan RM" },
     handoverPrint: { key: "qc:handover:print", description: "Cetak dokumen penyerahan", group: "QC — Penyerahan RM" },
-    samplingStandardManage: { key: "qc:sampling-standard:manage", description: "Buat, ubah, hapus, dan terbitkan versi standar sampling", group: "QC — Standar Sampling" },
+    samplingStandardRead: { key: "qc:sampling-standard:read", description: "Lihat versi standar sampling", group: "QC — Standar Sampling" },
+    samplingStandardWrite: { key: "qc:sampling-standard:write", description: "Buat, ubah, dan hapus draft standar sampling", group: "QC — Standar Sampling" },
+    samplingStandardPublish: { key: "qc:sampling-standard:publish", description: "Terbitkan, jadikan default, arsipkan, dan pulihkan versi standar sampling", group: "QC — Standar Sampling" },
   },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },

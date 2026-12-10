@@ -9,6 +9,7 @@ import {
   QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   ResponseQCIncomingListSchema,
+  ResponseQCIncomingSamplingPlansSchema,
   ResponseQCIncomingSchema,
   type QCIncomingCountItemInputDTO,
   type QCIncomingDecisionItemInputDTO,
@@ -16,6 +17,7 @@ import {
   type QueryQCIncomingDTO,
   type RequestQCIncomingDTO,
   type ResponseQCIncomingDTO,
+  type ResponseQCIncomingSamplingPlansDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { parseQCResponse } from "./qc-response";
 
@@ -37,6 +39,14 @@ export const destinationWarehouses = async (): Promise<ResponsePurchaseTrackingD
 
 export const detail = async (slug: string, isCurrent: () => boolean): Promise<ResponseQCIncomingDTO> =>
   parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(path(slug), { isCurrent }), INVALID);
+
+// The plan of each decidable lot from one PUBLISHED version that the user chose (sampling-standard-simplify BR12).
+export const samplingPlans = async (slug: string, standard: string, isCurrent: () => boolean): Promise<ResponseQCIncomingSamplingPlansDTO> =>
+  parseQCResponse(
+    ResponseQCIncomingSamplingPlansSchema,
+    await apiFetch<unknown>(path(slug, "sampling-plans"), { searchParams: { standard }, isCurrent }),
+    INVALID,
+  );
 
 // Request bodies follow the field picks of apps/api qc/incoming/incoming.route.ts.
 export const edit = (

@@ -428,7 +428,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         title: "Standar Sampling",
         url: "/qc/sampling-standard",
         icon: ListChecks,
-        perm: PERMISSIONS.qc.incomingRead,
+        perm: PERMISSIONS.qc.samplingStandardRead,
       },
     ],
   },

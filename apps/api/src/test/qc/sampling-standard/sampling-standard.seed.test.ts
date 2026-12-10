@@ -12,13 +12,17 @@ import { seedQcSamplingStandard } from "../../../../prisma/seed-data/qc-sampling
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import {
+    answerMatrix,
     backendPidOf,
     commitTemplateDraft,
     commitTemplateVersion,
     connectTestClient,
+    createInputFor,
+    readsFrom,
     samplingState,
     sql,
     templateRanges,
+    traceStatements,
     waitForLockWait,
     type LockWait,
     type MatrixRange,
@@ -88,7 +92,10 @@ afterAll(async () => {
 type StoredStandard = {
     id: string;
     slug: string;
+    name: string;
     status: string;
+    is_default: boolean;
+    iso_based: boolean;
     version_number: number | null;
     document_code: string;
     revision: string;
@@ -106,7 +113,7 @@ type StoredStandard = {
 /** Every standard row: the draft first, then the versions by number. */
 const storedStandards = async (): Promise<StoredStandard[]> => {
     const { rows } = await observer.query<StoredStandard>(sql`
-        SELECT "id", "slug", "status"::text AS "status", "version_number", "document_code", "revision", "basis",
+        SELECT "id", "slug", "name", "status"::text AS "status", "is_default", "iso_based", "version_number", "document_code", "revision", "basis",
                "aql"::text AS "aql", "default_level"::text AS "default_level", "full_inspection_limit",
                to_char("effective_from", 'YYYY-MM-DD') AS "effective_from", "notes", "created_by", "published_by",
                "published_at" IS NOT NULL AS "has_published_at"
@@ -145,6 +152,7 @@ const cellsOf = (ranges: readonly MatrixRange[]) => ranges.flatMap((range) => ra
 /** The answer form of a matrix: every cell carries Re = Ac + 1 (BR1). */
 const withRe = (ranges: readonly MatrixRange[]) =>
     ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map((cell) => ({ ...cell, re: cell.ac + 1 })) }));
+
 
 const eventCount = async (): Promise<number> => {
     const { rows } = await observer.query<{ total: number }>(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standard_events"`);
@@ -203,7 +211,8 @@ async function withHeldTableLock<T>(scenario: (track: <R>(run: Promise<R>) => Pr
     }
 }
 
-const createDraft = () => service.create({ idempotency_key: crypto.randomUUID() }, MANAGER);
+/** "Buat Versi Baru" with the create body of api.md: its own name, AQL 4,0, and level II. */
+const createDraft = () => service.create(createInputFor(), MANAGER);
 
 // ─── T37.1 to T37.4: start states ────────────────────────────────────────────
 
@@ -291,6 +300,65 @@ describe("T43.1 the development seed runs the step only on opt-in (AGENTS.md →
 
         expect(await samplingState(observer)).toBe(before);
         expect(await eventCount()).toBe(2);
+    });
+});
+
+// ─── T7 of docs/plans/2026-12-09-qc-sampling-standard-simplify.md (note N2) ──
+
+/** The name that the step derives from HEADER: the document code, "Rev", and the revision. */
+const HEADER_NAME = "QC-T37.SEED Rev R7";
+
+describe("T7 version 1 of the step is named, ISO based, and the default (BR1, BR9, BR19, plan N2)", () => {
+    test("T7 a fresh development seed stores version 1 with the name IK.QC.01.01 Rev 00", async () => {
+        expect(await seedQcSamplingStandard(prisma, HEADER.actor_email, { SEED_QC_SAMPLING_STANDARD: "1" })).toBe("PUBLISHED");
+
+        const standards = await storedStandards();
+        expect(standards.map(({ name, status, version_number }) => ({ name, status, version_number }))).toEqual([
+            { name: "IK.QC.01.01 Rev 00", status: "PUBLISHED", version_number: 1 },
+        ]);
+    });
+
+    test("T7 the step names version 1 from the document code and the revision of its header", async () => {
+        await publishFirstSamplingStandard(prisma, HEADER);
+
+        const [standard] = await storedStandards();
+        expect(standard!.name).toBe(HEADER_NAME);
+    });
+
+    test("T7 version 1 is built from the ISO table and is the one default", async () => {
+        await publishFirstSamplingStandard(prisma, HEADER);
+
+        const standards = await storedStandards();
+        expect(standards.map(({ iso_based, is_default }) => ({ iso_based, is_default }))).toEqual([{ iso_based: true, is_default: true }]);
+    });
+
+    test("T7 both events of the step have result_version 2 and a result of the new version shape (BR20)", async () => {
+        await publishFirstSamplingStandard(prisma, HEADER);
+
+        const { rows } = await observer.query<{ event_type: string; result_version: number; name: string; is_default: boolean; has_is_active: boolean }>(sql`
+            SELECT e."event_type"::text AS "event_type", e."result_version", e."result"->>'name' AS "name",
+                   (e."result"->>'is_default')::boolean AS "is_default", e."result" ? 'is_active' AS "has_is_active"
+              FROM "qc_sampling_standard_events" e ORDER BY e."created_at", e."event_type"`);
+        expect(rows).toEqual([
+            { event_type: "CREATED", result_version: 2, name: HEADER_NAME, is_default: false, has_is_active: false },
+            { event_type: "PUBLISHED", result_version: 2, name: HEADER_NAME, is_default: true, has_is_active: false },
+        ]);
+    });
+
+    test("T7 the detail read of version 1 takes the default mark from the row and selects no version by date (BR11)", async () => {
+        // An effective date after today: a read that selects the version in force by date finds none.
+        const futureHeader = { ...HEADER, effective_from: "2099-12-31" };
+        expect(futureHeader.effective_from > jakartaToday()).toBe(true);
+        const result = await publishFirstSamplingStandard(prisma, futureHeader);
+        const slug = result.outcome === "PUBLISHED" ? result.slug : "";
+
+        const { result: detail, statements } = await traceStatements(() => service.detail(slug));
+
+        expect(detail).toMatchObject({ slug, name: HEADER_NAME, status: "PUBLISHED", is_default: true, iso_based: true, effective_from: "2099-12-31" });
+        expect(detail).not.toHaveProperty("is_active");
+        // One read of the version row, by its slug; no statement filters on the effective date.
+        expect(statements.filter((text) => readsFrom(text, "qc_sampling_standards"))).toHaveLength(1);
+        expect(statements.filter((text) => text.includes(`"effective_from" <=`))).toEqual([]);
     });
 });
 
@@ -439,11 +507,12 @@ describe("T37.7 the step first, then create (N3, data.md → Seed)", () => {
         expect(settingsOf(published[0]!)).toEqual(SEEDED_SETTINGS);
     });
 
-    test("T37.7 the draft of the create is a copy of version 1: its settings and its matrix", async () => {
+    test("T37.7 the draft of the create holds its request and the ISO matrix of AQL 4,0, not a copy of version 1 (plan 2026-12-09 BR1, BR4)", async () => {
         const { creating } = await stepThenCreate();
 
         const draft = valueOf(await creating);
         expect(draft.status).toBe("DRAFT");
+        // createInputFor sends AQL 4,0 and Level II; the document fields stay empty (AC6).
         expect({
             document_code: draft.document_code,
             revision: draft.revision,
@@ -452,8 +521,8 @@ describe("T37.7 the step first, then create (N3, data.md → Seed)", () => {
             basis: draft.basis,
             aql: draft.aql,
             notes: draft.notes,
-        }).toEqual(SEEDED_SETTINGS);
-        expect(draft.ranges).toEqual(withRe(templateRanges()));
+        }).toEqual({ document_code: "", revision: "", default_level: "II", full_inspection_limit: SAMPLING_TEMPLATE.full_inspection_limit, basis: "", aql: 4, notes: "" });
+        expect(answerMatrix(draft.ranges)).toEqual(withRe(templateRanges()));
         const standards = await storedStandards();
         expect(standards.map(({ status, version_number }) => ({ status, version_number }))).toEqual([
             { status: "DRAFT", version_number: null },

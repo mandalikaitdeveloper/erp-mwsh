@@ -48,6 +48,23 @@ describe("PoWizardSummary (read-only)", () => {
         expect(screen.getByText(/Ongkir: Rp500/)).toBeDefined();
     });
 
+    // po-discount BR2, ui.md: every screen shows a discount row as a deduction, the step-4 summary too.
+    test("shows a discount row with a minus sign", () => {
+        const withDiscount = { ...values, charges: [{ label: "Diskon", charge_type: "FIXED", percent_value: "", fixed_amount: "100000", category_slug: "diskon", treatment: "DISCOUNT" }] } as PurchaseOrderFormValues;
+        render(<PoWizardSummary {...baseProps} values={withDiscount} />);
+        expect(screen.getByText(/Diskon: − Rp100\.000/)).toBeDefined();
+    });
+
+    test("shows a percent discount with a minus sign and a percent charge without one", () => {
+        const charges = [
+            { label: "Diskon", charge_type: "PERCENT", percent_value: "10", fixed_amount: "", category_slug: "diskon", treatment: "DISCOUNT" },
+            { label: "PPN", charge_type: "PERCENT", percent_value: "11", fixed_amount: "", category_slug: "ppn", treatment: "INPUT_VAT" },
+        ];
+        render(<PoWizardSummary {...baseProps} values={{ ...values, charges } as PurchaseOrderFormValues} />);
+        expect(screen.getByText(/Diskon: − 10%/)).toBeDefined();
+        expect(screen.getByText(/PPN: 11%/)).toBeDefined();
+    });
+
     test("labels the server gaps as the last save, apart from the current form issues", () => {
         render(<PoWizardSummary {...baseProps} issues={[{ path: "items.0.unit_price", message: "Harga Satuan wajib diisi" }]} serverMissing={["expected_delivery_date"]} />);
         expect(screen.getByText("Menurut penyimpanan terakhir")).toBeDefined();

@@ -34,3 +34,5 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F1. The
 2026-12-04, PLAN review r6: findings F1 to F3. Before a case asserts a page state after a session change, check that the page stays mounted. The end of an act-as session opens `/user`. An inactive account opens the login page.
 
 2026-12-04, PLAN review r7: finding F2. A case that asserts absence must observe the page while it is mounted. An unmounted page has an empty document, so the case cannot fail.
+
+2026-12-09, CODE review fe r4 of `docs/plans/2026-12-09-qc-sampling-standard-simplify.md`: finding F1. After a 409 `STALE_VERSION` and a 503 on the detail read, the page closed the "Keputusan Kualitas" dialog. The fix `d8758b5b7` moves the recovery owner to the page (`use.incoming-decision-recovery.ts`). The dialog stays open through a temporary failure; 403 and 404 close it.

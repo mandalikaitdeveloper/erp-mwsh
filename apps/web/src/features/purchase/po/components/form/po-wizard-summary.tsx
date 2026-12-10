@@ -4,6 +4,7 @@ import { formatCurrencyAmount, formatExchangeRate, formatQuantity, formatUnitPri
 import { formatBusinessDate } from "@/features/qc/components/qc-ui";
 import { CHARGE_TREATMENT_LABELS } from "@/features/master/charge-category/charge-category.labels";
 import { incompleteKeyMessage } from "@/features/purchase/po/po-incomplete";
+import { formatDeduction } from "@/features/purchase/po/po-discount";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { WIZARD_STEPS, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 
@@ -25,6 +26,14 @@ function Section({ step, onEdit, children }: SectionProps) {
         </section>
     );
 }
+
+// A discount row is positive in the form; the summary shows it as a deduction, as step 3 does (po-discount BR2, ui.md).
+const chargeValueText = (charge: NonNullable<PurchaseOrderFormValues["charges"]>[number], currency: NonNullable<PurchaseOrderFormValues["currency"]>): string => {
+    const discount = charge.treatment === "DISCOUNT";
+    if (charge.charge_type === "PERCENT") return `${discount ? "− " : ""}${charge.percent_value}%`;
+    const amount = Number(charge.fixed_amount);
+    return discount ? formatDeduction(amount, currency) : formatCurrencyAmount(amount, currency);
+};
 
 /** Read-only summary of the current form values (step 4). It never edits: "Ubah" returns to the owning step. */
 type PoWizardSummaryProps = {
@@ -95,7 +104,7 @@ export function PoWizardSummary({ supplierLabel, values, rmLabels, totals, issue
                     {values.vat_exempt === true && <li>Non-PPN</li>}
                     {(values.charges ?? []).map((charge, index) => (
                         <li key={`${charge.label}:${index}`}>
-                            {charge.label || "Biaya"}: {charge.charge_type === "PERCENT" ? `${charge.percent_value}%` : formatCurrencyAmount(Number(charge.fixed_amount), currency)}
+                            {charge.label || "Biaya"}: {chargeValueText(charge, currency)}
                             {charge.treatment && ` · ${CHARGE_TREATMENT_LABELS[charge.treatment].label}`}
                         </li>
                     ))}

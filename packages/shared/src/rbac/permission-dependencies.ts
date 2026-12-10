@@ -196,6 +196,8 @@ export const PERMISSION_PREREQUISITES = {
   "qc:incoming:decide": ["qc:incoming:read"],
   "qc:incoming:correct": ["qc:incoming:read"],
   "qc:incoming:cancel": ["qc:incoming:read"],
+  // README A3 of qc/sampling-standard-simplify: the choice is part of a decision, and it lists the versions.
+  "qc:incoming:sampling-choose": ["qc:incoming:read", "qc:incoming:decide", "qc:sampling-standard:read"],
   "qc:issue:read": [],
   "qc:issue:write": ["qc:issue:read"],
   "qc:issue:return": ["qc:issue:read"],
@@ -210,8 +212,9 @@ export const PERMISSION_PREREQUISITES = {
   "qc:handover:cancel": ["qc:handover:read"],
   "qc:handover:reverse": ["qc:handover:read"],
   "qc:handover:print": ["qc:handover:read"],
-  // The scope has no read key: the standard is read with qc:incoming:read (README → Actors and permissions).
-  "qc:sampling-standard:manage": ["qc:incoming:read"],
+  "qc:sampling-standard:read": [],
+  "qc:sampling-standard:write": ["qc:sampling-standard:read"],
+  "qc:sampling-standard:publish": ["qc:sampling-standard:read"],
   "user:read": [],
   "user:create": ["user:read"],
   "user:update": ["user:read"],

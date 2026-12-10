@@ -1,0 +1,314 @@
+{
+  "calculation": "QC sampling standard ISO matrix: ISO 2859-1 Tables I and II-A, normal single sampling, per AQL value",
+  "rules_doc": "docs/modules/qc/sampling-standard-simplify/README.md",
+  "note": "Hand-computed expected values from MIL-STD-105E Table I and Table II-A, which equal ISO 2859-1 for normal single sampling (plan 2026-12-09-qc-sampling-standard-simplify → N3, T8). Each case reads one matrix of samplingIsoMatrix(aql). Table I gives the code letter of a lot range and a level; Table II-A gives n of the code letter and, in the AQL column, Ac or an arrow. An arrow cell takes n and Ac of the first plan in the arrow direction (BR4). Re = Ac + 1 (BR1) is not an output of the matrix. Table II-A column 4,0 from A to R: ↓, 0, ↑, ↓, 1, 2, 3, 5, 7, 10, 14, 21, ↑, ↑, ↑, ↑. Column 1,0 from A to R: ↓, ↓, ↓, ↓, 0, ↑, ↓, 1, 2, 3, 5, 7, 10, 14, 21, ↑. Sample sizes A to R: 2, 3, 5, 8, 13, 20, 32, 50, 80, 125, 200, 315, 500, 800, 1250, 2000. The AQL 4,0 matrix equals the 105 cells of the built-in template IK.QC.01.01 Rev 00 (AC1). Expected fields: '<lot_min>.<level>.sample_size' and '<lot_min>.<level>.ac' read one cell; '<lot_min>.lot_max' and '<lot_min>.lot_max_is_open' read one range; precision 0 is an exact whole number. Never copy a value from the template or from the calculation. A change needs a new change_reason and approved_on; never delete a case, retire it.",
+  "approval": "The user (Kujangga) approved AC1 and AC2 at the Ready stop and the plan row T8 (AQL 4,0 equals the 105 template cells; AQL 1,0 501–1.200 × II gives 80 / 2 / 3 and 91–150 × II gives 13 / 0 / 1; values checked against MIL-STD-105E Table II-A) in the start bundle on 2026-12-09 (plan → Execution Context).",
+  "inventory": [
+    {
+      "rule": "BR4 ISO matrix: each of the six AQL values equals a second, row-wise encoding of Table I and Table II-A; every arrow cell takes n and Ac of its target; the six AQL values × 15 ranges × 7 levels hold 0 ≤ Ac < n",
+      "test": "apps/api/src/test/qc/sampling-standard/sampling-template.test.ts → BR4 ISO matrix"
+    },
+    {
+      "rule": "BR15 (qc/sampling-standard) template: the AQL 4,0 output of the ISO matrix; 15 ranges, 105 cells, the range rules, the defaults",
+      "test": "apps/api/src/test/qc/sampling-standard/sampling-template.test.ts → T10.5"
+    }
+  ],
+  "cases": [
+    {
+      "id": "I1",
+      "ac": "AC1",
+      "rules": ["BR4"],
+      "tags": ["rounding"],
+      "subject": "samplingIsoMatrix",
+      "inputs": { "aql": 4 },
+      "intermediate": [
+        { "step": "Table I: lot range 3.201–10.000 at level III gives the code letter M", "value": "M", "rounding": "none" },
+        { "step": "Table II-A: code letter M gives n 315 as printed; the series value 10^2,5 = 316,2 is rounded by the standard, so the matrix reads the table and never computes n", "value": 315, "rounding": "printed table value" },
+        { "step": "Table II-A column 4,0 at M: Ac 21, Re 22 (Re = Ac + 1, BR1)", "value": 21, "rounding": "none" }
+      ],
+      "expected": {
+        "3201.lot_max": { "value": 10000, "precision": 0 },
+        "3201.III.sample_size": { "value": 315, "precision": 0 },
+        "3201.III.ac": { "value": 21, "precision": 0 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-09",
+      "change_reason": "first approval, AC1 at the Ready stop and plan T8 in the start bundle 2026-12-09"
+    },
+    {
+      "id": "I2",
+      "ac": "AC2",
+      "rules": ["BR4"],
+      "tags": ["normal"],
+      "subject": "samplingIsoMatrix",
+      "inputs": { "aql": 1 },
+      "intermediate": [
+        { "step": "Table I: lot range 501–1.200 at level II gives the code letter J", "value": "J", "rounding": "none" },
+        { "step": "Table II-A: code letter J gives n 80", "value": 80, "rounding": "none" },
+        { "step": "Table II-A column 1,0 at J: Ac 2, Re 3 (Re = Ac + 1, BR1)", "value": 2, "rounding": "none" }
+      ],
+      "expected": {
+        "501.lot_max": { "value": 1200, "precision": 0 },
+        "501.II.sample_size": { "value": 80, "precision": 0 },
+        "501.II.ac": { "value": 2, "precision": 0 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-09",
+      "change_reason": "first approval, AC2 at the Ready stop and plan T8 in the start bundle 2026-12-09"
+    },
+    {
+      "id": "I3",
+      "ac": "AC2",
+      "rules": ["BR4"],
+      "tags": ["boundary"],
+      "subject": "samplingIsoMatrix",
+      "inputs": { "aql": 1 },
+      "intermediate": [
+        { "step": "Table I: lot range 91–150 at level II gives the code letter F (n 20)", "value": "F", "rounding": "none" },
+        { "step": "Table II-A column 1,0 at F is an arrow up: the first plan above is code letter E", "value": "E", "rounding": "none" },
+        { "step": "the cell takes the plan of E: n 13, Ac 0, Re 1; not n 20 of F", "value": 13, "rounding": "none" }
+      ],
+      "expected": {
+        "91.lot_max": { "value": 150, "precision": 0 },
+        "91.II.sample_size": { "value": 13, "precision": 0 },
+        "91.II.ac": { "value": 0, "precision": 0 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-09",
+      "change_reason": "first approval, AC2 at the Ready stop and plan T8 in the start bundle 2026-12-09"
+    },
+    {
+      "id": "I4",
+      "ac": "AC1",
+      "rules": ["BR4"],
+      "tags": ["boundary"],
+      "subject": "samplingIsoMatrix",
+      "inputs": { "aql": 4 },
+      "intermediate": [
+        { "step": "Table I: lot range 2–8 at level S1 gives A, the first code letter (n 2)", "value": "A", "rounding": "none" },
+        { "step": "Table II-A column 4,0 at A is an arrow down: the first plan below is B, n 3, Ac 0", "value": 3, "rounding": "none" },
+        { "step": "Table I: lot range 91–150 at level S4 gives D (n 8); column 4,0 at D is an arrow down past the arrow up of C: the first plan below is E, n 13, Ac 1", "value": 13, "rounding": "none" }
+      ],
+      "expected": {
+        "2.lot_max": { "value": 8, "precision": 0 },
+        "2.S1.sample_size": { "value": 3, "precision": 0 },
+        "2.S1.ac": { "value": 0, "precision": 0 },
+        "91.S4.sample_size": { "value": 13, "precision": 0 },
+        "91.S4.ac": { "value": 1, "precision": 0 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-09",
+      "change_reason": "first approval, AC1 at the Ready stop and plan T8 in the start bundle 2026-12-09"
+    },
+    {
+      "id": "I5",
+      "ac": "AC1",
+      "rules": ["BR4"],
+      "tags": ["large_value"],
+      "subject": "samplingIsoMatrix",
+      "inputs": { "aql": 4 },
+      "intermediate": [
+        { "step": "Table I: lot range 500.001 and up at level III gives R, the last code letter (n 2.000)", "value": "R", "rounding": "none" },
+        { "step": "Table II-A column 4,0 at R, Q, P, and N is an arrow up: the first plan above is M, n 315, Ac 21", "value": 315, "rounding": "none" },
+        { "step": "level I gives N (n 500): arrow up to M, n 315, Ac 21", "value": 315, "rounding": "none" }
+      ],
+      "expected": {
+        "500001.III.sample_size": { "value": 315, "precision": 0 },
+        "500001.III.ac": { "value": 21, "precision": 0 },
+        "500001.I.sample_size": { "value": 315, "precision": 0 },
+        "500001.I.ac": { "value": 21, "precision": 0 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-09",
+      "change_reason": "first approval, AC1 at the Ready stop and plan T8 in the start bundle 2026-12-09"
+    },
+    {
+      "id": "I6",
+      "ac": "AC1",
+      "rules": ["BR4"],
+      "tags": ["missing_data"],
+      "subject": "samplingIsoMatrix",
+      "inputs": { "aql": 4 },
+      "intermediate": [
+        { "step": "Table I has 15 lot ranges; the last one, 500.001 and up, has no upper bound (lot_max null)", "value": 15, "rounding": "none" },
+        { "step": "the range before it, 150.001–500.000, has an upper bound", "value": 500000, "rounding": "none" }
+      ],
+      "expected": {
+        "range_count": { "value": 15, "precision": 0 },
+        "500001.lot_max_is_open": { "value": true },
+        "150001.lot_max_is_open": { "value": false },
+        "150001.lot_max": { "value": 500000, "precision": 0 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-09",
+      "change_reason": "first approval, AC1 at the Ready stop and plan T8 in the start bundle 2026-12-09"
+    },
+    {
+      "id": "I7",
+      "ac": "AC1",
+      "rules": ["BR4"],
+      "tags": ["normal"],
+      "subject": "samplingIsoMatrix",
+      "inputs": { "aql": 4 },
+      "intermediate": [
+        { "step": "2–8: letters A A A A A A B; A ↓ to B: every cell n 3, Ac 0", "value": "3/0 ×7", "rounding": "none" },
+        { "step": "9–15: letters A A A A A B C; A ↓ to B, C ↑ to B: every cell n 3, Ac 0", "value": "3/0 ×7", "rounding": "none" },
+        { "step": "16–25: letters A A B B B C D; S1–II n 3, Ac 0; D ↓ to E: III n 13, Ac 1", "value": "3/0 ×6, 13/1", "rounding": "none" },
+        { "step": "26–50: letters A B B C C D E; S1–I n 3, Ac 0; II and III n 13, Ac 1", "value": "3/0 ×5, 13/1 ×2", "rounding": "none" },
+        { "step": "51–90: letters B B C C C E F; S1–I n 3, Ac 0; II n 13, Ac 1; III n 20, Ac 2", "value": "3/0 ×5, 13/1, 20/2", "rounding": "none" },
+        { "step": "91–150: letters B B C D D F G; S1–S3 n 3, Ac 0; S4 and I n 13, Ac 1; II n 20, Ac 2; III n 32, Ac 3", "value": "3/0 ×3, 13/1 ×2, 20/2, 32/3", "rounding": "none" },
+        { "step": "151–280: letters B C D E E G H; S1, S2 n 3, Ac 0; S3–I n 13, Ac 1; II n 32, Ac 3; III n 50, Ac 5", "value": "3/0 ×2, 13/1 ×3, 32/3, 50/5", "rounding": "none" },
+        { "step": "281–500: letters B C D E F H J; 3/0, 3/0, 13/1, 13/1, 20/2, 50/5, 80/7", "value": "3/0 ×2, 13/1 ×2, 20/2, 50/5, 80/7", "rounding": "none" },
+        { "step": "501–1.200: letters C C E F G J K; 3/0, 3/0, 13/1, 20/2, 32/3, 80/7, 125/10", "value": "3/0 ×2, 13/1, 20/2, 32/3, 80/7, 125/10", "rounding": "none" },
+        { "step": "1.201–3.200: letters C D E G H K L; 3/0, 13/1, 13/1, 32/3, 50/5, 125/10, 200/14", "value": "3/0, 13/1 ×2, 32/3, 50/5, 125/10, 200/14", "rounding": "none" },
+        { "step": "3.201–10.000: letters C D F G J L M; 3/0, 13/1, 20/2, 32/3, 80/7, 200/14, 315/21", "value": "3/0, 13/1, 20/2, 32/3, 80/7, 200/14, 315/21", "rounding": "none" },
+        { "step": "10.001–35.000: letters C D F H K M N; N ↑ to M: 3/0, 13/1, 20/2, 50/5, 125/10, 315/21, 315/21", "value": "3/0, 13/1, 20/2, 50/5, 125/10, 315/21 ×2", "rounding": "none" },
+        { "step": "35.001–150.000: letters D E G J L N P; 13/1, 13/1, 32/3, 80/7, 200/14, 315/21, 315/21", "value": "13/1 ×2, 32/3, 80/7, 200/14, 315/21 ×2", "rounding": "none" },
+        { "step": "150.001–500.000: letters D E G J M P Q; 13/1, 13/1, 32/3, 80/7, 315/21, 315/21, 315/21", "value": "13/1 ×2, 32/3, 80/7, 315/21 ×3", "rounding": "none" },
+        { "step": "500.001 and up: letters D E H K N Q R; 13/1, 13/1, 50/5, 125/10, 315/21, 315/21, 315/21", "value": "13/1 ×2, 50/5, 125/10, 315/21 ×3", "rounding": "none" }
+      ],
+      "expected": {
+        "range_count": { "value": 15, "precision": 0 },
+        "cell_count": { "value": 105, "precision": 0 },
+
+        "2.lot_max": { "value": 8, "precision": 0 },
+        "2.S1.sample_size": { "value": 3, "precision": 0 }, "2.S1.ac": { "value": 0, "precision": 0 },
+        "2.S2.sample_size": { "value": 3, "precision": 0 }, "2.S2.ac": { "value": 0, "precision": 0 },
+        "2.S3.sample_size": { "value": 3, "precision": 0 }, "2.S3.ac": { "value": 0, "precision": 0 },
+        "2.S4.sample_size": { "value": 3, "precision": 0 }, "2.S4.ac": { "value": 0, "precision": 0 },
+        "2.I.sample_size": { "value": 3, "precision": 0 }, "2.I.ac": { "value": 0, "precision": 0 },
+        "2.II.sample_size": { "value": 3, "precision": 0 }, "2.II.ac": { "value": 0, "precision": 0 },
+        "2.III.sample_size": { "value": 3, "precision": 0 }, "2.III.ac": { "value": 0, "precision": 0 },
+
+        "9.lot_max": { "value": 15, "precision": 0 },
+        "9.S1.sample_size": { "value": 3, "precision": 0 }, "9.S1.ac": { "value": 0, "precision": 0 },
+        "9.S2.sample_size": { "value": 3, "precision": 0 }, "9.S2.ac": { "value": 0, "precision": 0 },
+        "9.S3.sample_size": { "value": 3, "precision": 0 }, "9.S3.ac": { "value": 0, "precision": 0 },
+        "9.S4.sample_size": { "value": 3, "precision": 0 }, "9.S4.ac": { "value": 0, "precision": 0 },
+        "9.I.sample_size": { "value": 3, "precision": 0 }, "9.I.ac": { "value": 0, "precision": 0 },
+        "9.II.sample_size": { "value": 3, "precision": 0 }, "9.II.ac": { "value": 0, "precision": 0 },
+        "9.III.sample_size": { "value": 3, "precision": 0 }, "9.III.ac": { "value": 0, "precision": 0 },
+
+        "16.lot_max": { "value": 25, "precision": 0 },
+        "16.S1.sample_size": { "value": 3, "precision": 0 }, "16.S1.ac": { "value": 0, "precision": 0 },
+        "16.S2.sample_size": { "value": 3, "precision": 0 }, "16.S2.ac": { "value": 0, "precision": 0 },
+        "16.S3.sample_size": { "value": 3, "precision": 0 }, "16.S3.ac": { "value": 0, "precision": 0 },
+        "16.S4.sample_size": { "value": 3, "precision": 0 }, "16.S4.ac": { "value": 0, "precision": 0 },
+        "16.I.sample_size": { "value": 3, "precision": 0 }, "16.I.ac": { "value": 0, "precision": 0 },
+        "16.II.sample_size": { "value": 3, "precision": 0 }, "16.II.ac": { "value": 0, "precision": 0 },
+        "16.III.sample_size": { "value": 13, "precision": 0 }, "16.III.ac": { "value": 1, "precision": 0 },
+
+        "26.lot_max": { "value": 50, "precision": 0 },
+        "26.S1.sample_size": { "value": 3, "precision": 0 }, "26.S1.ac": { "value": 0, "precision": 0 },
+        "26.S2.sample_size": { "value": 3, "precision": 0 }, "26.S2.ac": { "value": 0, "precision": 0 },
+        "26.S3.sample_size": { "value": 3, "precision": 0 }, "26.S3.ac": { "value": 0, "precision": 0 },
+        "26.S4.sample_size": { "value": 3, "precision": 0 }, "26.S4.ac": { "value": 0, "precision": 0 },
+        "26.I.sample_size": { "value": 3, "precision": 0 }, "26.I.ac": { "value": 0, "precision": 0 },
+        "26.II.sample_size": { "value": 13, "precision": 0 }, "26.II.ac": { "value": 1, "precision": 0 },
+        "26.III.sample_size": { "value": 13, "precision": 0 }, "26.III.ac": { "value": 1, "precision": 0 },
+
+        "51.lot_max": { "value": 90, "precision": 0 },
+        "51.S1.sample_size": { "value": 3, "precision": 0 }, "51.S1.ac": { "value": 0, "precision": 0 },
+        "51.S2.sample_size": { "value": 3, "precision": 0 }, "51.S2.ac": { "value": 0, "precision": 0 },
+        "51.S3.sample_size": { "value": 3, "precision": 0 }, "51.S3.ac": { "value": 0, "precision": 0 },
+        "51.S4.sample_size": { "value": 3, "precision": 0 }, "51.S4.ac": { "value": 0, "precision": 0 },
+        "51.I.sample_size": { "value": 3, "precision": 0 }, "51.I.ac": { "value": 0, "precision": 0 },
+        "51.II.sample_size": { "value": 13, "precision": 0 }, "51.II.ac": { "value": 1, "precision": 0 },
+        "51.III.sample_size": { "value": 20, "precision": 0 }, "51.III.ac": { "value": 2, "precision": 0 },
+
+        "91.lot_max": { "value": 150, "precision": 0 },
+        "91.S1.sample_size": { "value": 3, "precision": 0 }, "91.S1.ac": { "value": 0, "precision": 0 },
+        "91.S2.sample_size": { "value": 3, "precision": 0 }, "91.S2.ac": { "value": 0, "precision": 0 },
+        "91.S3.sample_size": { "value": 3, "precision": 0 }, "91.S3.ac": { "value": 0, "precision": 0 },
+        "91.S4.sample_size": { "value": 13, "precision": 0 }, "91.S4.ac": { "value": 1, "precision": 0 },
+        "91.I.sample_size": { "value": 13, "precision": 0 }, "91.I.ac": { "value": 1, "precision": 0 },
+        "91.II.sample_size": { "value": 20, "precision": 0 }, "91.II.ac": { "value": 2, "precision": 0 },
+        "91.III.sample_size": { "value": 32, "precision": 0 }, "91.III.ac": { "value": 3, "precision": 0 },
+
+        "151.lot_max": { "value": 280, "precision": 0 },
+        "151.S1.sample_size": { "value": 3, "precision": 0 }, "151.S1.ac": { "value": 0, "precision": 0 },
+        "151.S2.sample_size": { "value": 3, "precision": 0 }, "151.S2.ac": { "value": 0, "precision": 0 },
+        "151.S3.sample_size": { "value": 13, "precision": 0 }, "151.S3.ac": { "value": 1, "precision": 0 },
+        "151.S4.sample_size": { "value": 13, "precision": 0 }, "151.S4.ac": { "value": 1, "precision": 0 },
+        "151.I.sample_size": { "value": 13, "precision": 0 }, "151.I.ac": { "value": 1, "precision": 0 },
+        "151.II.sample_size": { "value": 32, "precision": 0 }, "151.II.ac": { "value": 3, "precision": 0 },
+        "151.III.sample_size": { "value": 50, "precision": 0 }, "151.III.ac": { "value": 5, "precision": 0 },
+
+        "281.lot_max": { "value": 500, "precision": 0 },
+        "281.S1.sample_size": { "value": 3, "precision": 0 }, "281.S1.ac": { "value": 0, "precision": 0 },
+        "281.S2.sample_size": { "value": 3, "precision": 0 }, "281.S2.ac": { "value": 0, "precision": 0 },
+        "281.S3.sample_size": { "value": 13, "precision": 0 }, "281.S3.ac": { "value": 1, "precision": 0 },
+        "281.S4.sample_size": { "value": 13, "precision": 0 }, "281.S4.ac": { "value": 1, "precision": 0 },
+        "281.I.sample_size": { "value": 20, "precision": 0 }, "281.I.ac": { "value": 2, "precision": 0 },
+        "281.II.sample_size": { "value": 50, "precision": 0 }, "281.II.ac": { "value": 5, "precision": 0 },
+        "281.III.sample_size": { "value": 80, "precision": 0 }, "281.III.ac": { "value": 7, "precision": 0 },
+
+        "501.lot_max": { "value": 1200, "precision": 0 },
+        "501.S1.sample_size": { "value": 3, "precision": 0 }, "501.S1.ac": { "value": 0, "precision": 0 },
+        "501.S2.sample_size": { "value": 3, "precision": 0 }, "501.S2.ac": { "value": 0, "precision": 0 },
+        "501.S3.sample_size": { "value": 13, "precision": 0 }, "501.S3.ac": { "value": 1, "precision": 0 },
+        "501.S4.sample_size": { "value": 20, "precision": 0 }, "501.S4.ac": { "value": 2, "precision": 0 },
+        "501.I.sample_size": { "value": 32, "precision": 0 }, "501.I.ac": { "value": 3, "precision": 0 },
+        "501.II.sample_size": { "value": 80, "precision": 0 }, "501.II.ac": { "value": 7, "precision": 0 },
+        "501.III.sample_size": { "value": 125, "precision": 0 }, "501.III.ac": { "value": 10, "precision": 0 },
+
+        "1201.lot_max": { "value": 3200, "precision": 0 },
+        "1201.S1.sample_size": { "value": 3, "precision": 0 }, "1201.S1.ac": { "value": 0, "precision": 0 },
+        "1201.S2.sample_size": { "value": 13, "precision": 0 }, "1201.S2.ac": { "value": 1, "precision": 0 },
+        "1201.S3.sample_size": { "value": 13, "precision": 0 }, "1201.S3.ac": { "value": 1, "precision": 0 },
+        "1201.S4.sample_size": { "value": 32, "precision": 0 }, "1201.S4.ac": { "value": 3, "precision": 0 },
+        "1201.I.sample_size": { "value": 50, "precision": 0 }, "1201.I.ac": { "value": 5, "precision": 0 },
+        "1201.II.sample_size": { "value": 125, "precision": 0 }, "1201.II.ac": { "value": 10, "precision": 0 },
+        "1201.III.sample_size": { "value": 200, "precision": 0 }, "1201.III.ac": { "value": 14, "precision": 0 },
+
+        "3201.lot_max": { "value": 10000, "precision": 0 },
+        "3201.S1.sample_size": { "value": 3, "precision": 0 }, "3201.S1.ac": { "value": 0, "precision": 0 },
+        "3201.S2.sample_size": { "value": 13, "precision": 0 }, "3201.S2.ac": { "value": 1, "precision": 0 },
+        "3201.S3.sample_size": { "value": 20, "precision": 0 }, "3201.S3.ac": { "value": 2, "precision": 0 },
+        "3201.S4.sample_size": { "value": 32, "precision": 0 }, "3201.S4.ac": { "value": 3, "precision": 0 },
+        "3201.I.sample_size": { "value": 80, "precision": 0 }, "3201.I.ac": { "value": 7, "precision": 0 },
+        "3201.II.sample_size": { "value": 200, "precision": 0 }, "3201.II.ac": { "value": 14, "precision": 0 },
+        "3201.III.sample_size": { "value": 315, "precision": 0 }, "3201.III.ac": { "value": 21, "precision": 0 },
+
+        "10001.lot_max": { "value": 35000, "precision": 0 },
+        "10001.S1.sample_size": { "value": 3, "precision": 0 }, "10001.S1.ac": { "value": 0, "precision": 0 },
+        "10001.S2.sample_size": { "value": 13, "precision": 0 }, "10001.S2.ac": { "value": 1, "precision": 0 },
+        "10001.S3.sample_size": { "value": 20, "precision": 0 }, "10001.S3.ac": { "value": 2, "precision": 0 },
+        "10001.S4.sample_size": { "value": 50, "precision": 0 }, "10001.S4.ac": { "value": 5, "precision": 0 },
+        "10001.I.sample_size": { "value": 125, "precision": 0 }, "10001.I.ac": { "value": 10, "precision": 0 },
+        "10001.II.sample_size": { "value": 315, "precision": 0 }, "10001.II.ac": { "value": 21, "precision": 0 },
+        "10001.III.sample_size": { "value": 315, "precision": 0 }, "10001.III.ac": { "value": 21, "precision": 0 },
+
+        "35001.lot_max": { "value": 150000, "precision": 0 },
+        "35001.S1.sample_size": { "value": 13, "precision": 0 }, "35001.S1.ac": { "value": 1, "precision": 0 },
+        "35001.S2.sample_size": { "value": 13, "precision": 0 }, "35001.S2.ac": { "value": 1, "precision": 0 },
+        "35001.S3.sample_size": { "value": 32, "precision": 0 }, "35001.S3.ac": { "value": 3, "precision": 0 },
+        "35001.S4.sample_size": { "value": 80, "precision": 0 }, "35001.S4.ac": { "value": 7, "precision": 0 },
+        "35001.I.sample_size": { "value": 200, "precision": 0 }, "35001.I.ac": { "value": 14, "precision": 0 },
+        "35001.II.sample_size": { "value": 315, "precision": 0 }, "35001.II.ac": { "value": 21, "precision": 0 },
+        "35001.III.sample_size": { "value": 315, "precision": 0 }, "35001.III.ac": { "value": 21, "precision": 0 },
+
+        "150001.lot_max": { "value": 500000, "precision": 0 },
+        "150001.S1.sample_size": { "value": 13, "precision": 0 }, "150001.S1.ac": { "value": 1, "precision": 0 },
+        "150001.S2.sample_size": { "value": 13, "precision": 0 }, "150001.S2.ac": { "value": 1, "precision": 0 },
+        "150001.S3.sample_size": { "value": 32, "precision": 0 }, "150001.S3.ac": { "value": 3, "precision": 0 },
+        "150001.S4.sample_size": { "value": 80, "precision": 0 }, "150001.S4.ac": { "value": 7, "precision": 0 },
+        "150001.I.sample_size": { "value": 315, "precision": 0 }, "150001.I.ac": { "value": 21, "precision": 0 },
+        "150001.II.sample_size": { "value": 315, "precision": 0 }, "150001.II.ac": { "value": 21, "precision": 0 },
+        "150001.III.sample_size": { "value": 315, "precision": 0 }, "150001.III.ac": { "value": 21, "precision": 0 },
+
+        "500001.lot_max_is_open": { "value": true },
+        "500001.S1.sample_size": { "value": 13, "precision": 0 }, "500001.S1.ac": { "value": 1, "precision": 0 },
+        "500001.S2.sample_size": { "value": 13, "precision": 0 }, "500001.S2.ac": { "value": 1, "precision": 0 },
+        "500001.S3.sample_size": { "value": 50, "precision": 0 }, "500001.S3.ac": { "value": 5, "precision": 0 },
+        "500001.S4.sample_size": { "value": 125, "precision": 0 }, "500001.S4.ac": { "value": 10, "precision": 0 },
+        "500001.I.sample_size": { "value": 315, "precision": 0 }, "500001.I.ac": { "value": 21, "precision": 0 },
+        "500001.II.sample_size": { "value": 315, "precision": 0 }, "500001.II.ac": { "value": 21, "precision": 0 },
+        "500001.III.sample_size": { "value": 315, "precision": 0 }, "500001.III.ac": { "value": 21, "precision": 0 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-09",
+      "change_reason": "first approval, AC1 at the Ready stop and plan T8 in the start bundle 2026-12-09"
+    }
+  ]
+}
