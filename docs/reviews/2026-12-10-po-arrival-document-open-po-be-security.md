@@ -9,15 +9,19 @@ Checkpoint: T11 of docs/plans/2026-12-10-po-arrival-document-open-po.md
 
 Scope: apps/api (qc/incoming, qc/attachment, qc/internal, purchase/tracking, purchase/internal, forecast/rm, forecast/discontinue, forecast/internal, lib/activity-logger.ts)
 Skill: backend-security-review
-Findings: 5 open, all Low. Severity count: High 0, Medium 0, Low 5. Open verification item: 1 (not counted as a finding).
+Findings: 5, all Low. Severity count: High 0, Medium 0, Low 5. Fixed: BE-SEC-01, BE-SEC-02, BE-SEC-03. Risk accepted: BE-SEC-04, BE-SEC-05. Open verification item: 1 (not counted as a finding), by design.
 - BE-SEC-01 Low: user text in activity log without control character stripping (S26, L139). `apps/api/src/modules/application/qc/incoming/incoming.controller.ts:66` and `:33`.
 - BE-SEC-02 Low: hand-thrown 500 with a custom code (E rule: never throw a 500 by hand). `apps/api/src/modules/application/qc/internal/qc.shared.ts:371`.
 - BE-SEC-03 Low: payload cap counts UTF-16 units, not bytes, so the 16 KiB rule in api.md is not met exactly. `apps/api/src/modules/application/qc/incoming/internal/incoming-multipart.shared.ts:19` and `:65`.
 - BE-SEC-04 Low: a crash between the object `put` and the discard leaves objects with no attachment row (no sweep). `apps/api/src/modules/application/qc/incoming/incoming.service.ts:872` and `:1049`.
 - BE-SEC-05 Low: the whole multipart body (up to 101 MiB) is buffered per request before any part check, so parallel requests multiply memory. `apps/api/src/modules/application/qc/incoming/internal/incoming-multipart.shared.ts:58`.
-Remediation: see the Findings detail below. Each finding is open. No fix was made in this launch.
-Re-review: not run in this launch. Next launch: fix BE-SEC-01 to BE-SEC-05 (or record a rejected disposition with evidence), then run `bun run check:security` on the committed refs.
-Status: OPEN
+Remediation: commit de3d2aa14 (`fix(api): strip control characters, internal 500, byte payload cap (security review)`). BE-SEC-01, BE-SEC-02, and BE-SEC-03 are fixed, each test first. BE-SEC-04 and BE-SEC-05 are risk accepted with a reason. The open verification item is by design. See each finding below.
+Re-review: after the fix, BE re-checked the following.
+- Activity log lines of this branch: the receive, the refused create, and the tracking arrival log only slugs, counts, stages, and the SJ number. The SJ number now passes through `withoutControlChars`. The cancel, correct, handover, issue, and attachment reasons were already in the base commit; this branch adds no such line.
+- `receivedSjOf` has two callers (`qc.shared.ts` lot reference, `handover.service.ts` print data). Both are unchanged. No test asserted `QC_SJ_DATA_MISSING`.
+- Both multipart routes read the payload through `readMultipartPayload`, so the byte cap covers the receive and the arrival.
+- Tests: `bun run --cwd apps/api test src/test/qc src/test/purchase src/test/inventory/fg` gave 2685 pass, 0 fail. Typecheck, `check:conventions`, `check:arch`, and `check:parity` pass. The orchestrator runs `check:security`.
+Status: PASS
 
 ## Scope of the walk
 
@@ -35,34 +39,45 @@ Routes reviewed: 3 mutating routes in scope and their siblings in the same modul
 - Path: `apps/api/src/modules/application/qc/incoming/incoming.controller.ts:66` (receive log). The same controller logs user text at `:33` (refusal log of create).
 - Evidence: the receive log writes `SJ ${incoming.sj_number ?? "-"}` into the description. `sj_number` comes from the request. The schema trims it and limits it to 100 characters (`packages/shared/src/qc/incoming/incoming.schema.ts:214`). It does not remove control characters. `apps/api/src/lib/activity-logger.ts` does not strip them either (`describeFor`, line 36). Scenario: a receive with `sj_number` set to a value that contains a line break writes a multi-line activity description. A reader of the activity log sees forged lines. React escapes the text in the UI, so there is no script execution. The impact is log integrity.
 - Fix: strip control characters (`\u0000` to `\u001f`, `\u007f`) from the SJ value in every log line of this controller (L139). Or move the SJ value out of the description into the change row. Add a test with a line break in `sj_number`.
+- Disposition: ACCEPTED and fixed.
+- Remediation: `withoutControlChars` moved to `apps/api/src/lib/log-text.ts`. Both `incoming.controller.ts` log lines (refused create and receive) use it. `paired-rm.controller.ts` imports it and re-exports it for `fg.controller.ts`. Tests: `incoming.security-review.test.ts` (two cases, red first), `lib/log-text.test.ts`.
 
 ### BE-SEC-02 Low: hand-thrown 500 (errors rule: never throw a 500 by hand)
 
 - Path: `apps/api/src/modules/application/qc/internal/qc.shared.ts:371` (`receivedSjOf`).
 - Evidence: `new AppError("Nomor atau tanggal SJ penerimaan tidak tersimpan. Hubungi administrator.", 500, "QC_SJ_DATA_MISSING")`. The message leaks no data, so this is not a leak. The rule in `.agents/skills/backend-dev-flow/references/errors.md:27` forbids a hand-thrown 500. The helper is called from read paths (`toLotReference`, `handover.service.ts` `printData`), so a broken row makes those responses fail with 500. This is an availability effect, not a data exposure. The CHECK `qc_incomings_sj_after_receipt_check` makes the state unreachable for received incomings.
 - Fix: throw a plain `Error` after `logger.error` with the incoming id, and let `errorHandler` render the generic 500. Or record a documented exception to the rule with the owner's approval.
+- Disposition: ACCEPTED and fixed.
+- Remediation: `receivedSjOf` throws a plain `Error` with an internal message. The guard stays. `errorHandler` logs it once and answers the generic 500. No test asserted the old code, so none changed. Test: `qc.shared.received-sj.test.ts` (red first). The `logger.error` call is not added: `errorHandler` already logs the error.
 
 ### BE-SEC-03 Low: payload cap unit differs from api.md
 
 - Path: `apps/api/src/modules/application/qc/incoming/internal/incoming-multipart.shared.ts:19` and `:65`.
 - Evidence: the check is `payloadText.length > PAYLOAD_MAX_CHARS` (16 * 1024). `length` counts UTF-16 code units. `docs/modules/qc/arrival-document/api.md:43` says "at most 16 KiB". For text with 3-byte characters, the payload can reach about 48 KiB of bytes. The body is still capped by `bodyLimit` (101 MiB), so the risk is small.
 - Fix: check `new TextEncoder().encode(payloadText).byteLength` or `Buffer.byteLength(payloadText)` against 16 * 1024 before `JSON.parse`. Add a test with a 16 KiB-plus multi-byte payload.
+- Disposition: ACCEPTED and fixed.
+- Remediation: `readMultipartPayload` checks `Buffer.byteLength(payloadText, "utf8")` against 16 KiB before `JSON.parse`. The constant is now `PAYLOAD_MAX_BYTES`. The receive and the arrival share this reader. Test: "BE-SEC-03: a payload of 16 KiB + 1 byte in multibyte characters is refused with 422" (red first), plus a boundary case at exactly 16 KiB that passes the size check.
 
 ### BE-SEC-04 Low: objects with no row after a crash
 
 - Path: `apps/api/src/modules/application/qc/incoming/incoming.service.ts:872` (store) and `:1049` (discard after a replay or a failure).
 - Evidence: the replay lookup runs before the store (`:869` for the lookup, `:872` for the store). The code does not store on a replay. Losers of a parallel identical race store objects and discard them in the same request (`:1049`, and the `.catch` after `settleMutation`). Nothing is durable until the transaction commits. If the process stops between `put` and discard, the objects stay in storage with no attachment row. The objects are not reachable from the app. The cost is storage only.
 - Fix: add a sweep job for `qc-attachments/incoming/` keys with no `qc_attachments` row and an age above one day. Or accept the risk with a documented owner decision.
+- Disposition: RISK ACCEPTED. The same design as the arrival. `docs/modules/qc/arrival-sj-document/api.md` accepts it as "accepted low risk" (README → Clarifications). No sweep job is in scope.
+- Remediation: none in code. The objects are not reachable from the app, and the cost is storage only.
 
 ### BE-SEC-05 Low: memory per request before the part checks
 
 - Path: `apps/api/src/modules/application/qc/incoming/internal/incoming-multipart.shared.ts:58`.
 - Evidence: `parseBody({ all: true })` buffers every part, up to 100 MiB plus 1 MiB (`multipartFilesBodyLimit`). The unknown-part check and the payload checks run after the buffer exists. The route needs `requirePerm`, so only a permitted actor reaches it. Parallel requests from permitted actors multiply the memory. The control matches the existing upload pattern.
 - Fix: accept the risk with a note in the module doc, or add a per-actor concurrency limit for multipart writes. A streaming parser is a larger change.
+- Disposition: RISK ACCEPTED. The same buffering as the existing arrival route. The request body is capped by `bodyLimit` (101 MiB) before the parse (S06, S22). A streaming parser is out of scope.
+- Remediation: none in code.
 
 ## Open verification item (not counted)
 
 - `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival-lock.shared.ts:33`: when Redis fails, `withArrivalLock` continues without the lock. Identical parallel arrivals then depend on the database for one effect. I did not verify the database key path for that case in this launch. Verify in the next launch with the RW-SF3 test and a Redis outage test.
+- Disposition: BY DESIGN. `docs/modules/qc/arrival-sj-document/api.md` states: "A Redis outage does not stop the command: the transaction stays the authority." The transaction locks the PO and the shipment and checks the replay and `arrived_on` again (D12, D14).
 
 ## Checked, no issue
 
@@ -125,4 +140,4 @@ Routes reviewed: 3 mutating routes in scope and their siblings in the same modul
 
 ## Tests not run
 
-This launch did not run tests, `bun run check:security`, or `bun run check:audit`. The task forbade the scan in this launch. The findings come from reading the code only.
+The fix launch ran the tests of `src/test/qc`, `src/test/purchase`, and `src/test/inventory/fg` (2685 pass, 0 fail), typecheck, `check:conventions`, `check:arch`, and `check:parity`. It did not run `bun run check:security` or `bun run check:audit`. The orchestrator runs `check:security`. `check:audit` was not run because no dependency changed.
