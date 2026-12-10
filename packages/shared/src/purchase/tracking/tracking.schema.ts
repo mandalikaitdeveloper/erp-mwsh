@@ -231,7 +231,10 @@ export const RequestPurchaseTrackingArrivalSchema = z.strictObject({
   qc_warehouse_slug: StockSlugSchema,
   // BR2: Tandai Tiba accepts an empty SJ number and an empty SJ date. A blank SJ number counts as absent.
   sj_number: z.string().trim().max(100, "Nomor SJ maksimal 100 karakter").transform((value) => (value === "" ? null : value)).nullable().optional(),
-  sj_date: StockBusinessDateSchema.nullable().optional(),
+  // An empty or blank SJ date (an empty date field) counts as null; any other value must be a valid date.
+  sj_date: z
+    .union([z.string().trim().max(0).transform(() => null), StockBusinessDateSchema, z.null()])
+    .optional(),
   notes: StockNotesSchema.optional(),
 });
 export type RequestPurchaseTrackingArrivalDTO = z.input<typeof RequestPurchaseTrackingArrivalSchema>;

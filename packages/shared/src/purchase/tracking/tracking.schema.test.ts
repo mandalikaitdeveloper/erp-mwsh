@@ -527,6 +527,18 @@ describe("arrival command contract (receipt flow)", () => {
     expect(RequestPurchaseTrackingArrivalSchema.parse({ ...body, sj_number: "" }).sj_number == null).toBe(true);
   });
 
+  test("arrival: sj_date \"\" parses as null", () => {
+    const result = RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_date: "" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.sj_date).toBeNull();
+  });
+
+  test("arrival: sj_date \"   \" parses as null", () => {
+    const result = RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_date: "   " });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.sj_date).toBeNull();
+  });
+
   test("request bounds: SJ number 100, notes 2000, revision at least 1, calendar dates only", () => {
     expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_number: "x".repeat(101) }).success).toBe(false);
     expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_number: "x".repeat(100) }).success).toBe(true);
