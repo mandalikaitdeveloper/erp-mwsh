@@ -55,9 +55,6 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
-  useEffect(() => {
-    if (receiveLanded) setDialog(current => (current === "receive" ? null : current));
-  }, [receiveLanded]);
   const [correction, setCorrection] = useState<IncomingCorrectionTarget | null>(null);
   const cancel = useIncomingCancel(incoming.slug);
   const correct = useIncomingCorrect(incoming.slug);
@@ -288,7 +285,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
       {dialog === "handover" && has(PERMISSIONS.qc.handoverWrite) && handoverRead && <HandoverEditor open onOpenChange={close} sourceIncoming={incoming} />}
-      <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} receive={receive} reload={recovery.reload} canPreview={categoryRead} />
+      <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={recovery.reload} canPreview={categoryRead} />
       <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
       {correction?.kind === "COUNT" && (
         <IncomingCountCorrectionDialog open onOpenChange={(open) => { if (!open) setCorrection(null); }} incoming={incoming} target={correction} />
@@ -358,18 +355,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     setSaved("refreshing");
   });
 
-  // A received Incoming answers an uncertain receive: the attempt ends as a confirmed success, so no resend can commit it again.
-  const landed = detail.data !== undefined && detail.data.status !== "AWAITING_RECEIPT" && detail.data.status !== "CANCELLED";
-  const incomingNumber = detail.data?.incoming_number;
   const [receiveLanded, setReceiveLanded] = useState(false);
-  useEffect(() => {
-    if (!landed || receiveSlot.attempt?.phase !== "uncertain") return;
-    receiveSlot.release(receiveSlot.attempt.key, true);
-    // The discard resets the local outcome of the attempt, so the dialog never reads it as still uncertain.
-    receive.discard();
-    notify({ title: "QC Incoming", message: `Incoming ${incomingNumber} diterima.` });
-    setReceiveLanded(true);
-  }, [landed, incomingNumber, receiveSlot.attempt, receiveSlot.release, receive.discard, notify]);
 
   useEffect(() => {
     if (hideDetail) {
@@ -382,11 +368,21 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
       setAccessEnded(false);
     }
   }, [hideDetail, detail.isSuccess, saved]);
+  // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
+  // confirmed success, so no resend can commit it again (FS12-1).
   const reload = async () => {
     const result = await detail.refetch();
     if (result.isSuccess) {
       setSaved(null);
       setReceiveStale(false);
+      const attempt = receiveSlot.get();
+      if (attempt?.phase === "uncertain" && result.data.status !== "AWAITING_RECEIPT" && result.data.status !== "CANCELLED") {
+        receiveSlot.release(attempt.key, true);
+        // The discard resets the local outcome of the attempt, so the dialog never reads it as still uncertain.
+        receive.discard();
+        notify({ title: "QC Incoming", message: `Incoming ${result.data.incoming_number} diterima.` });
+        setReceiveLanded(true);
+      }
     }
     return result.isSuccess;
   };
