@@ -170,10 +170,10 @@ items until S4; Prodev supply = 0 until S9; RM_ENGINE mode stops between S3b-1 a
 | BR19 | The RM Recommendation contract identifies an item by `item_id` in requests and paths. Responses show `item_id`, `sku`, `item_type`, and the item name. The screens show "SKU" | S8 BR18 pattern | contract | implemented (S3b-1) |
 | BR20 | Permission keys stay. Finalize, unfinalize, run, adjust, horizon settings, buffer, report, CSV, and print keep their behavior on items | In place decision | route, service | implemented (S3b-1) |
 | BR21 | Readers outside this module that read RM planning rows keep the old key until their slice: Discontinue, Prodev (S9), Purchase (S4). The note column of Forecast Discontinue shows the old RM note as read-only text until S9: no edit and no history (the note endpoints take an item) | Decision item 7; user, 2026-12-09 (build) | service, web | implemented (S3b-1) |
-| BR22 | S3b-2, RM_ENGINE mode (`fg_forecast_active` = false): the run plans RM items and FG items with "Rencanakan Pembelian". It writes item-keyed `rm_forecasts`, `rm_safety_stocks`, and model decisions | User, 2026-12-09 ("Dua mode") | service, worker | planned |
+| BR22 | S3b-2, RM_ENGINE mode (`fg_forecast_active` = false): the run plans RM items and FG items with "Rencanakan Pembelian". It writes item-keyed `rm_forecasts`, `rm_safety_stocks`, and model decisions. With FG Forecast active the run answers 409 `RM_RUN_FG_FORECAST_ACTIVE` and enqueues nothing (FG mode needs no run, BR4) | User, 2026-12-09 ("Dua mode"); ARC, 2026-12-10 (409) | route, service, worker | planned |
 | BR23 | S3b-2: the usage of an RM item in month M = its item issuance of every channel + the FG item issuance of every channel × the item recipe (issuance-mode BR8 on items) | Issuance-mode BR8 | service | planned |
 | BR24 | S3b-2: the usage of an FG item with "Rencanakan Pembelian" = its own item issuance of every channel + its usage as a component (BR23) | User, 2026-12-09 (D8 engine) | service | planned |
-| BR25 | Each planned item has at most one forecast parameter row (z value, total need horizon, safety %). The horizon edits write it in S3b-1; the z value and safety % edits in S3b-2 | ADR 0029; `schema.prisma:2614` | service, DB | planned |
+| BR25 | Each planned item has at most one forecast parameter row (z value, total need horizon, safety %). The horizon edit writes it (S3b-1); the safety % edit writes it (S3b-2). The run reads the z value of the row or the default; no endpoint edits the z value (as on `main`) | ADR 0029; `schema.prisma:2655` | service, DB | planned |
 | BR26 | S3b-2: an Others item is forecast by hand only (issuance-mode BR15). The buffer applies as today (buffer apply BA1–BA9) | Existing rules | service | planned |
 | BR27 | S3b-2: a FINALIZED item forecast row never changes on a run (as today) | Existing rule | service | planned |
 
@@ -217,8 +217,9 @@ Numbers assume need horizon 1, Open PO 0, and no override, unless the row says o
 | AC30 | BR26 | Given Others RM item O1, when a global RM run runs, then O1 gets no computed row | - | service test |
 | AC31 | BR27 | Given a FINALIZED `rm_forecasts` item row of R1 for 2027-01, when the RM run runs for 2027-01, then the row does not change | - | service test |
 | AC32 | BR3, BR22 | Given an old `rm_forecasts` row of RM X and an item row of R1 for 2027-01, when the planner opens Master RM in RM_ENGINE mode, then only R1 shows and totals count only R1 | `/forecast/rm` | service test |
+| AC33 | BR22 | Given FG Forecast active, when a planner with `forecast:rm:run` posts `/forecast/rm/run`, then the API answers 409 `RM_RUN_FG_FORECAST_ACTIVE` and no job is enqueued | `/forecast/rm` | route test |
 
-QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC17b, AC26b), white box BR1–BR21; S3b-2 black box AC27–AC32, white box BR22–BR27.
+QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC17b, AC26b), white box BR1–BR21; S3b-2 black box AC27–AC33, white box BR22–BR27.
 
 ## Abuse cases
 
@@ -237,7 +238,7 @@ QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC17b, AC26b), 
 | C1 | Problem and outcome | Clear | This README |
 | C2 | Actors, permissions, scope | Clear | Existing keys (BR20) |
 | C3 | Scope and non-goals | Clear | User, 2026-12-09 (split, PO gap) |
-| C4 | Rules and examples | Clear | BR1–BR27, AC1–AC32 |
+| C4 | Rules and examples | Clear | BR1–BR27, AC1–AC33 |
 | C5 | Data, lifecycle, delete | Clear | BR2 (ADR 0029; params Cascade, history Restrict) |
 | C6 | States and transitions | Clear | DRAFT, ADJUSTED, FINALIZED; sign-off stages unchanged (BR14) |
 | C7 | UX flow and list mode | Partial | Same screens and list modes; "Di QC" removed; anchor section removed; wording SKU. `ui.md` in design |
@@ -246,7 +247,7 @@ QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC17b, AC26b), 
 | C10 | Non-functional | Clear | Dev volume: 464 RM, 242 Work Orders |
 | C11 | Impact on modules and contract | Clear | BR15, BR21; `@erp/shared` `forecast/rm` |
 | C12 | Terminology | Clear | Item, SKU, FG item, RM item (`docs/product-context.md`) |
-| C13 | Completion signal | Clear | AC1–AC32; release gate with ID1–ID8 |
+| C13 | Completion signal | Clear | AC1–AC33; release gate with ID1–ID8 |
 
 ## Clarifications
 
@@ -277,6 +278,12 @@ QA scope: report needed per PR: S3b-1 black box AC1–AC26 (with AC17b, AC26b), 
 - Decision (ARC, T13, no question): AC16 expected 404 for the removed anchor path; `GET /:item_id` catches it and answers 422 (UUID validation). A placeholder route only for a 404 is not allowed (flow §6.2 step 3), so AC16 now expects 422 and no anchor data.
 - Finding (CODE review fe r1, slice 3 F1): the Review Work Order dialog called the Purchase candidate approve and correction endpoints, which stay on RM until S4. Q: approve and correction of item Work Orders? → A: item endpoints under `/forecast/rm` with the same keys. Applied: BR13, AC17b, `api.md`.
 - Finding (T19): Forecast Discontinue reuses `RmNoteCell`, and the note endpoints now take `item_id`, so a Discontinue note edit would fail until S9. Q: Discontinue notes until S9? → A: read-only until S9 (text only, no edit or history). Applied: BR21, AC26b, `staging` gaps.
+
+### Session 2026-12-10 (S3b-2 plan, codebase check)
+
+- Finding: `api.md` and `flow.md` said "FG Forecast active → 409 as today". On `main` (`fc032c5c9^:…/rm-forecast.run.shared.ts:150,204`) the run also ran in FG mode (`BOM_ONLY`, MAE safety); only the web hid Run. Decision (ARC, confirmed in the S3b-2 start bundle): on items FG mode needs no run (BR4 computes the need on read), so the run answers 409 with FG Forecast active. Applied: BR22, AC33, `api.md`, `flow.md`.
+- Finding: BR25 said S3b-2 edits the z value. On `main` no endpoint writes `raw_material_forecast_params.z_value`; the run reads the row value or `DEFAULT_RM_Z_VALUE`. Decision (ARC): keep it read-only; only safety % gets an editor (`/safety-percentage`). Applied: BR25.
+- Finding: the S3b-1 migration `20261209120000_rm_planning_item_key` already re-keyed `raw_material_forecast_params` (`item_id` unique). S3b-2 adds no migration. Weak point 4 is history.
 
 ## Ready
 

@@ -54,7 +54,7 @@ sequenceDiagram
     participant Q as worker (BullMQ, RM_FORECAST_RUN)
     participant D as Postgres
     P->>A: POST /forecast/rm/run (item_id?)
-    A->>A: requirePerm forecast:rm:run; FG Forecast active → 409 (as today)
+    A->>A: requirePerm forecast:rm:run; FG Forecast active → 409 RM_RUN_FG_FORECAST_ACTIVE (new, AC33)
     A->>Q: enqueue {request with item_id?, actor}; lock as today
     Q->>D: planned items, not Others (BR22, BR26)
     Q->>D: usage: item_issuances (RM, every channel) + FG item issuance × item recipe (BR23, BR24)

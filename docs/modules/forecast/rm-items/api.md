@@ -51,9 +51,9 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/run` | S3b-1 (until S3b-2): answers 409 `RM_ENGINE_NOT_ON_ITEMS` before any enqueue; the worker refuses a queued job without a write | `forecast:rm:run` | 409 | 401, 403, 409 | planned (S3b-1) |
-| POST | `/run` | body `item_id?` replaces `rm_slug?`; plans items per BR22–BR24; FG Forecast active → 409 as today | `forecast:rm:run` | 202 | 401, 403, 404, 409, 422 | planned (S3b-2) |
-| GET | `/run/:jobId` | result skipped fields name the SKU (`skipped_items`) | `forecast:rm:run` | 200 | 401, 403, 404 | planned (S3b-2) |
+| POST | `/run` | S3b-1 (until S3b-2): answers 409 `RM_ENGINE_NOT_ON_ITEMS` before any enqueue; the worker refuses a queued job without a write | `forecast:rm:run` | 409 | 401, 403, 409 | implemented (S3b-1); removed in S3b-2 |
+| POST | `/run` | body `item_id?` replaces `rm_slug?`; plans items per BR22–BR24; FG Forecast active → 409 `RM_RUN_FG_FORECAST_ACTIVE`, nothing enqueued (new, AC33; `main` ran in FG mode) | `forecast:rm:run` | 202 | 401, 403, 404, 409, 422 | planned (S3b-2) |
+| GET | `/run/:jobId` | result field `skipped_rms` renamed `skipped_items` (SKUs); `processed_rm_count` and `skipped_rm_count` keep their names and count items | `forecast:rm:run` | 200 | 401, 403, 404 | planned (S3b-2) |
 
 ## Notes (`note/note.route.ts`)
 
@@ -85,6 +85,7 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 | 404 | `NOT_FOUND` | `item_id` is unknown, in Trash, or not planned (BR1: an FG item without "Rencanakan Pembelian") | implemented (S3b-1) |
 | 409 | `CONFLICT` | note or Work Order `version` changed; a unit is DIAJUKAN or DIRILIS (wo-signature BR22) | existing rules |
 | 409 | `ITEM_HAS_FORECAST` | permanent delete of an item with planning history (`item` Trash) | implemented (S3b-1) |
+| 409 | `RM_RUN_FG_FORECAST_ACTIVE` | POST `/run` with FG Forecast active; message "Run RM hanya untuk mode RM Issuance. Forecast FG sedang aktif." (BR22, AC33) | planned (S3b-2) |
 | 422 | `VALIDATION_ERROR` | body out of range (existing rules) | existing rules |
 
 ## Contract changes
@@ -95,3 +96,4 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 | 2026-12-09 | `/workorder/:item_id/approve`, `/workorder/:item_id/correction` added (reused Purchase candidate schemas) | no (additive) | implemented (S3b-1) |
 | 2026-12-09 | `/anchor-groups/*` removed | yes, web app only, same PR | implemented (S3b-1) |
 | 2026-12-09 | `KERTAS_TESTER_SKU_PREFIXES`, `EXCLUDED_FORECAST_SKUS` in `@erp/shared` | no (additive) | implemented (S3b-1) |
+| 2026-12-10 | `ResponseForecastRmRunSchema.skipped_rms` → `skipped_items` (run result) | yes, web app only, same PR | planned (S3b-2) |
