@@ -15,7 +15,7 @@ const data: Row[] = [
     { code: "FG002", qty: 5 },
 ];
 
-test("AC25/AC26: the table box creates its own stacking context", () => {
+test("BR11 guard: the table box creates its own stacking context", () => {
     render(
         <DataTable tableId="stacking" columns={columns} data={data} page={1} pageSize={25} total={2}
             onPageChange={() => {}} onPageSizeChange={() => {}} />
