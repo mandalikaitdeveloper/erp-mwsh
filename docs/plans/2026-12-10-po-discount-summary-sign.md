@@ -54,6 +54,7 @@ Modules: [purchase/po-discount](../modules/purchase/po-discount/README.md)
 | build | T1 | claude:opus-5-5 | ef111a377 → 802e377a3 | `bun run --cwd apps/web test:ui -- po-wizard-summary + po-editor.wizard.integration + po-editor.wo-single-approval.integration`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | 0, 0 | 48 passed; tsc clean; live step 4 shows "Diskon: − Rp50.000" |
 | security | T1 | claude:opus-5-5 | 802e377a3 → 2nd evidence commit | `bun run check:security -- --base ef111a377 --head HEAD` | 0 | security-quality: PASS (5 changed files, 1 security scope(s)) |
 | CODE r1 | T1 | codex:gpt-6-luna medium | 7f8eff5e9 | `codex exec -s read-only` | 0 | APPROVED, 0 findings |
+| history split | T1 | claude:opus-5-5 | 802e377a3 → 0d47baeda + d588d7101 | `bun run check:plan-gate` | 0 | plan-gate: ok. The fix commit held the plan and the code; the plan now comes first (same trees). Old → new: 802e377a3 → d588d7101, 415afd11b → 5f2addb22, a815b1d05 → 7d381c2e9, 7f8eff5e9 → 38f06c912, bcf647835 → 7cc4f1487 |
 
 ## Record
 
