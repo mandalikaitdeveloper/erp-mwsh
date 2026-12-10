@@ -149,7 +149,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
 
     // The detail replaces this page in the history, so the back button never reopens a finished form.
     const done = (message: string) => {
-        notify({ title: "Pelacakan PO", message });
+        notify({ title: "PO Tracking", message });
         allowClose.current = true;
         onOpenChange(false);
     };

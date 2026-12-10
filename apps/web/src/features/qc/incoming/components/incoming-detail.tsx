@@ -30,7 +30,7 @@ import {
   QCStatusBadge,
   QCTimeline,
   formatAuditTime,
-  formatBusinessDate,
+  formatBusinessDate, formatSjDate, formatSjNumber,
 } from "@/features/qc/components/qc-ui";
 import { IncomingLotHistory, IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
@@ -128,7 +128,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, decisionOpen, allo
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <QCField label="Surat Jalan">
-              {incoming.sj_number} · {formatBusinessDate(incoming.sj_date)}
+              {formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}{(!incoming.sj_number || !incoming.sj_date) && <span className="block text-[11px] text-muted-foreground">Diisi gudang saat Terima Fisik</span>}
             </QCField>
             <QCField label="PO">
               {categoryRead ? (

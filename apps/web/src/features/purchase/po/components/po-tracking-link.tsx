@@ -23,7 +23,7 @@ export function PoTrackingLink({ po }: { po: ResponsePurchaseOrderDTO }) {
         <Button asChild size="sm" variant="outline">
             <Link to="/purchase/tracking/$poSlug" params={{ poSlug: po.slug }} search={search}>
                 <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                Lihat Pelacakan
+                Lihat PO Tracking
             </Link>
         </Button>
     );

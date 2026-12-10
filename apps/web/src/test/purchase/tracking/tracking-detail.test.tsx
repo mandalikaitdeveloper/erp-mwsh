@@ -204,7 +204,12 @@ describe("TrackingDetail header and actions", () => {
         expect(within(header).getByText("Dipesan")).toBeTruthy();
         expect(within(header).getByText("Belum Dibayar")).toBeTruthy();
         expect(within(header).getByText("Supplier A")).toBeTruthy();
-        expect(within(header).getByRole("navigation", { name: "Bagian Pelacakan PO" }).querySelectorAll("a")).toHaveLength(3);
+        expect(within(header).getByRole("navigation", { name: "Bagian PO Tracking" }).querySelectorAll("a")).toHaveLength(3);
+    });
+
+    test("AC22: the section navigation says PO Tracking", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).toBeTruthy();
     });
 
     test("offers the one primary action on a writable active PO", () => {
@@ -300,7 +305,7 @@ describe("pending shipment outcome", () => {
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
         expect(resendMock).toHaveBeenCalledTimes(1);
         expect(resendMock.mock.calls[0]?.[0]).toMatchObject({ key: attempt.key, payload: attempt.payload });
-        expect(toasts.mock.calls).toEqual([[{ title: "Pelacakan PO", message: "Pengiriman ditambahkan." }]]);
+        expect(toasts.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
         expect(store.get(errorAtom).message).toBe("");
     });
 
@@ -395,7 +400,7 @@ describe("shipment save hand-off between the page and the real sheet", () => {
 
         expect(submitMock).toHaveBeenCalledTimes(1);
         expect(submitMock.mock.calls[0]?.[0]).toMatchObject({ poSlug: "po-a", body: { items: [{ po_item_slug: "item-a", quantity: 5 }] } });
-        expect(toasts.mock.calls).toEqual([[{ title: "Pelacakan PO", message: "Pengiriman ditambahkan." }]]);
+        expect(toasts.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
         expect(store.get(errorAtom).message).toBe("");
         expect(screen.queryByText(SAVED_STALE_TEXT)).toBeNull();
     });
@@ -408,7 +413,7 @@ describe("shipment save hand-off between the page and the real sheet", () => {
 
         const toasts = await saveNewShipment(store);
 
-        expect(toasts.mock.calls).toEqual([[{ title: "Pelacakan PO", message: "Pengiriman ditambahkan." }]]);
+        expect(toasts.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
         expect(store.get(errorAtom).message).toBe("");
         const section = within(screen.getByRole("region", { name: "Pengiriman" }));
         expect(section.getByText(SAVED_STALE_TEXT)).toBeTruthy();

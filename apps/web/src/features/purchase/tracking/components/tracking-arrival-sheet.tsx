@@ -73,7 +73,7 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment }: T
                 sj_files: values.sj_files,
                 packing_list_files: values.packing_list_files,
             });
-            notify({ title: "Pelacakan PO", message: `${label} ditandai tiba. Dokumen QC ${result.qc_incoming.code} dibuat.` });
+            notify({ title: "PO Tracking",message: `${label} ditandai tiba. Dokumen QC ${result.qc_incoming.code} dibuat.` });
             onOpenChange(false);
         } catch (error) {
             if (!(error instanceof ApiClientError)) {

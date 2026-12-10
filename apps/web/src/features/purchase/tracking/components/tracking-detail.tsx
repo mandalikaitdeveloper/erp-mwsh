@@ -111,7 +111,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
                 actions={mode === "EDIT" && writable && pendingShipment === null && detail.items.some((item) => item.shippable_qty > 0) ? <Can perm={TRACKING_WRITE}><Button onClick={() => onShipmentEditorChange({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
                 sections={[{ id: "tracking-items", label: "Item PO" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
-                navigationLabel="Bagian Pelacakan PO"
+                navigationLabel="Bagian PO Tracking"
             />
 
             {!detail.tracking_available && (
@@ -162,7 +162,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
 export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO };
 
 export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
-    usePageTitle("Pelacakan PO");
+    usePageTitle("PO Tracking");
     const query = useTrackingDetail(poSlug);
     const scope = useTrackingAuthScope();
     const queryClient = useQueryClient();
