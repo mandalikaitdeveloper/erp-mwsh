@@ -91,9 +91,10 @@ QA final security review, delta `3415b1c7d..87173a0f4` (CODE be r1 and r2 fixes,
 Result: no finding.
 
 `check:security`: PASS at `b32925344` (baseline, 66 files, 2 scopes).
+QA final review: Codex gpt-6-luna medium, r1 REVISE at `d95dfa377` (F1 medium accepted, fixed in the ledger; F2 low accepted → Q3), record `docs/reviews/2026-12-10-item-s3b2-rm-engine-qa-r1.md`.
 CODE review (another model family): Codex gpt-6-luna medium. Tracks: fe r1 REVISE → r2 APPROVED; be r1 (lows) → r2 REVISE → r3 APPROVED.
 Whole branch: r1 at `b32925344`, only F1 low (Postman text), counts APPROVED; fixed in `93539aa70`. Record: `docs/reviews/2026-12-10-item-s3b2-rm-engine-code-branch-r1.md`.
-Self-review rows in the ledger: `self-review SA`, `self-review ARC` (`1ad893cf2`), `self-review FE` (`7e0d5a7fc`), `self-review BE` (`3415b1c7d`); `self-review QA` is added with this report.
+Self-review rows in the ledger: `self-review SA` (hand-off note in README `## Ready`, `00fe8571c`; QA final review r1 F1), `self-review ARC` (`1ad893cf2`), `self-review FE` (`7e0d5a7fc`), `self-review BE` (`3415b1c7d`); `self-review QA` is added with this report.
 
 ## Findings
 
@@ -101,6 +102,7 @@ Self-review rows in the ledger: `self-review SA`, `self-review ARC` (`1ad893cf2`
 |---|---|---|---|---|---|
 | Q1 | low | BB19 (live S3) | `ui.md:25-26` names the skipped SKU list "Item yang dilewati". The dialog uses that text only as the `aria-label` of the list (`run-dialog.tsx:169`); a sighted user sees the SKUs with no caption below "N RM diproses, M dilewati". The counts line gives the context, so the meaning is clear. Decision: (a) FE adds a visible caption, or (b) ARC states in `ui.md` that it is the accessible name. | ARC (decision), then FE or ARC | open |
 | Q2 | low | Security review | The be evidence Re-review predates the CODE be fixes `cdf0b32bd` and `87173a0f4`. CODE be r3 approved that delta. | BE | closed by the QA final security review of that delta (Security review section) |
+| Q3 | low | QA final review r1 F2 | `resolveEmptyBatchOutcome` (`apps/api/src/modules/application/forecast/rm/internal/rm-forecast.run.shared.ts:454-458`) names a wrong cause when every eligible item row of a global run is corrupt. With no readable SKU, `skippedSkus` is empty and `0 === 0` selects "Semua RM dilewati karena system ratio di luar batas … (0 RM)". With readable SKUs, it reads "0 RM tanpa pemakaian …, 0 RM dengan system ratio …". The counts are right; the message is wrong. `cdf0b32bd` made the empty-list case reachable. No live seed path (needs an invalid byte sequence in an item row). | BE | open (fix dispatch by the orchestrator, test-first) |
 
 Note (not a finding): the run dialog reads "2 RM diproses" while one of the two items is FG `QA3B2-C`. `ui.md:25` and `api.md:57` keep the RM wording and the `*_rm_count` names on purpose (L516).
 
