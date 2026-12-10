@@ -4,7 +4,7 @@ import { ResponseDiscontinueFgSchema, ResponseDiscontinueLossSchema } from "@erp
 import { getLoss, listFg, resetAnchor, saveAnchor } from "../../../modules/application/forecast/discontinue/discontinue.service.js";
 import {
   ACTOR, PERIOD, cleanupDiscontinue, createAnchorGroup, createFg, createOpenPo, createPrismaCallCounter, createRate, createRm,
-  createSupplier, lockWaiters, setAnchor, setPreferredPrice, setRecipe, setStock, waitUntil,
+  createSupplier, lockWaiters, setAnchor, setPreferredPrice, setQcStock, setRecipe, setStock, waitUntil,
 } from "./discontinue.fixtures.js";
 
 beforeEach(cleanupDiscontinue);
@@ -163,8 +163,8 @@ describe("BR6, BR7 loss check", () => {
 
     // Equivalent FG = 30 ÷ 0.3 = 100; other need = 70.
     expect(loss.rows).toEqual([
-      { rm_slug: anchor.slug, rm_code: anchor.barcode, rm_name: anchor.name, uom: "KG", stock: 150, open_po: 0, need: 30, need_to_buy: 0, remaining: 120, unit_price: 1000, remaining_value: 120000, purchase_value: 0 },
-      { rm_slug: other.slug, rm_code: other.barcode, rm_name: other.name, uom: "KG", stock: 20, open_po: 10, need: 70, need_to_buy: 40, remaining: 0, unit_price: 8000, remaining_value: 0, purchase_value: 320000 },
+      { rm_slug: anchor.slug, rm_code: anchor.barcode, rm_name: anchor.name, uom: "KG", stock: 150, in_qc: 0, open_po: 0, need: 30, need_to_buy: 0, remaining: 120, unit_price: 1000, remaining_value: 120000, purchase_value: 0 },
+      { rm_slug: other.slug, rm_code: other.barcode, rm_name: other.name, uom: "KG", stock: 20, in_qc: 0, open_po: 10, need: 70, need_to_buy: 40, remaining: 0, unit_price: 8000, remaining_value: 0, purchase_value: 320000 },
     ]);
     expect(loss).toMatchObject({ remaining_value: 120000, purchase_value: 320000, missing_prices: 0, anchor_valid: true });
   });
@@ -196,6 +196,40 @@ describe("BR6, BR7 loss check", () => {
 
     await expect(getLoss(active.slug, PERIOD)).rejects.toMatchObject({ statusCode: 404 });
     await expect(getLoss("fdisc-fg-missing", PERIOD)).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe("BR8 loss check with Di QC (AC27)", () => {
+  /** One Discontinue FG whose only recipe RM is the anchor, so the need equals the anchor quantity. */
+  async function seedSingleRm(key: string) {
+    const fg = await createFg(key);
+    const rm = await createRm(key);
+    await setRecipe(fg.id, [{ rm_id: rm.id, quantity: 1 }]);
+    const supplier = await createSupplier(key);
+    await setStock(rm.id, 50);
+    await setQcStock(rm.id, 58);
+    await createOpenPo(key, rm.id, supplier.id, 42);
+    return { fg, rm };
+  }
+
+  test("AC27: need 200 with stock 50, Di QC 58, Open PO 42 gives need to buy 50 and remaining 0", async () => {
+    const { fg, rm } = await seedSingleRm("dq1");
+    await setAnchor(fg.id, rm.id, 200);
+
+    const loss = ResponseDiscontinueLossSchema.parse(await getLoss(fg.slug, PERIOD));
+
+    expect(loss.rows).toEqual([
+      { rm_slug: rm.slug, rm_code: rm.barcode, rm_name: rm.name, uom: "KG", stock: 50, in_qc: 58, open_po: 42, need: 200, need_to_buy: 50, remaining: 0, unit_price: null, remaining_value: null, purchase_value: null },
+    ]);
+  });
+
+  test("AC27: need 80 with the same supply gives need to buy 0 and remaining 28", async () => {
+    const { fg, rm } = await seedSingleRm("dq2");
+    await setAnchor(fg.id, rm.id, 80);
+
+    const loss = ResponseDiscontinueLossSchema.parse(await getLoss(fg.slug, PERIOD));
+
+    expect(loss.rows[0]).toMatchObject({ in_qc: 58, need: 80, need_to_buy: 0, remaining: 28 });
   });
 });
 

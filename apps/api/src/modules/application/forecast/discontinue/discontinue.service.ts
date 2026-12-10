@@ -3,7 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import { loadOperationalRmStock } from "../internal/forecast.stock.shared.js";
+import { loadOperationalRmStock, loadQcRmStock } from "../internal/forecast.stock.shared.js";
 import { fetchOpenPoQuantityMap } from "../rm/internal/rm-open-po.shared.js";
 import { computeAnchorNeeds, computeLossRow, sumLoss } from "./discontinue.calc.utils.js";
 import {
@@ -74,8 +74,9 @@ export const getLoss = async (
     const recipe = recipes.get(fg.id) ?? [];
     const anchor = anchors.get(fg.id) ?? null;
     const rmIds = recipe.map((rm) => rm.rm_id);
-    const [stock, openPo, prices] = await Promise.all([
+    const [stock, inQc, openPo, prices] = await Promise.all([
         loadOperationalRmStock(db, rmIds, period.month, period.year),
+        loadQcRmStock(db, rmIds, period.month, period.year),
         fetchOpenPoQuantityMap(db, rmIds),
         loadUnitPricesIdr(db, rmIds),
     ]);
@@ -87,6 +88,7 @@ export const getLoss = async (
         uom: rm.uom,
         ...computeLossRow({
             stock: stock.get(rm.rm_id) ?? 0,
+            inQc: inQc.get(rm.rm_id) ?? 0,
             openPo: openPo.get(rm.rm_id) ?? 0,
             need: needs.needs.get(rm.rm_id) ?? new Prisma.Decimal(0),
             unitPrice: prices.get(rm.rm_id) ?? null,

@@ -70,6 +70,25 @@ export const supplierCoverageCtes = (items: Prisma.Sql): Prisma.Sql => Prisma.sq
         LEFT JOIN coverage_corrections cc ON cc.po_item_id = coverage_item.id
     )`;
 
+/**
+ * BR6 (forecast Open PO): the received quantity of COUNT lots that QC has not counted yet, per PO item. The physical
+ * receipt leaves the forecast Open PO at `Terima Fisik`; the QC count adds it to the supplier coverage (BR3, BR4).
+ * Callers pass a constant identifier, never request input. One fragment for every reader (note N3).
+ */
+export const uncountedReceiptsCte = (items: Prisma.Sql): Prisma.Sql => Prisma.sql`
+    uncounted_receipts AS (
+        SELECT lot.po_item_id, SUM(lot.received_qty) AS uncounted_received_qty
+        FROM qc_lots lot
+        JOIN qc_incomings lot_incoming ON lot_incoming.id = lot.incoming_id
+        LEFT JOIN qc_incoming_corrections receive_correction
+            ON receive_correction.lot_id = lot.id AND receive_correction.kind = 'RECEIVE'
+        WHERE lot.po_item_id IN (SELECT id FROM ${items})
+          AND lot_incoming.coverage_rule = 'COUNT'
+          AND lot.counted_at IS NULL
+          AND receive_correction.id IS NULL
+        GROUP BY lot.po_item_id
+    )`;
+
 type CoverageSqlRow = {
     po_id: string;
     po_item_id: string;
@@ -121,14 +140,13 @@ async function loadCoverage(db: SupplierCoverageDb, scope: Prisma.Sql): Promise<
             WHERE ${scope}
         ),
         ${supplierCoverageCtes(SCOPED_ITEMS)},
+        ${uncountedReceiptsCte(SCOPED_ITEMS)},
         qc_lot_totals AS (
             SELECT
                 lot.po_item_id,
                 SUM(lot.good_qty + lot.hold_qty + lot.reject_qty) AS in_qc_qty,
                 SUM(lot.hold_qty) AS hold_qty,
-                SUM(CASE WHEN receive_correction.id IS NULL THEN lot.received_qty ELSE 0 END) AS received_qc_qty,
-                SUM(CASE WHEN receive_correction.id IS NULL AND lot_incoming.coverage_rule = 'COUNT' AND lot.counted_at IS NULL
-                    THEN lot.received_qty ELSE 0 END) AS uncounted_received_qty
+                SUM(CASE WHEN receive_correction.id IS NULL THEN lot.received_qty ELSE 0 END) AS received_qc_qty
             FROM qc_lots lot
             JOIN qc_incomings lot_incoming ON lot_incoming.id = lot.incoming_id
             LEFT JOIN qc_incoming_corrections receive_correction
@@ -164,11 +182,12 @@ async function loadCoverage(db: SupplierCoverageDb, scope: Prisma.Sql): Promise<
             COALESCE(lt.received_qc_qty, 0)::numeric AS received_qc_qty,
             COALESCE(lt.in_qc_qty, 0)::numeric AS in_qc_qty,
             COALESCE(lt.hold_qty, 0)::numeric AS hold_qty,
-            COALESCE(lt.uncounted_received_qty, 0)::numeric AS uncounted_received_qty,
+            COALESCE(ur.uncounted_received_qty, 0)::numeric AS uncounted_received_qty,
             COALESCE(st.shipped_qty, 0)::numeric AS shipped_qty
         FROM coverage_scope scope
         JOIN supplier_coverage sc ON sc.po_item_id = scope.id
         LEFT JOIN qc_lot_totals lt ON lt.po_item_id = scope.id
+        LEFT JOIN uncounted_receipts ur ON ur.po_item_id = scope.id
         LEFT JOIN qc_allocations qa ON qa.po_item_id = scope.id
         LEFT JOIN shipped_totals st ON st.po_item_id = scope.id
         ORDER BY scope.po_id, scope.id
