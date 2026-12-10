@@ -2,6 +2,7 @@ import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomi
 import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
 import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
 import { warehouseDestinationKind } from "../../../../../lib/warehouse-destination.js";
+import { isActivePairFg } from "../../internal/destination-warehouse.shared.js";
 import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
     nextQcNumbers,
@@ -172,9 +173,9 @@ export async function resolveArrivalDestinations(
     const itemBySlug = new Map(input.items.map((item) => [item.slug, item]));
     const rms = await tx.rawMaterial.findMany({
         where: { id: { in: input.items.map((item) => item.rm_id) } },
-        select: { id: true, paired_fg_id: true, paired_fg: { select: { deleted_at: true } } },
+        select: { id: true, paired_fg_id: true, paired_fg: { select: { status: true, deleted_at: true } } },
     });
-    const kertasTesterIds = new Set(rms.filter((rm) => rm.paired_fg_id !== null && rm.paired_fg?.deleted_at === null).map((rm) => rm.id));
+    const kertasTesterIds = new Set(rms.filter((rm) => rm.paired_fg_id !== null && isActivePairFg(rm.paired_fg)).map((rm) => rm.id));
     for (const [index, override] of input.overrides.entries()) {
         const item = itemBySlug.get(override.po_item_slug);
         if (!item) {
@@ -198,6 +199,7 @@ export type ReceiveDestinationRow = {
     po_item_slug: string;
     rm_id: string;
     stored_warehouse_id: string | null;
+    stored_kind: QCDestinationKind | null;
     requested_slug: string | undefined;
     // Index of the request row, for the error path `items.N.destination_warehouse_slug`.
     index: number;
@@ -222,9 +224,9 @@ export async function resolveReceiveDestinations(tx: QCClient, rows: readonly Re
     })).map((row) => [row.id, row]));
     const rms = await tx.rawMaterial.findMany({
         where: { id: { in: [...new Set(rows.map((row) => row.rm_id))] } },
-        select: { id: true, paired_fg_id: true, paired_fg: { select: { deleted_at: true } } },
+        select: { id: true, paired_fg_id: true, paired_fg: { select: { status: true, deleted_at: true } } },
     });
-    const pairedRmIds = new Set(rms.filter((rm) => rm.paired_fg_id !== null && rm.paired_fg?.deleted_at === null).map((rm) => rm.id));
+    const pairedRmIds = new Set(rms.filter((rm) => rm.paired_fg_id !== null && isActivePairFg(rm.paired_fg)).map((rm) => rm.id));
     const destinations = new Map<string, ArrivalDestination>();
     for (const row of rows) {
         const path = ["items", row.index, "destination_warehouse_slug"];
@@ -233,6 +235,11 @@ export async function resolveReceiveDestinations(tx: QCClient, rows: readonly Re
         const kind = warehouse ? warehouseDestinationKind(warehouse) : null;
         if (!warehouse || kind === null) {
             throw destinationRefused(path, "Gudang tujuan harus gudang STANDARD aktif (tipe RAW_MATERIAL atau FINISH_GOODS)", "WAREHOUSE_STOCK_ROLE_INVALID");
+        }
+        // beb-s2 (D14): a row without a QC change keeps its stored kind. A warehouse that changed its type since the
+        // arrival is refused, so the lot never posts on another kind than the arrival chose.
+        if (row.requested_slug === undefined && kind !== row.stored_kind) {
+            throw destinationRefused(path, "Tipe gudang tujuan berubah sejak kedatangan; pilih gudang tujuan lagi", "WAREHOUSE_STOCK_ROLE_INVALID");
         }
         if (kind === "FG" && !pairedRmIds.has(row.rm_id)) {
             throw destinationRefused(path, "Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif", "QC_DESTINATION_NOT_ALLOWED");

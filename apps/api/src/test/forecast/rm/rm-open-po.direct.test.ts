@@ -66,7 +66,8 @@ describe("AC38: a DIRECT receipt counts as stock of its destination in the RM Re
 
         expect(rm.current_stock).toBe(110);
         expect(rm.open_po_quantity).toBe(40);
-        expect(rm.in_qc_quantity ?? 0).toBe(0);
+        expect(rm.in_qc_quantity).toBeDefined();
+        expect(rm.in_qc_quantity).toBe(0);
         // max(0, 200 − 110 − 40 − 0) = 50 kg
         expect(rm.recommendation_quantity).toBe(50);
     });

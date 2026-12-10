@@ -2,7 +2,8 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { Prisma, type QCDestinationKind, type QCIncomingCoverageRule, type QCIncomingStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
-import { listDestinationWarehouseOptions, warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { listDestinationWarehouseOptions } from "../internal/destination-warehouse.shared.js";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -618,7 +619,7 @@ async function storedReplay(idempotency: QCIdempotency, access: ReplayAccess): P
 // ─── Read ────────────────────────────────────────────────────────────────────
 // FS01-B1 (BR14): the destination select of Terima Fisik. The same list as the Tandai Tiba lookup, read through the shared helper.
 export const listDestinationWarehouses = (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
-    listDestinationWarehouseOptions();
+    listDestinationWarehouseOptions(prisma);
 
 export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
@@ -938,7 +939,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             where: { incoming_id: incoming.id },
             select: {
                 id: true, po_item_id: true, rm_id: true, allocated_qty: true, received_qty: true,
-                destination_warehouse_id: true, po_item: { select: { slug: true } },
+                destination_warehouse_id: true, destination_kind: true, po_item: { select: { slug: true } },
             },
         });
         const itemBySlug = new Map(incomingItems.map((item) => [item.po_item.slug, item]));
@@ -953,6 +954,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                     po_item_slug: row.po_item_slug,
                     rm_id: item.rm_id,
                     stored_warehouse_id: item.destination_warehouse_id,
+                    stored_kind: item.destination_kind,
                     requested_slug: row.destination_warehouse_slug,
                     index,
                 };

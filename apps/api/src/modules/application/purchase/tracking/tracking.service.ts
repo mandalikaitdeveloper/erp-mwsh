@@ -4,7 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { auditIdentityOf, type AuditIdentity } from "../../../../lib/activity-logger.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, hashRequest } from "../../../../lib/idempotency.js";
-import { listDestinationWarehouseOptions } from "../../../../lib/warehouse-destination.js";
+import { listDestinationWarehouseOptions } from "../../qc/internal/destination-warehouse.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -281,7 +281,7 @@ export const list = async (
 // ─── Destination options ─────────────────────────────────────────────────────
 // The select of the Tandai Tiba dialog (BR12, BR13, AC29). The list is shared with the QC lookup (FS01-B1).
 export const listDestinationWarehouses = (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
-    listDestinationWarehouseOptions();
+    listDestinationWarehouseOptions(prisma);
 
 // ─── Detail ──────────────────────────────────────────────────────────────────
 export const detail = async (poSlug: string, actor: Actor, now: Date = new Date()): Promise<ResponsePurchaseTrackingDetailDTO> => {

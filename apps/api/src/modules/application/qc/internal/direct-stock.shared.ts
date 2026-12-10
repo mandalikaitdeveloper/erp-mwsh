@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { AppError, BadRequestError } from "../../../../lib/errors.js";
+import { BadRequestError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries, type StockPostingEntry, type StockPostingResult } from "../../../../lib/stock-ledger.js";
 import { resolvePairedFgs } from "../handover/internal/fg-pair.shared.js";
 import type { QCClient } from "./qc.shared.js";
@@ -30,7 +30,8 @@ export async function directTargets(tx: QCClient, lots: readonly DirectLot[]): P
     const pairs = await resolvePairedFgs(tx, fgLots.map((lot) => lot.rm_id));
     return new Map(lots.map((lot) => {
         // The receive sets the destination of every DIRECT lot (BR14); a missing value is a broken row, not a client error.
-        if (!lot.destination_warehouse_id) throw new AppError("Lot belum memiliki gudang tujuan", 500, "QC_LOT_DESTINATION_MISSING");
+        // A plain Error: errorHandler answers the generic 500 and logs this text (E04).
+        if (!lot.destination_warehouse_id) throw new Error(`DIRECT lot ${lot.id} has no destination warehouse`);
         const fg = kindByItem.get(lot.incoming_item_id) === "FG";
         return [lot.id, {
             kind: fg ? "FG" : "RM",
