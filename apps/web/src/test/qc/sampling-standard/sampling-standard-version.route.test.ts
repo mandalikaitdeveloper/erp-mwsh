@@ -17,11 +17,14 @@ function runGuard(permissions: string[] | null) {
     guard({ context: { store } } as never);
 }
 
-it("T38.2 denies a user without Incoming read", () => {
+it("T38.2 denies a user without any key", () => {
     expect(() => runGuard([])).toThrow(expect.objectContaining({ status: 403 }));
 });
-it("T38.2 allows a user with Incoming read", () => {
-    expect(() => runGuard([PERMISSIONS.qc.incomingRead])).not.toThrow();
+it("T38.2 AC23 denies a user with Incoming read and without the standard read key", () => {
+    expect(() => runGuard([PERMISSIONS.qc.incomingRead])).toThrow(expect.objectContaining({ status: 403 }));
+});
+it("T38.2 BR15 allows a user with only the standard read key", () => {
+    expect(() => runGuard([PERMISSIONS.qc.samplingStandardRead])).not.toThrow();
 });
 it("T38.2 allows the session to finish loading", () => {
     expect(() => runGuard(null)).not.toThrow();

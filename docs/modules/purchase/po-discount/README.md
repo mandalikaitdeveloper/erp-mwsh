@@ -210,6 +210,18 @@ subtotal minus the sum of the discount amounts.
 4. For each PO that already uses "Diskon": open its charges and save them again (draft), or
    amend its charges (ordered). The total then goes down (BR8). A PO whose paid terms are more
    than the corrected payable cannot be amended (BR11a); Accounting handles it outside ERP.
+   - The amend drawer sends `charges` only when the charge rows change
+     (`po-amend-payload.ts:73`). An amend of a date, a price, or a term keeps the old
+     snapshot, and the "Diskon" row still adds (BR9, AC11).
+   - To correct an ordered PO: open "Amend", change the label of the "Diskon" row (for
+     example "DISKON" to "Diskon"), give the reason, and save. Then check that the detail
+     shows the row as "− Rp…" and that the total went down.
+   - Find the POs to correct with this read-only query:
+     `select po.po_number, po.status, c.label, c.treatment from purchase_order_charges c join purchase_charge_categories cc on cc.id = c.category_id join purchase_orders po on po.id = c.po_id where cc.treatment = 'DISCOUNT' and c.treatment <> 'DISCOUNT';`
+   - Do this step again each time a category that POs already use gets a new "Perlakuan".
+   - 2026-12-10, Mandalika: PO-202611-0007 (now POI20261104002) was ordered on 2026-11-10,
+     before step 3. Its "Diskon" row added 40,630,032 to the total until an amend changed its
+     label on 2026-12-10. No other row was left.
 
 ## Open questions
 

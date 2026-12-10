@@ -2,14 +2,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn
 import pg, { type Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { jakartaToday, type QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
-import { readActiveSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
+import { readDefaultSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
+import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 import { SAMPLING_TEMPLATE } from "../../../modules/application/qc/internal/sampling-template.shared.js";
-import type { ResponseQCSamplingStandardDTO } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
+import type { QCSamplingAqlDTO, ResponseQCSamplingStandardDTO } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
 import * as service from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import {
     ALL_LEVELS,
+    answerCell,
+    answerMatrix,
     backendPidOf,
     commitLargestPageFixture,
     commitPublishedSeries,
@@ -17,16 +20,27 @@ import {
     commitTemplateVersion,
     connectTestClient,
     contiguousBounds,
+    createInputFor,
     isRowLockWait,
+    ISO_BOUNDS,
+    matrixOf,
     publishUpdate,
+    readsFrom,
     samplingState,
     saveInputFrom,
     sql,
+    statementText,
     templateRanges,
+    traceStatements,
     waitForLockWait,
     withCell,
     type MatrixRange,
 } from "./sampling-standard.fixture.js";
+
+/** The 15 ISO ranges (BR4) with n 5, Ac 1 in every cell: a save body that no ISO cell matches. */
+const ISO_RANGES_N5_AC1: MatrixRange[] = ISO_BOUNDS.map(([lotMin, lotMax]) => ({
+    lot_min: lotMin, lot_max: lotMax, cells: ALL_LEVELS.map((level) => ({ level, sample_size: 5, ac: 1 })),
+}));
 
 // bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.service.test.ts
 // Cases T11.1 to T11.15 and T11.20 of docs/plans/2026-12-04-qc-sampling-standard.md: list, detail, create, save,
@@ -64,7 +78,7 @@ afterAll(async () => {
 });
 
 const newKey = (): string => crypto.randomUUID();
-const createDraft = (actor: QCActor = MANAGER) => service.create({ idempotency_key: newKey() }, actor);
+const createDraft = (actor: QCActor = MANAGER) => service.create(createInputFor(newKey()), actor);
 
 /** The answer form of a stored matrix: every cell carries Re = Ac + 1 (BR1). */
 const withRe = (ranges: readonly MatrixRange[]) =>
@@ -115,23 +129,24 @@ describe("T11.1 create without a version (AC1, BR15)", () => {
         expect(draft.replayed).toBe(false);
         expect(draft.ranges).toHaveLength(15);
         expect(draft.ranges.flatMap((range) => range.cells)).toHaveLength(105);
-        expect(draft.ranges).toEqual(withRe(templateRanges()));
+        expect(answerMatrix(draft.ranges)).toEqual(withRe(templateRanges()));
         const cell = draft.ranges.find((range) => range.lot_min === 3201)?.cells.find((candidate) => candidate.level === "III");
-        expect(cell).toEqual({ level: "III", sample_size: 315, ac: 21, re: 22 });
+        expect(cell && answerCell(cell)).toEqual({ level: "III", sample_size: 315, ac: 21, re: 22 });
     });
 
-    test("T11.1 the draft holds the defaults of T10.5: AQL 4, the basis text, Level II, limit 0, an empty document code and revision", async () => {
-        const draft = await createDraft();
+    test("T11.1 the draft holds the request and the defaults: its name, AQL 4, Level II, limit 0, iso_based, empty document fields", async () => {
+        const input = createInputFor(newKey());
+        const draft = await service.create(input, MANAGER);
 
         expect({
-            document_code: draft.document_code, revision: draft.revision, basis: draft.basis, aql: draft.aql,
-            default_level: draft.default_level, full_inspection_limit: draft.full_inspection_limit, notes: draft.notes,
+            name: draft.name, document_code: draft.document_code, revision: draft.revision, basis: draft.basis, aql: draft.aql,
+            default_level: draft.default_level, full_inspection_limit: draft.full_inspection_limit, notes: draft.notes, iso_based: draft.iso_based,
         }).toEqual({
-            document_code: "", revision: "", basis: SAMPLING_TEMPLATE.basis, aql: 4,
-            default_level: "II", full_inspection_limit: 0, notes: "",
+            name: input.name, document_code: "", revision: "", basis: "", aql: 4,
+            default_level: "II", full_inspection_limit: SAMPLING_TEMPLATE.full_inspection_limit, notes: "", iso_based: true,
         });
         expect(draft.version_number).toBeNull();
-        expect(draft.is_active).toBe(false);
+        expect(draft.is_default).toBe(false);
         expect(draft.version).toBe(1);
         expect(draft.created_by).toBe(MANAGER.email);
         expect(draft.published_by).toBeNull();
@@ -149,70 +164,49 @@ describe("T11.1 create without a version (AC1, BR15)", () => {
     });
 });
 
-const ACTIVE_HEADER = {
-    document_code: "IK.QC.01.01", revision: "07", basis: "Dasar versi aktif", aql: "2.500",
-    default_level: "III", full_inspection_limit: 3, notes: "Catatan versi aktif",
-} as const;
-const settingsOf = (version: ResponseQCSamplingStandardDTO) => ({
-    document_code: version.document_code, revision: version.revision, basis: version.basis, aql: version.aql,
-    default_level: version.default_level, full_inspection_limit: version.full_inspection_limit, notes: version.notes,
-});
 // 17:30 UTC on 2026-12-05 is 00:30 on 2026-12-06 in Asia/Jakarta (UTC+7): the UTC date and the Jakarta date differ (as T12.2).
 const JAKARTA_AFTER_MIDNIGHT = "2026-12-05T17:30:00.000Z";
 const JAKARTA_TODAY = "2026-12-06";
+const NAME_TAKEN = { statusCode: 409, code: "SAMPLING_STANDARD_NAME_TAKEN" };
+const PUBLISHED_REFUSAL = { statusCode: 409, code: "SAMPLING_STANDARD_PUBLISHED" };
+const VALIDATION = { statusCode: 422, code: "VALIDATION_ERROR" };
 
-describe("T11.2 create with an active version (AC3)", () => {
-    test("T11.2 the draft copies the 105 cells of the active version, its changed cell included", async () => {
-        const activeRanges = withCell(templateRanges(), 281, "III", { sample_size: 60, ac: 6 });
-        await commitTemplateVersion(observer, 1, { ...ACTIVE_HEADER, ranges: activeRanges });
+/** The ISO matrix of one AQL value in the answer form: n unit, Ac, and Re per cell (BR1, BR4). */
+const isoAnswer = (aql: QCSamplingAqlDTO) =>
+    samplingIsoMatrix(aql).map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map((cell) => ({ ...cell, re: cell.ac + 1 })) }));
 
-        const draft = await createDraft();
+describe("T9 create from name, AQL, and level (AC1, AC7, BR1, BR2, BR4)", () => {
+    test("T9 AQL 1,0 and Level III give the ISO cells of AQL 1,0, the request header, and no corrected cell, beside a default with other cells", async () => {
+        // A default version with a changed cell and another header: the create copies nothing from it.
+        await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0", document_code: "IK.QC.01.01", ranges: withCell(templateRanges(), 281, "III", { sample_size: 60, ac: 6 }) });
 
-        expect(draft.ranges.flatMap((range) => range.cells)).toHaveLength(105);
-        expect(draft.ranges).toEqual(withRe(activeRanges));
+        const draft = await service.create({ name: "Kritis AQL 1,0", aql: 1, default_level: "III", idempotency_key: newKey() }, MANAGER);
+
+        expect(answerMatrix(draft.ranges)).toEqual(isoAnswer(1));
+        expect({ name: draft.name, aql: draft.aql, default_level: draft.default_level, document_code: draft.document_code, iso_based: draft.iso_based, is_default: draft.is_default })
+            .toEqual({ name: "Kritis AQL 1,0", aql: 1, default_level: "III", document_code: "", iso_based: true, is_default: false });
+        const cells = draft.ranges.flatMap((range) => range.cells);
+        expect(cells.every((cell) => cell.is_corrected === false && cell.iso_sample_size === cell.sample_size && cell.iso_ac === cell.ac)).toBe(true);
+        const ac2 = draft.ranges.find((range) => range.lot_min === 501)?.cells.find((cell) => cell.level === "II");
+        expect(ac2 && answerCell(ac2)).toEqual({ level: "II", sample_size: 80, ac: 2, re: 3 });
     });
 
-    test("T11.2 the draft copies the settings of the active version: document code, revision, basis, AQL, level, limit, notes", async () => {
-        await commitTemplateVersion(observer, 1, ACTIVE_HEADER);
-
-        const draft = await createDraft();
-
-        expect(settingsOf(draft)).toEqual({ ...ACTIVE_HEADER, aql: 2.5 });
-        expect(draft.status).toBe("DRAFT");
-        expect(draft.version_number).toBeNull();
-    });
-
-    test("T11.2 the draft takes today in Asia/Jakarta as its effective date, not the date of the active version (F7)", async () => {
-        await commitTemplateVersion(observer, 1, { ...ACTIVE_HEADER, effective_from: "2026-07-13" });
-
+    test("T9 the new version stores its creation date in Asia/Jakarta as effective_from, and a save keeps it", async () => {
         const draft = await atInstant(JAKARTA_AFTER_MIDNIGHT, () => createDraft());
 
-        expect(settingsOf(draft)).toEqual({ ...ACTIVE_HEADER, aql: 2.5 });
+        const saved = await service.save(draft.slug, saveInputFrom(draft, { notes: "disimpan esok hari" }), MANAGER);
+
         expect(draft.effective_from).toBe(JAKARTA_TODAY);
-    });
-});
-
-describe("T11.3 create without an active version (BR15, flow.md → Status lifecycle)", () => {
-    test("T11.3 with published versions that start later, the draft copies the latest published version (the highest number)", async () => {
-        // Opposite order (L481): version 1 starts after version 2, so a copy by date would take version 1.
-        await commitTemplateVersion(observer, 1, { effective_from: "2099-03-01", document_code: "V-1" });
-        const latestRanges = withCell(templateRanges(), 16, "III", { sample_size: 20, ac: 1 });
-        await commitTemplateVersion(observer, 2, { ...ACTIVE_HEADER, document_code: "V-2", effective_from: "2099-02-01", ranges: latestRanges });
-
-        const draft = await createDraft();
-
-        expect(settingsOf(draft)).toEqual({ ...ACTIVE_HEADER, document_code: "V-2", aql: 2.5 });
-        expect(draft.ranges).toEqual(withRe(latestRanges));
+        expect(saved.effective_from).toBe(JAKARTA_TODAY);
     });
 
-    test("T11.3 the copy of the latest published version takes today in Asia/Jakarta as its effective date, not the date of its source (F7)", async () => {
-        await commitTemplateVersion(observer, 1, { effective_from: "2099-03-01", document_code: "V-1" });
-        await commitTemplateVersion(observer, 2, { ...ACTIVE_HEADER, document_code: "V-2", effective_from: "2099-02-01" });
+    test("T9 a name that a published version holds, in other case and with outer spaces, answers 409 SAMPLING_STANDARD_NAME_TAKEN; nothing stored (AC7)", async () => {
+        await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" });
+        const before = await samplingState(observer);
 
-        const draft = await atInstant(JAKARTA_AFTER_MIDNIGHT, () => createDraft());
+        await expect(service.create({ name: " umum aql 4,0 ", aql: 4, default_level: "II", idempotency_key: newKey() }, MANAGER)).rejects.toMatchObject(NAME_TAKEN);
 
-        expect(draft.document_code).toBe("V-2");
-        expect(draft.effective_from).toBe(JAKARTA_TODAY);
+        expect(await samplingState(observer)).toBe(before);
     });
 });
 
@@ -221,22 +215,43 @@ describe("T11.3 create without an active version (BR15, flow.md → Status lifec
 const listAll = (status?: "DRAFT" | "PUBLISHED") => service.list({ page: 1, take: 500, ...(status && { status }) });
 
 describe("T11.4 list (AC24, AC27)", () => {
-    test("T11.4 the draft comes first, then the versions by number, newest first", async () => {
-        // Opposite orders (L481): the effective dates and the creation order run against the numbers, and the
-        // draft is the oldest row. A version passes through the one draft, so the draft is committed last.
+    test("T11.4 the draft comes first, then the default, then the published versions by number newest first, then the archived (AC26)", async () => {
+        // Opposite orders (L481): the effective dates and the creation order run against the numbers, the default is
+        // the lowest number, the archived version is not the lowest, and the draft is the oldest row.
+        await commitTemplateVersion(observer, 1, { effective_from: "2026-04-01" });
         await commitTemplateVersion(observer, 3, { effective_from: "2026-01-01" });
-        await commitTemplateVersion(observer, 1, { effective_from: "2026-03-01" });
-        await commitTemplateVersion(observer, 2, { effective_from: "2026-02-01" });
+        const archived = await commitTemplateVersion(observer, 2, { effective_from: "2026-02-01" });
+        await commitTemplateVersion(observer, 4, { effective_from: "2026-03-01" });
+        await observer.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED' WHERE "id" = ${archived.id}`);
         const draft = await commitTemplateDraft(observer);
         await observer.query(sql`UPDATE "qc_sampling_standards" SET "created_at" = TIMESTAMP '2020-01-01 00:00:00' WHERE "id" = ${draft.id}`);
 
         const page = await listAll();
 
-        expect(page.items.map((item) => [item.status, item.version_number])).toEqual([["DRAFT", null], ["PUBLISHED", 3], ["PUBLISHED", 2], ["PUBLISHED", 1]]);
-        expect(page.total).toBe(4);
+        expect(page.items.map((item) => [item.status, item.version_number, item.is_default])).toEqual([
+            ["DRAFT", null, false], ["PUBLISHED", 1, true], ["PUBLISHED", 4, false], ["PUBLISHED", 3, false], ["ARCHIVED", 2, false],
+        ]);
+        expect(page.total).toBe(5);
+        expect((await service.list({ page: 1, take: 25, status: "ARCHIVED" })).items.map((item) => item.slug)).toEqual([archived.slug]);
     });
 
-    test("T11.4 is_active marks one row only: the version with the latest effective date on or before today, never the draft", async () => {
+    test("T11.4 search finds a part of the name, case ignored; the exact name, case and outer spaces ignored, comes first (N5)", async () => {
+        await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" });
+        await commitTemplateVersion(observer, 2, { name: "Kritis AQL 1,0 Revisi" });
+        await commitTemplateVersion(observer, 3, { name: "Kritis AQL 1,0" });
+        await commitTemplateVersion(observer, 4, { name: "Kritis AQL 1,0 Lama" });
+
+        const page = await service.list({ page: 1, take: 25, search: "kritis aql 1,0" });
+        const window = await service.list({ page: 1, take: 1, search: "  KRITIS aql 1,0 " });
+
+        expect(page.items.map((item) => item.name)).toEqual(["Kritis AQL 1,0", "Kritis AQL 1,0 Lama", "Kritis AQL 1,0 Revisi"]);
+        expect(page.total).toBe(3);
+        expect(window.items.map((item) => item.name)).toEqual(["Kritis AQL 1,0"]);
+        expect((await service.list({ page: 1, take: 25, search: "50%_" })).total).toBe(0);
+    });
+
+    test("T11.4 is_default marks one row only: the stored default, never the draft, whatever the effective dates (BR9, BR11)", async () => {
+        // Version 3 is published first, so it takes the default mark (publishUpdate); versions 1 and 2 have later dates.
         await commitTemplateVersion(observer, 3, { effective_from: "2026-01-01" });
         await commitTemplateVersion(observer, 1, { effective_from: "2026-03-01" });
         await commitTemplateVersion(observer, 2, { effective_from: "2026-02-01" });
@@ -244,18 +259,18 @@ describe("T11.4 list (AC24, AC27)", () => {
 
         const page = await listAll();
 
-        expect(page.items.filter((item) => item.is_active).map((item) => item.version_number)).toEqual([1]);
+        expect(page.items.filter((item) => item.is_default).map((item) => item.version_number)).toEqual([3]);
     });
 
-    test("T11.4 26 rows give 25 on page 1 (the draft, then versions 25 to 2) and version 1 on page 2", async () => {
+    test("T11.4 26 rows give 25 on page 1 (the draft, the default version 1, then versions 25 to 3) and version 2 on page 2", async () => {
         await commitPublishedSeries(observer, 25);
         await commitTemplateDraft(observer);
 
         const first = await service.list({ page: 1, take: 25 });
         const second = await service.list({ page: 2, take: 25 });
 
-        expect(first.items.map((item) => item.version_number)).toEqual([null, ...Array.from({ length: 24 }, (_, index) => 25 - index)]);
-        expect(second.items.map((item) => item.version_number)).toEqual([1]);
+        expect(first.items.map((item) => item.version_number)).toEqual([null, 1, ...Array.from({ length: 23 }, (_, index) => 25 - index)]);
+        expect(second.items.map((item) => item.version_number)).toEqual([2]);
         expect([first.total, second.total]).toEqual([26, 26]);
         expect([first.page, first.take, second.page, second.take]).toEqual([1, 25, 2, 25]);
     });
@@ -271,26 +286,6 @@ describe("T11.4 list (AC24, AC27)", () => {
     });
 });
 
-/** The SQL text of a driver call: a text, or a query config with `text`. */
-const statementText = (query: unknown): string => {
-    if (typeof query === "string") return query;
-    return typeof query === "object" && query !== null && "text" in query && typeof query.text === "string" ? query.text : "";
-};
-/** A Prisma read of the table: Prisma writes `FROM "public"."<table>"`. */
-const readsFrom = (text: string, table: string): boolean => new RegExp(`FROM\\s+"public"\\."${table}"`).test(text);
-
-/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L473). */
-const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
-    const spy = spyOn(pg.Client.prototype, "query");
-    spy.mockClear();
-    try {
-        const result = await run();
-        const statements = spy.mock.calls.map(([query]) => statementText(query));
-        return { result, statements };
-    } finally {
-        spy.mockRestore();
-    }
-};
 const readsOf = (statements: readonly string[], table: string): number =>
     statements.filter((text) => readsFrom(text, table)).length;
 
@@ -340,7 +335,7 @@ describe("T11.20 largest page (AC27, ADR 0026 §3)", () => {
 
         expect(page.items).toHaveLength(500);
         expect(page.total).toBe(500);
-        expect(page.items.map((item) => item.version_number)).toEqual([null, ...Array.from({ length: 499 }, (_, index) => 499 - index)]);
+        expect(page.items.map((item) => item.version_number)).toEqual([null, 1, ...Array.from({ length: 498 }, (_, index) => 499 - index)]);
     });
 });
 
@@ -383,8 +378,8 @@ describe("T11.8 save (AC5, BR4)", () => {
 
         const saved = await service.save(draft.slug, saveInputFrom(draft, { ranges: AC5_RANGES(draft) }), MANAGER);
 
-        expect(saved.ranges.find((range) => range.lot_min === 281)?.cells.find((cell) => cell.level === "III")).toEqual({ level: "III", sample_size: 50, ac: 5, re: 6 });
-        expect((await service.detail(draft.slug)).ranges.find((range) => range.lot_min === 281)?.cells.find((cell) => cell.level === "III"))
+        expect(answerMatrix(saved.ranges).find((range) => range.lot_min === 281)?.cells.find((cell) => cell.level === "III")).toEqual({ level: "III", sample_size: 50, ac: 5, re: 6 });
+        expect(answerMatrix((await service.detail(draft.slug)).ranges).find((range) => range.lot_min === 281)?.cells.find((cell) => cell.level === "III"))
             .toEqual({ level: "III", sample_size: 50, ac: 5, re: 6 });
     });
 
@@ -401,18 +396,16 @@ describe("T11.8 save (AC5, BR4)", () => {
     test("T11.8 the ranges and cells are replaced whole: new rows, exactly the ranges of the request", async () => {
         const draft = await createDraft();
         const oldRangeIds = await rangeIdsOf(draft.slug);
-        // Three ranges with new bounds: 2–20, 21–99, 100 and up.
-        const ranges = [[2, 20], [21, 99], [100, null]].map(([lotMin, lotMax]) => ({
-            lot_min: lotMin!, lot_max: lotMax ?? null, cells: ALL_LEVELS.map((level) => ({ level, sample_size: 5, ac: 1 })),
-        }));
+        // The 15 ISO ranges (BR4) with new values: n 5, Ac 1 in every cell.
+        const ranges = ISO_RANGES_N5_AC1;
 
         const saved = await service.save(draft.slug, saveInputFrom(draft, { ranges }), MANAGER);
 
-        expect(saved.ranges).toEqual(withRe(ranges));
-        expect(await matrixCountsOf(draft.slug)).toEqual({ ranges: 3, cells: 21 });
+        expect(answerMatrix(saved.ranges)).toEqual(withRe(ranges));
+        expect(await matrixCountsOf(draft.slug)).toEqual({ ranges: 15, cells: 105 });
         const newRangeIds = await rangeIdsOf(draft.slug);
         expect(newRangeIds.filter((id) => oldRangeIds.includes(id))).toEqual([]);
-        expect((await service.detail(draft.slug)).ranges).toEqual(withRe(ranges));
+        expect(answerMatrix((await service.detail(draft.slug)).ranges)).toEqual(withRe(ranges));
     });
 });
 
@@ -506,60 +499,55 @@ describe("T11.12 unknown slug", () => {
     });
 });
 
-// ─── T11.13: active version reader ───────────────────────────────────────────
+// ─── T11.13: default version reader ──────────────────────────────────────────
+// Plan 2026-12-09 T11: these cases proved the old BR6 (the latest effective date on or before a day selects the
+// version, the higher number on equal dates, none before every date). sampling-standard-simplify BR11 removes that
+// rule: the default selects the version and no date does (L234). The plan read of the Incoming detail uses this reader.
 
-describe("T11.13 active version reader (BR6)", () => {
-    const activeOn = async (date: string): Promise<number | null> => (await readActiveSamplingStandard(prisma, date))?.version_number ?? null;
+describe("T11.13 default version reader (BR9, BR11)", () => {
+    const defaultNumber = async (): Promise<number | null> => (await readDefaultSamplingStandard(prisma))?.version_number ?? null;
 
-    test("T11.13 2026-12-09 gives version 1 and 2026-12-10 gives version 2 (AC10)", async () => {
+    test("T11.13 the first published version is the default, also when a later version has a later effective date", async () => {
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
         await commitTemplateVersion(observer, 2, { effective_from: "2026-12-10" });
 
-        expect(await activeOn("2026-12-09")).toBe(1);
-        expect(await activeOn("2026-12-10")).toBe(2);
+        expect(await defaultNumber()).toBe(1);
     });
 
-    test("T11.13 two versions of 2026-12-10 give the higher number (AC11)", async () => {
+    test("T11.13 a default version with an effective date in the future is still the default", async () => {
+        await commitTemplateVersion(observer, 1, { effective_from: "2099-12-31" });
+
+        expect(await defaultNumber()).toBe(1);
+    });
+
+    test("T11.13 after \"Jadikan Default\" on version 3 the reader gives version 3", async () => {
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
         await commitTemplateVersion(observer, 2, { effective_from: "2026-12-10" });
-        await commitTemplateVersion(observer, 3, { effective_from: "2026-12-10" });
+        const third = await service.detail((await commitTemplateVersion(observer, 3, { effective_from: "2026-12-10" })).slug);
 
-        expect(await activeOn("2026-12-10")).toBe(3);
+        await service.setDefault(third.slug, transitionInput(third), MANAGER);
+
+        expect(await defaultNumber()).toBe(3);
     });
 
-    test("T11.13 the latest date wins, not the highest number: version 1 from 2026-12-10 and version 2 from 2026-12-01", async () => {
-        await commitTemplateVersion(observer, 1, { effective_from: "2026-12-10" });
-        await commitTemplateVersion(observer, 2, { effective_from: "2026-12-01" });
-
-        expect(await activeOn("2026-12-05")).toBe(2);
-        expect(await activeOn("2026-12-10")).toBe(1);
-    });
-
-    test("T11.13 a date before every effective date gives none", async () => {
-        await commitTemplateVersion(observer, 1, { effective_from: "2026-12-10" });
-        await commitTemplateVersion(observer, 2, { effective_from: "2026-12-12" });
-
-        expect(await activeOn("2026-12-09")).toBeNull();
-    });
-
-    test("T11.13 a draft is never active, also with the earliest effective date", async () => {
+    test("T11.13 a draft is never the default: only a draft gives none, and a draft beside version 1 leaves version 1", async () => {
         const alone = await commitTemplateDraft(observer, { effective_from: "2026-01-01" });
-        expect(await activeOn("2026-12-05")).toBeNull();
+        expect(await defaultNumber()).toBeNull();
 
         // A version passes through the one draft, so the first draft goes before version 1 is committed.
         await observer.query(sql`DELETE FROM "qc_sampling_standards" WHERE "id" = ${alone.id}`);
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
         await commitTemplateDraft(observer, { effective_from: "2026-12-05" });
-        expect(await activeOn("2026-12-05")).toBe(1);
+        expect(await defaultNumber()).toBe(1);
     });
 
-    test("T11.13 the reader returns the matrix of the active version", async () => {
+    test("T11.13 the reader returns the matrix of the default version", async () => {
         const ranges = withCell(templateRanges(), 3201, "III", { sample_size: 300, ac: 20 });
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13", ranges });
 
-        const active = await readActiveSamplingStandard(prisma, "2026-12-05");
+        const found = await readDefaultSamplingStandard(prisma);
 
-        expect(active?.ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })) })))
+        expect(found?.ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })) })))
             .toEqual(ranges);
     });
 });
@@ -567,7 +555,7 @@ describe("T11.13 active version reader (BR6)", () => {
 // ─── T11.14, T11.15: held-lock races (plan N3) ───────────────────────────────
 
 describe("T11.14 create against a held table lock (N3, data.md → Seed)", () => {
-    test("T11.14 the create waits for the table lock, then copies version 2 that the holder published meanwhile", async () => {
+    test("T11.14 the create waits for the table lock, then builds its ISO matrix, not the matrix of version 2 that the holder published meanwhile", async () => {
         await commitTemplateVersion(observer, 1);
         const changedRanges = withCell(templateRanges(), 501, "II", { sample_size: 90, ac: 8 });
         const draft = await commitTemplateDraft(observer, { ranges: changedRanges });
@@ -584,7 +572,7 @@ describe("T11.14 create against a held table lock (N3, data.md → Seed)", () =>
         if (!("value" in outcome)) throw outcome.error;
         expect(outcome.value.replayed).toBe(false);
         expect(outcome.value.slug).not.toBe(draft.slug);
-        expect(outcome.value.ranges).toEqual(withRe(changedRanges));
+        expect(answerMatrix(outcome.value.ranges)).toEqual(withRe(templateRanges()));
         expect(await draftCount()).toBe(1);
     });
 });
@@ -600,8 +588,10 @@ describe("T11.15 delete races save, held lock (AB11, D12)", () => {
         const saving = settle(service.save(draft.slug, saveInputFrom(draft, { notes: "Simpan sesi B" }), OTHER_MANAGER));
         const saveWait = await waitForLockWait(observer, (wait) => isRowLockWait(wait) && wait.blockers.includes(holderPid), "the save waits for the row lock");
         const deleting = settle(service.remove(draft.slug, { expected_version: 4, idempotency_key: newKey() }, MANAGER));
-        await waitForLockWait(observer, (wait) => wait.pid !== saveWait.pid && isRowLockWait(wait) && wait.blockers.includes(saveWait.pid),
-            "the delete waits for the row lock behind the save");
+        // Plan 2026-12-09 flow.md → Locks: the save holds the table lock while it waits for the row, so the delete
+        // waits for the table lock behind the save.
+        await waitForLockWait(observer, (wait) => wait.pid !== saveWait.pid && wait.locktype === "relation" && wait.blockers.includes(saveWait.pid),
+            "the delete waits for the table lock behind the save");
         await holder.query(sql`ROLLBACK`);
         const [saved, deleted] = await Promise.all([saving, deleting]);
 
@@ -617,12 +607,10 @@ describe("T11.15 delete races save, held lock (AB11, D12)", () => {
 
 /** The version row read of a detail or of a list page: it reads FROM qc_sampling_standards and takes the slug. */
 const isVersionRowRead = (text: string): boolean => readsFrom(text, "qc_sampling_standards") && text.includes(`"slug"`) && !/count\(/i.test(text);
-/** The read of the active id (findActiveSamplingStandardId): it filters on the effective date and takes no slug. */
-const isActiveIdRead = (text: string): boolean => readsFrom(text, "qc_sampling_standards") && text.includes(`"effective_from"`) && !text.includes(`"slug"`);
 const isRangesRead = (text: string): boolean => readsFrom(text, "qc_sampling_ranges");
 const isCellsRead = (text: string): boolean => readsFrom(text, "qc_sampling_cells");
-/** The count read of a list page: it counts the rows FROM qc_sampling_standards. */
-const isCountRead = (text: string): boolean => readsFrom(text, "qc_sampling_standards") && /count\(/i.test(text);
+/** The count read of a list page: it counts the rows FROM qc_sampling_standards, a raw statement since plan 2026-12-09 (N5). */
+const isCountRead = (text: string): boolean => /FROM\s+(?:"public"\.)?"?qc_sampling_standards"?(?:\s|$)/.test(text) && /count\(/i.test(text);
 
 type DriverCall = (this: pg.Client, ...args: unknown[]) => unknown;
 type DriverCallback = (error: unknown, answer: unknown) => void;
@@ -700,9 +688,7 @@ describe("F1 one snapshot per read (CODE review be r1, BR4, D12)", () => {
     test("F1 a save that commits after the detail read the ranges and before it reads the cells: the answer is the whole old version or the whole new one", async () => {
         const created = await createDraft();
         const before = await service.detail(created.slug);
-        const ranges = [[2, 20], [21, 99], [100, null]].map(([lotMin, lotMax]) => ({
-            lot_min: lotMin!, lot_max: lotMax ?? null, cells: ALL_LEVELS.map((level) => ({ level, sample_size: 5, ac: 1 })),
-        }));
+        const ranges = ISO_RANGES_N5_AC1;
 
         const { read, write: saved } = await readAcrossWrite(
             () => service.detail(created.slug),
@@ -733,7 +719,7 @@ describe("F1 one snapshot per read (CODE review be r1, BR4, D12)", () => {
         else expect(read.error).toMatchObject({ statusCode: 404, code: "SAMPLING_STANDARD_NOT_FOUND" });
     });
 
-    test("F1 a publish that commits between the page read and the active id read of the list: the page and the active mark come from one snapshot", async () => {
+    test("F1 a publish that commits between the page read and the count read of the list: the page, its default marks, and the total come from one snapshot", async () => {
         // 03:00 UTC is 10:00 in Asia/Jakarta: today is 2026-12-05 for the draft, the publish, and the list.
         await atInstant("2026-12-05T03:00:00.000Z", async () => {
             await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
@@ -741,17 +727,18 @@ describe("F1 one snapshot per read (CODE review be r1, BR4, D12)", () => {
 
             const { read, write: published } = await readAcrossWrite(
                 () => listAll(),
-                { after: isVersionRowRead, before: isActiveIdRead },
+                { after: isVersionRowRead, before: isCountRead },
                 () => service.publish(draft.slug, { expected_version: 1, idempotency_key: newKey() }, OTHER_MANAGER),
             );
 
-            expect({ status: published.status, version_number: published.version_number, is_active: published.is_active })
-                .toEqual({ status: "PUBLISHED", version_number: 2, is_active: true });
+            // Version 1 keeps the default mark: only the first publish sets it (BR9).
+            expect({ status: published.status, version_number: published.version_number, is_default: published.is_default })
+                .toEqual({ status: "PUBLISHED", version_number: 2, is_default: false });
             if (!("value" in read)) throw read.error;
-            type ListMark = [status: string, versionNumber: number | null, isActive: boolean];
-            const rows = read.value.items.map((item): ListMark => [item.status, item.version_number, item.is_active]);
+            type ListMark = [status: string, versionNumber: number | null, isDefault: boolean];
+            const rows = read.value.items.map((item): ListMark => [item.status, item.version_number, item.is_default]);
             const beforePublish: ListMark[] = [["DRAFT", null, false], ["PUBLISHED", 1, true]];
-            const afterPublish: ListMark[] = [["PUBLISHED", 2, true], ["PUBLISHED", 1, false]];
+            const afterPublish: ListMark[] = [["PUBLISHED", 2, false], ["PUBLISHED", 1, true]];
             expect([beforePublish, afterPublish]).toContainEqual(rows);
             expect(read.value.total).toBe(2);
         });
@@ -775,5 +762,315 @@ describe("F1 one snapshot per read (CODE review be r1, BR4, D12)", () => {
             expect(read.value.items.map((item) => [item.slug, item.status])).toEqual([[draft.slug, "DRAFT"]]);
             expect(read.value.total).toBe(1);
         });
+    });
+});
+
+// ─── Plan 2026-12-09 T9 (N7): save, legacy versions, default, archive, restore ─
+
+/** A matrix from before plan 2026-12-09 (AC30): three ranges, so the fixture commits it with iso_based false (BR19). */
+const LEGACY_RANGES = matrixOf([[2, 8], [9, 500], [501, null]]);
+const transitionInput = (version: { version: number }, key = newKey()) => ({ expected_version: version.version, idempotency_key: key });
+const NOT_PUBLISHED = { statusCode: 409, code: "SAMPLING_STANDARD_NOT_PUBLISHED" };
+const NOT_ARCHIVED = { statusCode: 409, code: "SAMPLING_STANDARD_NOT_ARCHIVED" };
+const IS_DEFAULT = { statusCode: 409, code: "SAMPLING_STANDARD_IS_DEFAULT" };
+const STALE_REFUSAL = { statusCode: 409, code: "STALE_VERSION" };
+const UNKNOWN = { statusCode: 404, code: "SAMPLING_STANDARD_NOT_FOUND" };
+
+const defaultsNow = async (): Promise<Array<{ slug: string; status: string }>> => {
+    const { rows } = await observer.query<{ slug: string; status: string }>(sql`
+        SELECT "slug", "status"::text AS "status" FROM "qc_sampling_standards" WHERE "is_default" ORDER BY "slug"`);
+    return rows;
+};
+const archiveDirect = (slug: string) => observer.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED' WHERE "slug" = ${slug}`);
+
+describe("T9 save accepts only the ISO ranges (AC3, AC5, AC30, BR4, BR5, BR19)", () => {
+    test("T9 a corrected cell 281–500 × III, n 50 Ac 5, is marked corrected with its ISO values; every other cell is not (AC3)", async () => {
+        const draft = await createDraft();
+
+        const saved = await service.save(draft.slug, saveInputFrom(draft, { ranges: AC5_RANGES(draft) }), MANAGER);
+
+        const cells = saved.ranges.flatMap((range) => range.cells.map((cell) => ({ lot_min: range.lot_min, ...cell })));
+        expect(cells.filter((cell) => cell.is_corrected)).toEqual([
+            { lot_min: 281, level: "III", sample_size: 50, ac: 5, re: 6, iso_sample_size: 80, iso_ac: 7, is_corrected: true },
+        ]);
+        expect(cells.filter((cell) => cell.is_corrected === false)).toHaveLength(104);
+    });
+
+    test("T9 a save with two contiguous ranges answers 422 VALIDATION_ERROR; nothing stored", async () => {
+        const draft = await createDraft();
+        const before = await samplingState(observer);
+
+        await expect(service.save(draft.slug, saveInputFrom(draft, { ranges: matrixOf([[2, 8], [9, null]]) }), MANAGER)).rejects.toMatchObject(VALIDATION);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T9 a save of the ISO matrix of another AQL value refills the version: AQL 1,0 cells, no corrected cell (AC5)", async () => {
+        const draft = await createDraft();
+        const corrected = await service.save(draft.slug, saveInputFrom(draft, { ranges: AC5_RANGES(draft) }), MANAGER);
+        const refill = isoAnswer(1).map((range) => ({ ...range, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })) }));
+
+        const saved = await service.save(corrected.slug, saveInputFrom(corrected, { aql: 1, ranges: refill }), MANAGER);
+
+        expect(saved.aql).toBe(1);
+        expect(answerMatrix(saved.ranges)).toEqual(isoAnswer(1));
+        expect(saved.ranges.flatMap((range) => range.cells).some((cell) => cell.is_corrected)).toBe(false);
+    });
+
+    test("T9 a save with the name of another version answers 409 SAMPLING_STANDARD_NAME_TAKEN; nothing stored (AC7)", async () => {
+        await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" });
+        const draft = await createDraft();
+        const before = await samplingState(observer);
+
+        await expect(service.save(draft.slug, saveInputFrom(draft, { name: "UMUM AQL 4,0" }), MANAGER)).rejects.toMatchObject(NAME_TAKEN);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T9 a legacy draft saved without a refill answers 422 VALIDATION_ERROR; nothing stored (AC30)", async () => {
+        const legacy = await commitTemplateDraft(observer, { name: "Draft", aql: "1.000", ranges: LEGACY_RANGES });
+        const stored = await service.detail(legacy.slug);
+        const before = await samplingState(observer);
+
+        await expect(service.save(legacy.slug, saveInputFrom(stored), MANAGER)).rejects.toMatchObject(VALIDATION);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T9 a legacy draft refilled with the ISO matrix of AQL 1,0 is saved; it stays legacy, without ISO fields (BR19)", async () => {
+        const legacy = await commitTemplateDraft(observer, { name: "Draft", aql: "1.000", ranges: LEGACY_RANGES });
+        const stored = await service.detail(legacy.slug);
+        const refill = isoAnswer(1).map((range) => ({ ...range, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })) }));
+
+        const saved = await service.save(legacy.slug, saveInputFrom(stored, { aql: 1, ranges: refill }), MANAGER);
+
+        expect(saved.iso_based).toBe(false);
+        expect(answerMatrix(saved.ranges)).toEqual(isoAnswer(1));
+        expect(saved.ranges.flatMap((range) => range.cells).every((cell) => cell.is_corrected === null && cell.iso_sample_size === null && cell.iso_ac === null)).toBe(true);
+    });
+});
+
+// ─── CODE be review r1 F1: a legacy draft takes only the exact ISO cells (AC30, BR19) ─────
+// A legacy draft has no "Dikoreksi" mark, so its save needs n unit and Ac of every range and level to equal the ISO
+// cells of the AQL value of the save. The 15 ISO ranges alone are no proof of a refill.
+
+/** The ISO matrix of `aql` in the save form, from the ISO calculation of the service. */
+const isoSaveRanges = (aql: QCSamplingAqlDTO): MatrixRange[] =>
+    samplingIsoMatrix(aql).map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map((cell) => ({ ...cell })) }));
+
+describe("F1 a legacy draft is saved only with the exact ISO cells of its AQL value (AC30, BR19)", () => {
+    type LegacyCase = [label: string, stored: { aql: string; ranges: readonly MatrixRange[] }, save: { name?: string; aql: QCSamplingAqlDTO }];
+    const OLD_CELL_CASES: LegacyCase[] = [
+        ["AQL 4,0 → 1,0 with the old AQL 4,0 cells (501–1.200 × II keeps Ac 7)", { aql: "4.000", ranges: templateRanges() }, { aql: 1 }],
+        ["a new name, the 15 ISO ranges, and old cells of n 2 Ac 0", { aql: "1.000", ranges: matrixOf(ISO_BOUNDS) }, { name: "Draft baru", aql: 1 }],
+    ];
+
+    test.each(OLD_CELL_CASES)("F1 a legacy draft with ISO ranges saved with %s answers 422 VALIDATION_ERROR on ranges; nothing stored", async (_label, stored, save) => {
+        const legacy = await commitTemplateDraft(observer, { name: "Draft", aql: stored.aql, ranges: stored.ranges, iso_based: false });
+        const draft = await service.detail(legacy.slug);
+        const before = await samplingState(observer);
+
+        const refusal = service.save(legacy.slug, saveInputFrom(draft, save), MANAGER);
+
+        await expect(refusal).rejects.toMatchObject({ ...VALIDATION, details: [{ path: ["ranges"] }] });
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("F1 a legacy draft refilled at AQL 1,0 with one corrected cell (501–1.200 × II, Ac 3) answers 422 VALIDATION_ERROR; nothing stored", async () => {
+        const legacy = await commitTemplateDraft(observer, { name: "Draft", aql: "1.000", ranges: LEGACY_RANGES });
+        const draft = await service.detail(legacy.slug);
+        const before = await samplingState(observer);
+        const corrected = withCell(isoSaveRanges(1), 501, "II", { sample_size: 80, ac: 3 });
+
+        await expect(service.save(legacy.slug, saveInputFrom(draft, { aql: 1, ranges: corrected }), MANAGER)).rejects.toMatchObject(VALIDATION);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("F1 a legacy draft with the exact ISO cells of AQL 1,0, ranges and cells in another order, is saved; it stays legacy", async () => {
+        const legacy = await commitTemplateDraft(observer, { name: "Draft", aql: "4.000", ranges: templateRanges(), iso_based: false });
+        const draft = await service.detail(legacy.slug);
+        const shuffled = isoSaveRanges(1).reverse().map((range) => ({ ...range, cells: [...range.cells].reverse() }));
+
+        const saved = await service.save(legacy.slug, saveInputFrom(draft, { aql: 1, ranges: shuffled }), MANAGER);
+
+        expect(saved.iso_based).toBe(false);
+        expect(saved.aql).toBe(1);
+        expect(answerMatrix(saved.ranges)).toEqual(isoAnswer(1));
+    });
+
+    test("F1 an ISO draft keeps its corrections: AQL 4,0 → 1,0 with the old cells is saved, and each cell that differs from AQL 1,0 is marked corrected", async () => {
+        const draft = await createDraft();
+
+        const saved = await service.save(draft.slug, saveInputFrom(draft, { aql: 1 }), MANAGER);
+
+        expect(saved.iso_based).toBe(true);
+        expect(saved.aql).toBe(1);
+        const cells = saved.ranges.flatMap((range) => range.cells.map((cell) => ({ lot_min: range.lot_min, ...cell })));
+        expect(cells.find((cell) => cell.lot_min === 501 && cell.level === "II")).toEqual({
+            lot_min: 501, level: "II", sample_size: 80, ac: 7, re: 8, iso_sample_size: 80, iso_ac: 2, is_corrected: true,
+        });
+        expect(cells.every((cell) => cell.is_corrected === (cell.sample_size !== cell.iso_sample_size || cell.ac !== cell.iso_ac))).toBe(true);
+    });
+});
+
+describe("T9 a published or archived version never changes (AC12, BR7)", () => {
+    for (const status of ["PUBLISHED", "ARCHIVED"] as const) {
+        test(`T9 a save and a delete of a ${status} version answer 409 SAMPLING_STANDARD_PUBLISHED; the row does not change`, async () => {
+            await commitTemplateVersion(observer, 1);
+            const version = await commitTemplateVersion(observer, 2);
+            if (status === "ARCHIVED") await archiveDirect(version.slug);
+            const stored = await service.detail(version.slug);
+            const before = await samplingState(observer);
+
+            await expect(service.save(version.slug, saveInputFrom(stored), MANAGER)).rejects.toMatchObject(PUBLISHED_REFUSAL);
+            await expect(service.remove(version.slug, transitionInput(stored), MANAGER)).rejects.toMatchObject(PUBLISHED_REFUSAL);
+
+            expect(await samplingState(observer)).toBe(before);
+        });
+    }
+});
+
+describe("T9 cell ISO fields of a legacy version (AC30, BR19)", () => {
+    test("T9 a legacy version shows its three ranges as stored, iso_based false, and no ISO field; set default works on it", async () => {
+        await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" });
+        const legacy = await commitTemplateVersion(observer, 2, { name: "Versi 1", aql: "3.000", ranges: LEGACY_RANGES });
+
+        const stored = await service.detail(legacy.slug);
+        const moved = await service.setDefault(legacy.slug, transitionInput(stored), MANAGER);
+
+        expect(stored.iso_based).toBe(false);
+        expect(stored.aql).toBe(3);
+        expect(answerMatrix(stored.ranges)).toEqual(withRe(LEGACY_RANGES));
+        expect(stored.ranges.flatMap((range) => range.cells).every((cell) => cell.is_corrected === null && cell.iso_sample_size === null && cell.iso_ac === null)).toBe(true);
+        expect(moved.is_default).toBe(true);
+        expect(await defaultsNow()).toEqual([{ slug: legacy.slug, status: "PUBLISHED" }]);
+    });
+});
+
+describe("T9 set default (AC9, BR9)", () => {
+    test("T9 the mark moves from Umum AQL 4,0 to Kritis AQL 1,0; both row versions rise by 1; one DEFAULT_SET event names the old default", async () => {
+        const umum = await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" });
+        const kritis = await commitTemplateVersion(observer, 2, { name: "Kritis AQL 1,0" });
+        const before = await service.detail(kritis.slug);
+        const umumBefore = await service.detail(umum.slug);
+        const key = newKey();
+
+        const moved = await service.setDefault(kritis.slug, transitionInput(before, key), MANAGER);
+
+        expect(moved).toMatchObject({ slug: kritis.slug, is_default: true, status: "PUBLISHED", version: before.version + 1, replayed: false });
+        expect(await defaultsNow()).toEqual([{ slug: kritis.slug, status: "PUBLISHED" }]);
+        expect(await service.detail(umum.slug)).toMatchObject({ is_default: false, version: umumBefore.version + 1 });
+        const { rows } = await observer.query<{ event_type: string; before_state: { slug: string; is_default: boolean; previous_default_slug: string | null }; after_state: { is_default: boolean } }>(sql`
+            SELECT "event_type"::text AS "event_type", "before_state", "after_state" FROM "qc_sampling_standard_events" WHERE "idempotency_key" = ${key}::uuid`);
+        expect(rows).toEqual([{ event_type: "DEFAULT_SET", before_state: expect.objectContaining({ slug: kritis.slug, is_default: false, previous_default_slug: umum.slug }), after_state: expect.objectContaining({ is_default: true }) }]);
+    });
+
+    test("T9 set default of the default keeps the mark and stores its event; nothing else changes", async () => {
+        const umum = await commitTemplateVersion(observer, 1);
+        const before = await service.detail(umum.slug);
+
+        const result = await service.setDefault(umum.slug, transitionInput(before), MANAGER);
+
+        expect(result).toMatchObject({ is_default: true, version: before.version });
+        expect(await defaultsNow()).toEqual([{ slug: umum.slug, status: "PUBLISHED" }]);
+    });
+
+    test("T9 set default of a draft or an archived version answers 409 SAMPLING_STANDARD_NOT_PUBLISHED; of an unknown slug 404; with an old row version 409 STALE_VERSION; nothing stored", async () => {
+        await commitTemplateVersion(observer, 1);
+        const archived = await commitTemplateVersion(observer, 2);
+        await archiveDirect(archived.slug);
+        const published = await commitTemplateVersion(observer, 3);
+        const draft = await commitTemplateDraft(observer);
+        const before = await samplingState(observer);
+
+        await expect(service.setDefault(draft.slug, transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(NOT_PUBLISHED);
+        await expect(service.setDefault(archived.slug, transitionInput({ version: 2 }), MANAGER)).rejects.toMatchObject(NOT_PUBLISHED);
+        await expect(service.setDefault("qcs-unknown", transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(UNKNOWN);
+        await expect(service.setDefault(published.slug, transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(STALE_REFUSAL);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+});
+
+describe("T9 archive and restore (AC10, AC11, BR10)", () => {
+    test("T9 an archive of the default answers 409 SAMPLING_STANDARD_IS_DEFAULT; nothing changes (AC10, AB7)", async () => {
+        const umum = await commitTemplateVersion(observer, 1);
+        await commitTemplateVersion(observer, 2);
+        const stored = await service.detail(umum.slug);
+        const before = await samplingState(observer);
+
+        await expect(service.archive(umum.slug, transitionInput(stored), MANAGER)).rejects.toMatchObject(IS_DEFAULT);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T9 Kritis AQL 1,0 is archived, then restored to PUBLISHED without the default mark; each answer has version + 1 (AC11)", async () => {
+        const umum = await commitTemplateVersion(observer, 1);
+        const kritis = await commitTemplateVersion(observer, 2, { name: "Kritis AQL 1,0" });
+        const stored = await service.detail(kritis.slug);
+
+        const archived = await service.archive(kritis.slug, transitionInput(stored), MANAGER);
+        const restored = await service.restore(kritis.slug, transitionInput(archived), MANAGER);
+
+        expect([archived.status, archived.version, archived.is_default]).toEqual(["ARCHIVED", stored.version + 1, false]);
+        expect([restored.status, restored.version, restored.is_default]).toEqual(["PUBLISHED", stored.version + 2, false]);
+        expect(answerMatrix(restored.ranges)).toEqual(answerMatrix(stored.ranges));
+        expect(await defaultsNow()).toEqual([{ slug: umum.slug, status: "PUBLISHED" }]);
+    });
+
+    test("T9 archive refuses a draft and an archived version (409 NOT_PUBLISHED); restore refuses a published version and a draft (409 NOT_ARCHIVED); unknown 404; stale 409; nothing stored", async () => {
+        await commitTemplateVersion(observer, 1);
+        const archived = await commitTemplateVersion(observer, 2);
+        await archiveDirect(archived.slug);
+        const published = await commitTemplateVersion(observer, 3);
+        const draft = await commitTemplateDraft(observer);
+        const before = await samplingState(observer);
+
+        await expect(service.archive(draft.slug, transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(NOT_PUBLISHED);
+        await expect(service.archive(archived.slug, transitionInput({ version: 2 }), MANAGER)).rejects.toMatchObject(NOT_PUBLISHED);
+        await expect(service.restore(published.slug, transitionInput({ version: 2 }), MANAGER)).rejects.toMatchObject(NOT_ARCHIVED);
+        await expect(service.restore(draft.slug, transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(NOT_ARCHIVED);
+        await expect(service.archive("qcs-unknown", transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(UNKNOWN);
+        await expect(service.restore("qcs-unknown", transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(UNKNOWN);
+        await expect(service.archive(published.slug, transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(STALE_REFUSAL);
+        await expect(service.restore(archived.slug, transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(STALE_REFUSAL);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+});
+
+describe("T9 parallel default moves and archives (AB6, AB7, D13, D14)", () => {
+    test("T9 two parallel set-default calls for two versions leave exactly one default (AB6)", async () => {
+        await commitTemplateVersion(observer, 1);
+        const second = await service.detail((await commitTemplateVersion(observer, 2)).slug);
+        const third = await service.detail((await commitTemplateVersion(observer, 3)).slug);
+
+        const results = await Promise.allSettled([
+            service.setDefault(second.slug, transitionInput(second), MANAGER),
+            service.setDefault(third.slug, transitionInput(third), OTHER_MANAGER),
+        ]);
+
+        expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+        const defaults = await defaultsNow();
+        expect(defaults).toHaveLength(1);
+        expect([second.slug, third.slug]).toContain(defaults[0]!.slug);
+    });
+
+    test("T9 an archive that races a set default of the same version: one of them is refused; one PUBLISHED default stays (AB7)", async () => {
+        await commitTemplateVersion(observer, 1);
+        const target = await service.detail((await commitTemplateVersion(observer, 2)).slug);
+
+        const [moved, archived] = await Promise.allSettled([
+            service.setDefault(target.slug, transitionInput(target), MANAGER),
+            service.archive(target.slug, transitionInput(target), OTHER_MANAGER),
+        ]);
+
+        expect([moved.status, archived.status].sort()).toEqual(["fulfilled", "rejected"]);
+        const refusal = moved.status === "rejected" ? moved.reason : archived.status === "rejected" ? archived.reason : null;
+        expect([STALE_REFUSAL.code, IS_DEFAULT.code, NOT_PUBLISHED.code]).toContain((refusal as { code: string }).code);
+        const defaults = await defaultsNow();
+        expect(defaults).toHaveLength(1);
+        expect(defaults[0]!.status).toBe("PUBLISHED");
     });
 });

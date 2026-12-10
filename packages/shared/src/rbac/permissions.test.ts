@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { describe, test, expect } from "bun:test";
 import { PERMISSIONS, getAllPermissions, isValidPermissionKey, getAllPermissionKeys } from "./permissions.ts";
 import { missingPurchaseCapabilityPermissions, purchaseSupplierReadPermission } from "./purchase-capabilities.ts";
 import { permissionPrerequisites } from "./permission-dependencies.ts";
@@ -389,17 +389,48 @@ test("registers QC Incoming, Goods Issue, and handover permissions", () => {
   expect(PERMISSIONS.qc.handoverReverse).toBe("qc:handover:reverse");
   expect(PERMISSIONS.qc.handoverPrint).toBe("qc:handover:print");
   const qcKeys = getAllPermissions().filter((permission) => permission.module === "qc");
-  expect(qcKeys).toHaveLength(22);
+  expect(qcKeys).toHaveLength(25);
   expect(qcKeys.every((permission) => permission.key.startsWith("qc:") && permission.group !== undefined)).toBe(true);
 });
 
-// T6.13 of docs/plans/2026-12-04-qc-sampling-standard.md (README → Actors and permissions).
-test("T6.13 registers qc:sampling-standard:manage at level full; it needs qc:incoming:read", () => {
-  expect(PERMISSIONS.qc.samplingStandardManage).toBe("qc:sampling-standard:manage");
-  expect(isValidPermissionKey("qc:sampling-standard:manage")).toBe(true);
-  expect(getAllPermissions().find((permission) => permission.key === "qc:sampling-standard:manage")?.group).toBe("QC — Standar Sampling");
-  expect(permissionLevel("qc:sampling-standard:manage")).toBe("full");
-  expect(permissionPrerequisites("qc:sampling-standard:manage")).toEqual(["qc:incoming:read"]);
+// T4 of docs/plans/2026-12-09-qc-sampling-standard-simplify.md (README → Actors and permissions, BR15, A3).
+describe("T4 sampling standard keys (BR15, BR16)", () => {
+  const group = (key: string) => getAllPermissions().find((permission) => permission.key === key)?.group;
+
+  test("T4 registers read, write, and publish of the standard with the levels view, manage, full", () => {
+    expect(PERMISSIONS.qc.samplingStandardRead).toBe("qc:sampling-standard:read");
+    expect(PERMISSIONS.qc.samplingStandardWrite).toBe("qc:sampling-standard:write");
+    expect(PERMISSIONS.qc.samplingStandardPublish).toBe("qc:sampling-standard:publish");
+    for (const key of ["qc:sampling-standard:read", "qc:sampling-standard:write", "qc:sampling-standard:publish"]) {
+      expect(isValidPermissionKey(key)).toBe(true);
+      expect(group(key)).toBe("QC — Standar Sampling");
+    }
+    expect(permissionLevel("qc:sampling-standard:read")).toBe("view");
+    expect(permissionLevel("qc:sampling-standard:write")).toBe("manage");
+    expect(permissionLevel("qc:sampling-standard:publish")).toBe("full");
+  });
+
+  test("T4 write and publish need read; read needs nothing", () => {
+    expect(permissionPrerequisites("qc:sampling-standard:read")).toEqual([]);
+    expect(permissionPrerequisites("qc:sampling-standard:write")).toEqual(["qc:sampling-standard:read"]);
+    expect(permissionPrerequisites("qc:sampling-standard:publish")).toEqual(["qc:sampling-standard:read"]);
+  });
+
+  test("T4 A3: qc:incoming:sampling-choose is a full Incoming key that needs decide and the standard read", () => {
+    expect(PERMISSIONS.qc.incomingSamplingChoose).toBe("qc:incoming:sampling-choose");
+    expect(isValidPermissionKey("qc:incoming:sampling-choose")).toBe(true);
+    expect(group("qc:incoming:sampling-choose")).toBe("QC — Incoming");
+    expect(permissionLevel("qc:incoming:sampling-choose")).toBe("full");
+    expect(permissionPrerequisites("qc:incoming:sampling-choose")).toEqual([
+      "qc:incoming:read", "qc:incoming:decide", "qc:sampling-standard:read",
+    ]);
+  });
+
+  test("T4 AB8: qc:sampling-standard:manage is no longer a key, so a role update that sends it is refused", () => {
+    expect(isValidPermissionKey("qc:sampling-standard:manage")).toBe(false);
+    expect(getAllPermissionKeys()).not.toContain("qc:sampling-standard:manage");
+    expect(Object.keys(PERMISSIONS.qc)).not.toContain("samplingStandardManage");
+  });
 });
 
 test("QC permissions do not replace the Purchase category boundary", () => {

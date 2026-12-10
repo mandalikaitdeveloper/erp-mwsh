@@ -3,7 +3,9 @@ import type { Client } from "pg";
 import {
     QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
     QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
+    ResponseQCIncomingSamplingPlansSchema,
     ResponseQCIncomingSchema,
+    type ResponseQCIncomingSamplingPlansDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
@@ -16,15 +18,18 @@ import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { attachSjFile } from "../qc.fixture.js";
 import { cleanupQcIncoming, createInput, fakeS3Storage, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS, SYSTEM_ACTOR, seedQcContext, type QcContext } from "./incoming.fixture.js";
 import {
+    commitArchive,
+    commitDefaultMove,
     countedLot,
     decisionRequestOf,
     decisionStateOf,
     planKeysOf,
+    publishNamedVersion,
     publishPlanVersion,
     seedPlanIncoming,
     type SeededPlanIncoming,
 } from "./incoming.sampling-plan.fixture.js";
-import { commitTemplateVersion, connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
+import { commitTemplateDraft, commitTemplateVersion, connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 
 // Q04 Langkah 5: every Incoming route has a validator and a permission (QC-24).
 const BASE = "/api/app/qc/incoming";
@@ -678,10 +683,12 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
     });
 });
 
-// ─── T47 (QA Q13): the day of the active version through GET /qc/incoming/:slug (BB10, BB11) ─
-// The same versions, lot, and instants as the service cases T14.3 (incoming.sampling-plan.test.ts), sent through `app`.
+// ─── T47 (QA Q13): the version of the plan through GET /qc/incoming/:slug ──────
+// Plan 2026-12-09 T11: these cases proved the old BR6 (the Jakarta day selects the version, BB10, BB11). The default
+// now selects it and no date does (sampling-standard-simplify BR11), as the service cases "T11 BR11" of
+// incoming.sampling-plan.test.ts, sent through `app` with the same versions, lot, and instants.
 
-describe("T47.6 to T47.8 GET /qc/incoming/:slug picks the version of the Jakarta day (AC10, AC11)", () => {
+describe("T47.6 to T47.8 GET /qc/incoming/:slug gives the plan of the default version on every Jakarta day (BR11)", () => {
     let observer: Client;
     beforeAll(async () => {
         observer = await connectTestClient();
@@ -713,7 +720,7 @@ describe("T47.6 to T47.8 GET /qc/incoming/:slug picks the version of the Jakarta
         return plan?.state === "APPLICABLE" ? plan.standard?.version_number : undefined;
     };
 
-    test("T47.6 BB10 at 2026-12-09 23:59:59 Asia/Jakarta (16:59:59 UTC) the detail plan uses version 1", async () => {
+    test("T47.6 at 2026-12-09 23:59:59 Asia/Jakarta (16:59:59 UTC) the detail plan uses the default version 1", async () => {
         await publishPlanVersion(observer, 1, { effective_from: "2026-07-13" });
         await publishPlanVersion(observer, 2, { effective_from: "2026-12-10" });
         const path = await seedLot();
@@ -721,20 +728,132 @@ describe("T47.6 to T47.8 GET /qc/incoming/:slug picks the version of the Jakarta
         expect(await versionAt(path, "2026-12-09T16:59:59.000Z")).toBe(1);
     });
 
-    test("T47.7 BB10 at 2026-12-10 00:00:00 Asia/Jakarta (2026-12-09 17:00:00 UTC) the detail plan uses version 2", async () => {
+    test("T47.7 at 2026-12-10 00:00:00 Asia/Jakarta (2026-12-09 17:00:00 UTC), the effective date of version 2, the detail plan still uses the default version 1", async () => {
         await publishPlanVersion(observer, 1, { effective_from: "2026-07-13" });
         await publishPlanVersion(observer, 2, { effective_from: "2026-12-10" });
         const path = await seedLot();
 
-        expect(await versionAt(path, "2026-12-09T17:00:00.000Z")).toBe(2);
+        expect(await versionAt(path, "2026-12-09T17:00:00.000Z")).toBe(1);
     });
 
-    test("T47.8 BB11 with versions 2 and 3 both effective 2026-12-10 the detail plan of that day uses version 3", async () => {
+    test("T47.8 with versions 2 and 3 both effective 2026-12-10, the detail plan uses version 1 until the default moves to version 3", async () => {
         await publishPlanVersion(observer, 1, { effective_from: "2026-07-13" });
         await publishPlanVersion(observer, 2, { effective_from: "2026-12-10" });
-        await publishPlanVersion(observer, 3, { effective_from: "2026-12-10" });
+        const three = await publishPlanVersion(observer, 3, { effective_from: "2026-12-10" });
         const path = await seedLot();
+        expect(await versionAt(path, "2026-12-10T03:00:00.000Z")).toBe(1);
+
+        await commitDefaultMove(observer, three);
 
         expect(await versionAt(path, "2026-12-10T03:00:00.000Z")).toBe(3);
+    });
+});
+
+// ─── T12 (plan 2026-12-09-qc-sampling-standard-simplify): the plans of a chosen version through the route ──────
+// api.md → GET /api/app/qc/incoming/:slug/sampling-plans?standard: qc:incoming:sampling-choose + qc:incoming:read + the
+// PO category grant; 200, 401, 403, 404, 409, 422. The service cases are "T11 AC14" of incoming.sampling-plan.test.ts.
+
+describe("T12 GET /qc/incoming/:slug/sampling-plans?standard (AC14, BR12, S01, S05)", () => {
+    let observer: Client;
+    beforeAll(async () => {
+        observer = await connectTestClient();
+    });
+    afterAll(async () => {
+        await observer.end();
+    });
+
+    type PlansBody = { data: ResponseQCIncomingSamplingPlansDTO };
+    type ErrorBody = { code?: string };
+
+    /**
+     * The default "Umum AQL 4,0" as version 1 and "Kritis AQL 1,0" as version 2, both Level II with their ISO matrix, and
+     * an Incoming of the LOCAL category with one counted lot of 1.000 under a PCS snapshot.
+     */
+    const seedChoice = async () => {
+        await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
+        const kritis = await publishNamedVersion(observer, 2, { name: "Kritis AQL 1,0", aql: 1 });
+        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("1000")] }]);
+        const plansPath = (standard: string, incomingSlug = seeded.slug) => `${BASE}/${incomingSlug}/sampling-plans?standard=${standard}`;
+        return { kritis, seeded, plansPath };
+    };
+
+    /** A staff token (not a system account) with the choose key, the Incoming read key, and the LOCAL category grant. */
+    const chooserToken = () => token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.purchase.localRead]);
+
+    test("T12 AC14: a staff token with the choose key, the read key, and the grant gets 200 with 'Kritis AQL 1,0': 80 pcs, Ac 2 / Re 3 for the lot of 1.000", async () => {
+        const { kritis, seeded, plansPath } = await seedChoice();
+
+        const res = await app.request(plansPath(kritis.slug), { headers: auth(await chooserToken()) });
+
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as PlansBody;
+        expect(ResponseQCIncomingSamplingPlansSchema.safeParse(body.data).success).toBe(true);
+        expect(body.data.standard).toEqual({ slug: kritis.slug, version_number: 2, name: "Kritis AQL 1,0", is_default: false });
+        expect(body.data.lots).toEqual([{
+            lot_slug: seeded.lot_slugs[0]!,
+            sampling_plan: expect.objectContaining({
+                state: "APPLICABLE", level: "II", lot_qty: 1000, sample_size: 80, ac: 2, re: 3, plan_key: expect.stringMatching(/^[0-9a-f]{64}$/),
+            }),
+        }]);
+    });
+
+    test("T12 key refusal: 401 without a token; 403 without qc:incoming:sampling-choose and 403 without qc:incoming:read; the positive control reads the plans", async () => {
+        const { kritis, plansPath } = await seedChoice();
+        const path = plansPath(kritis.slug);
+
+        const anonymous = await app.request(path);
+        const withoutChoose = await app.request(path, {
+            headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead])),
+        });
+        const withoutRead = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.purchase.localRead])) });
+
+        expect(anonymous.status).toBe(401);
+        expect(withoutChoose.status).toBe(403);
+        expect(await withoutChoose.text()).not.toContain("plan_key");
+        expect(withoutRead.status).toBe(403);
+        expect(await withoutRead.text()).not.toContain("plan_key");
+        expect((await app.request(path, { headers: auth(await chooserToken()) })).status).toBe(200);
+    });
+
+    test("T12 scope refusal (AB4, S05): both keys without the PO category grant give 403 without a plan; the positive control reads the plans", async () => {
+        const { kritis, plansPath } = await seedChoice();
+        const path = plansPath(kritis.slug);
+
+        const withoutGrant = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose])) });
+
+        expect(withoutGrant.status).toBe(403);
+        expect(await withoutGrant.text()).not.toContain("plan_key");
+        expect((await app.request(path, { headers: auth(await chooserToken()) })).status).toBe(200);
+    });
+
+    test("T12 BR12: an archived version and the draft answer 409 SAMPLING_STANDARD_NOT_PUBLISHED", async () => {
+        const { kritis, plansPath } = await seedChoice();
+        await commitArchive(observer, kritis);
+        const draft = await commitTemplateDraft(observer, { name: "Draft" });
+        const chooser = await chooserToken();
+
+        const archived = await app.request(plansPath(kritis.slug), { headers: auth(chooser) });
+        const drafted = await app.request(plansPath(draft.slug), { headers: auth(chooser) });
+
+        expect(archived.status).toBe(409);
+        expect(((await archived.json()) as ErrorBody).code).toBe("SAMPLING_STANDARD_NOT_PUBLISHED");
+        expect(drafted.status).toBe(409);
+        expect(((await drafted.json()) as ErrorBody).code).toBe("SAMPLING_STANDARD_NOT_PUBLISHED");
+    });
+
+    test("T12 an unknown version answers 404 SAMPLING_STANDARD_NOT_FOUND, an unknown Incoming 404 QC_DOCUMENT_NOT_FOUND, and a missing standard 422", async () => {
+        const { kritis, seeded, plansPath } = await seedChoice();
+        const chooser = await chooserToken();
+
+        const unknownVersion = await app.request(plansPath("qcs-unknown"), { headers: auth(chooser) });
+        const unknownIncoming = await app.request(plansPath(kritis.slug, "qcsp-in-unknown"), { headers: auth(chooser) });
+        const withoutStandard = await app.request(`${BASE}/${seeded.slug}/sampling-plans`, { headers: auth(chooser) });
+
+        expect(unknownVersion.status).toBe(404);
+        expect(((await unknownVersion.json()) as ErrorBody).code).toBe("SAMPLING_STANDARD_NOT_FOUND");
+        expect(unknownIncoming.status).toBe(404);
+        expect(((await unknownIncoming.json()) as ErrorBody).code).toBe("QC_DOCUMENT_NOT_FOUND");
+        expect(withoutStandard.status).toBe(422);
+        expect(((await withoutStandard.json()) as ErrorBody).code).toBe("VALIDATION_ERROR");
     });
 });

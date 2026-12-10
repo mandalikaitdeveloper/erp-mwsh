@@ -166,12 +166,13 @@ export const QCAuditEventType = [
   "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
   "ATTACHMENT_ADDED", "ATTACHMENT_DELETED",
 ] as const;
-// QC sampling standard (docs/modules/qc/sampling-standard/data.md → Enums). Each array matches the Prisma enum with the same name.
-export const QCSamplingStandardStatus = ["DRAFT", "PUBLISHED"] as const;
+// QC sampling standard (docs/modules/qc/sampling-standard/data.md → Enums; sampling-standard-simplify/data.md adds ARCHIVED
+// and the three event types). Each array matches the Prisma enum with the same name.
+export const QCSamplingStandardStatus = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;
 export const QCInspectionLevel = ["S1", "S2", "S3", "S4", "I", "II", "III"] as const;
 // LIMIT: lot at or below the full-inspection limit. LOT_NOT_ABOVE_SAMPLE: lot not larger than n unit of its cell.
 export const QCFullInspectionReason = ["LIMIT", "LOT_NOT_ABOVE_SAMPLE"] as const;
-export const QCSamplingStandardEventType = ["CREATED", "UPDATED", "PUBLISHED", "DELETED"] as const;
+export const QCSamplingStandardEventType = ["CREATED", "UPDATED", "PUBLISHED", "DELETED", "DEFAULT_SET", "ARCHIVED", "RESTORED"] as const;
 // RM Work Order and RM planning. Each array matches the Prisma enum with the same name (enum parity).
 export const RMWorkOrderStatus = ["DRAFT", "APPROVED"] as const;
 export const RmPlanningGroup = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;
@@ -268,7 +269,7 @@ export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
 export const QCAttachmentOwnerTypeEnumSchema = z.enum(QCAttachmentOwnerType, { error: "Pemilik lampiran harus INCOMING, ISSUE, atau HANDOVER" });
 export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, atau OTHER" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
-export const QCSamplingStandardStatusEnumSchema = z.enum(QCSamplingStandardStatus, { error: "Status standar sampling harus DRAFT atau PUBLISHED" });
+export const QCSamplingStandardStatusEnumSchema = z.enum(QCSamplingStandardStatus, { error: "Status standar sampling harus DRAFT, PUBLISHED, atau ARCHIVED" });
 export const QCInspectionLevelEnumSchema = z.enum(QCInspectionLevel, { error: "Level inspeksi harus S1, S2, S3, S4, I, II, atau III" });
 export const QCFullInspectionReasonEnumSchema = z.enum(QCFullInspectionReason, { error: "Alasan inspeksi penuh tidak valid" });
 export const QCSamplingStandardEventTypeEnumSchema = z.enum(QCSamplingStandardEventType);

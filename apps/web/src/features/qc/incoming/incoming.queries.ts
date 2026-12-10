@@ -11,8 +11,23 @@ export const qcIncomingKeys = {
   details: () => [...qcIncomingKeys.all, "detail"] as const,
   detail: (slug: string) => [...qcIncomingKeys.details(), slug] as const,
   scopedDetail: (slug: string, scope: string) => [...qcIncomingKeys.detail(slug), scope] as const,
+  // Under the scoped detail: a scope change, a decision, and a default move retire it with the detail.
+  samplingPlans: (slug: string, scope: string, standard: string) =>
+    [...qcIncomingKeys.scopedDetail(slug, scope), "sampling-plans", standard] as const,
   destinationWarehouses: () => [...qcIncomingKeys.all, "destination-warehouses"] as const,
 };
+
+// A read of one session scope. Cancellation belongs to this read even when its grants later return.
+async function scopedRead<T>(scope: string, currentScope: () => string, signal: AbortSignal, read: (isCurrent: () => boolean) => Promise<T>): Promise<T> {
+  const isCurrent = () => !signal.aborted && scope !== "" && currentScope() === scope;
+  const assertCurrent = () => {
+    if (!isCurrent()) throw new ApiClientError(401, "Identitas sesi berubah. Muat ulang halaman.");
+  };
+  assertCurrent();
+  const result = await read(isCurrent);
+  assertCurrent();
+  return result;
+}
 
 export const incomingQueries = {
   list: (query: Partial<QueryQCIncomingDTO>) =>
@@ -28,16 +43,12 @@ export const incomingQueries = {
   detail: (slug: string, scope: string, currentScope: () => string) =>
     queryOptions({
       queryKey: qcIncomingKeys.scopedDetail(slug, scope),
-      queryFn: async ({ signal }) => {
-        // Cancellation belongs to this read even when its grants later return.
-        const isCurrent = () => !signal.aborted && scope !== "" && currentScope() === scope;
-        const assertCurrent = () => {
-          if (!isCurrent()) throw new ApiClientError(401, "Identitas sesi berubah. Muat ulang halaman.");
-        };
-        assertCurrent();
-        const detail = await incomingService.detail(slug, isCurrent);
-        assertCurrent();
-        return detail;
-      },
+      queryFn: ({ signal }) => scopedRead(scope, currentScope, signal, (isCurrent) => incomingService.detail(slug, isCurrent)),
+    }),
+  samplingPlans: (slug: string, standard: string, scope: string, currentScope: () => string) =>
+    queryOptions({
+      queryKey: qcIncomingKeys.samplingPlans(slug, scope, standard),
+      queryFn: ({ signal }) =>
+        scopedRead(scope, currentScope, signal, (isCurrent) => incomingService.samplingPlans(slug, standard, isCurrent)),
     }),
 };

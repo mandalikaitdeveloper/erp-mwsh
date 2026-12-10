@@ -11,6 +11,7 @@ import { ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared
 import {
     type ParamQCIncomingDTO,
     type QueryQCIncomingDTO,
+    type QueryQCIncomingSamplingPlansDTO,
 } from "./incoming.schema.js";
 import * as incomingService from "./incoming.service.js";
 
@@ -28,6 +29,13 @@ export const listDestinationWarehousesHandler = async (c: QCContext) =>
 export const detailHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     return sendSuccess(c, await incomingService.detail(slug, c.get("user")), 200);
+};
+
+// sampling-standard-simplify BR12: the plans of one PUBLISHED version for the version choice of "Keputusan Kualitas".
+export const samplingPlansHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
+    const query = getValidated<QueryQCIncomingSamplingPlansDTO>(c, "query");
+    return sendSuccess(c, await incomingService.samplingPlans(slug, query, c.get("user")), 200);
 };
 
 // Receipt flow BR12, AB5: an arrival starts from a Tracking shipment ("Tandai Tiba"). This route stays only to refuse

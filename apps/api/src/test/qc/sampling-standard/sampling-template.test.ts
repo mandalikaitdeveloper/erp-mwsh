@@ -1,9 +1,12 @@
 // T10 case T10.5 (docs/plans/2026-12-04-qc-sampling-standard.md): the built-in template of the sampling
 // standard (BR15). Expected values are literals of BR15, AC1, and README → Approach, never read from the
 // template. The ISO check derives each cell again from a second, independent encoding of ISO 2859-1:1999.
+// Plan 2026-12-09-qc-sampling-standard-simplify → T8 (BR4): the ISO matrix of the six AQL values, and the template
+// as its AQL 4,0 output. The golden set src/test/golden/sampling-iso-matrix.json holds the literal cells.
 import { describe, expect, test } from "bun:test";
 import { QCInspectionLevel } from "@erp/shared/enums";
-import { RequestQCSamplingStandardSaveSchema } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
+import { QC_SAMPLING_AQL_VALUES, RequestQCSamplingStandardSaveSchema } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
+import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 import { SAMPLING_TEMPLATE } from "../../../modules/application/qc/internal/sampling-template.shared.js";
 
 const allCells = () => SAMPLING_TEMPLATE.ranges.flatMap((range) => range.cells.map((cell) => ({ ...cell, lot_min: range.lot_min })));
@@ -56,11 +59,11 @@ describe("T10.5 template (BR15)", () => {
         expect(offenders).toEqual([]);
     });
 
-    test("T10.5 the template passes the draft save schema with an effective date", () => {
+    test("T10.5 the template passes the draft save schema with a name (BR1); the server keeps effective_from", () => {
         const result = RequestQCSamplingStandardSaveSchema.safeParse({
             ...SAMPLING_TEMPLATE,
             ranges: SAMPLING_TEMPLATE.ranges.map((range) => ({ ...range, cells: range.cells.map((cell) => ({ ...cell })) })),
-            effective_from: "2026-12-05",
+            name: "Umum AQL 4,0",
             expected_version: 1,
             idempotency_key: "8f8c6a52-6d2e-4b7a-9b1d-2f5c3e4a1b00",
         });
@@ -124,34 +127,112 @@ const ISO_LOT_RANGES: ReadonlyArray<readonly [number, number | null, string]> = 
     [500001, null, "DEHKNQR"],
 ];
 const ISO_LETTERS = "ABCDEFGHJKLMNPQR";
-// Table II-A: the sample size of each code letter.
-const ISO_SAMPLE_SIZE: Readonly<Record<string, number>> = {
-    A: 2, B: 3, C: 5, D: 8, E: 13, F: 20, G: 32, H: 50, J: 80, K: 125, L: 200, M: 315, N: 500, P: 800, Q: 1250, R: 2000,
-};
-// Table II-A, column AQL 4,0 (normal, single sampling): Ac, or the arrow to follow.
-const ISO_AQL_4_0: Readonly<Record<string, number | "down" | "up">> = {
-    A: "down", B: 0, C: "up", D: "down", E: 1, F: 2, G: 3, H: 5, J: 7, K: 10, L: 14, M: 21, N: "up", P: "up", Q: "up", R: "up",
+// MIL-STD-105E Table II-A (equal to ISO 2859-1 Table II-A), normal single sampling, read row by row as printed: per
+// code letter the sample size, then Ac or the arrow in the columns 0,65 · 1,0 · 1,5 · 2,5 · 4,0 · 6,5. Re = Ac + 1.
+// The implementation holds the table column by column; this second encoding reads it the other way (plan N3).
+type IsoEntry = number | "↓" | "↑";
+const ISO_AQL_COLUMNS = [0.65, 1, 1.5, 2.5, 4, 6.5] as const;
+type IsoAql = (typeof ISO_AQL_COLUMNS)[number];
+const ISO_TABLE_II_A: Readonly<Record<string, readonly [sampleSize: number, ...entries: IsoEntry[]]>> = {
+    A: [2, "↓", "↓", "↓", "↓", "↓", 0],
+    B: [3, "↓", "↓", "↓", "↓", 0, "↑"],
+    C: [5, "↓", "↓", "↓", 0, "↑", "↓"],
+    D: [8, "↓", "↓", 0, "↑", "↓", 1],
+    E: [13, "↓", 0, "↑", "↓", 1, 2],
+    F: [20, 0, "↑", "↓", 1, 2, 3],
+    G: [32, "↑", "↓", 1, 2, 3, 5],
+    H: [50, "↓", 1, 2, 3, 5, 7],
+    J: [80, 1, 2, 3, 5, 7, 10],
+    K: [125, 2, 3, 5, 7, 10, 14],
+    L: [200, 3, 5, 7, 10, 14, 21],
+    M: [315, 5, 7, 10, 14, 21, "↑"],
+    N: [500, 7, 10, 14, 21, "↑", "↑"],
+    P: [800, 10, 14, 21, "↑", "↑", "↑"],
+    Q: [1250, 14, 21, "↑", "↑", "↑", "↑"],
+    R: [2000, 21, "↑", "↑", "↑", "↑", "↑"],
 };
 
-const isoPlan = (letter: string): { sample_size: number; ac: number } => {
+/** The Table II-A entry of a code letter in the column of one AQL value. */
+const isoEntry = (letter: string, aql: IsoAql): IsoEntry | undefined => ISO_TABLE_II_A[letter]?.[ISO_AQL_COLUMNS.indexOf(aql) + 1];
+
+/** n unit and Ac of a code letter: its own plan, or the first plan in the direction of its arrow. */
+const isoPlan = (letter: string, aql: IsoAql): { sample_size: number; ac: number } => {
     let current = letter;
     for (let step = 0; step < ISO_LETTERS.length; step++) {
-        const entry = ISO_AQL_4_0[current];
-        const sampleSize = ISO_SAMPLE_SIZE[current];
+        const entry = isoEntry(current, aql);
+        const sampleSize = ISO_TABLE_II_A[current]?.[0];
         if (typeof entry === "number" && sampleSize !== undefined) return { sample_size: sampleSize, ac: entry };
-        const next = ISO_LETTERS[ISO_LETTERS.indexOf(current) + (entry === "down" ? 1 : -1)];
+        const next = ISO_LETTERS[ISO_LETTERS.indexOf(current) + (entry === "↓" ? 1 : -1)];
         if (next === undefined) break;
         current = next;
     }
-    throw new Error(`no ISO plan for the code letter ${letter}`);
+    throw new Error(`no ISO plan for the code letter ${letter} at AQL ${aql}`);
 };
 
-test("T10.5 each of the 105 cells equals ISO 2859-1:1999 Table I and Table II-A at AQL 4,0", () => {
-    const expected = ISO_LOT_RANGES.map(([lotMin, lotMax, letters]) => ({
-        lot_min: lotMin,
-        lot_max: lotMax,
-        cells: QCInspectionLevel.map((level, index) => ({ level, ...isoPlan(letters.charAt(index)) })),
-    }));
+const isoMatrix = (aql: IsoAql) => ISO_LOT_RANGES.map(([lotMin, lotMax, letters]) => ({
+    lot_min: lotMin,
+    lot_max: lotMax,
+    cells: QCInspectionLevel.map((level, index) => ({ level, ...isoPlan(letters.charAt(index), aql) })),
+}));
 
-    expect(SAMPLING_TEMPLATE.ranges).toEqual(expected);
+test("T10.5 each of the 105 cells equals ISO 2859-1:1999 Table I and Table II-A at AQL 4,0", () => {
+    expect(SAMPLING_TEMPLATE.ranges).toEqual(isoMatrix(4));
+});
+
+describe("BR4 ISO matrix (plan 2026-12-09 T8)", () => {
+    test("BR3 the six AQL values are the Table II-A columns 0,65 · 1,0 · 1,5 · 2,5 · 4,0 · 6,5", () => {
+        expect([...QC_SAMPLING_AQL_VALUES]).toEqual([...ISO_AQL_COLUMNS]);
+    });
+
+    test.each([...ISO_AQL_COLUMNS])("BR4 AQL %p: the 15 ranges × 7 levels equal Table I and Table II-A", (aql) => {
+        expect(samplingIsoMatrix(aql)).toEqual(isoMatrix(aql));
+    });
+
+    test("BR4 the template is the AQL 4,0 output of the ISO matrix (AC1)", () => {
+        expect(SAMPLING_TEMPLATE.aql).toBe(4);
+        expect(SAMPLING_TEMPLATE.ranges).toEqual(samplingIsoMatrix(4));
+    });
+
+    test("BR4 every arrow cell takes n unit and Ac of the plan that its arrow points to", () => {
+        const arrowCells = ISO_AQL_COLUMNS.flatMap((aql) => {
+            const matrix = samplingIsoMatrix(aql);
+            return ISO_LOT_RANGES.flatMap(([lotMin, , letters], rangeIndex) => QCInspectionLevel.flatMap((level, levelIndex) => {
+                const letter = letters.charAt(levelIndex);
+                const arrow = isoEntry(letter, aql);
+                if (typeof arrow === "number") return [];
+                return [{
+                    aql,
+                    lot_min: lotMin,
+                    level,
+                    letter,
+                    arrow,
+                    own_sample_size: ISO_TABLE_II_A[letter]?.[0],
+                    cell: matrix[rangeIndex]?.cells[levelIndex],
+                    target: isoPlan(letter, aql),
+                }];
+            }));
+        });
+        const offenders = arrowCells.filter(({ cell, target, own_sample_size }) =>
+            cell?.sample_size !== target.sample_size || cell.ac !== target.ac || cell.sample_size === own_sample_size);
+
+        expect(new Set(arrowCells.map((arrowCell) => arrowCell.aql))).toEqual(new Set(ISO_AQL_COLUMNS));
+        expect(offenders).toEqual([]);
+    });
+
+    test("BR4 and BR5: the six AQL values × 15 ranges × 7 levels hold a whole n unit of at least 1 and 0 ≤ Ac < n", () => {
+        const cells = QC_SAMPLING_AQL_VALUES.flatMap((aql) =>
+            samplingIsoMatrix(aql).flatMap((range) => range.cells.map((cell) => ({ aql, lot_min: range.lot_min, ...cell }))));
+        const offenders = cells.filter((cell) =>
+            !Number.isInteger(cell.sample_size) || !Number.isInteger(cell.ac) || cell.sample_size < 1 || cell.ac < 0 || cell.ac >= cell.sample_size);
+
+        expect(cells).toHaveLength(630);
+        expect(offenders).toEqual([]);
+    });
+
+    test.each([...ISO_AQL_COLUMNS])("BR4 AQL %p: the matrix is frozen, so no caller can change it", (aql) => {
+        const matrix = samplingIsoMatrix(aql);
+
+        expect(Object.isFrozen(matrix)).toBe(true);
+        expect(matrix.every((range) => Object.isFrozen(range) && Object.isFrozen(range.cells) && range.cells.every(Object.isFrozen))).toBe(true);
+    });
 });

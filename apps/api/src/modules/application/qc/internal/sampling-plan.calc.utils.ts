@@ -1,6 +1,7 @@
-// Sampling plan of one lot (docs/modules/qc/sampling-standard/api.md → Sampling plan, Plan key; BR7–BR13).
-// Pure (A09, P1): no database, no clock, no environment. The service reads the active version (BR6) and the
-// lot, and decides row 1 of the state table (a lot without HOLD quantity). This file covers rows 2 to 6.
+// Sampling plan of one lot (docs/modules/qc/sampling-standard/api.md → Sampling plan, Plan key; BR7–BR13; changed by
+// docs/modules/qc/sampling-standard-simplify/api.md → Plan key). Pure (A09, P1): no database, no clock, no environment.
+// The service reads the default version (BR11) or a chosen PUBLISHED version (BR12) and the lot, and decides row 1 of
+// the state table (a lot without HOLD quantity). This file covers rows 2 to 6.
 import { createHash } from "node:crypto";
 import type { QCFullInspectionReasonDTO, QCInspectionLevelDTO } from "@erp/shared/enums";
 import {
@@ -14,12 +15,19 @@ export type SamplingPlanCell = { level: QCInspectionLevelDTO; sample_size: numbe
 /** One lot range; `lot_max` null is the open last range. */
 export type SamplingPlanRange = { lot_min: number; lot_max: number | null; cells: readonly SamplingPlanCell[] };
 
-/** The active version with its matrix. */
+/** The version of the plan with its matrix. The document code and the revision stay for display only. */
 export type SamplingPlanStandard = {
     slug: string;
     version_number: number;
     document_code: string;
     revision: string;
+    /**
+     * The name and the default mark name the version in the plan and its key (sampling-standard-simplify api.md →
+     * Plan key). The service always passes both (`toSamplingPlanStandard`); a version built by hand without them,
+     * such as the approved golden set (src/test/golden/sampling-plan.golden.test.ts), gives a plan without them.
+     */
+    name?: string;
+    is_default?: boolean;
     default_level: QCInspectionLevelDTO;
     full_inspection_limit: number;
     ranges: readonly SamplingPlanRange[];
@@ -45,15 +53,16 @@ const sha256 = (tuple: readonly KeyPart[]): string => createHash("sha256").updat
 
 /**
  * The plan key (BR12): SHA-256 of one JSON tuple of the state and every shown value, as 64 lower-case
- * hexadecimal characters. JSON keeps an empty value apart from the text "null" (L267). The version part
- * holds the slug and the number, document code, and revision that the plan shows; a published version
- * never changes them (BR2).
+ * hexadecimal characters. JSON keeps an empty value apart from the text "null" (L267). The version part is
+ * [slug, version_number, name, is_default] (sampling-standard-simplify api.md → Plan key): a rename or a move of
+ * the default changes the key of each lot on that version (BR14, AC19). The document code and the revision no
+ * longer name a version, so they are not in the key.
  */
 export const samplingPlanKey = (plan: SamplingPlanContent): string => {
     if (plan.state === "APPLICABLE") {
         return sha256([
             plan.state,
-            [plan.standard.slug, plan.standard.version_number, plan.standard.document_code, plan.standard.revision],
+            [plan.standard.slug, plan.standard.version_number, plan.standard.name ?? null, plan.standard.is_default ?? null],
             plan.level,
             [plan.lot_min, plan.lot_max],
             plan.lot_qty,
@@ -98,7 +107,8 @@ const rangeOf = (standard: SamplingPlanStandard, lotQty: number): SamplingPlanRa
 /**
  * The live plan of one lot. The first reason that holds wins (BR13, api.md → state table rows 2 to 5):
  * a unit that is empty or not `PCS` (case and outer spaces ignored, BR7), a quantity that is not whole,
- * a quantity above 999.999.999.999, no active version. Otherwise the plan of the default level (BR9, BR10).
+ * a quantity above 999.999.999.999, no version (no default exists, so no version is PUBLISHED: NO_ACTIVE_STANDARD).
+ * Otherwise the plan of the default level of the version (BR9, BR10; sampling-standard-simplify BR12).
  */
 export const computeSamplingPlan = (lot: SamplingPlanLot, standard: SamplingPlanStandard | null): QCSamplingPlanLiveDTO => {
     const quantity = parseQuantity(lot.quantity);
@@ -130,6 +140,8 @@ export const computeSamplingPlan = (lot: SamplingPlanLot, standard: SamplingPlan
             version_number: standard.version_number,
             document_code: standard.document_code,
             revision: standard.revision,
+            ...(standard.name !== undefined && { name: standard.name }),
+            ...(standard.is_default !== undefined && { is_default: standard.is_default }),
         },
         level: standard.default_level,
         lot_min: range.lot_min,

@@ -1,17 +1,28 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { Client } from "pg";
+import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
+import * as service from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
+import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import {
     asViolation,
     checkViolation,
+    commitTemplateDraft,
+    commitTemplateVersion,
     connectTestClient,
+    createInputFor,
     insertDraftWithMatrix,
     insertPublishedStandard,
+    isRowLockWait,
+    ISO_BOUNDS,
     outcome,
     publishUpdate,
+    saveInputFrom,
     sql,
     standardInsert,
     standardStatus,
+    waitForLockWait,
+    type LockWait,
     type SqlViolation,
     type StandardRow,
     type RangeRow,
@@ -64,10 +75,10 @@ afterEach(async () => {
 
 type Fixture = StandardRow & { ranges: RangeRow[] };
 
-/** Commits a draft with two ranges of seven cells (2–6, 7–open). */
+/** Commits a draft with the 15 ISO ranges of seven cells: the only matrix that a new version publishes (BR4). */
 const commitDraft = async (): Promise<Fixture> => {
     await observer.query(sql`BEGIN`);
-    const draft = await insertDraftWithMatrix(observer, { slug: `${SLUG_PREFIX}${crypto.randomUUID()}` });
+    const draft = await insertDraftWithMatrix(observer, { slug: `${SLUG_PREFIX}${crypto.randomUUID()}`, bounds: ISO_BOUNDS });
     await observer.query(sql`COMMIT`);
     return draft;
 };
@@ -232,7 +243,7 @@ describe("T9.22 open creating transaction (AB10, L468)", () => {
 describe("T9.23 draft delete", () => {
     test("T9.23 a delete of a draft removes its ranges and cells by the cascade", async () => {
         const draft = await commitDraft();
-        expect(await cellCount(draft.id)).toBe(14);
+        expect(await cellCount(draft.id)).toBe(105);
 
         expect(await outcome(actor, sql`DELETE FROM "qc_sampling_standards" WHERE "id" = ${draft.id}`)).toBeNull();
 
@@ -312,4 +323,82 @@ describe("T9.24 isolation: every guarded event refuses a level other than read c
             expect(await standardStatus(observer, published.id)).toBe("PUBLISHED");
         });
     }
+});
+
+// ─── Plan 2026-12-09 T9 (N4): the lock protocol of the standard writes (flow.md → Locks, D14) ─
+
+describe("T9 lock protocol: every standard write takes SHARE ROW EXCLUSIVE on the table before its row locks", () => {
+    const MANAGER: QCActor = { id: TEST_SUPERADMIN_ID, email: "qc-sampling-manager@test.local", perms: [], is_system: false };
+    const key = () => crypto.randomUUID();
+    const transition = (version: { version: number }) => ({ expected_version: version.version, idempotency_key: key() });
+    const isTableWait = (wait: LockWait) => wait.locktype === "relation" && wait.relation === "qc_sampling_standards" && wait.blockers.includes(holderPid);
+
+    beforeEach(async () => {
+        await cleanupQcRows();
+    });
+
+    afterAll(async () => {
+        await cleanupQcRows();
+    });
+
+    /** The target of each write, and the write itself. Version 1 is the default; the draft and version 2 are targets. */
+    type Write = { name: string; target: () => Promise<{ slug: string } | null>; run: (slug: string | null) => Promise<unknown> };
+    const draftTarget = async () => service.detail((await commitTemplateDraft(observer)).slug);
+    const publishedTarget = async () => {
+        await commitTemplateVersion(observer, 1);
+        return service.detail((await commitTemplateVersion(observer, 2)).slug);
+    };
+    const archivedTarget = async () => {
+        const target = await publishedTarget();
+        await observer.query(sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED' WHERE "slug" = ${target.slug}`);
+        return service.detail(target.slug);
+    };
+    const writes: Write[] = [
+        { name: "create", target: async () => null, run: () => service.create(createInputFor(key()), MANAGER) },
+        { name: "save", target: draftTarget, run: async (slug) => service.save(slug!, saveInputFrom(await service.detail(slug!)), MANAGER) },
+        { name: "delete", target: draftTarget, run: (slug) => service.remove(slug!, { expected_version: 1, idempotency_key: key() }, MANAGER) },
+        { name: "publish", target: draftTarget, run: (slug) => service.publish(slug!, { expected_version: 1, idempotency_key: key() }, MANAGER) },
+        { name: "set default", target: publishedTarget, run: async (slug) => service.setDefault(slug!, transition(await service.detail(slug!)), MANAGER) },
+        { name: "archive", target: publishedTarget, run: async (slug) => service.archive(slug!, transition(await service.detail(slug!)), MANAGER) },
+        { name: "restore", target: archivedTarget, run: async (slug) => service.restore(slug!, transition(await service.detail(slug!)), MANAGER) },
+    ];
+
+    for (const write of writes) {
+        test(`T9 ${write.name} waits for a held SHARE lock (the lock of a decision), holding no row lock of its target meanwhile, then passes`, async () => {
+            const target = await write.target();
+            await holder.query(sql`BEGIN`);
+            await holder.query(sql`LOCK TABLE "qc_sampling_standards" IN SHARE MODE`);
+
+            const running = write.run(target?.slug ?? null).then(() => null, (error: unknown) => error);
+            await waitForLockWait(observer, isTableWait, `the ${write.name} waits for the SHARE lock`);
+            // Step 2 of flow.md → Locks: the table lock comes before the row lock, so the target row is free.
+            let rowFree: SqlViolation | null = null;
+            if (target) {
+                await actor.query(sql`BEGIN`);
+                rowFree = await outcome(actor, sql`SELECT "id" FROM "qc_sampling_standards" WHERE "slug" = ${target.slug} FOR UPDATE NOWAIT`);
+                await actor.query(sql`ROLLBACK`);
+            }
+            await holder.query(sql`COMMIT`);
+
+            expect(rowFree).toBeNull();
+            expect(await running).toBeNull();
+        });
+    }
+
+    test("T9 while a set default holds its table lock and waits for a row, a SHARE lock (the lock of a decision) is not available", async () => {
+        const target = await publishedTarget();
+        await holder.query(sql`BEGIN`);
+        await holder.query(sql`SELECT "id" FROM "qc_sampling_standards" WHERE "slug" = ${target.slug} FOR UPDATE`);
+
+        const moving = service.setDefault(target.slug, transition(target), MANAGER).then(() => null, (error: unknown) => error);
+        await waitForLockWait(observer, (wait) => isRowLockWait(wait) && wait.blockers.includes(holderPid), "the set default waits for the row lock");
+        await actor.query(sql`BEGIN`);
+        const share = await outcome(actor, sql`LOCK TABLE "qc_sampling_standards" IN SHARE MODE NOWAIT`);
+        await actor.query(sql`ROLLBACK`);
+        await holder.query(sql`ROLLBACK`);
+
+        expect(share).toMatchObject(LOCK_NOT_AVAILABLE);
+        expect(await moving).toBeNull();
+        expect((await service.detail(target.slug)).is_default).toBe(true);
+    });
 });

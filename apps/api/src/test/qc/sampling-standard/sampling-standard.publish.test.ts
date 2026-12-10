@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, test 
 import type { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
-import { readActiveSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
+import { readDefaultSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
 import type {
     RequestQCSamplingStandardSaveDTO,
     ResponseQCSamplingStandardDTO,
@@ -11,10 +11,12 @@ import * as service from "../../../modules/application/qc/sampling-standard/samp
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import {
+    answerMatrix,
     backendPidOf,
     commitTemplateDraft,
     connectTestClient,
     contiguousBounds,
+    createInputFor,
     isRowLockWait,
     matrixOf,
     samplingState,
@@ -70,12 +72,15 @@ afterAll(async () => {
 });
 
 const newKey = (): string => crypto.randomUUID();
-const createDraft = (actor: QCActor = MANAGER, key = newKey()) => service.create({ idempotency_key: key }, actor);
+const createDraft = (actor: QCActor = MANAGER, key = newKey()) => service.create(createInputFor(key), actor);
 
-/** A template draft that passes every publish rule: the header of AC26 and a future effective date, unless overridden. */
+/**
+ * A template draft that passes every publish rule: the header of AC26, unless overridden. The save body has no
+ * effective date; the draft keeps its creation date, today in Asia/Jakarta (api.md → Contract changes).
+ */
 const publishableDraft = async (overrides: Partial<RequestQCSamplingStandardSaveDTO> = {}, actor: QCActor = MANAGER): Promise<ResponseQCSamplingStandardDTO> => {
     const draft = await createDraft(actor);
-    return service.save(draft.slug, saveInputFrom(draft, { ...AC26_HEADER, effective_from: FUTURE_DATE, ...overrides }), actor);
+    return service.save(draft.slug, saveInputFrom(draft, { ...AC26_HEADER, ...overrides }), actor);
 };
 
 const publishInput = (version: { version: number }, key = newKey()) => ({ expected_version: version.version, idempotency_key: key });
@@ -125,17 +130,18 @@ const json = (value: object): object => {
     const parsed: object = JSON.parse(JSON.stringify(value));
     return parsed;
 };
-/** The state of a version in an event row: the version with its matrix, without the read-time mark and the replay mark. */
+/** The state of a version in an event row: the version with its matrix, without the replay mark. */
 const stateOf = (version: ResponseQCSamplingStandardDTO): object => {
-    const { is_active: _active, replayed: _replayed, ...state } = version;
+    const { replayed: _replayed, ...state } = version;
     return json(state);
 };
 const answerOf = (version: ResponseQCSamplingStandardDTO): object => {
     const { replayed: _replayed, ...answer } = version;
     return json(answer);
 };
+/** n unit, Ac, and Re of one cell of a version, without its ISO fields. */
 const cellOf = (version: { ranges: ResponseQCSamplingStandardDTO["ranges"] }, lotMin: number, level: string) =>
-    version.ranges.find((range) => range.lot_min === lotMin)?.cells.find((cell) => cell.level === level);
+    answerMatrix(version.ranges).find((range) => range.lot_min === lotMin)?.cells.find((cell) => cell.level === level);
 
 /** Resolves a running service call to its answer or its refusal, so a wait never leaves a rejection unhandled. */
 const settle = <T>(pending: Promise<T>): Promise<{ value: T } | { error: unknown }> =>
@@ -162,11 +168,10 @@ type IncompleteRow = { name: string; draft: VersionInput; path: Array<string | n
 describe("T12.1 refused publish: 422 SAMPLING_STANDARD_INCOMPLETE with the first cause in details (BR5)", () => {
     // Every row starts from a draft that passes every other publish rule: the template matrix, the document code
     // IK.QC.01.01, the revision 00, and a future effective date. So each row has exactly one cause.
+    // A matrix that is not the 15 ISO ranges is committed as a legacy draft (iso_based false, BR19), which keeps the
+    // old range policy; an ISO draft needs the 15 ISO ranges (BR4).
     const rows: IncompleteRow[] = [
-        { name: "an empty document code (AC26)", draft: { document_code: "" }, path: ["document_code"], cause: "Kode Dokumen" },
-        { name: "a document code of one tab, with a valid revision", draft: { document_code: "\t" }, path: ["document_code"], cause: "Kode Dokumen" },
-        { name: "an empty revision", draft: { revision: "" }, path: ["revision"], cause: "Revisi" },
-        { name: "a revision of one line break, with a valid document code", draft: { revision: "\n" }, path: ["revision"], cause: "Revisi" },
+        { name: "an ISO draft with two contiguous ranges (BR4)", draft: { iso_based: true, ranges: matrixOf([[2, 8], [9, null]]) }, path: ["ranges"], cause: "15 rentang ISO" },
         { name: "a gap 2–8 and 10–15 (AC7)", draft: { ranges: matrixOf([[2, 8], [10, 15], [16, null]]) }, path: ["ranges", 1, "lot_min"], cause: "lot 9 tidak masuk" },
         { name: "a closed last range 500.001–900.000 (AC8)", draft: { ranges: closedLastRange }, path: ["ranges", LAST_TEMPLATE_RANGE, "lot_max"], cause: "500.001–900.000" },
     ];
@@ -220,24 +225,21 @@ describe("T12.2 effective date in Asia/Jakarta (BR5, api.md → Error cases)", (
     // 17:30 UTC on 2026-12-05 is 00:30 on 2026-12-06 in Asia/Jakarta (UTC+7): the UTC date and the Jakarta date differ.
     const JAKARTA_AFTER_MIDNIGHT = "2026-12-05T17:30:00.000Z";
 
-    test("T12.2 a draft that starts the day before today in Asia/Jakarta (today in UTC) answers 422 SAMPLING_STANDARD_EFFECTIVE_DATE_PAST; nothing stored", async () => {
+    test("T12.2 a draft created the day before today in Asia/Jakarta is published with its date kept: no date rule (api.md → Error cases)", async () => {
         const draft = await commitTemplateDraft(observer, { effective_from: "2026-12-05" });
-        const before = await samplingState(observer);
 
-        const refusal = await atInstant(JAKARTA_AFTER_MIDNIGHT, () => refusalOf(service.publish(draft.slug, { expected_version: 1, idempotency_key: newKey() }, MANAGER)));
+        const published = await atInstant(JAKARTA_AFTER_MIDNIGHT, () => service.publish(draft.slug, { expected_version: 1, idempotency_key: newKey() }, MANAGER));
 
-        expect(refusal).toMatchObject({ statusCode: 422, code: "SAMPLING_STANDARD_EFFECTIVE_DATE_PAST" });
-        expect(refusal).toMatchObject({ details: [{ path: ["effective_from"], message: "Tanggal berlaku sudah lewat. Ubah tanggal berlaku." }] });
-        expect(await samplingState(observer)).toBe(before);
+        expect({ status: published.status, effective_from: published.effective_from }).toEqual({ status: "PUBLISHED", effective_from: "2026-12-05" });
     });
 
-    test("T12.2 a draft that starts today in Asia/Jakarta is published and active", async () => {
+    test("T12.2 a draft that starts today in Asia/Jakarta is published and, as the first version, the default (BR9)", async () => {
         const draft = await commitTemplateDraft(observer, { effective_from: "2026-12-06" });
 
         const published = await atInstant(JAKARTA_AFTER_MIDNIGHT, () => service.publish(draft.slug, { expected_version: 1, idempotency_key: newKey() }, MANAGER));
 
-        expect({ status: published.status, version_number: published.version_number, effective_from: published.effective_from, is_active: published.is_active })
-            .toEqual({ status: "PUBLISHED", version_number: 1, effective_from: "2026-12-06", is_active: true });
+        expect({ status: published.status, version_number: published.version_number, effective_from: published.effective_from, is_default: published.is_default })
+            .toEqual({ status: "PUBLISHED", version_number: 1, effective_from: "2026-12-06", is_default: true });
     });
 });
 
@@ -247,32 +249,55 @@ describe("T12.3 publish (AC26, BR6)", () => {
     const INSTANT = "2026-12-05T03:00:00.000Z";
     const TODAY = "2026-12-05";
 
-    test("T12.3 the draft of AC26 becomes version 1: PUBLISHED, published_by, published_at, and active on its effective date", async () => {
+    test("T12.3 the draft of AC26 becomes version 1: PUBLISHED, published_by, published_at, its creation date kept, and the default", async () => {
         await atInstant(INSTANT, async () => {
-            const draft = await publishableDraft({ effective_from: TODAY });
+            // Created at INSTANT, so its effective date is TODAY: the creation date in Asia/Jakarta.
+            const draft = await publishableDraft();
 
             const published = await publish(draft);
 
             expect(published).toMatchObject({
-                slug: draft.slug, status: "PUBLISHED", version_number: 1, is_active: true, replayed: false,
+                slug: draft.slug, status: "PUBLISHED", version_number: 1, is_default: true, replayed: false,
                 published_by: MANAGER.email, published_at: new Date(INSTANT), version: draft.version + 1,
                 document_code: "IK.QC.01.01", revision: "00", default_level: "III", full_inspection_limit: 3, effective_from: TODAY,
             });
             expect(published.ranges).toEqual(draft.ranges);
             const { replayed: _replayed, ...stored } = published;
             expect(await service.detail(draft.slug)).toEqual(stored);
-            expect((await readActiveSamplingStandard(prisma, TODAY))?.slug).toBe(draft.slug);
+            expect((await readDefaultSamplingStandard(prisma))?.slug).toBe(draft.slug);
         });
     });
 
-    test("T12.3 the next publish gives version_number 2", async () => {
-        await publish(await publishableDraft());
+    test("T12.3 the next publish gives version_number 2 and leaves the default on version 1 (AC8, BR9)", async () => {
+        const first = await publish(await publishableDraft());
         const next = await publishableDraft({ notes: "Versi kedua" });
 
         const published = await publish(next);
 
         expect(published.version_number).toBe(2);
+        expect(published.is_default).toBe(false);
         expect(await publishedNumbers()).toEqual([1, 2]);
+        expect((await service.detail(first.slug)).is_default).toBe(true);
+    });
+
+    test("T12.3 Umum AQL 4,0 at AQL 4,0, Level II, with an empty document code and revision is published (AC6, BR8)", async () => {
+        const draft = await publishableDraft({ name: "Umum AQL 4,0", default_level: "II", document_code: "", revision: "" });
+
+        const published = await publish(draft);
+
+        expect(published).toMatchObject({ name: "Umum AQL 4,0", aql: 4, default_level: "II", document_code: "", revision: "", status: "PUBLISHED", is_default: true });
+    });
+
+    test("T12.3 a corrected cell keeps its mark after the publish (AC3, BR5)", async () => {
+        const draft = await createDraft();
+        const corrected = withCell(answerMatrix(draft.ranges).map((range) => ({ ...range, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })) })), 281, "III", { sample_size: 50, ac: 5 });
+        const saved = await service.save(draft.slug, saveInputFrom(draft, { ranges: corrected }), MANAGER);
+
+        const published = await publish(saved);
+
+        const cell = published.ranges.find((range) => range.lot_min === 281)?.cells.find((candidate) => candidate.level === "III");
+        expect(cell).toEqual({ level: "III", sample_size: 50, ac: 5, re: 6, iso_sample_size: 80, iso_ac: 7, is_corrected: true });
+        expect((await service.detail(saved.slug)).ranges).toEqual(published.ranges);
     });
 });
 
@@ -343,21 +368,23 @@ describe("T12.6 two parallel publishes with two keys (AB2)", () => {
 });
 
 describe("T12.7 save races publish, held lock (AB2, N3)", () => {
-    test("T12.7 the save waits for the row lock of the publish, then answers 409 SAMPLING_STANDARD_PUBLISHED; the published matrix holds no value of the save", async () => {
+    test("T12.7 the save waits behind the publish, then answers 409 SAMPLING_STANDARD_PUBLISHED; the published matrix holds no value of the save", async () => {
         const draft = await publishableDraft();
         // The save changes the notes and the cell 501–1.200 × II to n 90, Ac 8: a value that no template cell holds.
         const change = saveInputFrom(draft, { notes: "Simpan sesi lain", ranges: withCell(saveInputFrom(draft).ranges, 501, "II", { sample_size: 90, ac: 8 }) });
-        // The holder takes the table lock of a create (data.md → Seed). The publish locks its row, then its UPDATE waits.
+        // The holder takes the table lock of another standard write. Plan 2026-12-09 flow.md → Locks: the publish waits
+        // for the table lock before its row lock, and the save queues behind the publish for the same table lock.
         await holder.query(sql`BEGIN`);
         await holder.query(sql`LOCK TABLE "qc_sampling_standards" IN SHARE ROW EXCLUSIVE MODE`);
 
         const publishing = settle(publish(draft));
         const publishWait = await waitForLockWait(observer,
             (wait) => wait.locktype === "relation" && wait.relation === "qc_sampling_standards" && wait.blockers.includes(holderPid),
-            "the publish holds the row lock and waits for the table lock at its update");
+            "the publish waits for the table lock");
         const saving = settle(service.save(draft.slug, change, OTHER_MANAGER));
-        await waitForLockWait(observer, (wait) => wait.pid !== publishWait.pid && isRowLockWait(wait) && wait.blockers.includes(publishWait.pid),
-            "the save waits for the row lock that the publish holds");
+        await waitForLockWait(observer,
+            (wait) => wait.pid !== publishWait.pid && wait.locktype === "relation" && wait.relation === "qc_sampling_standards" && wait.blockers.includes(publishWait.pid),
+            "the save waits for the table lock behind the publish");
         await holder.query(sql`ROLLBACK`);
         const [published, saved] = await Promise.all([publishing, saving]);
 
@@ -496,7 +523,7 @@ describe("T12.12 create replay after a publish and after a delete (AC29)", () =>
     test("T12.12 the create resend after another session published the draft returns the first draft; no second draft exists", async () => {
         const key = newKey();
         const first = await createDraft(MANAGER, key);
-        const saved = await service.save(first.slug, saveInputFrom(first, { ...AC26_HEADER, effective_from: FUTURE_DATE }), OTHER_MANAGER);
+        const saved = await service.save(first.slug, saveInputFrom(first, { ...AC26_HEADER }), OTHER_MANAGER);
         await publish(saved, newKey(), OTHER_MANAGER);
 
         const resend = await createDraft(MANAGER, key);
