@@ -315,3 +315,9 @@ Then T23–T26 (QA) run as planned, and `branch-finish` pushes to `feature/qc-sa
 | verify | T30 | claude:claude-opus-5-5 | ee9153283, 77c5efcb4 | check:bun; api gate (rerun after the L520 fix: typecheck 0); shared gate; check:parity --strict; test:migration; check:security; `bun run --cwd apps/api test` | 0 | api full suite 9848 pass, 0 fail (608 files) on 77c5efcb4; security-quality PASS (144 files) |
 | review-CODE (branch) | 1 | codex:gpt-6-luna medium | ee9153283 | 11 slices, cli reviewer row, 6 in parallel | REVISE, 2 | 9 APPROVED; s01-F1 accepted (fix a5c2dd2b4, L521); s02-F1 rejected with evidence ([r1](../reviews/2026-12-10-qc-sampling-standard-simplify-code-branch-r1.md)) |
 | review-CODE (branch) | 2 | codex:gpt-6-luna medium | 67858bb4e | delta ee9153283..67858bb4e | APPROVED, 0 | ([r2](../reviews/2026-12-10-qc-sampling-standard-simplify-code-branch-r2.md)) |
+| self-review ARC | T27 | claude:claude-opus-5-5 | b15fa9e38 | `docs/team.md` → Self-review checklist (ARC) | – | Merge keeps the contract of both PRs; no new route or key; migrations ordered after #879; lessons renumbered with references |
+| self-review BE | T28, s01-F1 | claude:claude-opus-5-5 | a5c2dd2b4 | Self-review checklist (BE) | – | Test-first for s01-F1 (RED shared test, then GREEN); DIRECT path covered; L520 and L521 recorded |
+| self-review FE | T29 | claude:claude-opus-5-5 | b15fa9e38 | Self-review checklist (FE) | – | Receive slot (FS12-1) and decision recovery (L472) in one page hook option; no wire schema copy |
+| task | T23, T24 | claude:claude-opus-5-5 (QA mikaeladityan) | 80d22783b → 7366d6abb | QA report; AC23 API test added | 0 | BB1–BB37 and WB1–WB22 PASS; Q1–Q3 fixed; no live browser (policy) |
+| self-review QA | T25 | claude:claude-opus-5-5 | 7366d6abb | `docs/qa/README.md` checklist | – | Every AC and BR has a row with a grep-able test title; findings match the review records |
+
