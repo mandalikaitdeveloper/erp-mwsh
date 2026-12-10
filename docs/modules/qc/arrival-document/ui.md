@@ -181,7 +181,7 @@ modes.
   Terima Fisik".
 - Forecast screens: no new state.
 
-## Part B — destination warehouse and the PO Tracking object page (planned)
+## Part B — destination warehouse and the PO Tracking object page
 
 Decisions: README → Clarifications (part B), Q10 = A/A/A/A on the design board.
 
@@ -217,7 +217,7 @@ Timeline: Semua | Item | Pengiriman @muted
 | Header title and statuses | `po_number`, PO status, payment status, supplier, category | `GET /api/app/purchase/tracking/:poSlug` | `purchase:tracking:read` | AC39 |
 | Header KPIs | Σ `ordered_qty`, Σ `shipped_qty`, Σ `in_qc_qty`, Σ `received_qty`, Σ `open_qty` of the items (per unit group when units differ: the KPI shows the item count with each value instead of a sum) | same | same | AC39 |
 | Anchor navigation | Item PO, Pengiriman, Riwayat Perubahan (sticky with the header, BR11) | – | – | AC39 |
-| Item table | item name and code, `ordered_qty`, one stacked bar of received / in QC / shipped / open with the numbers under the bar, supplier production %, row action "Ubah progres" | same; production dialog as today | `purchase:tracking:write` for the action | AC39 |
+| Item table | item name and code, `ordered_qty`, one stacked bar of received / in QC / shipped (in transit) / not shipped yet ("Belum dikirim") with the numbers under the bar, the supplier production stage (as before; no percent field exists), row action "Ubah progres" | same; production dialog as today | `purchase:tracking:write` for the action | AC39 |
 | Shipment cards | reference, ship date, items and quantities, steps Dibuat → Dikirim → Tiba → Diterima QC, the QC document code when it exists, the primary action of the step (Tandai Tiba, Ubah) | `GET .../shipments` (as today) | `purchase:tracking:write` for actions | AC39 |
 | History timeline | time, user, the change as a sentence, expandable detail; filter Semua / Item / Pengiriman | `GET .../changes` (as today) | `purchase:tracking:read` | AC39 |
 

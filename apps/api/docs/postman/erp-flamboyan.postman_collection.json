@@ -15793,14 +15793,14 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and purchase:tracking:write, plus the PO category receive key and qc:incoming:create (checked in the service). Multipart: part payload (JSON text), parts sj_files (0 to 5, Surat Jalan) and packing_list_files (0 to 5, Packing List); together 1 to 5 files, 50 MB each, 100 MB in total. One transaction: saves the files as typed attachments, sets arrived_on (and shipped_on when empty), creates one QC incoming (coverage_rule COUNT, no destination) from the shipment items, and allocates arrival room. 201 first save; 200 replay with replayed=true. Errors: 400 QC_SJ_DOCUMENT_REQUIRED, DOCUMENT_LIMIT_REACHED, a JSON body; 413 DOCUMENT_FILE_TOO_LARGE; 401, 403, 404, 409 SHIPMENT_ALREADY_ARRIVED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 ARRIVAL_ROOM_EXCEEDED, QC warehouse not QC_INCOMING, VALIDATION_ERROR. arrival-document BR1, BR2: at least one file in sj_files or packing_list_files (together 1-5, 400 QC_ARRIVAL_DOCUMENT_REQUIRED otherwise); sj_number and sj_date are optional.",
+                "description": "Requires purchase:tracking:read and purchase:tracking:write, plus the PO category receive key and qc:incoming:create (checked in the service). Multipart: part payload (JSON text), parts sj_files (0 to 5, Surat Jalan) and packing_list_files (0 to 5, Packing List); together 1 to 5 files, 50 MB each, 100 MB in total. One transaction: saves the files as typed attachments, sets arrived_on (and shipped_on when empty), creates one QC incoming (coverage_rule COUNT, no destination) from the shipment items, and allocates arrival room. 201 first save; 200 replay with replayed=true. Errors: 400 QC_SJ_DOCUMENT_REQUIRED, DOCUMENT_LIMIT_REACHED, a JSON body; 413 DOCUMENT_FILE_TOO_LARGE; 401, 403, 404, 409 SHIPMENT_ALREADY_ARRIVED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 ARRIVAL_ROOM_EXCEEDED, QC warehouse not QC_INCOMING, VALIDATION_ERROR. arrival-document BR1, BR2: at least one file in sj_files or packing_list_files (together 1-5, 400 QC_ARRIVAL_DOCUMENT_REQUIRED otherwise); sj_number and sj_date are optional. Part B: destination_warehouse_slug (RM) required; items[] overrides a Kertas Tester item to its FG warehouse; qc_warehouse_slug removed (the QC warehouse is taken automatically, A7).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "payload",
                       "type": "text",
-                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"arrived_on\": \"{{qc_today}}\",\n  \"qc_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"notes\": \"Opsional\"\n}"
+                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"arrived_on\": \"{{qc_today}}\",\n  \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\",\n  \"items\": [{ \"po_item_slug\": \"{{qc_po_item_slug}}\", \"destination_warehouse_slug\": \"{{fg_warehouse_slug}}\" }],\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"notes\": \"Opsional\"\n}"
                     },
                     {
                       "key": "sj_files",
@@ -15814,6 +15814,34 @@
                     }
                   ]
                 }
+              },
+              "response": []
+            },
+            {
+              "name": "Destination warehouses for Tandai Tiba",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/destination-warehouses",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    "destination-warehouses"
+                  ]
+                },
+                "description": "Active STANDARD warehouses { slug, name, kind RM|FG } for Tandai Tiba (arrival-document BR12, BR13). Requires purchase:tracking:write and qc:incoming:create. 200; 401; 403."
               },
               "response": []
             }
@@ -19135,7 +19163,7 @@
               "response": []
             },
             {
-              "name": "Receive QC Incoming into HOLD",
+              "name": "Receive QC Incoming (Terima Fisik)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -19159,14 +19187,14 @@
                     "receive"
                   ]
                 },
-                "description": "Terima Fisik: multipart/form-data with part `payload` (JSON, at most 16 KiB; sj_number and sj_date required) and 0-5 parts `sj_files` (Surat Jalan, PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total). The incoming must hold at least one active Surat Jalan file after the request (arrival-document BR3). Posts the PO receipt at the QC warehouse and one lot per row into HOLD. Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_SJ_DOCUMENT_REQUIRED, QC_STATE_INVALID, QC_QUANTITY_MISMATCH (NO_REMAINING, REASON_REQUIRED, OVER_TOLERANCE), STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload or files), STALE_VERSION; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR. A replay of the same key, payload, and files returns the stored first result with replayed=true.",
+                "description": "Terima Fisik: multipart/form-data with part `payload` (JSON, at most 16 KiB; sj_number and sj_date required) and 0-5 parts `sj_files` (Surat Jalan, PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total). The incoming must hold at least one active Surat Jalan file after the request (arrival-document BR3). Posts the PO receipt at the QC warehouse and one lot per row into HOLD. Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_SJ_DOCUMENT_REQUIRED, QC_STATE_INVALID, QC_QUANTITY_MISMATCH (NO_REMAINING, REASON_REQUIRED, OVER_TOLERANCE), STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload or files), STALE_VERSION; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR. A replay of the same key, payload, and files returns the stored first result with replayed=true. Part B (DIRECT incomings): the receive posts GOOD on each item destination (optional per-row destination_warehouse_slug override) and lowers the PO Open at once; an old COUNT incoming still posts HOLD on the QC warehouse.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "payload",
                       "type": "text",
-                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"received_on\": \"{{qc_today}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 10,\n      \"supplier_batch\": \"BATCH-A\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"received_on\": \"{{qc_today}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 10,\n      \"supplier_batch\": \"BATCH-A\",\n      \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                     },
                     {
                       "key": "sj_files",
@@ -19664,6 +19692,34 @@
                   }
                 }
               ],
+              "response": []
+            },
+            {
+              "name": "Destination warehouses for Terima Fisik",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/destination-warehouses",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "destination-warehouses"
+                  ]
+                },
+                "description": "The same destination list for the Terima Fisik dialog (arrival-document BR14, security FS01-B1). Requires qc:incoming:receive. 200; 401; 403."
+              },
               "response": []
             }
           ]

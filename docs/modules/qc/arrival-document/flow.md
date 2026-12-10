@@ -72,7 +72,7 @@ context, and the head's `z-30` competes with the page header's `z-20`
 `components/layout/object-page.tsx:40`). The fix task first reproduces it in the browser
 (screenshot before) and then checks AC25 and AC26 (screenshot after).
 
-## Part B — direct receipt (planned)
+## Part B — direct receipt
 
 ```mermaid
 sequenceDiagram

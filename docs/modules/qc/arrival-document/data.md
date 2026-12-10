@@ -71,7 +71,7 @@ serve `loadCoverage` today. The plan measures the RM list read before and after 
 Unchanged. Arrival files are soft deleted with a reason before the receive; after the receive a
 delete is refused (arrival-sj-document BR7). The SJ data is not editable after the receive (S13).
 
-## Part B — direct receipt (planned)
+## Part B — direct receipt
 
 | Table | Change | Rule |
 |---|---|---|

@@ -1,6 +1,6 @@
 # QC Incoming — arrival document and forecast Open PO at physical receipt
 
-Status: part A implemented; part B planned (`docs/plans/2026-12-10-po-arrival-document-open-po.md`, branch `bugfix/po-arrival-document-open-po`)
+Status: implemented, parts A and B (`docs/plans/2026-12-10-po-arrival-document-open-po.md`, branch `bugfix/po-arrival-document-open-po`)
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/qc/attachment/`, `apps/api/src/modules/application/forecast/`; contract `packages/shared/src/purchase/tracking/`, `packages/shared/src/qc/incoming/`; frontend `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/purchase/tracking`, `/api/app/qc/incoming`, `/api/app/forecast/rm`
 Plans: `docs/plans/2026-12-10-po-arrival-document-open-po.md` (written by `feature-plan`)
@@ -300,17 +300,17 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR12 | `Tandai Tiba` requires one "Gudang tujuan" for the shipment: an active STANDARD warehouse of type RAW_MATERIAL. It fills the destination of every item. It replaces the QC warehouse choice. | User, Q4, Q11, screenshot 2026-12-10 | contract, service, form | planned |
-| BR13 | An item whose RM is a Kertas Tester with an active paired FG may take, per item, an active STANDARD warehouse of type FINISH_GOODS. A shipment with RM items only uses the one destination. | User, Q9, Q11; handover-to-fg BR2 | contract, service, form | planned |
-| BR14 | `Terima Fisik` shows the destination of each item; QC may change it before the receive posts. | User, Q12 | contract, service, form | planned |
-| BR15 | `Terima Fisik` posts the received quantity of each item as GOOD stock in its destination warehouse. A Kertas Tester item with an FG destination posts the paired FG stock (same quantity, whole numbers, handover-to-fg rule). Nothing posts on the QC warehouse, and no `Penyerahan RM` exists for such an incoming. | User (Q2 answer, Q9) | service | planned |
-| BR16 | `Terima Fisik` lowers the PO Open quantity on every screen (Purchase, Tracking, QC, forecast) by the received quantity; a fully received PO becomes RECEIVED. Replaces part A BR7 and receipt-flow BR3, BR4 for new incomings. | User, Q7 | service (coverage) | planned |
-| BR17 | The QC count of a received lot adjusts the GOOD stock of its destination and the PO coverage by the difference: a shortfall raises the PO Open quantity again; a surplus follows the over-receipt guard. | User (Q2 answer: "calculate kembali dari stock di RM") | service | planned |
-| BR18 | A QC REJECT moves the rejected quantity from GOOD to REJECT in the destination warehouse; the Purchasing follow-up ("minta pengganti" or "tutup kurang", receipt-flow BR6) stays. | User, Q13 | service | planned |
-| BR19 | A count decrease, a REJECT, or a QC goods issue (of decided GOOD only, A4) that needs more GOOD stock than the destination holds now is refused with a message to run a stock opname first. Stock never goes negative. | User, Q6 | service | planned |
-| BR20 | An incoming received before the release keeps the old flow (HOLD on the QC warehouse, count, decision, `Penyerahan RM`) until it is closed. Every arrival after the release uses BR12–BR19. | User, Q8; receipt-flow BR12 pattern | service + data | planned |
-| BR21 | Forecast: for an incoming of the new flow the received quantity is stock of its destination, not Open PO and not "Di QC"; BR6 keeps subtracting only the received but not counted quantity of old-flow incomings. | Follows BR15, BR16 | forecast read | planned |
-| BR22 | The PO Tracking detail uses an SAP Fiori object page layout (header title with status, header KPIs, anchor navigation, sections Item PO, Pengiriman, Riwayat Perubahan). The user picks one layout option in the design phase. | User, Q10 | UI | planned |
+| BR12 | `Tandai Tiba` requires one "Gudang tujuan" for the shipment: an active STANDARD warehouse of type RAW_MATERIAL. It fills the destination of every item. It replaces the QC warehouse choice. | User, Q4, Q11, screenshot 2026-12-10 | contract, service, form | implemented |
+| BR13 | An item whose RM is a Kertas Tester with an active paired FG may take, per item, an active STANDARD warehouse of type FINISH_GOODS. A shipment with RM items only uses the one destination. | User, Q9, Q11; handover-to-fg BR2 | contract, service, form | implemented |
+| BR14 | `Terima Fisik` shows the destination of each item; QC may change it before the receive posts. | User, Q12 | contract, service, form | implemented |
+| BR15 | `Terima Fisik` posts the received quantity of each item as GOOD stock in its destination warehouse. A Kertas Tester item with an FG destination posts the paired FG stock (same quantity, whole numbers, handover-to-fg rule). Nothing posts on the QC warehouse, and no `Penyerahan RM` exists for such an incoming. | User (Q2 answer, Q9) | service | implemented |
+| BR16 | `Terima Fisik` lowers the PO Open quantity on every screen (Purchase, Tracking, QC, forecast) by the received quantity; a fully received PO becomes RECEIVED. Replaces part A BR7 and receipt-flow BR3, BR4 for new incomings. | User, Q7 | service (coverage) | implemented |
+| BR17 | The QC count of a received lot adjusts the GOOD stock of its destination and the PO coverage by the difference: a shortfall raises the PO Open quantity again; a surplus follows the over-receipt guard. | User (Q2 answer: "calculate kembali dari stock di RM") | service | implemented |
+| BR18 | A QC REJECT moves the rejected quantity from GOOD to REJECT in the destination warehouse; the Purchasing follow-up ("minta pengganti" or "tutup kurang", receipt-flow BR6) stays. | User, Q13 | service | implemented |
+| BR19 | A count decrease, a REJECT, or a QC goods issue (of decided GOOD only, A4) that needs more GOOD stock than the destination holds now is refused with a message to run a stock opname first. Stock never goes negative. | User, Q6 | service | implemented |
+| BR20 | An incoming received before the release keeps the old flow (HOLD on the QC warehouse, count, decision, `Penyerahan RM`) until it is closed. Every arrival after the release uses BR12–BR19. | User, Q8; receipt-flow BR12 pattern | service + data | implemented |
+| BR21 | Forecast: for an incoming of the new flow the received quantity is stock of its destination, not Open PO and not "Di QC"; BR6 keeps subtracting only the received but not counted quantity of old-flow incomings. | Follows BR15, BR16 | forecast read | implemented |
+| BR22 | The PO Tracking detail uses an SAP Fiori object page layout (header title with status, header KPIs, anchor navigation, sections Item PO, Pengiriman, Riwayat Perubahan). The user picks one layout option in the design phase. | User, Q10 | UI | implemented |
 
 ### Acceptance criteria (part B)
 
@@ -337,9 +337,9 @@ RM-1 60 kg, KT-1 50 pcs.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB7 | Destination outside the allowed set | A client sends a QC, IN_TRANSIT, inactive, or FG warehouse for a non-Kertas-Tester item | 422 on the item; no arrival | BR12, BR13 | route test | planned |
-| AB8 | Double posting | The same receive sent twice or in parallel | One GOOD posting per item; replay returns the first result | S11, D12 | route test | planned |
-| AB9 | Negative stock through QC | A QC REJECT (or a count decrease) and a non-QC stock movement out of the destination (warehouse transfer or production use) run in parallel on the last GOOD quantity | One succeeds, the other is refused with `STOCK_INSUFFICIENT` (BR19); stock never negative | D12–D14 | race test | planned |
+| AB7 | Destination outside the allowed set | A client sends a QC, IN_TRANSIT, inactive, or FG warehouse for a non-Kertas-Tester item | 422 on the item; no arrival | BR12, BR13 | route test | implemented |
+| AB8 | Double posting | The same receive sent twice or in parallel | One GOOD posting per item; replay returns the first result | S11, D12 | route test | implemented |
+| AB9 | Negative stock through QC | A QC REJECT (or a count decrease) and a non-QC stock movement out of the destination (warehouse transfer or production use) run in parallel on the last GOOD quantity | One succeeds, the other is refused with `STOCK_INSUFFICIENT` (BR19); stock never negative | D12–D14 | race test | implemented |
 
 ### SOP decisions (part B)
 
