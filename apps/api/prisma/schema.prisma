@@ -3134,8 +3134,8 @@ model QCIncoming {
   destination_kind         QCDestinationKind?
   // Phase B backfills LEGACY on existing rows before the default becomes COUNT.
   coverage_rule            QCIncomingCoverageRule @default(COUNT)
-  sj_number                String                 @db.VarChar(100)
-  sj_date                  DateTime               @db.Date
+  sj_number                String?                @db.VarChar(100)
+  sj_date                  DateTime?              @db.Date
   status                   QCIncomingStatus       @default(AWAITING_RECEIPT)
   version                  Int                    @default(1)
   // Business date of the physical receipt; sets receipt_date and the stock period.

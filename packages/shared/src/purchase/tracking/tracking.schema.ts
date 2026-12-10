@@ -216,7 +216,7 @@ export type RequestPurchaseTrackingShipmentUpdateDTO = z.input<typeof RequestPur
 
 // Multipart part names of the arrival command (api.md → "Arrival request (multipart)").
 // Part `payload` holds one JSON text that RequestPurchaseTrackingArrivalSchema validates;
-// `sj_files` (1–5 files) and `packing_list_files` (0–4 files) hold the files. The route and the service enforce
+// `sj_files` (0–5 files) and `packing_list_files` (0–5 files), together 1–5, hold the files. The route and the service enforce
 // the counts and sizes with QC_ARRIVAL_MAX_* from the QC incoming contract.
 export const PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD = "payload";
 export const PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD = "sj_files";
@@ -229,8 +229,9 @@ export const RequestPurchaseTrackingArrivalSchema = z.strictObject({
   expected_revision: PurchaseTrackingRevisionSchema,
   arrived_on: StockBusinessDateSchema,
   qc_warehouse_slug: StockSlugSchema,
-  sj_number: z.string({ error: "Nomor SJ wajib diisi" }).trim().min(1, "Nomor SJ wajib diisi").max(100, "Nomor SJ maksimal 100 karakter"),
-  sj_date: StockBusinessDateSchema,
+  // BR2: Tandai Tiba accepts an empty SJ number and an empty SJ date. A blank SJ number counts as absent.
+  sj_number: z.string().trim().max(100, "Nomor SJ maksimal 100 karakter").transform((value) => (value === "" ? null : value)).nullable().optional(),
+  sj_date: StockBusinessDateSchema.nullable().optional(),
   notes: StockNotesSchema.optional(),
 });
 export type RequestPurchaseTrackingArrivalDTO = z.input<typeof RequestPurchaseTrackingArrivalSchema>;

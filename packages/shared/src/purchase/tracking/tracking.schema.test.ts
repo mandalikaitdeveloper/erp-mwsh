@@ -508,9 +508,23 @@ describe("arrival command contract (receipt flow)", () => {
   });
 
   test("request refuses a missing key, revision, date, warehouse, or SJ field", () => {
-    for (const field of ["idempotency_key", "expected_revision", "arrived_on", "qc_warehouse_slug", "sj_number", "sj_date"] as const) {
+    for (const field of ["idempotency_key", "expected_revision", "arrived_on", "qc_warehouse_slug"] as const) {
       expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, [field]: undefined }).success).toBe(false);
     }
+  });
+
+  test("request accepts an arrival without SJ number and SJ date (BR2)", () => {
+    const { sj_number: _number, sj_date: _date, ...withoutSj } = body;
+    const parsed = RequestPurchaseTrackingArrivalSchema.parse(withoutSj);
+    expect(parsed.sj_number == null).toBe(true);
+    expect(parsed.sj_date == null).toBe(true);
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_number: null, sj_date: null }).success).toBe(true);
+  });
+
+  test("a blank SJ number counts as absent (BR2)", () => {
+    const parsed = RequestPurchaseTrackingArrivalSchema.parse({ ...body, sj_number: "   " });
+    expect(parsed.sj_number == null).toBe(true);
+    expect(RequestPurchaseTrackingArrivalSchema.parse({ ...body, sj_number: "" }).sj_number == null).toBe(true);
   });
 
   test("request bounds: SJ number 100, notes 2000, revision at least 1, calendar dates only", () => {

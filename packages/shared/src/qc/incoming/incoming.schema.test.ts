@@ -23,6 +23,9 @@ import {
   QC_ARRIVAL_MAX_FILES,
   QC_ARRIVAL_MAX_PACKING_LIST_FILES,
   QC_ARRIVAL_MAX_TOTAL_BYTES,
+  QC_INCOMING_RECEIVE_MAX_SJ_FILES,
+  QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
+  QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   QCIncomingDecisionItemInputSchema,
   QCIncomingItemInputSchema,
   QCLotReferenceSchema,
@@ -299,6 +302,21 @@ describe("ResponseQCIncomingSchema", () => {
     expect(ResponseQCIncomingSchema.safeParse({ ...incoming, status: "RECEIVED" }).success).toBe(false);
   });
 
+  test("an arrival before the receive has a null SJ number and SJ date", () => {
+    const parsed = ResponseQCIncomingSchema.parse({ ...incoming, sj_number: null, sj_date: null });
+    expect(parsed.sj_number).toBeNull();
+    expect(parsed.sj_date).toBeNull();
+  });
+
+  test("lot reference refuses a null SJ number", () => {
+    expect(QCLotReferenceSchema.safeParse({
+      slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: "B1", version: 3,
+      incoming_slug: "incoming-a", incoming_number: "QCI-202610-0001", po_slug: "po-a", po_number: "PO-202610-0001",
+      sj_number: null, rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
+    }).success).toBe(false);
+  });
+
   test("lot reference keeps PO, SJ, and warehouse snapshots", () => {
     expect(QCLotReferenceSchema.safeParse({
       slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: "B1", version: 3,
@@ -352,8 +370,16 @@ describe("QueryQCIncomingSchema and ParamQCIncomingSchema", () => {
 describe("arrival document limits (used by the arrival command)", () => {
   test("keeps the file count and size limits of api.md", () => {
     expect(QC_ARRIVAL_MAX_FILES).toBe(5);
-    expect(QC_ARRIVAL_MAX_PACKING_LIST_FILES).toBe(4);
+    expect(QC_ARRIVAL_MAX_PACKING_LIST_FILES).toBe(5);
     expect(QC_ARRIVAL_MAX_TOTAL_BYTES).toBe(104_857_600);
+  });
+});
+
+describe("receive multipart parts (arrival-document api.md)", () => {
+  test("names the payload and SJ file parts and caps SJ files at 5", () => {
+    expect(QC_INCOMING_RECEIVE_PAYLOAD_FIELD).toBe("payload");
+    expect(QC_INCOMING_RECEIVE_SJ_FILES_FIELD).toBe("sj_files");
+    expect(QC_INCOMING_RECEIVE_MAX_SJ_FILES).toBe(5);
   });
 });
 

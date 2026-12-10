@@ -290,12 +290,18 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
 
 // ─── Arrival document limits ─────────────────────────────────────────────────
 // The multipart create of POST /qc/incoming is withdrawn. The arrival command (Tandai Tiba) of Purchase Tracking
-// carries the Surat Jalan files and uses these limits: `sj_files` (1–5 files) and `packing_list_files` (0–4 files)
-// together hold at most QC_ARRIVAL_MAX_FILES files and QC_ARRIVAL_MAX_TOTAL_BYTES bytes.
+// carries the Surat Jalan files and uses these limits: `sj_files` (0–5 files) and `packing_list_files` (0–5 files)
+// together hold 1–5 files, at most QC_ARRIVAL_MAX_FILES files and QC_ARRIVAL_MAX_TOTAL_BYTES bytes.
 // Each file keeps the QC_ATTACHMENT_MAX_BYTES limit. The route and the service enforce the counts and sizes.
 export const QC_ARRIVAL_MAX_FILES = 5;
-export const QC_ARRIVAL_MAX_PACKING_LIST_FILES = QC_ARRIVAL_MAX_FILES - 1;
+export const QC_ARRIVAL_MAX_PACKING_LIST_FILES = QC_ARRIVAL_MAX_FILES;
 export const QC_ARRIVAL_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
+
+// Multipart part names of the receive command (arrival-document api.md): part `payload` holds the JSON text and
+// `sj_files` holds up to QC_INCOMING_RECEIVE_MAX_SJ_FILES Surat Jalan files. The route and the service enforce the counts.
+export const QC_INCOMING_RECEIVE_PAYLOAD_FIELD = "payload";
+export const QC_INCOMING_RECEIVE_SJ_FILES_FIELD = "sj_files";
+export const QC_INCOMING_RECEIVE_MAX_SJ_FILES = QC_ARRIVAL_MAX_FILES;
 
 // ─── Response ────────────────────────────────────────────────────────────────
 const QCIncomingCountResponseSchema = z.object({
@@ -411,8 +417,8 @@ export const ResponseQCIncomingSchema = z.object({
     version: QCVersionSchema,
   }),
   supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
-  sj_number: z.string(),
-  sj_date: StockBusinessDateSchema,
+  sj_number: z.string().nullable(),
+  sj_date: StockBusinessDateSchema.nullable(),
   received_on: StockBusinessDateSchema.nullable(),
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for an incoming created by an arrival: QC picks the destination at the handover (receipt flow BR7, plan N6).
