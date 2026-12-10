@@ -3,9 +3,19 @@
 Scope: apps/api (`git diff 48310b0e8..HEAD -- apps/api`, HEAD 380b81acc; tasks T8–T13; 16 production files, 25 test files)
 Skill: backend-security-review
 Findings: no high or medium finding. Two low findings: F1 (O1, S22/D14 integrity window of a run) and F2 (O3, S22 resource limit of the list read). O2 and O4 are "no finding". Details below.
-Remediation: none applied in this launch (the security launch fixes nothing; flow §7). Proposed fixes: F1 is a one-line `assertRmRunModeInactive(tx)` at the start of each chunk transaction; F2 is a cap or a short cache. The orchestrator gives each a disposition in the continuation launch.
-Re-review: Read the whole be diff once and re-read the routes, `lockWritableItems`, the settings save, and the worker. The scan before the evidence commit printed "Security evidence file is required" (exit 1), as expected. `bun run check:security -- --base 48310b0e8 --head HEAD` after the commit: exit 0, "security-quality: PASS (41 changed files, 1 security scope(s))". No fix was applied in this launch, so F1 and F2 stay open as low findings until the orchestrator gives their disposition.
+Remediation: see the "Remediation" section below (commit 0ce262020): F1 fixed, nits fixed, F2 accepted risk by the orchestrator.
+Re-review: Read the whole be diff once and re-read the routes, `lockWritableItems`, the settings save, and the worker. The scan before the evidence commit printed "Security evidence file is required" (exit 1), as expected. After the remediation commit, the scan result is in "Re-review scan output" below.
 Status: PASS
+
+## Remediation
+
+Commit `0ce262020` (`fix(api): refuse an RM run chunk while FG Forecast is active`).
+
+- **F1 (fixed).** `processRmRunChunk` calls `assertRmRunModeInactive(tx)` as its first statement, inside the chunk transaction and before any lock or write. A settings save waits for the running chunk. A later chunk refuses with 409 `RM_RUN_FG_FORECAST_ACTIVE`, and `runRmForecast` ends the run with the saved count. Cost: one `FOR SHARE` read per chunk, not per row (D09 holds).
+  Test (`rm-forecast.run.shared.test.ts`, "FG Forecast turns active after chunk 1 commits"): chunk 1 commits one row, the setting turns active, chunk 2 answers 409 and writes no `rm_forecasts` or `rm_safety_stocks` row, and the chunk 1 row stays. RED first: exit 1 (1 fail, 44 pass); GREEN after the fix. The test runs the two chunks of a run as two chunk transactions, because a real run splits at 500 items (`FORECAST_RUN_CHUNK_SIZE`).
+  Two chunk tests that call `processRmRunChunk` directly (`processRmRunChunk` suite, `rm-forecast.run.lookup-count.test.ts`) now set FG Forecast inactive first, because the chunk reads the mode.
+- **Nits (fixed).** Spacing in `buildForecastItemKeyWhere = (` and `ITEM_NOT_ACTIVE = "`. `Prisma.raw("item_id")` in `rm-forecast.reset.shared.ts` is now ``Prisma.sql`item_id` `` with no behavior change.
+- **F2 (accepted risk).** The orchestrator accepts it; no change. The catalog-size note and the follow-up belong to the PR and the plan.
 
 ## Section result (route inventory)
 
@@ -155,8 +165,6 @@ Proposed fix: accept with a catalog-size note, or order in SQL for the page, or 
 
 ## Re-review scan output
 
-`bun run check:security -- --base 48310b0e8 --head HEAD` (after the evidence commit): exit 0.
+Re-review: `bun run check:security -- --base 48310b0e8 --head HEAD` after the remediation commit `0ce262020`: exit 0, `security-quality: PASS (41 changed files, 1 security scope(s))`.
 
-```
-security-quality: PASS (41 changed files, 1 security scope(s))
-```
+Output of the first scan after the evidence commit: exit 0, `security-quality: PASS (41 changed files, 1 security scope(s))`.
