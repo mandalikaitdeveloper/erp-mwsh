@@ -221,3 +221,5 @@ Notes:
 | review-CODE branch | r1 | codex:gpt-6-luna (medium), cli read-only, 3 slices | 4f0be736f | `.agents/prompt-review.md` CODE | REVISE, 1 medium + 2 low | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-branch-r1.md`; lows fixed in 0f5d7b9f4; medium → contract fix |
 | contract | branch fix | claude:sonnet (Orca ctx_a45dac13624a) | 7990d4f48 → d3bff7d8d | shared tracking tests 58; shared gate; api+web typecheck; api tracking 233; check:parity | succeeded | empty or blank sj_date → null at arrival |
 | review-CODE branch | r2 | codex:gpt-6-luna (medium), cli read-only | d3bff7d8d | CODE, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-branch-r2.md` |
+| review-DESIGN B | r1 | codex:gpt-6-luna (high), cli | 1231bba1d | DESIGN part B | REVISE, 2 high, 3 medium, 1 low | `docs/reviews/2026-12-10-po-arrival-document-open-po-partb-design-r1.md`; all accepted, fixed 38f9ee257 |
+| review-PLAN B | r1 | codex:gpt-6-luna (high), cli | 1231bba1d | PLAN part B | REVISE, 4 medium | `docs/reviews/2026-12-10-po-arrival-document-open-po-partb-plan-r1.md`; all accepted, fixed 38f9ee257 |
