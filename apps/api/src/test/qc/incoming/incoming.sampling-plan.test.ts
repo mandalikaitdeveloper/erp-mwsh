@@ -679,6 +679,17 @@ describe("T11 AC14 the plans of a chosen version", () => {
         await expect(samplingPlansOf(seeded, draft)).rejects.toMatchObject({ statusCode: 409, code: "SAMPLING_STANDARD_NOT_PUBLISHED" });
     });
 
+    test("QA AC23 a reader with qc:incoming:read and without qc:sampling-standard:read sees the lot plan with the version name", async () => {
+        await publishUmumAndKritis();
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+        const incomingReader = staffActor([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead]);
+
+        const detail = await incomingService.detail(seeded.slug, incomingReader);
+        const plan = detail.items?.[0]?.lots[0]?.sampling_plan;
+
+        expect(plan).toMatchObject({ state: "APPLICABLE", standard: { name: "Umum AQL 4,0", is_default: true }, sample_size: 80, ac: 7 });
+    });
+
     test("T11 a reader without the PO category grant answers 403 before the version is read", async () => {
         const { kritis } = await publishUmumAndKritis();
         const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { category: "IMPORT" });
