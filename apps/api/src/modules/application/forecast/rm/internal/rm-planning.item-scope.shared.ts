@@ -1,7 +1,7 @@
 import { EXCLUDED_FORECAST_SKUS, KERTAS_TESTER_SKU_PREFIXES } from "@erp/shared/forecast/rm/planning-constants";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
-import type { ItemType, PrismaClient } from "@prisma/client";
+import type { ItemType, Prisma, PrismaClient } from "@prisma/client";
 import {
     resolveFallbackPlanningGroup,
     resolvePlanningGroup,
@@ -38,6 +38,15 @@ const PURCHASE_CATEGORY_BY_GROUP: Partial<Record<RmPlanningGroupDTO, PurchaseOrd
 
 const EXCLUDED_SKUS: readonly string[] = EXCLUDED_FORECAST_SKUS;
 
+export const PLANNED_ITEM_SELECT = { id: true, sku: true, name: true, type: true, is_others: true, plan_purchase: true } as const;
+
+/** The planned-item filter (BR1, BR17); the RM engine run reads the same scope (S3b-2 BR22). */
+export const PLANNED_ITEM_WHERE = {
+    deleted_at: null,
+    sku: { notIn: [...EXCLUDED_SKUS] },
+    OR: [{ type: "RM" }, { type: "FG", plan_purchase: true }],
+} satisfies Prisma.ItemWhereInput;
+
 /**
  * Items that RM Recommendation plans (BR1): RM items and FG items with "Rencanakan Pembelian", not in Trash, without
  * the excluded SKUs (BR17). Old RM rows are not items, so they never appear (BR3).
@@ -51,13 +60,8 @@ export const fetchPlannedItems = async (
     const { needItemIds } = options;
     if (needItemIds && needItemIds.size === 0) return [];
     return db.item.findMany({
-        where: {
-            deleted_at: null,
-            sku: { notIn: [...EXCLUDED_SKUS] },
-            OR: [{ type: "RM" }, { type: "FG", plan_purchase: true }],
-            ...(needItemIds && { id: { in: [...needItemIds] } }),
-        },
-        select: { id: true, sku: true, name: true, type: true, is_others: true, plan_purchase: true },
+        where: { ...PLANNED_ITEM_WHERE, ...(needItemIds && { id: { in: [...needItemIds] } }) },
+        select: PLANNED_ITEM_SELECT,
         orderBy: { sku: "asc" },
     });
 };

@@ -76,14 +76,17 @@ const readRecipeLines = (db: Pick<ForecastReadDb, "$queryRaw">, fgItemIds: strin
   WHERE l.recipe_item_id = ANY(${fgItemIds}::text[])
   ORDER BY l.id ASC`;
 
-const readLevels = (db: Pick<ForecastReadDb, "$queryRaw">, conversionIds: number[]): Promise<LevelRow[]> => db.$queryRaw<LevelRow[]>`
+/** The fields of a recipe line that decide its line unit to item unit ratio. */
+export type RatioLine = Pick<RecipeLineRow, "unit_id" | "component_unit_id" | "component_conversion_id">;
+
+export const readLevels = (db: Pick<ForecastReadDb, "$queryRaw">, conversionIds: number[]): Promise<LevelRow[]> => db.$queryRaw<LevelRow[]>`
   SELECT conversion_id, parent_unit_id, parent_quantity, child_unit_id, child_quantity
   FROM unit_conversion_levels
   WHERE conversion_id = ANY(${conversionIds}::int[])
   ORDER BY conversion_id ASC, id ASC`;
 
 /** Ratio of every unit of every conversion to the item unit, through the shared `unitOptionsFor` (N5). Key: conversion id, then unit id. */
-const conversionRatios = (lines: readonly RecipeLineRow[], levels: readonly LevelRow[]): Map<number, Map<number, RatioText>> => {
+export const conversionRatios = (lines: readonly RatioLine[], levels: readonly LevelRow[]): Map<number, Map<number, RatioText>> => {
   const levelsOf = new Map<number, LevelRow[]>();
   for (const level of levels) levelsOf.set(level.conversion_id, [...(levelsOf.get(level.conversion_id) ?? []), level]);
   const result = new Map<number, Map<number, RatioText>>();
@@ -105,7 +108,7 @@ const conversionRatios = (lines: readonly RecipeLineRow[], levels: readonly Leve
 };
 
 /** The line unit to item unit ratio. A stored unit is always in its conversion (recipe BR46); a miss is an internal error. */
-const lineRatio = (line: RecipeLineRow, ratios: Map<number, Map<number, RatioText>>): RatioText => {
+export const lineRatio = (line: RatioLine, ratios: Map<number, Map<number, RatioText>>): RatioText => {
   if (line.unit_id === null || line.unit_id === line.component_unit_id) return ITEM_RATIO;
   const ratio = line.component_conversion_id === null ? undefined : ratios.get(line.component_conversion_id)?.get(line.unit_id);
   if (!ratio) throw new Error(`Recipe line unit ${line.unit_id} is not a unit of its component`);

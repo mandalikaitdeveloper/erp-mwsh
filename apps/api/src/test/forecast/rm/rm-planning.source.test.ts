@@ -10,10 +10,12 @@ const PREFIX = "RMSR-";
 const fixture = itemPlanningFixture(PREFIX);
 
 beforeEach(async () => {
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await fixture.cleanup();
     await fixture.pinSetting();
 });
 afterEach(async () => {
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await fixture.cleanup();
     await fixture.restoreSetting();
 });
@@ -36,14 +38,31 @@ describe("loadItemPlanningSource", () => {
         expect(needOfMonth(undefined, 0)).toBe(0);
     });
 
-    test("FG Forecast inactive returns an empty map (S3b-1 plans the FG mode only)", async () => {
+    test("FG Forecast inactive (RM_ENGINE): the stored item rows, 0 without a row, no BOM need, no old RM row (BR3)", async () => {
         const r1 = await fixture.createRm({ sku: `${PREFIX}R1` });
-        const a = await fixture.createFg({ sku: `${PREFIX}A` });
-        await fixture.setRecipe(a.id, [{ componentId: r1.id, quantity: 1 }]);
-        await fixture.setForecast(a.id, 1, 2027, { base: 10 });
+        const r2 = await fixture.createRm({ sku: `${PREFIX}R2` });
+        const c = await fixture.createFg({ sku: `${PREFIX}C`, planPurchase: true });
+        const b = await fixture.createFg({ sku: `${PREFIX}B` });
+        await fixture.setRecipe(b.id, [{ componentId: r1.id, quantity: 1 }]);
+        await fixture.setForecast(b.id, 1, 2027, { base: 10 });
+        await fixture.setRmForecast(r1.id, "RM", 1, 2027, { base: 5, final: 6 });
+        await fixture.setRmForecast(c.id, "FG", 2, 2027, { base: 9 });
+        const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}OLD`, slug: "rmsr-old", name: `${PREFIX}OLD`, updated_by: "rm-source@test.local" } });
+        await prisma.rMForecast.create({
+            data: { rm_id: oldRm.id, month: 1, year: 2027, base_forecast: 99, final_forecast: 99, forecast_for: new Date("2027-01-01T00:00:00.000Z"), generated_in: new Date("2027-01-01T00:00:00.000Z") },
+        });
         await fixture.pinSetting({ fgForecastActive: false });
 
-        expect((await loadItemPlanningSource(prisma, { month: 1, year: 2027, horizon: 2 })).size).toBe(0);
+        const needs = await loadItemPlanningSource(prisma, { month: 1, year: 2027, horizon: 1 });
+        const only = await loadItemPlanningSource(prisma, { month: 1, year: 2027, horizon: 2 }, { itemIds: [r2.id] });
+
+        // The BOM need of r1 (10) is not read; the stored final (6) is. The FG item B is not planned (no flag).
+        expect(needOfMonth(needs.get(r1.id), 0)).toBe(6);
+        expect(needOfMonth(needs.get(r2.id), 0)).toBe(0);
+        expect(needOfMonth(needs.get(c.id), 1)).toBe(9);
+        expect(needs.has(b.id)).toBe(false);
+        expect(needs.get(r1.id)?.monthly).toHaveLength(2);
+        expect([...only.keys()]).toEqual([r2.id]);
     });
 
     test("excludes deleted and non-ACTIVE FG items (ID7)", async () => {

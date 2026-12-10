@@ -6,10 +6,11 @@ import {
     finalizeForecastRmPeriod,
     unfinalizeForecastRmPeriod,
 } from "../../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
+import { getForecastRm } from "../../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { itemPlanningFixture } from "../fixtures/item-planning.fixture.js";
 
-// Finalize and unfinalize snapshot the buffer on item rows (S3b-1 T11, BR3, BR20). The AA4 full cycle read the list in RM_ENGINE mode
-// and returns in S3b-2 (copy: /tmp/item-s3b-rm-recommendation/s3b2-restore/buffer/buffer.finalize.test.ts).
+// Finalize and unfinalize snapshot the buffer on item rows (S3b-1 T11, BR3, BR20). The AA4 full cycle reads the list in RM_ENGINE
+// mode (S3b-2 T13; copy of the old test: /tmp/item-s3b2-rm-engine/s3b2-restore/buffer/buffer.finalize.test.ts).
 const PREFIX = "RMBF-";
 const fixture = itemPlanningFixture(PREFIX);
 const ACTOR = "buffer-finalize@test.local";
@@ -109,6 +110,39 @@ describe("finalize and unfinalize snapshot the buffer", () => {
         const again = await finalizeForecastRmPeriod(prisma, PERIOD, ACTOR);
         expect(again.count).toBe(0);
         expect(await snapshots()).toEqual([{ status: "FINALIZED", snapshot: 15 }]);
+    });
+
+    test("AA4 full cycle: finalized M1 keeps 10, DRAFT M2 follows 20, unfinalize moves M1 to 20", async () => {
+        const buffer = await seedBuffer(10);
+        const [itemId] = await seedRows(1);
+        await finalizeForecastRmPeriod(prisma, PERIOD, ACTOR);
+        await prisma.rMForecast.create({
+            data: {
+                item_id: itemId!, item_type: "RM", month: 1, year: PERIOD.year + 1,
+                base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1200),
+                status: "DRAFT", is_actionable: false,
+                forecast_for: monthDate(1, PERIOD.year + 1), generated_in: monthDate(1, PERIOD.year + 1),
+            },
+        });
+        await bufferService.update(buffer.id, { percentage: 20 }, ACTOR);
+        await fixture.pinSetting({ fgForecastActive: false });
+        try {
+            const read = () => getForecastRm(prisma, { start_month: PERIOD.month, start_year: PERIOD.year, horizon: 2, search: PREFIX });
+
+            const before = (await read()).items[0]!;
+            expect(before.monthly_data[0]!.final_forecast).toBe(1300);
+            expect(before.monthly_data[0]!.buffer_percentage).toBe(10);
+            expect(before.monthly_data[1]!.final_forecast).toBe(1400);
+            expect(before.monthly_data[1]!.buffer_percentage).toBe(20);
+            expect(before.planning?.monthly.map((month) => month.source_need)).toEqual([1300, 1400]);
+
+            await unfinalizeForecastRmPeriod(prisma, PERIOD, ACTOR);
+            const after = (await read()).items[0]!;
+            expect(after.monthly_data[0]!.final_forecast).toBe(1400);
+            expect(after.monthly_data[0]!.buffer_percentage).toBe(20);
+        } finally {
+            await fixture.restoreSetting();
+        }
     });
 
     test("AB6: raising or activating a buffer after finalize never moves a finalized month", async () => {

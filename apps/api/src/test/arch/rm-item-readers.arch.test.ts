@@ -4,14 +4,15 @@ import { Glob } from "bun";
 // S3b-1 AB1 (plan T14, rule A02): a reader that moved to RM items never imports a legacy RM or FG helper and never reads
 // `rm_stocks`, `fg_recipe_items`, or `supplier_materials`. The list is docs/modules/forecast/rm-items/flow.md → "Readers and
 // writers that move in S3b". Old rows have no item_id (BR2), so a legacy read inflates totals.
-// Left out on purpose: the RM_ENGINE files (`rm-forecast.{run,bom,issuance,mutation,reset}.shared.ts`, `rm-usage.shared.ts`,
-// `run/*`, `model-history/*`, `history/*`). They move to items in S3b-2 (BR22), and they still read the old RM tables.
+// Left out on purpose: the RM_ENGINE files not yet on items (`rm-forecast.{mutation,reset}.shared.ts`, `run/*`,
+// `model-history/*`, `history/*`) and the files that keep a legacy helper beside its item version (`rm-forecast.{bom,issuance}.shared.ts`,
+// `rm-usage.shared.ts`, N2). `rm-forecast.run.shared.ts` moved in S3b-2 T9 (BR22) and reads item rows only.
 const RM_DIR = "src/modules/application/forecast/rm";
 const READERS = [
     `${RM_DIR}/rm-forecast.{service,controller,route,schema}.ts`,
     `${RM_DIR}/internal/rm-planning.{scope,item-scope,source,read,mutation,report,snapshot}.shared.ts`,
     `${RM_DIR}/internal/rm-planning.utils.ts`,
-    `${RM_DIR}/internal/rm-forecast.{read,db,types}.shared.ts`,
+    `${RM_DIR}/internal/rm-forecast.{read,db,types,run}.shared.ts`,
     `${RM_DIR}/internal/rm-forecast.mapper.utils.ts`,
     `${RM_DIR}/internal/rm-note.read.shared.ts`,
     `${RM_DIR}/internal/rm-open-po.shared.ts`,

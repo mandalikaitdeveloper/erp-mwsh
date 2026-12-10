@@ -16,24 +16,12 @@ import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 
 // BE-SEC-04, BR11: while FG Forecast is active, an Others RM outside every BOM-eligible recipe is not in Forecast RM.
-// Each RM-slug write answers the same 404 as the detail read and changes no row. Inactive mode is unchanged.
+// Each write answers the same 404 as the detail read and changes no row. Inactive mode is unchanged.
+// S3b-2 T11 (L234): the "old RM writes (S3b-2)" block is gone. Its three writers (manual update, safety ratio, safety
+// percentage) now take `item_id` and run in the item block below, with the same two rules: the excluded Others item answers
+// 404 and changes no row while active, and the same write works while inactive.
 const ACTOR = "rm-write-eligibility@test.local";
-const PREFIX = "RMWE-";
 const PERIOD = { month: 12, year: 2026 };
-const NOT_ELIGIBLE = "RM tidak ditemukan / tidak eligible forecast";
-
-async function cleanup(): Promise<void> {
-    const rmIds = (await prisma.rawMaterial.findMany({ where: { barcode: { startsWith: PREFIX } }, select: { id: true } })).map((row) => row.id);
-    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: PREFIX } } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.rMNeedOverride.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rMPlanningVisibility.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rMSafetyStock.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rMForecast.deleteMany({ where: { rm_id: { in: rmIds } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
-}
 
 // The settings singleton outlives this file. Save it before the tests and restore it after them.
 let forecastSettingBefore: ForecastSettingSnapshot | undefined;
@@ -41,67 +29,11 @@ beforeAll(async () => { forecastSettingBefore = await snapshotForecastSetting();
 afterAll(async () => {
     if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
 });
-beforeEach(cleanup);
-afterEach(cleanup);
 
 const setFgForecastActive = (active: boolean) => prisma.forecastSetting.upsert({
     where: { id: 1 },
     create: { id: 1, fg_forecast_active: active },
     update: { fg_forecast_active: active },
-});
-
-async function createOthersRm(suffix: string) {
-    return prisma.rawMaterial.create({
-        data: { barcode: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: `RM ${suffix}`, is_others: true },
-    });
-}
-
-// An override row, so a write that changes it is visible in the test.
-async function seedOverride(rmId: string): Promise<void> {
-    await prisma.rMNeedOverride.create({ data: { rm_id: rmId, ...PERIOD, quantity: 9, created_by: ACTOR } });
-}
-
-async function rowCount(rmId: string): Promise<number> {
-    const counts = await Promise.all([
-        prisma.rMForecast.count({ where: { rm_id: rmId } }),
-        prisma.rMSafetyStock.count({ where: { rm_id: rmId } }),
-        prisma.rawMaterialForecastParam.count({ where: { rm_id: rmId } }),
-        prisma.rMNeedOverride.count({ where: { rm_id: rmId } }),
-        prisma.rMPlanningVisibility.count({ where: { rm_id: rmId } }),
-    ]);
-    return counts.reduce((sum, count) => sum + count, 0);
-}
-
-type RmWrite = { name: string; run: (slug: string) => Promise<unknown> };
-
-// S3b-2 (BR22, BR25): these three still write old RM rows by slug. The writes of S3b-1 are in the item block below.
-const WRITES: RmWrite[] = [
-    { name: "updateManualRmForecast", run: (slug) => updateManualRmForecast(prisma, { rm_slug: slug, ...PERIOD, final_forecast: 150 }, ACTOR) },
-    { name: "updateSafetyRatioRm", run: (slug) => updateSafetyRatioRm(prisma, { rm_slug: slug, ...PERIOD, add_ss_ratio: 5 }, ACTOR) },
-    { name: "upsertSafetyPercentageRm", run: (slug) => upsertSafetyPercentageRm(prisma, { rm_slug: slug, safety_percentage: 7 }, ACTOR) },
-];
-
-describe("old RM writes (S3b-2) skip an Others RM outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
-    for (const write of WRITES) {
-        test(`${write.name}: an excluded Others RM answers 404 and changes no row while active`, async () => {
-            await setFgForecastActive(true);
-            const rm = await createOthersRm(`ACT-${write.name}`);
-            await seedOverride(rm.id);
-            const before = await rowCount(rm.id);
-
-            await expect(write.run(rm.slug)).rejects.toMatchObject({ statusCode: 404, message: NOT_ELIGIBLE });
-
-            expect(await rowCount(rm.id)).toBe(before);
-            expect(Number((await prisma.rMNeedOverride.findFirstOrThrow({ where: { rm_id: rm.id } })).quantity)).toBe(9);
-        });
-
-        test(`${write.name}: the same write is unchanged while inactive`, async () => {
-            await setFgForecastActive(false);
-            const rm = await createOthersRm(`OFF-${write.name}`);
-
-            await expect(write.run(rm.slug)).resolves.toBeDefined();
-        });
-    }
 });
 
 // Item writes (S3b-1, BR1, AB2): the same rule on Others RM items. The recipe is an ACTIVE FG item with a line.
@@ -117,6 +49,7 @@ async function createOthersItem(suffix: string) {
 async function itemRowCount(itemId: string): Promise<number> {
     const counts = await Promise.all([
         prisma.rMForecast.count({ where: { item_id: itemId } }),
+        prisma.rMSafetyStock.count({ where: { item_id: itemId } }),
         prisma.rawMaterialForecastParam.count({ where: { item_id: itemId } }),
         prisma.rMNeedOverride.count({ where: { item_id: itemId } }),
         prisma.rMPlanningVisibility.count({ where: { item_id: itemId } }),
@@ -128,6 +61,9 @@ type ItemWrite = { name: string; run: (itemId: string) => Promise<unknown> };
 
 const ITEM_WRITES: ItemWrite[] = [
     { name: "upsertTotalNeedHorizonRm", run: (id) => upsertTotalNeedHorizonRm(prisma, { item_id: id, total_need_horizon: 4 }, ACTOR) },
+    { name: "updateManualRmForecast", run: (id) => updateManualRmForecast(prisma, { item_id: id, ...PERIOD, final_forecast: 150 }, ACTOR) },
+    { name: "updateSafetyRatioRm", run: (id) => updateSafetyRatioRm(prisma, { item_id: id, ...PERIOD, add_ss_ratio: 5 }, ACTOR) },
+    { name: "upsertSafetyPercentageRm", run: (id) => upsertSafetyPercentageRm(prisma, { item_id: id, safety_percentage: 7 }, ACTOR) },
     { name: "setPlanningHorizon", run: (id) => setPlanningHorizon(prisma, { item_ids: [id], total_need_horizon: 4 }, ACTOR) },
     { name: "savePlanningOverride", run: (id) => savePlanningOverride(prisma, { item_id: id, ...PERIOD, quantity: 5 }, ACTOR) },
     { name: "resetPlanningOverride", run: (id) => resetPlanningOverride(prisma, { item_id: id, ...PERIOD }, ACTOR) },

@@ -159,7 +159,7 @@ describe("BR3: item General paths never read or change an old RM Prodev or Disco
   });
 });
 
-describe("RM-owner paths kept for Purchase and S3b-2: correction, forecast reset (old RM rows)", () => {
+describe("RM-owner paths kept for Purchase and S3b-2: correction (old RM rows), forecast reset (items, S3b-2 T11)", () => {
   test("a correction is not blocked by an APPROVED Prodev Work Order of the period", async () => {
     const { rm } = await seedBoth("APPROVED");
 
@@ -168,8 +168,14 @@ describe("RM-owner paths kept for Purchase and S3b-2: correction, forecast reset
     expect(correction?.quantity).toBe(12);
   });
 
+  // L234: the case reset an old RM beside its own Prodev row. The reset now takes an item id (BR3), and an item Work Order is
+  // GENERAL only (rm_work_orders_item_source_check). The rule that stays: the item reset guard reads item General rows only,
+  // so it never waits for the lock of an old RM Prodev row of the same period.
   test("the General forecast reset does not wait for a Prodev Work Order row lock", async () => {
-    const { rm, prodev } = await seedBoth();
+    const old = await createRm("wos", { barcode: "PRDV-WOS" });
+    const { projection } = await seedProjection("Wos", [{ key: "WOS1", bom: [{ rm: old, quantity: 1 }] }]);
+    const item = await fixture.createRm({ sku: "RMWOS-RESET-PRODEV" });
+    const prodev = await createProdevWorkOrder({ rmId: old.id, projectionId: projection.id, quantity: 100 });
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let taken!: () => void;
@@ -183,7 +189,7 @@ describe("RM-owner paths kept for Purchase and S3b-2: correction, forecast reset
 
     try {
       const outcome = await Promise.race([
-        resetByRm(rm.slug, PERIOD.month, PERIOD.year, OTHER).then(() => "done"),
+        resetByRm(item.id, PERIOD.month, PERIOD.year, OTHER).then(() => "done"),
         Bun.sleep(3_000).then(() => "blocked"),
       ]);
       expect(outcome).toBe("done");
@@ -195,7 +201,7 @@ describe("RM-owner paths kept for Purchase and S3b-2: correction, forecast reset
 });
 
 
-describe("RM-owner paths kept for Discontinue (S3b-2 / S9): correction and forecast reset", () => {
+describe("RM-owner paths kept for Discontinue (S3b-2 / S9): correction (old RM rows) and forecast reset (items, T11)", () => {
   const createDiscontinue = (rmId: string, status: "DRAFT" | "APPROVED", quantity = 50) =>
     prisma.rMWorkOrder.create({
       data: { rm_id: rmId, ...PERIOD, quantity, status, source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
@@ -210,8 +216,10 @@ describe("RM-owner paths kept for Discontinue (S3b-2 / S9): correction and forec
     expect(correction?.quantity).toBe(12);
   });
 
+  // L234: the same rule as the Prodev case above, with an old RM Discontinue row (reset takes an item id, BR3).
   test("the General forecast reset does not wait for a Discontinue Work Order row lock and leaves the row", async () => {
     const rm = await createRm("wod");
+    const item = await fixture.createRm({ sku: "RMWOS-RESET-DISC" });
     const discontinue = await createDiscontinue(rm.id, "DRAFT");
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -226,7 +234,7 @@ describe("RM-owner paths kept for Discontinue (S3b-2 / S9): correction and forec
 
     try {
       const outcome = await Promise.race([
-        resetByRm(rm.slug, PERIOD.month, PERIOD.year, OTHER).then(() => "done"),
+        resetByRm(item.id, PERIOD.month, PERIOD.year, OTHER).then(() => "done"),
         Bun.sleep(3_000).then(() => "blocked"),
       ]);
       expect(outcome).toBe("done");

@@ -8,7 +8,7 @@ import type {
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import type { ForecastRmMutationDb } from "./rm-forecast.db.shared.js";
-import { assertRmWritable, lockWritableItem } from "./rm-write-eligibility.shared.js";
+import { lockWritableItem, type WritableItem } from "./rm-write-eligibility.shared.js";
 import {
     calculateNeedProduce,
     getTrend,
@@ -17,19 +17,17 @@ import {
     type ForecastTrend,
 } from "../../../../../lib/planning/forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
-import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
+import { loadLiveStockOfItems } from "../../internal/forecast.stock.shared.js";
 
-// S3b-2 (BR22): the manual update, the safety ratio, and the safety percentage still write old RM rows by slug.
-// They move to `item_id` with the run. Until then the controller passes the id as `rm_slug`, so no item row changes here.
-type LegacyRmSlug = { rm_slug: string };
-
-export type ManualForecastRmRequest = LegacyRmSlug & Required<
-    Pick<RequestForecastRmDTO, "month" | "year">
+// S3b-2 (BR22, BR25): the manual update, the safety ratio, and the safety percentage write item rows only (`item_id`).
+// Old RM rows never change (BR3). The stock is the live GOOD balance of the item (BR8), as in the run.
+export type ManualForecastRmRequest = Required<
+    Pick<RequestForecastRmDTO, "item_id" | "month" | "year">
 > &
     Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">;
 
-export type SafetyRatioRmRequest = LegacyRmSlug & Required<
-    Pick<RequestForecastRmDTO, "month" | "year" | "add_ss_ratio">
+export type SafetyRatioRmRequest = Required<
+    Pick<RequestForecastRmDTO, "item_id" | "month" | "year" | "add_ss_ratio">
 >;
 
 type LockedForecastRmRow = {
@@ -40,7 +38,8 @@ type LockedForecastRmRow = {
 };
 
 type OthersForecastRowInput = {
-    rm_id: string;
+    item_id: string;
+    item_type: WritableItem["type"];
     month: number;
     year: number;
     base: number;
@@ -53,16 +52,16 @@ type OthersForecastRowInput = {
     actorEmail: string;
 };
 
-const lockRmForecast = async (
+const lockItemForecast = async (
     tx: Prisma.TransactionClient,
-    rmId: string,
+    itemId: string,
     month: number,
     year: number,
 ): Promise<LockedForecastRmRow | null> => {
     const [forecast] = await tx.$queryRaw<LockedForecastRmRow[]>`
         SELECT base_forecast, additional_ratio, is_actionable, status
         FROM "rm_forecasts"
-        WHERE rm_id = ${rmId}
+        WHERE item_id = ${itemId}
           AND month = ${month}
           AND year = ${year}
         FOR UPDATE
@@ -77,7 +76,7 @@ const upsertOthersForecastRow = async (
     const forecastFor = monthDate(input.year, input.month);
     const updated = await tx.rMForecast.updateMany({
         where: {
-            rm_id: input.rm_id,
+            item_id: input.item_id,
             month: input.month,
             year: input.year,
             status: { not: "FINALIZED" },
@@ -98,8 +97,8 @@ const upsertOthersForecastRow = async (
 
     const existing = await tx.rMForecast.findUnique({
         where: {
-            rm_id_month_year: {
-                rm_id: input.rm_id,
+            item_id_month_year: {
+                item_id: input.item_id,
                 month: input.month,
                 year: input.year,
             },
@@ -110,7 +109,8 @@ const upsertOthersForecastRow = async (
 
     await tx.rMForecast.create({
         data: {
-            rm_id: input.rm_id,
+            item_id: input.item_id,
+            item_type: input.item_type,
             month: input.month,
             year: input.year,
             base_forecast: input.base,
@@ -133,7 +133,7 @@ const upsertOthersForecastRow = async (
 
 const propagateOthersBaseForward = async (
     tx: Prisma.TransactionClient,
-    rm_id: string,
+    item: WritableItem,
     anchorMonth: number,
     anchorYear: number,
     base: number,
@@ -144,7 +144,7 @@ const propagateOthersBaseForward = async (
     );
     const existing = await tx.rMForecast.findMany({
         where: {
-            rm_id,
+            item_id: item.id,
             OR: periods.map((period) => ({ month: period.month, year: period.year })),
         },
         select: { month: true, year: true, status: true },
@@ -157,7 +157,8 @@ const propagateOthersBaseForward = async (
     for (const period of periods) {
         if (blocked.has(`${period.year}|${period.month}`)) continue;
         await upsertOthersForecastRow(tx, {
-            rm_id,
+            item_id: item.id,
+            item_type: item.type,
             month: period.month,
             year: period.year,
             base,
@@ -190,16 +191,11 @@ export const updateManualRmForecast = async (
 
     try {
         await db.$transaction(async (tx) => {
-            const rm = await tx.rawMaterial.findFirst({
-                where: { slug: body.rm_slug, deleted_at: null },
-                select: { id: true, is_others: true },
-            });
-            if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-            // D14: the mode check runs in this transaction, before the first lock or write.
-            await assertRmWritable(tx, [rm]);
-            const rm_id = rm.id;
-            const isOthers = rm.is_others;
-            const existing = await lockRmForecast(tx, rm_id, month, year);
+            // D14: the item and mode check runs in this transaction, before the first forecast lock or write.
+            const item = await lockWritableItem(tx, body.item_id);
+            const item_id = item.id;
+            const isOthers = item.is_others;
+            const existing = await lockItemForecast(tx, item_id, month, year);
             if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
             if (existing?.status === "FINALIZED") {
@@ -207,12 +203,12 @@ export const updateManualRmForecast = async (
                     `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
                 );
             }
-            const ss = await tx.rMSafetyStock.findFirst({
-                where: { rm_id, month, year },
+            const ss = await tx.rMSafetyStock.findUnique({
+                where: { item_id_month_year: { item_id, month, year } },
             });
             const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
             const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
-            const currentStock = (await loadOperationalRmStock(tx, [rm_id], month, year)).get(rm_id) ?? 0;
+            const currentStock = (await loadLiveStockOfItems(tx, [item_id])).get(item_id) ?? 0;
 
             if (isOthers) {
                 const resolvedBase = final_forecast ?? Number(existing?.base_forecast ?? 0);
@@ -222,7 +218,8 @@ export const updateManualRmForecast = async (
                 ));
                 const needProduce = roundForecastQuantity(calculateNeedProduce(true, resolvedFinal, currentStock));
                 const written = await upsertOthersForecastRow(tx, {
-                    rm_id,
+                    item_id,
+                    item_type: item.type,
                     month,
                     year,
                     base: resolvedBase,
@@ -240,10 +237,10 @@ export const updateManualRmForecast = async (
                     );
                 }
                 if (final_forecast !== undefined) {
-                    await propagateOthersBaseForward(tx, rm_id, month, year, resolvedBase, actorEmail);
+                    await propagateOthersBaseForward(tx, item, month, year, resolvedBase, actorEmail);
                 }
                 await tx.rMSafetyStock.updateMany({
-                    where: { rm_id, month, year },
+                    where: { item_id, month, year },
                     data: { need_produce: needProduce },
                 });
                 return;
@@ -287,7 +284,7 @@ export const updateManualRmForecast = async (
                           updated_by: actorEmail,
                       };
             const result = await tx.rMForecast.updateMany({
-                where: { rm_id, month, year, status: { not: "FINALIZED" } },
+                where: { item_id, month, year, status: { not: "FINALIZED" } },
                 data: updateData,
             });
             if (result.count === 0)
@@ -295,7 +292,7 @@ export const updateManualRmForecast = async (
                     `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
                 );
             await tx.rMSafetyStock.updateMany({
-                where: { rm_id, month, year },
+                where: { item_id, month, year },
                 data: { need_produce: needProduce },
             });
         });
@@ -322,16 +319,11 @@ export const updateSafetyRatioRm = async (
 
     try {
         await db.$transaction(async (tx) => {
-            const rm = await tx.rawMaterial.findFirst({
-                where: { slug: body.rm_slug, deleted_at: null },
-                select: { id: true, is_others: true },
-            });
-            if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-            // D14: the mode check runs in this transaction, before the first lock or write.
-            await assertRmWritable(tx, [rm]);
-            const rm_id = rm.id;
-            const isOthers = rm.is_others;
-            const existing = await lockRmForecast(tx, rm_id, month, year);
+            // D14: the item and mode check runs in this transaction, before the first forecast lock or write.
+            const item = await lockWritableItem(tx, body.item_id);
+            const item_id = item.id;
+            const isOthers = item.is_others;
+            const existing = await lockItemForecast(tx, item_id, month, year);
             if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
             if (existing?.status === "FINALIZED") {
@@ -341,7 +333,7 @@ export const updateSafetyRatioRm = async (
             }
             const resolvedBase = Number(existing?.base_forecast ?? 0);
             const existingSs = await tx.rMSafetyStock.findUnique({
-                where: { rm_id_month_year: { rm_id, month, year } },
+                where: { item_id_month_year: { item_id, month, year } },
             });
             const ssRatio = existingSs
                 ? Number(existingSs.safety_stock_ratio)
@@ -354,7 +346,7 @@ export const updateSafetyRatioRm = async (
                 add_ss_ratio,
                 manualRatio,
             ));
-            const currentStock = (await loadOperationalRmStock(tx, [rm_id], month, year)).get(rm_id) ?? 0;
+            const currentStock = (await loadLiveStockOfItems(tx, [item_id])).get(item_id) ?? 0;
             const needProduce = roundForecastQuantity(calculateNeedProduce(
                 existing?.is_actionable ?? true,
                 resolvedFinal,
@@ -363,7 +355,8 @@ export const updateSafetyRatioRm = async (
             let written: boolean;
             if (isOthers && !existing) {
                 written = await upsertOthersForecastRow(tx, {
-                    rm_id,
+                    item_id,
+                    item_type: item.type,
                     month,
                     year,
                     base: resolvedBase,
@@ -377,7 +370,7 @@ export const updateSafetyRatioRm = async (
                 });
             } else {
                 written = (await tx.rMForecast.updateMany({
-                    where: { rm_id, month, year, status: { not: "FINALIZED" } },
+                    where: { item_id, month, year, status: { not: "FINALIZED" } },
                     data: {
                         final_forecast: resolvedFinal,
                         need_produce: needProduce,
@@ -392,9 +385,10 @@ export const updateSafetyRatioRm = async (
                     `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
                 );
             await tx.rMSafetyStock.upsert({
-                where: { rm_id_month_year: { rm_id, month, year } },
+                where: { item_id_month_year: { item_id, month, year } },
                 create: {
-                    rm_id,
+                    item_id,
+                    item_type: item.type,
                     month,
                     year,
                     mean_absolute_error: 0,
@@ -515,10 +509,12 @@ export const upsertTotalNeedHorizonRm = async (
     return { message: "Horizon Total Need berhasil disimpan." };
 };
 
-export type SafetyPercentageRmRequest = LegacyRmSlug & Required<
-    Pick<RequestForecastRmDTO, "safety_percentage">
+export type SafetyPercentageRmRequest = Required<
+    Pick<RequestForecastRmDTO, "item_id" | "safety_percentage">
 >;
 
+// BR25: one parameter row per item. The write sets the safety percentage only. The z value has no endpoint, so a first
+// save leaves it at the column default and an existing row keeps its value.
 export const upsertSafetyPercentageRm = async (
     db: ForecastRmMutationDb,
     body: SafetyPercentageRmRequest,
@@ -527,16 +523,11 @@ export const upsertSafetyPercentageRm = async (
     // raw_material_forecast_params tidak punya updated_by; audit dicatat logActivity di controller.
     const safetyPercentage = Number(body.safety_percentage);
     await db.$transaction(async (tx) => {
-        const rm = await tx.rawMaterial.findFirst({
-            where: { slug: body.rm_slug, deleted_at: null },
-            select: { id: true, is_others: true },
-        });
-        if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-        // D14: the mode check runs in this transaction, before the write.
-        await assertRmWritable(tx, [rm]);
+        // D14: the eligibility check runs in this transaction, before the write.
+        const item = await lockWritableItem(tx, body.item_id);
         await tx.rawMaterialForecastParam.upsert({
-            where: { rm_id: rm.id },
-            create: { rm_id: rm.id, safety_percentage: safetyPercentage },
+            where: { item_id: item.id },
+            create: { item_id: item.id, item_type: item.type, safety_percentage: safetyPercentage },
             update: { safety_percentage: safetyPercentage },
         });
     });
