@@ -71,3 +71,30 @@ context, and the head's `z-30` competes with the page header's `z-20`
 (`apps/web/src/components/ui/table/data.tsx:386`, `data-table-grid.tsx:185`,
 `components/layout/object-page.tsx:40`). The fix task first reproduces it in the browser
 (screenshot before) and then checks AC25 and AC26 (screenshot after).
+
+## Part B — direct receipt (planned)
+
+```mermaid
+sequenceDiagram
+  actor P as Purchasing
+  actor W as Warehouse (QC)
+  participant T as PO Tracking
+  participant Q as QC Incoming
+  participant L as Stock ledger
+  P->>T: Tandai Tiba (Gudang tujuan RM; KT item → FG)
+  T->>Q: incoming DIRECT, items with destination
+  W->>Q: Terima Fisik (may change destination per item)
+  Q->>L: +GOOD on each destination (FG = paired FG for KT)
+  Q-->>T: PO Open falls (receipt item = coverage)
+  W->>Q: QC count (delta)
+  Q->>L: ±GOOD on the destination (refused when short: stock opname first)
+  W->>Q: QC decision REJECT
+  Q->>L: GOOD → REJECT on the destination; Purchasing follow-up
+```
+
+| Moment | PO Open (all screens) | Stock at the destination | Di QC (forecast) |
+|---|---|---|---|
+| Arrived (`Tandai Tiba`) | 100 | 0 | 0 |
+| `Terima Fisik` 60 kg | 40 | GOOD 60 | 0 |
+| Count 58 kg | 42 | GOOD 58 | 0 |
+| REJECT 5 kg | 42 (follow-up decides replace or close short) | GOOD 53, REJECT 5 | 0 |

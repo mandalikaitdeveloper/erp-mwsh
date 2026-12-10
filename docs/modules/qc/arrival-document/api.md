@@ -103,3 +103,23 @@ The parts and limits of arrival-sj-document stay, with these changes:
 | 2026-12-10 | Discontinue: `in_qc` on material and loss rows, report key `in_qc` | no — additive | same |
 | 2026-12-10 | Forecast RM `open_po_quantity`, `open_po_monthly`: value excludes the received but not counted quantity | no shape change; value change, announced to planners | same |
 | 2026-12-10 | Visible messages and permission labels say "PO Tracking" | no — text only; error codes stay | same |
+
+## Part B — destination warehouse (planned)
+
+| Method | Path | Purpose | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| GET | `/api/app/purchase/tracking/destination-warehouses` | Destinations for `Tandai Tiba`: active STANDARD warehouses with `{ slug, name, kind }`, `kind` RM (type RAW_MATERIAL) or FG (type FINISH_GOODS). Replaces `GET /purchase/tracking/qc-warehouses` (removed: no consumer left). Consumer: `Tandai Tiba` | `purchase:tracking:write` + `qc:incoming:create` (as the removed lookup) | 200 | 401, 403 | planned |
+| POST | `.../shipments/:shipmentSlug/arrival` | Payload: `qc_warehouse_slug` removed; `destination_warehouse_slug` required (kind RM); `items` optional array `{ po_item_slug, destination_warehouse_slug }` overriding the destination of a Kertas Tester item (kind FG, the paired FG must be active) | as today | 201, 200 replay | 400, 401, 403, 404, 409, 413, 422 (`WAREHOUSE_STOCK_ROLE_INVALID`, `QC_DESTINATION_NOT_ALLOWED` on `items.N.destination_warehouse_slug`) | planned |
+| POST | `/api/app/qc/incoming/:slug/receive` | Payload: `items[].destination_warehouse_slug` optional per row (QC change, BR14). New-flow incoming: posts GOOD on the destination (BR15) | as today | 201, 200 replay | + 409 `STOCK_WAREHOUSE_FROZEN` from the ledger | planned |
+| POST | `/api/app/qc/incoming/:slug/counts`, `/decisions`, `/corrections`; `/api/app/qc/issue` | New-flow lots post on their destination: count delta GOOD, REJECT moves GOOD → REJECT, a receive correction removes GOOD, a goods issue takes GOOD (A4). Shortage → 400 `STOCK_INSUFFICIENT` (BR19, existing ledger code) | as today | as today | + 400 `STOCK_INSUFFICIENT` | planned |
+| POST | `/api/app/qc/handover` | A new-flow lot is refused as a source: 422 `HANDOVER_SOURCE_DIRECT` | as today | as today | + 422 | planned |
+| GET | `/api/app/qc/incoming/:slug`, list; PO and Tracking reads | Additive: `coverage_rule` may be `DIRECT`; each incoming item and lot carries `destination_warehouse` `{ slug, name, kind }` (nullable for old rows) | as today | 200 | as today | planned |
+
+Contract changes (part B):
+
+| Date | Change | Breaking (H06) |
+|---|---|---|
+| 2026-12-10 | Arrival: `qc_warehouse_slug` → `destination_warehouse_slug` + `items[]` overrides | yes — one consumer (`tracking-arrival-sheet.tsx`), updated in the same change; Postman updated |
+| 2026-12-10 | Lookup `qc-warehouses` replaced by `destination-warehouses` | yes — one consumer, same change |
+| 2026-12-10 | Receive payload `items[].destination_warehouse_slug` optional | no — additive |
+| 2026-12-10 | Enum `QCIncomingCoverageRule` adds `DIRECT`; destinations on items and lots in responses | additive for readers; web narrowings updated |

@@ -180,3 +180,84 @@ modes.
 - QC Incoming detail before the receive: the SJ field shows "-" and a hint "Diisi gudang saat
   Terima Fisik".
 - Forecast screens: no new state.
+
+## Part B — destination warehouse and the PO Tracking object page (planned)
+
+Decisions: README → Clarifications (part B), Q10 = A/A/A/A on the design board.
+
+### Screen flow (part B)
+
+```mermaid
+flowchart LR
+  list["PO Tracking list"] --> detail["PO Tracking object page"]
+  detail -->|"anchor"| items["Section Item PO"]
+  detail -->|"anchor"| ships["Section Pengiriman (cards)"]
+  detail -->|"anchor"| hist["Section Riwayat (timeline)"]
+  ships -->|"Tandai Tiba"| arrival{{"Tandai Tiba: Gudang tujuan"}}
+  arrival -->|"Tandai Tiba"| qc["QC Incoming detail"]
+  qc -->|"Terima Fisik"| receive{{"Terima Fisik: tujuan per item"}}
+  receive -->|"Terima"| qc
+```
+
+### PO Tracking object page `/purchase/tracking/$poSlug` (BR22)
+
+Floorplan: object page (`frontend-design`), Fiori object page with anchor navigation.
+
+```wireframe
+< Kembali | PO POI2026… · Dipesan · Belum Dibayar @primary | Tambah Pengiriman @primary
+Supplier · Kategori · Tanggal PO | KPI Dipesan | KPI Dikirim | KPI Dalam QC | KPI Diterima | KPI Open
+Item PO | Pengiriman | Riwayat Perubahan @muted
+Item | Dipesan | Progres (Diterima / Dalam QC / Dikirim / Open) | Produksi supplier | Aksi @table
+Kartu SH-01 · Ref · Tgl | Dibuat ✓ Dikirim ✓ Tiba ○ Diterima QC ○ | Tandai Tiba @primary
+Timeline: Semua | Item | Pengiriman @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header title and statuses | `po_number`, PO status, payment status, supplier, category | `GET /api/app/purchase/tracking/:poSlug` | `purchase:tracking:read` | AC39 |
+| Header KPIs | Σ `ordered_qty`, Σ `shipped_qty`, Σ `in_qc_qty`, Σ `received_qty`, Σ `open_qty` of the items (per unit group when units differ: the KPI shows the item count with each value instead of a sum) | same | same | AC39 |
+| Anchor navigation | Item PO, Pengiriman, Riwayat Perubahan (sticky with the header, BR11) | – | – | AC39 |
+| Item table | item name and code, `ordered_qty`, one stacked bar of received / in QC / shipped / open with the numbers under the bar, supplier production %, row action "Ubah progres" | same; production dialog as today | `purchase:tracking:write` for the action | AC39 |
+| Shipment cards | reference, ship date, items and quantities, steps Dibuat → Dikirim → Tiba → Diterima QC, the QC document code when it exists, the primary action of the step (Tandai Tiba, Ubah) | `GET .../shipments` (as today) | `purchase:tracking:write` for actions | AC39 |
+| History timeline | time, user, the change as a sentence, expandable detail; filter Semua / Item / Pengiriman | `GET .../changes` (as today) | `purchase:tracking:read` | AC39 |
+
+Data for the KPIs and the bar comes from the existing detail and item quantities (receipt flow BR15); no new read endpoint.
+
+### `Tandai Tiba` sheet (part B change)
+
+```wireframe
+Tandai Tiba — <shipment> @primary
+Tanggal tiba * | Gudang tujuan * (gudang RM)
+Item | Qty | Tujuan (Kertas Tester: boleh gudang FG) @table
+Nomor SJ | Tanggal SJ
+Dokumen kedatangan * @primary
+Batal | Tandai Tiba @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Gudang tujuan * | active STANDARD warehouses of type RAW_MATERIAL | `GET /api/app/purchase/tracking/destination-warehouses` | `purchase:tracking:write` + `qc:incoming:create` | AC29 |
+| Item rows: Tujuan | the destination of each item (default: Gudang tujuan); a Kertas Tester item with an active pair offers the FG warehouses too | same lookup (`kind` FG for those items) | same | AC30, AC31 |
+| (removed) Gudang QC | – | – | – | BR12 |
+
+### `Terima Fisik` dialog (part B change)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Item rows: Tujuan | the stored destination per item, editable (same allowed set as `Tandai Tiba`) | sent in `payload.items[].destination_warehouse_slug` → `POST /api/app/qc/incoming/:slug/receive` | `qc:incoming:receive` | AC32 |
+| Note under the title | "Barang langsung masuk stok gudang tujuan saat diterima." (new flow); the old text for an old-flow incoming | – | – | AC33, AC37 |
+
+### Other screens (part B)
+
+| Screen | Change | AC |
+|---|---|---|
+| QC Incoming detail, lots | Shows the destination per lot; no "Penyerahan RM" action for a new-flow incoming | AC33, AC37 |
+| Penyerahan RM (`/qc/handover`) | The source picker lists only old-flow lots | AC37 |
+| QC count and decision dialogs | Unchanged layout; a refusal `STOCK_INSUFFICIENT` shows "Stok gudang tujuan tidak mencukupi. Jalankan stok opname dulu." | AC36 |
+
+### Permission matrix (part B additions)
+
+| Action (permission) | Purchasing | Warehouse (QC) | Planner |
+|---|---|---|---|
+| destination lookup (`purchase:tracking:write` + `qc:incoming:create`) | allow | deny | deny |
+| change the destination at `Terima Fisik` (`qc:incoming:receive`) | deny | allow | deny |

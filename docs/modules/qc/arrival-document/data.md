@@ -70,3 +70,27 @@ serve `loadCoverage` today. The plan measures the RM list read before and after 
 
 Unchanged. Arrival files are soft deleted with a reason before the receive; after the receive a
 delete is refused (arrival-sj-document BR7). The SJ data is not editable after the receive (S13).
+
+## Part B — direct receipt (planned)
+
+| Table | Change | Rule |
+|---|---|---|
+| enum `QCIncomingCoverageRule` | add `DIRECT`: the receipt item counts as PO coverage at the receipt (like `LEGACY`), count deltas adjust it, REJECT follow-ups exist (like `COUNT`). New arrivals default to `DIRECT`; `COUNT` rows keep the old flow (BR20) | BR16, BR17, BR20 |
+| `qc_incoming_items` | add `destination_warehouse_id` (FK warehouses, nullable for old rows) and `destination_kind` (`QCDestinationKind`, nullable); CHECK both null or both set | BR12, BR13 |
+| `qc_lots.destination_warehouse_id` | set at `Terima Fisik` for a `DIRECT` lot (the item destination after a QC change, BR14) | BR14, BR15 |
+| `qc_lots.hold_qty` | meaning kept for both flows: the quantity that waits for the QC decision. For `DIRECT` it is not a HOLD stock balance; the stock is GOOD at the destination | BR15, BR17 |
+
+Postings per rule (`postStockEntries`, `apps/api/src/lib/stock-ledger.ts:270`; the ledger refuses a negative balance with `STOCK_INSUFFICIENT`, BR19):
+
+| Moment | `COUNT` (old) | `DIRECT` (new) |
+|---|---|---|
+| `Terima Fisik` | +HOLD on the QC warehouse | +GOOD on the destination (RM entity; FG entity = paired FG for a Kertas Tester item with an FG destination, 1:1) |
+| QC count delta | ±HOLD on the QC warehouse | ±GOOD on the destination |
+| Decision | HOLD → GOOD + REJECT on the QC warehouse | GOOD → REJECT on the destination for the rejected part; the good part has no posting |
+| Receive correction | −HOLD on the QC warehouse | −GOOD on the destination |
+| QC goods issue | GOOD or HOLD of the QC warehouse | GOOD of the destination (A4) |
+| `Penyerahan RM` | QC GOOD → destination | not available (`HANDOVER_SOURCE_DIRECT`) |
+
+Coverage: `coverage_receipts` counts `DIRECT` receipt items (only `COUNT` lots are excluded, `purchase.coverage.shared.ts:34-40`); count corrections write `coverageDelta = delta` for `DIRECT` as for `LEGACY`; `uncountedReceiptsCte` keeps `COUNT` only, so the forecast does not subtract a `DIRECT` receipt twice (BR21).
+
+Migration (data-preserving): enum value, two nullable columns with their CHECK and FK, the column default of `coverage_rule` stays `COUNT` (the service sets `DIRECT` for new arrivals, so a rollback of the code keeps old rows valid). No row update.

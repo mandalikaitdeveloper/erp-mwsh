@@ -303,7 +303,7 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 | BR12 | `Tandai Tiba` requires one "Gudang tujuan" for the shipment: an active STANDARD warehouse of type RAW_MATERIAL. It fills the destination of every item. It replaces the QC warehouse choice. | User, Q4, Q11, screenshot 2026-12-10 | contract, service, form | planned |
 | BR13 | An item whose RM is a Kertas Tester with an active paired FG may take, per item, an active STANDARD warehouse of type FINISH_GOODS. A shipment with RM items only uses the one destination. | User, Q9, Q11; handover-to-fg BR2 | contract, service, form | planned |
 | BR14 | `Terima Fisik` shows the destination of each item; QC may change it before the receive posts. | User, Q12 | contract, service, form | planned |
-| BR15 | `Terima Fisik` posts the received quantity of each item as GOOD stock in its destination warehouse. A Kertas Tester item with an FG destination posts the paired FG stock (quantity × multiplier, handover-to-fg rule). Nothing posts on the QC warehouse, and no `Penyerahan RM` exists for such an incoming. | User (Q2 answer, Q9) | service | planned |
+| BR15 | `Terima Fisik` posts the received quantity of each item as GOOD stock in its destination warehouse. A Kertas Tester item with an FG destination posts the paired FG stock (same quantity, whole numbers, handover-to-fg rule). Nothing posts on the QC warehouse, and no `Penyerahan RM` exists for such an incoming. | User (Q2 answer, Q9) | service | planned |
 | BR16 | `Terima Fisik` lowers the PO Open quantity on every screen (Purchase, Tracking, QC, forecast) by the received quantity; a fully received PO becomes RECEIVED. Replaces part A BR7 and receipt-flow BR3, BR4 for new incomings. | User, Q7 | service (coverage) | planned |
 | BR17 | The QC count of a received lot adjusts the GOOD stock of its destination and the PO coverage by the difference: a shortfall raises the PO Open quantity again; a surplus follows the over-receipt guard. | User (Q2 answer: "calculate kembali dari stock di RM") | service | planned |
 | BR18 | A QC REJECT moves the rejected quantity from GOOD to REJECT in the destination warehouse; the Purchasing follow-up ("minta pengganti" or "tutup kurang", receipt-flow BR6) stays. | User, Q13 | service | planned |
@@ -314,7 +314,7 @@ BR1–BR11 (`docs/qa/README.md`: team mode).
 
 ### Acceptance criteria (part B)
 
-Example PO-B: items RM-1 (100 kg, RM) and KT-1 (Kertas Tester, 50 pcs, paired FG FG-1 with multiplier 1), status
+Example PO-B: items RM-1 (100 kg, RM) and KT-1 (Kertas Tester, 50 pcs, paired FG FG-1, 1:1), status
 ORDERED. RM warehouse "Gudang RM A" holds RM-1 GOOD 0; FG warehouse "Gudang FG A" holds FG-1 GOOD 0. Shipment SH-B:
 RM-1 60 kg, KT-1 50 pcs.
 
@@ -357,7 +357,9 @@ RM-1 60 kg, KT-1 50 pcs.
 - Q10: Fiori → A: semua bagian (header, tabel item, pengiriman, riwayat); buatkan pilihan layout (user).
 - Scope: semua di branch ini, setelah peringatan risiko (user).
 - ASSUMPTION A4: QC goods issue (sampling consumption, loan) of a new-flow lot takes GOOD stock of the lot's destination warehouse, under BR19.
-- ASSUMPTION A5: the Kertas Tester conversion at `Terima Fisik` uses the paired FG and multiplier of handover-to-fg BR2/BR11 unchanged.
+- ASSUMPTION A5: the Kertas Tester conversion at `Terima Fisik` uses the pair of handover-to-fg BR2 unchanged: `raw_materials.paired_fg_id`, quantity 1:1, whole numbers only (`qc/handover/internal/fg-pair.shared.ts`, `qc.shared.ts:297`; corrected after the code check: no multiplier).
+- ASSUMPTION A7: a new-flow arrival keeps `qc_incomings.qc_warehouse_id` (the place of its QC documents, A6): the arrival takes the active QC_INCOMING warehouse; with more than one, the first by name. Purchasing no longer picks it.
+- Q10 (design board): Q1=A Object Page + anchor bar, Q2=A compact item table with a stacked progress bar, Q3=A shipment cards with status steps, Q4=A timeline with a filter (user: "DEFAULT").
 - ASSUMPTION A6: the QC warehouse stays the place of the QC documents (incoming, lots, attachments) of the new flow; it holds no stock of new-flow incomings.
 
 ## Ready
