@@ -145,6 +145,36 @@ async function assertArrivalRoom(tx: QCClient, items: readonly ResolvedPoItem[],
 }
 
 /**
+ * Inserts the stored files of one incoming as attachment rows in one statement (no N+1). The title comes from the
+ * caller. Each file gets a later created_at, so the detail lists the files in upload order. Used by the arrival and by
+ * the receive (plan N2).
+ */
+export async function createIncomingAttachments(
+    tx: QCClient,
+    input: { incomingId: string; files: readonly StoredArrivalFile[]; title: (file: StoredArrivalFile) => string; uploadedBy: string },
+) {
+    const uploadedAt = Date.now();
+    return tx.qCAttachment.createManyAndReturn({
+        data: input.files.map((item, index) => ({
+            slug: `qcat-${crypto.randomUUID()}`,
+            owner_type: "INCOMING" as const,
+            incoming_id: input.incomingId,
+            document_type: item.kind,
+            title: input.title(item).slice(0, 120),
+            file_key: item.key,
+            original_name: item.name.slice(0, 255),
+            mime_type: item.mime,
+            size_bytes: item.size,
+            uploaded_by: input.uploadedBy,
+            // The incoming operation owns the replay; this key is never used again by the upload route.
+            idempotency_key: crypto.randomUUID(),
+            request_hash: item.sha256,
+            created_at: new Date(uploadedAt + index),
+        })),
+    });
+}
+
+/**
  * Creates the QC incoming of one Tracking arrival: SJ qty and allocation equal the shipment quantity, no destination
  * (BR7), linked to the shipment (BR9). The caller holds the PO and shipment locks and writes the tracking rows.
  */
@@ -188,27 +218,12 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             allocated_qty: requested.get(item.slug)!,
         })),
     });
-    // One insert for all files (no N+1). The server sets the title; each file gets a later created_at, so the detail
-    // lists Surat Jalan files first in upload order.
-    const uploadedAt = Date.now();
-    const attachments = await tx.qCAttachment.createManyAndReturn({
-        data: input.files.map((item, index) => ({
-            slug: `qcat-${crypto.randomUUID()}`,
-            owner_type: "INCOMING" as const,
-            incoming_id: incoming.id,
-            document_type: item.kind,
-            // api.md: the SJ number names the file; without one, the incoming number does.
-            title: `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber ?? incomingNumber!}`.slice(0, 120),
-            file_key: item.key,
-            original_name: item.name.slice(0, 255),
-            mime_type: item.mime,
-            size_bytes: item.size,
-            uploaded_by: input.actor.email,
-            // The arrival owns the replay; this key is never used again by the upload route.
-            idempotency_key: crypto.randomUUID(),
-            request_hash: item.sha256,
-            created_at: new Date(uploadedAt + index),
-        })),
+    const attachments = await createIncomingAttachments(tx, {
+        incomingId: incoming.id,
+        files: input.files,
+        // api.md: the SJ number names the file; without one, the incoming number does.
+        title: (item) => `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber ?? incomingNumber!}`,
+        uploadedBy: input.actor.email,
     });
     await writeAuditEvents(tx, [
         {

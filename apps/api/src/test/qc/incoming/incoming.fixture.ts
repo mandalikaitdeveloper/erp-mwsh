@@ -156,7 +156,7 @@ const ARRIVAL_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin",
  */
 export const createArrivalWithFile = async (
     ctx: QcContext,
-    over: { sj_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser } = {},
+    over: { sj_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser; sj_data?: false } = {},
 ) => {
     fakeS3Storage();
     const poFixture = { ...ctx.po, category: "LOCAL" as const, supplier_slug: "", supplier_name: "" };
@@ -165,13 +165,17 @@ export const createArrivalWithFile = async (
         shipped_on: new Date("2026-11-10T00:00:00.000Z"),
         items: ctx.po.po_item_ids.map((_id, index) => ({ index, qty: over.qty ?? 60 })),
     });
+    // `sj_data: false` is the Packing List only arrival of BR2 (no SJ number, no SJ date).
+    const sjData = over.sj_data === false ? {} : {
+        sj_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+        sj_date: jakartaDate(),
+    };
     const { arrival } = await arriveShipment(ctx.po.po_slug, shipment.slug, {
         idempotency_key: crypto.randomUUID(),
         expected_revision: 1,
         arrived_on: jakartaDate(),
         qc_warehouse_slug: ctx.qcWarehouse.slug,
-        sj_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
-        sj_date: jakartaDate(),
+        ...sjData,
     }, over.actor ?? ARRIVAL_ACTOR, over.files ?? arrivalFiles());
     const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
     return { incoming, shipment, arrival };
