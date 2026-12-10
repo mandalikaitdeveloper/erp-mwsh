@@ -45,7 +45,7 @@ No new permission key (S01). The keys come from `packages/shared/src/rbac/permis
 - Access (403): new files, a destination, SJ data, or an edit of a shipment with an incoming
   need `qc:incoming:create` and the PO category `receive` grant, checked before any file is read
   (BR4, X1). Without files on a shipment without an incoming, only the tracking keys apply.
-- Conflicts (409): `STALE_REVISION`; `SHIPMENT_ALREADY_RECEIVED` when the edit changes a field
+- Conflicts (409): `STALE_VERSION`; `SHIPMENT_ALREADY_RECEIVED` when the edit changes a field
   that BR6 locks (items, quantities, `shipped_on`, `eta_date`, destination, SJ data, files);
   `ARRIVAL_IN_PROGRESS` when the arrival lock times out.
 - Room (422 `ARRIVAL_ROOM_EXCEEDED` at `items.<n>.quantity`): the shippable quantity of BR13.

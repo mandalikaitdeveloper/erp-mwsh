@@ -32,10 +32,14 @@ QC attachment upload and delete on a linked incoming stay allowed before the rec
 I4–I6 stay service rules: a DB trigger across the purchase and QC tables would couple the two
 modules in SQL. Tests cover them (plan).
 
-## Data migration (one SQL migration, data-preserving)
+## Data migration (data-preserving)
 
 The production database is never reset; the migration only updates `arrived_on` and adds
 objects.
+
+Two migrations implement it: `20261211090000_shipment_arrival_note_po_remark` (the pre-check first,
+then the DDL and the data steps) and `20261211090100_tracking_change_target_remark` (the journal
+CHECK for `REMARK`, added after T10, L525).
 
 1. Pre-check: count shipments whose incoming has a receipt with `received_on < shipped_on`. The
    migration raises an exception when the count is above 0, so the deploy stops before any
