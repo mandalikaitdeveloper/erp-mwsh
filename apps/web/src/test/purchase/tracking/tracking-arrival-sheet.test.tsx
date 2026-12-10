@@ -1,18 +1,70 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
+import { useState } from "react";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ResponsePurchaseTrackingShipmentSchema } from "@erp/shared/purchase/tracking/tracking.schema";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { notificationAtom } from "@/shared/store";
 import { shipment } from "./fixtures";
 import { WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 const mutateAsync = vi.fn();
+const resendMutate = vi.fn();
 const refresh = vi.fn();
 let pending = false;
 
+type FakeState = { status: "idle" | "failure" | "uncertain"; held: { key: string; error: ApiClientError } | null; resending: boolean };
+const IDLE: FakeState = { status: "idle", held: null, resending: false };
+
+/**
+ * The outcome layer as the sheet reads it. A confirmed rejection of the first send waits in `held` until the sheet
+ * acknowledges it; a lost answer leaves the attempt uncertain, and a rejected resend keeps it uncertain.
+ */
+function useFakeArrivalOutcome() {
+    const [state, setState] = useState<FakeState>(IDLE);
+    const submit = async (variables: unknown) => {
+        try {
+            const response = await mutateAsync(variables);
+            setState(IDLE);
+            return { sent: true, response };
+        } catch (error) {
+            const confirmed = error instanceof ApiClientError && classifyMutationOutcome(error) === "failure";
+            setState(confirmed ? { status: "failure", held: { key: "key-1", error: error as ApiClientError }, resending: false } : { status: "uncertain", held: null, resending: false });
+            throw error;
+        }
+    };
+    const resend = async () => {
+        setState((previous) => ({ ...previous, resending: true }));
+        try {
+            const response = await resendMutate();
+            setState(IDLE);
+            return { sent: true, response };
+        } catch (error) {
+            setState((previous) => ({ ...previous, resending: false }));
+            throw error;
+        }
+    };
+    return {
+        submit,
+        resend,
+        acknowledge: () => { setState(IDLE); return true; },
+        checkData: async () => true,
+        discard: () => { setState(IDLE); return true; },
+        status: state.status,
+        isSaving: pending,
+        resending: state.resending,
+        attempt: null,
+        canResend: state.status === "uncertain",
+        error: state.held?.error ?? null,
+        reloadError: null,
+        postReplayRejection: null,
+        firstSendFailure: state.held ? { key: state.held.key, error: state.held.error, attempt: null } : null,
+    };
+}
+
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
-    useFormTrackingArrival: () => ({ mutateAsync, isPending: pending }),
+    useFormTrackingArrival: () => useFakeArrivalOutcome(),
     useRefreshTracking: () => refresh,
 }));
 const retryOptions = vi.fn();
@@ -56,6 +108,7 @@ const ARRIVED = { qc_incoming: { slug: "qci-1", code: "QCI-0003", status: "AWAIT
 
 beforeEach(() => {
     mutateAsync.mockReset();
+    resendMutate.mockReset();
     refresh.mockReset();
     onOpenChange.mockReset();
     retryOptions.mockReset();
@@ -266,7 +319,7 @@ describe("TrackingArrivalSheet", () => {
     });
 
     test("shows a stale or double arrival (409) as an alert with Muat ulang and keeps the dialog open", async () => {
-        mutateAsync.mockRejectedValueOnce(new ApiClientError(409, "Pengiriman sudah tiba"));
+        mutateAsync.mockRejectedValueOnce(new ApiClientError(409, "Pengiriman sudah tiba", { code: "SHIPMENT_ALREADY_ARRIVED" }));
         refresh.mockResolvedValueOnce(undefined);
         view();
         chooseWarehouse();
@@ -309,5 +362,72 @@ describe("TrackingArrivalSheet", () => {
         expect((screen.getByRole("button", { name: "Batal" }) as HTMLButtonElement).disabled).toBe(true);
         expect(docInput().disabled).toBe(true);
         expect((screen.getByRole("button", { name: /^Pilih file/ }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    describe("FS12-2: the outcome states of Tandai Tiba", () => {
+        const fieldsetOf = (element: Element) => element.closest("fieldset");
+        const LOST_ANSWER = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+        const sendValid = () => {
+            chooseWarehouse();
+            choose(docInput(), fileOf("sj.pdf"));
+            submit();
+        };
+
+        test("FS12-2: a confirmed rejection of the first send unlocks the fields and the button", async () => {
+            mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR" }));
+            view();
+            sendValid();
+            await screen.findByText("Data tidak valid");
+            expect(fieldsetOf(screen.getByLabelText(/Nomor SJ/))?.disabled).toBe(false);
+            expect(docInput().closest("fieldset")?.disabled).toBe(false);
+            expect((screen.getByRole("button", { name: "Tandai Tiba" }) as HTMLButtonElement).disabled).toBe(false);
+            expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        });
+
+        test("FS12-2: a lost answer locks the fields and the document area and offers Kirim Ulang", async () => {
+            mutateAsync.mockRejectedValueOnce(LOST_ANSWER());
+            view();
+            sendValid();
+            expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+            expect(fieldsetOf(screen.getByLabelText(/Nomor SJ/))?.disabled).toBe(true);
+            expect(docInput().closest("fieldset")?.disabled).toBe(true);
+            expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Tandai Tiba" })).toBeNull();
+        });
+
+        test("FS12-2: Kirim Ulang sends the resend and closes the sheet on its answer", async () => {
+            mutateAsync.mockRejectedValueOnce(LOST_ANSWER());
+            resendMutate.mockResolvedValueOnce(ARRIVED);
+            view();
+            sendValid();
+            fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+            await waitFor(() => expect(resendMutate).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+            expect(mutateAsync).toHaveBeenCalledTimes(1);
+        });
+
+        test("FS12-2: a rejected resend (429) keeps the attempt uncertain and the sheet open", async () => {
+            mutateAsync.mockRejectedValueOnce(LOST_ANSWER());
+            resendMutate.mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "TOO_MANY_REQUESTS" }));
+            view();
+            sendValid();
+            fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+            await waitFor(() => expect(resendMutate).toHaveBeenCalledTimes(1));
+            expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+            expect(fieldsetOf(screen.getByLabelText(/Nomor SJ/))?.disabled).toBe(true);
+            expect(onOpenChange).not.toHaveBeenCalled();
+        });
+
+        test("FS12-2: closing an uncertain form asks before it discards the attempt", async () => {
+            mutateAsync.mockRejectedValueOnce(LOST_ANSWER());
+            view();
+            sendValid();
+            // The normal footer has a Batal too: wait for the uncertain footer before the click.
+            await screen.findByText("Status penyimpanan belum pasti");
+            fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+            expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeTruthy();
+            expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        });
     });
 });

@@ -159,6 +159,7 @@ export const arrival = async (
         sj_files: readonly QCFileSelection[];
         packing_list_files: readonly QCFileSelection[];
     },
+    guard?: ReadGuard,
 ): Promise<ResponsePurchaseTrackingArrivalDTO> => {
     const formData = new FormData();
     formData.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify(input.payload));
@@ -166,6 +167,11 @@ export const arrival = async (
     for (const { file } of input.packing_list_files) formData.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
     return readResponse(
         ResponsePurchaseTrackingArrivalSchema,
-        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}/arrival`, { method: "POST", formData }),
+        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}/arrival`, {
+            method: "POST",
+            formData,
+            throwOnUnknownOutcome: true,
+            ...(guard ? { isCurrent: guard } : {}),
+        }),
     );
 };

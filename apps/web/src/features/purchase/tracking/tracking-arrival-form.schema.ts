@@ -88,6 +88,25 @@ export function arrivalFormToRequest(values: ArrivalFormValues, expectedRevision
     };
 }
 
+/** The form a pending arrival was sent with (a restored sheet): the same values and the same chosen files, in their areas. */
+export function arrivalFormFromAttempt(
+    body: Omit<RequestPurchaseTrackingArrivalDTO, "idempotency_key">,
+    sj_files: readonly QCFileSelection[],
+    packing_list_files: readonly QCFileSelection[],
+): ArrivalFormValues {
+    return {
+        arrived_on: body.arrived_on,
+        qc_warehouse_slug: body.qc_warehouse_slug,
+        sj_number: body.sj_number ?? "",
+        sj_date: body.sj_date ?? "",
+        notes: body.notes ?? "",
+        documents: [
+            ...sj_files.map((selection) => ({ selection, kind: "SURAT_JALAN" as const })),
+            ...packing_list_files.map((selection) => ({ selection, kind: "PACKING_LIST" as const })),
+        ],
+    };
+}
+
 /** The two multipart parts of the arrival: Surat Jalan files and Packing List files, each in the order of the area. */
 export function splitArrivalDocuments(documents: readonly ArrivalDocument[]): { sj_files: QCFileSelection[]; packing_list_files: QCFileSelection[] } {
     return {

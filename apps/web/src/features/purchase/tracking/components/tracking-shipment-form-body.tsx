@@ -216,8 +216,10 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     const [shownRejectionKey, setShownRejectionKey] = useState<string | null>(null);
     useEffect(() => {
         if (rejection === null) return;
-        const body = rejection.attempt.payload.variables.body;
-        fail(rejection.error, (body.items ?? []).map((entry) => entry.po_item_slug));
+        // This sheet never owns an arrival attempt, so the payload is a shipment create or update.
+        const { payload } = rejection.attempt;
+        const submittedSlugs = payload.kind === "arrival" ? [] : (payload.variables.body.items ?? []).map((entry) => entry.po_item_slug);
+        fail(rejection.error, submittedSlugs);
         setShownRejectionKey(rejection.key);
     }, [rejectionKey]);
     // The slot is freed in the effect after the render that holds the message, never before the user can see it.

@@ -11,7 +11,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { qcIncomingCreatePermissions } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { formatQuantity } from "@/lib/utils";
-import { useTrackingShipments } from "../use.tracking";
+import { useTrackingShipments, type TrackingShipmentAttemptSlot } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingDate } from "../tracking-format";
 import { TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES } from "../tracking.labels";
@@ -54,9 +54,13 @@ export type TrackingShipmentsSectionProps = {
     savedRefreshFailed?: boolean;
     savedRefreshRetrying?: boolean;
     onRetrySavedRefresh?: () => void;
+    /** The attempt slot of the PO, shared with the shipment sheets (FS12). A section that stands alone keeps none. */
+    slot?: TrackingShipmentAttemptSlot;
+    /** A confirmed arrival whose refresh failed: reported for the shipment, the page keeps the saved-but-stale notice. */
+    onArrivalRefreshResult?: (shipmentSlug: string, fresh: boolean) => void;
 };
 
-export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvailable, onOpenShipment, savedRefreshFailed = false, savedRefreshRetrying = false, onRetrySavedRefresh }: TrackingShipmentsSectionProps) {
+export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvailable, onOpenShipment, savedRefreshFailed = false, savedRefreshRetrying = false, onRetrySavedRefresh, slot, onArrivalRefreshResult }: TrackingShipmentsSectionProps) {
     const [page, setPage] = useState(1);
     const [arriving, setArriving] = useState<ResponsePurchaseTrackingShipmentDTO | null>(null);
     const { hasAll, has } = usePermissions();
@@ -142,7 +146,16 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
             )}
                 </CardContent>
             </Card>
-            {arriving !== null && <TrackingArrivalSheet open onOpenChange={(open) => { if (!open) setArriving(null); }} poSlug={poSlug} shipment={arriving} />}
+            {arriving !== null && (
+                <TrackingArrivalSheet
+                    open
+                    onOpenChange={(open) => { if (!open) setArriving(null); }}
+                    poSlug={poSlug}
+                    shipment={arriving}
+                    slot={slot}
+                    onRefreshResult={(fresh) => onArrivalRefreshResult?.(arriving.slug, fresh)}
+                />
+            )}
         </>
     );
 }
