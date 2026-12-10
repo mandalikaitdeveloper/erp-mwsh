@@ -99,3 +99,18 @@ Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Review dibatasi p
 - BA, BB, BC, BF: APPROVED, no findings.
 - BD-F1 medium: accepted; the test reads the shipment right before the refused receive and expects `arrived_on` and `revision` unchanged; a failure means a code fix.
 - BE-F1 medium: rejected. The track branch holds the older api.md; the plan branch changed the cancelled-PO code to `PO_NOT_EDITABLE` in b255865eb (api.md → PO remark), which the test asserts.
+
+## Round 2 — reviewed commit eda2b7dea (delta f2b0492f5..eda2b7dea)
+
+```text
+Verdict: APPROVED  
+Summary: [Certain] BD-F1 sudah diperbaiki: test membaca shipment tepat sebelum receive yang ditolak, lalu memastikan ATA dan revision tetap sama. Delta hanya mengubah test tersebut. [Certain] Update ATA dan revision terjadi melalui `tx` di dalam transaksi receive yang sama, sehingga refusal berikutnya membatalkan update itu.
+
+Findings:
+- Tidak ada.
+
+Coverage: `apps/api/src/test/qc/incoming/incoming.direct-receive.test.ts:257-266`, `apps/api/src/modules/application/qc/incoming/incoming.service.ts:970-983`, `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival.shared.ts:494-506`.  
+Limitations: Tidak menjalankan test, sesuai instruksi. Review dibatasi pada delta commit dan transaksi receive terkait.
+```
+
+CODE track be loop closed: APPROVED at eda2b7dea (2 rounds, cap 5).
