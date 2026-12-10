@@ -27,7 +27,7 @@ import type { ReactNode } from "react";
 function ReceiveHost({ incoming, onOpenChange }: { incoming: ResponseQCIncomingDTO; onOpenChange: (open: boolean) => void }): ReactNode {
   const slot = useIncomingReceiveSlot();
   const receive = useIncomingReceive(incoming.slug, slot);
-  return <IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={incoming} receive={receive} />;
+  return <IncomingReceiveDialog open onOpenChange={onOpenChange} incoming={incoming} receive={receive} reload={async () => true} />;
 }
 
 const SJ_FILE_REQUIRED = "File Surat Jalan wajib diunggah";

@@ -108,7 +108,8 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, decisionO
   return (
     <div className="flex w-full flex-col gap-5">
       {dialog !== "receive" && receive.attempt?.phase === "uncertain" && (
-        <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Buka Terima Fisik untuk memastikan status." />
+        <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Buka Terima Fisik untuk memastikan status."
+          actionLabel={receive.canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void recovery.reload()} />
       )}
       {recovery.command.attempt?.replay && !decisionOpen && canDecide && <div className="flex flex-wrap items-center gap-2">
         <DecisionStatusNotice canResend={recovery.command.canResend} busy={recovery.command.isSaving} reload={recovery.reload} />
@@ -282,7 +283,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, decisionO
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
       {dialog === "handover" && has(PERMISSIONS.qc.handoverWrite) && handoverRead && <HandoverEditor open onOpenChange={close} sourceIncoming={incoming} />}
-      <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} receive={receive} canPreview={categoryRead} />
+      <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} receive={receive} reload={recovery.reload} canPreview={categoryRead} />
       <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
       {correction?.kind === "COUNT" && (
         <IncomingCountCorrectionDialog open onOpenChange={(open) => { if (!open) setCorrection(null); }} incoming={incoming} target={correction} />

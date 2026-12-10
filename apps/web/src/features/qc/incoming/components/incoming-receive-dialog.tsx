@@ -104,12 +104,14 @@ const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, map
   else showQCApiError(error, setError, mapPath);
 };
 
-export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, canPreview = false }: {
+export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, reload, canPreview = false }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   incoming: ResponseQCIncomingDTO;
   // The attempt of the page (FS12-1): the page keeps it while this dialog hides.
   receive: ReceiveCommand;
+  // Reloads the incoming detail and its attachments ("Periksa Data", DS-M07).
+  reload: () => Promise<boolean>;
   // The caller decides from the Purchase category read key: a preview needs the download right.
   canPreview?: boolean;
 }) {
@@ -195,8 +197,11 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, c
               <MutationOutcomeNotice
                 title="Status penyimpanan belum pasti"
                 description={receive.canResend
-                  ? "Kirim Ulang untuk memastikan status. Data tidak akan tersimpan dua kali."
+                  ? "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."
                   : "Tutup dan periksa data Incoming sebelum mencoba lagi."}
+                actionLabel={receive.canResend ? "Periksa Data" : "Periksa Akses"}
+                onAction={() => void reload()}
+                disabled={busy}
               />
             )}
             <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">

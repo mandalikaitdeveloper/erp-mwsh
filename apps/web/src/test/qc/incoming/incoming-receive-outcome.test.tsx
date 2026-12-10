@@ -108,6 +108,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const dsM07Body = "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
+
+describe("FS12-1b: DS-M07 uncertain text and Periksa Data", () => {
+  it("FS12-1b: an uncertain dialog shows the DS-M07 title, body, and Periksa Data", async () => {
+    const p = page();
+    await openReceive();
+    p.write.mockRejectedValueOnce(new TypeError("Lost"));
+
+    submit();
+
+    expect(await dialog().findByText(uncertainTitle)).toBeDefined();
+    expect(dialog().getByText(dsM07Body)).toBeDefined();
+    expect(dialog().getByRole("button", { name: "Periksa Data" })).toBeDefined();
+  });
+
+  it("FS12-1b: Periksa Data reloads the incoming detail once", async () => {
+    const p = page();
+    await openReceive();
+    p.write.mockRejectedValueOnce(new TypeError("Lost"));
+    submit();
+    await dialog().findByText(uncertainTitle);
+    const before = p.read.mock.calls.length;
+
+    fireEvent.click(dialog().getByRole("button", { name: "Periksa Data" }));
+
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(before + 1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(p.read).toHaveBeenCalledTimes(before + 1);
+    expect(p.write).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("FS12-1: receive outcome on the incoming detail page", () => {
   it("FS12-1: a confirmed rejection unlocks the receive form and keeps its values", async () => {
     const p = page();
