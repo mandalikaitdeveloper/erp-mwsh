@@ -397,9 +397,9 @@ describe("after Terima Fisik (BR6, AC9, AC10, X4)", () => {
             const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(revision, payload), files);
             expect([name, response.status, (await failure(response)).code]).toEqual([name, 409, "SHIPMENT_ALREADY_RECEIVED"]);
         }
-        // Two files of the first save, one late file that was stored and then deleted again after the refusal.
-        expect(putSpy).toHaveBeenCalledTimes(3);
-        expect(deleteSpy).toHaveBeenCalledTimes(1);
+        // Two files of the first save. The late file is refused before it is stored (BE-SEC-02).
+        expect(putSpy).toHaveBeenCalledTimes(2);
+        expect(deleteSpy).not.toHaveBeenCalled();
         expect(await incomingsOf(po)).toHaveLength(1);
         expect((await incomingsOf(po))[0]!.attachments).toHaveLength(2);
         // The same destination again is not a change.

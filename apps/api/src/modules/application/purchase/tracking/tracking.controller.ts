@@ -1,7 +1,9 @@
-import type { Context } from "hono";
+import type { Context, Next } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { z } from "zod";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { sendSuccess } from "../../../../lib/api.response.js";
+import { ForbiddenError } from "../../../../lib/errors.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { ArrivalFilesInput } from "../../qc/incoming/internal/incoming-arrival-files.shared.js";
@@ -81,6 +83,24 @@ export const setRemarkHandler = async (c: TrackingContext) => {
 // The shipment save is multipart (shipment-arrival api.md): `payload` (JSON, at most 64 KiB), `sj_files`, `packing_list_files`.
 const SHIPMENT_PAYLOAD_MAX_BYTES = 64 * 1024;
 
+// A request without a file is small: the payload cap plus the multipart framing. A larger body can carry files, so the upload
+// grants are checked before the body is read (BE-SEC-01, S22). A body without a size (chunked) is read up to the same cap for a
+// caller without the grants, and refused with the same 403 above it. The command repeats the grants and stays the authority.
+const SHIPMENT_FILELESS_MAX_BODY_BYTES = SHIPMENT_PAYLOAD_MAX_BYTES + 16 * 1024;
+
+export const shipmentUploadGuard = async (c: TrackingContext, next: Next) => {
+    const sized = c.req.header("content-length") !== undefined && c.req.header("transfer-encoding") === undefined;
+    if (sized && Number(c.req.header("content-length")) <= SHIPMENT_FILELESS_MAX_BODY_BYTES) return next();
+    const { poSlug } = getValidated<ParamPurchaseTrackingPoDTO>(c, "param");
+    try {
+        await trackingService.assertShipmentUploadAccess(poSlug, c.get("user"));
+    } catch (error) {
+        if (sized || !(error instanceof ForbiddenError)) throw error;
+        return bodyLimit({ maxSize: SHIPMENT_FILELESS_MAX_BODY_BYTES, onError: () => { throw error; } })(c, next);
+    }
+    return next();
+};
+
 async function parseShipmentParts<T>(c: TrackingContext, schema: z.ZodType<T>): Promise<{ payload: T; files: ArrivalFilesInput }> {
     const { payload, parts } = await readMultipartPayload(c, {
         payloadField: PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
@@ -113,7 +133,8 @@ export const createShipmentHandler = async (c: TrackingContext) => {
 export const updateShipmentHandler = async (c: TrackingContext) => {
     const { poSlug, shipmentSlug } = getValidated<ParamPurchaseTrackingShipmentDTO>(c, "param");
     const { payload, files } = await parseShipmentParts<RequestPurchaseTrackingShipmentUpdateDTO>(c, RequestPurchaseTrackingShipmentUpdateSchema);
-    const { shipment, replayed } = await trackingService.updateShipment(poSlug, shipmentSlug, payload, c.get("user"), undefined, files);
-    if (!replayed) await logActivity(c, "UPDATE", `Updated tracking shipment ${shipment.slug} for PO ${poSlug}${incomingSuffix(shipment)}`);
+    const { shipment, replayed, changed } = await trackingService.updateShipment(poSlug, shipmentSlug, payload, c.get("user"), undefined, files);
+    // A save that changed nothing wrote no journal row, so it writes no activity row either (BE-SEC-03).
+    if (!replayed && changed) await logActivity(c, "UPDATE", `Updated tracking shipment ${shipment.slug} for PO ${poSlug}${incomingSuffix(shipment)}`);
     return sendSuccess(c, shipment, 200);
 };

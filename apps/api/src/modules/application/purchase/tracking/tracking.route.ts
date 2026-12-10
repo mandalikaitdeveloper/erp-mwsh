@@ -26,6 +26,7 @@ import {
     setProductionHandler,
     setRemarkHandler,
     shipmentHandler,
+    shipmentUploadGuard,
     updateShipmentHandler,
 } from "./tracking.controller.js";
 
@@ -44,7 +45,7 @@ const limitBody = () => bodyLimit({
 });
 
 // The shipment save is multipart (shipment-arrival api.md): the files of one request are at most 100 MB, plus 1 MiB of multipart overhead.
-// The body is bounded before it is parsed (S06, S22). The controller parses the parts; the service checks the exact sizes.
+// The upload guard runs first (grants for a body that can carry files, BE-SEC-01). Then the body is bounded before it is parsed (S06, S22). The controller parses the parts; the service checks the exact sizes.
 // The limit is shared with the receive route (multipartFilesBodyLimit in the QC incoming internal folder).
 
 const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
@@ -104,16 +105,18 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         "/:poSlug/shipments",
         requirePerm(PERMISSIONS.purchase.trackingRead),
         requirePerm(PERMISSIONS.purchase.trackingWrite),
-        multipartFilesBodyLimit(),
         validate("param", ParamPurchaseTrackingPoSchema, 400),
+        shipmentUploadGuard,
+        multipartFilesBodyLimit(),
         createShipmentHandler,
     )
     .patch(
         "/:poSlug/shipments/:shipmentSlug",
         requirePerm(PERMISSIONS.purchase.trackingRead),
         requirePerm(PERMISSIONS.purchase.trackingWrite),
-        multipartFilesBodyLimit(),
         validate("param", ParamPurchaseTrackingShipmentSchema, 400),
+        shipmentUploadGuard,
+        multipartFilesBodyLimit(),
         updateShipmentHandler,
     );
 

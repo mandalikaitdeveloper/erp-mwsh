@@ -400,7 +400,8 @@ export const listChanges = async (
 // `purchase_orders.version` stays PO-owned and never changes here.
 
 export type ProductionResult = { production: ResponsePurchaseTrackingProductionDTO; replayed: boolean };
-export type ShipmentResult = { shipment: ResponsePurchaseTrackingShipmentDTO; replayed: boolean };
+/** `changed` is true when the save wrote a journal row; the activity log follows it (BE-SEC-03). */
+export type ShipmentResult = { shipment: ResponsePurchaseTrackingShipmentDTO; replayed: boolean; changed: boolean };
 
 // Local codes: the shared PURCHASE_TRACKING_ERROR_CODE has no arrival entry yet (the contract lock owns that file).
 const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
@@ -462,7 +463,7 @@ const sameDay = (a: Date | null, b: Date | null): boolean => (a === null || b ==
  * One idempotent tracking command. Order: grants, scope, PO lock, replay under the current grants, then the
  * command's own lifecycle, ownership, revision and quantity checks, and the single journal row.
  */
-async function executeCommand<T>(command: Command<T>): Promise<{ result: T; replayed: boolean }> {
+async function executeCommand<T>(command: Command<T>): Promise<{ result: T; replayed: boolean; changed: boolean }> {
     assertWriteAccess(command.actor);
     const categories = readableCategories(command.actor);
     const known = await prisma.purchaseOrder.findFirst({
@@ -477,10 +478,10 @@ async function executeCommand<T>(command: Command<T>): Promise<{ result: T; repl
         if (!categories.includes(category)) throw poNotFound();
         command.authorize?.(category);
         const stored = await findStoredResponse(tx, po.id, command);
-        if (stored.found) return { result: command.parse(stored.response), replayed: true };
+        if (stored.found) return { result: command.parse(stored.response), replayed: true, changed: false };
         const { result, change } = await command.run(tx, po, identity);
         // A save that changes nothing writes no journal row and no revision (BR21, Q8). A replay re-runs the checks.
-        if (change === null) return { result, replayed: false };
+        if (change === null) return { result, replayed: false, changed: false };
         await tx.purchaseTrackingChange.create({
             data: {
                 po_id: po.id,
@@ -498,14 +499,14 @@ async function executeCommand<T>(command: Command<T>): Promise<{ result: T; repl
                 response: toJson(result),
             },
         });
-        return { result, replayed: false };
+        return { result, replayed: false, changed: true };
     }, { timeout: 15_000 });
 }
 
 type LockedPo = Awaited<ReturnType<typeof lockPurchaseOrder>>;
 
 /** Active PO: edit. Completed PO: correction with a reason. Anything else (cancelled, unissued): rejected. */
-const assertEditable = (po: LockedPo, input: { allowCompleted: boolean; reason: string | undefined }): void => {
+const assertEditable = (po: Pick<LockedPo, "status">, input: { allowCompleted: boolean; reason: string | undefined }): void => {
     if (isActiveStatus(po.status)) return;
     if (po.status === "RECEIVED" && input.allowCompleted) {
         if (!input.reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
@@ -722,7 +723,7 @@ type SaveCommandInput = { stored: readonly StoredArrivalFile[]; incomingId: stri
 
 /**
  * The store and the transaction of one shipment save. Without files it is the plain command. With files: the Redis lock
- * of the actor and key, the replay lookup (S11), the object store, the command, and the delete of the stored objects after
+ * of the actor and key, the replay lookup (S11), the pre-check, the object store, the command, and the delete of the stored objects after
  * any refusal or a replay found inside the transaction (best effort, plan N9).
  */
 const executeShipmentSave = async (input: {
@@ -731,13 +732,15 @@ const executeShipmentSave = async (input: {
     idempotencyKey: string;
     hash: string;
     read: readonly ArrivalFile[];
+    /** Refuses, without locks, what the current state already refuses; the transaction repeats every check (BE-SEC-02). */
+    precheck: () => Promise<void>;
     command: (files: SaveCommandInput) => Command<ResponsePurchaseTrackingShipmentDTO>;
-}): Promise<{ result: ResponsePurchaseTrackingShipmentDTO; replayed: boolean }> => {
+}): Promise<{ result: ResponsePurchaseTrackingShipmentDTO; replayed: boolean; changed: boolean }> => {
     const incomingId = crypto.randomUUID();
     if (input.read.length === 0) return executeCommand(input.command({ stored: [], incomingId }));
     const lookup = async () => {
         const replay = await findStoredResponse(prisma, input.known.id, { actor: input.actor, idempotencyKey: input.idempotencyKey, hash: input.hash });
-        return replay.found ? { result: ResponsePurchaseTrackingShipmentSchema.parse(replay.response), replayed: true } : undefined;
+        return replay.found ? { result: ResponsePurchaseTrackingShipmentSchema.parse(replay.response), replayed: true, changed: false } : undefined;
     };
     return withArrivalLock(arrivalLockKey(input.known.id, input.actor.id, input.idempotencyKey), {
         settled: lookup,
@@ -745,6 +748,8 @@ const executeShipmentSave = async (input: {
         run: async () => {
             const replayed = await lookup();
             if (replayed) return replayed;
+            // No object is stored for a save that the state already refuses (BE-SEC-02, S22).
+            await input.precheck();
             const stored = await storeArrivalFiles(incomingId, input.read);
             try {
                 const outcome = await executeCommand(input.command({ stored, incomingId }));
@@ -768,7 +773,7 @@ const itemDestinationsOf = (items: ReadonlyArray<{ po_item_slug: string; destina
 const trimmedOrNull = (value: string | null | undefined): string | null | undefined => (value === undefined ? undefined : value?.trim() || null);
 
 /** The incoming of a shipment as the edit reads it under the PO and shipment locks (the sync locks the row itself). */
-const loadIncomingState = async (tx: Prisma.TransactionClient, shipmentId: string) => {
+const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, shipmentId: string) => {
     const row = await tx.qCIncoming.findUnique({
         where: { tracking_shipment_id: shipmentId },
         select: {
@@ -825,6 +830,12 @@ const runCreateShipment = async (
     });
     const outcome = await executeShipmentSave({
         known, actor, idempotencyKey: body.idempotency_key, hash, read,
+        // The files exist here, so the transaction runs the same two checks with `stored.length > 0`.
+        precheck: async () => {
+            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true } });
+            assertEditable(po, { allowCompleted: false, reason: note });
+            assertDocumentFields({ shippedOn: dayOrNull(body.shipped_on), destination: body.destination_warehouse_slug });
+        },
         command: ({ stored, incomingId }) => ({
             poSlug,
             actor,
@@ -887,7 +898,7 @@ const runCreateShipment = async (
             },
         }),
     });
-    return { shipment: outcome.result, replayed: outcome.replayed };
+    return { shipment: outcome.result, replayed: outcome.replayed, changed: outcome.changed };
 };
 
 /** The save response: the shipment DTO plus whether this save created the incoming (api.md). */
@@ -897,6 +908,15 @@ const saveResult = (po: LockedPo, row: TrackingShipmentRow, now: Date, incomingC
 });
 
 const SHIPMENT_ALREADY_RECEIVED = "SHIPMENT_ALREADY_RECEIVED";
+const alreadyReceived = (): ConflictError =>
+    new ConflictError("Pengiriman sudah diterima; item, kuantitas, tanggal, tujuan, data SJ, dan dokumen tidak dapat diubah", SHIPMENT_ALREADY_RECEIVED);
+
+/** BR12: a changed ship date or ETA that was set before needs a note. */
+const assertDateChangeNote = (note: string | undefined, changes: { shippedChanged: boolean; shippedBefore: Date | null; etaChanged: boolean; etaBefore: Date | null }): void => {
+    if (!note && ((changes.shippedChanged && changes.shippedBefore !== null) || (changes.etaChanged && changes.etaBefore !== null))) {
+        throw fieldRefused([{ path: ["note"], message: "Catatan wajib diisi saat tanggal kirim atau ETA berubah" }]);
+    }
+};
 
 const runUpdateShipment = async (
     poSlug: string,
@@ -923,6 +943,28 @@ const runUpdateShipment = async (
     });
     const outcome = await executeShipmentSave({
         known, actor, idempotencyKey: body.idempotency_key, hash, read,
+        // The checks of the transaction that need no lock, in the same order and with the same codes. The files exist
+        // here, so a received shipment is always refused and a document is always kept (BE-SEC-02).
+        precheck: async () => {
+            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true } });
+            if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
+            const existing = await prisma.purchaseTrackingShipment.findFirst({
+                where: { slug: shipmentSlug, po_id: known.id },
+                select: { id: true, revision: true, shipped_on: true, eta_date: true, arrived_on: true },
+            });
+            if (!existing) throw new NotFoundError("Pengiriman tidak ditemukan");
+            const incoming = await loadIncomingState(prisma, existing.id);
+            if (po.status === "RECEIVED" && !note) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
+            if (body.expected_revision !== existing.revision) throw staleRevision();
+            if (existing.arrived_on !== null || (incoming !== null && incoming.status !== "AWAITING_RECEIPT")) throw alreadyReceived();
+            const shippedOn = body.shipped_on === undefined ? existing.shipped_on : dayOrNull(body.shipped_on);
+            const etaDate = body.eta_date === undefined ? existing.eta_date : dayOrNull(body.eta_date);
+            assertDateChangeNote(note, {
+                shippedChanged: !sameDay(shippedOn, existing.shipped_on), shippedBefore: existing.shipped_on,
+                etaChanged: !sameDay(etaDate, existing.eta_date), etaBefore: existing.eta_date,
+            });
+            assertDocumentFields({ shippedOn, destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
+        },
         command: ({ stored, incomingId }) => ({
             poSlug,
             actor,
@@ -977,12 +1019,9 @@ const runUpdateShipment = async (
                 // status past AWAITING_RECEIPT is the same fact (the sync refuses such an incoming too).
                 const received = existing.arrived_on !== null || (incoming !== null && incoming.status !== "AWAITING_RECEIPT");
                 if (received && (!sameAllocations || shippedChanged || etaChanged || destinationChanged || sjChanged || stored.length > 0)) {
-                    throw new ConflictError("Pengiriman sudah diterima; item, kuantitas, tanggal, tujuan, data SJ, dan dokumen tidak dapat diubah", SHIPMENT_ALREADY_RECEIVED);
+                    throw alreadyReceived();
                 }
-                // BR12: a changed ship date or ETA that was set before needs a note.
-                if (!note && ((shippedChanged && existing.shipped_on !== null) || (etaChanged && existing.eta_date !== null))) {
-                    throw fieldRefused([{ path: ["note"], message: "Catatan wajib diisi saat tanggal kirim atau ETA berubah" }]);
-                }
+                assertDateChangeNote(note, { shippedChanged, shippedBefore: existing.shipped_on, etaChanged, etaBefore: existing.eta_date });
                 // BR3: a shipment that keeps a document needs the ship date and the destination.
                 const documentsAfter = (incoming?.documents ?? 0) + stored.length;
                 const destination = body.destination_warehouse_slug ?? incoming?.defaultDestination;
@@ -1064,7 +1103,7 @@ const runUpdateShipment = async (
             },
         }),
     });
-    return { shipment: outcome.result, replayed: outcome.replayed };
+    return { shipment: outcome.result, replayed: outcome.replayed, changed: outcome.changed };
 };
 
 // ─── PO remark (`Keterangan`, BR21, BR22) ───────────────────────────────────
@@ -1123,6 +1162,21 @@ const assertArrivalAccess = (actor: Actor, category: PurchaseOrderCategoryDTO): 
     for (const key of [PURCHASE_ORDER_PERMISSIONS[category].receive, PERMISSIONS.qc.incomingCreate]) {
         if (!actor.perms.includes(key)) throw new ForbiddenError(`Permission required: ${key}`);
     }
+};
+
+/**
+ * Route guard of the shipment save (BE-SEC-01, S01, S22): a request that can carry files needs the incoming grants before
+ * the multipart body is read. The check reads the PO category by slug with one indexed query. The command repeats the
+ * grants under the lock and stays the authority. An unknown or out-of-scope PO is left to the service (404).
+ */
+export const assertShipmentUploadAccess = async (poSlug: string, actor: Actor): Promise<void> => {
+    if (actor.is_system) return;
+    if (!actor.perms.includes(PERMISSIONS.qc.incomingCreate)) throw new ForbiddenError(`Permission required: ${PERMISSIONS.qc.incomingCreate}`);
+    const known = await prisma.purchaseOrder.findFirst({
+        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)) },
+        select: { supplier: { select: { source: true, is_fragrance: true } } },
+    });
+    if (known) assertArrivalAccess(actor, derivePurchaseOrderCategory(known.supplier));
 };
 
 export const setProduction = (

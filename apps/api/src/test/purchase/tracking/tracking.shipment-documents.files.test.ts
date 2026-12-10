@@ -292,14 +292,67 @@ describe("a refused save never reaches storage (SF1, L232)", () => {
         expect(await incomingsOf(po)).toHaveLength(0);
     });
 
-    test("a stale revision is refused, the stored objects go away, and nothing is saved", async () => {
+    // BE-SEC-02: the pre-check refuses what the state already shows, before any object is stored. The transaction stays the authority.
+    const expectNoStore = async (po: TrackingPoFixture) => {
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(deleteSpy).not.toHaveBeenCalled();
+        expect(await incomingsOf(po)).toHaveLength(0);
+        expect(await prisma.qCAttachment.count()).toBe(0);
+    };
+
+    test("a stale revision is refused before any object is stored, and nothing is saved", async () => {
         const { po, shipment, warehouse } = await setup();
 
         await expect(save(po, shipment.slug, saveBody(warehouse, { expected_revision: 7 }), twoFiles())).rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
 
-        sameKeys(putSpy, deleteSpy);
-        expect(await incomingsOf(po)).toHaveLength(0);
-        expect(await prisma.qCAttachment.count()).toBe(0);
+        await expectNoStore(po);
+    });
+
+    test("a received shipment is refused with SHIPMENT_ALREADY_RECEIVED before any object is stored", async () => {
+        const { po, shipment, warehouse } = await setup();
+        await prisma.purchaseTrackingShipment.update({ where: { id: shipment.id }, data: { arrived_on: day("2026-11-20") } });
+
+        await expect(save(po, shipment.slug, saveBody(warehouse), twoFiles())).rejects.toMatchObject({ code: "SHIPMENT_ALREADY_RECEIVED", statusCode: 409 });
+
+        await expectNoStore(po);
+    });
+
+    test("a cancelled PO is refused with PO_NOT_EDITABLE before any object is stored (edit and create)", async () => {
+        const { po, shipment, warehouse } = await setup();
+        await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
+        const create = {
+            idempotency_key: key(), transport_method: "SEA", shipped_on: "2026-11-10", destination_warehouse_slug: warehouse, sj_number: "SJ-X", sj_date: "2026-11-10",
+            items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 10 }],
+        };
+
+        await expect(save(po, shipment.slug, saveBody(warehouse), oneFile())).rejects.toMatchObject({ code: "PO_NOT_EDITABLE", statusCode: 409 });
+        await expect(trackingService.createShipment(po.po_slug, create, SAVER, undefined, oneFile())).rejects.toMatchObject({ code: "PO_NOT_EDITABLE", statusCode: 409 });
+
+        await expectNoStore(po);
+    });
+
+    test("a document without a destination or a ship date is refused at its field before any object is stored (BR3)", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const noDestination = { idempotency_key: key(), expected_revision: 1, sj_number: "SJ-F", sj_date: "2026-12-10" };
+        const noShipDate = await seedShipment(po, { reference: "SJ-SUP-02", items: [{ index: 0, qty: 10 }] });
+        const create = {
+            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 10 }],
+        };
+
+        await expect(save(po, shipment.slug, noDestination as unknown as SaveBody, oneFile())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["destination_warehouse_slug"] }] });
+        await expect(save(po, noShipDate.slug, saveBody(warehouse, { expected_revision: noShipDate.revision }), oneFile())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["shipped_on"] }] });
+        await expect(trackingService.createShipment(po.po_slug, create, SAVER, undefined, oneFile())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["shipped_on"] }] });
+
+        await expectNoStore(po);
+    });
+
+    test("a changed ship date without a note is refused at the note before any object is stored (BR12)", async () => {
+        const { po, shipment, warehouse } = await setup();
+
+        await expect(save(po, shipment.slug, saveBody(warehouse, { shipped_on: "2026-11-12" }) as SaveBody, oneFile()))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["note"] }] });
+
+        await expectNoStore(po);
     });
 });
 
@@ -660,6 +713,124 @@ describe("the multipart route (AC17, S06, S22, RW-SF1, RW-N2)", () => {
         expect(response.status).toBe(403);
         expect(putSpy).not.toHaveBeenCalled();
         await expectNothingSaved(po, shipment.id);
+    });
+
+    // BE-SEC-01: the guard runs before the body is read. A large body from a caller without the upload grants answers 403
+    // and the multipart parse never starts (Hono reads the body with `Request.arrayBuffer` in `c.req.parseBody`).
+    const withLength = async (data: FormData): Promise<{ type: string; bytes: ArrayBuffer }> => {
+        const response = new Response(data);
+        return { type: response.headers.get("content-type")!, bytes: await response.arrayBuffer() };
+    };
+    const rawPatch = async (bearer: string, po: TrackingPoFixture, shipmentSlug: string, data: FormData, declareLength = true) => {
+        const { type, bytes } = await withLength(data);
+        return app.request(`${BASE}/${po.po_slug}/shipments/${shipmentSlug}`, {
+            method: "PATCH",
+            headers: { Authorization: `Bearer ${bearer}`, "content-type": type, ...(declareLength && { "content-length": String(bytes.byteLength) }) },
+            body: bytes,
+        });
+    };
+
+    test("a large body without qc:incoming:create answers 403 before the body is parsed, and nothing is stored (BE-SEC-01)", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const formSpy = spyOn(Request.prototype, "arrayBuffer");
+        formSpy.mockClear();
+        try {
+            const response = await rawPatch(tokens.noQcCreate, po, shipment.slug, form(saveBody(warehouse), { sj_files: [bigPdf("besar.pdf", 30 * MB)] }));
+
+            expect(response.status).toBe(403);
+            expect((await response.json() as { message: string }).message).toContain(PERMISSIONS.qc.incomingCreate);
+            expect(formSpy).not.toHaveBeenCalled();
+        } finally {
+            formSpy.mockRestore();
+        }
+        expect(putSpy).not.toHaveBeenCalled();
+        await expectNothingSaved(po, shipment.id);
+    });
+
+    test("a large body without the PO category receive key answers 403 before the body is parsed (BE-SEC-01)", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const formSpy = spyOn(Request.prototype, "arrayBuffer");
+        formSpy.mockClear();
+        try {
+            const response = await rawPatch(tokens.noReceive, po, shipment.slug, form(saveBody(warehouse), { sj_files: [bigPdf("besar.pdf", 30 * MB)] }));
+
+            expect(response.status).toBe(403);
+            expect(formSpy).not.toHaveBeenCalled();
+        } finally {
+            formSpy.mockRestore();
+        }
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("a large POST body without the grants answers 403 before the body is parsed (BE-SEC-01)", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const { type, bytes } = await withLength(form({ idempotency_key: key() }, { sj_files: [bigPdf("besar.pdf", 30 * MB)] }));
+        const formSpy = spyOn(Request.prototype, "arrayBuffer");
+        formSpy.mockClear();
+        try {
+            const response = await app.request(`${BASE}/${po.po_slug}/shipments`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${tokens.noQcCreate}`, "content-type": type, "content-length": String(bytes.byteLength) },
+                body: bytes,
+            });
+
+            expect(response.status).toBe(403);
+            expect(formSpy).not.toHaveBeenCalled();
+        } finally {
+            formSpy.mockRestore();
+        }
+    });
+
+    test("a small body from a caller without the grants passes the guard and a file-less save works; a body without Content-Length is checked too", async () => {
+        const { po, shipment } = await setup();
+        const small = () => { const data = new FormData(); data.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify({ idempotency_key: key(), expected_revision: 1, reference: "SJ-NEW" })); return data; };
+
+        const allowed = await rawPatch(tokens.noQcCreate, po, shipment.slug, small());
+        const unknownLength = await rawPatch(tokens.noQcCreate, po, shipment.slug, form(saveBody(await createWarehouse("STANDARD"), { expected_revision: 2 }), { sj_files: [bigPdf("besar.pdf", 30 * MB)] }), false);
+
+        expect(allowed.status).toBe(200);
+        expect(unknownLength.status).toBe(403);
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("an unsized (streamed) large body without the grants answers 403 and is read only up to the small cap (BE-SEC-01)", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const { type, bytes } = await withLength(form(saveBody(warehouse), { sj_files: [bigPdf("besar.pdf", 3 * MB)] }));
+        let sent = 0;
+        const stream = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                if (sent >= bytes.byteLength) return controller.close();
+                const chunk = new Uint8Array(bytes.slice(sent, sent + 64 * 1024));
+                sent += chunk.byteLength;
+                controller.enqueue(chunk);
+            },
+        });
+
+        const response = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, {
+            method: "PATCH",
+            headers: { Authorization: `Bearer ${tokens.noQcCreate}`, "content-type": type },
+            body: stream,
+            duplex: "half",
+        } as RequestInit);
+
+        expect(response.status).toBe(403);
+        expect(sent).toBeLessThan(bytes.byteLength);
+        expect(putSpy).not.toHaveBeenCalled();
+        await expectNothingSaved(po, shipment.id);
+    });
+
+    test("a save that changes nothing answers 200 and writes no activity log row; a change writes one (BE-SEC-03)", async () => {
+        const { po, shipment } = await setup();
+        const same = () => form({ idempotency_key: key(), expected_revision: 1, reference: "SJ-SUP-01" }, { sj_files: [] });
+        const changed = () => form({ idempotency_key: key(), expected_revision: 1, reference: "SJ-SUP-02" }, { sj_files: [] });
+
+        const noop = await patch(tokens.saver, po, shipment.slug, same());
+        expect(noop.status).toBe(200);
+        expect(await activityCount(`Updated tracking shipment ${shipment.slug}`)).toBe(0);
+
+        const real = await patch(tokens.saver, po, shipment.slug, changed());
+        expect(real.status).toBe(200);
+        expect(await activityCount(`Updated tracking shipment ${shipment.slug}`)).toBe(1);
     });
 
     test("201 on create with Surat Jalan and Packing List parts, 200 with the replay, and one activity log row", async () => {

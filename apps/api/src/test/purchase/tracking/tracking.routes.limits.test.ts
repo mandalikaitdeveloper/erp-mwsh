@@ -259,7 +259,7 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
 });
 
 describe("route registration structure (BSEC001)", () => {
-    test("each of the ten registrations names its own guards; writes order read, write, limit, then validation", async () => {
+    test("each of the ten registrations names its own guards; writes order read, write, limit, then validation (a shipment save: param, upload guard, limit)", async () => {
         const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.route.ts", import.meta.url)).text();
         const chain = source.slice(source.indexOf("new Hono<"));
         const registrations = chain.split(/\n\s*\.(?=(?:get|put|post|patch)\()/).slice(1);
@@ -283,8 +283,14 @@ describe("route registration structure (BSEC001)", () => {
             const limit = isShipmentSave ? "multipartFilesBodyLimit()" : "limitBody()";
             const firstValidator = isShipmentSave ? 'validate("param"' : 'validate("json"';
             expect(at("requirePerm(PERMISSIONS.purchase.trackingWrite)")).toBeLessThan(at(limit));
-            expect(at(limit)).toBeLessThan(at(firstValidator));
-            if (isShipmentSave) expect(registration).not.toContain('validate("json"');
+            if (!isShipmentSave) expect(at(limit)).toBeLessThan(at(firstValidator));
+            if (isShipmentSave) {
+                // BE-SEC-01: the param validator (cheap), then the upload grants, then the body limit; no JSON validator.
+                expect(at("requirePerm(PERMISSIONS.purchase.trackingWrite)")).toBeLessThan(at(firstValidator));
+                expect(at(firstValidator)).toBeLessThan(at("shipmentUploadGuard"));
+                expect(at("shipmentUploadGuard")).toBeLessThan(at(limit));
+                expect(registration).not.toContain('validate("json"');
+            }
         }
         expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(6);
         // The day helper keeps the import used by the shared fixtures of this folder.

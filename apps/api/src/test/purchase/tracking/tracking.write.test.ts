@@ -499,7 +499,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
 
         expect([a.replayed, b.replayed].sort()).toEqual([false, true]);
         expect(a.shipment.slug).toBe(b.shipment.slug);
-        expect(later).toEqual({ shipment: a.shipment, replayed: true });
+        expect(later).toEqual({ shipment: a.shipment, replayed: true, changed: false });
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(1);
         expect(await changes(po.po_id)).toHaveLength(1);
         expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]?.shipped_qty).toBe(600);
@@ -513,7 +513,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
 
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
 
-        expect(await trackingService.createShipment(po.po_slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true });
+        expect(await trackingService.createShipment(po.po_slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true, changed: false });
         await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
     });
 
@@ -911,9 +911,9 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const first = await trackingService.updateShipment(po.po_slug, shipment.slug, body, WRITER);
         await trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { note: "Jadwal berubah", eta_date: "2026-02-05" }), WRITER);
 
-        expect(await trackingService.updateShipment(po.po_slug, shipment.slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true });
+        expect(await trackingService.updateShipment(po.po_slug, shipment.slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true, changed: false });
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
-        expect(await trackingService.updateShipment(po.po_slug, shipment.slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true });
+        expect(await trackingService.updateShipment(po.po_slug, shipment.slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true, changed: false });
         await expect(trackingService.updateShipment(po.po_slug, shipment.slug, { ...body, eta_date: "2026-02-09" }, WRITER)).rejects.toMatchObject(status(409, "IDEMPOTENCY_CONFLICT"));
         expect(await changes(po.po_id)).toHaveLength(2);
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(3);
