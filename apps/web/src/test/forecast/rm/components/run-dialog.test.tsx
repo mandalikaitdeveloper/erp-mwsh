@@ -85,13 +85,32 @@ describe("RunForecastRmDialog", () => {
                 processed_rm_count: 5,
                 processed_record_count: 100,
                 skipped_rm_count: 0,
-                skipped_rms: [],
+                skipped_items: [],
             },
         });
         const { onOpenChange } = renderDialog();
         fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
         await waitFor(() => expect(screen.getByText(/5 RM berhasil diproses/i)).toBeTruthy());
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false), { timeout: 2000 });
+    });
+
+    test("lists the skipped SKUs and stays open until Tutup (S3b-2)", async () => {
+        runMock.mockResolvedValue({ jobId: "job-5", state: "queued" });
+        getRunStatusMock.mockResolvedValue({
+            jobId: "job-5",
+            state: "completed",
+            progress: { processed_rm_count: 4, processed_record_count: 80 },
+            result: { message: "4 RM berhasil diproses", processed_rm_count: 4, processed_record_count: 80, skipped_rm_count: 2, skipped_items: ["R1-SKU", "R2-SKU"] },
+        });
+        const { onOpenChange } = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        const list = await screen.findByRole("list", { name: /item yang dilewati/i });
+        expect(list.textContent).toContain("R1-SKU");
+        expect(list.textContent).toContain("R2-SKU");
+        await new Promise((resolve) => setTimeout(resolve, 1100));
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        fireEvent.click(screen.getByRole("button", { name: /^tutup$/i }));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
     test("shows the error and stays open until Tutup is clicked on failed", async () => {

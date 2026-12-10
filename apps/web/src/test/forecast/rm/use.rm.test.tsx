@@ -107,7 +107,7 @@ describe("useForecastRmRunStatus", () => {
       progress: { processed_rm_count: 3, processed_record_count: 60 },
       result: {
         message: "Selesai", processed_rm_count: 3, processed_record_count: 60,
-        skipped_rm_count: 0, skipped_rms: [],
+        skipped_rm_count: 0, skipped_items: [],
       },
     });
     const qcWrapper = ({ children }: { children: ReactNode }) => (

@@ -3,10 +3,9 @@ import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
 // apps/web/src/features/forecast/rm/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
-import { Info, Search, Play, Download, Printer, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { Search, Play, Download, Printer, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -222,13 +221,6 @@ export function ForecastRmTmpList() {
                             </Can>}
                         </div>
             </div>
-
-            {!fgForecastActive && (
-                <Alert>
-                    <Info aria-hidden />
-                    <AlertDescription>Mode RM Issuance untuk item belum tersedia.</AlertDescription>
-                </Alert>
-            )}
 
             <Card className="min-w-0 rounded-md border-border shadow-none">
                 <CardHeader className="gap-4 p-4 pb-0 md:p-6 md:pb-0">

@@ -37,6 +37,8 @@ export function RunForecastRmDialog({ open, onOpenChange, item_id, sku, name }: 
     const state = status?.state;
     const isRunning = runForecast.jobId != null && state !== "completed" && state !== "failed";
     const isCompleted = state === "completed";
+    const skippedItems = status?.state === "completed" ? status.result.skipped_items : [];
+    const hasSkippedItems = skippedItems.length > 0;
 
     const defaults = (): RunForecastForm => {
         const currentPeriod = getCurrentPeriod();
@@ -63,13 +65,13 @@ export function RunForecastRmDialog({ open, onOpenChange, item_id, sku, name }: 
 
     const clearJob = runForecast.clearJob;
     useEffect(() => {
-        if (!isCompleted) return;
+        if (!isCompleted || hasSkippedItems) return;
         const timer = setTimeout(() => {
             onOpenChange(false);
             clearJob();
         }, 1000);
         return () => clearTimeout(timer);
-    }, [isCompleted, onOpenChange, clearJob]);
+    }, [isCompleted, hasSkippedItems, onOpenChange, clearJob]);
 
     const onSubmit = form.handleSubmit((values) => {
         runForecast.mutate(values, {
@@ -162,6 +164,18 @@ export function RunForecastRmDialog({ open, onOpenChange, item_id, sku, name }: 
                                 ? `, ${status.result.skipped_rm_count} dilewati`
                                 : ""}
                         </p>
+                        {hasSkippedItems && (
+                            <>
+                                <ul className="w-full space-y-2 text-left text-xs text-muted-foreground" aria-label="Item yang dilewati">
+                                    {skippedItems.map((sku) => (
+                                        <li key={sku} className="rounded-md border border-border p-2">
+                                            <span className="font-bold text-foreground">{sku}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <Button type="button" size="sm" onClick={handleClose}>Tutup</Button>
+                            </>
+                        )}
                     </div>
                 )}
 
