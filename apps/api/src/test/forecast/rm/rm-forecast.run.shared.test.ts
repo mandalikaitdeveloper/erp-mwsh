@@ -227,6 +227,19 @@ describe("prepareRmRunCandidates — RM mode decision (BR1, BR2, BR9)", () => {
 });
 
 const corruptError = (): Error => new Error("Invalid byte sequence");
+
+// The fallback runs two raw reads: the planned ids, then the SKU of each skipped id (an Error rejects the second read).
+const skuAwareQueryRaw = (
+    idRows: Array<{ id: string }>,
+    skuRows: Array<{ id: string; sku: string }> | Error,
+): RmRunLookupDb["$queryRaw"] => {
+    let call = 0;
+    return (() => {
+        call += 1;
+        if (call === 1) return Promise.resolve(idRows);
+        return skuRows instanceof Error ? Promise.reject(skuRows) : Promise.resolve(skuRows);
+    }) as unknown as RmRunLookupDb["$queryRaw"];
+};
 const inactiveSetting = {
     use_lead_time: false,
     fg_forecast_active: false,
@@ -245,13 +258,35 @@ describe("findEligibleItemsForRun", () => {
                     return ids.map((id) => plannedItem({ id, sku: id }));
                 },
             },
-            $queryRaw: (() => Promise.resolve([{ id: "item-good" }, { id: "item-bad" }])) as RmRunLookupDb["$queryRaw"],
+            $queryRaw: skuAwareQueryRaw([{ id: "item-good" }, { id: "item-bad" }], [{ id: "item-bad", sku: "SKU-BAD" }]),
         };
 
         const result = await findEligibleItemsForRun(db, undefined);
 
         expect(result.items.map((item) => item.id)).toEqual(["item-good"]);
         expect(result.skippedItemIds).toEqual(["item-bad"]);
+        // BR22, T9: the response lists the SKU of the skipped item, never its id.
+        expect(result.skippedSkus).toEqual(["SKU-BAD"]);
+        expect(result.unreadableSkippedCount).toBe(0);
+    });
+
+    test("counts a skipped item whose SKU cannot be read, and never lists its id", async () => {
+        const db: RmRunLookupDb = {
+            item: {
+                findMany: async (args) => {
+                    const ids = "id" in args.where ? (args.where.id as { in: string[] }).in : undefined;
+                    if (!ids || ids.includes("item-bad")) throw corruptError();
+                    return ids.map((id) => plannedItem({ id, sku: id }));
+                },
+            },
+            $queryRaw: skuAwareQueryRaw([{ id: "item-good" }, { id: "item-bad" }], new Error("Invalid byte sequence")),
+        };
+
+        const result = await findEligibleItemsForRun(db, undefined);
+
+        expect(result.skippedItemIds).toEqual(["item-bad"]);
+        expect(result.skippedSkus).toEqual([]);
+        expect(result.unreadableSkippedCount).toBe(1);
     });
 
     test("matches invalid-byte decoding errors without case sensitivity", async () => {
@@ -276,7 +311,7 @@ describe("findEligibleItemsForRun", () => {
         const db = {
             forecastSetting: { findUnique: async () => inactiveSetting },
             item: { findMany: async () => { throw corruptError(); } },
-            $queryRaw: async () => [{ id: "item-corrupt" }],
+            $queryRaw: skuAwareQueryRaw([{ id: "item-corrupt" }], [{ id: "item-corrupt", sku: "SKU-CORRUPT" }]),
         };
 
         const result = await runRmForecast(db as never, { start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
@@ -285,7 +320,7 @@ describe("findEligibleItemsForRun", () => {
             processed_rm_count: 0,
             processed_record_count: 0,
             skipped_rm_count: 1,
-            skipped_items: ["item-corrupt"],
+            skipped_items: ["SKU-CORRUPT"],
         });
     });
 

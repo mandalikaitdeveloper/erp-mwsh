@@ -73,7 +73,10 @@ describe("findEligibleItemsForRun per-row fallback (D09, AC44)", () => {
 
         const { result } = await statementsFor(new Set([corrupt]));
 
+        const corruptItem = await prisma.item.findUniqueOrThrow({ where: { id: corrupt }, select: { sku: true } });
         expect(result.skippedItemIds).toEqual([corrupt]);
+        expect(result.skippedSkus).toEqual([corruptItem.sku]);
+        expect(result.unreadableSkippedCount).toBe(0);
         expect(result.items.map((item) => item.id)).toEqual([...ids].sort().filter((id) => id !== corrupt));
     });
 });

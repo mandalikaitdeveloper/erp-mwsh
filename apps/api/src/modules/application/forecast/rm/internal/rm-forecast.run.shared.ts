@@ -320,6 +320,8 @@ export type ResolveEmptyBatchOutcomeArgs = {
     skippedSkus: string[];
     skippedReasons: Map<string, ForecastRmSkipReason>;
     anchor: ForecastRmPeriod;
+    // Skipped items whose SKU cannot be read: counted, never listed.
+    unreadableSkippedCount?: number;
 };
 
 type ItemFindManyArgs = {
@@ -337,6 +339,14 @@ export type RmRunLookupDb = {
 const isInvalidByteSequenceError = (err: unknown): boolean =>
     err instanceof Error && /invalid byte sequence/i.test(err.message);
 
+export type EligibleItemsForRun = {
+    items: PlannedItem[];
+    skippedItemIds: string[];
+    // The response lists the SKU of a skipped item (T9), never its id. A SKU that cannot be read is only counted.
+    skippedSkus: string[];
+    unreadableSkippedCount: number;
+};
+
 /**
  * Items the RM engine plans (BR22): the planned-item scope without Others items (BR26). A targeted run reads one item.
  * A corrupt text value fails the global read; then the ids are read in halving batches and the corrupt item is skipped.
@@ -344,17 +354,24 @@ const isInvalidByteSequenceError = (err: unknown): boolean =>
 export const findEligibleItemsForRun = async (
     db: RmRunLookupDb,
     itemId: string | undefined,
-): Promise<{ items: PlannedItem[]; skippedItemIds: string[] }> => {
+): Promise<EligibleItemsForRun> => {
     const activeWhere = { ...PLANNED_ITEM_WHERE, is_others: false };
     if (itemId) {
         return {
             items: await db.item.findMany({ where: { ...activeWhere, id: itemId }, select: PLANNED_ITEM_SELECT }),
             skippedItemIds: [],
+            skippedSkus: [],
+            unreadableSkippedCount: 0,
         };
     }
 
     try {
-        return { items: await db.item.findMany({ where: activeWhere, select: PLANNED_ITEM_SELECT }), skippedItemIds: [] };
+        return {
+            items: await db.item.findMany({ where: activeWhere, select: PLANNED_ITEM_SELECT }),
+            skippedItemIds: [],
+            skippedSkus: [],
+            unreadableSkippedCount: 0,
+        };
     } catch (err) {
         if (!isInvalidByteSequenceError(err)) throw err;
     }
@@ -390,7 +407,25 @@ export const findEligibleItemsForRun = async (
     if (orderedIds.length > 0) await readBatch(orderedIds);
     const position = new Map(orderedIds.map((id, index) => [id, index]));
     items.sort((left, right) => (position.get(left.id) ?? 0) - (position.get(right.id) ?? 0));
-    return { items, skippedItemIds };
+
+    // One read for the SKU of every skipped item (D09). A SKU that fails to read stays out of the list and is counted.
+    const skippedSkus: string[] = [];
+    if (skippedItemIds.length > 0) {
+        let rows: Array<{ id: string; sku?: string }> = [];
+        try {
+            rows = await db.$queryRaw<Array<{ id: string; sku?: string }>>`
+                SELECT id, sku FROM "items" WHERE id IN (${Prisma.join(skippedItemIds)})
+            `;
+        } catch (err) {
+            if (!isInvalidByteSequenceError(err)) throw err;
+        }
+        const skuById = new Map(rows.map((row) => [row.id, row.sku]));
+        for (const skippedId of skippedItemIds) {
+            const sku = skuById.get(skippedId);
+            if (sku) skippedSkus.push(sku);
+        }
+    }
+    return { items, skippedItemIds, skippedSkus, unreadableSkippedCount: skippedItemIds.length - skippedSkus.length };
 };
 
 // When every candidate got skipped, a targeted run (single item_id) has nowhere else to report the failure but an
@@ -402,6 +437,7 @@ export const resolveEmptyBatchOutcome = ({
     skippedSkus,
     skippedReasons,
     anchor,
+    unreadableSkippedCount = 0,
 }: ResolveEmptyBatchOutcomeArgs): ResponseForecastRmRunDTO => {
     const ratioOverflowCount = skippedSkus.filter(
         (sku) => skippedReasons.get(sku) === "SYSTEM_RATIO_OUT_OF_RANGE",
@@ -418,10 +454,10 @@ export const resolveEmptyBatchOutcome = ({
     if (isTargetedRun) throw new BadRequestError(message);
 
     return {
-        message: `${message} — ${skippedSkus.length} RM dilewati, tidak ada yang diproses.`,
+        message: `${message} — ${skippedSkus.length + unreadableSkippedCount} RM dilewati, tidak ada yang diproses.`,
         processed_rm_count: 0,
         processed_record_count: 0,
-        skipped_rm_count: skippedSkus.length,
+        skipped_rm_count: skippedSkus.length + unreadableSkippedCount,
         skipped_items: skippedSkus,
     };
 };
@@ -807,7 +843,8 @@ export const runRmForecast = async (
     if (setting.fg_forecast_active) {
         throw new ConflictError(RM_RUN_FG_FORECAST_ACTIVE_MESSAGE, RM_RUN_FG_FORECAST_ACTIVE_CODE);
     }
-    const { items, skippedItemIds: invalidItemIds } = await findEligibleItemsForRun(db, itemId);
+    const { items, skippedItemIds: invalidItemIds, skippedSkus: invalidItemSkus, unreadableSkippedCount } =
+        await findEligibleItemsForRun(db, itemId);
 
     if (items.length === 0) {
         if (itemId || invalidItemIds.length === 0) {
@@ -815,9 +852,10 @@ export const runRmForecast = async (
         }
         return resolveEmptyBatchOutcome({
             isTargetedRun: false,
-            skippedSkus: invalidItemIds,
+            skippedSkus: invalidItemSkus,
             skippedReasons: new Map(),
             anchor,
+            unreadableSkippedCount,
         });
     }
     const itemIds = items.map((item) => item.id);
@@ -882,7 +920,7 @@ export const runRmForecast = async (
         leadTimeMap,
         zValueMap,
     });
-    skippedSkus.push(...invalidItemIds);
+    skippedSkus.push(...invalidItemSkus);
 
     if (batch.length === 0) {
         return resolveEmptyBatchOutcome({
@@ -890,6 +928,7 @@ export const runRmForecast = async (
             skippedSkus,
             skippedReasons,
             anchor,
+            unreadableSkippedCount,
         });
     }
 
@@ -956,7 +995,7 @@ export const runRmForecast = async (
         message: `Forecast RM berhasil disimpan: ${processedRecordCount} record.`,
         processed_rm_count: processedItemCount,
         processed_record_count: processedRecordCount,
-        skipped_rm_count: skippedSkus.length,
+        skipped_rm_count: skippedSkus.length + unreadableSkippedCount,
         skipped_items: skippedSkus,
     };
 };

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { itemUsageTotal, loadItemUsageMap } from "../../../modules/application/forecast/rm/internal/rm-usage.shared.js";
+import { countingTx } from "../../fixtures/counting-tx.js";
 import { ITEM_PLANNING_ACTOR, itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 
 // Item usage of the RM engine (S3b-2, docs/modules/forecast/rm-items BR23, BR24, AC27, AC28): item issuance of every
@@ -129,7 +130,11 @@ describe("loadItemUsageMap", () => {
     });
 
     test("returns an empty map without a query for no items or no periods", async () => {
-        expect((await loadItemUsageMap(prisma, [], [NOV])).size).toBe(0);
-        expect((await loadItemUsageMap(prisma, ["x"], [])).size).toBe(0);
+        let calls = 0;
+        const countedDb = countingTx(prisma, () => { calls += 1; });
+
+        expect((await loadItemUsageMap(countedDb, [], [NOV])).size).toBe(0);
+        expect((await loadItemUsageMap(countedDb, ["x"], [])).size).toBe(0);
+        expect(calls).toBe(0);
     });
 });
