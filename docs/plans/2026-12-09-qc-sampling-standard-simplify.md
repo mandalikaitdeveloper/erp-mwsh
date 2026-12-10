@@ -324,3 +324,4 @@ Then T23–T26 (QA) run as planned, and `branch-finish` pushes to `feature/qc-sa
 | review-QA (final) | 1 | codex:gpt-6-luna medium | 7366d6abb | QA report, ledger, records | REVISE, 1 | F1 (WB evidence without exact titles and paths) accepted, fixed in 91e90875f ([r1](../reviews/2026-12-10-qc-sampling-standard-simplify-qa-final-r1.md)) |
 | review-QA (final) | 2 | codex:gpt-6-luna medium | 91e90875f | delta | APPROVED, 0 | ([r2](../reviews/2026-12-10-qc-sampling-standard-simplify-qa-final-r2.md)); QA sign-off waits for the end stop (T26) |
 
+| task | merge #881 | claude:claude-opus-5-5 | 3338eab0b | git merge --no-ff origin/main; web gate; test:ui purchase po-wizard-summary + qc/incoming; check:security | 0 | lessons README conflict only; branch lessons L508–L523 → L510–L523 range shift (+2); web logic 4745, ui 304 pass, security PASS (151 files); the PR diff under apps/ and packages/ is unchanged, so the CODE and QA reviews stay valid (prompt-review rule 4) |
