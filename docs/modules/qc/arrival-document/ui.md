@@ -244,7 +244,7 @@ Batal | Tandai Tiba @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Item rows: Tujuan | the stored destination per item, editable (same allowed set as `Tandai Tiba`) | sent in `payload.items[].destination_warehouse_slug` → `POST /api/app/qc/incoming/:slug/receive` | `qc:incoming:receive` | AC32 |
+| Item rows: Tujuan | the stored destination per item, editable (same allowed set as `Tandai Tiba`); options from `GET /api/app/qc/incoming/destination-warehouses` | sent in `payload.items[].destination_warehouse_slug` → `POST /api/app/qc/incoming/:slug/receive` | `qc:incoming:receive` | AC32 |
 | Note under the title | "Barang langsung masuk stok gudang tujuan saat diterima." (new flow); the old text for an old-flow incoming | – | – | AC33, AC37 |
 
 ### Other screens (part B)
@@ -260,4 +260,4 @@ Batal | Tandai Tiba @primary
 | Action (permission) | Purchasing | Warehouse (QC) | Planner |
 |---|---|---|---|
 | destination lookup (`purchase:tracking:write` + `qc:incoming:create`) | allow | deny | deny |
-| change the destination at `Terima Fisik` (`qc:incoming:receive`) | deny | allow | deny |
+| change the destination at `Terima Fisik` (`qc:incoming:receive`; lookup `GET /qc/incoming/destination-warehouses`) | deny | allow | deny |
