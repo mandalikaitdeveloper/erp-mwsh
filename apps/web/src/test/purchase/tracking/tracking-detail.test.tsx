@@ -29,7 +29,9 @@ const submitMock = vi.fn<(variables: unknown) => Promise<unknown>>();
 let commitRefreshFresh = false;
 const checkDataMock = vi.fn<() => Promise<boolean>>();
 
+vi.mock("@/features/qc/incoming/use.incoming", () => import("./incoming-hooks.stub"));
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+    useActionTrackingDocumentDelete: () => ({ ready: false, isPending: false, remove: vi.fn() }),
     trackingShipmentIdentity: (scope: string, poSlug: string, shipmentSlug?: string) => JSON.stringify([scope, poSlug, shipmentSlug ?? null]),
     useTrackingDetail: () => detailState,
     useTrackingShipments: () => shipmentsState,
@@ -379,7 +381,7 @@ describe("pending shipment outcome", () => {
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
         expect(resendMock).toHaveBeenCalledTimes(1);
         expect(resendMock.mock.calls[0]?.[0]).toMatchObject({ key: attempt.key, payload: attempt.payload });
-        expect(toasts.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
+        expect(toasts.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman disimpan." }]]);
         expect(store.get(errorAtom).message).toBe("");
     });
 
@@ -474,7 +476,7 @@ describe("shipment save hand-off between the page and the real sheet", () => {
 
         expect(submitMock).toHaveBeenCalledTimes(1);
         expect(submitMock.mock.calls[0]?.[0]).toMatchObject({ poSlug: "po-a", body: { items: [{ po_item_slug: "item-a", quantity: 5 }] } });
-        expect(toasts.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
+        expect(toasts.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman disimpan." }]]);
         expect(store.get(errorAtom).message).toBe("");
         expect(screen.queryByText(SAVED_STALE_TEXT)).toBeNull();
     });
@@ -487,7 +489,7 @@ describe("shipment save hand-off between the page and the real sheet", () => {
 
         const toasts = await saveNewShipment(store);
 
-        expect(toasts.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
+        expect(toasts.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman disimpan." }]]);
         expect(store.get(errorAtom).message).toBe("");
         const section = within(screen.getByRole("region", { name: "Pengiriman" }));
         expect(section.getByText(SAVED_STALE_TEXT)).toBeTruthy();

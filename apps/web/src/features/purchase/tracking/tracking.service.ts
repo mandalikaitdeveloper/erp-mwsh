@@ -8,7 +8,6 @@ import {
     QueryPurchaseTrackingChangeSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
-    ResponsePurchaseTrackingArrivalSchema,
     ResponsePurchaseTrackingChangeListSchema,
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingListSchema,
@@ -20,12 +19,10 @@ import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
-    type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
-    type ResponsePurchaseTrackingArrivalDTO,
     type ResponsePurchaseTrackingChangeListDTO,
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
@@ -104,7 +101,7 @@ export const changes = async (
     return readResponse(ResponsePurchaseTrackingChangeListSchema, response);
 };
 
-/** Active STANDARD warehouses (RM and FG) the Tandai Tiba dialog offers (BR12, BR13). Needs no Warehouse key. */
+/** Active STANDARD warehouses (RM and FG) the shipment sheet offers (shipment-arrival BR3, BR13). Needs no Warehouse key. */
 export const destinationWarehouses = async (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
     readResponse(ResponsePurchaseTrackingDestinationWarehouseListSchema, await read(`${BASE}/destination-warehouses`));
 
@@ -171,33 +168,3 @@ export const updateShipment = async (
 /** PATCH /:poSlug/remark: replaces the PO remark `Keterangan` (BR21, BR22). */
 export const setRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkDTO): Promise<ResponsePurchaseTrackingRemarkResultDTO> =>
     readResponse(ResponsePurchaseTrackingRemarkResultSchema, await apiFetch<unknown>(`${poPath(poSlug)}/remark`, { method: "PATCH", json: body }));
-
-/**
- * Tandai Tiba: sets the arrival and creates the QC incoming of the shipment with its files in one command (receipt flow
- * BR2, BR9; arrival-sj-document api.md). One multipart request: the body as JSON text, then the files of the two areas.
- * The selection id only tells two chosen files apart for the idempotency key; it never goes on the wire.
- */
-export const arrival = async (
-    poSlug: string,
-    shipmentSlug: string,
-    input: {
-        payload: RequestPurchaseTrackingArrivalDTO;
-        sj_files: readonly QCFileSelection[];
-        packing_list_files: readonly QCFileSelection[];
-    },
-    guard?: ReadGuard,
-): Promise<ResponsePurchaseTrackingArrivalDTO> => {
-    const formData = new FormData();
-    formData.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify(input.payload));
-    for (const { file } of input.sj_files) formData.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
-    for (const { file } of input.packing_list_files) formData.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
-    return readResponse(
-        ResponsePurchaseTrackingArrivalSchema,
-        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}/arrival`, {
-            method: "POST",
-            formData,
-            throwOnUnknownOutcome: true,
-            ...(guard ? { isCurrent: guard } : {}),
-        }),
-    );
-};

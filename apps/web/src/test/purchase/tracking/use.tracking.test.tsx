@@ -35,6 +35,8 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
 
 import { TRACKING_REVALIDATE, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import {
     useFormTrackingProduction,
     useFormTrackingRemark,
@@ -795,6 +797,18 @@ describe("useFormTrackingShipment", () => {
         expect(shipmentsMock).toHaveBeenCalledTimes(4);
         expect(listMock).toHaveBeenCalledTimes(1);
         expect(queryClient.getQueryState(purchaseTrackingKeys.list(trackingAuthScopeFromStore(store), ACTIVE))?.isInvalidated).toBe(true);
+    });
+
+    test("a confirmed save refreshes the PO and the QC incoming caches: it can create an incoming (AC2)", async () => {
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        createShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 1, incoming_created: true });
+
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }); });
+        await waitFor(() => expect(result.current.create.status).toBe("success"));
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: purchasePoKeys.all, type: "all" });
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: qcIncomingKeys.all, type: "all" });
     });
 
     test("a current-user identity change before resend drops the pilot attempt without another service call", async () => {

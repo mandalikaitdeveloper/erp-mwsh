@@ -8,8 +8,8 @@ type StubProps<TFieldValues extends FieldValues, TName extends FieldPath<TFieldV
     error?: { message?: string };
 };
 
-// Test stand-in for the shared SelectForm (a Radix popover that has its own tests). It keeps the contract the arrival
-// dialog relies on: the label, the option list, a string value and the error text.
+// Test stand-in for the shared SelectForm (a Radix popover that has its own tests). It keeps the contract the shipment
+// sheet relies on: the label, the option list, a string value and the error text.
 export function SelectForm<TFieldValues extends FieldValues, TName extends FieldPath<TFieldValues>>({ name, control, label, options, error }: StubProps<TFieldValues, TName>) {
     return (
         <Controller

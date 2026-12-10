@@ -147,7 +147,7 @@ describe("H3: a send that is still running is held by the page", () => {
         expect(keyOf(1)).toBe(key);
         expect(createShipmentMock.mock.calls[1]?.[1]).toEqual(body);
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
-        expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
+        expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman disimpan." }]]);
         expect(store.get(errorAtom).message).toBe("");
         await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
         expect(screen.queryByText(PENDING_ALERT)).toBeNull();
@@ -166,7 +166,7 @@ describe("H3: a send that is still running is held by the page", () => {
         await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
         expect(screen.queryByText(PENDING_ALERT)).toBeNull();
         expect(createShipmentMock).toHaveBeenCalledTimes(1);
-        expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
+        expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman disimpan." }]]);
         expect(store.get(errorAtom).message).toBe("");
     });
 

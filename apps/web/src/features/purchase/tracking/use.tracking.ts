@@ -10,19 +10,19 @@ import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
-    type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
-    type ResponsePurchaseTrackingArrivalDTO,
     type ResponsePurchaseTrackingRemarkResultDTO,
     type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { useAttachmentDelete } from "@/features/qc/attachment/use.attachment";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
+import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { heldPosOf, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoReadKeys, trackingPoSubject, trackingQueries } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
@@ -188,14 +188,6 @@ export type TrackingProductionVariables = {
     poItemSlug: string;
     body: WithoutKey<RequestPurchaseTrackingProductionDTO>;
 };
-export type TrackingArrivalVariables = {
-    poSlug: string;
-    shipmentSlug: string;
-    body: WithoutKey<RequestPurchaseTrackingArrivalDTO>;
-    /** Files of the Surat Jalan area. The selection id tells two choices of one file apart for the key (FS10). */
-    sj_files: readonly QCFileSelection[];
-    packing_list_files: readonly QCFileSelection[];
-};
 /** Files of a shipment save. Missing lists mean no files. The selection id tells two choices of one file apart for the key (FS10). */
 type ShipmentFiles = { sj_files?: readonly QCFileSelection[]; packing_list_files?: readonly QCFileSelection[] };
 export type TrackingShipmentCreateVariables = ShipmentFiles & { poSlug: string; body: WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> };
@@ -208,24 +200,14 @@ export type TrackingRemarkVariables = { poSlug: string; body: WithoutKey<Request
 
 type TrackingShipmentCreateCommand = { kind: "create"; variables: TrackingShipmentCreateVariables };
 type TrackingShipmentUpdateCommand = { kind: "update"; variables: TrackingShipmentUpdateVariables };
-type TrackingArrivalCommand = { kind: "arrival"; variables: TrackingArrivalVariables };
-/** Every write of a shipment, Tandai Tiba included, shares the one attempt slot of the PO. */
-export type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand | TrackingArrivalCommand;
+/** Every write of a shipment shares the one attempt slot of the PO. */
+export type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand;
 /** The shipment a command belongs to: no slug for a new shipment, the slug of the edited shipment otherwise. */
 export type TrackingShipmentTarget = { shipmentSlug?: string };
 export type TrackingShipmentCommandAttempt = CommandSlotAttempt<TrackingShipmentCommand, string, TrackingShipmentTarget>;
 export type TrackingShipmentAttemptSlot = CommandAttemptSlot<TrackingShipmentCommand, string, TrackingShipmentTarget>;
 export const TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES = ["PO_NOT_EDITABLE"] as const;
 export const TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"] as const;
-/** Raised after the replay check only. The file checks and the arrival lock answer before it and stay uncertain. */
-export const TRACKING_ARRIVAL_POST_REPLAY_CODES = [
-    "STALE_VERSION",
-    "PO_NOT_EDITABLE",
-    "SHIPMENT_ALREADY_ARRIVED",
-    "WAREHOUSE_STOCK_ROLE_INVALID",
-    "QC_DESTINATION_NOT_ALLOWED",
-] as const;
-
 export const trackingShipmentIdentity = (scope: string, poSlug: string, shipmentSlug?: string): string =>
     JSON.stringify([scope, poSlug, shipmentSlug ?? null]);
 
@@ -300,10 +282,10 @@ type TrackingShipmentOutcomeOptions = {
 
 /**
  * Shipment create and update use the shared outcome layer; the detail page owns the command attempt in its slot. One
- * outcome serves both commands: the attempt in the slot says which one it is, and belongs to its shipment target. An
- * arrival attempt of the same PO is never owned here: its own hook (`useFormTrackingArrival`) resends it.
+ * outcome serves both commands: the attempt in the slot says which one it is, and belongs to its shipment target.
  */
 export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions) {
+    const queryClient = useQueryClient();
     const { current } = useScope();
     const readIdentity = useCallback(
         () => trackingShipmentIdentity(current(), options.poSlug, options.shipmentSlug),
@@ -312,21 +294,24 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
     const { checkQueryKeys, refreshQueryKeys, markOtherReadsStale } = useShipmentCommandReads(options.poSlug, options.shipmentSlug);
     const ownsAttempt = useCallback(
         (attempt: TrackingShipmentCommandAttempt) =>
-            attempt.payload.kind !== "arrival" && attempt.payload.variables.poSlug === options.poSlug && attempt.target.shipmentSlug === options.shipmentSlug,
+            attempt.payload.variables.poSlug === options.poSlug && attempt.target.shipmentSlug === options.shipmentSlug,
         [options.poSlug, options.shipmentSlug],
     );
+    // A save with a document creates or changes a QC incoming and moves PO quantities: the PO and QC incoming caches
+    // refresh with the tracking caches after a confirmed save.
+    const onCommit = useCallback(() => {
+        markOtherReadsStale();
+        void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
+        void queryClient.invalidateQueries({ queryKey: qcIncomingKeys.all, type: "all" });
+    }, [markOtherReadsStale, queryClient]);
     const outcome = useCommandOutcome<TrackingShipmentCommand, ResponsePurchaseTrackingShipmentDTO, string, TrackingShipmentTarget>({
         execute: (command, key, isCurrent) => {
             if (command.kind === "create") {
                 const { poSlug, body, sj_files = [], packing_list_files = [] } = command.variables;
                 return trackingService.createShipment(poSlug, { payload: { ...body, idempotency_key: key }, sj_files, packing_list_files }, isCurrent);
             }
-            if (command.kind === "update") {
-                const { poSlug, shipmentSlug, body, sj_files = [], packing_list_files = [] } = command.variables;
-                return trackingService.updateShipment(poSlug, shipmentSlug, { payload: { ...body, idempotency_key: key }, sj_files, packing_list_files }, isCurrent);
-            }
-            // ownsAttempt never hands an arrival to this hook, so this branch cannot run.
-            throw new Error("An arrival attempt is not a shipment command.");
+            const { poSlug, shipmentSlug, body, sj_files = [], packing_list_files = [] } = command.variables;
+            return trackingService.updateShipment(poSlug, shipmentSlug, { payload: { ...body, idempotency_key: key }, sj_files, packing_list_files }, isCurrent);
         },
         readIdentity,
         slot: options.slot,
@@ -337,7 +322,7 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
         refreshQueryKeys,
         checkQueryKeys,
         onRefreshResult: options.onRefreshResult,
-        onCommit: markOtherReadsStale,
+        onCommit,
     });
 
     return {
@@ -352,68 +337,21 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
     };
 }
 
-export type TrackingArrivalOutcomeOptions = {
-    poSlug: string;
-    shipmentSlug: string;
-    /** The attempt slot of the PO (the detail page). Tandai Tiba and the shipment sheets share it (FS12 pilot). */
-    slot: TrackingShipmentAttemptSlot;
-    onRefreshResult?: (fresh: boolean) => void;
-};
-
 /**
- * Tandai Tiba uses the shared outcome layer on the attempt slot of its PO. The chosen files are part of the payload, so
- * the key follows the selection (FS10): a file added, removed, moved to the other area, or chosen again makes a new key,
- * and a retry of the same selection keeps it. A `File` has no JSON form and serializes to `{}`; the selection id tells
- * two choices apart. The arrival creates a QC incoming and moves PO quantities, so the PO and QC incoming caches refresh
- * with the tracking caches after a confirmed save.
+ * Deletes a stored document of the linked incoming from the shipment sheet (shipment-arrival ui.md). The delete call
+ * needs the incoming version, so the hook reads the incoming and is `ready` only when it knows it. A confirmed delete
+ * also refreshes the tracking reads: the shipment lists its active documents.
  */
-export function useFormTrackingArrival(options: TrackingArrivalOutcomeOptions) {
+export function useActionTrackingDocumentDelete(incomingSlug: string | undefined) {
     const queryClient = useQueryClient();
-    const { current } = useScope();
-    const readIdentity = useCallback(
-        () => trackingShipmentIdentity(current(), options.poSlug, options.shipmentSlug),
-        [current, options.poSlug, options.shipmentSlug],
-    );
-    // Tandai Tiba reads the shipment list, not one shipment record: a single-shipment key would never be cached, so it
-    // is not a refresh target here (a target without data makes the refresh fail).
-    const { checkQueryKeys, refreshQueryKeys, markOtherReadsStale } = useShipmentCommandReads(options.poSlug);
-    const ownsAttempt = useCallback(
-        (attempt: TrackingShipmentCommandAttempt) =>
-            attempt.payload.kind === "arrival" &&
-            attempt.payload.variables.poSlug === options.poSlug &&
-            attempt.payload.variables.shipmentSlug === options.shipmentSlug,
-        [options.poSlug, options.shipmentSlug],
-    );
-    const onCommit = useCallback(() => {
-        markOtherReadsStale();
-        void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
-        void queryClient.invalidateQueries({ queryKey: qcIncomingKeys.all, type: "all" });
-    }, [markOtherReadsStale, queryClient]);
-    const outcome = useCommandOutcome<TrackingShipmentCommand, ResponsePurchaseTrackingArrivalDTO, string, TrackingShipmentTarget>({
-        execute: (command, key, isCurrent) => {
-            // ownsAttempt never hands a shipment command to this hook, so this branch cannot run.
-            if (command.kind !== "arrival") throw new Error("A shipment command is not an arrival.");
-            const { poSlug, shipmentSlug, body, sj_files, packing_list_files } = command.variables;
-            return trackingService.arrival(
-                poSlug,
-                shipmentSlug,
-                { payload: { ...body, idempotency_key: key }, sj_files, packing_list_files },
-                isCurrent,
-            );
-        },
-        readIdentity,
-        slot: options.slot,
-        target: { shipmentSlug: options.shipmentSlug },
-        ownsAttempt,
-        postReplayCodes: TRACKING_ARRIVAL_POST_REPLAY_CODES,
-        refreshQueryKeys,
-        checkQueryKeys,
-        onRefreshResult: options.onRefreshResult,
-        onCommit,
-    });
-
-    return {
-        ...outcome,
-        submit: (variables: TrackingArrivalVariables) => outcome.submit({ kind: "arrival", variables }),
+    const incoming = useIncomingDetail(incomingSlug);
+    const deleteAttachment = useAttachmentDelete("INCOMING", incomingSlug ?? "");
+    const version = incoming.data?.version;
+    const remove = async ({ attachmentSlug, note }: { attachmentSlug: string; note: string }) => {
+        if (version === undefined) throw new ApiClientError(409, "Versi dokumen QC belum dimuat. Coba lagi.");
+        const removed = await deleteAttachment.mutateAsync({ attachment_slug: attachmentSlug, expected_version: version, reason: note });
+        await queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
+        return removed;
     };
+    return { ready: version !== undefined, isPending: deleteAttachment.isPending, remove };
 }

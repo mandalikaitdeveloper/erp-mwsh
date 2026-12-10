@@ -1,0 +1,191 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import type { FieldErrors, UseFormReturn } from "react-hook-form";
+import { RefreshCw } from "lucide-react";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import type { ResponsePurchaseTrackingShipmentDocumentDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { Button } from "@/components/ui/button";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ArrivalFileAreaField } from "@/features/qc/incoming/components/arrival-files";
+import { ARRIVAL_DOCUMENT_KINDS, type ArrivalDocument } from "@/features/qc/incoming/incoming-forms";
+import type { useDestinationWarehouseOptions } from "@/features/qc/incoming/use.incoming";
+import { formatFileSize } from "@/features/qc/attachment/qc-attachment-files";
+import { useTrackingDocumentAccess } from "../tracking-access";
+import type { ShipmentFormValues } from "../tracking-form.schema";
+import { useActionTrackingDocumentDelete } from "../use.tracking";
+import { LAST_DOCUMENT_MESSAGE, TrackingDocumentDeleteDialog } from "./tracking-document-delete-dialog";
+
+export const NO_DOCUMENT_ACCESS_MESSAGE = "Anda tidak memiliki akses untuk mengirim dokumen ke QC.";
+export const DOCUMENT_HINT = "Simpan dengan minimal 1 dokumen untuk mengirim pengiriman ini ke QC.";
+const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang tujuan gagal dimuat.";
+const KIND_LABEL = { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya" } as const;
+const INCOMING_STATUS_LABEL: Record<string, string> = { AWAITING_RECEIPT: "Dalam Perjalanan" };
+
+type DestinationOptions = ReturnType<typeof useDestinationWarehouseOptions>;
+
+/** The area shows one message: the rule of the list, or the message of a document that the server refused. */
+function documentsMessage(documents: FieldErrors<ShipmentFormValues>["documents"]): string | undefined {
+    if (documents?.message) return documents.message;
+    for (const entry of Object.values(documents ?? {})) {
+        if (entry && typeof entry === "object" && "message" in entry && typeof entry.message === "string") return entry.message;
+    }
+    return undefined;
+}
+
+// The preview address comes from the API. https always opens; http opens only on an http page (local development).
+function previewAddress(address: string): string | null {
+    try {
+        const { protocol } = new URL(address);
+        return protocol === "https:" || (protocol === "http:" && window.location.protocol === "http:") ? address : null;
+    } catch {
+        return null;
+    }
+}
+
+export type TrackingShipmentDocumentsProps = {
+    form: UseFormReturn<ShipmentFormValues>;
+    category: PurchaseOrderCategoryDTO;
+    /** The saved shipment: its stored documents and its incoming. Null for a new shipment. */
+    saved: ResponsePurchaseTrackingShipmentDTO | null;
+    warehouses: DestinationOptions;
+    /** After `Terima Fisik`: documents, SJ data, and destination are read-only (BR6). */
+    locked: boolean;
+    /** A save runs, or the sheet is read-only. */
+    disabled: boolean;
+};
+
+function StoredDocuments({ documents, canDelete, onDelete }: {
+    documents: readonly ResponsePurchaseTrackingShipmentDocumentDTO[];
+    canDelete: boolean;
+    onDelete: (document: ResponsePurchaseTrackingShipmentDocumentDTO) => void;
+}) {
+    const required = documents.filter((entry) => entry.document_type !== "OTHER");
+    return (
+        <div className="flex flex-col gap-1.5">
+            <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Dokumen tersimpan</p>
+            <ul aria-label="Dokumen tersimpan" className="flex flex-col gap-1">
+                {documents.map((entry) => {
+                    const address = previewAddress(entry.url);
+                    // BR7: the last Surat Jalan or Packing List file stays until the shipment is received.
+                    const isLastRequired = entry.document_type !== "OTHER" && required.length <= 1;
+                    return (
+                        <li key={entry.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1">
+                            <div className="min-w-0">
+                                <p className="truncate text-xs font-bold">{`${entry.file_name} · ${KIND_LABEL[entry.document_type]}`}</p>
+                                <p className="text-[11px] text-muted-foreground">{formatFileSize(entry.size)}</p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                                {address && (
+                                    <Button asChild variant="ghost" size="sm">
+                                        <a href={address} target="_blank" rel="noopener noreferrer" aria-label={`Lihat ${entry.file_name}`}>Lihat</a>
+                                    </Button>
+                                )}
+                                {canDelete && !isLastRequired && (
+                                    <Button type="button" variant="ghost" size="sm" aria-label={`Hapus dokumen ${entry.file_name}`} onClick={() => onDelete(entry)}>Hapus</Button>
+                                )}
+                            </div>
+                        </li>
+                    );
+                })}
+            </ul>
+            {required.length === 1 && <p className="text-xs text-muted-foreground">{LAST_DOCUMENT_MESSAGE}</p>}
+        </div>
+    );
+}
+
+/** Group `Dokumen dan tujuan` of the shipment sheet: new files, stored documents, SJ data, destination, and the QC hint. */
+export function TrackingShipmentDocuments({ form, category, saved, warehouses, locked, disabled }: TrackingShipmentDocumentsProps) {
+    const { canSend, canOpenIncoming } = useTrackingDocumentAccess(category);
+    const incoming = saved?.qc_incoming ?? null;
+    const stored = saved?.documents ?? [];
+    const deleting = useActionTrackingDocumentDelete(incoming?.slug);
+    const [toDelete, setToDelete] = useState<ResponsePurchaseTrackingShipmentDocumentDTO | null>(null);
+    const documents = form.watch("documents");
+    const frozen = disabled || locked;
+    const kindOf = (id: string) => documents.find((entry) => entry.selection.id === id)?.kind ?? "PACKING_LIST";
+    const setDocuments = (next: ArrivalDocument[]) => {
+        form.setValue("documents", next, { shouldDirty: true });
+        form.clearErrors("documents");
+    };
+
+    return (
+        <section aria-label="Dokumen dan tujuan" className="flex flex-col gap-3">
+            <h2 className="text-sm font-bold text-foreground">Dokumen dan tujuan</h2>
+            {stored.length > 0 && (
+                <StoredDocuments documents={stored} canDelete={canSend && !locked && deleting.ready} onDelete={setToDelete} />
+            )}
+            {!canSend ? (
+                <p role="note" className="rounded-md border border-border bg-muted/50 p-3 text-sm text-muted-foreground">{NO_DOCUMENT_ACCESS_MESSAGE}</p>
+            ) : (
+                <>
+                    <ArrivalFileAreaField
+                        area="packing_list"
+                        title="Dokumen (min. 1 untuk dikirim ke QC)"
+                        hint="PDF, JPG, PNG, atau WebP. Maks. 50 MB per file, 5 file, total 100 MB."
+                        files={documents.map((entry) => entry.selection)}
+                        onChange={(files) => setDocuments(files.map((selection) => ({ selection, kind: kindOf(selection.id) })))}
+                        error={documentsMessage(form.formState.errors.documents)}
+                        disabled={frozen}
+                        renderFileControl={(selection) => (
+                            <Select
+                                value={kindOf(selection.id)}
+                                onValueChange={(value) => {
+                                    const kind = ARRIVAL_DOCUMENT_KINDS.find((item) => item === value);
+                                    if (kind !== undefined) setDocuments(documents.map((entry) => (entry.selection.id === selection.id ? { ...entry, kind } : entry)));
+                                }}
+                                disabled={frozen}
+                            >
+                                <SelectTrigger size="sm" aria-label={`Jenis ${selection.file.name}`} className="w-36"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    {ARRIVAL_DOCUMENT_KINDS.map((kind) => <SelectItem key={kind} value={kind}>{KIND_LABEL[kind]}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        )}
+                    />
+                    {incoming === null ? (
+                        <p className="text-xs text-muted-foreground">{DOCUMENT_HINT}</p>
+                    ) : (
+                        <p className="text-xs text-muted-foreground">
+                            {canOpenIncoming ? (
+                                <Link to="/qc/incoming/$slug" params={{ slug: incoming.slug }} aria-label={`Buka dokumen QC ${incoming.code}`} className="font-bold text-primary underline-offset-2 hover:underline">{`Dokumen QC ${incoming.code}`}</Link>
+                            ) : `Dokumen QC ${incoming.code}`}
+                            {INCOMING_STATUS_LABEL[incoming.status] ? ` · ${INCOMING_STATUS_LABEL[incoming.status]}` : ""}
+                        </p>
+                    )}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <InputForm control={form.control} name="sj_number" label="Nomor SJ" maxLength={100} disabled={frozen} error={form.formState.errors.sj_number} />
+                        <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" clearable disabled={frozen} error={form.formState.errors.sj_date} onClear={() => form.setValue("sj_date", "", { shouldDirty: true })} />
+                    </div>
+                    <SelectForm
+                        control={form.control}
+                        name="destination_warehouse_slug"
+                        label="Gudang tujuan"
+                        disabled={frozen}
+                        options={warehouses.options}
+                        placeholder="Pilih gudang tujuan"
+                        isLoading={warehouses.isLoading}
+                        error={warehouses.isError ? { message: WAREHOUSE_OPTIONS_ERROR } : form.formState.errors.destination_warehouse_slug}
+                        description={warehouses.emptyMessage ?? "Wajib diisi jika ada dokumen."}
+                    />
+                    {warehouses.isError && (
+                        <Button type="button" variant="outline" size="sm" className="-mt-2 self-start" onClick={warehouses.retry}>
+                            <RefreshCw className="size-4" aria-hidden />Coba lagi
+                        </Button>
+                    )}
+                </>
+            )}
+            {toDelete !== null && (
+                <TrackingDocumentDeleteDialog
+                    fileName={toDelete.file_name}
+                    open
+                    onOpenChange={(open) => { if (!open) setToDelete(null); }}
+                    pending={deleting.isPending}
+                    onRemove={(note) => deleting.remove({ attachmentSlug: toDelete.slug, note })}
+                />
+            )}
+        </section>
+    );
+}

@@ -12,6 +12,9 @@ import {
     type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
+import { QC_ARRIVAL_MAX_FILES } from "@erp/shared/qc/incoming/incoming.schema";
+import { ARRIVAL_DOCUMENT_KINDS, MAX_FILES_MESSAGE, type ArrivalDocument } from "@/features/qc/incoming/incoming-forms";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { TRACKING_TRANSPORT_OPTIONS } from "./tracking.labels";
 
 // Form values are strings: a date input holds "YYYY-MM-DD" or "", a quantity input holds text. The wire schemas of
@@ -115,8 +118,36 @@ export function productionFormToRequest(values: ProductionFormValues, expectedRe
 
 /* ─── Shipment ──────────────────────────────────────────────────────────── */
 
-export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }) =>
-    RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true })
+const selection = z.custom<QCFileSelection>(
+    (value) => typeof value === "object" && value !== null && "id" in value && typeof value.id === "string" && "file" in value && value.file instanceof File,
+    "File tidak valid",
+);
+const documentSchema = z.object({ selection, kind: z.enum(ARRIVAL_DOCUMENT_KINDS) });
+export const SHIPMENT_NOTE_REQUIRED_MESSAGE = "Catatan wajib diisi jika Tanggal Kirim atau ETA diubah";
+
+/** BR12: the form changes or clears a ship date or an ETA that the saved shipment already holds. */
+export function changesExistingDate(
+    values: { shipped_on: string; eta_date: string },
+    saved: ResponsePurchaseTrackingShipmentDTO | null,
+): boolean {
+    if (saved === null) return false;
+    return (["shipped_on", "eta_date"] as const).some((field) => {
+        const before = dateInputValue(saved[field]);
+        return before !== "" && values[field] !== before;
+    });
+}
+
+type ShipmentSchemaOptions = {
+    /** A completed PO: every change needs a note (correction). */
+    requireNote: boolean;
+    /** The saved shipment: a changed existing ship date or ETA needs a note (BR12). */
+    saved?: ResponsePurchaseTrackingShipmentDTO | null;
+    /** Active documents already stored: they count for the 5-document limit and for the BR3 rule. */
+    storedDocumentCount?: number;
+};
+
+export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCount = 0 }: ShipmentSchemaOptions) =>
+    RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true, reason: true })
         .extend({
             transport_choice: z.enum(TRANSPORT_CHOICES),
             other_transport_method: z.string().trim().max(30, "Maksimal 30 karakter"),
@@ -124,7 +155,13 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
             shipped_on: FormDateSchema,
             eta_date: FormDateSchema,
             items: z.array(z.object({ po_item_slug: z.string(), quantity: z.string() })),
-            reason: FormReasonSchema,
+            sj_number: optionalTextFrom(shipment.sj_number),
+            sj_date: FormDateSchema,
+            destination_warehouse_slug: z.string().trim(),
+            // The destination of a Kertas Tester item, keyed by PO item slug. "" keeps the shipment destination.
+            item_destinations: z.record(z.string(), z.string()),
+            documents: z.array(documentSchema),
+            note: optionalTextFrom(shipment.note),
         })
         .strip()
         .superRefine((value, ctx) => {
@@ -166,7 +203,20 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
                     });
                 }
             }
-            if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Catatan wajib diisi" });
+            // BR1, BR3: a shipment that holds a document (stored or new) needs the ship date and a destination.
+            const documentCount = value.documents.length + storedDocumentCount;
+            if (documentCount > QC_ARRIVAL_MAX_FILES) ctx.addIssue({ code: "custom", path: ["documents"], message: MAX_FILES_MESSAGE });
+            if (documentCount > 0 && value.shipped_on === "") {
+                ctx.addIssue({ code: "custom", path: ["shipped_on"], message: "Tanggal Kirim wajib diisi jika ada dokumen" });
+            }
+            if (documentCount > 0 && value.destination_warehouse_slug === "") {
+                ctx.addIssue({ code: "custom", path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib dipilih jika ada dokumen" });
+            }
+            // BR12: a changed existing ship date or ETA needs a note. A completed PO needs one for every change.
+            if (value.note === "") {
+                if (changesExistingDate(value, saved)) ctx.addIssue({ code: "custom", path: ["note"], message: SHIPMENT_NOTE_REQUIRED_MESSAGE });
+                else if (requireNote) ctx.addIssue({ code: "custom", path: ["note"], message: "Catatan wajib diisi" });
+            }
         });
 export type ShipmentFormValues = z.input<ReturnType<typeof shipmentFormSchema>>;
 
@@ -194,18 +244,28 @@ export function shipmentFormDefaults(
             const allocated = saved?.items.find((entry) => entry.po_item_slug === item.slug);
             return { po_item_slug: item.slug, quantity: allocated === undefined ? "" : String(allocated.quantity) };
         }),
-        reason: "",
+        sj_number: saved?.sj_number ?? "",
+        sj_date: dateInputValue(saved?.sj_date ?? null),
+        destination_warehouse_slug: saved?.destination?.slug ?? "",
+        item_destinations: Object.fromEntries(
+            (saved?.items ?? []).flatMap((entry) => (entry.destination ? [[entry.po_item_slug, entry.destination.slug] as const] : [])),
+        ),
+        documents: [],
+        // The note belongs to one save: a saved note is shown on the card, not put back in the form.
+        note: "",
     };
 }
 
+/** The wire body of a save that was sent, and the chosen files of that send. */
+type AttemptBody = WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> | WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO>;
+type AttemptFiles = { sj_files?: readonly QCFileSelection[]; packing_list_files?: readonly QCFileSelection[] };
+
 /**
- * The form of a restored pending attempt: the defaults with the fields the attempt sent put on top. A restored sheet
- * shows what a resend will send, and a form that unlocks after a rejected resend keeps the user's edits.
+ * The form of a restored pending attempt: the defaults with the fields the attempt sent put on top, and the files it
+ * sent in their areas. A restored sheet shows what a resend will send, and a form that unlocks after a rejected resend
+ * keeps the user's edits.
  */
-export function shipmentFormWithAttempt(
-    defaults: ShipmentFormValues,
-    body: WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> | WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO>,
-): ShipmentFormValues {
+export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: AttemptBody, files: AttemptFiles = {}): ShipmentFormValues {
     const values: ShipmentFormValues = { ...defaults };
     if (body.transport_method !== undefined) {
         const option = matchingTransportOption(body.transport_method);
@@ -216,32 +276,63 @@ export function shipmentFormWithAttempt(
     if (body.reference !== undefined) values.reference = body.reference ?? "";
     if (body.shipped_on !== undefined) values.shipped_on = body.shipped_on ?? "";
     if (body.eta_date !== undefined) values.eta_date = body.eta_date ?? "";
-    if (body.reason !== undefined) values.reason = body.reason;
+    if (body.sj_number !== undefined) values.sj_number = body.sj_number ?? "";
+    if (body.sj_date !== undefined) values.sj_date = body.sj_date ?? "";
+    if (body.destination_warehouse_slug !== undefined) values.destination_warehouse_slug = body.destination_warehouse_slug;
+    if (body.note !== undefined) values.note = body.note;
     const allocations = body.items;
     if (allocations !== undefined) {
         values.items = defaults.items.map((entry) => {
             const sent = allocations.find((allocation) => allocation.po_item_slug === entry.po_item_slug);
             return { po_item_slug: entry.po_item_slug, quantity: sent === undefined ? "" : String(sent.quantity) };
         });
+        values.item_destinations = Object.fromEntries(
+            allocations.flatMap((allocation) => (allocation.destination_warehouse_slug ? [[allocation.po_item_slug, allocation.destination_warehouse_slug] as const] : [])),
+        );
     }
+    values.documents = [
+        ...(files.sj_files ?? []).map((entry) => ({ selection: entry, kind: "SURAT_JALAN" as const })),
+        ...(files.packing_list_files ?? []).map((entry) => ({ selection: entry, kind: "PACKING_LIST" as const })),
+    ];
     return values;
 }
 
-function filledAllocations(values: ShipmentFormValues): Allocation[] {
+/** The two multipart parts of a save: Surat Jalan files and Packing List files, each in the order of the area. */
+export function splitShipmentDocuments(documents: readonly ArrivalDocument[]): { sj_files: QCFileSelection[]; packing_list_files: QCFileSelection[] } {
+    return {
+        sj_files: documents.filter((document) => document.kind === "SURAT_JALAN").map((document) => document.selection),
+        packing_list_files: documents.filter((document) => document.kind === "PACKING_LIST").map((document) => document.selection),
+    };
+}
+
+type ItemAllocation = Allocation & { destination_warehouse_slug?: string };
+
+/** An item destination goes on the wire only when it differs from the shipment destination. */
+function filledAllocations(values: ShipmentFormValues): ItemAllocation[] {
     return values.items.flatMap((entry) => {
         const quantity = parseQuantity(entry.quantity);
-        return quantity === null ? [] : [{ po_item_slug: entry.po_item_slug, quantity }];
+        if (quantity === null) return [];
+        const destination = values.item_destinations[entry.po_item_slug] ?? "";
+        const override = destination !== "" && destination !== values.destination_warehouse_slug.trim();
+        return [{ po_item_slug: entry.po_item_slug, quantity, ...(override ? { destination_warehouse_slug: destination } : {}) }];
     });
 }
 
-/** Sends the filled fields only. An unknown ETA stays out of the request. The arrival date comes only from Tandai Tiba. */
+/** Sends the filled fields only. An unknown ETA stays out of the request. The arrival date (ATA) comes only from `Terima Fisik`. */
 export function shipmentFormToCreateRequest(values: ShipmentFormValues): WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> {
     const reference = trimmed(values.reference);
+    const note = trimmed(values.note);
+    const sjNumber = trimmed(values.sj_number);
+    const destination = trimmed(values.destination_warehouse_slug);
     return {
         transport_method: transportMethodValue(values),
         ...(reference === null ? {} : { reference }),
         ...(values.shipped_on === "" ? {} : { shipped_on: values.shipped_on }),
         ...(values.eta_date === "" ? {} : { eta_date: values.eta_date }),
+        ...(sjNumber === null ? {} : { sj_number: sjNumber }),
+        ...(values.sj_date === "" ? {} : { sj_date: values.sj_date }),
+        ...(destination === null ? {} : { destination_warehouse_slug: destination }),
+        ...(note === null ? {} : { note }),
         items: filledAllocations(values),
     };
 }
@@ -251,13 +342,22 @@ function transportMethodValue(values: ShipmentFormValues): string {
     return TRACKING_TRANSPORT_OPTIONS.find((option) => option.value === values.transport_choice)?.label ?? values.transport_method.trim();
 }
 
-const allocationsEqual = (next: readonly Allocation[], saved: readonly ResponsePurchaseTrackingShipmentDTO["items"][number][]): boolean =>
-    next.length === saved.length &&
-    next.every((entry) => saved.some((item) => item.po_item_slug === entry.po_item_slug && item.quantity === entry.quantity));
+// The item destination a saved shipment holds: the slug of an override, or "" when the shipment destination applies.
+const savedItemDestination = (saved: ResponsePurchaseTrackingShipmentDTO, slug: string): string =>
+    saved.items.find((entry) => entry.po_item_slug === slug)?.destination?.slug ?? "";
+
+const allocationsEqual = (next: readonly ItemAllocation[], saved: ResponsePurchaseTrackingShipmentDTO): boolean =>
+    next.length === saved.items.length &&
+    next.every((entry) => {
+        const item = saved.items.find((candidate) => candidate.po_item_slug === entry.po_item_slug);
+        return item !== undefined && item.quantity === entry.quantity && (entry.destination_warehouse_slug ?? "") === savedItemDestination(saved, entry.po_item_slug);
+    });
 
 /**
  * Sends only the changed fields; a null clears an optional field and a changed item list replaces the whole set.
- * Returns null when nothing changed. The reason alone is not a change.
+ * A typed note is a change on its own (it stays editable after the receive, BR6). New files without another change
+ * repeat the destination, so the body still names a change for the shared schema (BR3 makes the destination required).
+ * Returns null when nothing changed.
  */
 export function shipmentFormToUpdateRequest(
     values: ShipmentFormValues,
@@ -272,16 +372,23 @@ export function shipmentFormToUpdateRequest(
     const dates = [
         ["shipped_on", saved.shipped_on],
         ["eta_date", saved.eta_date],
+        ["sj_date", saved.sj_date ?? null],
     ] as const;
     for (const [field, savedDate] of dates) {
         const next = orNull(values[field]);
         if (next !== orNull(dateInputValue(savedDate))) changes[field] = next;
     }
+    const sjNumber = trimmed(values.sj_number);
+    if (sjNumber !== (saved.sj_number ?? null)) changes.sj_number = sjNumber;
+    const destination = values.destination_warehouse_slug.trim();
+    if (destination !== "" && destination !== (saved.destination?.slug ?? "")) changes.destination_warehouse_slug = destination;
     const allocations = filledAllocations(values);
-    if (!allocationsEqual(allocations, saved.items)) changes.items = allocations;
+    if (!allocationsEqual(allocations, saved)) changes.items = allocations;
+    const note = trimmed(values.note);
+    if (note !== null) changes.note = note;
+    if (Object.keys(changes).length === 0 && values.documents.length > 0 && destination !== "") changes.destination_warehouse_slug = destination;
     if (Object.keys(changes).length === 0) return null;
-    const reason = trimmed(values.reason);
-    return { expected_revision: saved.revision, ...changes, ...(reason === null ? {} : { reason }) };
+    return { expected_revision: saved.revision, ...changes };
 }
 
 /** Adds the saved allocation back to the live shippable quantity while editing that shipment. */
@@ -304,7 +411,9 @@ function pathParts(path: ApiPath): Array<string | number> {
     return path.split(".").filter(Boolean).map((part) => (/^\d+$/.test(part) ? Number(part) : part));
 }
 
-const SHIPMENT_FIELDS: readonly string[] = ["transport_method", "reference", "shipped_on", "eta_date", "reason"];
+const SHIPMENT_FIELDS: readonly string[] = [
+    "transport_method", "reference", "shipped_on", "eta_date", "note", "sj_number", "sj_date", "destination_warehouse_slug",
+];
 const PRODUCTION_FIELDS: readonly string[] = [
     "stage", "planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date", "blocker_note", "reason",
 ];
@@ -320,13 +429,17 @@ export function shipmentFieldForApiPath(
     rows: ReadonlyArray<{ po_item_slug: string }>,
     transportChoice: ShipmentFormValues["transport_choice"] = "SEA",
 ): string | null {
-    const [head, position] = pathParts(path);
+    const parts = pathParts(path);
+    const [head, position] = parts;
+    // A file part belongs to the document area, whatever its index.
+    if (head === "sj_files" || head === "packing_list_files") return "documents";
     if (head === "items") {
         if (position === undefined) return "items";
         if (typeof position !== "number") return null;
         const slug = submittedSlugs[position];
         const row = slug === undefined ? -1 : rows.findIndex((entry) => entry.po_item_slug === slug);
-        return row === -1 ? null : `items.${row}.quantity`;
+        if (row === -1 || slug === undefined) return null;
+        return parts[2] === "destination_warehouse_slug" ? `item_destinations.${slug}` : `items.${row}.quantity`;
     }
     if (head === "transport_method" && pathParts(path).length === 1) {
         return transportChoice === "OTHER" ? "other_transport_method" : "transport_choice";
