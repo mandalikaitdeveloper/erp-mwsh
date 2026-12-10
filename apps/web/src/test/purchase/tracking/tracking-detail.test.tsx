@@ -100,6 +100,10 @@ vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", ()
         </div>
     ),
 }));
+vi.mock("@/features/purchase/tracking/components/tracking-remark-dialog", () => ({
+    TrackingRemarkDialog: ({ open, remark }: { open: boolean; remark: { text: string } | null }) =>
+        open ? <div role="dialog" aria-label="Ubah Keterangan" data-remark={remark?.text ?? ""} /> : null,
+}));
 vi.mock("@/features/purchase/tracking/components/tracking-shipment-sheet", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/features/purchase/tracking/components/tracking-shipment-sheet")>();
     return {
@@ -216,7 +220,7 @@ describe("TrackingDetail header and actions", () => {
         expect(within(header).getByText("Dipesan")).toBeTruthy();
         expect(within(header).getByText("Belum Dibayar")).toBeTruthy();
         expect(within(header).getByText("Supplier A")).toBeTruthy();
-        expect(within(header).getByRole("navigation", { name: "Bagian PO Tracking" }).querySelectorAll("a")).toHaveLength(3);
+        expect(within(header).getByRole("navigation", { name: "Bagian PO Tracking" }).querySelectorAll("a")).toHaveLength(4);
     });
 
     test("AC22: the section navigation says PO Tracking", () => {
@@ -333,11 +337,11 @@ describe("AC39: PO Tracking object page header", () => {
         expect(kpiCell(screen.getByRole("group", { name: "Ringkasan PO" }), "Dikirim").textContent).toBe("Tidak tersedia");
     });
 
-    test("AC39: the anchor navigation lists Item PO, Pengiriman and Riwayat Perubahan in this order", () => {
+    test("AC39: the anchor navigation lists Item PO, Keterangan, Pengiriman and Riwayat Perubahan in this order", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const links = within(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).getAllByRole("link");
-        expect(links.map((link) => link.textContent)).toEqual(["Item PO", "Pengiriman", "Riwayat Perubahan"]);
-        expect(links.map((link) => link.getAttribute("href"))).toEqual(["#tracking-items", "#tracking-shipments", "#tracking-changes"]);
+        expect(links.map((link) => link.textContent)).toEqual(["Item PO", "Keterangan", "Pengiriman", "Riwayat Perubahan"]);
+        expect(links.map((link) => link.getAttribute("href"))).toEqual(["#tracking-items", "#tracking-remark", "#tracking-shipments", "#tracking-changes"]);
     });
 });
 
@@ -1052,5 +1056,57 @@ describe("TrackingDetail access and refresh failures", () => {
     test("the heading is the focus fallback", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.getByRole("heading", { level: 1 }).hasAttribute("data-tracking-focus-fallback")).toBe(true);
+    });
+});
+
+describe("TrackingDetail Keterangan section (AC28, AC31, AC32)", () => {
+    const REMARK = { text: "Supplier minta DP 30% sebelum kirim", version: 2, updated_by: "rina@test.local", updated_at: "2026-12-14T03:00:00.000Z" };
+
+    test("lists Keterangan between Item PO and Pengiriman in the section navigation", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const nav = screen.getByRole("navigation", { name: "Bagian PO Tracking" });
+        expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["Item PO", "Keterangan", "Pengiriman", "Riwayat Perubahan"]);
+    });
+
+    test("shows the saved remark and who changed it (AC28)", () => {
+        detailState = ok(parseDetail({ remark: REMARK }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const section = document.getElementById("tracking-remark") as HTMLElement;
+        expect(within(section).getByText("Supplier minta DP 30% sebelum kirim")).toBeTruthy();
+        expect(section.textContent).toContain("rina@test.local");
+    });
+
+    test("shows the empty text when the PO has no remark", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Belum ada keterangan.")).toBeTruthy();
+    });
+
+    test("Ubah Keterangan opens the dialog with the saved remark", () => {
+        detailState = ok(parseDetail({ remark: REMARK }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("dialog", { name: "Ubah Keterangan" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Keterangan" }));
+        expect(screen.getByRole("dialog", { name: "Ubah Keterangan" }).getAttribute("data-remark")).toBe(REMARK.text);
+    });
+
+    test("offers no edit action to an account with the read key only (AC31)", () => {
+        writeGrant = false;
+        detailState = ok(parseDetail({ remark: REMARK }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Supplier minta DP 30% sebelum kirim")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Ubah Keterangan" })).toBeNull();
+    });
+
+    test("is read-only on a cancelled PO even for a writer (AC32)", () => {
+        detailState = ok(parseDetail({ status: "CANCELLED", remark: REMARK, capabilities: { mode: "READ_ONLY", can_write: false } }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Supplier minta DP 30% sebelum kirim")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Ubah Keterangan" })).toBeNull();
+    });
+
+    test("stays editable on a completed PO (correction mode)", () => {
+        detailState = ok(parseDetail({ status: "RECEIVED", capabilities: { mode: "CORRECTION", can_write: true } }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Ubah Keterangan" })).toBeTruthy();
     });
 });

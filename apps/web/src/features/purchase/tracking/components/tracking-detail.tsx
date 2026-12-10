@@ -30,6 +30,8 @@ import { TrackingChangesSection } from "./tracking-changes-section";
 import { TrackingItemsTable } from "./tracking-items-table";
 import { TrackingTotalsTiles } from "./tracking-totals-tiles";
 import { TrackingProductionDialog } from "./tracking-production-dialog";
+import { TrackingRemarkDialog } from "./tracking-remark-dialog";
+import { TrackingRemarkSection } from "./tracking-remark-section";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
 import { TrackingShipmentSheet } from "./tracking-shipment-sheet";
@@ -74,6 +76,7 @@ type DetailBodyProps = {
 function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry, retrying, shipmentEditor, onShipmentEditorChange, onShipmentEditorClose, slot, pendingShipment, onShipmentRefreshResult, savedRefreshFailed, savedRefreshRetrying, onRetrySavedRefresh }: DetailBodyProps) {
     // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
+    const [remarkOpen, setRemarkOpen] = useState(false);
     const writable = useTrackingWriteAccess(detail.capabilities);
     const mode = detail.capabilities.mode;
     const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => setEditing({ item, opener }), []);
@@ -111,7 +114,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 subtitle={<><span className="font-bold text-foreground">{detail.supplier.name}</span><span> · </span><span>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</span><span> · </span><span>{formatTrackingDate(detail.po_date)}</span></>}
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
                 actions={mode === "EDIT" && writable && pendingShipment === null && detail.items.some((item) => item.shippable_qty > 0) ? <Can perm={TRACKING_WRITE}><Button onClick={() => onShipmentEditorChange({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
-                sections={[{ id: "tracking-items", label: "Item PO" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
+                sections={[{ id: "tracking-items", label: "Item PO" }, { id: "tracking-remark", label: "Keterangan" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
                 navigationLabel="Bagian PO Tracking"
             />
 
@@ -140,6 +143,8 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
             </ObjectPageSection>
 
+            <ObjectPageSection id="tracking-remark" label="Keterangan"><TrackingRemarkSection remark={detail.remark ?? null} canEdit={writable} onEdit={() => setRemarkOpen(true)} /></ObjectPageSection>
+
             <ObjectPageSection id="tracking-shipments" label="Pengiriman"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable && pendingShipment === null} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => onShipmentEditorChange(slug ? { shipmentSlug: slug } : {})} savedRefreshFailed={savedRefreshFailed} savedRefreshRetrying={savedRefreshRetrying} onRetrySavedRefresh={onRetrySavedRefresh} /></ObjectPageSection>
             <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
 
@@ -155,6 +160,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                     restoreFocusTo={editing.opener}
                 />
             )}
+            {remarkOpen && <TrackingRemarkDialog open onOpenChange={setRemarkOpen} poSlug={poSlug} remark={detail.remark ?? null} capabilities={detail.capabilities} onReload={async () => (await reload()).remark ?? null} />}
             {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open slot={slot} otherAttemptPending={pendingShipment !== null && !attemptOpen} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorClose(shipmentEditor); }} />}
         </div>
     );

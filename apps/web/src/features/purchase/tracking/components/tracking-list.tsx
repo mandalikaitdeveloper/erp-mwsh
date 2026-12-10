@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PURCHASE_ORDER_CATEGORY_LABELS, purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
@@ -21,6 +22,7 @@ import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-s
 import { formatNumber } from "@/lib/utils";
 import { useTrackingList, useTrackingTableState } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
+import { formatTrackingDate } from "../tracking-format";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
@@ -50,6 +52,24 @@ function FollowUpCell({ row }: FollowUpCellProps) {
         </div>
     );
 }
+
+const EMPTY_CELL = "-";
+
+/** One line of the remark; a click opens the full text in a popover (BR23, DS-N04: no `title` tooltip). */
+function RemarkCell({ row }: FollowUpCellProps) {
+    const text = row.remark?.text ?? "";
+    if (text === "") return <span className="text-sm text-muted-foreground">{EMPTY_CELL}</span>;
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <button type="button" aria-label={`Keterangan ${row.po_number ?? row.slug}`} className="block max-w-56 truncate text-left text-sm text-foreground hover:underline">{text}</button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 whitespace-pre-wrap break-words text-sm">{text}</PopoverContent>
+        </Popover>
+    );
+}
+
+const dateCell = (date: Date | null | undefined): string => (date ? formatTrackingDate(date) : EMPTY_CELL);
 
 function emptyText(search: QueryPurchaseTrackingDTO): string {
     if (search.search) return "Tidak ada hasil untuk pencarian ini";
@@ -96,6 +116,9 @@ export function TrackingList() {
                 ),
             },
             { id: "payment", header: "Status Pembayaran", cell: ({ row }) => <PurchaseOrderPaymentStatusBadge status={row.original.payment_status} /> },
+            { id: "eta", header: "ETA", cell: ({ row }) => <span className="text-sm tabular-nums">{dateCell(row.original.eta_date)}</span> },
+            { id: "ata", header: "ATA", cell: ({ row }) => <span className="text-sm tabular-nums">{dateCell(row.original.ata_date)}</span> },
+            { id: "remark", header: "Keterangan", cell: ({ row }) => <RemarkCell row={row.original} /> },
             ...(showFollowUp ? [{ id: "follow_up", header: "Perlu Tindak Lanjut", cell: ({ row }: { row: { original: ResponsePurchaseTrackingRowDTO } }) => <FollowUpCell row={row.original} /> }] : []),
         ],
         [search, showFollowUp],
