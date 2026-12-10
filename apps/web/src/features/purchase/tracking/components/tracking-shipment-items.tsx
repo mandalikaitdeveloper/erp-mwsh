@@ -1,6 +1,7 @@
 import type { Control } from "react-hook-form";
 import type { ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
+import { SelectForm } from "@/components/ui/form/select";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
@@ -21,10 +22,18 @@ export type TrackingShipmentItemsProps = {
     /** Live totals and the saved allocation can disagree until a stale draft is reloaded. */
     isStale: boolean;
     disabled: boolean;
+    /**
+     * The destination of a Kertas Tester item (shipment-arrival BR13): the shipment destination or an FG warehouse. Null
+     * hides the column: the user cannot send documents, or no active warehouse list is loaded.
+     */
+    destinations: { shipmentDestination: string; rmOptions: ReadonlyArray<{ value: string; label: string }>; fgOptions: ReadonlyArray<{ value: string; label: string }> } | null;
 };
 
 /** One row per PO item. An empty quantity leaves the item out of the shipment. */
-export function TrackingShipmentItems({ control, items, liveItems, savedShipment, rowSlugs, isStale, disabled }: TrackingShipmentItemsProps) {
+export function TrackingShipmentItems({ control, items, liveItems, savedShipment, rowSlugs, isStale, disabled, destinations }: TrackingShipmentItemsProps) {
+    // Only a row with an active Kertas Tester pair has a destination of its own; the column shows when one exists.
+    const showDestination = destinations !== null && items.some((item) => item.paired_fg);
+    const rowOptions = destinations === null ? [] : [...destinations.rmOptions.filter((option) => option.value === destinations.shipmentDestination), ...destinations.fgOptions];
     return (
         <Table>
             <TableHeader>
@@ -33,6 +42,7 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                     <TableHead className="text-right tabular-nums">Kuantitas</TableHead>
                     <TableHead>Satuan</TableHead>
                     <TableHead className="text-right tabular-nums">Sisa dapat dikirim</TableHead>
+                    {showDestination && <TableHead>Tujuan</TableHead>}
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -65,6 +75,13 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                             </TableCell>
                             <TableCell className="text-sm">{item.unit ?? "—"}</TableCell>
                             <TableCell className="text-right tabular-nums">{isStale ? UNAVAILABLE : `${formatQuantity(shipmentItemShippableQty(live, savedShipment))}${item.unit ? ` ${item.unit}` : ""}`}</TableCell>
+                            {showDestination && (
+                                <TableCell className="whitespace-normal">
+                                    {item.paired_fg ? (
+                                        <SelectForm control={control} name={`item_destinations.${item.slug}`} label={`Tujuan ${item.rm.name}`} disabled={disabled} options={rowOptions} placeholder="Sama dengan Gudang tujuan" />
+                                    ) : <span className="text-muted-foreground">—</span>}
+                                </TableCell>
+                            )}
                         </TableRow>
                     );
                 })}

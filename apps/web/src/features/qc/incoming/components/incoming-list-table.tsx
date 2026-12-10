@@ -3,8 +3,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { INCOMING_STATUS } from "../../components/qc-labels";
 import { QCQty, QCStatusBadge, formatSjDate, formatSjNumber } from "../../components/qc-ui";
+import { formatShipmentEta, incomingStatusView } from "../incoming-status";
 
 type Row = ResponseQCIncomingDTO;
 
@@ -67,7 +67,7 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
       id: "status",
       header: "Pemeriksaan",
       cell: ({ row }) => {
-        const status = INCOMING_STATUS[row.original.status];
+        const status = incomingStatusView(row.original);
         return (
           <div className="flex flex-col gap-1">
             <QCStatusBadge label={status.label} tone={status.tone} />
@@ -77,6 +77,20 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
           </div>
         );
       },
+    },
+    {
+      id: "eta",
+      header: "ETA",
+      cell: ({ row }) => (
+        <div className="flex flex-col items-start gap-1">
+          <span data-testid="incoming-eta" className="text-sm tabular-nums text-foreground">{formatShipmentEta(row.original.shipment)}</span>
+          {typeof row.original.shipment?.overdue_days === "number" && (
+            <span className="inline-flex w-fit items-center rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">
+              Terlambat {row.original.shipment.overdue_days} hari
+            </span>
+          )}
+        </div>
+      ),
     },
     { id: "accepted", header: "Diterima", cell: ({ row }) => num(row.original.summary.accepted_qty) },
     {
