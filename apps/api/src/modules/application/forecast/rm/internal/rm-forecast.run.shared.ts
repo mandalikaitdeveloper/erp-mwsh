@@ -468,8 +468,19 @@ export const resolveEmptyBatchOutcome = ({
 
     if (isTargetedRun) throw new BadRequestError(message);
 
+    // No candidate and nothing skipped: there is no cause to name and no skip count to report.
+    if (skippedTotal === 0) {
+        return {
+            message: "Tidak ada RM yang direncanakan untuk di-run.",
+            processed_rm_count: 0,
+            processed_record_count: 0,
+            skipped_rm_count: 0,
+            skipped_items: [],
+        };
+    }
+
     return {
-        message: `${message} — ${skippedSkus.length + unreadableSkippedCount} RM dilewati, tidak ada yang diproses.`,
+        message: `${message} — ${skippedTotal} RM dilewati, tidak ada yang diproses.`,
         processed_rm_count: 0,
         processed_record_count: 0,
         skipped_rm_count: skippedSkus.length + unreadableSkippedCount,

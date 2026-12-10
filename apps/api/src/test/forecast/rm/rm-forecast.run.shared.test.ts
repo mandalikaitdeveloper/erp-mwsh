@@ -531,6 +531,22 @@ describe("resolveEmptyBatchOutcome", () => {
         expect(result).toMatchObject({ processed_rm_count: 0, processed_record_count: 0, skipped_rm_count: 2, skipped_items: ["RM-001", "RM-002"] });
     });
 
+    test("bulk run: names no skip count when no candidate exists and nothing was skipped", () => {
+        const result = resolveEmptyBatchOutcome({
+            isTargetedRun: false,
+            skippedSkus: [],
+            skippedReasons: new Map(),
+            anchor,
+        });
+        expect(result).toEqual({
+            message: "Tidak ada RM yang direncanakan untuk di-run.",
+            processed_rm_count: 0,
+            processed_record_count: 0,
+            skipped_rm_count: 0,
+            skipped_items: [],
+        });
+    });
+
     test("bulk run: returns a zero-processed success result when every item has ratio out of range", () => {
         const result = resolveEmptyBatchOutcome({
             isTargetedRun: false,
