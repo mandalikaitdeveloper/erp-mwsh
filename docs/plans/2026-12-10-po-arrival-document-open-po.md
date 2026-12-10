@@ -131,9 +131,9 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #75
+- Issues: contract #868, be #869, fe #870, docs #871, qa #872
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
