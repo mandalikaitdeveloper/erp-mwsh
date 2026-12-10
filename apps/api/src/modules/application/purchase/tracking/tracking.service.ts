@@ -4,7 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { auditIdentityOf, type AuditIdentity } from "../../../../lib/activity-logger.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, hashRequest } from "../../../../lib/idempotency.js";
-import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { listDestinationWarehouseOptions } from "../../../../lib/warehouse-destination.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -279,23 +279,9 @@ export const list = async (
 };
 
 // ─── Destination options ─────────────────────────────────────────────────────
-// The select of the Tandai Tiba dialog (BR12, BR13, AC29). It reads the Warehouse master without a Warehouse key:
-// active STANDARD warehouses of type RAW_MATERIAL (kind RM) or FINISH_GOODS (kind FG). The route guards are the access
-// check. The list feeds one select, so a hard cap bounds the read and there is no paging.
-const DESTINATION_OPTION_LIMIT = 100;
-
-export const listDestinationWarehouses = async (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> => {
-    const rows = await prisma.warehouse.findMany({
-        where: { stock_role: "STANDARD", deleted_at: null, type: { hasSome: ["RAW_MATERIAL", "FINISH_GOODS"] } },
-        select: { slug: true, name: true, type: true, stock_role: true, deleted_at: true },
-        orderBy: [{ name: "asc" }, { id: "asc" }],
-        take: DESTINATION_OPTION_LIMIT,
-    });
-    return rows.flatMap((row) => {
-        const kind = warehouseDestinationKind(row);
-        return kind ? [{ slug: row.slug, name: row.name, kind }] : [];
-    });
-};
+// The select of the Tandai Tiba dialog (BR12, BR13, AC29). The list is shared with the QC lookup (FS01-B1).
+export const listDestinationWarehouses = (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>
+    listDestinationWarehouseOptions();
 
 // ─── Detail ──────────────────────────────────────────────────────────────────
 export const detail = async (poSlug: string, actor: Actor, now: Date = new Date()): Promise<ResponsePurchaseTrackingDetailDTO> => {
