@@ -451,11 +451,20 @@ export const resolveEmptyBatchOutcome = ({
     const noUsageCount = skippedSkus.filter(
         (sku) => skippedReasons.get(sku) === "NO_ANCHOR_ISSUANCE",
     ).length;
-    const message = ratioOverflowCount === skippedSkus.length
-        ? `Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedSkus.length} RM)`
-        : noUsageCount === skippedSkus.length
+    // A readable SKU with no reason in the map is a corrupt item: it has no usage or ratio cause.
+    const unreadableDataCount = skippedSkus.length - ratioOverflowCount - noUsageCount;
+    const skippedTotal = skippedSkus.length + unreadableSkippedCount;
+    // E01 / Q3: claim one cause for all only when every skipped item has it; otherwise list each real cause.
+    const message = skippedTotal > 0 && ratioOverflowCount === skippedTotal
+        ? `Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedTotal} RM)`
+        : skippedTotal > 0 && noUsageCount === skippedTotal
           ? `Tidak ada pemakaian RM dari BOM atau RM issuance (anchor ${anchor.month}/${anchor.year})`
-          : `Tidak ada RM yang bisa di-run: ${noUsageCount} RM tanpa pemakaian di anchor ${anchor.month}/${anchor.year}, ${ratioOverflowCount} RM dengan system ratio di luar batas`;
+          : `Tidak ada RM yang bisa di-run: ${[
+              noUsageCount > 0 ? `${noUsageCount} RM tanpa pemakaian di anchor ${anchor.month}/${anchor.year}` : null,
+              ratioOverflowCount > 0 ? `${ratioOverflowCount} RM dengan system ratio di luar batas` : null,
+              unreadableDataCount > 0 ? `${unreadableDataCount} RM dilewati karena data item tidak terbaca` : null,
+              unreadableSkippedCount > 0 ? `${unreadableSkippedCount} item dilewati karena SKU tidak terbaca` : null,
+          ].filter((part): part is string => part !== null).join(", ")}`;
 
     if (isTargetedRun) throw new BadRequestError(message);
 
