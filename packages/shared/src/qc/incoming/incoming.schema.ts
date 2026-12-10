@@ -393,6 +393,8 @@ const QCIncomingItemResponseSchema = z.object({
   destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the PO item quantities of the one coverage source (receipt flow BR15).
   po_coverage: PurchaseItemQuantitiesSchema.optional(),
+  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
+  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
 
 // Condition balances, Goods Issue, handover, and supplier coverage stay separate (contract §7).

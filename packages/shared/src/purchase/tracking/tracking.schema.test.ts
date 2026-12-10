@@ -21,6 +21,7 @@ import {
   ResponsePurchaseTrackingArrivalSchema,
   ResponsePurchaseTrackingChangeListSchema,
   ResponsePurchaseTrackingDetailSchema,
+  ResponsePurchaseTrackingItemSchema,
   ResponsePurchaseTrackingListSchema,
   ResponsePurchaseTrackingProductionSchema,
   ResponsePurchaseTrackingDestinationWarehouseListSchema,
@@ -654,5 +655,37 @@ describe("tracking additive fields (receipt flow)", () => {
     expect(itemSchema.shape.open_qty.safeParse(50).success).toBe(true);
     expect(itemSchema.shape.open_qty.safeParse(-1).success).toBe(false);
     expect(itemSchema.shape.in_qc_qty.safeParse(undefined).success).toBe(true);
+  });
+});
+
+describe("tracking paired FG (part B, BR13)", () => {
+  const pair = { slug: "fg-tester", name: "Kertas Tester FG" };
+  const shipmentItem = { po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Kertas Tester", unit: "pcs", quantity: 600 };
+  const shipment = {
+    slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
+    is_shipped: true, overdue_days: null, missing_eta: true, revision: 1, items: [shipmentItem],
+    created_by: "buyer@example.test", updated_by: "buyer@example.test",
+    created_at: "2026-11-18T10:00:00.000Z", updated_at: "2026-11-18T10:00:00.000Z",
+  };
+
+  test("a shipment item carries the paired FG, null, or nothing", () => {
+    const parse = (item: object) => ResponsePurchaseTrackingShipmentSchema.parse({ ...shipment, items: [item] }).items[0]?.paired_fg;
+    expect(parse(shipmentItem)).toBeUndefined();
+    expect(parse({ ...shipmentItem, paired_fg: null })).toBeNull();
+    expect(parse({ ...shipmentItem, paired_fg: pair })).toEqual(pair);
+    expect(ResponsePurchaseTrackingShipmentSchema.safeParse({ ...shipment, items: [{ ...shipmentItem, paired_fg: { slug: "x" } }] }).success).toBe(false);
+  });
+
+  test("a PO item carries the paired FG, null, or nothing", () => {
+    const item = ResponsePurchaseTrackingItemSchema.parse;
+    const base = {
+      slug: "poi-1", rm: { slug: "rm-1", code: "RM-1", name: "Kertas Tester", uom: "PCS" }, unit: "pcs",
+      ordered_qty: 10, cancelled_qty: 0, net_ordered_qty: 10, shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null,
+      received_qty: 0, supplier_open_qty: 10, shippable_qty: 10, production: null,
+    };
+    expect(item(base).paired_fg).toBeUndefined();
+    expect(item({ ...base, paired_fg: null }).paired_fg).toBeNull();
+    expect(item({ ...base, paired_fg: pair }).paired_fg).toEqual(pair);
+    expect(ResponsePurchaseTrackingItemSchema.safeParse({ ...base, paired_fg: { name: "x" } }).success).toBe(false);
   });
 });
