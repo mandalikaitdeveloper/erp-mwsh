@@ -69,9 +69,11 @@ export function useIncomingEdit(slug: string) {
   });
 }
 
-export function useIncomingReceive(slug: string) {
+// A receive passes the dialog-open sessionId: a new open gets a new key, a retry in the same open reuses it (FS10).
+export function useIncomingReceive(slug: string, sessionId?: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.receive>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.receive(slug, { ...body, idempotency_key }),
+    fingerprint: sessionId === undefined ? undefined : (body) => ({ sessionId, body }),
     invalidates: () => [...own(slug), ...PURCHASE_KEYS],
     alsoInvalidate: invalidateAllRMStockCaches,
     reloads: () => own(slug),

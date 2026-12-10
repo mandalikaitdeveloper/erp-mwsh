@@ -389,6 +389,43 @@ describe("incoming idempotency and conflicts", () => {
         expect(keys[2]).not.toBe(keys[0]);
     });
 
+    it("AB3: a retry of the same receive in one dialog open sends the same key the first attempt sent", async () => {
+        const { wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useIncomingReceive("inc-1", "dialog-open-1"), { wrapper });
+        vi.mocked(incomingService.receive).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+        await act(async () => {
+            await result.current.mutateAsync(receiveVars).catch(() => undefined);
+        });
+        await act(async () => {
+            await result.current.mutateAsync(receiveVars);
+        });
+
+        const keys = vi.mocked(incomingService.receive).mock.calls.map(([, body]) => body.idempotency_key);
+        expect(keys).toHaveLength(2);
+        expect(keys[1]).toBe(keys[0]);
+    });
+
+    it("AB3: a receive after a failed attempt in a new dialog open sends a new key", async () => {
+        const { wrapper } = setupQueryClient();
+        let session = "dialog-open-1";
+        const { result, rerender } = renderHook(() => useIncomingReceive("inc-1", session), { wrapper });
+        vi.mocked(incomingService.receive).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+        await act(async () => {
+            await result.current.mutateAsync(receiveVars).catch(() => undefined);
+        });
+        session = "dialog-open-2";
+        rerender();
+        await act(async () => {
+            await result.current.mutateAsync(receiveVars);
+        });
+
+        const keys = vi.mocked(incomingService.receive).mock.calls.map(([, body]) => body.idempotency_key);
+        expect(keys).toHaveLength(2);
+        expect(keys[1]).not.toBe(keys[0]);
+    });
+
     it("reloads the detail and lists on 409 so the next attempt sends the current version", async () => {
         const { invalidate, wrapper } = setupQueryClient();
         const { result } = renderHook(() => useIncomingCancel("inc-1"), { wrapper });
