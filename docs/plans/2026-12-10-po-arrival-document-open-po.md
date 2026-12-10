@@ -185,3 +185,5 @@ Notes:
 | review-CODE be | r2 | codex:gpt-6-luna (medium), cli read-only | 498b89db9 | `.agents/prompt-review.md` CODE, delta | APPROVED, 0 open | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-be-r2.md`; F1 rejection confirmed |
 | review-CODE fe | r1 | codex:gpt-6-luna (medium), cli read-only, 3 slices | 9fe90d2fb | `.agents/prompt-review.md` CODE | REVISE, 2 medium (s2, s3); s1 APPROVED | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-fe-r1.md`; s2 F1 accepted, s3 F1 rejected (visual at T22) with a label fix |
 | hand-off BE | T12 | claude:opus (orchestrator) | 498b89db9 → 5b36f46cd | git merge --no-ff bugfix/po-arrival-document-open-po-be | done | no conflict; next ARC (records) after the fe hand-off |
+| fe | CR r1 fix | claude:haiku (Orca ctx_1070ae194d1b) | 9fe90d2fb → 230b4d143 → ae3779c74 | test:ui 537, test:logic 414, check:conventions (F003 advisory 433 lines), verify-greps | succeeded | orchestrator rerun: outcome test 9 pass |
+| review-CODE fe | r2 | codex:gpt-6-luna (medium), cli read-only | ae3779c74 | CODE, delta | REVISE, 1 medium (FT05) | `docs/reviews/2026-12-10-po-arrival-document-open-po-code-fe-r2.md` |
