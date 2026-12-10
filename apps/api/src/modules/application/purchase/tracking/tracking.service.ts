@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { auditIdentityOf, type AuditIdentity } from "../../../../lib/activity-logger.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, hashRequest } from "../../../../lib/idempotency.js";
+import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -44,6 +45,7 @@ import {
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingArrivalDTO,
     type ResponsePurchaseTrackingChangeListDTO,
+    type ResponsePurchaseTrackingDestinationWarehouseListDTO,
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingProductionDTO,
@@ -95,7 +97,7 @@ const poSelect = {
             rm_uom_snapshot: true,
             ordered_qty: true,
             cancelled_qty: true,
-            rm: { select: { slug: true } },
+            rm: { select: { slug: true, paired_fg: { select: { slug: true, name: true, deleted_at: true } } } },
         },
     },
 } satisfies Prisma.PurchaseOrderSelect;
@@ -119,7 +121,15 @@ const shipmentSelect = {
         orderBy: [{ po_item: { created_at: "asc" } }, { po_item: { slug: "asc" } }],
         select: {
             quantity: true,
-            po_item: { select: { slug: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true } },
+            po_item: {
+                select: {
+                    slug: true,
+                    rm_code_snapshot: true,
+                    rm_name_snapshot: true,
+                    rm_uom_snapshot: true,
+                    rm: { select: { paired_fg: { select: { slug: true, name: true, deleted_at: true } } } },
+                },
+            },
         },
     },
 } satisfies Prisma.PurchaseTrackingShipmentSelect;
@@ -268,20 +278,24 @@ export const list = async (
     });
 };
 
-// ─── QC warehouse options ────────────────────────────────────────────────────
-// The select of the Tandai Tiba dialog (receipt-flow BR17, AC22). It reads the Warehouse master without a Warehouse key,
-// so it returns slug and name of active QC_INCOMING rows only. The route guards are the access check.
-// The list feeds one select, so a hard cap bounds the read and there is no paging.
-const QC_WAREHOUSE_OPTION_LIMIT = 100;
+// ─── Destination options ─────────────────────────────────────────────────────
+// The select of the Tandai Tiba dialog (BR12, BR13, AC29). It reads the Warehouse master without a Warehouse key:
+// active STANDARD warehouses of type RAW_MATERIAL (kind RM) or FINISH_GOODS (kind FG). The route guards are the access
+// check. The list feeds one select, so a hard cap bounds the read and there is no paging.
+const DESTINATION_OPTION_LIMIT = 100;
 
-// T30: the removed contract type is replaced by this local shape until T31 replaces the route.
-export const listQcWarehouses = (): Promise<Array<{ slug: string; name: string }>> =>
-    prisma.warehouse.findMany({
-        where: { stock_role: "QC_INCOMING", deleted_at: null },
-        select: { slug: true, name: true },
+export const listDestinationWarehouses = async (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> => {
+    const rows = await prisma.warehouse.findMany({
+        where: { stock_role: "STANDARD", deleted_at: null, type: { hasSome: ["RAW_MATERIAL", "FINISH_GOODS"] } },
+        select: { slug: true, name: true, type: true, stock_role: true, deleted_at: true },
         orderBy: [{ name: "asc" }, { id: "asc" }],
-        take: QC_WAREHOUSE_OPTION_LIMIT,
+        take: DESTINATION_OPTION_LIMIT,
     });
+    return rows.flatMap((row) => {
+        const kind = warehouseDestinationKind(row);
+        return kind ? [{ slug: row.slug, name: row.name, kind }] : [];
+    });
+};
 
 // ─── Detail ──────────────────────────────────────────────────────────────────
 export const detail = async (poSlug: string, actor: Actor, now: Date = new Date()): Promise<ResponsePurchaseTrackingDetailDTO> => {

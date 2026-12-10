@@ -512,6 +512,19 @@ describe("T08: idempotency of the arrival", () => {
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
     });
 
+    test("S11: the same key with another destination answers 409 IDEMPOTENCY_CONFLICT and creates no second incoming", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const first = await seedDestination();
+        const other = await seedDestination();
+        const payload = arrivalBody(first);
+        await arrive(po.po_slug, shipment.slug, payload, ARRIVER);
+
+        await expect(arrive(po.po_slug, shipment.slug, { ...payload, destination_warehouse_slug: other }, ARRIVER))
+            .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await incomingsOf(po)).toHaveLength(1);
+    });
+
     test("the same key sent in parallel creates one incoming and one replay", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
