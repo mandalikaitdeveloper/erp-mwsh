@@ -66,7 +66,7 @@ one transaction, before any check that decides the write:
 |---|---|---|
 | Shipment create or edit (`purchase/tracking`) | PO → shipment → incoming (when linked) | PO status, shipment `revision`, incoming status `AWAITING_RECEIPT`, room (BR13) |
 | `Terima Fisik` (`qc/incoming` receive) | PO → shipment (when linked, new) → incoming | incoming status and `version`, PO `version`, ship date (BR15) |
-| QC `PATCH` and cancel of a linked incoming | PO → incoming | `tracking_shipment_id` is not null → 409 before any write (BR8, BR10) |
+| QC `PATCH` and cancel | PO → shipment (when linked) → incoming (the cancel keeps its present order; the `PATCH` adds the shipment lock) | `tracking_shipment_id` read again from the locked incoming row; not null → 409 before any write (BR8, BR10) |
 | Count, decision, correction (unchanged) | PO → incoming → lots | unchanged |
 | PO remark | PO | remark `version` |
 
@@ -78,6 +78,10 @@ result of the first: an edit after the receive gets 409 (BR6, X3). The sync of a
 increments the incoming `version`, so a receive sent with the version read before the edit gets
 409 `STALE_VERSION`, and the warehouse reloads the new quantities. File storage happens before the transaction; no lock is held
 during the upload.
+
+No path changes `tracking_shipment_id` after this release: the cancel that unlinked it is
+refused for linked incomings (BR10), so the link read under the lock stays true for the whole
+transaction.
 
 ## Cross-module calls
 

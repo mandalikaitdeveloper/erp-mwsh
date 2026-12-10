@@ -37,3 +37,24 @@ Limitations: Tidak menjalankan tests atau gates; review dokumen dan pembacaan ko
 
 Candidate lessons: none new (lock order and caller inventory are covered by existing rules D13 and
 the discovery checklist).
+
+# Round 2 — reviewed commit 572fb8a4b (delta e82b6c675..572fb8a4b)
+
+```text
+Verdict: REVISE
+Summary: F2 fixed. F1 not consistent: the lock rule for every write that touches a shipment has an exception for QC PATCH and cancel.
+Findings:
+- id: F1
+  severity: high
+  rule: D14
+  path: docs/modules/purchase/shipment-arrival/flow.md:62-70
+  evidence: QC PATCH/cancel lock only PO → incoming while receive and shipment edit lock PO → shipment → incoming; the guard does not say the link is re-read after the lock.
+  fix: Lock PO → shipment → incoming for QC PATCH/cancel of a linked incoming before refusing, or limit the rule and document why the PO lock is enough.
+Coverage: r1 dispositions; delta of README.md, api.md, flow.md; QC receive, cancel, patch lock sites.
+```
+
+## Dispositions (round 2)
+
+- F1 — accepted. flow.md: QC `PATCH` and cancel lock PO → shipment (when linked) → incoming, re-read
+  `tracking_shipment_id` from the locked row, and refuse before any write. Added why the link cannot
+  change inside the transaction (no unlink path after BR10).
