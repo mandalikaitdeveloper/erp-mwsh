@@ -570,6 +570,62 @@ describe("resolveEmptyBatchOutcome", () => {
             anchor,
         })).toThrow("system ratio di luar batas");
     });
+
+    // Q3: the cause named in an empty-batch message must be a real cause.
+    test("bulk run: names only the unreadable SKU count when every eligible row is corrupt and no SKU is readable", () => {
+        const result = resolveEmptyBatchOutcome({
+            isTargetedRun: false,
+            skippedSkus: [],
+            skippedReasons: new Map(),
+            anchor,
+            unreadableSkippedCount: 3,
+        });
+        expect(result.message).toContain("3 item dilewati karena SKU tidak terbaca");
+        expect(result.message).not.toContain("Semua RM dilewati");
+        expect(result.message).not.toContain("system ratio");
+        expect(result.message).not.toMatch(/\b0 RM/);
+        expect(result).toMatchObject({ processed_rm_count: 0, processed_record_count: 0, skipped_rm_count: 3, skipped_items: [] });
+    });
+
+    test("bulk run: names corrupt items with a readable SKU as unreadable data, not as a ratio or usage cause", () => {
+        const result = resolveEmptyBatchOutcome({
+            isTargetedRun: false,
+            skippedSkus: ["RM-001", "RM-002"],
+            skippedReasons: new Map(),
+            anchor,
+        });
+        expect(result.message).toContain("2 RM dilewati karena data item tidak terbaca");
+        expect(result.message).not.toContain("Semua RM dilewati");
+        expect(result.message).not.toContain("tanpa pemakaian");
+        expect(result.message).not.toContain("system ratio");
+        expect(result.message).not.toMatch(/\b0 RM/);
+        expect(result).toMatchObject({ skipped_rm_count: 2, skipped_items: ["RM-001", "RM-002"] });
+    });
+
+    test("bulk run: lists each real cause when a ratio skip and an unreadable SKU come together", () => {
+        const result = resolveEmptyBatchOutcome({
+            isTargetedRun: false,
+            skippedSkus: ["RM-001"],
+            skippedReasons: skippedFor("SYSTEM_RATIO_OUT_OF_RANGE", ["RM-001"]),
+            anchor,
+            unreadableSkippedCount: 2,
+        });
+        expect(result.message).toContain("1 RM dengan system ratio di luar batas");
+        expect(result.message).toContain("2 item dilewati karena SKU tidak terbaca");
+        expect(result.message).not.toContain("Semua RM dilewati");
+        expect(result.message).not.toMatch(/\b0 RM/);
+        expect(result.skipped_rm_count).toBe(3);
+    });
+
+    test("targeted run: still throws a BadRequestError that names the unreadable cause", () => {
+        expect(() => resolveEmptyBatchOutcome({
+            isTargetedRun: true,
+            skippedSkus: [],
+            skippedReasons: new Map(),
+            anchor,
+            unreadableSkippedCount: 1,
+        })).toThrow("1 item dilewati karena SKU tidak terbaca");
+    });
 });
 
 // ---- Database suites ----
