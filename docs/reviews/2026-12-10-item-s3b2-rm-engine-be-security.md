@@ -4,7 +4,7 @@ Scope: apps/api (`git diff 48310b0e8..HEAD -- apps/api`, HEAD 380b81acc; tasks T
 Skill: backend-security-review
 Findings: no high or medium finding. Two low findings: F1 (O1, S22/D14 integrity window of a run) and F2 (O3, S22 resource limit of the list read). O2 and O4 are "no finding". Details below.
 Remediation: none applied in this launch (the security launch fixes nothing; flow §7). Proposed fixes: F1 is a one-line `assertRmRunModeInactive(tx)` at the start of each chunk transaction; F2 is a cap or a short cache. The orchestrator gives each a disposition in the continuation launch.
-Re-review: pending. The first scan before the evidence commit printed "Security evidence file is required" (exit 1), as expected. The scan after the commit is recorded in the last section.
+Re-review: Read the whole be diff once and re-read the routes, `lockWritableItems`, the settings save, and the worker. The scan before the evidence commit printed "Security evidence file is required" (exit 1), as expected. `bun run check:security -- --base 48310b0e8 --head HEAD` after the commit: exit 0, "security-quality: PASS (41 changed files, 1 security scope(s))". No fix was applied in this launch, so F1 and F2 stay open as low findings until the orchestrator gives their disposition.
 Status: PASS
 
 ## Section result (route inventory)
@@ -155,4 +155,8 @@ Proposed fix: accept with a catalog-size note, or order in SQL for the page, or 
 
 ## Re-review scan output
 
-Pending: see the commit that follows this one.
+`bun run check:security -- --base 48310b0e8 --head HEAD` (after the evidence commit): exit 0.
+
+```
+security-quality: PASS (41 changed files, 1 security scope(s))
+```
