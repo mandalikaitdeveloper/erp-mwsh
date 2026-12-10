@@ -27,19 +27,23 @@ No finding at must-fix security level. Four conformance findings (all 🟡 low; 
    Evidence: `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` exits 1 with this one hit.
    Risk: a style and a11y rule break; the `frontend-verify` gate is red on this grep until it is fixed.
    Proposed fix: inside `PopoverTrigger asChild` use the shadcn `Button` (`variant="link"` or `ghost`, `size="sm"`) with the same `aria-label`, `max-w-56 truncate`.
+   Disposition: accepted. Fixed in 1cfb2f068: shadcn `Button` (`variant="link"`, `size="sm"`) inside `PopoverTrigger asChild`; `verify-greps.ts --include-ui` exits 0.
 2. **apps/web/src/features/purchase/tracking/components/tracking-shipment-documents.tsx:118 — delete gated by both document keys, the matrix names one (FS01)** · 🟡 low
    Evidence: `canDelete={canSend && !locked && deleting.ready}`; `canSend` = `qc:incoming:create` + PO category `receive` (`tracking-access.ts:51-53`).
    ui.md → Permission matrix: "Delete a stored document before receive (`qc:incoming:create`)". A user with the create key and no category receive key sees no delete control.
    Risk: UX only and over-restrictive (the API stays the authority; no bypass). Purchasing roles that hold both keys are not affected.
    Proposed fix: add `canDelete: has(PERMISSIONS.qc.incomingCreate)` to `useTrackingDocumentAccess` and pass it to `StoredDocuments`. Before the change, check the backend delete route for a category read key (incoming-detail.tsx:79 says every attachment write also needs it) and align the matrix text with it.
+   Disposition: accepted with a corrected fix. Fixed in 1cfb2f068: the backend delete checks `qc:incoming:create` plus the PO category read key (attachment.service.ts:78-82, attachment.route.ts:25), so `useTrackingDocumentAccess` returns `canDelete` = both keys, not the receive key. New UI test "F2" (create key + category read, no receive key, sees the delete; no category read, no delete): RED before, GREEN after.
 3. **apps/web/src/components/ui/dialog/dialog.confirm.tsx:87 — busy label is fixed `Memproses...`, ui.md → States says `Menghapus...`** · 🟡 low
    Evidence: `ConfirmDialog` takes no busy label; the delete dialog (`tracking-document-delete-dialog.tsx:33-40`) cannot set one. The test `tracking-shipment-documents.test.tsx` asserts `Memproses...`.
    Risk: wording mismatch only.
    Proposed fix: either add an optional `pendingLabel` prop to the shared `ConfirmDialog` (outside the FE track write scope: needs ARC or a shared-component task) and pass `Menghapus...`, or change ui.md → States to `Memproses...`.
+   Disposition: accepted as a doc change. The orchestrator amends ui.md → States to `Memproses...`. No code change.
 4. **docs/modules/purchase/shipment-arrival/ui.md → States, row `Dokumen tersimpan (sheet)` — loading and error cells have no component** · 🟡 low
    Evidence: the stored documents come in the shipment response (`saved.documents`), so the sheet has no own load state and shows no "Dokumen gagal dimuat. Coba lagi." (no match in `tracking-shipment-documents.tsx`).
    Risk: doc and code disagree (L230); the shipment sheet's own refresh-failed notice (`TrackingRefreshNotice`, form-body.tsx:302) covers the failure.
    Proposed fix: ARC amends ui.md States to say the sheet uses the shipment error and refresh notices.
+   Disposition: accepted as a doc change. The documents come with the shipment DTO, so the row has no own loading or error state. The orchestrator amends ui.md. No code change.
 
 ## Checked, no issue
 
@@ -105,6 +109,6 @@ N+1 / HTTP N+1: none (no API call per row; the delete no longer reads the incomi
 | States · delete busy `Menghapus...` | dialog.confirm.tsx:87 (`Memproses...`) | Gap: finding 3 |
 | States · Shipment sheet busy | form-body.tsx:376 (`Menyimpan...`) | PASS |
 
-Remediation: none applied in this launch (checkpoint). Findings 1–4 carry a proposed fix above; the user or ARC decides when they run.
-Re-review: `bun run --cwd apps/web typecheck` → exit 0; `bun run --cwd apps/web gate` → exit 0 (490 files, 4729 tests); `bun run check:parity` → exit 0 (0 error, 0 warn); `verify-greps.ts --include-ui` → exit 1 (finding 1 only).
+Remediation: findings 1 and 2 fixed in 1cfb2f068; findings 3 and 4 are doc changes by the orchestrator.
+Re-review: HEAD 1cfb2f068 (after the fix commit): `bun run --cwd apps/web gate` → exit 0 (490 files, 4729 tests); `test:ui src/test/purchase/tracking` → exit 0; `test:ui src/test/qc/incoming` → exit 0; `verify-greps.ts --include-ui` → exit 0; `bun run check:parity` → exit 0.
 Status: PASS
