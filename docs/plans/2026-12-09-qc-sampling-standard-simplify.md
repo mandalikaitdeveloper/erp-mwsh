@@ -240,6 +240,27 @@ Deviations recorded for the records task (T21):
 - Deploy note: an access token keeps its permission list for up to 900 s, so a role that held
   `qc:sampling-standard:manage` gets the three new keys at its next token refresh.
 
+## Addendum 2026-12-10 — merge `main` after PR #879
+
+PR #879 (PO arrival document, DIRECT lots) merged into `main` on 2026-12-10. This branch is 151 commits
+behind `main`, and the merge has 10 conflicts. The user approved these choices on 2026-12-10: the PR
+stays on base `main` (a staging back-merge follows in its own PR), the migrations get a timestamp after
+`20261210082458`, the CODE branch reviewer is codex:gpt-6-luna medium, and the finish is a push to the
+PR branch with the PR kept as a draft until QA sign-off.
+
+Positions: `SA=mikaeladityan; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=mikaeladityan`
+(`bun run team:whoami`, 2026-12-10). Executor: claude:claude-opus-5-5 (this session, inline).
+
+| ID | Track | Owner | Work | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T27 | merge | ARC | Merge `origin/main`. Resolve the 10 conflicts. Keep the DIRECT lot behavior of #879 and the default version and version choice of this branch. Rename the two migrations to `20261210090000_…` and `20261210090100_…`. Renumber the branch lessons L505–L516 to L508–L519 and update their references | conflict files; `apps/api/prisma/migrations/`; `docs/lessons/`; references in `docs/plans/`, `docs/reviews/`, `docs/modules/` | `backend-dev-flow`, `frontend-dev-flow`, `backend-database` | `git diff --check`; no conflict marker (`rg -n '^(<<<<<<<\|>>>>>>>)'`); `bunx prisma validate`; migrate status dev and test after `migrate reset` of the branch test database | T22 |
+| T28 | be | BE | Adapt the DIRECT lot paths of #879 (count, decision, correction) to `readDefaultSamplingStandard` and the per-lot version choice. Add a failing test first: a DIRECT lot decision with `sampling_standard_slug` stores the chosen version, `was_default` false, and the reason | `apps/api/src/modules/application/qc/incoming/incoming.service.ts`; `apps/api/src/test/qc/incoming/` | `backend-endpoint`, `backend-testing` | RED then GREEN of the new test; `bun run --cwd apps/api test src/test/qc` green; API gate green | T27 |
+| T29 | fe | FE | Combine the receive slot of #879 and `useIncomingDecisionRecovery` of this branch in `incoming-detail.tsx`. Keep FS12-1 (receive attempt outlives the dialog) and the decision recovery of L472 | `apps/web/src/features/qc/incoming/`; `apps/web/src/test/qc/incoming/` | `frontend-forms`, `frontend-testing` | web gate green; `test:ui` qc/incoming green; logic tests of both PRs green | T27 |
+| T30 | verify | ARC | Full baseline on the merge result (O7 baseline) | – | `backend-verify`, `frontend-verify` | the backend and frontend Definition of done in `AGENTS.md`, `test:migration`, `check:parity --strict`, `check:security` | T28, T29 |
+| T31 | review | ARC | Whole-branch CODE review (O7), slices of five files or less in parallel, then the security delta of T27–T29 | `docs/reviews/2026-12-10-qc-sampling-standard-simplify-code-branch-r<n>.md` | `.agents/prompt-review.md` | codex:gpt-6-luna medium `APPROVED`; security evidence PASS | T30 |
+
+Then T23–T26 (QA) run as planned, and `branch-finish` pushes to `feature/qc-sampling-standard-simplify`.
+
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
