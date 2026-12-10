@@ -114,7 +114,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-11, A1–A5 included)
 - Transport: `orca` (Orca chat, `orca-provider-exec`); reviewers as Orca workers in a detached review worktree (L274)
 - Orchestrator: `claude:opus` (this Orca chat)
 - Doc author: `claude:opus` (orchestrator; SA and ARC)
@@ -135,9 +135,9 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #76
+- Issues: contract #883, be #884, fe #885, docs #886, qa #887
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
@@ -152,3 +152,4 @@ Notes:
 | self-review ARC | T5 | claude:opus | eb65bcfb2 | plan checklist + `plan-checks.md` greps (callers of the arrival route, service, `reopenArrivalShipment`; PO deletes for the Restrict FK; test globs of `test:ui` and `test:logic`; file existence; rule IDs) | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; each AC of the README maps to a task Verification; no path in two tracks (T8/T10 same track, N5); every api.md endpoint has a ui.md consumer |
 | review PLAN r1 | – | codex:gpt-6-luna high | e456b398d | Orca dispatch ctx_d53fed68c038 | 0 | REVISE: F1 medium AC21 has no UI test; accepted: AC21 added to T15 and T16, AC5, AC7, AC8 UI tests added to T15 |
 | review PLAN r2 | – | codex:gpt-6-luna high | 959ef57aa | Orca dispatch ctx_2ad39d54ced3 | 0 | APPROVED; `docs/reviews/2026-12-11-qc-arrival-single-form-plan-r1.md` |
+| start bundle | – | user | aa3c94837 | design + plan + A1–A5 approved; mode 1 | 0 | user answer 2026-12-11; GitHub milestone #76, issues #883–#887 |
