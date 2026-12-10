@@ -383,7 +383,7 @@ function DataTableView<TData, TValue>({
             )}
 
             {/* MAIN TABLE CONTAINER */}
-            <div className="relative overflow-hidden rounded border border-border bg-card shadow-sm">
+            <div className="relative isolate overflow-hidden rounded border border-border bg-card shadow-sm">
                 {/* Floating Selection toolbar */}
                 {renderSelectedActions && effectiveSelectedCount > 0 && (
                     <div className="absolute left-14 top-16 z-50 animate-in fade-in slide-in-from-left-4 duration-300 pointer-events-none">
