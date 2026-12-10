@@ -273,7 +273,7 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
         },
         supplier: { slug: row.po.supplier.slug, code: row.po.supplier.code, name: row.po.supplier.name },
         sj_number: row.sj_number,
-        sj_date: dateOnly(row.sj_date),
+        sj_date: row.sj_date ? dateOnly(row.sj_date) : null,
         received_on: row.received_on ? dateOnly(row.received_on) : null,
         qc_warehouse: row.qc_warehouse,
         destination_warehouse: row.destination_warehouse,

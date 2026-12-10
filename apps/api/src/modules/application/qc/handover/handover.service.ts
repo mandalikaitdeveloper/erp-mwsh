@@ -22,6 +22,7 @@ import {
     isConcurrentUniqueViolation,
     lockLots,
     lotReferenceSelect,
+    receivedSjOf,
     nextQcNumbers,
     postingConflict,
     qcNotFound,
@@ -897,8 +898,8 @@ export const printData = async (slug: string, actor: QCActor): Promise<ResponseQ
         po_number: item.lot.incoming.po.po_number,
         incoming_slug: item.lot.incoming.slug,
         incoming_number: item.lot.incoming.incoming_number,
-        sj_number: item.lot.incoming.sj_number,
-        sj_date: dateOnly(item.lot.incoming.sj_date),
+        sj_number: receivedSjOf(item.lot.incoming).sj_number,
+        sj_date: dateOnly(receivedSjOf(item.lot.incoming).sj_date),
     }]));
     return {
         handover: mapHandover(row),

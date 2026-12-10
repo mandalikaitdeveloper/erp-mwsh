@@ -325,6 +325,7 @@ const REPORT_COLUMNS: Record<ReportColumn, { label: string; cell: (row: Material
     rm_name: { label: "Nama RM", cell: (row) => row.rm_name },
     uom: { label: "Satuan", cell: (row) => row.uom },
     stock: { label: "Stok", cell: (row) => row.stock },
+    in_qc: { label: "Di QC", cell: (row) => row.in_qc ?? null },
     open_po: { label: "Open PO", cell: (row) => row.open_po },
     total_need: { label: "Total Kebutuhan", cell: (row) => row.total_need },
     recommendation: { label: "Rekomendasi", cell: (row) => row.recommendation },

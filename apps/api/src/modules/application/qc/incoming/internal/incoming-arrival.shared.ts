@@ -96,8 +96,10 @@ export type ArrivalIncomingInput = {
     shipment: Pick<LockedArrivalShipment, "id" | "slug" | "reference">;
     items: ReadonlyArray<{ po_item_slug: string; quantity: Prisma.Decimal }>;
     qc_warehouse_slug: string;
-    sj_number: string;
-    sj_date: string;
+    /** The SJ number, or null when the arrival has none (BR2). */
+    sj_number: string | null;
+    /** The SJ date (YYYY-MM-DD), or null when the arrival has none (BR2). */
+    sj_date: string | null;
     notes?: string | undefined;
     /** The ship date (YYYY-MM-DD) that the arrival itself set, or null when the shipment already had one. */
     shipped_on_set: string | null;
@@ -155,7 +157,7 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
     const qcWarehouseId = await resolveArrivalQcWarehouse(tx, input.qc_warehouse_slug);
     await assertArrivalRoom(tx, items, requested);
 
-    const sjNumber = input.sj_number.trim();
+    const sjNumber = input.sj_number?.trim() || null;
     const incoming = await tx.qCIncoming.create({
         data: {
             id: input.incomingId,
@@ -165,7 +167,7 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             tracking_shipment_id: input.shipment.id,
             qc_warehouse_id: qcWarehouseId,
             sj_number: sjNumber,
-            sj_date: new Date(`${input.sj_date}T00:00:00.000Z`),
+            sj_date: input.sj_date ? new Date(`${input.sj_date}T00:00:00.000Z`) : null,
             notes: input.notes?.trim() || null,
             // BR1 at the database: the deferred trigger of the migration refuses a commit without an active Surat Jalan file (D13).
             sj_document_required: true,
@@ -195,7 +197,7 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             owner_type: "INCOMING" as const,
             incoming_id: incoming.id,
             document_type: item.kind,
-            title: `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber}`.slice(0, 120),
+            title: `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"}${sjNumber ? ` ${sjNumber}` : ""}`.slice(0, 120),
             file_key: item.key,
             original_name: item.name.slice(0, 255),
             mime_type: item.mime,

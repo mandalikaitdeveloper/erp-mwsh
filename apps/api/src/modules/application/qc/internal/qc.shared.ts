@@ -359,6 +359,17 @@ export async function lockLotsWithIncomings(tx: QCClient, lotIds: readonly strin
     return lockLots(tx, unique);
 }
 
+/**
+ * SJ number and date of an incoming past the receive. The CHECK qc_incomings_sj_after_receipt_check refuses
+ * a NULL here (data.md I1), so a NULL means a broken invariant: answer 500, never cast.
+ */
+export const receivedSjOf = (incoming: { sj_number: string | null; sj_date: Date | null }): { sj_number: string; sj_date: Date } => {
+    if (incoming.sj_number === null || incoming.sj_date === null) {
+        throw new AppError("Nomor atau tanggal SJ penerimaan tidak tersimpan. Hubungi administrator.", 500, "QC_SJ_DATA_MISSING");
+    }
+    return { sj_number: incoming.sj_number, sj_date: incoming.sj_date };
+};
+
 // ─── Lot reference for issue and handover responses ──────────────────────────
 export const lotReferenceSelect = {
     id: true,
@@ -392,7 +403,7 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
     incoming_number: lot.incoming.incoming_number,
     po_slug: lot.incoming.po.slug,
     po_number: lot.incoming.po.po_number,
-    sj_number: lot.incoming.sj_number,
+    sj_number: receivedSjOf(lot.incoming).sj_number,
     rm: {
         slug: lot.incoming_item.po_item.rm.slug,
         code: lot.incoming_item.po_item.rm_code_snapshot ?? lot.incoming_item.po_item.rm.barcode,

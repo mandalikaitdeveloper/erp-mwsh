@@ -832,7 +832,7 @@ const runArriveShipment = async (
     actor: Actor,
     files: ArrivalFilesInput,
 ): Promise<ArrivalResult> => {
-    const sjNumber = body.sj_number.trim();
+    const sjNumber = body.sj_number?.trim() || null;
     const notes = body.notes?.trim() || undefined;
     const entries = checkArrivalFiles(files);
 
@@ -868,7 +868,7 @@ const storeAndArrive = async (
     shipmentSlug: string,
     body: RequestPurchaseTrackingArrivalDTO,
     actor: Actor,
-    input: { hash: string; sjNumber: string; notes: string | undefined; read: Awaited<ReturnType<typeof readArrivalFiles>> },
+    input: { hash: string; sjNumber: string | null; notes: string | undefined; read: Awaited<ReturnType<typeof readArrivalFiles>> },
 ): Promise<ArrivalResult> => {
     const { hash, sjNumber, notes, read } = input;
     // The unlocked read keeps a closed PO, a missing, arrived, or changed shipment away from storage. The checks under the
@@ -892,7 +892,7 @@ const storeAndArrive = async (
     return { arrival: outcome.result, replayed: outcome.replayed };
 };
 
-type ArrivalRun = { hash: string; sjNumber: string; notes: string | undefined; incomingId: string; storedFiles: readonly StoredArrivalFile[] };
+type ArrivalRun = { hash: string; sjNumber: string | null; notes: string | undefined; incomingId: string; storedFiles: readonly StoredArrivalFile[] };
 
 const executeArrival = (poSlug: string, shipmentSlug: string, body: RequestPurchaseTrackingArrivalDTO, actor: Actor, input: ArrivalRun) => {
     const { sjNumber, notes } = input;
@@ -927,7 +927,7 @@ const executeArrival = (poSlug: string, shipmentSlug: string, body: RequestPurch
                 items: allocations.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
                 qc_warehouse_slug: body.qc_warehouse_slug,
                 sj_number: sjNumber,
-                sj_date: body.sj_date,
+                sj_date: body.sj_date ?? null,
                 notes,
                 shipped_on_set: shippedOnSet,
                 actor: { id: actor.id, email: identity.email },
