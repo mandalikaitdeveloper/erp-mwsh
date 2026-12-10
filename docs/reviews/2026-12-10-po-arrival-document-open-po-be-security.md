@@ -157,12 +157,12 @@ Skill: backend-security-review
 Reviewed HEAD: 57be34d49
 
 Scope: apps/api (purchase/tracking, purchase/internal, qc/incoming, qc/internal, qc/handover, qc/issue, lib/warehouse-destination.ts, lib/stock-ledger.ts use)
-Findings: 2, both Low. Severity count: High 0, Medium 0, Low 2. Fixed: 0. Open: 2 (Status: OPEN).
+Findings: 2, both Low. Severity count: High 0, Medium 0, Low 2. Fixed: 2 (commit ba319ed0e, dispatch BE-B fix). Open: 1 path of BE-B-02 (handover pair, see the disposition).
 - BE-B-01 Low: hand-thrown 500 with a custom code (E rule). `apps/api/src/modules/application/qc/internal/direct-stock.shared.ts:33` (`QC_LOT_DESTINATION_MISSING`).
 - BE-B-02 Low: the Kertas Tester pair check reads `deleted_at` only, not the FG `status`. `apps/api/src/modules/application/qc/incoming/incoming.service.ts` (`resolveReceiveDestinations`, the `pairedRmIds` set) and `apps/api/src/modules/application/qc/handover/internal/fg-pair.shared.ts:44`.
 - Verification item (not counted): `postDirectStock` locks its warehouses in entry order, not sorted by id (`direct-stock.shared.ts:69`). See the verification item below.
 
-Remediation: none in this checkpoint. T35 does not fix findings. The owner of the change fixes BE-B-01 and decides BE-B-02.
+Remediation: commit ba319ed0e (`fix(qc): destination lookup out of src/lib, lock DIRECT destinations, active pair check, internal error`). BE-B-01 and the arrival and receive paths of BE-B-02 are fixed, each test first. See the dispositions below.
 
 ## Scope of the walk
 
@@ -183,7 +183,7 @@ Routes reviewed (new or changed in the diff):
 - Evidence: `throw new AppError("Lot belum memiliki gudang tujuan", 500, "QC_LOT_DESTINATION_MISSING")`. The message leaks no data. The rule `.agents/skills/backend-dev-flow/references/errors.md` forbids a hand-thrown 500. This is the same class as BE-SEC-02 of Part A. The helper runs on the DIRECT receive, count, decision, correction, handover, and issue paths, so a broken row turns those requests into 500 responses.
 - Impact: availability and error-rule drift. Not a data exposure. The database does not yet guarantee `destination_warehouse_id` on a DIRECT lot (the receive sets it in code).
 - Fix: throw a plain `Error` with an internal message after the guard, and let `errorHandler` render the generic 500. Or add a CHECK constraint (owner decision, D13) and keep the guard.
-- Disposition: OPEN. Fix in the next round of the be track (T35 does not fix).
+- Disposition: ACCEPTED, fixed in ba319ed0e. `directTargets` throws a plain `Error`; `errorHandler` answers the generic 500. Test: `incoming.direct-lot-destination.test.ts` (RED first: the route answered the internal text; GREEN after).
 
 ### BE-B-02 Low: pair check ignores FG status
 
@@ -191,7 +191,14 @@ Routes reviewed (new or changed in the diff):
 - Evidence: both checks use `paired_fg_id` and `paired_fg.deleted_at === null` only. `FGStatus` (`schema.prisma:422`) also holds `PENDING`, `DISCONTINUE`, and `NEW_LAUNCHING`. An FG with status `DISCONTINUE` can still receive a DIRECT Kertas Tester quantity (BR14 says "FG aktif").
 - Impact: stock of a discontinued FG can grow through a new receipt. The definition of "active pair" in `handover-to-fg` predates this diff, so the rule is consistent with the older flow. The gap is in the definition, not in the new code.
 - Fix: decide the definition with the owner. Either keep "not deleted" (and state it in `data.md`), or add `status` in the (ACTIVE) set to both checks and to the arrival check.
-- Disposition: OPEN. Owner decision needed before the fix.
+- Disposition: ACCEPTED, fixed in ba319ed0e for the arrival override and the receive. The active set is ACTIVE, FAVOURITE, NEW_LAUNCHING; PENDING and DISCONTINUE are refused. The set is my reading of FG_STATUS, not an approved rule: the owner confirms it. Test: `incoming.direct-destination.test.ts` (RED first for PENDING, DISCONTINUE at arrival and receive; deleted pair refused).
+- Still open: `resolvePairedFgs` (`handover/internal/fg-pair.shared.ts:44`) was not changed. It still checks `deleted_at` only. It serves the DIRECT lot posting of counts, decisions, and issues. This dispatch scope excluded it. Owner decision and a follow-up fix are needed.
+
+## Dispositions added in the fix dispatch
+
+- beb-s1 (A08): the destination list moved to `qc/internal/destination-warehouse.shared.ts`. `src/lib/warehouse-destination.ts` keeps only the pure `warehouseDestinationKind`.
+- beb-s2 (D14): a DIRECT receive locks every distinct destination in sorted id order inside the transaction (`resolveReceiveDestinations`, already in place). The role and kind are read after the lock. New: a row without a QC change must keep the kind of its arrival (`stored_kind`), else `WAREHOUSE_STOCK_ROLE_INVALID`. Tests: QC_INCOMING, deleted, and FG-only after the arrival are refused and post nothing.
+- beb-s3 (T01): the forecast test asserts `in_qc_quantity` is present and 0.
 
 ## Verification item (not counted)
 
@@ -248,4 +255,4 @@ Routes reviewed (new or changed in the diff):
 
 ## Status
 
-Status: OPEN (2 Low findings, both without a fix yet: BE-B-01 technical, BE-B-02 owner decision). Part A status stays as written above.
+Status: OPEN. BE-B-01 is fixed. BE-B-02 is fixed for the arrival override and the receive; the handover pair path (`resolvePairedFgs`) stays open with an owner decision. Part A status stays as written above.
