@@ -428,6 +428,12 @@ export const findEligibleItemsForRun = async (
     return { items, skippedItemIds, skippedSkus, unreadableSkippedCount: skippedItemIds.length - skippedSkus.length };
 };
 
+/** BR22: the skipped count includes items whose SKU is unreadable; the message names them so the count matches the list. */
+export const buildRmRunSuccessMessage = (processedRecordCount: number, unreadableSkippedCount: number): string => {
+    const base = `Forecast RM berhasil disimpan: ${processedRecordCount} record.`;
+    return unreadableSkippedCount > 0 ? `${base} ${unreadableSkippedCount} item dilewati karena SKU tidak terbaca.` : base;
+};
+
 // When every candidate got skipped, a targeted run (single item_id) has nowhere else to report the failure but an
 // error — the user asked for one specific item and it can't be forecasted. A bulk run has no single target to
 // blame: skipping everyone is a valid outcome (e.g. a fresh anchor month with no issuance yet), not a system
@@ -992,7 +998,7 @@ export const runRmForecast = async (
     }
 
     return {
-        message: `Forecast RM berhasil disimpan: ${processedRecordCount} record.`,
+        message: buildRmRunSuccessMessage(processedRecordCount, unreadableSkippedCount),
         processed_rm_count: processedItemCount,
         processed_record_count: processedRecordCount,
         skipped_rm_count: skippedSkus.length + unreadableSkippedCount,

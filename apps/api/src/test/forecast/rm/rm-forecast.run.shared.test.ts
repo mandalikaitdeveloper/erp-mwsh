@@ -10,6 +10,7 @@ import {
     readRmPreviousModels,
     runRmForecast,
     resolveEmptyBatchOutcome,
+    buildRmRunSuccessMessage,
     type ForecastRmSkipReason,
     type RmRunLookupDb,
     type RunForecastRmRequest,
@@ -322,6 +323,13 @@ describe("findEligibleItemsForRun", () => {
             skipped_rm_count: 1,
             skipped_items: ["SKU-CORRUPT"],
         });
+    });
+
+    test("BR22: the success message counts the skipped items whose SKU cannot be read, and only then", () => {
+        expect(buildRmRunSuccessMessage(12, 1)).toBe(
+            "Forecast RM berhasil disimpan: 12 record. 1 item dilewati karena SKU tidak terbaca.",
+        );
+        expect(buildRmRunSuccessMessage(12, 0)).toBe("Forecast RM berhasil disimpan: 12 record.");
     });
 
     test("rejects a run whose last period passes year 2100 before any query", async () => {
