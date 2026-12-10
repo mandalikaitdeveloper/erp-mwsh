@@ -13,7 +13,7 @@ The confirmed-save refresh of `apps/web/src/features/purchase/tracking/use.track
 
 ## Rule
 
-A save refresh targets only reads that stay mounted after the dialog or sheet closes; a read owned by the closing dialog gets `gcTime: 0` instead, so its next open reads fresh.
+A save refresh targets only reads that stay mounted after the dialog or sheet closes.
 
 ## Guard
 

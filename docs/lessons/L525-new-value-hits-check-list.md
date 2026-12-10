@@ -13,7 +13,7 @@ The first save of the PO remark answered 500. The change journal row with `targe
 
 ## Rule
 
-Before a design adds a new value to a text column, grep `apps/api/prisma/migrations/` for a CHECK on that column; a CHECK `IN (...)` list needs a migration in the contract lock.
+Before a design adds a value to a text column, grep the migrations for a CHECK on that column.
 
 ## Guard
 
