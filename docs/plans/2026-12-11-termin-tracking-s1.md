@@ -123,8 +123,8 @@ the routes mount under the existing `po.route.ts` → `payment-term.route.ts`.
 - QA report: `docs/qa/2026-12-11-termin-tracking-s1.md` (black box AC1–AC15, white box BR1–BR13, AB1–AB3, AB5)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `bdd3650b8`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): feature Redis `redis-server --port 6383` (6379 has no free index; other worktrees use 6381, 6382). contract (feature worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Purchase-Flow`): dev `flamboyan_ptt_contract` (clone of the dev database, 103 `PAID` terms), test `flamboyan_ptt_contract_test`, Redis 6383 index 0 dev / 1 test, API 3110. be (`/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Purchase-Flow-be`): dev `flamboyan_ptt_be` (clone), test `flamboyan_ptt_be_test`, Redis 6383 index 2 dev / 3 test, API 3111. fe (`/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Purchase-Flow-fe`): no database (Vitest only), Vite 3112. Parallel suite (`bun run --cwd apps/api test`): test Redis 6380 with its run lock, one runner at a time; owner order be, then the orchestrator in O7
 
 ## GitHub
 
