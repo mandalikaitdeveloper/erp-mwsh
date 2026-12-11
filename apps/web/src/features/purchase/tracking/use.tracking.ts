@@ -37,7 +37,7 @@ import {
 } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
-import { trackingSearchForTab, withRawSearch } from "./tracking-search";
+import { parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -158,9 +158,9 @@ export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingC
  * The list search that a detail or shipment route hands to its links back to the list. The router reads a bare
  * `?search=1e3` as the number 1000, so the search text is taken from the raw URL (the same rule as the list).
  */
-export function useTrackingListSearch(parsed: QueryPurchaseTrackingDTO): QueryPurchaseTrackingDTO {
+export function useTrackingListSearch(parsed: TrackingDetailSearch): TrackingListSearch {
     const searchStr = useRouterState({ select: (state) => state.location.searchStr });
-    return useMemo(() => withRawSearch(parsed, searchStr), [parsed, searchStr]);
+    return useMemo(() => withRawSearch(parseTrackingListSearch(parsed), searchStr), [parsed, searchStr]);
 }
 
 const listRoute = getRouteApi("/(application)/purchase/tracking/");
@@ -168,8 +168,9 @@ const listRoute = getRouteApi("/(application)/purchase/tracking/");
 /**
  * URL state of the list report (FD04). It reads the validated search of the list route and writes it back. Every
  * change is applied to the router's latest search, never to a copy captured in an earlier render, so a debounced
- * search cannot undo a filter chosen after it started. Every filter change returns to page 1, a tab change also clears
- * the status of the other tab, and the search input is debounced into the URL and follows it on back and forward.
+ * search cannot undo a filter chosen after it started. The URL holds the tab, the filters and the search, never a page
+ * (the lists are infinite, BR28). A tab change also clears the status of the other tab, and the search input is debounced
+ * into the URL and follows it on back and forward.
  */
 export function useTrackingTableState() {
     const router = useRouter();
@@ -178,21 +179,22 @@ export function useTrackingTableState() {
     const query = useMemo(() => withRawSearch(parsed, searchStr), [parsed, searchStr]);
     const navigate = listRoute.useNavigate();
     const go = useCallback(
-        (update: (previous: QueryPurchaseTrackingDTO) => QueryPurchaseTrackingDTO) => {
+        (update: (previous: TrackingListSearch) => TrackingListSearch) => {
             void navigate({ search: (previous) => update(withRawSearch(previous, router.state.location.searchStr)) });
         },
         [navigate, router],
     );
-    const patch = useCallback((next: Partial<QueryPurchaseTrackingDTO>) => go((previous) => ({ ...previous, page: 1, ...next })), [go]);
+    const patch = useCallback((next: Partial<TrackingListSearch>) => go((previous) => ({ ...previous, ...next })), [go]);
     const commitSearch = useCallback((value: string) => patch({ search: value.trim() || undefined }), [patch]);
     const input = useDebouncedUrlInput(query.search ?? "", commitSearch);
-    const setTab = useCallback((tab: QueryPurchaseTrackingDTO["tab"]) => go((previous) => trackingSearchForTab(previous, tab)), [go]);
-    const setPage = useCallback((page: number) => go((previous) => ({ ...previous, page })), [go]);
+    const setTab = useCallback((tab: TrackingListTab) => go((previous) => trackingListSearchForTab(previous, tab)), [go]);
     const reset = useCallback(() => {
         input.setValue("");
-        go((previous) => ({ tab: previous.tab, page: 1, take: previous.take }));
+        go((previous) => (previous.tab === undefined ? {} : { tab: previous.tab }));
     }, [input, go]);
-    return { query, patch, setTab, setPage, reset, search: input.value, setSearch: input.setValue };
+    // An absent tab is the tab `Produksi`.
+    const tab: TrackingListTab = query.tab ?? "production";
+    return { query, tab, patch, setTab, reset, search: input.value, setSearch: input.setValue };
 }
 
 /**

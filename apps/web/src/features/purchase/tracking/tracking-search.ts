@@ -16,25 +16,6 @@ const statusBelongsToTab = (tab: QueryPurchaseTrackingDTO["tab"], status: string
 };
 
 /**
- * URL search of the list report. Each field is kept when valid and dropped otherwise, so a hand-edited link opens
- * the list with defaults instead of an error page. A status of the other tab is dropped too.
- */
-export function parseTrackingSearch(search: unknown): QueryPurchaseTrackingDTO {
-    const record: Record<string, unknown> = typeof search === "object" && search !== null ? { ...search } : {};
-    const picked: Record<string, unknown> = {};
-    for (const key of Object.keys(shape) as (keyof typeof shape)[]) {
-        if (record[key] === undefined) continue;
-        // The router reads `?search=123` as a number; the search term is text.
-        const raw = key === "search" && typeof record[key] === "number" ? String(record[key]) : record[key];
-        const result = shape[key].safeParse(raw);
-        if (result.success && result.data !== undefined) picked[key] = result.data;
-    }
-    const tab = picked.tab === "history" ? "history" : "active";
-    if (typeof picked.status === "string" && !statusBelongsToTab(tab, picked.status)) delete picked.status;
-    return QueryPurchaseTrackingSchema.parse(picked);
-}
-
-/**
  * The text of the `search` parameter as it is written in the URL. The router reads a bare `?search=1e3` as the number
  * 1000, and a long number loses digits. Its own links write text as JSON (`"PO-1"` in quotes), which round-trips, so
  * only a link written by hand carries bare text. Returns undefined when the URL has no `search` parameter.
@@ -57,11 +38,6 @@ export function withRawSearch<T extends { search?: string | undefined }>(parsed:
     if (raw === undefined) return parsed;
     const result = shape.search.safeParse(raw);
     return { ...parsed, search: result.success ? result.data : undefined };
-}
-
-/** Search after the user picks a tab: the status of the previous tab is cleared and the list returns to page 1. */
-export function trackingSearchForTab(current: QueryPurchaseTrackingDTO, tab: QueryPurchaseTrackingDTO["tab"]): QueryPurchaseTrackingDTO {
-    return { ...current, tab, status: tab === current.tab ? current.status : undefined, page: 1 };
 }
 
 /* ─── S3: PO Tracking tabs `Produksi` and `Riwayat`, and PO Delivery (termin-tracking ui.md → Slice S3) ─────────────────
@@ -146,4 +122,16 @@ export function trackingHistoryQuery(search: TrackingListSearch): Omit<QueryPurc
 
 export function trackingDeliveryQuery(search: TrackingDeliverySearch): Omit<QueryPurchaseTrackingDeliveryDTO, "page" | "take"> {
     return { tab: search.tab, ...(search.category ? { category: search.category } : {}), ...(search.search ? { search: search.search } : {}) };
+}
+
+/**
+ * Search of the tracking detail route. Links outside this feature (the PO detail, the QC incoming hint) still send the
+ * older list search: the tab `active` and a page. The route accepts it and maps it to the S3 list search, so those links
+ * keep working and "Kembali ke daftar" opens the tab `Produksi`.
+ */
+export type TrackingDetailSearch = Omit<TrackingListSearch, "tab"> & { tab?: TrackingListTab | "active"; page?: number; take?: number };
+
+export function parseTrackingDetailSearch(search: unknown): TrackingDetailSearch {
+    const record = recordOf(search);
+    return parseTrackingListSearch(record.tab === "active" ? { ...record, tab: "production" } : record);
 }

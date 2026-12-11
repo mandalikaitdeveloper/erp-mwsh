@@ -46,7 +46,7 @@ import { TrackingDetail } from "@/features/purchase/tracking/components/tracking
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 
-const LIST_SEARCH = { tab: "active", page: 1, take: 25 } as const;
+const LIST_SEARCH = { tab: "production" } as const;
 const PENDING_ALERT = "Status penyimpanan pengiriman belum pasti.";
 const parsedDetail = (slug = "po-a") => ResponsePurchaseTrackingDetailSchema.parse(detail({ slug }));
 const emptyShipments = () => ResponsePurchaseTrackingShipmentListSchema.parse({ items: [], total: 0, page: 1, take: 10 });

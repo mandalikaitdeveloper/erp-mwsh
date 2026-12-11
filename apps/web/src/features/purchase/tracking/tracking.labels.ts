@@ -1,6 +1,7 @@
 import type { PurchaseTrackingProductionStageDTO } from "@erp/shared/enums";
 import type {
     PURCHASE_TRACKING_FOLLOW_UP,
+    PURCHASE_TRACKING_TIMELINE_STATUS,
     QueryPurchaseTrackingDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 
@@ -10,6 +11,27 @@ export const TRACKING_TAB_LABELS: Record<QueryPurchaseTrackingDTO["tab"], string
     active: "Aktif",
     history: "Riwayat",
 };
+
+/** Tabs of the PO Tracking list since S3: the per-item production list and the per-PO history. */
+export const TRACKING_LIST_TAB_LABELS = {
+    production: "Produksi",
+    history: "Riwayat",
+} as const;
+
+export type TrackingTone = "neutral" | "info" | "success" | "warning";
+
+/** Timeline status of a PO item in production (BR21): label and tone (ui.md → tab `Produksi`). */
+export const TRACKING_TIMELINE_STATUS: Record<(typeof PURCHASE_TRACKING_TIMELINE_STATUS)[number], { label: string; tone: TrackingTone }> = {
+    FINISHED: { label: "Selesai", tone: "success" },
+    OVERDUE: { label: "Terlambat", tone: "warning" },
+    NOT_STARTED: { label: "Belum Mulai", tone: "neutral" },
+    NEAR_FINISH: { label: "Hampir Selesai", tone: "warning" },
+    FOLLOW_UP: { label: "Perlu Follow Up", tone: "info" },
+    IN_PRODUCTION: { label: "Dalam Produksi", tone: "info" },
+};
+
+/** Badge on the stage of an auto-started production that nobody has checked yet (BR30). */
+export const TRACKING_CHECK_PRODUCTION_LABEL = "Cek Produksi";
 
 /** Follow-up flags come from the server. The overdue label adds the server-computed day count. */
 export function trackingFollowUpLabel(flag: TrackingFollowUp, overdueDays: number | null): string {

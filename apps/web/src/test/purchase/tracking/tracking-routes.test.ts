@@ -18,11 +18,14 @@ vi.mock("@/features/auth/auth.service", () => ({
     refresh: vi.fn(() => Promise.reject(new ApiClientError(401, "No session"))),
     logout: vi.fn(() => Promise.resolve()),
 }));
+// The route starts the first page of the tab `Produksi` (L501: it never awaits it).
 const listMock = vi.fn();
 const detailMock = vi.fn();
 const shipmentMock = vi.fn();
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
-    list: (...args: unknown[]) => listMock(...args),
+    productionItems: (...args: unknown[]) => listMock(...args),
+    deliveries: vi.fn(),
+    list: vi.fn(),
     detail: (...args: unknown[]) => detailMock(...args),
     shipment: (...args: unknown[]) => shipmentMock(...args),
     shipments: vi.fn(),
@@ -30,6 +33,10 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
 }));
 
 import { routeTree } from "@/routeTree.gen";
+
+const SUMMARY = { po_count: 0, item_count: 0, supplier_count: 0, outstanding_by_unit: [] };
+const EMPTY_FEED_PAGE = { items: [], total: 0, page: 1, take: 50, summary: SUMMARY };
+const feedPageOf = (slug: string) => ({ items: [{ po_item_slug: slug }], total: 1, page: 1, take: 50, summary: SUMMARY });
 
 const TRACKING_READ = PERMISSIONS.purchase.trackingRead;
 const IMPORT_READ = PERMISSIONS.purchase.importRead;
@@ -70,7 +77,7 @@ async function visit(url: string, account: AuthUser | null, queryClient = new Qu
 
 beforeEach(() => {
     for (const mock of [listMock, detailMock, shipmentMock]) mock.mockReset();
-    listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+    listMock.mockResolvedValue(EMPTY_FEED_PAGE);
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
 });
@@ -109,7 +116,7 @@ describe("loaders run only after the guard passes", () => {
         const allowed = user({ permissions: [TRACKING_READ, LOCAL_READ] });
         await visit("/purchase/tracking", allowed);
         await visit("/purchase/tracking/po-a", allowed);
-        expect(listMock).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
         expect(detailMock.mock.calls).toEqual([["po-a", expect.any(Function)]]);
         expect(shipmentMock).not.toHaveBeenCalled();
     });
@@ -142,18 +149,14 @@ describe("route identity and loader behavior", () => {
         expect(queryClient.getQueryData(detailKey)).toEqual({ slug: "po-a" });
 
         detailMock.mockResolvedValue({ slug: "po-a", revision: 2 });
-        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: {} });
-        await router.navigate({ to: "/purchase/tracking", search: { tab: "active", page: 1, take: 25 } });
-        const listKey = queryClient.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, scope, "list"] })[0]?.queryKey;
-        expect(listKey).toBeDefined();
-        expect(queryClient.getQueryData(listKey ?? [])).toMatchObject({ total: 1 });
+        listMock.mockResolvedValue(feedPageOf("item-1"));
+        await router.navigate({ to: "/purchase/tracking", search: { tab: "production" } });
+        const listKey = purchaseTrackingKeys.productionFeed(scope, {});
+        await vi.waitFor(() => expect(queryClient.getQueryData(listKey)).toMatchObject({ pages: [{ total: 1 }] }));
 
-        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
-        await router.navigate({ to: "/purchase/tracking/$poSlug", params: { poSlug: "po-a" }, search: { tab: "active", page: 1, take: 25 } });
+        listMock.mockResolvedValue(EMPTY_FEED_PAGE);
+        await router.navigate({ to: "/purchase/tracking/$poSlug", params: { poSlug: "po-a" }, search: { tab: "production" } });
         expect(queryClient.getQueryData(detailKey)).toEqual({ slug: "po-a", revision: 2 });
-
-        await router.navigate({ to: "/purchase/tracking", search: { tab: "active", page: 1, take: 25 } });
-        expect(queryClient.getQueryData(listKey ?? [])).toMatchObject({ total: 0 });
     });
 
     it("revalidates on re-entry with the same query client, so an external change shows at once", async () => {
@@ -171,27 +174,14 @@ describe("route identity and loader behavior", () => {
         expect(leaf?.status).toBe("success");
     });
 
-    it("keeps the list page when a search change fails temporarily, so the in-list error shows and the search text stays (Q6)", async () => {
+    it.each([500, 403])("never fails the list route on a list error (%i): the table shows its own state, the search text stays (L501)", async (status) => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        listMock.mockRejectedValue(new ApiClientError(status, "gagal"));
         const { router, leaf } = await visit("/purchase/tracking", allowed(), queryClient);
         expect(leaf?.status).toBe("success");
-        listMock.mockRejectedValue(new ApiClientError(500, "gagal"));
-        await router.navigate({ to: "/purchase/tracking", search: { tab: "active", page: 1, take: 25, search: "abc" } });
+        await router.navigate({ to: "/purchase/tracking", search: { tab: "production", search: "abc" } });
         expect(router.state.matches.at(-1)?.status).toBe("success");
         expect(router.state.location.search).toMatchObject({ search: "abc" });
-    });
-
-    it("still shows the route error when the first load of the list fails temporarily", async () => {
-        listMock.mockRejectedValue(new ApiClientError(500, "gagal"));
-        expect((await visit("/purchase/tracking", allowed())).leaf?.status).toBe("error");
-    });
-
-    it("a search change that is denied still reaches the route error", async () => {
-        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const { router } = await visit("/purchase/tracking", allowed(), queryClient);
-        listMock.mockRejectedValue(new ApiClientError(403, "ditolak"));
-        await router.navigate({ to: "/purchase/tracking", search: { tab: "active", page: 1, take: 25, search: "abc" } });
-        expect(router.state.matches.at(-1)?.status).toBe("error");
     });
 
     it("after a denial of the PO, a later temporary failure on re-entry does not show the cached PO again", async () => {
@@ -206,21 +196,19 @@ describe("route identity and loader behavior", () => {
         expect(leaf?.status).toBe("success");
     });
 
-    it("after a PO denial the worklist route does not fall back to its cached pages when the list read fails temporarily", async () => {
+    it("a PO denial resets the cached production feed, so its rows are gone before the next read", async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: {} });
-        expect((await visit("/purchase/tracking", allowed(), queryClient)).leaf?.status).toBe("success");
+        listMock.mockResolvedValue(feedPageOf("item-1"));
+        const { store } = await visit("/purchase/tracking", allowed(), queryClient);
+        const scope = trackingAuthScopeFromStore(store);
+        const feedKey = purchaseTrackingKeys.productionFeed(scope, {});
+        await vi.waitFor(() => expect(queryClient.getQueryData(feedKey)).toBeDefined());
         await visit("/purchase/tracking/po-a", allowed(), queryClient);
 
         detailMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
         expect((await visit("/purchase/tracking/po-a", allowed(), queryClient)).leaf?.status).toBe("error");
 
-        // The page that listed the PO left the cache with the denial, so the loader has nothing to fall back to.
-        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-        const { leaf, store } = await visit("/purchase/tracking", allowed(), queryClient);
-        expect(leaf?.status).toBe("error");
-        const lists = queryClient.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, trackingAuthScopeFromStore(store), "list"] });
-        expect(lists.every((query) => query.state.data === undefined)).toBe(true);
+        await vi.waitFor(() => expect(queryClient.getQueryData(feedKey)).toBeUndefined());
     });
 
     it("a shipment path does not invoke a shipment loader", async () => {

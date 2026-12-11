@@ -1,14 +1,14 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import type { TrackingListSearch } from "@/features/purchase/tracking/tracking-search";
 
 // A small router double: `latest` is the router's current search. A navigation runs its updater against `latest`,
 // never against the value a component rendered earlier.
 const router = vi.hoisted(() => ({
-    parsed: { tab: "active", page: 3, take: 25 } as Record<string, unknown>,
+    parsed: { tab: "history", category: "LOCAL" } as Record<string, unknown>,
     searchStr: "",
-    latest: { tab: "active", page: 3, take: 25 } as Record<string, unknown>,
+    latest: { tab: "history", category: "LOCAL" } as Record<string, unknown>,
     results: [] as Record<string, unknown>[],
 }));
 
@@ -26,9 +26,9 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { useTrackingTableState } from "@/features/purchase/tracking/use.tracking";
 
-const ACTIVE: QueryPurchaseTrackingDTO = { tab: "active", page: 3, take: 25 };
+const HISTORY: TrackingListSearch = { tab: "history", category: "LOCAL" };
 
-function setUrl(search: QueryPurchaseTrackingDTO, searchStr = "") {
+function setUrl(search: TrackingListSearch, searchStr = "") {
     router.parsed = { ...search };
     router.latest = { ...search };
     router.searchStr = searchStr;
@@ -37,62 +37,71 @@ function setUrl(search: QueryPurchaseTrackingDTO, searchStr = "") {
 beforeEach(() => {
     vi.useFakeTimers();
     router.results = [];
-    setUrl(ACTIVE);
+    setUrl(HISTORY);
 });
 afterEach(() => {
     vi.useRealTimers();
 });
 
-describe("useTrackingTableState", () => {
-    test("a filter change returns to page 1 and keeps the rest of the URL state", () => {
-        setUrl({ ...ACTIVE, status: "ORDERED" });
+describe("useTrackingTableState (S3: no page in the URL)", () => {
+    test("an absent tab is the tab Produksi", () => {
+        setUrl({});
         const { result } = renderHook(() => useTrackingTableState());
-        act(() => result.current.patch({ category: "LOCAL" }));
-        expect(router.results).toEqual([{ tab: "active", status: "ORDERED", category: "LOCAL", page: 1, take: 25 }]);
+        expect(result.current.tab).toBe("production");
+        setUrl({ tab: "history" });
+        const history = renderHook(() => useTrackingTableState());
+        expect(history.result.current.tab).toBe("history");
     });
 
-    test("a tab change clears the status of the other tab and returns to page 1 (AC16)", () => {
-        setUrl({ ...ACTIVE, status: "ORDERED", category: "IMPORT", search: "PO" });
+    test("a filter change keeps the rest of the URL state and writes no page", () => {
+        setUrl({ ...HISTORY, status: "CANCELLED" });
         const { result } = renderHook(() => useTrackingTableState());
-        act(() => result.current.setTab("history"));
-        expect(router.results).toEqual([{ tab: "history", status: undefined, category: "IMPORT", search: "PO", page: 1, take: 25 }]);
+        act(() => result.current.patch({ category: "IMPORT" }));
+        expect(router.results).toEqual([{ tab: "history", status: "CANCELLED", category: "IMPORT" }]);
     });
 
-    test("a page change keeps every filter", () => {
-        setUrl({ ...ACTIVE, status: "ORDERED" });
+    test("a tab change clears the status when it leaves Riwayat (AC16)", () => {
+        setUrl({ ...HISTORY, status: "CANCELLED", search: "PO" });
         const { result } = renderHook(() => useTrackingTableState());
-        act(() => result.current.setPage(4));
-        expect(router.results).toEqual([{ tab: "active", status: "ORDERED", page: 4, take: 25 }]);
+        act(() => result.current.setTab("production"));
+        expect(router.results).toEqual([{ tab: "production", category: "LOCAL", search: "PO" }]);
     });
 
-    test("reset clears search, category and status, keeps tab and page size, and returns to page 1", () => {
-        setUrl({ tab: "history", category: "LOCAL", status: "CANCELLED", search: "PO", page: 2, take: 50 });
+    test("reset clears search, category and status and keeps the tab", () => {
+        setUrl({ tab: "history", category: "LOCAL", status: "CANCELLED", search: "PO" });
         const { result } = renderHook(() => useTrackingTableState());
         act(() => result.current.reset());
-        expect(router.results).toEqual([{ tab: "history", page: 1, take: 50 }]);
+        expect(router.results).toEqual([{ tab: "history" }]);
     });
 
-    test("typing is debounced into the URL as a trimmed search at page 1", () => {
+    test("reset of a URL without a tab leaves an empty search", () => {
+        setUrl({ category: "LOCAL" });
+        const { result } = renderHook(() => useTrackingTableState());
+        act(() => result.current.reset());
+        expect(router.results).toEqual([{}]);
+    });
+
+    test("typing is debounced into the URL as a trimmed search", () => {
         const { result } = renderHook(() => useTrackingTableState());
         act(() => result.current.setSearch("  PO-9  "));
         expect(router.results).toEqual([]);
         act(() => { vi.advanceTimersByTime(600); });
-        expect(router.results).toEqual([{ tab: "active", search: "PO-9", page: 1, take: 25 }]);
+        expect(router.results).toEqual([{ tab: "history", category: "LOCAL", search: "PO-9" }]);
     });
 
     test("clearing the input removes the search from the URL", () => {
-        setUrl({ ...ACTIVE, search: "PO" });
+        setUrl({ ...HISTORY, search: "PO" });
         const { result } = renderHook(() => useTrackingTableState());
         act(() => result.current.setSearch("   "));
         act(() => { vi.advanceTimersByTime(600); });
-        expect(router.results).toEqual([{ tab: "active", search: undefined, page: 1, take: 25 }]);
+        expect(router.results).toEqual([{ tab: "history", category: "LOCAL", search: undefined }]);
     });
 
     test("the input follows the URL when the user navigates back or forward", () => {
-        setUrl({ ...ACTIVE, search: "lama" });
+        setUrl({ ...HISTORY, search: "lama" });
         const { result, rerender } = renderHook(() => useTrackingTableState());
         expect(result.current.search).toBe("lama");
-        setUrl({ ...ACTIVE, search: "baru" });
+        setUrl({ ...HISTORY, search: "baru" });
         rerender();
         expect(result.current.search).toBe("baru");
         act(() => { vi.advanceTimersByTime(600); });
@@ -101,26 +110,26 @@ describe("useTrackingTableState", () => {
 
     test("a change applies to the router's latest search, not to the search of the last render", () => {
         const { result } = renderHook(() => useTrackingTableState());
-        // The router moved to page 7 and a filter after this render; the hook has not rerendered yet.
-        router.latest = { tab: "active", page: 7, take: 25, status: "ORDERED" };
-        act(() => result.current.patch({ category: "LOCAL" }));
-        expect(router.results).toEqual([{ tab: "active", status: "ORDERED", category: "LOCAL", page: 1, take: 25 }]);
+        // The router moved to another status after this render; the hook has not rerendered yet.
+        router.latest = { tab: "history", status: "RECEIVED" };
+        act(() => result.current.patch({ category: "IMPORT" }));
+        expect(router.results).toEqual([{ tab: "history", status: "RECEIVED", category: "IMPORT" }]);
     });
 
     test("a filter picked while a search is waiting keeps both, and the late search keeps the filter", () => {
         const { result } = renderHook(() => useTrackingTableState());
         act(() => result.current.setSearch("PO-9"));
-        act(() => result.current.patch({ category: "LOCAL" }));
-        router.latest = { tab: "active", page: 1, take: 25, category: "LOCAL" };
+        act(() => result.current.patch({ category: "IMPORT" }));
+        router.latest = { tab: "history", category: "IMPORT" };
         act(() => { vi.advanceTimersByTime(600); });
         expect(router.results).toEqual([
-            { tab: "active", category: "LOCAL", page: 1, take: 25 },
-            { tab: "active", category: "LOCAL", search: "PO-9", page: 1, take: 25 },
+            { tab: "history", category: "IMPORT" },
+            { tab: "history", category: "IMPORT", search: "PO-9" },
         ]);
     });
 
     test("reads the user's search text from the raw URL when the router parsed it as a number", () => {
-        setUrl({ ...ACTIVE, search: "1000" }, "?search=1e3");
+        setUrl({ ...HISTORY, search: "1000" }, "?search=1e3");
         const { result } = renderHook(() => useTrackingTableState());
         expect(result.current.query.search).toBe("1e3");
         expect(result.current.search).toBe("1e3");
