@@ -20,6 +20,14 @@ const manual = (amount: string, overrides: Partial<AllocationPaymentInput> = {})
 const summary = (result: ReturnType<typeof allocatePurchaseOrderPayments>) =>
   result.terms.map((term) => ({ amount: term.amount, paid: term.paid_amount, closed: term.closed }));
 
+// Exact money arithmetic for the assertions: decimal strings with 2 decimals to integer cents (D07).
+function sumCents(values: string[]): bigint {
+  return values.reduce((sum, value) => {
+    const [whole = "0", fraction = ""] = value.split(".");
+    return sum + BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  }, 0n);
+}
+
 describe("allocatePurchaseOrderPayments (flow.md#allocation)", () => {
   it("returns the plan untouched without payments", () => {
     const result = allocatePurchaseOrderPayments({ terms: terms("1000.00", "1000.00", "1000.00"), payments: [], exchange_rate: "1" });
@@ -108,8 +116,7 @@ describe("allocatePurchaseOrderPayments (flow.md#allocation)", () => {
     });
     expect(result.terms[0]).toMatchObject({ amount: "60.00", amount_idr: "933333.00", paid_amount: "60.00", paid_amount_idr: "933333.00", closed: true });
     expect(result.terms[1]).toMatchObject({ amount: "140.00", amount_idr: "2177777.00", paid_amount: "0.00", paid_amount_idr: "0.00", closed: false });
-    const totalIdr = result.terms.reduce((sum, term) => sum + Number(term.amount_idr), 0);
-    expect(totalIdr).toBe(3111110);
+    expect(sumCents(result.terms.map((term) => term.amount_idr))).toBe(311111000n);
   });
 
   it("keeps the IDR total when a rounding remainder moves", () => {
@@ -124,7 +131,7 @@ describe("allocatePurchaseOrderPayments (flow.md#allocation)", () => {
     // 33,33 x 3,3333 = 111,10 (round half up of 111,098889)
     expect(result.terms[0]!.amount_idr).toBe("111.10");
     expect(result.terms[1]!.amount_idr).toBe("555.56");
-    expect(Number(result.terms[0]!.amount_idr) + Number(result.terms[1]!.amount_idr)).toBeCloseTo(666.66, 2);
+    expect(sumCents([result.terms[0]!.amount_idr, result.terms[1]!.amount_idr])).toBe(66666n);
   });
 
   it("reports a partly paid last term with its IDR share", () => {

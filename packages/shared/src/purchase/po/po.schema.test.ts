@@ -1299,6 +1299,14 @@ describe("payment ledger contract (termin tracking S1)", () => {
     expect(parsed.paid_on).toBeInstanceOf(Date);
   });
 
+  test("S12: the number path accepts only cents a double holds exactly; a string stays accepted to the column limit", () => {
+    const parse = (amount: unknown) => RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, amount });
+    expect(parse(1234.56).success).toBe(true);
+    expect(parse(90071992547409.91).success).toBe(true);
+    expect(parse(100000000000000.01).success).toBe(false);
+    expect(parse("100000000000000.01").success).toBe(true);
+  });
+
   test("AC6: refuses amount 0, a negative amount, more than 2 decimals, and a non-number", () => {
     for (const amount of [0, -5, 1.234, "0", "-5", "1.234", "abc", "", null]) {
       expect(RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, amount }).success).toBe(false);
