@@ -36,8 +36,11 @@ const day = (): string => todayFixture().toISOString().slice(0, 10);
 const createBody = async (over: Record<string, unknown> = {}) => ({ amount: "600", paid_on: day(), expected_version: await version(), idempotency_key: randomUUID(), ...over });
 const postPayment = async (token: string | undefined, body: unknown, slug = po.slug) =>
     app.request(`${base(slug)}/payments`, { method: "POST", headers: headers(token), body: JSON.stringify(body) });
-const cancelPayment = async (token: string | undefined, paymentSlug: string, body: unknown, slug = po.slug) =>
+// The cancel body needs an idempotency key (S11); a test that checks the key itself passes its own or uses `cancelRaw`.
+const cancelRaw = async (token: string | undefined, paymentSlug: string, body: unknown, slug = po.slug) =>
     app.request(`${base(slug)}/payments/${paymentSlug}/cancel`, { method: "POST", headers: headers(token), body: JSON.stringify(body) });
+const cancelPayment = (token: string | undefined, paymentSlug: string, body: Record<string, unknown>, slug = po.slug) =>
+    cancelRaw(token, paymentSlug, { idempotency_key: randomUUID(), ...body }, slug);
 const paymentCount = () => prisma.purchaseOrderPayment.count({ where: { po_id: po.id } });
 const activityRows = (description: string) => prisma.loggingActivity.count({ where: { email: { startsWith: "ptt-" }, description: { startsWith: description } } });
 const firstPaymentSlug = async () => (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } })).slug;
@@ -143,6 +146,13 @@ describe("POST /:slug/payments", () => {
         expect(await paymentCount()).toBe(0);
     });
 
+    test("AC1b: 422 at paid_on for a date before the PO was created, and nothing is stored", async () => {
+        const res = await postPayment(payToken, await createBody({ paid_on: "2026-01-04" }));
+        expect(res.status).toBe(422);
+        expect(await res.json()).toMatchObject({ code: "VALIDATION_ERROR", message: "Tanggal bayar tidak boleh sebelum PO dibuat", details: [{ path: ["paid_on"] }] });
+        expect(await paymentCount()).toBe(0);
+    });
+
     test("S11: a replay answers 201 with the same detail, stores one payment, and writes one activity row", async () => {
         const body = await createBody();
         const first = await postPayment(payToken, body);
@@ -206,6 +216,26 @@ describe("POST /:slug/payments/:payment_slug/cancel", () => {
         }
         expect((await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { slug } })).status).toBe("ACTIVE");
         expect(await version()).toBe(current);
+    });
+
+    test("AC8b: a body without idempotency_key is 422 and nothing changes", async () => {
+        const slug = await recordOne();
+        expect((await cancelRaw(payToken, slug, { note: "Salah", expected_version: await version() })).status).toBe(422);
+        expect((await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { slug } })).status).toBe("ACTIVE");
+    });
+
+    test("AC8b: a resend with the same key answers 200 with the detail and writes one activity row; another note is 409 IDEMPOTENCY_CONFLICT", async () => {
+        const slug = await recordOne();
+        const body = { note: "Salah nominal", expected_version: await version(), idempotency_key: randomUUID() };
+        const first = await cancelPayment(payToken, slug, body);
+        const replay = await cancelPayment(payToken, slug, body);
+        expect(first.status).toBe(200);
+        expect(replay.status).toBe(200);
+        expect((await replay.json()).data.version).toBe((await first.json()).data.version);
+        expect(await activityRows("Pembayaran Purchase Order dibatalkan")).toBe(1);
+        const conflict = await cancelPayment(payToken, slug, { ...body, note: "Catatan lain" });
+        expect(conflict.status).toBe(409);
+        expect((await conflict.json()).code).toBe("IDEMPOTENCY_CONFLICT");
     });
 
     test("a strict body refuses extra fields, and the amount cannot be sent", async () => {

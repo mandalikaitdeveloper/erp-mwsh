@@ -4,6 +4,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { RequestUser } from "../../../../../types/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
+import { allocatePurchaseOrderPayments, type AllocationPaymentInput, type AllocationTermInput } from "@erp/shared/purchase/po/payment/payment-allocation";
 import { MUTABLE_ORDERED_PO_STATUSES, jakartaDay, makeSlug, stalePurchaseOrder, reallocatePurchaseOrderTerms, round2, assertPurchaseOrderPermission, supplierFromLockedPo, lockPurchaseOrder } from "../../internal/purchase-order.shared.js";
 import { resolveDetail } from "../po.service.js";
 import { RequestPurchaseOrderPaymentCancelSchema, RequestPurchaseOrderPaymentCreateSchema } from "../po.schema.js";
@@ -20,6 +21,71 @@ const formatIdMoney = (value: Prisma.Decimal): string => {
 
 const PAYMENT_TX = { maxWait: 10_000, timeout: 30_000 } as const;
 const NOT_PAYABLE_MESSAGE = "Termin Purchase Order tidak dapat dibayar pada status ini";
+const PAYMENT_TOTAL_GUARD_CODE = "PAYMENT_TOTAL_EXCEEDED";
+const PAID_BEFORE_PO_CREATED_MESSAGE = "Tanggal bayar tidak boleh sebelum PO dibuat";
+
+/**
+ * BE-SEC-03: the deferred database guard (`purchase_order_payments_total_guard`) raises check_violation (23514) at commit.
+ * adapter-pg keeps the SQLSTATE in `cause.originalCode` of the error or of `meta.driverAdapterError`.
+ */
+export const isPaymentTotalGuardError = (error: unknown): boolean => {
+    const seen = new Set<unknown>();
+    const visit = (value: unknown): boolean => {
+        if (typeof value !== "object" || value === null || seen.has(value)) return false;
+        seen.add(value);
+        const record = value as Record<string, unknown>;
+        const code = record["originalCode"] ?? record["code"];
+        const message = record["originalMessage"] ?? record["message"];
+        if (code === "23514" && typeof message === "string" && message.includes("exceed its term total")) return true;
+        return visit(record["cause"]) || visit(record["meta"]) || visit(record["driverAdapterError"]);
+    };
+    return visit(error);
+};
+
+/** Pure: the guard error becomes 409 `PAYMENT_TOTAL_EXCEEDED`; any other error comes back unchanged. */
+export const mapPaymentGuardError = (error: unknown): unknown =>
+    isPaymentTotalGuardError(error)
+        ? new ConflictError("Total pembayaran melebihi total termin Purchase Order. Muat ulang halaman dan coba lagi", PAYMENT_TOTAL_GUARD_CODE)
+        : error;
+
+const rethrowMapped = (error: unknown): never => {
+    throw mapPaymentGuardError(error);
+};
+
+const isoDay = (value: Date): string => value.toISOString().slice(0, 10);
+
+const manualPaymentOrder = (left: AllocationPaymentInput, right: AllocationPaymentInput): number => {
+    if (left.paid_on !== right.paid_on) return left.paid_on < right.paid_on ? -1 : 1;
+    if (left.created_at !== right.created_at) return (left.created_at ?? "") < (right.created_at ?? "") ? -1 : 1;
+    return left.id === right.id ? 0 : left.id < right.id ? -1 : 1;
+};
+
+/**
+ * FE F3: the first term that one payment paid into. The allocation runs twice, without the payment and with it, over the
+ * payments that sort before it (LEGACY rows and earlier MANUAL rows); the first term whose paid amount differs is the one.
+ * A payment that is not active, or that moved no money, gives null.
+ */
+const firstTouchedTermSlug = async (
+    tx: Prisma.TransactionClient,
+    po: { id: string; exchange_rate: Prisma.Decimal },
+    paymentId: string,
+): Promise<string | null> => {
+    const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
+    const payments = await tx.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } });
+    const inputs: AllocationPaymentInput[] = payments.map((payment) => ({
+        id: payment.id, source: payment.source, amount: payment.amount.toFixed(2), paid_on: isoDay(payment.paid_on),
+        created_at: payment.created_at.toISOString(), legacy_term_key: payment.legacy_term_id,
+    }));
+    const target = inputs.find((input) => input.id === paymentId);
+    if (target === undefined) return null;
+    const earlier = inputs.filter((input) => input.id !== paymentId && (input.source === "LEGACY" || manualPaymentOrder(input, target) < 0));
+    const termInputs: AllocationTermInput[] = terms.map((term) => ({ key: term.id, planned_amount: term.planned_amount.toFixed(2), planned_amount_idr: term.planned_amount_idr.toFixed(2) }));
+    const exchange_rate = po.exchange_rate.toFixed(6);
+    const without = allocatePurchaseOrderPayments({ terms: termInputs, payments: earlier, exchange_rate });
+    const withPayment = allocatePurchaseOrderPayments({ terms: termInputs, payments: [...earlier, target], exchange_rate });
+    const index = withPayment.terms.findIndex((term, position) => term.paid_amount !== without.terms[position]?.paid_amount);
+    return index < 0 ? null : terms[index]?.slug ?? null;
+};
 
 /**
  * BR1–BR11: record one payment. One transaction under the PO row lock (N1, D14): replay check, guards, insert, allocation,
@@ -32,6 +98,7 @@ export const recordPurchaseOrderPayment = async (
     actorEmail: string,
 ): Promise<{ data: ResponsePurchaseOrderDTO; replayed: boolean }> => {
     let replayed = false;
+    let recorded: { slug: string; first_term_slug: string | null } | undefined;
     await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "pay");
@@ -42,11 +109,13 @@ export const recordPurchaseOrderPayment = async (
         const requestHash = hashRequest({ amount: amount.toFixed(2), paid_on: paidOn.toISOString().slice(0, 10), note });
         const existing = await tx.purchaseOrderPayment.findUnique({
             where: { po_id_created_by_idempotency_key: { po_id: po.id, created_by: actorEmail, idempotency_key: body.idempotency_key } },
-            select: { request_hash: true },
+            select: { slug: true, first_term_slug: true, request_hash: true },
         });
         if (existing) {
             assertSameRequest(existing.request_hash ?? "", requestHash, "IDEMPOTENCY_CONFLICT");
             replayed = true;
+            // S11: the stored value, so a replay after a cancel still answers like the first call.
+            recorded = { slug: existing.slug, first_term_slug: existing.first_term_slug };
             return;
         }
         if (!MUTABLE_ORDERED_PO_STATUSES.includes(po.status)) throw new ValidationError(NOT_PAYABLE_MESSAGE);
@@ -54,6 +123,10 @@ export const recordPurchaseOrderPayment = async (
         if (paidOn.getTime() > jakartaDay(new Date()).getTime()) {
             const message = "Tanggal bayar tidak boleh setelah hari ini";
             throw new ValidationError(message, [{ path: ["paid_on"], message }]);
+        }
+        // A12: the lower bound is the Jakarta day the PO was created in ERP, not the PO date (the PO date can be in a later month).
+        if (paidOn.getTime() < jakartaDay(po.created_at).getTime()) {
+            throw new ValidationError(PAID_BEFORE_PO_CREATED_MESSAGE, [{ path: ["paid_on"], message: PAID_BEFORE_PO_CREATED_MESSAGE }]);
         }
         const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { amount: true } });
         const payments = await tx.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" }, select: { amount: true } });
@@ -75,6 +148,9 @@ export const recordPurchaseOrderPayment = async (
             data: { payment_status: paymentStatus, version: po.version + 1, updated_by: actorEmail },
         });
         if (updated.count !== 1) stalePurchaseOrder();
+        const firstTermSlug = await firstTouchedTermSlug(tx, po, payment.id);
+        if (firstTermSlug !== null) await tx.purchaseOrderPayment.update({ where: { id: payment.id }, data: { first_term_slug: firstTermSlug } });
+        recorded = { slug: payment.slug, first_term_slug: firstTermSlug };
         await tx.purchaseOrderChange.create({
             data: {
                 po_id: po.id, type: "PAYMENT_RECORDED", reason: null, created_by: actorEmail,
@@ -85,26 +161,39 @@ export const recordPurchaseOrderPayment = async (
                 },
             },
         });
-    }, PAYMENT_TX);
-    return { data: await resolveDetail(slug, actor, false), replayed };
+    }, PAYMENT_TX).catch(rethrowMapped);
+    const detail = await resolveDetail(slug, actor, false);
+    return { data: recorded === undefined ? detail : { ...detail, recorded_payment: recorded }, replayed };
 };
 
-/** BR10: cancel a payment with a note; the terms are recomputed from the remaining active payments. The row stays. */
+/**
+ * BR10: cancel a payment with a note; the terms are recomputed from the remaining active payments. The row stays.
+ * S11: the cancel stores its key and the hash of {note, expected_version}. A repeat of that key on the row cancelled with
+ * it answers the current detail and writes nothing; another payload under the key is a 409.
+ */
 export const cancelPurchaseOrderPayment = async (
     slug: string,
     paymentSlug: string,
     body: CancelPaymentInput,
     actor: RequestUser,
     actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => {
+): Promise<{ data: ResponsePurchaseOrderDTO; replayed: boolean }> => {
+    let replayed = false;
     await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "pay");
+        const requestHash = hashRequest({ note: body.note, expected_version: body.expected_version });
+        const payment = await tx.purchaseOrderPayment.findFirst({ where: { slug: paymentSlug, po_id: po.id } });
+        // The replay is checked before the PO status and the version: the first cancel moved both (AB2).
+        if (payment?.status === "CANCELLED" && payment.cancel_idempotency_key === body.idempotency_key) {
+            assertSameRequest(payment.cancel_request_hash ?? "", requestHash, "IDEMPOTENCY_CONFLICT");
+            replayed = true;
+            return;
+        }
         if (!MUTABLE_ORDERED_PO_STATUSES.includes(po.status)) {
             throw new ValidationError("Pembayaran Purchase Order tidak dapat dibatalkan pada status ini");
         }
         if (po.version !== body.expected_version) stalePurchaseOrder();
-        const payment = await tx.purchaseOrderPayment.findFirst({ where: { slug: paymentSlug, po_id: po.id } });
         if (!payment) throw new NotFoundError("Pembayaran tidak ditemukan");
         if (payment.status === "CANCELLED") {
             throw new ConflictError("Pembayaran sudah dibatalkan", "PAYMENT_ALREADY_CANCELLED");
@@ -112,7 +201,10 @@ export const cancelPurchaseOrderPayment = async (
         // The status guard keeps the write single even if another writer reached the row without the PO lock.
         const cancelled = await tx.purchaseOrderPayment.updateMany({
             where: { id: payment.id, status: "ACTIVE" },
-            data: { status: "CANCELLED", cancel_note: body.note, cancelled_by: actorEmail, cancelled_at: new Date() },
+            data: {
+                status: "CANCELLED", cancel_note: body.note, cancelled_by: actorEmail, cancelled_at: new Date(),
+                cancel_idempotency_key: body.idempotency_key, cancel_request_hash: requestHash,
+            },
         });
         if (cancelled.count !== 1) throw new ConflictError("Pembayaran sudah dibatalkan", "PAYMENT_ALREADY_CANCELLED");
         const { paymentStatus, paidTotal, termTotal } = await reallocatePurchaseOrderTerms(tx, po);
@@ -131,6 +223,6 @@ export const cancelPurchaseOrderPayment = async (
                 },
             },
         });
-    }, PAYMENT_TX);
-    return resolveDetail(slug, actor, false);
+    }, PAYMENT_TX).catch(rethrowMapped);
+    return { data: await resolveDetail(slug, actor, false), replayed };
 };

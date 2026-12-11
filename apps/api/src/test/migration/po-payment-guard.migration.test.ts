@@ -54,10 +54,12 @@ let paymentCount = 0;
 type PaymentOptions = { status?: "ACTIVE" | "CANCELLED"; cancelKey?: string | null; cancelHash?: string | null };
 
 /** Inserts a MANUAL payment. A CANCELLED one gets the cancel columns the status CHECK needs. */
-async function insertPayment(poId: string, amount: number, options: PaymentOptions = {}): Promise<void> {
+async function insertPayment(
+  poId: string, amount: number, options: PaymentOptions = {}, db: Client = client,
+): Promise<void> {
   paymentCount += 1;
   const cancelled = options.status === "CANCELLED";
-  await client.query(
+  await db.query(
     `INSERT INTO "purchase_order_payments" ("id", "slug", "po_id", "amount", "amount_idr", "paid_on", "status", "source",
        "idempotency_key", "request_hash", "created_by", "cancel_note", "cancelled_by", "cancelled_at",
        "cancel_idempotency_key", "cancel_request_hash")
@@ -196,5 +198,85 @@ describe("20261211150000_po_payment_guard: cancel key pair CHECK", () => {
       });
     });
     expect(error?.code).toBe("23514");
+  });
+});
+
+describe("20261211150000_po_payment_guard: concurrent writes (L321, L036)", () => {
+  it("serializes two transactions of one PO: B waits on A's PO row lock, then B is refused", async () => {
+    // Committed fixture: both transactions must see it. Removed in finally.
+    await client.query("BEGIN");
+    let poId = "";
+    try {
+      poId = await insertPoWithTerms([3000]);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+    const clientA = new Client({ connectionString: env.DATABASE_URL });
+    const clientB = new Client({ connectionString: env.DATABASE_URL });
+    let aOpen = false;
+    let bOpen = false;
+    try {
+      await clientA.connect();
+      await clientB.connect();
+      const pidA = (await clientA.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
+      const pidB = (await clientB.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
+
+      // A: insert 2.000 and run the guard now, so A holds the PO row lock (FOR UPDATE) while it stays open.
+      await clientA.query("BEGIN");
+      aOpen = true;
+      await insertPayment(poId, 2000, {}, clientA);
+      await clientA.query("SET CONSTRAINTS purchase_order_payments_total_guard_trigger IMMEDIATE");
+
+      // B: insert 2.000 for the same PO. The insert needs a key-share lock on the PO row, which the
+      // guard's FOR UPDATE of A refuses, so the insert waits. Without that lock line B would not wait.
+      await clientB.query("BEGIN");
+      bOpen = true;
+      const bInsert = insertPayment(poId, 2000, {}, clientB).then(() => null, (error: DbError) => error);
+
+      let blockers: number[] = [];
+      for (let attempt = 0; attempt < 100 && !blockers.includes(pidA); attempt += 1) {
+        const row = await client.query<{ blockers: number[] }>(
+          "SELECT pg_blocking_pids($1::INT) AS blockers", [pidB],
+        );
+        blockers = row.rows[0]!.blockers;
+        if (!blockers.includes(pidA)) await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(blockers).toContain(pidA); // evidence: B waits on A
+
+      await clientA.query("COMMIT");
+      aOpen = false;
+      expect(await bInsert).toBeNull();
+
+      // B's guard now sees A's committed 2.000 plus its own 2.000 against the term total 3.000.
+      let guardError: DbError | null = null;
+      try {
+        await clientB.query("SET CONSTRAINTS purchase_order_payments_total_guard_trigger IMMEDIATE");
+      } catch (error) {
+        guardError = error as DbError;
+      }
+      expect(guardError?.code).toBe("23514");
+      await clientB.query("ROLLBACK");
+      bOpen = false;
+
+      const total = await client.query<{ total: string }>(
+        `SELECT COALESCE(SUM("amount"), 0)::TEXT AS total FROM "purchase_order_payments"
+         WHERE "po_id" = $1 AND "status" = 'ACTIVE'`,
+        [poId],
+      );
+      expect(Number(total.rows[0]!.total)).toBe(2000);
+    } finally {
+      if (aOpen) await clientA.query("ROLLBACK").catch(() => undefined);
+      if (bOpen) await clientB.query("ROLLBACK").catch(() => undefined);
+      await clientA.end().catch(() => undefined);
+      await clientB.end().catch(() => undefined);
+      const supplier = await client.query<{ supplier_id: number }>(
+        `SELECT "supplier_id" FROM "purchase_orders" WHERE "id" = $1`, [poId],
+      );
+      await client.query(`DELETE FROM "purchase_order_payments" WHERE "po_id" = $1`, [poId]);
+      await client.query(`DELETE FROM "purchase_orders" WHERE "id" = $1`, [poId]);
+      if (supplier.rows[0]) await client.query(`DELETE FROM "suppliers" WHERE "id" = $1`, [supplier.rows[0].supplier_id]);
+    }
   });
 });

@@ -45,7 +45,7 @@ describe("PO detail — payment ledger fields", () => {
     test("a cancelled payment stays in the history with its note, actor, and time, and leaves the summary", async () => {
         const recorded = await record("600", day(0));
         const slug = (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } })).slug;
-        await cancelPurchaseOrderPayment(po.slug, slug, { note: "Salah rekening", expected_version: recorded.version }, system, ACTOR);
+        await cancelPurchaseOrderPayment(po.slug, slug, { note: "Salah rekening", expected_version: recorded.version, idempotency_key: randomUUID() }, system, ACTOR);
         const data = await detail(po.slug, system);
         expect(data.payments).toHaveLength(1);
         expect(data.payments![0]).toMatchObject({ status: "CANCELLED", cancel_note: "Salah rekening", cancelled_by: ACTOR });
@@ -97,11 +97,11 @@ describe("PO detail — payment ledger fields", () => {
         await record("100", day(-2));
         const withOne = await countLedgerQueries();
         await record("100", day(-1));
-        await record("100", day(0));
+        // Term 3 now holds 2.800: its LEGACY row keeps the active total at the term total of 3.000 (the payment total guard).
         await payTermFixture(po.slug, po.terms[2]!.slug, ACTOR);
-        const withFour = await countLedgerQueries();
+        const withThree = await countLedgerQueries();
         expect(withOne).toBeGreaterThan(0);
-        expect(withFour).toBe(withOne);
+        expect(withThree).toBe(withOne);
     });
 });
 

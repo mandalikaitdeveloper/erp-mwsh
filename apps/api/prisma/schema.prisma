@@ -2112,6 +2112,7 @@ model PurchaseOrderPayment {
   status          PurchaseOrderPaymentRecordStatus @default(ACTIVE)
   source          PurchaseOrderPaymentSource       @default(MANUAL)
   legacy_term_id  String?
+  first_term_slug String?                          @db.VarChar(255)
   idempotency_key String?                          @db.Uuid
   request_hash    String?                          @db.VarChar(64)
   created_by      String                           @db.VarChar(100)

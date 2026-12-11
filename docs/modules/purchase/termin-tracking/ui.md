@@ -79,7 +79,7 @@ Dokumen (opsional): Jenis | Judul | file @muted
 |---|---|---|---|---|
 | `Nominal` | sends `amount`; 2 decimals; above 0 | field error 422 at `amount` | pay | AC5, AC6 |
 | `Bayar Lunas` | fills `amount` = `payment_summary.remaining_amount` | - | pay | AC7 |
-| `Tanggal Bayar` | sends `paid_on`; default today (Asia/Jakarta); editable; not after today and not before the PO date (A12) | field error 422 at `paid_on` | pay | AC1 |
+| `Tanggal Bayar` | sends `paid_on`; default today (Asia/Jakarta); editable; not after today and not before the day the PO was created (A12) | field error 422 at `paid_on` | pay | AC1 |
 | `Catatan` | sends `note` (optional, 0–500 characters) | - | pay | - |
 | `Pratinjau alokasi` | per term touched: amount paid, new state, moved remainder; computed with the shared allocation function of `@erp/shared` on the loaded terms. Read-only; the server result decides | - | pay | AC1–AC4 |
 | `Dokumen` (optional) | existing type, title, file; uploaded after the save to `recorded_payment.first_term_slug` of the response (Amendment 1) | existing `POST` term document | `*Document` key | - |

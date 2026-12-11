@@ -22,7 +22,8 @@ export const cancelPaymentHandler = async (c: PurchaseContext) => {
     const { slug, payment_slug } = getValidated<ParamPurchaseOrderPaymentDTO>(c, "param");
     const body = getValidated<paymentTermService.CancelPaymentInput>(c, "json");
     const actor = c.get("user");
-    const data = await paymentTermService.cancelPurchaseOrderPayment(slug, payment_slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Pembayaran Purchase Order dibatalkan ${data.po_number ?? data.slug}`);
+    const { data, replayed } = await paymentTermService.cancelPurchaseOrderPayment(slug, payment_slug, body, actor, actor.email);
+    // A replay wrote nothing, so it logs nothing (S11).
+    if (!replayed) await logActivity(c, "UPDATE", `Pembayaran Purchase Order dibatalkan ${data.po_number ?? data.slug}`);
     return sendSuccess(c, data, 200);
 };
