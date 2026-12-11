@@ -42,7 +42,8 @@ export const isPaymentTotalGuardError = (error: unknown): boolean => {
     return visit(error);
 };
 
-const mapPaymentGuardError = (error: unknown): unknown =>
+/** Pure: the guard error becomes 409 `PAYMENT_TOTAL_EXCEEDED`; any other error comes back unchanged. */
+export const mapPaymentGuardError = (error: unknown): unknown =>
     isPaymentTotalGuardError(error)
         ? new ConflictError("Total pembayaran melebihi total termin Purchase Order. Muat ulang halaman dan coba lagi", PAYMENT_TOTAL_GUARD_CODE)
         : error;

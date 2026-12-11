@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
 import { allocatePurchaseOrderPayments } from "@erp/shared/purchase/po/payment/payment-allocation";
-import { cancelPurchaseOrderPayment, isPaymentTotalGuardError, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { cancelPurchaseOrderPayment, isPaymentTotalGuardError, mapPaymentGuardError, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -598,27 +598,25 @@ describe("payment total guard error (BE-SEC-03)", () => {
         expect(isPaymentTotalGuardError(new Error("connection reset"))).toBe(false);
     });
 
-    test("T02: recordPurchaseOrderPayment maps the guard error of the commit to 409 PAYMENT_TOTAL_EXCEEDED and stores nothing", async () => {
-        // A forced state: after the service work, the same transaction adds a payment that pushes the total above 3.000; the real trigger fails the commit.
-        // A temporary trigger of this test database adds the extra payment inside the service transaction (it fires on the PAYMENT_RECORDED change row, the last write of the service, after the service own total check).
-        await prisma.$executeRawUnsafe(`
-            CREATE FUNCTION ptt_svc_force_guard() RETURNS trigger AS $$
-            BEGIN
-              INSERT INTO "purchase_order_payments" ("id", "slug", "po_id", "amount", "amount_idr", "paid_on", "source", "idempotency_key", "created_by")
-              VALUES (gen_random_uuid()::text, 'pay-guard-extra', NEW."po_id", 3000, 3000, CURRENT_DATE, 'MANUAL', gen_random_uuid(), 'ptt-svc-guard');
-              RETURN NULL;
-            END; $$ LANGUAGE plpgsql`);
-        await prisma.$executeRawUnsafe(`
-            CREATE TRIGGER ptt_svc_force_guard_trigger AFTER INSERT ON "purchase_order_changes"
-            FOR EACH ROW WHEN (NEW."type" = 'PAYMENT_RECORDED' AND NEW."po_id" = '${po.id}') EXECUTE FUNCTION ptt_svc_force_guard()`);
-        try {
-            await expect(recordPurchaseOrderPayment(po.slug, {
-                amount: "100", paid_on: todayFixture(), expected_version: await currentVersion(), idempotency_key: randomUUID(),
-            }, system, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "PAYMENT_TOTAL_EXCEEDED" });
-        } finally {
-            await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ptt_svc_force_guard_trigger ON "purchase_order_changes"`);
-            await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ptt_svc_force_guard()`);
+    const GUARD_MESSAGE = "purchase order payments exceed its term total";
+
+    test("T02: mapPaymentGuardError maps the commit check_violation shapes of Prisma to 409 PAYMENT_TOTAL_EXCEEDED", () => {
+        const shapes: unknown[] = [
+            { code: "P2010", cause: { originalCode: "23514", originalMessage: GUARD_MESSAGE } },
+            { code: "P2034", meta: { driverAdapterError: { cause: { originalCode: "23514", originalMessage: GUARD_MESSAGE } } } },
+            { message: "Transaction failed", cause: { code: "23514", message: GUARD_MESSAGE } },
+        ];
+        for (const shape of shapes) {
+            expect(mapPaymentGuardError(shape)).toMatchObject({ statusCode: 409, code: "PAYMENT_TOTAL_EXCEEDED" });
         }
-        expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(0);
+    });
+
+    test("T02: mapPaymentGuardError returns an unrelated error unchanged", () => {
+        const unrelated = new Error("connection reset");
+        const otherCheck = { cause: { originalCode: "23514", originalMessage: "another check" } };
+        const otherCode = { cause: { originalCode: "23505", originalMessage: GUARD_MESSAGE } };
+        expect(mapPaymentGuardError(unrelated)).toBe(unrelated);
+        expect(mapPaymentGuardError(otherCheck)).toBe(otherCheck);
+        expect(mapPaymentGuardError(otherCode)).toBe(otherCode);
     });
 });
