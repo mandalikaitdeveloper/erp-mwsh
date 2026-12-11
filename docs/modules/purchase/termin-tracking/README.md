@@ -303,6 +303,15 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases
 - Q: Payment date → A: a date field, default today, editable ("optional bisa today, bisa disesuaikan"). Design adds: not after today.
 - Q: Payment proof → A: stays per term; the dialog uploads it to the first term the payment touched.
 - ASSUMPTION A8: the dialog shows `Pratinjau alokasi` from the shared allocation function; the server result decides.
+- ASSUMPTION A9 (build, BE decision accepted by ARC): a term with `paid_amount` > 0 is locked in amount, due date, and
+  position in the amend. Without the position lock, an unpaid term inserted before a paid term would re-flow the payments.
+- ASSUMPTION A10 (build): a `LEGACY` payment can be cancelled with a note, like the old `Batalkan Pembayaran` of a paid term;
+  its term returns to unpaid and the allocation runs again.
+- ASSUMPTION A11 (build): the PO timeline does not show `PAYMENT_RECORDED` and `PAYMENT_CANCELLED` rows; the shared timeline
+  entry schema has no entry for them. `Riwayat Pembayaran` on the card is the payment history. The change rows are stored.
+- Risk accepted (BE security, low): a back-dated `paid_on` re-flows the later payments by the approved order (BR10); no lower
+  bound on `paid_on`. The sum rule (BR3) has no database constraint; the PO row lock and the AB3 tests guard it. A cancel has
+  no idempotency key; a repeat answers 409 `PAYMENT_ALREADY_CANCELLED`.
 
 ### Session 2026-12-11 (discovery)
 
