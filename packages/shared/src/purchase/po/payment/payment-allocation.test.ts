@@ -143,32 +143,41 @@ describe("allocatePurchaseOrderPayments (flow.md#allocation)", () => {
     expect(result.terms[0]).toMatchObject({ amount: "100.00", paid_amount: "25.00", paid_amount_idr: "388888.75", closed: false });
   });
 
-  it("allocates MANUAL payments in paid_on, created_at, id order, whatever the input order", () => {
-    const early = manual("600", { id: "b", paid_on: "2026-11-30", created_at: "2026-12-05T00:00:00.000Z" });
-    const late = manual("1400", { id: "a", paid_on: "2026-12-02", created_at: "2026-12-01T00:00:00.000Z" });
-    const forward = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [early, late], exchange_rate: "1" });
-    const backward = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [late, early], exchange_rate: "1" });
+  it("allocates MANUAL payments in created_at, id order, whatever the input order and whatever paid_on says", () => {
+    const first = manual("600", { id: "b", paid_on: "2026-12-02", created_at: "2026-12-01T00:00:00.000Z" });
+    const second = manual("1400", { id: "a", paid_on: "2026-11-30", created_at: "2026-12-05T00:00:00.000Z" });
+    const forward = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [first, second], exchange_rate: "1" });
+    const backward = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [second, first], exchange_rate: "1" });
     expect(backward).toEqual(forward);
     expect(forward.terms[0]!.closing_payment_id).toBe("b");
-    const sameDay = [
-      manual("1000", { id: "z", paid_on: "2026-12-01", created_at: "2026-12-01T00:00:00.000Z" }),
-      manual("500", { id: "y", paid_on: "2026-12-01", created_at: "2026-12-01T00:00:00.000Z" }),
+    const sameInstant = [
+      manual("1000", { id: "z", created_at: "2026-12-01T00:00:00.000Z" }),
+      manual("500", { id: "y", created_at: "2026-12-01T00:00:00.000Z" }),
     ];
-    const tie = allocatePurchaseOrderPayments({ terms: terms("1000", "1000"), payments: sameDay, exchange_rate: "1" });
+    const tie = allocatePurchaseOrderPayments({ terms: terms("1000", "1000"), payments: sameInstant, exchange_rate: "1" });
     expect(tie.terms[0]!.closing_payment_id).toBe("y");
   });
 
-  it("sorts a MANUAL payment without created_at (the preview's new payment) after every stored payment of the same paid_on", () => {
-    const stored = manual("1000", { id: "z", paid_on: "2026-12-01", created_at: "2026-12-01T00:00:00.000Z" });
-    const { created_at: _omitted, ...fresh } = manual("500", { id: "a", paid_on: "2026-12-01" });
+  it("keeps term 1 closed when a payment recorded later has an older paid_on (record order, not paid_on order)", () => {
+    const big = manual("100000000", { id: "big", paid_on: "2026-12-11", created_at: "2026-12-11T01:00:00.000Z" });
+    const small = manual("1000000", { id: "small", paid_on: "2026-11-07", created_at: "2026-12-11T02:00:00.000Z" });
+    const payTerms = terms("100000000", "50000000", "50000000");
+    for (const payments of [[big, small], [small, big]]) {
+      const result = allocatePurchaseOrderPayments({ terms: payTerms, payments, exchange_rate: "1" });
+      expect(result.terms[0]).toMatchObject({ amount: "100000000.00", paid_amount: "100000000.00", closed: true, closing_payment_id: "big" });
+      expect(result.terms[1]).toMatchObject({ amount: "1000000.00", paid_amount: "1000000.00", closed: true, closing_payment_id: "small" });
+      expect(result.terms[2]).toMatchObject({ amount: "99000000.00", paid_amount: "0.00", closed: false });
+    }
+  });
+
+  it("sorts a MANUAL payment without created_at (the preview's new payment) after every stored payment, even one with a later paid_on", () => {
+    const stored = manual("1000", { id: "z", paid_on: "2026-12-09", created_at: "2026-12-01T00:00:00.000Z" });
+    const { created_at: _omitted, ...fresh } = manual("500", { id: "a", paid_on: "2026-11-01" });
     for (const payments of [[stored, fresh], [fresh, stored]]) {
       const result = allocatePurchaseOrderPayments({ terms: terms("1000", "1000"), payments, exchange_rate: "1" });
       expect(result.terms[0]!.closing_payment_id).toBe("z");
       expect(result.terms[1]).toMatchObject({ paid_amount: "500.00", closed: false });
     }
-    const earlier = manual("300", { id: "m", paid_on: "2026-11-30", created_at: "2026-12-09T00:00:00.000Z" });
-    const result = allocatePurchaseOrderPayments({ terms: terms("300", "1000"), payments: [fresh, earlier], exchange_rate: "1" });
-    expect(result.terms[0]!.closing_payment_id).toBe("m");
   });
 
   it("keeps a LEGACY pin on an out-of-order PAID term and then fills the open terms around it", () => {

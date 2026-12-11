@@ -19,7 +19,7 @@ export type AllocationPaymentInput = {
   amount: string;
   /** Calendar date, `YYYY-MM-DD`. */
   paid_on: string;
-  /** ISO timestamp. Omitted for the new payment of a preview: it sorts after every stored payment of the same `paid_on`. */
+  /** ISO timestamp. Omitted for the new payment of a preview: it sorts after every stored payment. */
   created_at?: string;
   /** `key` of the pinned term; required for `LEGACY`, null for `MANUAL`. */
   legacy_term_key: string | null;
@@ -86,7 +86,6 @@ type TermState = {
 };
 
 function compareManual(left: AllocationPaymentInput, right: AllocationPaymentInput): number {
-  if (left.paid_on !== right.paid_on) return left.paid_on < right.paid_on ? -1 : 1;
   if (left.created_at !== right.created_at) {
     if (left.created_at === undefined) return 1;
     if (right.created_at === undefined) return -1;
@@ -123,7 +122,7 @@ export function allocatePurchaseOrderPayments(input: AllocationInput): Allocatio
     pinned.closingPaymentId = payment.id;
   }
 
-  // Step 3: MANUAL payments in date, creation, id order.
+  // Step 3: MANUAL payments in record order (created_at, then id). `paid_on` does not order them.
   let unallocated = 0n;
   const manualPayments = input.payments.filter((payment) => payment.source === "MANUAL").sort(compareManual);
   for (const payment of manualPayments) {
