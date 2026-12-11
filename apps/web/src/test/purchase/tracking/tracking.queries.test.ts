@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { QueryClient, QueryObserver, type QueryFunctionContext } from "@tanstack/react-query";
+import { QueryClient, QueryObserver, skipToken, type QueryFunctionContext } from "@tanstack/react-query";
 
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     list: vi.fn(),
@@ -8,10 +8,13 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     shipment: vi.fn(),
     changes: vi.fn(),
     destinationWarehouses: vi.fn(),
+    productionItems: vi.fn(),
+    deliveries: vi.fn(),
 }));
 
 import * as trackingService from "@/features/purchase/tracking/tracking.service";
 import {
+    TRACKING_FEED_PAGE_SIZE,
     TRACKING_PO_STALE_MS,
     isTrackingDenied,
     isTrackingWithheld,
@@ -57,6 +60,72 @@ describe("purchaseTrackingKeys", () => {
         expect(purchaseTrackingKeys.list(SCOPE, ACTIVE)).not.toEqual(purchaseTrackingKeys.list(OTHER, ACTIVE));
         expect(purchaseTrackingKeys.list(SCOPE, ACTIVE)).not.toEqual(purchaseTrackingKeys.list(SCOPE, { ...ACTIVE, tab: "history" }));
         expect(purchaseTrackingKeys.shipments(SCOPE, "po-a", { page: 1, take: 10 })).not.toEqual(purchaseTrackingKeys.shipments(SCOPE, "po-b", { page: 1, take: 10 }));
+    });
+});
+
+describe("S3 infinite feeds (BR28, AC34)", () => {
+    const productionMock = vi.mocked(trackingService.productionItems);
+    const deliveriesMock = vi.mocked(trackingService.deliveries);
+    const pageOf = (page: number, total: number) => ({ items: [], total, page, take: 50 }) as never;
+
+    beforeEach(() => {
+        productionMock.mockReset();
+        deliveriesMock.mockReset();
+    });
+
+    it("keys carry the scope and the filters, but never the page", () => {
+        expect(purchaseTrackingKeys.productionFeed(SCOPE, { category: "IMPORT" })).toEqual(["purchase-tracking", SCOPE, "production-items", { category: "IMPORT" }]);
+        expect(purchaseTrackingKeys.deliveryFeed(SCOPE, { tab: "all" })).toEqual(["purchase-tracking", SCOPE, "deliveries", { tab: "all" }]);
+        expect(purchaseTrackingKeys.historyFeed(SCOPE, { tab: "history", status: "CANCELLED" })).toEqual(["purchase-tracking", SCOPE, "history-feed", { tab: "history", status: "CANCELLED" }]);
+        expect(purchaseTrackingKeys.productionFeed(SCOPE, {})).not.toEqual(purchaseTrackingKeys.productionFeed(OTHER, {}));
+    });
+
+    it("the page size is 50 for the three feeds", () => {
+        expect(TRACKING_FEED_PAGE_SIZE).toBe(50);
+    });
+
+    it("the production feed reads page 1 with take 50, then the next page from nextListPage, and stops at the total", async () => {
+        productionMock.mockResolvedValueOnce(pageOf(1, 120)).mockResolvedValueOnce(pageOf(2, 120)).mockResolvedValueOnce(pageOf(3, 120));
+        const qc = new QueryClient();
+        const options = trackingQueries.productionFeed(SCOPE, { category: "LOCAL", search: "RM" }, () => SCOPE);
+        expect(options.getNextPageParam(pageOf(1, 120), [], 1, [1])).toBe(2);
+        expect(options.getNextPageParam(pageOf(3, 120), [], 3, [1, 2, 3])).toBeUndefined();
+        await qc.fetchInfiniteQuery({ ...options, pages: 3 });
+        expect(productionMock.mock.calls[0]).toEqual([{ category: "LOCAL", search: "RM", page: 1, take: 50 }, expect.any(Function)]);
+        expect(productionMock.mock.calls.map((call) => (call[0] as { page: number }).page)).toEqual([1, 2, 3]);
+    });
+
+    it("the list window ends the feed (200 pages of 50)", () => {
+        const options = trackingQueries.deliveryFeed(SCOPE, { tab: "in_transit" });
+        expect(options.getNextPageParam({ items: [], total: 20_000, page: 200, take: 50 } as never, [], 200, [])).toBeUndefined();
+    });
+
+    it("the delivery feed sends the tab and take 50, and the history feed reads the history tab of the PO list", async () => {
+        deliveriesMock.mockResolvedValueOnce(pageOf(1, 1));
+        listMock.mockResolvedValueOnce(pageOf(1, 1));
+        const qc = new QueryClient();
+        await qc.fetchInfiniteQuery(trackingQueries.deliveryFeed(SCOPE, { tab: "all", search: "BL" }, () => SCOPE));
+        await qc.fetchInfiniteQuery(trackingQueries.historyFeed(SCOPE, { tab: "history", status: "CANCELLED" }, () => SCOPE));
+        expect(deliveriesMock.mock.calls).toEqual([[{ tab: "all", search: "BL", page: 1, take: 50 }, expect.any(Function)]]);
+        expect(listMock.mock.calls).toEqual([[{ tab: "history", status: "CANCELLED", page: 1, take: 50 }, expect.any(Function)]]);
+    });
+
+    it("a feed has no placeholder data and stays idle without a session scope", () => {
+        const options = trackingQueries.productionFeed(SCOPE, {});
+        expect(options.placeholderData).toBeUndefined();
+        for (const idle of [trackingQueries.productionFeed("", {}), trackingQueries.deliveryFeed("", { tab: "all" }), trackingQueries.historyFeed("", { tab: "history" })]) {
+            expect(idle.queryFn).toBe(skipToken);
+        }
+    });
+
+    it("refuses an answer that was read for another identity (the scope moved while the request ran)", async () => {
+        let scope = SCOPE;
+        productionMock.mockImplementationOnce(async () => {
+            scope = OTHER;
+            return pageOf(1, 1);
+        });
+        const qc = new QueryClient();
+        await expect(qc.fetchInfiniteQuery({ ...trackingQueries.productionFeed(SCOPE, {}, () => scope), retry: false })).rejects.toMatchObject({ status: 401 });
     });
 });
 

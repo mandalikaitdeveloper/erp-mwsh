@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { skipToken, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useStore } from "jotai";
 import { ApiClientError } from "@/lib/api";
@@ -23,7 +23,18 @@ import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { useAttachmentDelete } from "@/features/qc/attachment/use.attachment";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
-import { heldPosOf, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoReadKeys, trackingPoSubject, trackingQueries } from "./tracking.queries";
+import {
+    heldPosOf,
+    purchaseTrackingKeys,
+    trackingDeniedKey,
+    trackingListSubject,
+    trackingPoReadKeys,
+    trackingPoSubject,
+    trackingQueries,
+    type TrackingDeliveryFeedQuery,
+    type TrackingHistoryFeedQuery,
+    type TrackingProductionFeedQuery,
+} from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
 import { trackingSearchForTab, withRawSearch } from "./tracking-search";
@@ -102,6 +113,24 @@ export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
     const items = data.items.filter((row) => !held.includes(row.slug));
     if (items.length === data.items.length) return { ...result, uncertain };
     return { ...result, data: { ...data, items }, uncertain };
+};
+
+/** Tab `Produksi` of PO Tracking: outstanding PO items, read page by page (the sentinel calls `fetchNextPage`, BR28). */
+export const useTrackingProductionFeed = (query: TrackingProductionFeedQuery) => {
+    const { scope, current } = useScope();
+    return useInfiniteQuery(trackingQueries.productionFeed(scope, query, current));
+};
+
+/** PO Delivery: one row per shipment, read page by page. */
+export const useTrackingDeliveryFeed = (query: TrackingDeliveryFeedQuery) => {
+    const { scope, current } = useScope();
+    return useInfiniteQuery(trackingQueries.deliveryFeed(scope, query, current));
+};
+
+/** Tab `Riwayat` of PO Tracking: the history tab of the PO list, read page by page. */
+export const useTrackingHistoryFeed = (query: TrackingHistoryFeedQuery) => {
+    const { scope, current } = useScope();
+    return useInfiniteQuery(trackingQueries.historyFeed(scope, query, current));
 };
 
 export const useTrackingDetail = (poSlug: string) => {

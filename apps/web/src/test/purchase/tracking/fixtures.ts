@@ -105,3 +105,71 @@ export const change = (overrides: Record<string, unknown> = {}) => ({
     created_at: TS,
     ...overrides,
 });
+
+// S3 lists (termin-tracking BR23, BR25): one outstanding PO item and one shipment row, as the API sends them.
+export const productionItem = (overrides: Record<string, unknown> = {}) => ({
+    po: {
+        slug: "po-a",
+        po_number: "PO-202611-0001",
+        po_date: "2027-03-01T00:00:00.000Z",
+        category: "IMPORT",
+        supplier: { slug: "sup-a", name: "Supplier A" },
+    },
+    po_item_slug: "item-a",
+    rm: { code: "RM-01", name: "Bahan A" },
+    unit: "KG",
+    net_ordered_qty: 900,
+    shipped_qty: 600,
+    outstanding_qty: -300,
+    production: production({ po_item_slug: "item-a", production_days: 30, check_required: false }),
+    timeline_status: "FOLLOW_UP",
+    days_left: 15,
+    can_edit_production: true,
+    ...overrides,
+});
+
+export const productionSummary = (overrides: Record<string, unknown> = {}) => ({
+    po_count: 2,
+    item_count: 3,
+    supplier_count: 2,
+    outstanding_by_unit: [{ unit: "pcs", qty: "350" }, { unit: "L", qty: "2" }],
+    ...overrides,
+});
+
+export const productionItemList = (items: Record<string, unknown>[] = [productionItem()], overrides: Record<string, unknown> = {}) => ({
+    items,
+    total: items.length,
+    page: 1,
+    take: 50,
+    summary: productionSummary(),
+    ...overrides,
+});
+
+export const delivery = (overrides: Record<string, unknown> = {}) => ({
+    slug: "ship-a",
+    transport_method: "Laut (SEA)",
+    reference: "BL-778",
+    shipped_on: "2027-03-01T00:00:00.000Z",
+    eta_date: "2027-04-05T00:00:00.000Z",
+    transit_days: 35,
+    arrived_on: null,
+    po: {
+        slug: "po-a",
+        po_number: "PO-202611-0001",
+        category: "IMPORT",
+        status: "ORDERED",
+        supplier: { slug: "sup-a", name: "Supplier A" },
+    },
+    item_count: 1,
+    status: "IN_TRANSIT",
+    late_days: 0,
+    ...overrides,
+});
+
+export const deliveryList = (items: Record<string, unknown>[] = [delivery()], overrides: Record<string, unknown> = {}) => ({
+    items,
+    total: items.length,
+    page: 1,
+    take: 50,
+    ...overrides,
+});

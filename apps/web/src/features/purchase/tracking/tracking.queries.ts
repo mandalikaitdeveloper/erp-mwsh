@@ -1,13 +1,24 @@
-import { hashKey, queryOptions, skipToken, type QueryClient, type QueryKey, type Query, type QueryFunctionContext } from "@tanstack/react-query";
+import { hashKey, infiniteQueryOptions, queryOptions, skipToken, type QueryClient, type QueryKey, type Query, type QueryFunctionContext } from "@tanstack/react-query";
+import { nextListPage } from "@erp/shared/lib/boundary";
 import { ApiClientError } from "@/lib/api";
 import { isTerminalTrackingError } from "./tracking-errors";
 import type {
     QueryPurchaseTrackingChangeDTO,
+    QueryPurchaseTrackingDeliveryDTO,
     QueryPurchaseTrackingDTO,
+    QueryPurchaseTrackingProductionItemDTO,
     QueryPurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import * as trackingService from "./tracking.service";
 import type { ReadGuard } from "./tracking.service";
+
+/** Rows per page of the three infinite lists (termin-tracking ui.md → List loading mode, AC34). */
+export const TRACKING_FEED_PAGE_SIZE = 50;
+
+/** The filters of an infinite list. The page is the page param of the feed. */
+export type TrackingProductionFeedQuery = Omit<QueryPurchaseTrackingProductionItemDTO, "page" | "take">;
+export type TrackingDeliveryFeedQuery = Omit<QueryPurchaseTrackingDeliveryDTO, "page" | "take">;
+export type TrackingHistoryFeedQuery = Omit<QueryPurchaseTrackingDTO, "page" | "take">;
 
 /**
  * Every key carries the authorization scope of the identity that asked (`tracking-scope.ts`), so a row cached for one
@@ -17,6 +28,10 @@ import type { ReadGuard } from "./tracking.service";
 export const purchaseTrackingKeys = {
     all: ["purchase-tracking"] as const,
     list: (scope: string, query: QueryPurchaseTrackingDTO) => [...purchaseTrackingKeys.all, scope, "list", query] as const,
+    // The three S3 feeds are infinite: the page is a page param, never part of the key.
+    productionFeed: (scope: string, query: TrackingProductionFeedQuery) => [...purchaseTrackingKeys.all, scope, "production-items", query] as const,
+    deliveryFeed: (scope: string, query: TrackingDeliveryFeedQuery) => [...purchaseTrackingKeys.all, scope, "deliveries", query] as const,
+    historyFeed: (scope: string, query: TrackingHistoryFeedQuery) => [...purchaseTrackingKeys.all, scope, "history-feed", query] as const,
     detail: (scope: string, poSlug: string) => [...purchaseTrackingKeys.all, scope, "detail", poSlug] as const,
     shipments: (scope: string, poSlug: string, query: QueryPurchaseTrackingShipmentDTO) =>
         [...purchaseTrackingKeys.all, scope, "shipments", poSlug, query] as const,
@@ -78,6 +93,8 @@ export const trackingPoSubject = (poSlug: string): Subject => ({ kind: "po", poS
 export const TRACKING_RESPONSE_DISCARDED_MESSAGE = "Respons diabaikan karena akses berubah. Coba lagi.";
 
 const PO_KINDS: readonly unknown[] = ["detail", "shipments", "shipment", "changes"];
+// The worklist and the three infinite feeds of the S3 screens: every read that lists rows of many POs.
+const LIST_KINDS: readonly unknown[] = ["list", "history-feed", "production-items", "deliveries"];
 
 export type TrackingPoReadKind = "detail" | "shipments" | "shipment" | "changes";
 
@@ -158,7 +175,11 @@ function reachLists(client: QueryClient, scope: string, how: "reset" | "invalida
     const lists = accessOf(client, scope, trackingListSubject);
     const held = lists.held?.includes(poSlug) ? lists.held : [...(lists.held ?? []), poSlug];
     writeAccess(client, scope, trackingListSubject, { ...lists, epoch: lists.epoch + 1, held });
-    const filters = { queryKey: [...purchaseTrackingKeys.all, scope, "list"] as const };
+    // The three S3 feeds list rows of the same POs: a decision about a PO reaches them as well.
+    const filters = {
+        predicate: (query: Query) =>
+            query.queryKey[0] === purchaseTrackingKeys.all[0] && query.queryKey[1] === scope && LIST_KINDS.includes(query.queryKey[2]),
+    };
     if (how === "reset") void client.resetQueries(filters);
     else if (how === "invalidate") void client.invalidateQueries({ ...filters, refetchType: "active" });
 }
@@ -441,7 +462,62 @@ const shipmentAccess: ReadAccess = { ambiguous: (error) => error instanceof ApiC
  */
 const OWN_DATA = { structuralSharing: false } as const;
 
+/**
+ * A feed read runs only while the identity of its key still holds, before the dispatch and before the answer is accepted
+ * (the same rule as `inScope`). It records no access state: the three feeds list rows, and the server alone decides which
+ * rows an identity may see. A denial found on a PO detail resets them (`reachLists`).
+ */
+function scopedFeedRead<T>(scope: string, current: CurrentTrackingScope | undefined, run: (guard: [] | [ReadGuard]) => Promise<T>): () => Promise<T> {
+    const assertScope = () => {
+        if (current !== undefined && current() !== scope) throw new ApiClientError(401, TRACKING_SCOPE_CHANGED_MESSAGE);
+    };
+    const guard: [] | [ReadGuard] = current === undefined ? [] : [() => current() === scope];
+    return async () => {
+        assertScope();
+        const result = await run(guard);
+        assertScope();
+        return result;
+    };
+}
+
 export const trackingQueries = {
+    productionFeed: (scope: string, query: TrackingProductionFeedQuery, current?: CurrentTrackingScope) =>
+        infiniteQueryOptions({
+            ...OWN_DATA,
+            queryKey: purchaseTrackingKeys.productionFeed(scope, query),
+            initialPageParam: 1,
+            queryFn:
+                scope === ""
+                    ? skipToken
+                    : ({ pageParam }) => scopedFeedRead(scope, current, (guard) => trackingService.productionItems({ ...query, page: pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard))(),
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
+            staleTime: TRACKING_PO_STALE_MS,
+        }),
+    deliveryFeed: (scope: string, query: TrackingDeliveryFeedQuery, current?: CurrentTrackingScope) =>
+        infiniteQueryOptions({
+            ...OWN_DATA,
+            queryKey: purchaseTrackingKeys.deliveryFeed(scope, query),
+            initialPageParam: 1,
+            queryFn:
+                scope === ""
+                    ? skipToken
+                    : ({ pageParam }) => scopedFeedRead(scope, current, (guard) => trackingService.deliveries({ ...query, page: pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard))(),
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
+            staleTime: TRACKING_PO_STALE_MS,
+        }),
+    /** The tab `Riwayat`: the history tab of the PO list, read page by page. */
+    historyFeed: (scope: string, query: TrackingHistoryFeedQuery, current?: CurrentTrackingScope) =>
+        infiniteQueryOptions({
+            ...OWN_DATA,
+            queryKey: purchaseTrackingKeys.historyFeed(scope, query),
+            initialPageParam: 1,
+            queryFn:
+                scope === ""
+                    ? skipToken
+                    : ({ pageParam }) => scopedFeedRead(scope, current, (guard) => trackingService.list({ ...query, page: pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard))(),
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
+            staleTime: TRACKING_PO_STALE_MS,
+        }),
     list: (scope: string, query: QueryPurchaseTrackingDTO, current?: CurrentTrackingScope) =>
         queryOptions({
             ...OWN_DATA,

@@ -20,8 +20,12 @@ const setProductionMock = vi.fn();
 const createShipmentMock = vi.fn();
 const updateShipmentMock = vi.fn();
 const setRemarkMock = vi.fn();
+const productionItemsMock = vi.fn();
+const deliveriesMock = vi.fn();
 
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
+    productionItems: (...args: unknown[]) => productionItemsMock(...args),
+    deliveries: (...args: unknown[]) => deliveriesMock(...args),
     list: (...args: unknown[]) => listMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     shipments: (...args: unknown[]) => shipmentsMock(...args),
@@ -43,8 +47,11 @@ import {
     useFormTrackingShipment,
     useRefreshTracking,
     useTrackingChanges,
+    useTrackingDeliveryFeed,
     useTrackingDetail,
+    useTrackingHistoryFeed,
     useTrackingList,
+    useTrackingProductionFeed,
     useTrackingShipment,
     useTrackingShipments,
 } from "@/features/purchase/tracking/use.tracking";
@@ -79,7 +86,7 @@ beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     store = createStore();
     store.set(currentUserAtom, user("a"));
-    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock, setRemarkMock]) mock.mockReset();
+    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock, setRemarkMock, productionItemsMock, deliveriesMock]) mock.mockReset();
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
@@ -594,8 +601,64 @@ describe("re-entry after an external PO change (AC9, AC39)", () => {
     });
 });
 
+describe("S3 feed hooks (BR28, AC34)", () => {
+    const feedPage = (page: number, total: number) => ({ items: [{ po_item_slug: `item-${page}` }], total, page, take: 50 });
+
+    test("useTrackingProductionFeed reads page 1 with take 50, then page 2 on fetchNextPage (the sentinel), and no page 3 at the end", async () => {
+        productionItemsMock.mockResolvedValueOnce(feedPage(1, 120)).mockResolvedValueOnce(feedPage(2, 120));
+        const { result } = renderHook(() => useTrackingProductionFeed({ category: "LOCAL" }), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(productionItemsMock.mock.calls).toEqual([[{ category: "LOCAL", page: 1, take: 50 }, expect.any(Function)]]);
+        expect(result.current.hasNextPage).toBe(true);
+        // Query tracks the props a component reads: reading `data` first makes the second page re-render the hook.
+        expect(result.current.data?.pages).toHaveLength(1);
+        await act(async () => { await result.current.fetchNextPage(); });
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+        expect(productionItemsMock.mock.calls.map((call) => (call[0] as { page: number }).page)).toEqual([1, 2]);
+        expect(result.current.hasNextPage).toBe(true);
+    });
+
+    test("useTrackingProductionFeed has no next page when the first page holds every row", async () => {
+        productionItemsMock.mockResolvedValueOnce(feedPage(1, 30));
+        const { result } = renderHook(() => useTrackingProductionFeed({}), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.hasNextPage).toBe(false);
+    });
+
+    test("useTrackingDeliveryFeed sends the tab, and useTrackingHistoryFeed reads the history tab (infinite since S3)", async () => {
+        deliveriesMock.mockResolvedValueOnce(feedPage(1, 1));
+        listMock.mockResolvedValueOnce(feedPage(1, 1));
+        const delivery = renderHook(() => useTrackingDeliveryFeed({ tab: "all", search: "BL" }), { wrapper });
+        const history = renderHook(() => useTrackingHistoryFeed({ tab: "history", status: "CANCELLED" }), { wrapper });
+        await waitFor(() => expect(delivery.result.current.isSuccess && history.result.current.isSuccess).toBe(true));
+        expect(deliveriesMock.mock.calls).toEqual([[{ tab: "all", search: "BL", page: 1, take: 50 }, expect.any(Function)]]);
+        expect(listMock.mock.calls).toEqual([[{ tab: "history", status: "CANCELLED", page: 1, take: 50 }, expect.any(Function)]]);
+    });
+
+    test("a feed is read again for another identity: the account scope is part of the key", async () => {
+        productionItemsMock.mockResolvedValue(feedPage(1, 1));
+        const { result } = renderHook(() => useTrackingProductionFeed({}), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        const scopeA = trackingAuthScopeFromStore(store);
+        act(() => { store.set(currentUserAtom, user("b")); });
+        await waitFor(() => expect(productionItemsMock).toHaveBeenCalledTimes(2));
+        expect(trackingAuthScopeFromStore(store)).not.toBe(scopeA);
+        expect(queryClient.getQueryCache().findAll({ queryKey: ["purchase-tracking", scopeA, "production-items"] })).toHaveLength(1);
+    });
+
+    test("a production save invalidates the production feed, which loads again (AC36)", async () => {
+        productionItemsMock.mockResolvedValue(feedPage(1, 1));
+        setProductionMock.mockResolvedValueOnce({ revision: 1 });
+        const feed = renderHook(() => useTrackingProductionFeed({}), { wrapper });
+        await waitFor(() => expect(feed.result.current.isSuccess).toBe(true));
+        const save = renderHook(() => useFormTrackingProduction(), { wrapper });
+        await act(() => save.result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body: { expected_revision: 0, stage: "WAITING" as const } }));
+        await waitFor(() => expect(productionItemsMock).toHaveBeenCalledTimes(2));
+    });
+});
+
 describe("useFormTrackingProduction", () => {
-    const body = { expected_revision: 0, stage: "WAITING" as const };
+    const body ={ expected_revision: 0, stage: "WAITING" as const };
     const vars = { poSlug: "po-a", poItemSlug: "item-a", body };
 
     test("sends a lazily created key and invalidates all tracking queries on success", async () => {
