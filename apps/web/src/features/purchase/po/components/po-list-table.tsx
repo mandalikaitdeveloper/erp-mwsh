@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/table/data";
 import type { LoadMoreState } from "@/components/ui/table/load-more-status";
-import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatCalendarDate, formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -16,13 +16,9 @@ import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 type Row = ResponsePurchaseOrderDTO;
 
-// A business date is a UTC calendar day: read it in UTC so it never shifts (BR14, dd/MM/yyyy).
-const formatEstimate = (date: Date): string =>
-    date.toLocaleDateString("id-ID", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
-
 function EstimatedCompletion({ date }: { date: Date | null }) {
     if (date === null) return <span className="text-xs text-muted-foreground">LT belum diisi</span>;
-    return <span className="text-[9px] font-semibold text-foreground tabular-nums">{formatEstimate(date)}</span>;
+    return <span className="text-[9px] font-semibold text-foreground tabular-nums">{formatCalendarDate(date)}</span>;
 }
 
 export function PurchaseOrderListTable({

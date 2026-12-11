@@ -7,7 +7,11 @@ export const formatTrackingDate = (date: Date | null): string =>
 /** "YYYY-MM-DD" → "dd/MM/yyyy" (ui.md S2 date text). Empty or invalid text shows the dash. */
 export const formatDayText = (value: string | null): string => {
     const match = value === null ? null : /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    return match === null ? "—" : `${match[3]}/${match[2]}/${match[1]}`;
+    if (match === null) return "—";
+    // A real calendar day only: "2027-99-99" and "2027-02-31" do not round-trip through a UTC date.
+    const day = new Date(`${value}T00:00:00.000Z`);
+    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== value) return "—";
+    return `${match[3]}/${match[2]}/${match[1]}`;
 };
 
 export const UNAVAILABLE = "Tidak tersedia";

@@ -23,6 +23,7 @@ import {
     type ProductionFormValues,
     type ShipmentFormValues,
 } from "@/features/purchase/tracking/tracking-form.schema";
+import { formatDayText } from "@/features/purchase/tracking/tracking-format";
 import { production, shipment, trackingItem } from "./fixtures";
 
 const item = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingItemSchema.parse(trackingItem(overrides));
@@ -163,6 +164,11 @@ describe("production form", () => {
             expect(productionEstimatedFinish("2027-03-05", "")).toBeNull();
             expect(productionEstimatedFinish("", "30")).toBeNull();
             expect(productionEstimatedFinish("2027-03-05", "0")).toBeNull();
+        });
+
+        it("formatDayText shows dd/MM/yyyy for a real calendar day and a dash otherwise", () => {
+            expect(formatDayText("2027-04-04")).toBe("04/04/2027");
+            for (const bad of ["2027-99-99", "2027-02-31", "", "abc", null]) expect(formatDayText(bad)).toBe("—");
         });
 
         it("maps a 422 at production_days to its field", () => {
