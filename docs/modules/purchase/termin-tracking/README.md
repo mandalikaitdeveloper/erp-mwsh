@@ -244,8 +244,8 @@ Out of scope:
 | AC27 | BR23 | Given an active PO item with ordered 1.000 and shipped 1.000, when PO Tracking opens, then the item is not listed | `/purchase/tracking` | service test |
 | AC28 | BR22, BR23 | Given a cancelled PO with outstanding items, when PO Tracking opens, then none of its items are listed | `/purchase/tracking` | service test |
 | AC29 | BR24 | Given two outstanding items of PO X (−300 pcs, −2 L) and one of PO Y (−50 pcs) from two suppliers, when PO Tracking opens, then the totals are 2 PO, 3 items, 350 pcs and 2 L, 2 suppliers | `/purchase/tracking` | service test |
-| AC30 | BR26 | Given ship date 2027-03-01 and 35 transit days, when Purchasing saves the shipment, then ETA is 2027-04-05 and the form has no date input for ETA | `/purchase/delivery` | service test + FE UI test |
-| AC31 | BR26 | Given a shipment form, when Purchasing enters −1 or 366 transit days, then 422 | `/purchase/delivery` | route test |
+| AC30 | BR26 | Given ship date 2027-03-01 and 35 transit days, when Purchasing saves the shipment, then ETA is 2027-04-05 and the form has no date input for ETA | `/purchase/tracking/$poSlug` (shipment sheet) | service test + FE UI test |
+| AC31 | BR26 | Given a shipment form, when Purchasing enters −1 or 366 transit days, then 422 and the field shows the error | `/purchase/tracking/$poSlug` | route test + FE UI test |
 | AC32 | BR27 | Given a shipment before the release with ship date 2027-01-01 and ETA 2027-01-11, when the migration runs, then its transit days are 10 and its ETA does not change | - | migration test |
 | AC33 | BR25 | Given two shipments of one PO, when PO Delivery opens, then it shows two rows with their ETA, ATA, and late days | `/purchase/delivery` | service test + QA black box |
 | AC34 | BR28 | Given 120 outstanding items and page size 50, when the user scrolls to the end of the list, then the next 50 rows load without a click | `/purchase/tracking` | FE UI test + QA black box |
@@ -257,7 +257,7 @@ Out of scope:
 | AC40 | BR31 | Given a payment request replayed with the same key, when it returns 201, then no new notification exists | - | service test |
 | AC41 | BR31, A16 | Given P1 acts as P2 and records a payment, when the save commits, then neither P1 nor P2 gets a notification | - | service test |
 | AC42 | BR15, A17 | Given a `RECEIVED` PO with no active payment, when Purchasing records a payment, then no production row is created or changed | - | service test |
-| AC43 | BR26 | Given a shipment form with transit days 35 and no ship date, when Purchasing saves, then 422 at `transit_days` and nothing is stored | `/purchase/tracking/$poSlug` | route test |
+| AC43 | BR26 | Given a shipment form with transit days 35 and no ship date, when Purchasing saves, then 422 at `transit_days` and nothing is stored | `/purchase/tracking/$poSlug` | route test + FE UI test |
 | AC44 | BR25 | Given shipments A (shipped, no ATA) and B (arrived), when PO Delivery opens on tab `Dalam Perjalanan`, then only A is listed; tab `Semua` lists both | `/purchase/delivery` | service test + QA black box |
 | AC45 | BR32 | Given P1 acts as P2 and P2 has one unread notification, when P1 opens the bell and clicks the row, then the PO Tracking detail opens, no mark read request is sent, and P2's unread count stays 1; a direct `POST /:slug/read` in that session returns 403 | topbar | route test + FE UI test |
 

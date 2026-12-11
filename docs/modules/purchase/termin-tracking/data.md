@@ -163,8 +163,9 @@ Backfill policy per legacy shape (the new CHECKs accept every one, because they 
 | both dates, negative gap (shipments only; the production CHECK forbids it) | null | unchanged |
 | one date or none | null | unchanged |
 
-The migration test (`apps/api/src/test/migration/`) has one case per row of this table for each table (AC23, AC32), and
-checks that each row still passes every CHECK after step 4.
+The migration test (`apps/api/src/test/migration/`) has one case per row of this table that can exist in that table
+(AC23, AC32): every row for shipments; every row except the negative gap for production rows, because
+`planned_dates_coherent` already forbids it. It checks that each row still passes every CHECK after step 4.
 
 Rollout check before deploy, on a production clone (L322): count production rows and shipments per backfill outcome
 (days set, null by range, null by a missing date). The development database has 0 rows of both (README → Codebase findings).
