@@ -66,11 +66,31 @@ function parseQuantity(text: string): number | null {
 
 /* ─── Production ────────────────────────────────────────────────────────── */
 
+export const PRODUCTION_DAYS_MESSAGE = "Isi bilangan bulat 1 sampai 999.";
+export const PRODUCTION_DAYS_NEEDS_START_MESSAGE = "Isi Mulai Produksi terlebih dahulu.";
+
+/** Whole days as typed text, or null when the text is empty or not a whole number from 1 to 999 (the wire bounds). */
+function parseProductionDays(text: string): number | null {
+    const trimmedText = text.trim();
+    if (!/^\d+$/.test(trimmedText)) return null;
+    const parsed = production.production_days.safeParse(Number(trimmedText));
+    return parsed.success ? (parsed.data ?? null) : null;
+}
+
+/** BR17: the estimated finish is start + days. Returns "YYYY-MM-DD", or null when the start or the days are missing or invalid. */
+export function productionEstimatedFinish(start: string, days: string): string | null {
+    const count = parseProductionDays(days);
+    if (start === "" || count === null || !StockBusinessDateSchema.safeParse(start).success) return null;
+    const finish = new Date(`${start}T00:00:00.000Z`);
+    finish.setUTCDate(finish.getUTCDate() + count);
+    return finish.toISOString().slice(0, 10);
+}
+
 export const productionFormSchema = ({ requireReason }: { requireReason: boolean }) =>
-    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true })
+    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true, planned_finish_date: true })
         .extend({
             planned_start_date: FormDateSchema,
-            planned_finish_date: FormDateSchema,
+            production_days: z.string().trim(),
             actual_start_date: FormDateSchema,
             actual_finish_date: FormDateSchema,
             blocker_note: optionalTextFrom(production.blocker_note),
@@ -79,8 +99,12 @@ export const productionFormSchema = ({ requireReason }: { requireReason: boolean
         .strip()
         .superRefine((value, ctx) => {
             const message = "Tanggal selesai tidak boleh sebelum tanggal mulai";
-            if (value.planned_start_date && value.planned_finish_date && value.planned_finish_date < value.planned_start_date) {
-                ctx.addIssue({ code: "custom", path: ["planned_finish_date"], message });
+            if (value.production_days !== "") {
+                if (parseProductionDays(value.production_days) === null) {
+                    ctx.addIssue({ code: "custom", path: ["production_days"], message: PRODUCTION_DAYS_MESSAGE });
+                } else if (value.planned_start_date === "") {
+                    ctx.addIssue({ code: "custom", path: ["production_days"], message: PRODUCTION_DAYS_NEEDS_START_MESSAGE });
+                }
             }
             if (value.actual_start_date && value.actual_finish_date && value.actual_finish_date < value.actual_start_date) {
                 ctx.addIssue({ code: "custom", path: ["actual_finish_date"], message });
@@ -93,7 +117,7 @@ export function productionFormDefaults(saved: ResponsePurchaseTrackingProduction
     return {
         stage: saved?.stage ?? "WAITING",
         planned_start_date: dateInputValue(saved?.planned_start_date ?? null),
-        planned_finish_date: dateInputValue(saved?.planned_finish_date ?? null),
+        production_days: saved?.production_days == null ? "" : String(saved.production_days),
         actual_start_date: dateInputValue(saved?.actual_start_date ?? null),
         actual_finish_date: dateInputValue(saved?.actual_finish_date ?? null),
         blocker_note: saved?.blocker_note ?? "",
@@ -108,7 +132,8 @@ export function productionFormToRequest(values: ProductionFormValues, expectedRe
         expected_revision: expectedRevision,
         stage: values.stage,
         planned_start_date: orNull(values.planned_start_date),
-        planned_finish_date: orNull(values.planned_finish_date),
+        // BR17: the server computes the finish from the start and the days; the form never sends planned_finish_date.
+        production_days: parseProductionDays(values.production_days),
         actual_start_date: orNull(values.actual_start_date),
         actual_finish_date: orNull(values.actual_finish_date),
         blocker_note: trimmed(values.blocker_note),
@@ -415,7 +440,7 @@ const SHIPMENT_FIELDS: readonly string[] = [
     "transport_method", "reference", "shipped_on", "eta_date", "note", "sj_number", "sj_date", "destination_warehouse_slug",
 ];
 const PRODUCTION_FIELDS: readonly string[] = [
-    "stage", "planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date", "blocker_note", "reason",
+    "stage", "planned_start_date", "production_days", "actual_start_date", "actual_finish_date", "blocker_note", "reason",
 ];
 
 /**

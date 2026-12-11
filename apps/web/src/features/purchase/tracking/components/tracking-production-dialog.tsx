@@ -41,6 +41,11 @@ const DATE_FIELDS = [
     ["actual_finish_date", "Selesai aktual (supplier)"],
 ] as const;
 
+// The planned finish is not a form field (BR17): it is start + days, shown as text.
+const FORM_DATE_FIELDS = DATE_FIELDS.filter(([name]) => name !== "planned_finish_date") as ReadonlyArray<
+    Exclude<(typeof DATE_FIELDS)[number], readonly ["planned_finish_date", string]>
+>;
+
 export type TrackingProductionDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -208,7 +213,7 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                                         </FormItem>
                                     )}
                                 />
-                                {DATE_FIELDS.map(([name, label]) => (
+                                {FORM_DATE_FIELDS.map(([name, label]) => (
                                     <DatePickerForm
                                         key={name}
                                         control={form.control}
