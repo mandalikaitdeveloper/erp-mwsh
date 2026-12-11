@@ -36,6 +36,7 @@ erDiagram
 Columns of `PurchaseOrderPayment`: `id`, `slug`, `po_id`, `amount`, `amount_idr`, `paid_on` (date),
 `note` (≤ 500), `status`, `source`, `legacy_term_id`, `idempotency_key`, `request_hash`,
 `created_by`, `created_at`, `cancel_note` (≤ 500), `cancelled_by`, `cancelled_at`, and since Amendment 1
+`first_term_slug` (the first term the payment touched at create time; read by the record replay, S11),
 `cancel_idempotency_key` (uuid) and `cancel_request_hash`: both null on an active row, both set on a row cancelled after the
 amendment; a row cancelled before it keeps them null.
 

@@ -174,7 +174,7 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A payment records an amount above 0 in the PO currency, with 2 decimals, a payment date (not after today, not before the PO date), the actor, and an optional note. Each payment is one ledger row of the PO. | User point 1 | contract, service, DB | implemented |
+| BR1 | A payment records an amount above 0 in the PO currency, with 2 decimals, a payment date (not after today, not before the day the PO was created in ERP), the actor, and an optional note. Each payment is one ledger row of the PO. | User point 1 | contract, service, DB | implemented |
 | BR2 | A payment allocates to the open terms in `sort_order`, starting at the earliest open term. | ASSUMPTION A1; user Q1 | service | implemented |
 | BR3 | The payment amount may not exceed the PO remaining payable (Σ term amounts − active payments; the term sum equals the supplier payable after approval, `completeness.utils.ts:58-61`). A larger amount is refused with 422 and nothing is stored. | User Q4 | contract, service | implemented |
 | BR4 | `Bayar Lunas` fills the amount with the PO remaining payable. Its save closes every open term. | User Q4 | form, service | implemented |
@@ -227,7 +227,7 @@ Out of scope:
 | AC14 | BR8 | Given a USD PO with locked rate 15.555,55 and terms 100,00 / 100,00, when Purchasing pays 60,00, then term 1 closes at 60,00 (IDR 933.333,00) and term 2 becomes 140,00 (IDR 2.177.777,00) | - | service test |
 | AC15 | BR13 | Given term 1 closed at 600, when Purchasing amends term 1 amount, then the amend is refused with `PAID_PAYMENT_TERM_AMOUNT_LOCKED` | `/purchase/po/$slug` | service test |
 | AC15b | BR13, A13 | Given term 1 closed at 100.000.000 on a payable of 498.857.532, when Purchasing adds a discount in the amend drawer so the payable drops to 99.000.000, then `Termin Pembayaran` shows "Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar." and `Simpan Perubahan` sends nothing; with a payable of 443.357.532 the drawer saves and term 2 becomes 343.357.532 | `/purchase/po/$slug` | FE UI test + QA black box |
-| AC1b | BR1, A12 | Given a PO dated 2026-11-04, when Purchasing records a payment dated 2026-11-03, then 422 at `paid_on` with "Tanggal bayar tidak boleh sebelum tanggal PO" and nothing is stored; 2026-11-04 is accepted | `/purchase/po/$slug` | route test + FE UI test |
+| AC1b | BR1, A12 | Given a PO created in ERP on 2026-11-04 (Jakarta) with PO date 2026-12-01, when Purchasing records a payment dated 2026-11-03, then 422 at `paid_on` with "Tanggal bayar tidak boleh sebelum PO dibuat" and nothing is stored; a payment dated 2026-11-04 (before the PO date) is accepted | `/purchase/po/$slug` | route test + FE UI test |
 | AC8b | BR10 | Given a cancel sent with key K and note "Salah nominal" whose answer was lost, when the dialog sends `Kirim Ulang` with K and the same note, then 200 with the current detail and one cancel change row; the same K with another note is 409 | `/purchase/po/$slug` | service test + FE logic test |
 | AC3b | BR3 | Given a PO with a term total of 3.000, when a direct SQL insert adds active payments of 3.500 in one transaction, then the commit fails on the payment total guard | - | migration test |
 | AC16 | BR14 | Given PO date 2027-03-01 with item A lead time 30 and item B lead time 45, when the tab `Terbuka` opens, then `Estimasi Selesai` shows 2027-03-31 | `/purchase/po?scope=open` | service test + QA black box |
@@ -321,8 +321,9 @@ QA scope: report needed: black box AC1–AC39 (S1 adds AC1b, AC3b, AC8b, AC15b),
   entry schema has no entry for them. `Riwayat Pembayaran` on the card is the payment history. The change rows are stored.
 - Superseded 2026-12-11 (user: "fix semua meskipun itu low"): the low risks BE-SEC-01, BE-SEC-03, BE-SEC-04, FE F3, branch w4 F2,
   and QA P1 are fixed in plan Amendment 1.
-- ASSUMPTION A12 (Amendment 1): `paid_on` is not before the PO date (`po_date`). A payment before the document date is refused at
-  `paid_on` ("Tanggal bayar tidak boleh sebelum tanggal PO"). Source: BE-SEC-01 fix; the user asked to fix every finding.
+- ASSUMPTION A12 (Amendment 1, revised in CODE review A1 fe r1): `paid_on` is not before the day the PO was created in ERP
+  (`purchase_orders.created_at`, Asia/Jakarta day). It is refused at `paid_on` ("Tanggal bayar tidak boleh sebelum PO dibuat").
+  Not the PO date: a PO date can be in a later month (it follows the WO month), and that bound left no valid day for a down payment.
 - ASSUMPTION A13 (Amendment 1): the amend drawer refuses a save while the term that absorbs the change is 0 or below, or while the
   new supplier payable is below the paid total; the message shows under `Termin Pembayaran`. The server rule stays the authority.
 
