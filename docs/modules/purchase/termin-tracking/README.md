@@ -1,0 +1,340 @@
+# Purchase — Payment by amount, Open PO estimate, PO Tracking and PO Delivery
+
+Status: discovery (branch `feature/purchase-termin-tracking`)
+Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/purchase/tracking/`, a new notification module; contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/po/`, `apps/web/src/features/purchase/tracking/`
+Base path: `/api/app/purchase/po`, `/api/app/purchase/tracking`
+Plans: none yet (`feature-plan` after design)
+Changes: [tracking](../tracking/README.md) BR14, BR22, BR28, BR29; [shipment-arrival](../shipment-arrival/README.md) BR18; payment rules of `payment-term.service.ts`.
+
+## Purpose
+
+Purchasing pays a supplier in amounts that do not match the payment terms (termin). ERP records only
+"term paid in full". Purchasing also tracks supplier production and shipping in a workbook with lead
+times in days. This change records payments by amount, estimates the completion of open PO, and splits
+PO Tracking into production (PO Tracking) and shipping (PO Delivery).
+
+## Problem and impact
+
+- Problem 1: a payment term is paid in full in one action (`payment-term.service.ts:8-36`). A supplier
+  payment of another amount cannot be recorded. Who: Purchasing and finance staff with the category
+  `pay` key. Source: user request, point 1.
+- Problem 2: the PO list tab `Terbuka` (`/purchase/po?scope=open`) shows no estimated completion date.
+  Source: user, point 2 and answer 2026-12-11.
+- Problem 3: PO Tracking shows one row per PO. The workbook dashboard `OUTSTANDING` shows one row per
+  PO item with the shipping gap. Source: user, point 3; workbook evidence below.
+- Problem 4: production and shipping share one PO Tracking page. ETA and ATA are date fields. The
+  workbook enters a number of days and computes the date. Source: user, point 4.
+- Problem 5: after a payment, nobody is told to start or check the production tracking. Source: user,
+  point 5.
+- Outcome: Purchasing records any payment amount and ERP recalculates the terms. The open PO list shows
+  an estimated completion date. PO Tracking shows production per PO item with the OUTSTANDING columns.
+  PO Delivery shows the shipments. Purchasing enters days, not dates, for ETA. The first payment starts
+  production tracking and alerts Purchasing.
+- Success signal: the workbook dashboards `OUTSTANDING IMPORT` and `OUTSTAND LOCAL` are no longer needed
+  for active PO. Each payment amount in the bank statement has one payment row in ERP.
+- Non-goals: an import of the workbook history (user, 2026-12-11: fallback "Kosong, Purchasing isi");
+  a general notification module for other events; a payment of several PO in one transaction; a
+  supplier advance or credit balance; tracking export (tracking BR24 stays).
+- Affected data: `purchase_order_payment_terms`, a new payment ledger, `purchase_orders.payment_status`,
+  `purchase_tracking_productions`, `purchase_tracking_shipments`, `purchase_order_changes`,
+  `purchase_tracking_changes`, a new notification store.
+
+## Workbook evidence
+
+Source: the user file `PROGRESS ORDER TRACKER - MANDALIKA (22).xlsx`, read on 2026-12-11. No business
+data of the file is copied to the repo. Only formulas, headers, and counts are quoted.
+
+| Cell | Formula or value | Meaning |
+|---|---|---|
+| `OUTSTANDING IMPORT!H7`, `OUTSTAND LOCAL!H7` | header `OUTSTANDING` | The shipping gap per PO item |
+| `IMPORT26!AP10` | `=SUM(T10,AB10,AJ10)` | Total quantity shipped = sum of shipment 1–3 quantities |
+| `IMPORT26!AQ10` | `=AP10-G10` | `QTY REMAINING` = total shipped − quantity ordered. Negative = not yet shipped |
+| `OUTSTANDING IMPORT!A8` | `SORT(FILTER({A,B,F,D,E,G,AP,AQ,M, <timeline>, L-TODAY()}, AQ<0), 1, TRUE)` | The dashboard lists PO items with `AQ < 0`, sorted by PO date ascending. Columns: Date, PO, Supplier, Code, Item, QTY ORDER, QTY SHIPPED, OUTSTANDING, production status, timeline status, days left |
+| `OUTSTANDING IMPORT!A8` (timeline) | `IF(L="","", IF(TODAY()>L,"OVERDUE", IF(TODAY()<K,"NOT STARTED", IF(TODAY()>=L-7,"NEAR FINISH", IF(TODAY()>=K+((L-K)/2),"TIME TO FOLLOW UP","IN PRODUCTION")))))` | Timeline status from production start `K` and estimated finish `L` |
+| `OUTSTANDING IMPORT!C2:C5` | `COUNTUNIQUE(FILTER(PO, H<0))`, `COUNTIF(H,"<0")`, `ABS(SUMIF(H,"<0",H))&" pcs"`, `COUNTUNIQUE(FILTER(Supplier, AQ<0))` | KPIs: PO outstanding, items outstanding, quantity outstanding, suppliers outstanding |
+| `IMPORT26!J9:L9`, `L10` | `EST PROD LT (Days)`, `PROD START DATE`, `EST PROD FINISH DATE`; `=K10+J10` | Production ETA = start date + production days |
+| `IMPORT26!P9`, `Q138` | `ACTUAL PROD FINISH DATE`; `P−K` vs `J` → `ON TRACK` / `DELAYED +n DAYS` / `EARLY -n DAYS` | Production ATA and its status |
+| `IMPORT26!U9:X9`, `W10` | `SHIPPING CONFIRMATION`, `EST LT (Days)`, `ETA`, `ATA`; `=U10+V10` | Shipping ETA = ship date + transit days |
+| `IMPORT26!Y10` | `X−U` vs `V` → `ON TRACK` / `DELAYED +n DAYS` / `EARLY -n DAYS` | Shipping status |
+| `IMPORT26!U3:V4` | `By Sea 35`, `By Air 10` | Default transit days in the workbook |
+| `IMPORT26!M10:M1205` | list `Pending Approval, Pending Payment, In production, On Hold, Partially Ready, Partially Shipped, Completed, Shipped, Canceled` | Production status values of the workbook |
+
+Measured on the export (counts only):
+
+- `PROD START − PO DATE`: median 5 days on 623 `IMPORT26` rows, 2 days on 268 `LOCAL26` rows.
+- `EST PROD LT` against `SupplierMaterial.lead_time` of the development database, matched by SKU and
+  supplier name: 468 pairs, 9 equal. The most frequent pair is 30 days (workbook) against 110 days
+  (database). The database lead time is a global order-to-arrival estimate, not a production time.
+- `PAYMENT STATUS` (column I) has `OVERPAID (...)` values on 4 rows. ERP refuses overpayment (BR3).
+
+Weak points of the workbook:
+
+- The dashboards count cancelled rows as outstanding (`Canceled` rows with `AQ < 0`). ERP uses the net
+  ordered quantity, so a cancelled quantity is never outstanding (BR22).
+- The KPI `Total Qty Outstanding` adds all units and labels them `pcs`. ERP groups quantities by unit
+  (tracking BR8).
+- The timeline formula ignores the actual finish date. ERP shows a finished item as finished (BR21).
+
+## Codebase findings
+
+Exists:
+- `PurchaseOrderPaymentTerm` holds `percent_of_total`, `due_date`, `amount`, `amount_idr`, `status`
+  (`UNPAID | PAID`), `paid_at`, `paid_by`, `sort_order`; unique `[po_id, sort_order]`. No paid amount and
+  no payment table (`apps/api/prisma/schema.prisma:2059`, enums `:124`, `:130`).
+- `PurchaseOrder.payment_status` is stored. `recalculatePaymentStatus(paidCount, totalCount)` counts paid
+  terms and ignores amounts (`apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts:43-47`).
+- Pay: `PATCH /:slug/payment-terms/:term_slug/pay` with `{expected_version}`. It locks the PO, checks the
+  category `pay` key, needs status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`, locks the term row,
+  refuses a paid term, and writes `PAYMENT_TERM_PAID` (`payment-term.route.ts:12`, `payment-term.service.ts:8-36`).
+- Unpay: `PATCH .../unpay` with a required `reason` (`payment-term.service.ts:37-110`). No idempotency key on
+  either action; only the PO version guards a double submit.
+- Terms are percentages on a draft; the last term takes the rounding remainder
+  (`purchase-order.shared.ts:487`). Approval recreates the terms at the locked exchange rate
+  (`approval/approval.service.ts:57-62`). Amend is amount-based and locks paid terms
+  (`amend/amend.utils.ts:36-99`). Approval needs the term amounts to equal the supplier payable
+  (`approval/completeness.utils.ts:58-61`).
+- Pay dialog asks for no amount (`apps/web/src/features/purchase/po/components/term-documents/pay-term-dialog.tsx:45`).
+- Permission keys `purchase:po:{fragrance,import,local}:pay` (`packages/shared/src/rbac/permissions.ts:152`, `:164`, `:176`).
+- Lead time: `SupplierMaterial.lead_time Int?` in days, per supplier × RM (`schema.prisma:1789`). The RM
+  form shows it as "Lead (hari)" per supplier (`apps/web/src/features/inventory/rm/components/rm-supplier-table.tsx:72`, `:236`).
+  The RM has no own lead time column. Development database: 677 rows, 28 empty, minimum 0, maximum 125.
+- `estimated_arrival_date` per PO item = `po_date + lead_time` days, read live from the current
+  `SupplierMaterial` row (`purchase-order.mapper.shared.ts:254-257`, `po/po.service.ts:192-200`).
+- PO list tab `Terbuka` = `scope: "open"` (`packages/shared/src/purchase/po/po.schema.ts:280`,
+  `apps/web/src/features/purchase/po/po-list-tabs.ts:13`, `:42`).
+- Production tracking: one `PurchaseTrackingProduction` row per PO item with `stage`
+  (`WAITING | IN_PRODUCTION | READY_TO_SHIP`), `planned_start_date`, `planned_finish_date`,
+  `actual_start_date`, `actual_finish_date`, `blocker_note`, `revision` (`schema.prisma:2146`, `:2154`).
+  Write: `PUT /:poSlug/items/:poItemSlug/production` (`tracking.route.ts`).
+- Shipment: `PurchaseTrackingShipment` with `transport_method`, `shipped_on`, `eta_date`, `arrived_on` (ATA
+  = `Terima Fisik` date, shipment-arrival BR16) (`schema.prisma:2184`).
+- PO Tracking list: one row per PO with ETA, ATA, overdue days, follow-up flags; tabs `active` and
+  `history`; ordered by `po_date` DESC (`packages/shared/src/purchase/tracking/tracking.schema.ts:107-121`, `:413-434`).
+- Infinite list: the DataTable loads the next page when a sentinel scrolls into view, without a click
+  (`apps/web/src/components/ui/table/use-load-more-sentinel.ts:35-47`). The button is only a fallback.
+
+Not found:
+- A notification table, bell, or notification module. The only general message is a 4-second toast
+  (`apps/web/src/shared/store.ts:26-33`).
+- Any stored or computed actual lead time. The dates exist (`actual_start_date`, `actual_finish_date`).
+- Development database: 0 production rows and 0 shipments; 103 `PAID` and 105 `UNPAID` terms; 22 PO with 1
+  term, 68 with 2, 15 with 3, 1 with 5.
+
+Affected:
+- Readers of `payment_status`: tracking (`tracking.shared.ts:265`), PO list filter (`po.service.ts:438`,
+  `:527`), mapper, print (`po-print.ts:49`), detail header.
+- Branch `feature/item-s4-po-qc` (worktree `Items-S4`) moves PO and QC to the `items` master with
+  `ItemSupplier.lead_time`. The staging back-merge of this change must read that lead time.
+
+Practice:
+- Practice: a partial payment that clears the original item and opens a new item for the remainder is the
+  "residual item" method. [SAP Help — Posting Residual Items](https://help.sap.com/saphelp_46c/helpdata/en/01/a9bba1455711d182b40000e829fbfe/content.htm),
+  [SAP Insider — partial payment or residual item](https://sapinsider.org/which-a-r-underpayment-option-should-you-use-partial-payment-or-residual-item/).
+  The user chose this method for underpayment (BR6).
+- Practice: automatic settlement selects open items by due date when no priority is set.
+  [Microsoft Learn — automatic settlement and prioritization](https://learn.microsoft.com/en-us/dynamics365/finance/accounts-receivable/automatic-settlement-prioritization).
+  The user chose ordered allocation for overpayment (BR5).
+- Practice: a money write that two requests can repeat needs one idempotency key and a row lock (`.agents/skills/backend-dev-flow/references/rules.md` D12–D14, S11).
+
+Recommendation: add a payment ledger per PO and compute the term state from it. Keep the term amounts as
+the plan; store the reallocation. Reuse the tracking production row and its change journal for the
+automatic start.
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| Purchasing / finance | Record a payment, record a full payment, cancel a payment with a note | `purchase:po:<category>:pay` (existing) | PO category | planned |
+| Purchasing | Read PO Tracking and PO Delivery | `purchase:tracking:read` + PO category read (existing) | PO category | planned |
+| Purchasing | Enter production days, start, and actual finish; enter shipment transit days | `purchase:tracking:write` + PO category read (existing) | PO category | planned |
+| Purchasing | See the "Cek Produksi" banner, badge, and notification | `purchase:tracking:write` + PO category read | PO category | planned |
+| PO reader | See the estimated completion in tab `Terbuka` | `purchase:po:<category>:read` (existing) | PO category | planned |
+
+No new permission key. A system position passes every permission check.
+
+## Scope
+
+In scope:
+- Payment by amount, full payment, cancel payment, term recalculation, payment status by amount.
+- Estimated completion column in the PO list tab `Terbuka`.
+- PO Tracking (Production): list per PO item with the OUTSTANDING columns, production days input.
+- PO Delivery: list per shipment, transit days input.
+- Automatic production start at the first payment, historical production days.
+- Alert: banner, badge, and a minimal notification bell for one event.
+
+Out of scope:
+- Workbook history import (user 2026-12-11).
+- A general notification module (user 2026-12-11: "Bell minimal").
+- Overpayment and supplier credit (user Q4: refused).
+- Payment edit (user Q3: cancel and record again).
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | A payment records an amount above 0 in the PO currency, with 2 decimals, a payment date, the actor, and an optional note. Each payment is one ledger row of the PO. | User point 1 | contract, service, DB | planned |
+| BR2 | A payment allocates to the open terms in `sort_order`, starting at the earliest open term. | ASSUMPTION A1; user Q1 | service | planned |
+| BR3 | The payment amount may not exceed the PO remaining payable (supplier payable − active payments). A larger amount is refused with 422 and nothing is stored. | User Q4 | contract, service | planned |
+| BR4 | `Bayar Lunas` fills the amount with the PO remaining payable. Its save closes every open term. | User Q4 | form, service | planned |
+| BR5 | Overpayment of a term: the amount above the term remainder pays the next terms in order. The amounts of fully paid terms do not change. | User Q1 | service | planned |
+| BR6 | Underpayment of a term that has a next term: the term closes at the paid amount, and its unpaid remainder is added to the next open term. The due date of the next term does not change. | User Q2 | service | planned |
+| BR7 | Underpayment of the last term: the term stays open as partially paid with its remainder. | User Q2b | service | planned |
+| BR8 | The IDR amount of a payment and of each recalculated term is `round2(amount × locked exchange rate)`; the last term takes the IDR rounding remainder. | `amend/amend.utils.ts:36-99` | service | planned |
+| BR9 | The PO payment status follows amounts: `UNPAID` when active payments = 0; `PARTIALLY_PAID` when 0 < payments < supplier payable; `PAID` when payments = supplier payable. | User Q4; replaces `purchase-order.shared.ts:43-47` | service | planned |
+| BR10 | A recorded payment cannot be edited. It can be cancelled with a required note (1–500 characters). A cancel recalculates every term from the remaining active payments in date and creation order. The cancelled row stays in the history. | User Q3; `payment-term.service.ts:37-110` | service, DB | planned |
+| BR11 | A payment is allowed on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`, by a holder of the category `pay` key. | `payment-term.service.ts:8-36` | route, service | planned |
+| BR12 | At release, each `PAID` term becomes one active payment row with its amount, `paid_at`, and `paid_by`. Term amounts and PO payment status do not change. | `docs` production DB rule; finding (103 `PAID` terms in dev) | migration | planned |
+| BR13 | The amend locks of a paid term (amount, due date, exchange rate, currency) apply to every term that has an allocated payment. | `amend.service.ts:183`, `:214`; ASSUMPTION A2 | service | planned |
+| BR14 | The PO list tab `Terbuka` shows `Estimasi Selesai` per PO = PO date + the smallest lead time of its items. The lead time of an item is the "Lead (hari)" of the PO supplier on the RM (`SupplierMaterial.lead_time`). An item without a lead time of 1 day or more is ignored. With no such item the cell shows "LT belum diisi". | User Q2 (LT terkecil), answer "LT Global yang ada di rm saja" | service, UI | planned |
+| BR15 | The first active payment of a PO starts production for each PO item whose production stage is `WAITING` and has no actual start: stage `IN_PRODUCTION`, start date = payment date, production days from BR16. A PO item already in production keeps its values. | User point 5, Q "Otomatis, bisa dikoreksi" | service | planned |
+| BR16 | Production days of BR15 = the average of (actual finish − actual start) in days of finished production rows of the same supplier × RM, rounded half up to a whole day. Without such rows, production days stay empty. | User "Rata-rata LT aktual", fallback "Kosong, Purchasing isi" | service | planned |
+| BR17 | Purchasing enters production as a start date and a number of days (a whole number from 1 to 999). The screen shows the estimated finish = start date + days as read-only. The estimated finish has no date input. | User point 4; workbook `IMPORT26!L10` | contract, form | planned |
+| BR18 | Production ETA = the estimated finish of BR17. Production ATA = the actual finish date that Purchasing enters. | User Q "Usulan Excel"; workbook `IMPORT26!P9` | service, UI | planned |
+| BR19 | A production row saved before the release keeps its dates. Its days = planned finish − planned start when both exist; otherwise the days stay empty and the planned finish stays as stored. | Production DB rule; ASSUMPTION A3 | migration, service | planned |
+| BR20 | A cancel of the first payment does not undo the automatic production start. | ASSUMPTION A4 | service | planned |
+| BR21 | The production timeline status of a PO item: `Selesai` when an ATA exists; else `Terlambat` when today > ETA; else `Belum Mulai` when today < start; else `Hampir Selesai` when ETA − today ≤ 7; else `Perlu Follow Up` when today ≥ start + (ETA − start) / 2; else `Dalam Produksi`. Without ETA the status is empty. Days left = ETA − today. | Workbook `OUTSTANDING IMPORT!A8`; weak point (actual finish) | service | planned |
+| BR22 | Outstanding of a PO item = shipped quantity − net ordered quantity (ordered − cancelled). A negative value means not yet shipped. | Workbook `IMPORT26!AQ10`; tracking BR28 | service | planned |
+| BR23 | PO Tracking (Production) lists the PO items of active PO (`ORDERED`, `PARTIALLY_RECEIVED`) with outstanding < 0, sorted by PO date ascending. Columns: PO date, PO number, supplier, RM code, RM name, qty order, qty shipped, outstanding, production stage, timeline status, days left. | User "Usulan ini"; workbook `OUTSTANDING IMPORT!A8` | service, UI | planned |
+| BR24 | PO Tracking (Production) shows four totals over the filtered rows: PO outstanding, items outstanding, quantity outstanding per unit, suppliers outstanding. | Workbook `OUTSTANDING IMPORT!C2:C5`; tracking BR8 | service, UI | planned |
+| BR25 | PO Delivery lists the shipments of the PO in scope, one row per shipment: PO number, supplier, transport, ship date, transit days, ETA, ATA, late days. | User "Usulan ini" | service, UI | planned |
+| BR26 | Purchasing enters a shipment as a ship date and transit days (a whole number from 0 to 365). The screen shows ETA = ship date + transit days as read-only. Delivery ATA = the `Terima Fisik` date. | User point 4; workbook `IMPORT26!W10`; shipment-arrival BR16 | contract, form | planned |
+| BR27 | A shipment saved before the release keeps its ETA. Its transit days = ETA − ship date when both exist; otherwise empty. | Production DB rule; ASSUMPTION A3 | migration, service | planned |
+| BR28 | PO Tracking (Production) and PO Delivery are two menu entries. Both use infinite loading that loads the next page on scroll without a click. | User "infinite ... otomatis"; `use-load-more-sentinel.ts:35-47` | UI | planned |
+| BR29 | After a payment save, the PO detail shows a banner "Pembayaran tercatat. Cek PO Tracking produksi." with a link, to a holder of `purchase:tracking:write` and the PO category read. | User "1 dan 2" | UI | planned |
+| BR30 | A PO item that BR15 started shows the badge `Cek Produksi` in PO Tracking (Production) until a production save by Purchasing. | User "1 dan 2" | service, UI | planned |
+| BR31 | Each payment save creates one unread notification "Pembayaran tercatat, cek PO Tracking produksi" per active account that holds `purchase:tracking:write` and the PO category read, except the actor. The topbar bell shows the unread count; a click opens the PO Tracking detail and marks it read. | User "Bell minimal"; ASSUMPTION A5 | service, UI | planned |
+| BR32 | An account reads only its own notifications, and only for PO categories it can still read. | S05, S09 | service | planned |
+
+## Acceptance criteria
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1, BR5 | Given terms 1.000 / 1.000 / 1.000 and no payment, when Purchasing pays 2.000, then term 1 is paid 1.000, term 2 is paid 1.000, term 3 is open 1.000, and the PO is `PARTIALLY_PAID` | `/purchase/po/$slug` | service test + QA black box |
+| AC2 | BR5, BR6 | Given terms 1.000 / 1.000 / 1.000 and no payment, when Purchasing pays 1.500, then term 1 is paid 1.000, term 2 closes at 500, and term 3 becomes 1.500 | `/purchase/po/$slug` | service test |
+| AC3 | BR6 | Given terms 1.000 / 1.000 / 1.000 and no payment, when Purchasing pays 600, then term 1 closes at 600, term 2 becomes 1.400 with its old due date, and term 3 stays 1.000 | `/purchase/po/$slug` | service test + QA black box |
+| AC4 | BR7 | Given terms 1 and 2 are closed and term 3 is open 1.000, when Purchasing pays 600, then term 3 stays open with 400 left, and the PO is `PARTIALLY_PAID` | `/purchase/po/$slug` | service test |
+| AC5 | BR3 | Given a PO remaining payable of 3.000, when Purchasing pays 3.000,01, then the API returns 422 at the amount field: "Nominal melebihi sisa pembayaran PO (3.000,00)", and no payment is stored | `/purchase/po/$slug` | route test + FE UI test |
+| AC6 | BR1 | Given any open PO, when Purchasing sends amount 0 or −5, then the API returns 422 and stores nothing | - | route test |
+| AC7 | BR4, BR9 | Given terms 1.000 / 1.000 / 1.000 with 600 paid, when Purchasing presses `Bayar Lunas`, then the amount field shows 2.400; after save every term is closed and the PO is `PAID` | `/purchase/po/$slug` | FE UI test + service test |
+| AC8 | BR10 | Given payments 600 then 1.400 on terms 1.000 / 1.000 / 1.000 (term 1 600, term 2 1.400 closed), when Purchasing cancels the 600 payment with a note, then the 1.400 payment is reallocated: term 1 paid 1.000, term 2 closes at 400, term 3 becomes 1.600; the cancelled row stays in the history with the note | `/purchase/po/$slug` | service test |
+| AC9 | BR10 | Given a payment, when Purchasing cancels it without a note, then the API returns 422 and nothing changes | `/purchase/po/$slug` | route test |
+| AC10 | BR10 | Given a payment, when Purchasing sends an edit of its amount, then no endpoint exists for it (405 or 404) | - | route test |
+| AC11 | BR11 | Given a PO in `DRAFT` or `CANCELLED`, when Purchasing records a payment, then the API refuses it with 422 `VALIDATION_ERROR` "Termin Purchase Order tidak dapat dibayar pada status ini" (existing, `payment-term.service.ts:18-19`) and stores nothing | - | route test |
+| AC12 | BR11 | Given a user with the `local` pay key only, when they pay an `import` PO, then 403 and nothing is stored | - | route test |
+| AC13 | BR12 | Given a PO with term 1 `PAID` 1.000 and term 2 `UNPAID` 1.000 before the release, when the migration runs, then one active payment of 1.000 with the old `paid_at` and `paid_by` exists, the terms keep their amounts, and the PO stays `PARTIALLY_PAID` | - | migration test |
+| AC14 | BR8 | Given a USD PO with locked rate 15.555,55 and terms 100,00 / 100,00, when Purchasing pays 60,00, then term 1 closes at 60,00 (IDR 933.333,00) and term 2 becomes 140,00 (IDR 2.177.777,00) | - | service test |
+| AC15 | BR13 | Given term 1 closed at 600, when Purchasing amends term 1 amount, then the amend is refused with `PAID_PAYMENT_TERM_AMOUNT_LOCKED` | `/purchase/po/$slug` | service test |
+| AC16 | BR14 | Given PO date 2027-03-01 with item A lead time 30 and item B lead time 45, when the tab `Terbuka` opens, then `Estimasi Selesai` shows 2027-03-31 | `/purchase/po?scope=open` | service test + QA black box |
+| AC17 | BR14 | Given PO date 2027-03-01 with item A lead time empty and item B lead time 0, when the tab opens, then the cell shows "LT belum diisi" | `/purchase/po?scope=open` | service test |
+| AC18 | BR15, BR16 | Given PO items A and B in stage `WAITING`, and supplier × RM of A has two finished rows of 28 and 33 days, when the first payment is saved on 2027-03-05, then A is `IN_PRODUCTION` with start 2027-03-05 and 31 days (30,5 rounded up), and B is `IN_PRODUCTION` with start 2027-03-05 and empty days | `/purchase/tracking` | service test |
+| AC19 | BR15 | Given item A already `IN_PRODUCTION` from 2027-03-01 with 20 days, when the first payment is saved, then A keeps its start and days | - | service test |
+| AC20 | BR15 | Given a PO with one active payment, when a second payment is saved, then no production row changes | - | service test |
+| AC21 | BR17 | Given start 2027-03-05 and 30 days, when Purchasing saves production, then the estimated finish is 2027-04-04 and the form has no date input for it | `/purchase/tracking/$poSlug` | service test + FE UI test |
+| AC22 | BR17 | Given the production form, when Purchasing enters 0 or 1.000 days, then the form shows an error and the API returns 422 | `/purchase/tracking/$poSlug` | route test + FE UI test |
+| AC23 | BR19 | Given a production row before the release with planned 2027-01-01 to 2027-01-31, when the migration runs, then its days are 30 and its dates do not change | - | migration test |
+| AC24 | BR20 | Given BR15 started production on the first payment, when that payment is cancelled, then the production rows keep their values | - | service test |
+| AC25 | BR21 | Given start 2027-03-01, 30 days (ETA 2027-03-31), no ATA: on 2027-03-10 the status is `Dalam Produksi`; on 2027-03-16 `Perlu Follow Up`; on 2027-03-24 `Hampir Selesai`; on 2027-04-01 `Terlambat` with days left −1; with ATA 2027-03-29, `Selesai` | `/purchase/tracking` | service test |
+| AC26 | BR22, BR23 | Given an active PO item with ordered 1.000, cancelled 100, shipped 600, when PO Tracking opens, then the row shows qty order 900, qty shipped 600, outstanding −300 | `/purchase/tracking` | service test + QA black box |
+| AC27 | BR23 | Given an active PO item with ordered 1.000 and shipped 1.000, when PO Tracking opens, then the item is not listed | `/purchase/tracking` | service test |
+| AC28 | BR22, BR23 | Given a cancelled PO with outstanding items, when PO Tracking opens, then none of its items are listed | `/purchase/tracking` | service test |
+| AC29 | BR24 | Given two outstanding items of PO X (−300 pcs, −2 L) and one of PO Y (−50 pcs) from two suppliers, when PO Tracking opens, then the totals are 2 PO, 3 items, 350 pcs and 2 L, 2 suppliers | `/purchase/tracking` | service test |
+| AC30 | BR26 | Given ship date 2027-03-01 and 35 transit days, when Purchasing saves the shipment, then ETA is 2027-04-05 and the form has no date input for ETA | `/purchase/delivery` | service test + FE UI test |
+| AC31 | BR26 | Given a shipment form, when Purchasing enters −1 or 366 transit days, then 422 | `/purchase/delivery` | route test |
+| AC32 | BR27 | Given a shipment before the release with ship date 2027-01-01 and ETA 2027-01-11, when the migration runs, then its transit days are 10 and its ETA does not change | - | migration test |
+| AC33 | BR25 | Given two shipments of one PO, when PO Delivery opens, then it shows two rows with their ETA, ATA, and late days | `/purchase/delivery` | service test + QA black box |
+| AC34 | BR28 | Given 120 outstanding items and page size 50, when the user scrolls to the end of the list, then the next 50 rows load without a click | `/purchase/tracking` | FE UI test + QA black box |
+| AC35 | BR29 | Given a holder of tracking write, when they save a payment, then the PO detail shows the banner with a link to the PO Tracking detail; a user without tracking write sees no banner | `/purchase/po/$slug` | FE UI test |
+| AC36 | BR30 | Given BR15 started item A, when PO Tracking opens, then A shows `Cek Produksi`; after Purchasing saves A's production, the badge is gone | `/purchase/tracking` | service test + FE UI test |
+| AC37 | BR31 | Given accounts P1 and P2 with tracking write and import read, and P3 with tracking write and local read only, when P1 pays an import PO, then P2 gets one unread notification, P1 and P3 get none | topbar | service test |
+| AC38 | BR31 | Given P2 has one unread notification, when P2 clicks it, then the PO Tracking detail opens and the unread count becomes 0 | topbar | FE UI test + QA black box |
+| AC39 | BR32 | Given P2 lost the import read after the notification, when P2 opens the bell, then the notification is not shown | topbar | service test |
+
+QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases AB1–AB6.
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Tampered allocation | Client sends term amounts, a term state, or an IDR amount in the payment body | 422 `VALIDATION_ERROR` (strict schema); the server computes the allocation | S10, BR5–BR8 | route test | planned |
+| AB2 | Double submit | The same payment request sent twice, or in parallel | One payment; the replay returns the same payment | S11, D12 | service test (idempotency key, parallel) | planned |
+| AB3 | Parallel payments overpay | Two payments of 2.000 in parallel on a remaining payable of 3.000 | One succeeds, the other 422 or 409; total paid never exceeds payable | BR3, D12–D14 | held-lock race test | planned |
+| AB4 | Cross-scope read | An actor without the import read requests a notification, a payment, PO Tracking, or PO Delivery row of an import PO | 404 or not in the list; totals exclude it | S05, BR32 | route test | planned |
+| AB5 | Cancel race | Cancel of payment 1 in parallel with a new payment | Both serialize on the PO row lock; the final allocation equals a sequential run | BR10, D14 | race test | planned |
+| AB6 | Notification of another account | P2 marks P3's notification as read by its id | 404; P3's state does not change | BR32 | route test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| S13, S17 | A payment is append-only: cancel sets a cancelled state with a note; no edit, no delete | User Q3; money audit |
+| D12–D14 | Payment, cancel, and the automatic production start take the PO row lock in one transaction | Allocation reads all payments and terms of the PO |
+| S11 | A payment create carries an idempotency key | No guard exists today besides the PO version |
+| H06 | Payment endpoints are new; the old `pay` and `unpay` routes are removed after the frontend moves | One write path for payments |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | User points 1–5; workbook evidence |
+| C2 | Actors, permissions, scope | Clear | Existing keys; user "tracking write" for the alert; no new key |
+| C3 | Scope and non-goals | Clear | User answers 2026-12-11 |
+| C4 | Rules and examples | Clear | BR1–BR32, AC1–AC39 |
+| C5 | Data, lifecycle, delete strategy | Clear | Ledger append-only (BR10); backfill BR12, BR19, BR27; notification retention ASSUMPTION A6 |
+| C6 | States and transitions | Clear | BR6, BR7, BR9, BR15, BR21 |
+| C7 | UX flow and list mode | Clear | Infinite with auto-load (BR28); tab `Terbuka` keeps its mode |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB6; A1–A4 |
+| C9 | Integrations and background work | Clear | No external integration. The notification fan-out size is bounded by the accounts with tracking write; `feature-design` decides transaction or BullMQ (J01) |
+| C10 | Non-functional, privacy, compliance | Clear | Money invariant BR3, BR9; audit BR10; no personal data beyond actor emails |
+| C11 | Impact on modules and the contract | Clear | Findings → Affected; Item S4 staging back-merge |
+| C12 | Terminology | Clear | New UI terms: `Pembayaran`, `Bayar Lunas`, `PO Delivery`, `Estimasi Selesai`, `Cek Produksi`. `feature-design` adds them to `docs/product-context.md` |
+| C13 | Completion signal | Clear | AC1–AC39 and AB1–AB6 as tests and QA black box |
+
+## Clarifications
+
+### Session 2026-12-11
+
+- Q: Run shape → A: Pipeline, Orca. Positions SA=ARC=BE=FE=QA=Mikael. GitHub tracking: ya.
+- Q: Roster → A: doc author this session (`claude:opus-5-5`); doc reviewer `codex:gpt-6-luna` high; contract, be, fe executors `claude:sonnet`; code reviewer `codex:gpt-6-luna` medium; fallback `agy:gemini-4-neon-high`; cap 5; finish push + draft PR + CI check.
+- Q: Overpayment of a term → A: pay the next terms in order (BR5).
+- Q: Underpayment of a term → A: the remainder moves to the next term (BR6).
+- Q: Edit or cancel a payment → A: cancel with a note, no edit (BR10).
+- Q: Full payment and overpayment of the PO → A: `Bayar Lunas` = PO remaining; above it is refused (BR3, BR4).
+- Q: Which screen is "Open PO" → A: the PO list tab `Terbuka`, `/purchase/po?scope=open` (BR14).
+- Q: Lead time with several RM → A: the smallest lead time (BR14). The user kept it after the risk note: the PO estimate follows the fastest item.
+- Q: ETA and ATA → A: the workbook pattern (BR17, BR18, BR26).
+- Q: "Historical" → A: the average actual production days of the same supplier × RM (BR16).
+- Q: Automatic or suggested production start → A: automatic, Purchasing corrects (BR15).
+- Q: Alert → A: banner + badge and a notification bell (BR29–BR31).
+- Q: Pages → A: PO Tracking (Production) per PO item with OUTSTANDING; PO Delivery per shipment (BR23, BR25).
+- Q: List mode → A: infinite with auto-load on scroll (BR28).
+- Q: Notification scope → A: minimal bell for one event, last slice (BR31).
+- Q: Underpayment of the last term → A: stays on the last term (BR7).
+- Q: Base branch → A: `main`, then a back-merge to staging that reads `ItemSupplier.lead_time`.
+- Q: Base date of the open PO estimate → A: "LT Global yang ada di rm saja": the RM "Lead (hari)" of the PO supplier. The base date is the PO date, as the existing `estimated_arrival_date` (BR14).
+- Q: Production days without history → A: empty; Purchasing enters them (BR16).
+- ASSUMPTION A1: a payment starts at the earliest open term; the user does not pick a term (BR2). The start bundle shows it.
+- ASSUMPTION A2: every term with an allocated payment has the amend locks of a paid term (BR13).
+- ASSUMPTION A3: rows saved before the release keep their dates; days are derived only when both dates exist (BR19, BR27).
+- ASSUMPTION A4: a payment cancel does not undo the automatic production start (BR20).
+- ASSUMPTION A5: the actor of a payment gets no notification; the banner covers the actor (BR31).
+- ASSUMPTION A6: notifications are kept; the bell lists the latest 50 and older ones load on scroll. No delete in this change.
+- ASSUMPTION A7: no default transit days per transport (the workbook `By Sea 35`, `By Air 10` is not copied). Purchasing enters the days.
+
+## Proposed slices
+
+Each slice is one PR to `main`, in this order. Data and contract come first in each slice.
+
+| Slice | Content | Rules | Depends on |
+|---|---|---|---|
+| S1 Payment by amount | Payment ledger, backfill, allocation, cancel, payment status by amount, pay dialog with amount and `Bayar Lunas` | BR1–BR13 | - |
+| S2 Production start and Open PO estimate | Production days field and backfill, automatic start at the first payment, historical days, `Estimasi Selesai` in tab `Terbuka`, banner and `Cek Produksi` badge | BR14–BR20, BR29, BR30 | S1 |
+| S3 PO Tracking and PO Delivery split | Per-item OUTSTANDING list with timeline and totals, PO Delivery list, transit days field and backfill, infinite lists | BR21–BR28 | S2 |
+| S4 Notification bell | Notification store, fan-out at payment save, bell, read state | BR31, BR32 | S1 |
+
+## Ready
+
+Ready: 2026-12-11, user (Mikael, SA). Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
+
+## Open questions
+
+- None open. A1–A7 apply until the user changes them.
