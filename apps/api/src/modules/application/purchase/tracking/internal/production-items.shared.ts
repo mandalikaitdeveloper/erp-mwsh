@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { escapeLike } from "../../../../../lib/sql-like.js";
+import { PURCHASE_TRACKING_ACTIVE_STATUS } from "../tracking.schema.js";
 
 // PO Tracking (Production) list query (termin-tracking flow.md → PO Tracking list query, BR22–BR24).
 // One CTE of the outstanding PO items, read by two tagged-template statements inside one read snapshot:
@@ -80,7 +81,7 @@ const outstandingItems = (filter: ProductionItemFilter): Prisma.Sql => {
                 JOIN purchase_tracking_shipments s ON s.id = si.shipment_id
                 WHERE si.po_item_id = it.id AND s.shipped_on IS NOT NULL
             ) sh ON true
-            WHERE po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')
+            WHERE po.status::text = ANY(${[...PURCHASE_TRACKING_ACTIVE_STATUS]})
               AND (${scope})
               ${search}
               AND COALESCE(sh.qty, 0) < (it.ordered_qty - it.cancelled_qty)
