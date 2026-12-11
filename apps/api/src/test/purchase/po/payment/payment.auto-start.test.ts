@@ -171,6 +171,19 @@ describe("first payment starts production (BR15, BR16)", () => {
         expect(change?.after).toMatchObject({ stage: "IN_PRODUCTION", revision: 4, check_required: true });
     });
 
+    test("D13: a WAITING row that already has an actual finish before the payment date is skipped; the payment still succeeds", async () => {
+        const itemA = await itemOf(RM_A);
+        await prisma.purchaseTrackingProduction.create({
+            data: { po_id: po.id, po_item_id: itemA.id, stage: "WAITING", actual_finish_date: dayOf("2026-02-01"), created_by: "seed@test.local", updated_by: "seed@test.local" },
+        });
+
+        const { replayed } = await pay();
+
+        expect(replayed).toBe(false);
+        expect(await productionOf(RM_A)).toMatchObject({ stage: "WAITING", revision: 1, check_required: false });
+        expect(await autoStarts()).toHaveLength(0);
+    });
+
     test("AC20: a second payment changes no production row", async () => {
         await pay("100");
         const before = await productions();

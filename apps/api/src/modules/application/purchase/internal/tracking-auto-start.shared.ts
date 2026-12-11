@@ -78,11 +78,12 @@ export async function startProductionOnFirstPayment(
         select: { id: true, slug: true, rm_id: true, ordered_qty: true, cancelled_qty: true, tracking_production: true },
         orderBy: { id: "asc" },
     });
-    // A18: net quantity above 0. BR15: no row, or a WAITING row with no actual start.
+    // A18: net quantity above 0. BR15: no row, or a WAITING row with no actual start. A row that already has an actual
+    // finish is not waiting: an actual start on the payment date could pass its finish and break the CHECK (D13).
     const candidates = items.filter((item) => {
         if (!item.ordered_qty.minus(item.cancelled_qty).greaterThan(0)) return false;
         const row = item.tracking_production;
-        return row === null || (row.stage === "WAITING" && row.actual_start_date === null);
+        return row === null || (row.stage === "WAITING" && row.actual_start_date === null && row.actual_finish_date === null);
     });
     if (candidates.length === 0) return 0;
     const history = await historicalDaysByRm(tx, po.supplier_id, [...new Set(candidates.map((item) => item.rm_id))]);
