@@ -60,7 +60,8 @@ beforeAll(async () => {
     slugs.oa = await addNotification(other, importPo, "IMPORT", pa, t(0));
 });
 beforeEach(async () => {
-    await prisma.notification.updateMany({ data: { read_at: null } });
+    // Only the rows of this file (slug prefix of `addNotification`).
+    await prisma.notification.updateMany({ where: { slug: { startsWith: "ntf-rt-" } }, data: { read_at: null } });
     await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: "ntf-rt-" } } });
 });
 afterAll(async () => {
@@ -200,6 +201,22 @@ describe("POST /api/app/me/notifications/:slug/read", () => {
         expect(res.status).toBe(200);
         expect(ResponseNotificationSchema.parse(await dataOf(res)).read_at?.getTime()).toBe(first!.getTime());
         expect((await readAtOf(slugs.ra))!.getTime()).toBe(first!.getTime());
+        expect(await activityCount()).toBe(1);
+    });
+
+    test("two parallel mark reads both answer 200 with one read_at and write one activity row", async () => {
+        const token = await tokenFor(reader, [IMPORT_READ, LOCAL_READ]);
+
+        const [first, second] = await Promise.all([
+            postJson(`${BASE}/${slugs.rb}/read`, {}, token),
+            postJson(`${BASE}/${slugs.rb}/read`, {}, token),
+        ]);
+
+        expect([first.status, second.status]).toEqual([200, 200]);
+        const stored = await readAtOf(slugs.rb);
+        expect(stored).not.toBeNull();
+        expect(ResponseNotificationSchema.parse(await dataOf(first)).read_at?.getTime()).toBe(stored!.getTime());
+        expect(ResponseNotificationSchema.parse(await dataOf(second)).read_at?.getTime()).toBe(stored!.getTime());
         expect(await activityCount()).toBe(1);
     });
 
