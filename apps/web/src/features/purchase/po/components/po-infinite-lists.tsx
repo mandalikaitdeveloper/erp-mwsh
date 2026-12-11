@@ -67,6 +67,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, renderToo
                 <PurchaseOrderListTable
                     rows={rows}
                     renderToolbar={renderToolbar}
+                    showEstimate={query.scope === "open"}
                     total={rows.length}
                     page={1}
                     pageSize={rows.length || 25}

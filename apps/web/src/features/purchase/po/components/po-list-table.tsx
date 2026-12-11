@@ -16,6 +16,15 @@ import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 type Row = ResponsePurchaseOrderDTO;
 
+// A business date is a UTC calendar day: read it in UTC so it never shifts (BR14, dd/MM/yyyy).
+const formatEstimate = (date: Date): string =>
+    date.toLocaleDateString("id-ID", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
+
+function EstimatedCompletion({ date }: { date: Date | null }) {
+    if (date === null) return <span className="text-xs text-muted-foreground">LT belum diisi</span>;
+    return <span className="text-[9px] font-semibold text-foreground tabular-nums">{formatEstimate(date)}</span>;
+}
+
 export function PurchaseOrderListTable({
     rows,
     total,
@@ -25,6 +34,7 @@ export function PurchaseOrderListTable({
     onPageSizeChange,
     loadMore,
     renderToolbar,
+    showEstimate = false,
 }: {
     rows: Row[];
     total: number;
@@ -34,6 +44,8 @@ export function PurchaseOrderListTable({
     onPageSizeChange: (size: number) => void;
     loadMore?: LoadMoreState;
     renderToolbar?: (settings: ReactNode) => ReactNode;
+    /** Tab `Terbuka` only (BR14): adds the column `Estimasi Selesai` after `Tanggal PO`. */
+    showEstimate?: boolean;
 }) {
     const { hasAll } = usePermissions();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
@@ -71,6 +83,11 @@ export function PurchaseOrderListTable({
                 </span>
             ),
         },
+        ...(showEstimate ? [{
+            id: "estimated_completion_date",
+            header: "Estimasi Selesai",
+            cell: ({ row }: { row: { original: Row } }) => <EstimatedCompletion date={row.original.estimated_completion_date ?? null} />,
+        } satisfies ColumnDef<Row>] : []),
         {
             id: "status",
             header: "Status",
@@ -156,7 +173,7 @@ export function PurchaseOrderListTable({
                 </div> : null
             ),
         },
-    ], [hasAll]);
+    ], [hasAll, showEstimate]);
 
     return (
         <DataTable
