@@ -19,6 +19,7 @@ import {
     type ParamPurchaseTrackingShipmentDTO,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
+    type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
@@ -35,7 +36,12 @@ export const listHandler = async (c: TrackingContext) => {
     return sendSuccess(c, await trackingService.list(query, c.get("user")), 200);
 };
 
-export const listDestinationWarehousesHandler = async (c: TrackingContext) =>
+export const listProductionItemsHandler = async (c: TrackingContext) => {
+    const query = getValidated<QueryPurchaseTrackingProductionItemDTO>(c, "query");
+    return sendSuccess(c, await trackingService.listProductionItems(query, c.get("user")), 200);
+};
+
+export const listDestinationWarehousesHandler =async (c: TrackingContext) =>
     sendSuccess(c, await trackingService.listDestinationWarehouses(), 200);
 
 export const detailHandler =async (c: TrackingContext) => {

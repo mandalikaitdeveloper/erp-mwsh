@@ -11,6 +11,7 @@ import {
     ParamPurchaseTrackingProductionSchema,
     ParamPurchaseTrackingShipmentSchema,
     QueryPurchaseTrackingChangeSchema,
+    QueryPurchaseTrackingProductionItemSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
     RequestPurchaseTrackingProductionSchema,
@@ -22,6 +23,7 @@ import {
     listChangesHandler,
     listHandler,
     listDestinationWarehousesHandler,
+    listProductionItemsHandler,
     listShipmentsHandler,
     setProductionHandler,
     setRemarkHandler,
@@ -56,6 +58,13 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         requirePerm(PERMISSIONS.purchase.trackingWrite),
         requirePerm(PERMISSIONS.qc.incomingCreate),
         listDestinationWarehousesHandler,
+    )
+    // Static path before `/:poSlug` (plan N5). The category read scope applies in the service (BR6, AB4).
+    .get(
+        "/production-items",
+        requirePerm(PERMISSIONS.purchase.trackingRead),
+        validate("query", QueryPurchaseTrackingProductionItemSchema, 400),
+        listProductionItemsHandler,
     )
     .get(
         "/:poSlug",

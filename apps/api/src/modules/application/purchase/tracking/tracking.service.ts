@@ -13,8 +13,10 @@ import {
     purchaseOrderCategoriesForAction,
     supplierCategoryWhere,
     derivePurchaseOrderCategory,
+    jakartaDay,
     supplierFromLockedPo,
 } from "../internal/purchase-order.shared.js";
+import { readProductionItemPage, readProductionItemTotals } from "./internal/production-items.shared.js";
 import { lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import {
     arrivalFilesHash,
@@ -29,6 +31,7 @@ import {
 import { arrivalLockKey, withArrivalLock } from "../../qc/incoming/internal/incoming-arrival-lock.shared.js";
 import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { purchaseTrackingTimeline } from "@erp/shared/purchase/tracking/tracking-timeline";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_ERROR_CODE,
@@ -39,6 +42,7 @@ import {
     ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
+    type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
@@ -49,6 +53,8 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingProductionDTO,
+    type ResponsePurchaseTrackingProductionItemDTO,
+    type ResponsePurchaseTrackingProductionItemListDTO,
     type ResponsePurchaseTrackingRemarkDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
@@ -66,6 +72,7 @@ import {
     toChange,
     toProduction,
     toQty,
+    trackingCapabilities,
     toShipment,
     type ShipmentAllocation,
     type TrackingFacts,
@@ -317,6 +324,88 @@ export const list = async (
             page: query.page,
             take,
             query,
+        };
+    });
+};
+
+// ─── Production items (PO Tracking, tab Produksi; BR21–BR24) ──────────────────
+const dayTextOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
+
+/**
+ * Outstanding PO items of active PO (shipped − net ordered < 0), the BR21 timeline status of each, and the BR24 totals
+ * over every filtered row. The page and the totals share one snapshot, so a total never disagrees with its rows. The
+ * category scope applies before the page and the totals (S01, S05, AB4).
+ */
+export const listProductionItems = async (
+    query: QueryPurchaseTrackingProductionItemDTO,
+    actor: Actor,
+    now: Date = new Date(),
+): Promise<ResponsePurchaseTrackingProductionItemListDTO> => {
+    const categories = readableCategories(actor);
+    const { skip, take } = GetPagination(query.page, query.take);
+    const scoped = query.category ? categories.filter((category) => category === query.category) : categories;
+    // A valid category filter outside the actor's scope is an empty list, not an error.
+    if (scoped.length === 0) {
+        return { items: [], total: 0, page: query.page, take, summary: { po_count: 0, item_count: 0, supplier_count: 0, outstanding_by_unit: [] } };
+    }
+    const filter = { categories: scoped, search: query.search };
+    const today = dayTextOf(jakartaDay(now))!;
+    return readSnapshot(async (db) => {
+        const rows = await readProductionItemPage(db, filter, { skip, take });
+        const totals = await readProductionItemTotals(db, filter);
+        const items = rows.map((row): ResponsePurchaseTrackingProductionItemDTO => {
+            const timeline = purchaseTrackingTimeline({
+                start: dayTextOf(row.prod_planned_start_date),
+                eta: dayTextOf(row.prod_planned_finish_date),
+                ata: dayTextOf(row.prod_actual_finish_date),
+                today,
+            });
+            return {
+                po: {
+                    slug: row.po_slug,
+                    po_number: row.po_number,
+                    po_date: row.po_date,
+                    category: derivePurchaseOrderCategory({ is_fragrance: row.supplier_is_fragrance, source: row.supplier_source }),
+                    supplier: { slug: row.supplier_slug, name: row.supplier_name },
+                },
+                po_item_slug: row.item_slug,
+                rm: { code: row.rm_code, name: row.rm_name },
+                unit: row.unit,
+                net_ordered_qty: toQty(new Prisma.Decimal(row.net_qty)),
+                shipped_qty: toQty(new Prisma.Decimal(row.shipped_qty)),
+                outstanding_qty: toQty(new Prisma.Decimal(row.outstanding_qty)),
+                production: row.prod_stage === null ? null : {
+                    ...toProduction(row.item_slug, {
+                        po_item_id: row.item_slug,
+                        stage: row.prod_stage,
+                        planned_start_date: row.prod_planned_start_date,
+                        planned_finish_date: row.prod_planned_finish_date,
+                        actual_start_date: row.prod_actual_start_date,
+                        actual_finish_date: row.prod_actual_finish_date,
+                        blocker_note: row.prod_blocker_note,
+                        revision: row.prod_revision!,
+                        updated_by: row.prod_updated_by!,
+                        updated_at: row.prod_updated_at!,
+                    }),
+                    production_days: row.prod_days,
+                    check_required: row.prod_check_required ?? false,
+                },
+                timeline_status: timeline.status,
+                days_left: timeline.days_left,
+                can_edit_production: trackingCapabilities(row.po_status, actor).can_write,
+            };
+        });
+        return {
+            items,
+            total: totals.item_count,
+            page: query.page,
+            take,
+            summary: {
+                po_count: totals.po_count,
+                item_count: totals.item_count,
+                supplier_count: totals.supplier_count,
+                outstanding_by_unit: (totals.by_unit ?? []).map((entry) => ({ unit: entry.unit, qty: new Prisma.Decimal(entry.qty).toFixed() })),
+            },
         };
     });
 };
