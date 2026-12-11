@@ -10,6 +10,11 @@ import {
   RequestPurchaseOrderDeleteSchema,
   RequestPurchaseOrderPaymentTermPaySchema,
   RequestPurchaseOrderPaymentTermUnpaySchema,
+  RequestPurchaseOrderPaymentCreateSchema,
+  RequestPurchaseOrderPaymentCancelSchema,
+  ParamPurchaseOrderPaymentSchema,
+  PurchaseOrderPaymentResponseSchema,
+  PurchaseOrderPaymentSummaryResponseSchema,
   PURCHASE_ORDER_ERROR_CODE,
   PurchaseOrderChargeInputSchema,
   PurchaseOrderPaymentTermInputSchema,
@@ -1312,5 +1317,98 @@ describe("PO decimal messages (BR10, AC16)", () => {
     expect(messagesOf(PurchaseOrderPaymentTermInputSchema.shape.percent_of_total.safeParse(12.345))).toContain("Maksimal 2 angka di belakang koma");
     expect(messagesOf(PurchaseOrderQCSummarySchema.shape.active_incoming_qty.safeParse(1.234))).toContain("Maksimal 2 angka desimal");
     expect(messagesOf(PurchaseOrderQCSummarySchema.shape.count_adjustment_qty.safeParse(-1.234))).toContain("Maksimal 2 angka desimal");
+  });
+});
+
+describe("payment ledger contract (termin tracking S1)", () => {
+  const createBody = {
+    amount: 600, paid_on: "2026-12-11", note: "DP", expected_version: 3,
+    idempotency_key: "11111111-1111-4111-8111-111111111111",
+  };
+
+  test("accepts a payment create body and a string amount with 2 decimals", () => {
+    expect(RequestPurchaseOrderPaymentCreateSchema.safeParse(createBody).success).toBe(true);
+    expect(RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, amount: "3000.01" }).success).toBe(true);
+    const parsed = RequestPurchaseOrderPaymentCreateSchema.parse({ ...createBody, note: undefined });
+    expect(parsed.paid_on).toBeInstanceOf(Date);
+  });
+
+  test("AC6: refuses amount 0, a negative amount, more than 2 decimals, and a non-number", () => {
+    for (const amount of [0, -5, 1.234, "0", "-5", "1.234", "abc", "", null]) {
+      expect(RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, amount }).success).toBe(false);
+    }
+  });
+
+  test("requires expected_version, idempotency_key (uuid), and paid_on", () => {
+    for (const key of ["expected_version", "idempotency_key", "paid_on", "amount"] as const) {
+      const { [key]: _omit, ...rest } = createBody;
+      expect(RequestPurchaseOrderPaymentCreateSchema.safeParse(rest).success).toBe(false);
+    }
+    expect(RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, idempotency_key: "not-a-uuid" }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, expected_version: 0 }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, paid_on: "not-a-date" }).success).toBe(false);
+  });
+
+  test("keeps the note optional and at most 500 characters", () => {
+    expect(RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, note: "x".repeat(500) }).success).toBe(true);
+    expect(RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, note: "x".repeat(501) }).success).toBe(false);
+  });
+
+  test("AB1: the create body is strict: term amounts, a term state, or an IDR amount are refused", () => {
+    for (const extra of [
+      { terms: [{ amount: 1 }] }, { term_amounts: [1] }, { status: "PAID" }, { amount_idr: 1000 }, { source: "LEGACY" }, { po_id: "x" },
+    ]) {
+      expect(RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, ...extra }).success).toBe(false);
+    }
+  });
+
+  test("AC9: cancel needs a note of 1 to 500 characters and a version; the body is strict", () => {
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "salah input", expected_version: 4 }).success).toBe(true);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ expected_version: 4 }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "   ", expected_version: 4 }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "x".repeat(501), expected_version: 4 }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "ok", expected_version: 0 }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "ok" }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "ok", expected_version: 4, amount: 1 }).success).toBe(false);
+  });
+
+  test("AC10: no amount edit shape exists in the cancel schema", () => {
+    expect("amount" in RequestPurchaseOrderPaymentCancelSchema.shape).toBe(false);
+  });
+
+  test("params carry the PO slug and the payment slug", () => {
+    expect(ParamPurchaseOrderPaymentSchema.safeParse({ slug: "po-1", payment_slug: "pay-1" }).success).toBe(true);
+    expect(ParamPurchaseOrderPaymentSchema.safeParse({ slug: "po-1" }).success).toBe(false);
+    expect(ParamPurchaseOrderPaymentSchema.safeParse({ slug: "po-1", payment_slug: "" }).success).toBe(false);
+  });
+
+  const paymentRow = {
+    slug: "pay-1", amount: 600, amount_idr: 600, paid_on: "2026-12-11", note: null, status: "ACTIVE", source: "MANUAL",
+    term_index: null, created_by: "a@example.test", created_at: "2026-12-11T01:00:00.000Z",
+    cancel_note: null, cancelled_by: null, cancelled_at: null,
+  };
+
+  test("parses a payment response row and the payment summary", () => {
+    expect(PurchaseOrderPaymentResponseSchema.safeParse(paymentRow).success).toBe(true);
+    expect(PurchaseOrderPaymentResponseSchema.safeParse({ ...paymentRow, source: "LEGACY", term_index: 1 }).success).toBe(true);
+    expect(PurchaseOrderPaymentResponseSchema.safeParse({ ...paymentRow, status: "VOID" }).success).toBe(false);
+    expect(PurchaseOrderPaymentSummaryResponseSchema.safeParse({ total_amount: 3000, paid_amount: 600, remaining_amount: 2400 }).success).toBe(true);
+  });
+
+  test("L212: the new PO response fields are optional, so an old payload still parses", () => {
+    expect(ResponsePurchaseOrderSchema.shape.payments.safeParse(undefined).success).toBe(true);
+    expect(ResponsePurchaseOrderSchema.shape.payment_summary.safeParse(undefined).success).toBe(true);
+    expect(ResponsePurchaseOrderSchema.shape.payments.safeParse([paymentRow]).success).toBe(true);
+    const oldTerm = { slug: "t1", percent_of_total: 100, due_date: "2026-12-30", amount: 100, amount_idr: 100, status: "UNPAID", paid_at: null };
+    expect(PurchaseOrderPaymentTermResponseSchema.safeParse(oldTerm).success).toBe(true);
+    expect(PurchaseOrderPaymentTermResponseSchema.safeParse({
+      ...oldTerm, planned_amount: 100, planned_amount_idr: 100, paid_amount: 0, paid_amount_idr: 0,
+    }).success).toBe(true);
+  });
+
+  test("change types and the new enums match Prisma", () => {
+    expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_RECORDED").success).toBe(true);
+    expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_CANCELLED").success).toBe(true);
+    expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERM_PAID").success).toBe(true);
   });
 });

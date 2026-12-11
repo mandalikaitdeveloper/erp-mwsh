@@ -1,0 +1,226 @@
+import { describe, expect, it } from "bun:test";
+import {
+  allocatePurchaseOrderPayments,
+  type AllocationPaymentInput,
+  type AllocationTermInput,
+} from "./payment-allocation.js";
+
+const terms = (...amounts: string[]): AllocationTermInput[] =>
+  amounts.map((amount, index) => ({ key: `t${index + 1}`, planned_amount: amount, planned_amount_idr: amount }));
+
+let sequence = 0;
+const manual = (amount: string, overrides: Partial<AllocationPaymentInput> = {}): AllocationPaymentInput => {
+  sequence += 1;
+  return {
+    id: `p${sequence}`, source: "MANUAL", amount, paid_on: "2026-12-01",
+    created_at: `2026-12-01T00:00:${String(sequence).padStart(2, "0")}.000Z`, legacy_term_key: null, ...overrides,
+  };
+};
+
+const summary = (result: ReturnType<typeof allocatePurchaseOrderPayments>) =>
+  result.terms.map((term) => ({ amount: term.amount, paid: term.paid_amount, closed: term.closed }));
+
+describe("allocatePurchaseOrderPayments (flow.md#allocation)", () => {
+  it("returns the plan untouched without payments", () => {
+    const result = allocatePurchaseOrderPayments({ terms: terms("1000.00", "1000.00", "1000.00"), payments: [], exchange_rate: "1" });
+    expect(summary(result)).toEqual([
+      { amount: "1000.00", paid: "0.00", closed: false },
+      { amount: "1000.00", paid: "0.00", closed: false },
+      { amount: "1000.00", paid: "0.00", closed: false },
+    ]);
+    expect(result.terms.every((term) => term.closing_payment_id === null)).toBe(true);
+    expect(result.unallocated_amount).toBe("0.00");
+  });
+
+  it("AC1: paying 2.000 closes terms 1 and 2 and leaves term 3 open", () => {
+    const result = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [manual("2000")], exchange_rate: "1" });
+    expect(summary(result)).toEqual([
+      { amount: "1000.00", paid: "1000.00", closed: true },
+      { amount: "1000.00", paid: "1000.00", closed: true },
+      { amount: "1000.00", paid: "0.00", closed: false },
+    ]);
+    expect(result.terms[0]!.closing_payment_id).toBe(result.terms[1]!.closing_payment_id);
+    expect(result.terms[2]!.closing_payment_id).toBeNull();
+  });
+
+  it("AC2: paying 1.500 closes term 1, closes term 2 at 500, and term 3 becomes 1.500", () => {
+    const result = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [manual("1500")], exchange_rate: "1" });
+    expect(summary(result)).toEqual([
+      { amount: "1000.00", paid: "1000.00", closed: true },
+      { amount: "500.00", paid: "500.00", closed: true },
+      { amount: "1500.00", paid: "0.00", closed: false },
+    ]);
+  });
+
+  it("AC3: paying 600 closes term 1 at 600, term 2 becomes 1.400, term 3 stays 1.000", () => {
+    const result = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [manual("600")], exchange_rate: "1" });
+    expect(summary(result)).toEqual([
+      { amount: "600.00", paid: "600.00", closed: true },
+      { amount: "1400.00", paid: "0.00", closed: false },
+      { amount: "1000.00", paid: "0.00", closed: false },
+    ]);
+  });
+
+  it("AC4: underpaying the last open term keeps it open with 400 left", () => {
+    const result = allocatePurchaseOrderPayments({
+      terms: terms("1000", "1000", "1000"), payments: [manual("1000"), manual("1000"), manual("600")], exchange_rate: "1",
+    });
+    expect(summary(result)).toEqual([
+      { amount: "1000.00", paid: "1000.00", closed: true },
+      { amount: "1000.00", paid: "1000.00", closed: true },
+      { amount: "1000.00", paid: "600.00", closed: false },
+    ]);
+  });
+
+  it("AC7: 600 paid, then Bayar Lunas 2.400 closes every term", () => {
+    const first = manual("600");
+    const second = manual("2400");
+    const result = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [first, second], exchange_rate: "1" });
+    expect(summary(result)).toEqual([
+      { amount: "600.00", paid: "600.00", closed: true },
+      { amount: "1400.00", paid: "1400.00", closed: true },
+      { amount: "1000.00", paid: "1000.00", closed: true },
+    ]);
+    expect(result.terms[0]!.closing_payment_id).toBe(first.id);
+    expect(result.terms[1]!.closing_payment_id).toBe(second.id);
+    expect(result.terms[2]!.closing_payment_id).toBe(second.id);
+    expect(result.unallocated_amount).toBe("0.00");
+  });
+
+  it("AC8: cancelling the 600 payment reallocates the 1.400 payment", () => {
+    const remaining = manual("1400");
+    const result = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [remaining], exchange_rate: "1" });
+    expect(summary(result)).toEqual([
+      { amount: "1000.00", paid: "1000.00", closed: true },
+      { amount: "400.00", paid: "400.00", closed: true },
+      { amount: "1600.00", paid: "0.00", closed: false },
+    ]);
+  });
+
+  it("AC14: USD rate 15.555,55, terms 100 / 100, paying 60 gives IDR 933.333,00 and 2.177.777,00", () => {
+    const result = allocatePurchaseOrderPayments({
+      terms: [
+        { key: "t1", planned_amount: "100.00", planned_amount_idr: "1555555.00" },
+        { key: "t2", planned_amount: "100.00", planned_amount_idr: "1555555.00" },
+      ],
+      payments: [manual("60.00")],
+      exchange_rate: "15555.55",
+    });
+    expect(result.terms[0]).toMatchObject({ amount: "60.00", amount_idr: "933333.00", paid_amount: "60.00", paid_amount_idr: "933333.00", closed: true });
+    expect(result.terms[1]).toMatchObject({ amount: "140.00", amount_idr: "2177777.00", paid_amount: "0.00", paid_amount_idr: "0.00", closed: false });
+    const totalIdr = result.terms.reduce((sum, term) => sum + Number(term.amount_idr), 0);
+    expect(totalIdr).toBe(3111110);
+  });
+
+  it("keeps the IDR total when a rounding remainder moves", () => {
+    const result = allocatePurchaseOrderPayments({
+      terms: [
+        { key: "t1", planned_amount: "100.00", planned_amount_idr: "333.33" },
+        { key: "t2", planned_amount: "100.00", planned_amount_idr: "333.33" },
+      ],
+      payments: [manual("33.33")],
+      exchange_rate: "3.3333",
+    });
+    // 33,33 x 3,3333 = 111,10 (round half up of 111,098889)
+    expect(result.terms[0]!.amount_idr).toBe("111.10");
+    expect(result.terms[1]!.amount_idr).toBe("555.56");
+    expect(Number(result.terms[0]!.amount_idr) + Number(result.terms[1]!.amount_idr)).toBeCloseTo(666.66, 2);
+  });
+
+  it("reports a partly paid last term with its IDR share", () => {
+    const result = allocatePurchaseOrderPayments({
+      terms: [{ key: "t1", planned_amount: "100.00", planned_amount_idr: "1555555.00" }],
+      payments: [manual("25.00")],
+      exchange_rate: "15555.55",
+    });
+    expect(result.terms[0]).toMatchObject({ amount: "100.00", paid_amount: "25.00", paid_amount_idr: "388888.75", closed: false });
+  });
+
+  it("allocates MANUAL payments in paid_on, created_at, id order, whatever the input order", () => {
+    const early = manual("600", { id: "b", paid_on: "2026-11-30", created_at: "2026-12-05T00:00:00.000Z" });
+    const late = manual("1400", { id: "a", paid_on: "2026-12-02", created_at: "2026-12-01T00:00:00.000Z" });
+    const forward = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [early, late], exchange_rate: "1" });
+    const backward = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [late, early], exchange_rate: "1" });
+    expect(backward).toEqual(forward);
+    expect(forward.terms[0]!.closing_payment_id).toBe("b");
+    const sameDay = [
+      manual("1000", { id: "z", paid_on: "2026-12-01", created_at: "2026-12-01T00:00:00.000Z" }),
+      manual("500", { id: "y", paid_on: "2026-12-01", created_at: "2026-12-01T00:00:00.000Z" }),
+    ];
+    const tie = allocatePurchaseOrderPayments({ terms: terms("1000", "1000"), payments: sameDay, exchange_rate: "1" });
+    expect(tie.terms[0]!.closing_payment_id).toBe("y");
+  });
+
+  it("keeps a LEGACY pin on an out-of-order PAID term and then fills the open terms around it", () => {
+    const legacy = manual("700", { id: "legacy", source: "LEGACY", legacy_term_key: "t2" });
+    const result = allocatePurchaseOrderPayments({
+      terms: [
+        { key: "t1", planned_amount: "500.00", planned_amount_idr: "500.00" },
+        { key: "t2", planned_amount: "700.00", planned_amount_idr: "700.00" },
+        { key: "t3", planned_amount: "800.00", planned_amount_idr: "800.00" },
+      ],
+      payments: [legacy, manual("600")],
+      exchange_rate: "1",
+    });
+    expect(result.terms[1]).toMatchObject({ amount: "700.00", paid_amount: "700.00", closed: true, closing_payment_id: "legacy" });
+    expect(result.terms[0]).toMatchObject({ amount: "500.00", paid_amount: "500.00", closed: true });
+    expect(result.terms[2]).toMatchObject({ amount: "800.00", paid_amount: "100.00", closed: false });
+  });
+
+  it("pays an out-of-order legacy term as paid with no manual payment", () => {
+    const legacy = manual("700", { id: "legacy", source: "LEGACY", legacy_term_key: "t2" });
+    const result = allocatePurchaseOrderPayments({ terms: terms("500", "700"), payments: [legacy], exchange_rate: "1" });
+    expect(summary(result)).toEqual([
+      { amount: "500.00", paid: "0.00", closed: false },
+      { amount: "700.00", paid: "700.00", closed: true },
+    ]);
+  });
+
+  it("returns the part that no open term can take", () => {
+    const result = allocatePurchaseOrderPayments({ terms: terms("100"), payments: [manual("150")], exchange_rate: "1" });
+    expect(result.terms[0]).toMatchObject({ paid_amount: "100.00", closed: true });
+    expect(result.unallocated_amount).toBe("50.00");
+  });
+
+  it("treats a planned amount 0 term as closed: it takes no money and no moved remainder", () => {
+    const result = allocatePurchaseOrderPayments({
+      terms: [
+        { key: "t1", planned_amount: "0.00", planned_amount_idr: "0.00" },
+        { key: "t2", planned_amount: "1000.00", planned_amount_idr: "1000.00" },
+        { key: "t3", planned_amount: "0.00", planned_amount_idr: "0.00" },
+        { key: "t4", planned_amount: "1000.00", planned_amount_idr: "1000.00" },
+      ],
+      payments: [manual("600")],
+      exchange_rate: "1",
+    });
+    expect(summary(result)).toEqual([
+      { amount: "0.00", paid: "0.00", closed: true },
+      { amount: "600.00", paid: "600.00", closed: true },
+      { amount: "0.00", paid: "0.00", closed: true },
+      { amount: "1400.00", paid: "0.00", closed: false },
+    ]);
+    expect(result.terms[0]!.closing_payment_id).toBeNull();
+    expect(result.terms[2]!.closing_payment_id).toBeNull();
+    expect(result.unallocated_amount).toBe("0.00");
+  });
+
+  it("computes percent_of_total for display with a minimum of 0.01", () => {
+    const result = allocatePurchaseOrderPayments({ terms: terms("1000", "1000", "1000"), payments: [manual("600")], exchange_rate: "1" });
+    expect(result.terms.map((term) => term.percent_of_total)).toEqual(["20.00", "46.67", "33.33"]);
+    const tiny = allocatePurchaseOrderPayments({ terms: terms("0.01", "100000"), payments: [], exchange_rate: "1" });
+    expect(tiny.terms[0]!.percent_of_total).toBe("0.01");
+  });
+
+  it("does not use floats: 0.1 + 0.2 style amounts stay exact", () => {
+    const result = allocatePurchaseOrderPayments({ terms: terms("0.30", "0.30"), payments: [manual("0.10"), manual("0.20")], exchange_rate: "1" });
+    // 0.10 closes term 1 at 0.10 and moves 0.20 to term 2; 0.20 then partly pays term 2 (0.50).
+    expect(result.terms[0]).toMatchObject({ amount: "0.10", paid_amount: "0.10", closed: true });
+    expect(result.terms[1]).toMatchObject({ amount: "0.50", paid_amount: "0.20", closed: false });
+  });
+
+  it("refuses malformed amounts", () => {
+    expect(() => allocatePurchaseOrderPayments({ terms: terms("1000"), payments: [manual("-1")], exchange_rate: "1" })).toThrow();
+    expect(() => allocatePurchaseOrderPayments({ terms: terms("1000"), payments: [manual("1.234")], exchange_rate: "1" })).toThrow();
+    expect(() => allocatePurchaseOrderPayments({ terms: terms("1000"), payments: [manual("abc")], exchange_rate: "1" })).toThrow();
+  });
+});

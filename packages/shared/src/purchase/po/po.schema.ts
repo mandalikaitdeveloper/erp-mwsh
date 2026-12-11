@@ -16,6 +16,8 @@ import {
   PurchaseChargeTreatmentEnumSchema,
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
+  PurchaseOrderPaymentRecordStatusEnumSchema,
+  PurchaseOrderPaymentSourceEnumSchema,
   PurchaseOrderTermDocumentTypeEnumSchema,
 } from "../../enums.js";
 import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document/term-document.schema.js";
@@ -329,6 +331,61 @@ export const RequestPurchaseOrderPaymentTermUnpaySchema = z.object({
 }).strict();
 export type RequestPurchaseOrderPaymentTermUnpayDTO = z.input<typeof RequestPurchaseOrderPaymentTermUnpaySchema>;
 
+// Payment ledger (termin tracking S1). The amount is a positive decimal with at most 2 decimals in the
+// PO currency. A number is accepted for the dialog; the parsed value is always the decimal string that the
+// shared allocation takes. The server computes the term allocation: the body never carries it (AB1).
+const PAYMENT_AMOUNT_MESSAGE = "Nominal pembayaran harus lebih dari 0 dengan maksimal 2 angka di belakang koma";
+const PurchaseOrderPaymentAmountSchema = z
+  .union([z.number().lt(1e15), z.string().trim().regex(/^\d{1,15}(\.\d{1,2})?$/)])
+  .refine((value) => (typeof value === "number" ? value > 0 && hasMaxDecimals(2)(value) : /[1-9]/.test(value)), { message: PAYMENT_AMOUNT_MESSAGE })
+  .transform((value) => String(value));
+
+export const RequestPurchaseOrderPaymentCreateSchema = z.object({
+  amount: PurchaseOrderPaymentAmountSchema,
+  paid_on: zDate,
+  note: z.string().trim().max(500, "Catatan pembayaran maksimal 500 karakter").optional(),
+  expected_version: z.number().int().positive(),
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
+}).strict();
+export type RequestPurchaseOrderPaymentCreateDTO = z.input<typeof RequestPurchaseOrderPaymentCreateSchema>;
+
+export const RequestPurchaseOrderPaymentCancelSchema = z.object({
+  note: z.string({ error: "Catatan pembatalan pembayaran wajib diisi" }).trim().min(1, "Catatan pembatalan pembayaran wajib diisi").max(500, "Catatan pembatalan pembayaran maksimal 500 karakter"),
+  expected_version: z.number().int().positive(),
+}).strict();
+export type RequestPurchaseOrderPaymentCancelDTO = z.input<typeof RequestPurchaseOrderPaymentCancelSchema>;
+
+export const ParamPurchaseOrderPaymentSchema = z.object({
+  slug: z.string().trim().min(1).max(255),
+  payment_slug: z.string().trim().min(1).max(255),
+});
+export type ParamPurchaseOrderPaymentDTO = z.infer<typeof ParamPurchaseOrderPaymentSchema>;
+
+export const PurchaseOrderPaymentResponseSchema = z.object({
+  slug: z.string(),
+  amount: z.number(),
+  amount_idr: z.number(),
+  paid_on: zDate,
+  note: z.string().nullable(),
+  status: PurchaseOrderPaymentRecordStatusEnumSchema,
+  source: PurchaseOrderPaymentSourceEnumSchema,
+  // LEGACY rows only: sort_order + 1 of the pinned term; null for MANUAL.
+  term_index: z.number().int().positive().nullable(),
+  created_by: z.string(),
+  created_at: zDate,
+  cancel_note: z.string().nullable(),
+  cancelled_by: z.string().nullable(),
+  cancelled_at: zDate.nullable(),
+}).strict();
+export type PurchaseOrderPaymentResponseDTO = z.infer<typeof PurchaseOrderPaymentResponseSchema>;
+
+export const PurchaseOrderPaymentSummaryResponseSchema = z.object({
+  total_amount: z.number(),
+  paid_amount: z.number(),
+  remaining_amount: z.number(),
+}).strict();
+export type PurchaseOrderPaymentSummaryResponseDTO = z.infer<typeof PurchaseOrderPaymentSummaryResponseSchema>;
+
 const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
   rm: z.object({
@@ -391,6 +448,9 @@ export const PurchaseOrderPaymentTermResponseSchema = z.object({
   slug: z.string(), percent_of_total: z.number(), due_date: zDate, amount: z.number(), amount_idr: z.number(),
   status: PurchaseOrderPaymentTermStatusEnumSchema, paid_at: zDate.nullable(),
   documents: z.array(ResponsePurchaseOrderTermDocumentSchema).optional(),
+  // Payment ledger (termin tracking S1), additive: absent until the service fills them (L212).
+  planned_amount: z.number().optional(), planned_amount_idr: z.number().optional(),
+  paid_amount: z.number().optional(), paid_amount_idr: z.number().optional(),
 }).strict();
 export type PurchaseOrderPaymentTermResponseDTO = z.infer<typeof PurchaseOrderPaymentTermResponseSchema>;
 
@@ -590,6 +650,9 @@ export const ResponsePurchaseOrderSchema = z.object({
   // charge_breakdown is strict and a deployed web build parses it (H06, L034).
   charge_discount: MoneyPairSchema.optional(),
   payment_terms: z.array(PurchaseOrderPaymentTermResponseSchema).optional(),
+  // Detail-only, additive (termin tracking S1): ordered by paid_on DESC, created_at DESC. List rows omit both.
+  payments: z.array(PurchaseOrderPaymentResponseSchema).optional(),
+  payment_summary: PurchaseOrderPaymentSummaryResponseSchema.optional(),
   approvals: z.array(ResponsePurchaseApprovalSchema).optional(),
   pending_submission: z.object({
     submitted_by: z.string(),
