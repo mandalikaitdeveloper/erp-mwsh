@@ -22,6 +22,8 @@ import {
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderLineDTO,
     type RequestPurchaseOrderDTO,
+    type RequestPurchaseOrderPaymentCancelDTO,
+    type RequestPurchaseOrderPaymentCreateDTO,
     type RequestPurchaseOrderPaymentTermPayDTO,
     type RequestPurchaseOrderPaymentTermUnpayDTO,
     type ResponsePurchaseOrderDTO,
@@ -208,6 +210,24 @@ export const cancelPurchaseOrder = (
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/cancel`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
+/** Records one payment (S11 write: the outcome layer needs the unknown-outcome error). The server allocates it over the terms. */
+export const recordPurchaseOrderPayment = (
+    slug: string,
+    body: RequestPurchaseOrderPaymentCreateDTO,
+    isCurrent?: () => boolean,
+): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/payments`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
+        .then((response) => ResponsePurchaseOrderSchema.parse(response));
+
+export const cancelPurchaseOrderPayment = (
+    slug: string,
+    paymentSlug: string,
+    body: RequestPurchaseOrderPaymentCancelDTO,
+): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/payments/${encodeURIComponent(paymentSlug)}/cancel`, { method: "POST", json: body })
+        .then((response) => ResponsePurchaseOrderSchema.parse(response));
+
+// Removed in T15 with the term dialogs that call them (the callers keep type check green until then).
 export const payPurchaseOrderPaymentTerm = (
     slug: string,
     termSlug: string,

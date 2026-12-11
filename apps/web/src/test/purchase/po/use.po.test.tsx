@@ -3,7 +3,8 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { ApiClientError } from "@/lib/api";
+import { createStore, Provider } from "jotai";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 
 const createDraftMock = vi.fn();
 const replaceDraftMock = vi.fn();
@@ -15,6 +16,8 @@ const deleteTermDocumentMock = vi.fn();
 const getTermDocumentDownloadMock = vi.fn();
 const cancelPurchaseOrderMock = vi.fn();
 const unpayPurchaseOrderPaymentTermMock = vi.fn();
+const recordPurchaseOrderPaymentMock = vi.fn();
+const cancelPurchaseOrderPaymentMock = vi.fn();
 const listMock = vi.fn();
 const listLinesMock = vi.fn();
 const detailMock = vi.fn();
@@ -35,6 +38,8 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     getTermDocumentDownload: (...args: unknown[]) => getTermDocumentDownloadMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
     unpayPurchaseOrderPaymentTerm: (...args: unknown[]) => unpayPurchaseOrderPaymentTermMock(...args),
+    recordPurchaseOrderPayment: (...args: unknown[]) => recordPurchaseOrderPaymentMock(...args),
+    cancelPurchaseOrderPayment: (...args: unknown[]) => cancelPurchaseOrderPaymentMock(...args),
     approvePurchaseOrder: (...args: unknown[]) => approvePurchaseOrderMock(...args),
     getPurchaseOrderApprovalPreview: (...args: unknown[]) => getPurchaseOrderApprovalPreviewMock(...args),
 }));
@@ -48,6 +53,8 @@ import {
     useActionPurchaseOrder,
     useActionPurchaseOrderTermDocument,
     useActionPurchaseOrderPayTerm,
+    useActionPurchaseOrderPaymentCancel,
+    useFormPurchaseOrderPayment,
     useFormPurchaseOrder,
     usePurchaseOrder,
     usePurchaseOrderInfinite,
@@ -426,6 +433,123 @@ describe("useActionPurchaseOrderPayTerm", () => {
 
         expect(invalidateSpy).not.toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
         expect(fetchQuerySpy).not.toHaveBeenCalled();
+    });
+});
+
+const PAYMENT_BODY = { amount: "2000.00", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3 };
+const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+
+describe("useFormPurchaseOrderPayment", () => {
+    const setup = () => {
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        const store = createStore();
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <Provider store={store}><QueryClientProvider client={qc}>{children}</QueryClientProvider></Provider>
+        );
+        const hook = renderHook(() => useFormPurchaseOrderPayment("po-a"), { wrapper: qcWrapper });
+        return { qc, ...hook };
+    };
+    beforeEach(() => { recordPurchaseOrderPaymentMock.mockReset(); detailMock.mockReset(); detailMock.mockResolvedValue({ slug: "po-a", version: 4 }); });
+
+    test("sends the body with a UUID idempotency key and refreshes the detail on success", async () => {
+        recordPurchaseOrderPaymentMock.mockResolvedValue({ slug: "po-a", version: 4 });
+        const { qc, result } = setup();
+        await qc.fetchQuery(poQueries.detail("po-a"));
+        detailMock.mockClear();
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        await act(async () => { await result.current.submit({ body: PAYMENT_BODY }); });
+
+        expect(recordPurchaseOrderPaymentMock).toHaveBeenCalledTimes(1);
+        const [slug, body] = recordPurchaseOrderPaymentMock.mock.calls[0] as [string, Record<string, unknown>];
+        expect(slug).toBe("po-a");
+        expect(body).toEqual({ ...PAYMENT_BODY, idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+        await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-a"));
+        expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.all, type: "all" }));
+    });
+
+    test("a lost answer keeps the key and Kirim Ulang resends the same key and payload (AB2)", async () => {
+        recordPurchaseOrderPaymentMock.mockRejectedValueOnce(lostAnswer()).mockResolvedValueOnce({ slug: "po-a", version: 4 });
+        const { result } = setup();
+
+        await act(async () => { await result.current.submit({ body: PAYMENT_BODY }).catch(() => undefined); });
+        await waitFor(() => expect(result.current.status).toBe("uncertain"));
+        expect(result.current.canResend).toBe(true);
+        await act(async () => { await result.current.resend(); });
+
+        expect(recordPurchaseOrderPaymentMock).toHaveBeenCalledTimes(2);
+        const [first, second] = recordPurchaseOrderPaymentMock.mock.calls.map((call) => call[1] as Record<string, unknown>);
+        expect(second).toEqual(first);
+    });
+
+    test("a 409 refreshes the detail and rethrows", async () => {
+        recordPurchaseOrderPaymentMock.mockRejectedValueOnce(new ApiClientError(409, "PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+        const { qc, result } = setup();
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        await act(async () => { await result.current.submit({ body: PAYMENT_BODY }).catch(() => undefined); });
+
+        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") })));
+        await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-a"));
+    });
+
+    test("a 422 keeps the dialog form and does not refresh the detail", async () => {
+        recordPurchaseOrderPaymentMock.mockRejectedValueOnce(new ApiClientError(422, "Nominal melebihi", { code: "VALIDATION_ERROR" }));
+        const { qc, result } = setup();
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        await act(async () => { await result.current.submit({ body: PAYMENT_BODY }).catch(() => undefined); });
+
+        expect(invalidateSpy).not.toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
+        expect(detailMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("useActionPurchaseOrderPaymentCancel", () => {
+    beforeEach(() => { cancelPurchaseOrderPaymentMock.mockReset(); detailMock.mockReset(); });
+    const setup = () => {
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+        return { qc, ...renderHook(() => useActionPurchaseOrderPaymentCancel(), { wrapper: qcWrapper }) };
+    };
+
+    test("forwards the variables and refreshes the detail and the forecast roots on success", async () => {
+        cancelPurchaseOrderPaymentMock.mockResolvedValue({ slug: "po-a", payment_status: "UNPAID" });
+        const { qc, result } = setup();
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        result.current.cancelPayment.mutate({ slug: "po-a", paymentSlug: "pay-a", body: { note: "Salah rekening", expected_version: 3 } });
+
+        await waitFor(() => expect(cancelPurchaseOrderPaymentMock).toHaveBeenCalledWith("po-a", "pay-a", { note: "Salah rekening", expected_version: 3 }));
+        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") })));
+        const roots = invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey?.[0]);
+        expect(roots).toContain("purchase-po");
+        expect(roots).toContain("forecast-rm");
+    });
+
+    test("a 409 refreshes the detail", async () => {
+        cancelPurchaseOrderPaymentMock.mockRejectedValueOnce(new ApiClientError(409, "PO sudah berubah"));
+        detailMock.mockResolvedValue({ slug: "po-a", version: 4 });
+        const { qc, result } = setup();
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        await act(async () => {
+            await result.current.cancelPayment.mutateAsync({ slug: "po-a", paymentSlug: "pay-a", body: { note: "Salah", expected_version: 3 } }).catch(() => undefined);
+        });
+
+        await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") })));
+        await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-a"));
+    });
+
+    test("a 422 maps to the form: no refresh", async () => {
+        cancelPurchaseOrderPaymentMock.mockRejectedValueOnce(new ApiClientError(422, "Catatan wajib"));
+        const { qc, result } = setup();
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        await act(async () => {
+            await result.current.cancelPayment.mutateAsync({ slug: "po-a", paymentSlug: "pay-a", body: { note: "x", expected_version: 3 } }).catch(() => undefined);
+        });
+        expect(invalidateSpy).not.toHaveBeenCalled();
+        expect(detailMock).not.toHaveBeenCalled();
     });
 });
 
