@@ -170,4 +170,7 @@ Filled by `github-tracking` after the approval.
 | fix | be r1 | claude:sonnet (BE Mikael, Orca ctx_3c8c69f6ae1f) | `851cca998` → `78d5a06a2` | api gate, purchase tests 1455, check:security PASS | succeeded | `/tmp/purchase-termin-tracking/report-befix1.txt` |
 | review-CODE | be r2 | codex:gpt-6-luna medium (cli) | `78d5a06a2` | delta | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-code-be-r2.md` |
 | self-review BE | T11 | claude:sonnet (BE Mikael) | `78d5a06a2` | backend-security-review | pass | security evidence Status PASS; CODE be APPROVED |
+| execute | T18 | claude:sonnet (ARC Mikael, Orca ctx_6d82f44137b6) | `4b6e4548c` → `5762b5f19` | shared gate 2408, api build, turbo typecheck api+web, parity | succeeded | `/tmp/purchase-termin-tracking/report-t18.txt`; legacy docs under `apps/api/docs/application/purchase/po/` still name Unpay (history, not edited) |
+| docs | T19 | claude:opus-5-5 (ARC Mikael, orchestrator) | `5762b5f19` → records commit | module docs S1 `implemented`, data.md zero-amount CHECK, PRD `qa` Next QA, Postman record and cancel items (unpay removed); `bun run --cwd apps/api postman:validate` | 0 | this commit |
+| hand-off | T20 | claude:opus-5-5 (ARC Mikael) | records commit | – | done | next QA (Mikael) |
 

@@ -1,11 +1,11 @@
 # Purchase — Payment by amount, Open PO estimate, PO Tracking and PO Delivery
 
-Status: S1 designed (branch `feature/purchase-termin-tracking`); S2–S4 Ready, design before their plan
+Status: S1 implemented ([plan](../../../plans/2026-12-11-termin-tracking-s1.md), branch `feature/purchase-termin-tracking`); S2–S4 Ready, design before their plan
 
 Design (S1): [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/purchase/tracking/`, a new notification module; contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/po/`, `apps/web/src/features/purchase/tracking/`
 Base path: `/api/app/purchase/po`, `/api/app/purchase/tracking`
-Plans: none yet (`feature-plan` after design)
+Plans: [2026-12-11-termin-tracking-s1](../../../plans/2026-12-11-termin-tracking-s1.md) (S1)
 Changes: [tracking](../tracking/README.md) BR14, BR22, BR28, BR29; [shipment-arrival](../shipment-arrival/README.md) BR18; payment rules of `payment-term.service.ts`.
 
 ## Purpose
@@ -146,7 +146,7 @@ automatic start.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchasing / finance | Record a payment, record a full payment, cancel a payment with a note | `purchase:po:<category>:pay` (existing) | PO category | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| Purchasing / finance | Record a payment, record a full payment, cancel a payment with a note | `purchase:po:<category>:pay` (existing) | PO category | implemented |
 | Purchasing | Read PO Tracking and PO Delivery | `purchase:tracking:read` + PO category read (existing) | PO category | planned |
 | Purchasing | Enter production days, start, and actual finish; enter shipment transit days | `purchase:tracking:write` + PO category read (existing) | PO category | planned |
 | Purchasing | See the "Cek Produksi" banner, badge, and notification | `purchase:tracking:write` + PO category read | PO category | planned |
@@ -174,19 +174,19 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A payment records an amount above 0 in the PO currency, with 2 decimals, a payment date, the actor, and an optional note. Each payment is one ledger row of the PO. | User point 1 | contract, service, DB | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR2 | A payment allocates to the open terms in `sort_order`, starting at the earliest open term. | ASSUMPTION A1; user Q1 | service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR3 | The payment amount may not exceed the PO remaining payable (Σ term amounts − active payments; the term sum equals the supplier payable after approval, `completeness.utils.ts:58-61`). A larger amount is refused with 422 and nothing is stored. | User Q4 | contract, service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR4 | `Bayar Lunas` fills the amount with the PO remaining payable. Its save closes every open term. | User Q4 | form, service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR5 | Overpayment of a term: the amount above the term remainder pays the next terms in order. The amounts of fully paid terms do not change. | User Q1 | service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR6 | Underpayment of a term that has a next term: the term closes at the paid amount, and its unpaid remainder is added to the next open term. The due date of the next term does not change. | User Q2 | service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR7 | Underpayment of the last term: the term stays open as partially paid with its remainder. | User Q2b | service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR8 | The IDR amount of a payment and of each recalculated term is `round2(amount × locked exchange rate)`; the last term takes the IDR rounding remainder. | `amend/amend.utils.ts:36-99` | service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR9 | The PO payment status follows amounts: `UNPAID` when active payments = 0; `PARTIALLY_PAID` when 0 < payments < Σ term amounts; `PAID` when payments = Σ term amounts. | User Q4; replaces `purchase-order.shared.ts:43-47` | service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR10 | A recorded payment cannot be edited. It can be cancelled with a required note (1–500 characters). A cancel recalculates every term from the remaining active payments in date and creation order. The cancelled row stays in the history. | User Q3; `payment-term.service.ts:37-110` | service, DB | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR11 | A payment is allowed on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`, by a holder of the category `pay` key. | `payment-term.service.ts:8-36` | route, service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR12 | At release, each `PAID` term becomes one active payment row with its amount, `paid_at`, and `paid_by`. Term amounts and PO payment status do not change. | `docs` production DB rule; finding (103 `PAID` terms in dev) | migration | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| BR13 | The amend locks of a paid term (amount, due date, exchange rate, currency) apply to every term that has an allocated payment. | `amend.service.ts:183`, `:214`; ASSUMPTION A2 | service | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| BR1 | A payment records an amount above 0 in the PO currency, with 2 decimals, a payment date, the actor, and an optional note. Each payment is one ledger row of the PO. | User point 1 | contract, service, DB | implemented |
+| BR2 | A payment allocates to the open terms in `sort_order`, starting at the earliest open term. | ASSUMPTION A1; user Q1 | service | implemented |
+| BR3 | The payment amount may not exceed the PO remaining payable (Σ term amounts − active payments; the term sum equals the supplier payable after approval, `completeness.utils.ts:58-61`). A larger amount is refused with 422 and nothing is stored. | User Q4 | contract, service | implemented |
+| BR4 | `Bayar Lunas` fills the amount with the PO remaining payable. Its save closes every open term. | User Q4 | form, service | implemented |
+| BR5 | Overpayment of a term: the amount above the term remainder pays the next terms in order. The amounts of fully paid terms do not change. | User Q1 | service | implemented |
+| BR6 | Underpayment of a term that has a next term: the term closes at the paid amount, and its unpaid remainder is added to the next open term. The due date of the next term does not change. | User Q2 | service | implemented |
+| BR7 | Underpayment of the last term: the term stays open as partially paid with its remainder. | User Q2b | service | implemented |
+| BR8 | The IDR amount of a payment and of each recalculated term is `round2(amount × locked exchange rate)`; the last term takes the IDR rounding remainder. | `amend/amend.utils.ts:36-99` | service | implemented |
+| BR9 | The PO payment status follows amounts: `UNPAID` when active payments = 0; `PARTIALLY_PAID` when 0 < payments < Σ term amounts; `PAID` when payments = Σ term amounts. | User Q4; replaces `purchase-order.shared.ts:43-47` | service | implemented |
+| BR10 | A recorded payment cannot be edited. It can be cancelled with a required note (1–500 characters). A cancel recalculates every term from the remaining active payments in date and creation order. The cancelled row stays in the history. | User Q3; `payment-term.service.ts:37-110` | service, DB | implemented |
+| BR11 | A payment is allowed on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`, by a holder of the category `pay` key. | `payment-term.service.ts:8-36` | route, service | implemented |
+| BR12 | At release, each `PAID` term becomes one active payment row with its amount, `paid_at`, and `paid_by`. Term amounts and PO payment status do not change. | `docs` production DB rule; finding (103 `PAID` terms in dev) | migration | implemented |
+| BR13 | The amend locks of a paid term (amount, due date, exchange rate, currency) apply to every term that has an allocated payment. | `amend.service.ts:183`, `:214`; ASSUMPTION A2 | service | implemented |
 | BR14 | The PO list tab `Terbuka` shows `Estimasi Selesai` per PO = PO date + the smallest lead time of its items. The lead time of an item is the "Lead (hari)" of the PO supplier on the RM (`SupplierMaterial.lead_time`). An item without a lead time of 1 day or more is ignored. With no such item the cell shows "LT belum diisi". | User Q2 (LT terkecil), answer "LT Global yang ada di rm saja" | service, UI | planned |
 | BR15 | The first active payment of a PO starts production for each PO item whose production stage is `WAITING` and has no actual start: stage `IN_PRODUCTION`, start date = payment date, production days from BR16. A PO item already in production keeps its values. | User point 5, Q "Otomatis, bisa dikoreksi" | service | planned |
 | BR16 | Production days of BR15 = the average of (actual finish − actual start) in days of finished production rows of the same supplier × RM, rounded half up to a whole day. Without such rows, production days stay empty. | User "Rata-rata LT aktual", fallback "Kosong, Purchasing isi" | service | planned |
@@ -257,11 +257,11 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Tampered allocation | Client sends term amounts, a term state, or an IDR amount in the payment body | 422 `VALIDATION_ERROR` (strict schema); the server computes the allocation | S10, BR5–BR8 | route test | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| AB2 | Double submit | The same payment request sent twice, or in parallel | One payment; the replay returns the same payment | S11, D12 | service test (idempotency key, parallel) | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
-| AB3 | Parallel payments overpay | Two payments of 2.000 in parallel on a remaining payable of 3.000 | One succeeds, the other 422 or 409; total paid never exceeds payable | BR3, D12–D14 | held-lock race test | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| AB1 | Tampered allocation | Client sends term amounts, a term state, or an IDR amount in the payment body | 422 `VALIDATION_ERROR` (strict schema); the server computes the allocation | S10, BR5–BR8 | route test | implemented |
+| AB2 | Double submit | The same payment request sent twice, or in parallel | One payment; the replay returns the same payment | S11, D12 | service test (idempotency key, parallel) | implemented |
+| AB3 | Parallel payments overpay | Two payments of 2.000 in parallel on a remaining payable of 3.000 | One succeeds, the other 422 or 409; total paid never exceeds payable | BR3, D12–D14 | held-lock race test | implemented |
 | AB4 | Cross-scope read | An actor without the import read requests a notification, a payment, PO Tracking, or PO Delivery row of an import PO | 404 or not in the list; totals exclude it | S05, BR32 | route test | planned |
-| AB5 | Cancel race | Cancel of payment 1 in parallel with a new payment | Both serialize on the PO row lock; the final allocation equals a sequential run | BR10, D14 | race test | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| AB5 | Cancel race | Cancel of payment 1 in parallel with a new payment | Both serialize on the PO row lock; the final allocation equals a sequential run | BR10, D14 | race test | implemented |
 | AB6 | Notification of another account | P2 marks P3's notification as read by its id | 404; P3's state does not change | BR32 | route test | planned |
 
 ## SOP decisions
