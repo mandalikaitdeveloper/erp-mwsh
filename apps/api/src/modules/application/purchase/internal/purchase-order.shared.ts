@@ -10,6 +10,7 @@ import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, BadRequestError } from "../../../../lib/errors.js";
 import { derivePurchaseOrderStatusFromCoverage } from "../../../../lib/purchase-coverage/coverage.utils.js";
+import { MS_PER_DAY, jakartaDay } from "../../../../lib/business-day.js";
 import { loadPurchaseOrderCoverageStatus } from "../../../../lib/purchase-coverage/coverage.js";
 import { RATE_STALE_MS } from "../../../../lib/exchange-rate.js";
 import { randomUUID } from "node:crypto";
@@ -125,7 +126,7 @@ export type PurchaseOrderStatusActive = Extract<
 
 export const MAX_DOCUMENT_TOTAL = new Prisma.Decimal("90000000000000.00");
 
-export const MS_PER_DAY = 86_400_000;
+export { MS_PER_DAY, jakartaDay };
 
 export const supplierFromLockedPo = (po: LockedPurchaseOrderRow): PurchaseOrderSupplierCategory => ({
     source: po.supplier_source,
@@ -833,8 +834,6 @@ export const toDate = (value: Date | null): Date | null =>
 
 // The rate date is a business date: the Asia/Jakarta calendar day of the snapshot (a bootstrap
 // fetch before 07:00 WIB would otherwise land on the previous UTC day).
-const JAKARTA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
-export const jakartaDay = (moment: Date): Date => new Date(`${JAKARTA_DAY.format(moment)}T00:00:00.000Z`);
 export const isApprovalRateStale = (fetchedAt: Date, now: Date = new Date()): boolean =>
     now.getTime() - fetchedAt.getTime() > RATE_STALE_MS;
 type ApprovalSnapshot = { id: string; fetched_at: Date; usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null };

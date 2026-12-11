@@ -6,7 +6,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { remove as removeAttachment } from "../../../modules/application/qc/attachment/attachment.service.js";
 import { ResponsePurchaseTrackingShipmentSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { receivePhysical } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { fakeS3Storage, pdfFile, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";

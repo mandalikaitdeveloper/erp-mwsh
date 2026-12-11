@@ -2,7 +2,8 @@ import { Prisma } from "@prisma/client";
 import type { PurchaseOrderCategoryDTO, QCAttachmentDocumentTypeDTO, QCDestinationKindDTO, QCIncomingStatusDTO } from "@erp/shared/enums";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
-import { MS_PER_DAY, derivePurchaseOrderCategory, jakartaDay } from "../internal/purchase-order.shared.js";
+import { derivePurchaseOrderCategory } from "../internal/purchase-order.shared.js";
+import { jakartaDay, overdueDaysOf } from "../../../../lib/business-day.js";
 import { arrivalRoomQty, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
@@ -41,13 +42,6 @@ export const trackingCapabilities = (
 ): ResponsePurchaseTrackingDetailDTO["capabilities"] => {
     if (status === "CANCELLED" || !canWriteTracking(actor)) return { mode: "READ_ONLY", can_write: false };
     return { mode: status === "RECEIVED" ? "CORRECTION" : "EDIT", can_write: true };
-};
-
-/** Whole Asia/Jakarta calendar days after the ETA; null when the ETA is missing or not passed. */
-export const overdueDaysOf = (etaDate: Date | null, today: Date): number | null => {
-    if (!etaDate) return null;
-    const days = Math.round((today.getTime() - etaDate.getTime()) / MS_PER_DAY);
-    return days > 0 ? days : null;
 };
 
 /** Per-shipment flags. An open shipment has no actual arrival; a history PO shows recorded facts only. */

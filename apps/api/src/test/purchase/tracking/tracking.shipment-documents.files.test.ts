@@ -11,7 +11,7 @@ import { redisClient } from "../../../config/redis.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { logger } from "../../../lib/logger.js";
 import * as s3Lib from "../../../lib/s3.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import { arrivalLockKey } from "../../../modules/application/qc/incoming/internal/incoming-arrival-lock.shared.js";

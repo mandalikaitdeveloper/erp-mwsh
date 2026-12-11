@@ -1,5 +1,4 @@
-import { jakartaDay } from "../../../purchase/internal/purchase-order.shared.js";
-import { overdueDaysOf } from "../../../purchase/tracking/tracking.shared.js";
+import { jakartaDay, overdueDaysOf } from "../../../../../lib/business-day.js";
 
 // The shipment part of a QC list row (shipment-arrival BR19, AC24). The overdue rule is the one of PO Tracking.
 export type ListShipmentFacts = { eta_date: Date | null; arrived_on: Date | null };
