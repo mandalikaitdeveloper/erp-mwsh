@@ -114,6 +114,7 @@ const shipmentSelect = {
     reference: true,
     shipped_on: true,
     eta_date: true,
+    transit_days: true,
     arrived_on: true,
     revision: true,
     created_by: true,
@@ -674,6 +675,28 @@ const overridesOf = (items: ReadonlyArray<{ po_item_slug: string; destination_wa
 const fieldRefused = (fields: ReadonlyArray<{ path: string[]; message: string }>): ValidationError =>
     new ValidationError("Validasi gagal", fields.map((field) => ({ code: "custom", ...field })), 422);
 
+type TransitState = { shipped_on: Date | null; eta_date: Date | null; transit_days: number | null };
+const MS_PER_DAY = 86_400_000;
+const NO_SHIP_DATE_FOR_DAYS = "Isi Tanggal Kirim terlebih dahulu.";
+
+/**
+ * BR26 matrix (flow.md → Shipment save with transit days). "Effective" is the body value when the body has the field,
+ * else the stored value. Days need a ship date (422 at `transit_days`). Both set: ETA = ship date + days. Otherwise the
+ * ETA is emptied when the body clears the days or the ship date, and else keeps its stored value (BR27, a row from
+ * before the release). A sent `eta_date` is never read (plan N1).
+ */
+const resolveTransit = (stored: TransitState, body: { shipped_on?: string | null | undefined; transit_days?: number | null | undefined }): TransitState => {
+    const shipped_on = body.shipped_on === undefined ? stored.shipped_on : dayOrNull(body.shipped_on);
+    const transit_days = body.transit_days === undefined ? stored.transit_days : body.transit_days;
+    if (transit_days !== null && shipped_on === null) throw fieldRefused([{ path: ["transit_days"], message: NO_SHIP_DATE_FOR_DAYS }]);
+    if (shipped_on !== null && transit_days !== null) {
+        return { shipped_on, transit_days, eta_date: new Date(shipped_on.getTime() + transit_days * MS_PER_DAY) };
+    }
+    const cleared = body.transit_days === null || body.shipped_on === null;
+    return { shipped_on, transit_days, eta_date: cleared ? null : stored.eta_date };
+};
+const NO_TRANSIT: TransitState = { shipped_on: null, eta_date: null, transit_days: null };
+
 /** BR3: a save that leaves a document needs the ship date and the destination. */
 const assertDocumentFields = (input: { shippedOn: Date | null; destination: string | undefined }): void => {
     const fields = [
@@ -824,7 +847,7 @@ const runCreateShipment = async (
     const direct = touchesIncoming(body, read.length);
     const hash = hashRequest({
         action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
-        eta_date: body.eta_date ?? null, items: canonicalItems(body.items), note: note ?? null,
+        transit_days: body.transit_days ?? null, items: canonicalItems(body.items), note: note ?? null,
         sj_number: sjNumber, sj_date: body.sj_date ?? null, destination_warehouse_slug: body.destination_warehouse_slug ?? null,
         destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
     });
@@ -834,6 +857,7 @@ const runCreateShipment = async (
         precheck: async () => {
             const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true } });
             assertEditable(po, { allowCompleted: false, reason: note });
+            resolveTransit(NO_TRANSIT, body);
             assertDocumentFields({ shippedOn: dayOrNull(body.shipped_on), destination: body.destination_warehouse_slug });
         },
         command: ({ stored, incomingId }) => ({
@@ -846,6 +870,7 @@ const runCreateShipment = async (
             run: async (tx, po, identity) => {
                 // New entries need an active PO; a completed PO only corrects existing entries.
                 assertEditable(po, { allowCompleted: false, reason: note });
+                const transit = resolveTransit(NO_TRANSIT, body);
                 if (stored.length > 0) assertDocumentFields({ shippedOn: dayOrNull(body.shipped_on), destination: body.destination_warehouse_slug });
                 else if (sjNumber !== null || body.sj_date) throw fieldRefused([{ path: [sjNumber !== null ? "sj_number" : "sj_date"], message: "Data SJ hanya dapat disimpan bersama dokumen" }]);
                 const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
@@ -857,8 +882,9 @@ const runCreateShipment = async (
                         po_id: po.id,
                         transport_method: transport,
                         reference,
-                        shipped_on: dayOrNull(body.shipped_on),
-                        eta_date: dayOrNull(body.eta_date),
+                        shipped_on: transit.shipped_on,
+                        eta_date: transit.eta_date,
+                        transit_days: transit.transit_days,
                         note: note ?? null,
                         created_by: identity.email,
                         updated_by: identity.email,
@@ -936,7 +962,7 @@ const runUpdateShipment = async (
         action: "SHIPMENT_UPDATE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
         transport_method: transport ?? null, reference: reference ?? null, reference_set: reference !== undefined,
         shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
-        eta_date: body.eta_date ?? null, eta_date_set: body.eta_date !== undefined,
+        transit_days: body.transit_days ?? null, transit_days_set: body.transit_days !== undefined,
         items: canonicalItems(body.items), note: note ?? null,
         sj_number: sjNumber ?? null, sj_number_set: sjNumber !== undefined, sj_date: body.sj_date ?? null, sj_date_set: body.sj_date !== undefined,
         destination_warehouse_slug: body.destination_warehouse_slug ?? null, destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
@@ -950,15 +976,14 @@ const runUpdateShipment = async (
             if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
             const existing = await prisma.purchaseTrackingShipment.findFirst({
                 where: { slug: shipmentSlug, po_id: known.id },
-                select: { id: true, revision: true, shipped_on: true, eta_date: true, arrived_on: true },
+                select: { id: true, revision: true, shipped_on: true, eta_date: true, transit_days: true, arrived_on: true },
             });
             if (!existing) throw new NotFoundError("Pengiriman tidak ditemukan");
             const incoming = await loadIncomingState(prisma, existing.id);
             if (po.status === "RECEIVED" && !note) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             if (body.expected_revision !== existing.revision) throw staleRevision();
             if (existing.arrived_on !== null || (incoming !== null && incoming.status !== "AWAITING_RECEIPT")) throw alreadyReceived();
-            const shippedOn = body.shipped_on === undefined ? existing.shipped_on : dayOrNull(body.shipped_on);
-            const etaDate = body.eta_date === undefined ? existing.eta_date : dayOrNull(body.eta_date);
+            const { shipped_on: shippedOn, eta_date: etaDate } = resolveTransit(existing, body);
             assertDateChangeNote(note, {
                 shippedChanged: !sameDay(shippedOn, existing.shipped_on), shippedBefore: existing.shipped_on,
                 etaChanged: !sameDay(etaDate, existing.eta_date), etaBefore: existing.eta_date,
@@ -1004,10 +1029,19 @@ const runUpdateShipment = async (
                             const next = id ? nextRequested.get(id) : undefined;
                             return next !== undefined && next.equals(row.quantity);
                         }));
-                const shippedOn = body.shipped_on === undefined ? existing.shipped_on : dayOrNull(body.shipped_on);
-                const etaDate = body.eta_date === undefined ? existing.eta_date : dayOrNull(body.eta_date);
+                // BR6: a received shipment answers 409 before any date rule (a cleared ship date would also break the days rule).
+                const received = existing.arrived_on !== null || (incoming !== null && incoming.status !== "AWAITING_RECEIPT");
+                const resolved = (() => {
+                    try {
+                        return resolveTransit(existing, body);
+                    } catch (error) {
+                        throw received && error instanceof ValidationError ? alreadyReceived() : error;
+                    }
+                })();
+                const { shipped_on: shippedOn, eta_date: etaDate, transit_days: transitDays } = resolved;
                 const shippedChanged = !sameDay(shippedOn, existing.shipped_on);
                 const etaChanged = !sameDay(etaDate, existing.eta_date);
+                const transitChanged = transitDays !== existing.transit_days;
                 const destinationChanged = incoming !== null && (
                     (body.destination_warehouse_slug !== undefined && body.destination_warehouse_slug !== incoming.defaultDestination) ||
                     (body.items ?? []).some((row) => row.destination_warehouse_slug !== undefined && row.destination_warehouse_slug !== incoming.warehouseOf.get(row.po_item_slug)));
@@ -1017,8 +1051,7 @@ const runUpdateShipment = async (
 
                 // BR6 (X4, S13): after Terima Fisik only transport, reference, and note change. `arrived_on` is the ATA; a
                 // status past AWAITING_RECEIPT is the same fact (the sync refuses such an incoming too).
-                const received = existing.arrived_on !== null || (incoming !== null && incoming.status !== "AWAITING_RECEIPT");
-                if (received && (!sameAllocations || shippedChanged || etaChanged || destinationChanged || sjChanged || stored.length > 0)) {
+                if (received && (!sameAllocations || shippedChanged || etaChanged || transitChanged || destinationChanged || sjChanged || stored.length > 0)) {
                     throw alreadyReceived();
                 }
                 assertDateChangeNote(note, { shippedChanged, shippedBefore: existing.shipped_on, etaChanged, etaBefore: existing.eta_date });
@@ -1044,7 +1077,7 @@ const runUpdateShipment = async (
                 }
 
                 const noteChanged = note !== undefined && note !== (existing.note ?? undefined);
-                const shipmentChanged = !sameAllocations || shippedChanged || etaChanged || noteChanged ||
+                const shipmentChanged = !sameAllocations || shippedChanged || etaChanged || transitChanged || noteChanged ||
                     (transport !== undefined && transport !== existing.transport_method) ||
                     (reference !== undefined && reference !== existing.reference);
                 const syncNeeded = documentsAfter > 0 && (incoming === null || !sameAllocations || destinationChanged || sjChanged || stored.length > 0);
@@ -1055,8 +1088,9 @@ const runUpdateShipment = async (
                     data: {
                         ...(transport !== undefined && { transport_method: transport }),
                         ...(reference !== undefined && { reference }),
-                        ...(body.shipped_on !== undefined && { shipped_on: shippedOn }),
-                        ...(body.eta_date !== undefined && { eta_date: etaDate }),
+                        shipped_on: shippedOn,
+                        eta_date: etaDate,
+                        transit_days: transitDays,
                         ...(note !== undefined && { note }),
                         revision: existing.revision + 1,
                         updated_by: identity.email,

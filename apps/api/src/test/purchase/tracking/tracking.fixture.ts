@@ -157,6 +157,8 @@ export type ShipmentSeed = {
     reference?: string | null;
     shipped_on?: Date | null;
     eta_date?: Date | null;
+    /** Keep it null unless `eta_date` = `shipped_on` + days: the coherence CHECK refuses any other row (BR26). */
+    transit_days?: number | null;
     arrived_on?: Date | null;
     created_at?: Date;
     items: Array<{ index: number; qty: number }>;
@@ -171,6 +173,7 @@ export const seedShipment = async (po: TrackingPoFixture, input: ShipmentSeed) =
             reference: input.reference ?? null,
             shipped_on: input.shipped_on ?? null,
             eta_date: input.eta_date ?? null,
+            transit_days: input.transit_days ?? null,
             arrived_on: input.arrived_on ?? null,
             ...(input.created_at && { created_at: input.created_at }),
             created_by: "seed@test.local",
