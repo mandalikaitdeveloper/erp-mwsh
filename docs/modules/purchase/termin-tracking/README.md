@@ -175,7 +175,7 @@ Out of scope:
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | A payment records an amount above 0 in the PO currency, with 2 decimals, a payment date (not after today, not before the day the PO was created in ERP), the actor, and an optional note. Each payment is one ledger row of the PO. | User point 1 | contract, service, DB | implemented |
-| BR2 | A payment allocates to the open terms in `sort_order`, starting at the earliest open term. | ASSUMPTION A1; user Q1 | service | implemented |
+| BR2 | A payment allocates to the open terms in `sort_order`, starting at the earliest open term. Payments allocate in record order (`created_at`, then `id`), not by `paid_on`: a payment recorded later never changes a term that an earlier recorded payment closed. | ASSUMPTION A1; user Q1 | service | implemented |
 | BR3 | The payment amount may not exceed the PO remaining payable (Σ term amounts − active payments; the term sum equals the supplier payable after approval, `completeness.utils.ts:58-61`). A larger amount is refused with 422 and nothing is stored. | User Q4 | contract, service | implemented |
 | BR4 | `Bayar Lunas` fills the amount with the PO remaining payable. Its save closes every open term. | User Q4 | form, service | implemented |
 | BR5 | Overpayment of a term: the amount above the term remainder pays the next terms in order. The amounts of fully paid terms do not change. | User Q1 | service | implemented |
@@ -183,7 +183,7 @@ Out of scope:
 | BR7 | Underpayment of the last term: the term stays open as partially paid with its remainder. | User Q2b | service | implemented |
 | BR8 | The IDR amount of a payment and of each recalculated term is `round2(amount × locked exchange rate)`; the last term takes the IDR rounding remainder. | `amend/amend.utils.ts:36-99` | service | implemented |
 | BR9 | The PO payment status follows amounts: `UNPAID` when active payments = 0; `PARTIALLY_PAID` when 0 < payments < Σ term amounts; `PAID` when payments = Σ term amounts. | User Q4; replaces `purchase-order.shared.ts:43-47` | service | implemented |
-| BR10 | A recorded payment cannot be edited. It can be cancelled with a required note (1–500 characters). A cancel recalculates every term from the remaining active payments in date and creation order. The cancelled row stays in the history. A cancel carries an idempotency key: a repeat with the same key and note returns the first result. | User Q3; `payment-term.service.ts:37-110` | service, DB | implemented |
+| BR10 | A recorded payment cannot be edited. It can be cancelled with a required note (1–500 characters). A cancel recalculates every term from the remaining active payments in record order (`created_at`, then `id`). The cancelled row stays in the history. A cancel carries an idempotency key: a repeat with the same key and note returns the first result. | User Q3; `payment-term.service.ts:37-110` | service, DB | implemented |
 | BR11 | A payment is allowed on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`, by a holder of the category `pay` key. | `payment-term.service.ts:8-36` | route, service | implemented |
 | BR12 | At release, each `PAID` term becomes one active payment row with its amount, `paid_at`, and `paid_by`. Term amounts and PO payment status do not change. | `docs` production DB rule; finding (103 `PAID` terms in dev) | migration | implemented |
 | BR13 | The amend locks of a paid term (amount, due date, exchange rate, currency) apply to every term that has an allocated payment. | `amend.service.ts:183`, `:214`; ASSUMPTION A2 | service | implemented |
@@ -304,6 +304,7 @@ QA scope: report needed: black box AC1–AC39 (S1 adds AC1b, AC3b, AC8b, AC15b),
 
 ### Session 2026-12-11 (Amendment 1)
 
+- Q: Allocation order when a payment with an earlier `paid_on` is recorded after a later one (live QA P4) → A: record order ("Urutan dicatat"); `paid_on` stays stored and shown.
 - Q: Which findings to fix → A: all of them, low included ("fix semua meskipun itu low"), plus QA P1 (negative absorbing term in the amend drawer).
 
 ### Session 2026-12-11 (design S1)
