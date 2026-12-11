@@ -14,6 +14,7 @@ import {
     supplierCategoryWhere,
     derivePurchaseOrderCategory,
     supplierFromLockedPo,
+    addDays,
 } from "../internal/purchase-order.shared.js";
 import { lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import {
@@ -61,7 +62,6 @@ import {
     emptyFacts,
     isActiveStatus,
     productionSnapshot,
-    addDays,
     shipmentSnapshot,
     shippableQty,
     toChange,

@@ -299,28 +299,10 @@ export const buildDetail = (
 /** A YYYY-MM-DD request date as the UTC-midnight value of a DATE column; null clears a field. */
 export const dayOrNull = (value: string | null | undefined): Date | null => (value ? new Date(`${value}T00:00:00.000Z`) : null);
 
-/** The calendar day `days` after `start` (both UTC-midnight DATE values). One rule for the save and the auto-start (BR17). */
-export const addDays = (start: Date, days: number): Date => new Date(start.getTime() + days * MS_PER_DAY);
-
 const dayText = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
-/** Journal snapshot of a production record: calendar dates stay text so the journal never shifts a day. */
-export const productionSnapshot = (
-    row: Omit<TrackingProductionRow, "po_item_id" | "updated_by" | "updated_at">,
-    poItemSlug: string,
-): Record<string, string | number | boolean | null> => ({
-    // The PO Item slug names the changed record in the read DTOs; older snapshots do not carry it.
-    po_item_slug: poItemSlug,
-    stage: row.stage,
-    planned_start_date: dayText(row.planned_start_date),
-    planned_finish_date: dayText(row.planned_finish_date),
-    production_days: row.production_days,
-    check_required: row.check_required,
-    actual_start_date: dayText(row.actual_start_date),
-    actual_finish_date: dayText(row.actual_finish_date),
-    blocker_note: row.blocker_note,
-    revision: row.revision,
-});
+// The production snapshot is shared with the automatic start (purchase/internal), which the payment feature calls.
+export { productionSnapshot } from "../internal/tracking-auto-start.shared.js";
 
 export type ShipmentAllocation = { po_item_slug: string; quantity: Prisma.Decimal };
 
