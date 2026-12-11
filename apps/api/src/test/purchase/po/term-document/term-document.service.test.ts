@@ -40,7 +40,8 @@ describe("PO detail with term documents", () => {
     });
 });
 
-import { payPurchaseOrderPaymentTerm, unpayPurchaseOrderPaymentTerm } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { cancelPurchaseOrderPayment, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { todayFixture } from "../payment/payment.fixture.js";
 
 const pdf = (name = "inv.pdf", size?: number) => {
     const body = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(Math.max((size ?? 32) - 9, 0))]);
@@ -165,12 +166,14 @@ describe("removeTermDocument and download", () => {
         expect(await prisma.purchaseOrderPaymentTermDocument.count({ where: { po_id: po.id } })).toBe(0);
     });
 
-    test("pay and unpay leave documents untouched", async () => {
+    test("a payment and its cancel leave documents untouched", async () => {
         const po = await orderedWithTerms();
         const term = po.terms[0]!.slug;
         await uploadTermDocument(po.slug, term, { document_type: "PAYMENT_PROOF", title: "Bukti" }, pdf(), system, ACTOR);
-        const paid = await payPurchaseOrderPaymentTerm(po.slug, term, { expected_version: po.version }, system, ACTOR);
-        await unpayPurchaseOrderPaymentTerm(po.slug, term, { expected_version: paid.version, reason: "Salah" }, system, ACTOR);
+        const amount = (await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: po.id, slug: term } })).amount.toFixed(2);
+        const paid = await recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR);
+        const payment = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } });
+        await cancelPurchaseOrderPayment(po.slug, payment.slug, { note: "Salah", expected_version: paid.data.version }, system, ACTOR);
         expect(await prisma.purchaseOrderPaymentTermDocument.count({ where: { po_id: po.id, deleted_at: null } })).toBe(1);
     });
 });

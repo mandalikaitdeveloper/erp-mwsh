@@ -126,7 +126,16 @@ export type PurchaseOrderDetailPayload = {
     payment_terms: Array<{
         slug: string; percent_of_total: Prisma.Decimal; due_date: Date; amount: Prisma.Decimal;
         amount_idr: Prisma.Decimal; status: "UNPAID" | "PAID"; paid_at: Date | null;
+        planned_amount: Prisma.Decimal; planned_amount_idr: Prisma.Decimal;
+        paid_amount: Prisma.Decimal; paid_amount_idr: Prisma.Decimal;
         documents?: TermDocumentRow[];
+    }>;
+    /** Ledger rows in the order of the wire (paid_on DESC, created_at DESC), read with the PO in one query (D09). */
+    payments: Array<{
+        slug: string; amount: Prisma.Decimal; amount_idr: Prisma.Decimal; paid_on: Date; note: string | null;
+        status: "ACTIVE" | "CANCELLED"; source: "MANUAL" | "LEGACY"; created_by: string; created_at: Date;
+        cancel_note: string | null; cancelled_by: string | null; cancelled_at: Date | null;
+        legacy_term: { sort_order: number } | null;
     }>;
     approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: { include: { anchor_rm: { select: { slug: true; barcode: true; name: true } } } } } }>[];
 };
@@ -311,7 +320,18 @@ export function mapPurchaseOrderDetail(
             slug: term.slug, percent_of_total: toMoneyNumber(term.percent_of_total), due_date: term.due_date,
             amount: toMoneyNumber(term.amount), amount_idr: toMoneyNumber(term.amount_idr), status: term.status,
             paid_at: toDate(term.paid_at),
+            planned_amount: toMoneyNumber(term.planned_amount), planned_amount_idr: toMoneyNumber(term.planned_amount_idr),
+            paid_amount: toMoneyNumber(term.paid_amount), paid_amount_idr: toMoneyNumber(term.paid_amount_idr),
             ...(term.documents ? { documents: term.documents.map(toTermDocumentDTO) } : {}),
+        })),
+        payment_summary: paymentSummary(payload),
+        payments: payload.payments.map((payment) => ({
+            slug: payment.slug, amount: toMoneyNumber(payment.amount), amount_idr: toMoneyNumber(payment.amount_idr),
+            paid_on: payment.paid_on, note: payment.note, status: payment.status, source: payment.source,
+            // LEGACY rows only: the position of the term the old payment pinned to.
+            term_index: payment.source === "LEGACY" && payment.legacy_term !== null ? payment.legacy_term.sort_order + 1 : null,
+            created_by: payment.created_by, created_at: payment.created_at,
+            cancel_note: payment.cancel_note, cancelled_by: payment.cancelled_by, cancelled_at: toDate(payment.cancelled_at),
         })),
         approvals: payload.approvals.map((approval) => ({
             id: approval.id,
@@ -477,6 +497,12 @@ export function mapPurchaseOrderListRow(
     });
 }
 
+const paymentSummary = (payload: PurchaseOrderDetailPayload): { total_amount: number; paid_amount: number; remaining_amount: number } => {
+    const total = payload.payment_terms.reduce((sum, term) => sum.add(term.amount), new Prisma.Decimal(0));
+    const paid = payload.payments.filter((payment) => payment.status === "ACTIVE").reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0));
+    return { total_amount: toMoneyNumber(total), paid_amount: toMoneyNumber(paid), remaining_amount: toMoneyNumber(total.sub(paid)) };
+};
+
 const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string().min(1) });
 const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
@@ -495,6 +521,9 @@ const SUPPORTED_TIMELINE_TYPES = new Set([
     "PAYMENT_TERM_UNPAID",
     "PAYMENT_TERM_DOCUMENT_ADDED",
     "PAYMENT_TERM_DOCUMENT_REMOVED",
+    // Ledger rows (termin tracking S1): the payment history of the detail shows them, not the timeline.
+    "PAYMENT_RECORDED",
+    "PAYMENT_CANCELLED",
 ]);
 
 export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean =>
@@ -521,6 +550,9 @@ export function mapPurchaseOrderTimeline(
                 if (!row.reason?.trim()) throw new ValidationError("Timeline CORRECTION_REQUESTED wajib memiliki catatan");
                 return { type: "CORRECTION_REQUESTED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
+            case "PAYMENT_RECORDED":
+            case "PAYMENT_CANCELLED":
+                return null;
             case "ORDERED":
                 logger.warn("Skipping unsupported historical PurchaseOrderChange timeline type", { type: row.type, created_by: row.created_by, created_at: row.created_at });
                 return null;
