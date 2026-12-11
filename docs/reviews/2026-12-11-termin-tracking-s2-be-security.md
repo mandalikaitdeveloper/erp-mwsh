@@ -21,7 +21,7 @@ Remediation: dispositions (orchestrator, 2026-12-12).
 - BE-SEC-03 risk accepted: plan N3 allows one write per changed row; bounded by the items of one PO.
 - BE-SEC-04 risk accepted: approved design (README BR15, BR30); the `AUTO_START` change rows and the badge make it visible.
 - BE-SEC-05 fixed (e288e515a, test first): `recordPurchaseOrderPayment` returns `started_production`; the activity line reads "Pembayaran Purchase Order dicatat <PO> (produksi dimulai: N item)" when N > 0. A replay logs nothing. Test: `payment.routes.test.ts` "BE-SEC-05" (RED 1 fail, then GREEN).
-Re-review: HEAD e288e515a: `bun run --cwd apps/api test src/test/purchase/po/payment/ src/test/purchase/tracking/` exit 0 (406 pass, 0 fail); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0. Earlier: `bun run --cwd apps/api test src/test/purchase/` exit 0 (1505 pass). Scan result in the line below.
+Re-review: HEAD e288e515a: `bun run --cwd apps/api test src/test/purchase/po/payment/ src/test/purchase/tracking/` exit 0 (406 pass, 0 fail); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0. Earlier: `bun run --cwd apps/api test src/test/purchase/` exit 0 (1505 pass). `bun run check:security -- --base 550d67f09 --head HEAD` exit 0: security-quality: PASS (54 changed files, 1 security scope(s)).
 Status: PASS
 
 Files outside the BE ownership list that this track changed: none. Test fixtures changed inside `apps/api/src/test/purchase/`: `po/payment/payment.fixture.ts`, `po/term-document/term-document.fixture.ts`, `po/amend/amend.service.test.ts` (cleanup of the new tracking rows that a first payment writes), `tracking/tracking.fixture.ts` (`seedProduction` takes start, days, flag).
