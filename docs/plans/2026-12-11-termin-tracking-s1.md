@@ -144,3 +144,7 @@ Filled by `github-tracking` after the approval.
 | review-DESIGN | r2 A | codex:gpt-6-luna high | `ba4dc8206` | delta `270e80046..ba4dc8206` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-design-r2-A.md` |
 | review-DESIGN | r2 B | codex:gpt-6-luna high | `ba4dc8206` | delta `270e80046..ba4dc8206` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-design-r2-B.md` |
 | self-review ARC | – | claude:opus-5-5 (ARC Mikael) | `dcc2a6649` → plan commit | `feature-plan` checklist, `references/plan-checks.md` greps (L115 enum narrowings, L137/L121 fixtures, L246 schema removal task, L228 ownership) | pass | N4, N5, N6; T18 is the removal task; no path in two ownership rows |
+| review-PLAN | r1 A | codex:gpt-6-luna high | `62d774e58` | Orca worker, spec `/tmp/purchase-termin-tracking/spec-plan-A-r1.txt` | REVISE (1 medium) | `docs/reviews/2026-12-11-termin-tracking-plan-r1-A.md` |
+| review-PLAN | r1 B | codex:gpt-6-luna high | `62d774e58` | Orca worker, spec `/tmp/purchase-termin-tracking/spec-plan-B-r1.txt` | REVISE (3 medium) | `docs/reviews/2026-12-11-termin-tracking-plan-r1-B.md` |
+| review-PLAN | r2 A | codex:gpt-6-luna high | `d19cfa922` | delta `62d774e58..d19cfa922` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-plan-r2-A.md` |
+| review-PLAN | r2 B | codex:gpt-6-luna high | `d19cfa922` | delta `62d774e58..d19cfa922` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-plan-r2-B.md` |
