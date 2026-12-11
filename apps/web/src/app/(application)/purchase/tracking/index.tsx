@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { startInfiniteQuery } from "@/lib/loader-prefetch";
 import { TrackingList } from "@/features/purchase/tracking/components/tracking-list";
 import { TrackingListPending, TrackingRouteError } from "@/features/purchase/tracking/components/tracking-route-boundary";
@@ -8,6 +8,8 @@ import { parseTrackingListSearch, trackingHistoryQuery, trackingProductionQuery,
 
 export const Route = createFileRoute("/(application)/purchase/tracking/")({
     validateSearch: parseTrackingListSearch,
+    // The lists are infinite: strip a stale `page` and `take` (old links, the PO links) from the URL (FD04). The keys left the search type, so the key list is cast.
+    search: { middlewares: [stripSearchParams(["page", "take"] as never)] },
     loaderDeps: ({ search }) => ({ search }),
     // The key carries the authorization scope; a row cached for another identity is never read here. The loader starts
     // the first page of the tab and returns at once (FD05, L501): the list shows its own skeleton and error. A request

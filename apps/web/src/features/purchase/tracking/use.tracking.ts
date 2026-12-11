@@ -37,7 +37,7 @@ import {
 } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
-import { parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
+import { parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -397,4 +397,33 @@ export function useActionTrackingDocumentDelete(incoming: { slug: string; versio
         return removed;
     };
     return { ready: version !== undefined, isPending: deleteAttachment.isPending, remove };
+}
+
+const deliveryRoute = getRouteApi("/(application)/purchase/delivery/");
+
+/**
+ * URL state of PO Delivery (FD04): the same rules as `useTrackingTableState`, with the tabs `Dalam Perjalanan` and
+ * `Semua`. The URL holds the tab, the category and the search, never a page (BR28).
+ */
+export function useTrackingDeliveryTableState() {
+    const router = useRouter();
+    const parsed = deliveryRoute.useSearch();
+    const searchStr = useRouterState({ select: (state) => state.location.searchStr });
+    const query = useMemo(() => withRawSearch(parsed, searchStr), [parsed, searchStr]);
+    const navigate = deliveryRoute.useNavigate();
+    const go = useCallback(
+        (update: (previous: TrackingDeliverySearch) => TrackingDeliverySearch) => {
+            void navigate({ search: (previous) => update(withRawSearch(previous, router.state.location.searchStr)) });
+        },
+        [navigate, router],
+    );
+    const patch = useCallback((next: Partial<TrackingDeliverySearch>) => go((previous) => ({ ...previous, ...next })), [go]);
+    const commitSearch = useCallback((value: string) => patch({ search: value.trim() || undefined }), [patch]);
+    const input = useDebouncedUrlInput(query.search ?? "", commitSearch);
+    const setTab = useCallback((tab: TrackingDeliverySearch["tab"]) => patch({ tab }), [patch]);
+    const reset = useCallback(() => {
+        input.setValue("");
+        go((previous) => ({ tab: previous.tab }));
+    }, [input, go]);
+    return { query, patch, setTab, reset, search: input.value, setSearch: input.setValue };
 }

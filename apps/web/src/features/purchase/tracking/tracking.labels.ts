@@ -1,5 +1,6 @@
 import type { PurchaseTrackingProductionStageDTO } from "@erp/shared/enums";
 import type {
+    PURCHASE_TRACKING_DELIVERY_STATUS,
     PURCHASE_TRACKING_FOLLOW_UP,
     PURCHASE_TRACKING_TIMELINE_STATUS,
     QueryPurchaseTrackingDTO,
@@ -77,3 +78,17 @@ export const TRACKING_STATUS_PILL_CLASSES = {
     success: "border-success/25 bg-success/10 text-success",
     warning: "border-warning/25 bg-warning/10 text-warning",
 } as const;
+
+/** Tabs of PO Delivery (BR25). */
+export const TRACKING_DELIVERY_TAB_LABELS = {
+    in_transit: "Dalam Perjalanan",
+    all: "Semua",
+} as const;
+
+/** Delivery status of one shipment (BR25): label and tone (ui.md → PO Delivery). */
+export const TRACKING_DELIVERY_STATUS: Record<(typeof PURCHASE_TRACKING_DELIVERY_STATUS)[number], { label: string; tone: TrackingTone }> = {
+    NOT_SHIPPED: { label: "Belum Dikirim", tone: "neutral" },
+    IN_TRANSIT: { label: "Dalam Perjalanan", tone: "info" },
+    LATE: { label: "Terlambat", tone: "warning" },
+    ARRIVED: { label: "Tiba", tone: "success" },
+};

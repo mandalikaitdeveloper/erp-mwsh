@@ -90,7 +90,7 @@ describe("S3 infinite feeds (BR28, AC34)", () => {
         const options = trackingQueries.productionFeed(SCOPE, { category: "LOCAL", search: "RM" }, () => SCOPE);
         expect(options.getNextPageParam(pageOf(1, 120), [], 1, [1])).toBe(2);
         expect(options.getNextPageParam(pageOf(3, 120), [], 3, [1, 2, 3])).toBeUndefined();
-        await qc.fetchInfiniteQuery({ ...options, pages: 3 });
+        await qc.infiniteQuery({ ...options, pages: 3 });
         expect(productionMock.mock.calls[0]).toEqual([{ category: "LOCAL", search: "RM", page: 1, take: 50 }, expect.any(Function)]);
         expect(productionMock.mock.calls.map((call) => (call[0] as { page: number }).page)).toEqual([1, 2, 3]);
     });
@@ -104,8 +104,8 @@ describe("S3 infinite feeds (BR28, AC34)", () => {
         deliveriesMock.mockResolvedValueOnce(pageOf(1, 1));
         listMock.mockResolvedValueOnce(pageOf(1, 1));
         const qc = new QueryClient();
-        await qc.fetchInfiniteQuery(trackingQueries.deliveryFeed(SCOPE, { tab: "all", search: "BL" }, () => SCOPE));
-        await qc.fetchInfiniteQuery(trackingQueries.historyFeed(SCOPE, { tab: "history", status: "CANCELLED" }, () => SCOPE));
+        await qc.infiniteQuery(trackingQueries.deliveryFeed(SCOPE, { tab: "all", search: "BL" }, () => SCOPE));
+        await qc.infiniteQuery(trackingQueries.historyFeed(SCOPE, { tab: "history", status: "CANCELLED" }, () => SCOPE));
         expect(deliveriesMock.mock.calls).toEqual([[{ tab: "all", search: "BL", page: 1, take: 50 }, expect.any(Function)]]);
         expect(listMock.mock.calls).toEqual([[{ tab: "history", status: "CANCELLED", page: 1, take: 50 }, expect.any(Function)]]);
     });
@@ -125,7 +125,7 @@ describe("S3 infinite feeds (BR28, AC34)", () => {
             return pageOf(1, 1);
         });
         const qc = new QueryClient();
-        await expect(qc.fetchInfiniteQuery({ ...trackingQueries.productionFeed(SCOPE, {}, () => scope), retry: false })).rejects.toMatchObject({ status: 401 });
+        await expect(qc.infiniteQuery({ ...trackingQueries.productionFeed(SCOPE, {}, () => scope), retry: false })).rejects.toMatchObject({ status: 401 });
     });
 });
 

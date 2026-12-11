@@ -22,9 +22,10 @@ vi.mock("@/features/auth/auth.service", () => ({
 const listMock = vi.fn();
 const detailMock = vi.fn();
 const shipmentMock = vi.fn();
+const deliveriesMock = vi.fn();
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     productionItems: (...args: unknown[]) => listMock(...args),
-    deliveries: vi.fn(),
+    deliveries: (...args: unknown[]) => deliveriesMock(...args),
     list: vi.fn(),
     detail: (...args: unknown[]) => detailMock(...args),
     shipment: (...args: unknown[]) => shipmentMock(...args),
@@ -76,7 +77,8 @@ async function visit(url: string, account: AuthUser | null, queryClient = new Qu
 }
 
 beforeEach(() => {
-    for (const mock of [listMock, detailMock, shipmentMock]) mock.mockReset();
+    for (const mock of [listMock, detailMock, shipmentMock, deliveriesMock]) mock.mockReset();
+    deliveriesMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 50 });
     listMock.mockResolvedValue(EMPTY_FEED_PAGE);
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
@@ -241,5 +243,44 @@ describe("shell authentication is not tracking authorization", () => {
         expect(router.state.location.pathname).toBe("/login");
         expect(trackingMatch).toBeUndefined();
         expect(listMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("PO Delivery route (BR28)", () => {
+    const allowed = () => user({ permissions: [TRACKING_READ, LOCAL_READ] });
+
+    it("denies a staff member without any grant, a PO reader alone, and a tracking reader alone, and loads nothing", async () => {
+        for (const permissions of [[], [IMPORT_READ, LOCAL_READ], [TRACKING_READ]]) {
+            const { leaf } = await visit("/purchase/delivery", user({ permissions }));
+            expect(leaf?.status).toBe("error");
+            expect(leaf?.error).toMatchObject({ status: 403 });
+        }
+        expect(deliveriesMock).not.toHaveBeenCalled();
+    });
+
+    it("opens for tracking read plus a category read, and for the system position", async () => {
+        for (const account of [allowed(), user({ is_system: true, permissions: [] })]) {
+            const { leaf } = await visit("/purchase/delivery", account);
+            expect(leaf?.routeId).toBe("/(application)/purchase/delivery/");
+            expect(leaf?.status).toBe("success");
+            expect(leaf?.loaderData).toBeUndefined();
+        }
+    });
+
+    it("starts the first page of the tab Dalam Perjalanan with take 50 and never waits for it (L501)", async () => {
+        deliveriesMock.mockImplementation(() => new Promise(() => {}));
+        const { leaf } = await visit("/purchase/delivery", allowed());
+        expect(leaf?.status).toBe("success");
+        await vi.waitFor(() => expect(deliveriesMock.mock.calls).toEqual([[{ tab: "in_transit", page: 1, take: 50 }, expect.any(Function)]]));
+    });
+
+    it("reads the tab and the filters of the URL, and the loader ignores a page", async () => {
+        await visit("/purchase/delivery?tab=all&category=LOCAL&search=BL&page=4", allowed());
+        await vi.waitFor(() => expect(deliveriesMock.mock.calls[0]?.[0]).toEqual({ tab: "all", category: "LOCAL", search: "BL", page: 1, take: 50 }));
+    });
+
+    it("keeps the route when the list read fails, so the table shows its own error", async () => {
+        deliveriesMock.mockRejectedValue(new ApiClientError(500, "gagal"));
+        expect((await visit("/purchase/delivery", allowed())).leaf?.status).toBe("success");
     });
 });
