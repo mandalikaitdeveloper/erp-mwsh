@@ -583,9 +583,10 @@ const PAYMENT_POST_REPLAY_CODES = ["STALE_PURCHASE_ORDER_VERSION", "VALIDATION_E
 /**
  * Record a payment on the S11 outcome layer (FS10, FS12, AB2). The dialog mounts the hook per open, so one open holds one
  * attempt slot: a retry of the same payload and `Kirim Ulang` reuse its idempotency key, and a changed payload gets a new
- * key. A confirmed save refreshes the detail; a 409 refreshes it too, so the next attempt sends the current version.
+ * key. A confirmed save refreshes the detail and reports the result to the page (`onRefreshResult`, DS-M07); a 409
+ * refreshes it too, so the next attempt sends the current version.
  */
-export function useFormPurchaseOrderPayment(slug: string) {
+export function useFormPurchaseOrderPayment(slug: string, onRefreshResult?: (fresh: boolean) => void) {
     const store = useStore();
     useAuthScope();
     const queryClient = useQueryClient();
@@ -604,6 +605,7 @@ export function useFormPurchaseOrderPayment(slug: string) {
         postReplayCodes: PAYMENT_POST_REPLAY_CODES,
         refreshQueryKeys: [purchasePoKeys.detail(slug)],
         onCommit: markOtherReadsStale,
+        onRefreshResult,
     });
     const refreshOn409 = useCallback((error: unknown): void => {
         if (error instanceof ApiClientError && error.status === 409) {

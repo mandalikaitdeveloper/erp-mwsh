@@ -23,8 +23,9 @@ const baseOutcome = () => ({
     firstSendFailure: null as unknown, resending: false, canResend: false, submit, resend, checkData, discard, acknowledge,
 });
 let outcome = baseOutcome();
+const useFormPayment = vi.fn((_slug: string, _onRefreshResult?: (fresh: boolean) => void) => outcome);
 vi.mock("@/features/purchase/po/use.po", () => ({
-    useFormPurchaseOrderPayment: () => outcome,
+    useFormPurchaseOrderPayment: (slug: string, onRefreshResult?: (fresh: boolean) => void) => useFormPayment(slug, onRefreshResult),
     useActionPurchaseOrderTermDocument: () => ({ upload: { mutate: uploadMutate, isPending: false } }),
 }));
 
@@ -39,9 +40,9 @@ const PAY = "purchase:po:local:pay";
 const DOC = "purchase:po:local:document";
 
 let store: ReturnType<typeof createStore>;
-const renderDialog = (options: { onOpenChange?: (open: boolean) => void; order?: ResponsePurchaseOrderDTO } = {}) => {
+const renderDialog = (options: { onOpenChange?: (open: boolean) => void; order?: ResponsePurchaseOrderDTO; onRefreshResult?: (fresh: boolean) => void } = {}) => {
     const onOpenChange = options.onOpenChange ?? vi.fn();
-    render(<Provider store={store}><RecordPaymentDialog open onOpenChange={onOpenChange} po={options.order ?? po()} /></Provider>);
+    render(<Provider store={store}><RecordPaymentDialog open onOpenChange={onOpenChange} po={options.order ?? po()} onRefreshResult={options.onRefreshResult} /></Provider>);
     return onOpenChange;
 };
 const amountInput = () => screen.getByLabelText("Nominal") as HTMLInputElement;
@@ -54,7 +55,7 @@ beforeEach(() => {
     grants.clear();
     grants.add(PAY);
     outcome = baseOutcome();
-    for (const fn of [submit, resend, checkData, discard, acknowledge, uploadMutate]) fn.mockReset();
+    for (const fn of [submit, resend, checkData, discard, acknowledge, uploadMutate, useFormPayment]) fn.mockClear();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -94,6 +95,12 @@ describe("RecordPaymentDialog fields", () => {
 });
 
 describe("RecordPaymentDialog save", () => {
+    test("hands the page the refresh result of a saved payment (DS-M07: the page shows the warning)", () => {
+        const onRefreshResult = vi.fn();
+        renderDialog({ onRefreshResult });
+        expect(useFormPayment).toHaveBeenCalledWith("po-new", onRefreshResult);
+    });
+
     test("sends the wire body once and closes with the success toast", async () => {
         submit.mockResolvedValue({ sent: true, response: po() });
         const onOpenChange = renderDialog();

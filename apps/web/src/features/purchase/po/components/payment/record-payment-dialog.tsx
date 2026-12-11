@@ -38,12 +38,12 @@ function firstTouchedTerm(before: ResponsePurchaseOrderDTO, after: ResponsePurch
 }
 
 /** `Catat Pembayaran`: one amount, the server allocates it over the terms. The body mounts per open: one attempt, one key (AB2). */
-export function RecordPaymentDialog({ open, onOpenChange, po }: { open: boolean; onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO }) {
-    return open ? <RecordPaymentDialogBody onOpenChange={onOpenChange} po={po} /> : null;
+export function RecordPaymentDialog({ open, onOpenChange, po, onRefreshResult }: { open: boolean; onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; onRefreshResult?: (fresh: boolean) => void }) {
+    return open ? <RecordPaymentDialogBody onOpenChange={onOpenChange} po={po} onRefreshResult={onRefreshResult} /> : null;
 }
 
-function RecordPaymentDialogBody({ onOpenChange, po }: { onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO }) {
-    const outcome = useFormPurchaseOrderPayment(po.slug);
+function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: { onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; onRefreshResult?: (fresh: boolean) => void }) {
+    const outcome = useFormPurchaseOrderPayment(po.slug, onRefreshResult);
     const { upload } = useActionPurchaseOrderTermDocument();
     const notify = useSetAtom(notificationAtom);
     const form = useForm<PaymentFormValues>({ resolver: zodResolver(PaymentFormSchema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "" } });

@@ -388,13 +388,13 @@ const PAYMENT_BODY = { amount: "2000.00", paid_on: "2027-03-05", note: "Transfer
 const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
 
 describe("useFormPurchaseOrderPayment", () => {
-    const setup = () => {
+    const setup = (onRefreshResult?: (fresh: boolean) => void) => {
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
         const store = createStore();
         const qcWrapper = ({ children }: { children: ReactNode }) => (
             <Provider store={store}><QueryClientProvider client={qc}>{children}</QueryClientProvider></Provider>
         );
-        const hook = renderHook(() => useFormPurchaseOrderPayment("po-a"), { wrapper: qcWrapper });
+        const hook = renderHook(() => useFormPurchaseOrderPayment("po-a", onRefreshResult), { wrapper: qcWrapper });
         return { qc, ...hook };
     };
     beforeEach(() => { recordPurchaseOrderPaymentMock.mockReset(); detailMock.mockReset(); detailMock.mockResolvedValue({ slug: "po-a", version: 4 }); });
@@ -428,6 +428,18 @@ describe("useFormPurchaseOrderPayment", () => {
         expect(recordPurchaseOrderPaymentMock).toHaveBeenCalledTimes(2);
         const [first, second] = recordPurchaseOrderPaymentMock.mock.calls.map((call) => call[1] as Record<string, unknown>);
         expect(second).toEqual(first);
+    });
+
+    test("reports a refresh that fails after a confirmed save (DS-M07)", async () => {
+        recordPurchaseOrderPaymentMock.mockResolvedValue({ slug: "po-a", version: 4 });
+        const onRefreshResult = vi.fn();
+        const { qc, result } = setup(onRefreshResult);
+        await qc.fetchQuery(poQueries.detail("po-a"));
+        detailMock.mockRejectedValue(new Error("offline"));
+
+        await act(async () => { await result.current.submit({ body: PAYMENT_BODY }); });
+
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(false));
     });
 
     test("a 409 refreshes the detail and rethrows", async () => {
