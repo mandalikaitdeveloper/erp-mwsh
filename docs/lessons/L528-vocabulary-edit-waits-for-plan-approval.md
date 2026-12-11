@@ -20,8 +20,8 @@ Write new vocabulary rows into the module docs during design; copy them to produ
 
 ## Guard
 
-None yet. Follow-up: a `docs/` branch aligns `feature-discovery` C12 (or `feature-design` step 5) with the planning paths of ADR 0018,
-or adds `docs/product-context.md` to them; that change needs a reviewer of another model family (flow §2.0).
+None yet. Follow-up: a `docs/` branch aligns `feature-discovery` C12 with the planning paths of ADR 0018.
+It can also add `docs/product-context.md` to those paths. That change needs a reviewer of another model family (flow §2.0).
 
 ## Evidence
 
