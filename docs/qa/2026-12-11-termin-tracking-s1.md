@@ -2,7 +2,7 @@
 
 Date: 2026-12-11 · Branch: `feature/purchase-termin-tracking` · Plan: [2026-12-11-termin-tracking-s1](../plans/2026-12-11-termin-tracking-s1.md)
 Modules: [purchase/termin-tracking](../modules/purchase/termin-tracking/README.md)
-Head commit: `ee8bf0a6c` (code `21ecaee1b`) · Team mode: team · QA holder: Mikael
+Head commit: `ab47b7671` (final code; later commits add records only) · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: Mikael (QA), 2026-12-11
 
 ## Environment
@@ -50,6 +50,12 @@ One case per AC clause (L268). Every case below ran green on the final verify of
 | BB26 | AB3 | abuse | Two payments of 2.000 on 3.000; ten parallel payments of 1.000 | One succeeds; total never above the payable | As expected | PASS | `T/purchase/po/payment/payment.race.test.ts` → the three AB3 cases |
 | BB27 | AB5 | abuse | Cancel racing a new payment | Serialized on the PO lock; final terms equal a sequential run | As expected | PASS | `T/.../payment.race.test.ts` → the two AB5 cases |
 | BB28 | ui.md | state | Empty history; uncertain outcome; refresh failure after a save | "Belum ada pembayaran."; DS-M07 text with `Kirim Ulang` and the close question; page notice | As expected | PASS | `W/.../payment-history.test.tsx` → "shows the empty text when no payment exists, and nothing while the ledger is not loaded"; `W/purchase/po/use.po.test.tsx` → "a rejected resend keeps the uncertain state, the key, and the payload (FS12)", "a resend refused with PURCHASE_ORDER_INVALID_STATUS keeps the uncertain state (FS12)"; `W/.../record-payment-dialog.key.test.tsx` → "RecordPaymentDialog idempotency key (FS10, AB2)" |
+| BB29 | AC1b | boundary | Pay with `paid_on` the day before the PO creation day; then the creation day; a PO dated next month pays today | 422 at `paid_on`, nothing stored; the creation day and today accepted | As expected | PASS | `T/purchase/po/payment/payment.service.test.ts` → "AC1b: a payment dated before the Jakarta day the PO was created is 422 at paid_on and nothing is stored; the creation day itself is accepted"; `T/.../payment.routes.test.ts` → "AC1b: 422 at paid_on for a date before the PO was created, and nothing is stored"; `W/.../record-payment-dialog.test.tsx` → "A12: a PO dated next month still accepts today (the bound is the creation day, not po_date)", "a day before the PO creation day cannot be picked; the creation day itself can"; live R3 |
+| BB30 | AC3b | abuse | Direct SQL: payments above the term total in one transaction; two transactions in parallel | Commit refused by the guard; B waits on A, then fails | As expected | PASS | `T/migration/po-payment-guard.migration.test.ts` → "AC3b: two active payments of 3.000 on a term total of 3.000 fail at commit and leave nothing behind", "serializes two transactions of one PO: B waits on A's PO row lock, then B is refused"; `T/.../payment.service.test.ts` → "T02: mapPaymentGuardError maps the commit check_violation shapes of Prisma to 409 PAYMENT_TOTAL_EXCEEDED" |
+| BB31 | AC8b | abuse | Cancel resent with the same key and note; another note; parallel same key; no key | 200 with the detail and one activity row; 409 `IDEMPOTENCY_CONFLICT`; one cancel; 422 | As expected | PASS | `T/.../payment.routes.test.ts` → "AC8b: a resend with the same key answers 200 with the detail and writes one activity row; another note is 409 IDEMPOTENCY_CONFLICT", "AC8b: a body without idempotency_key is 422 and nothing changes"; `T/purchase/po/payment/payment.race.test.ts` → "AC8b: parallel cancels with one key and one payload write one cancel; the others replay it"; `W/purchase/po/components/cancel-payment-dialog.key.test.tsx` → "Kirim Ulang sends the same key and body; a new open gets a new key" |
+| BB32 | AC15b | negative | Amend drawer: payable below the paid total; a zero term; invalid then valid | Message, no negative amount, nothing sent; after valid the message clears and one save goes | As expected | PASS | `W/purchase/po/components/amend-drawer.terms-guard.test.tsx` → "a payable below the paid total shows the message under Termin Pembayaran and sends nothing", "a payable below the paid total shows no negative amount or percent for the absorbing term", "a zero last unpaid term shows its own message and sends nothing", "an earlier unpaid term set to 0 shows the term message and sends nothing", "invalid, then valid: the message clears and one save sends the valid payload"; live S2 A1, A2 |
+| BB33 | BR2, BR10 (record order) | main | Term 1 closed by a payment recorded first; a later recorded payment with an older `paid_on` | Term 1 stays closed; the new payment goes to term 2 | As expected | PASS | `S/purchase/po/payment/payment-allocation.test.ts` → "keeps term 1 closed when a payment recorded later has an older paid_on (record order, not paid_on order)"; live S2 B2 |
+| BB34 | FE F3 | main | Record with a document; `first_term_slug` null | Upload to `recorded_payment.first_term_slug`; null uploads nothing and says why; replay returns the stored value | As expected | PASS | `W/.../record-payment-dialog.test.tsx` → "F3: uploads to recorded_payment.first_term_slug, not to a term found by diffing", "F3: a null first_term_slug uploads nothing and says why; the saved state stays"; `T/.../payment.service.test.ts` (record, cancel, replay keeps first_term_slug) |
 
 ## Live browser QA (2026-12-11)
 
@@ -72,6 +78,37 @@ existing `formatCurrencyAmount` (unchanged by this branch); the expected values 
 Observations (not findings): the card rounds IDR to whole rupiah through the existing formatter, while the AC5 message shows two
 decimals as AC5 specifies. The browser console was not readable through the CLI; no visible error appeared in any step.
 
+### Live discount run (2026-12-11, before Amendment 1)
+
+Full log: `.design-board/qa/termin-tracking-s1/live-qa-discount-report.md` (not committed).
+
+| ID | AC | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|
+| D1.1 | BR13, po-discount | PO-202611-0002: amend adds Diskon 1.300.000 | Payable 40.000.000; term 2 absorbs 27.610.000; Total Termin = Tagihan | As expected | PASS | `shots/D1-03-after-save.png` |
+| D1.2 | AC7 | `Bayar Lunas` | Field 40.000.000; every term `Lunas`; header `LUNAS` | As expected | PASS | `shots/D1-04-dialog-lunas.png`, `shots/D1-05-after-pay.png` |
+| D2.1 | AC3 | PO-202611-0011: pay 100.000.000 | Term 1 closes at 100.000.000; term 2 398.857.532 | As expected | PASS | `shots/D2-03-after-pay.png` |
+| D2.2 | BR13 | Amend: Diskon 50.000.000 | Payable 443.357.532 (PPN follows); term 1 stays locked; term 2 343.357.532 | As expected | PASS | `shots/D2-05-after-discount.png` |
+| D2.3 | AC7 | `Bayar Lunas` | Field 343.357.532 | As expected | PASS | `shots/D2-06-dialog-bayar-lunas.png` |
+| D3 | BR13 | Amend: Diskon 450.000.000 | Refused (payable below the paid total) | Server refused; the drawer showed a negative term → finding Q1 (QA P1), fixed in Amendment 1 | PASS (refusal) | `shots/D3-01-drawer-450jt.png`, `shots/D3-03-refused.png` |
+
+### Live reruns after Amendment 1 (2026-12-11)
+
+Full logs: `.design-board/qa/termin-tracking-s1/live-qa-rerun-report.md`, `live-qa-rerun2-report.md` (not committed).
+
+| ID | AC | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|
+| R1 | AC15b | PO-202611-0011: amend Diskon 360.000.000 | Message; no negative term; nothing sent | Message shown; nothing sent; term 2 still showed "Rp-742.468" → Q2 | FAIL → fixed `56d76e9b4` | `live-qa-rerun-report.md` |
+| R2 | AC15b | Invalid, then valid Diskon | Message clears; a valid save works | The message stayed after the value turned valid → Q3 | FAIL → fixed `56d76e9b4` | `live-qa-rerun-report.md` |
+| R3 | AC1b | Picker around the creation day (7 Nov 2026) and today; pay 1.000.000 on 7 Nov | 6 Nov disabled; 7 Nov allowed; future disabled; saved | As expected | PASS | `live-qa-rerun-report.md` |
+| R4 | AC8b | Cancel the 1.000.000 row with a note | `Dibatalkan` with the note; Sisa back | As expected | PASS | `live-qa-rerun-report.md` |
+| R5 | AC7 | `Bayar Lunas` 343.357.532 | Every term `Lunas`; Sisa 0 | As expected | PASS | `live-qa-rerun-report.md` |
+| S2-A0 | AC1 | PO-202611-0006 (USD): pay 1.000 | Term 1 closes at 1.000 | As expected | PASS | `live-qa-rerun2-report.md` |
+| S2-A1 | AC15b | Diskon 4.000 (payable below 1.000) | Message; open term "-"; nothing sent | As expected; the locked term showed "246,91% dari total PO" → Q4 | PASS → Q4 fixed `307108d3d` | `live-qa-rerun2-report.md` |
+| S2-A2 | AC15b | Diskon 10 | Message clears; one PATCH; Total Termin = Tagihan 4.395 | As expected | PASS | `live-qa-rerun2-report.md` |
+| S2-B1 | AC1 | PO-202611-0003 (CNY): pay term 1 (6.210) | Term 1 `Lunas` | As expected | PASS | `live-qa-rerun2-report.md` |
+| S2-B2 | BR2, BR10 | Pay 100 dated 5 Nov (older than B1) | Term 1 stays `Lunas` 6.210; 100 goes to term 2 | As expected | PASS | `live-qa-rerun2-report.md` |
+| S2-B3 | AC8 | Cancel B1 | 100 closes term 1 (`Disesuaikan`, `Rencana 6.210`); term 2 20.600 | As expected | PASS | `live-qa-rerun2-report.md` |
+
 ## White box
 
 | ID | BR / AB | Code location | Path or branch | Test that proves it | Result | Note |
@@ -89,6 +126,12 @@ decimals as AC5 specifies. The browser console was not readable through the CLI;
 | WB11 | AB1 | `packages/shared/src/purchase/po/po.schema.ts` (strict payment schemas) | unknown fields refused | BB24 | PASS | |
 | WB12 | AB2 | `payment-term.service.ts` (key + request hash + unique index) | replay, other payload 409, parallel | BB25 | PASS | |
 | WB13 | AB3, AB5 | PO row lock + version check | serialized writes | BB26, BB27 | PASS | held-lock tests |
+| WB14 | BR1, A12 | `payment-term.service.ts` (`recordPurchaseOrderPayment` paid_on bounds), `apps/web/src/features/purchase/po/payment-form.schema.ts` | before the PO creation day → 422; creation day and today accepted; picker min | BB29 | PASS | Amendment 1; bound changed from the PO date in CODE review A1 fe r1 |
+| WB15 | BR3, D13 | `apps/api/prisma/migrations/20261211150000_po_payment_guard/migration.sql` (deferred trigger with the PO row lock); `mapPaymentGuardError` | over the term total → commit refused → 409 `PAYMENT_TOTAL_EXCEEDED` | BB30 | PASS | race proven by `pg_blocking_pids` |
+| WB16 | BR10, S11 | `cancelPurchaseOrderPayment` (cancel key + hash in the conditional write) | replay 200 without a write; other note 409; parallel one cancel | BB31 | PASS | |
+| WB17 | BR13, A13 | `apps/web/src/features/purchase/po/po-amend-calc.ts` (`summarizeAmendTerms`), `amend-drawer.tsx`, `amend-payment-terms.tsx` | payable below paid → message, "-" amounts and percents, no request; invalid → valid clears | BB32; live S2-A1, S2-A2 | PASS | Q2–Q4 fixed |
+| WB18 | BR2, BR10 | `packages/shared/src/purchase/po/payment/payment-allocation.ts` (`compareManual`) | record order (`created_at`, `id`); a preview payment last | BB33; live S2-B2 | PASS | user decision, live QA P4 |
+| WB19 | S11, FE F3 | `purchase_order_payments.first_term_slug` (migration `20261211180000_po_payment_first_term`), `recorded_payment` | stored at create; replay returns it after a cancel | BB34 | PASS | |
 
 ## Security review
 
@@ -111,7 +154,11 @@ be r1–r2, branch r1–r3; security BE-SEC-02, FE F1 and F2); their records are
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| – | – | – | none | – | – |
+| Q1 | medium | D3 (live discount) | The amend drawer showed a negative open term as a normal value (pre-existing po-discount drawer); the user asked to fix it here | FE | fixed in `46bc8a1ab` (guard), `56d76e9b4`, `307108d3d` |
+| Q2 | medium | R1 | The negative term amount and percent still rendered while the payable was below the paid total | FE | fixed in `56d76e9b4`; live S2-A1 PASS |
+| Q3 | high | R2 | The payable message stayed after the value turned valid (a stale form error copied at submit) | FE | fixed in `56d76e9b4`; live S2-A2 PASS |
+| Q4 | low | S2-A1 | The locked term showed "246,91% dari total PO" while the payable was invalid | FE | fixed in `307108d3d` |
+| Q5 | product decision | R3 (P4) | A later recorded payment with an older `paid_on` re-flowed a closed term | ARC | user decision: record order; fixed in `87b57f891`; live S2-B2 PASS |
 
 ## Sign-off
 

@@ -211,4 +211,19 @@ Filled by `github-tracking` after the approval.
 | execute | A1 ARC first_term_slug | claude:sonnet (ARC Mikael, Orca ctx_69a258b81759) | `7d2200596` → `0c32d5f93` | migrate deploy, test:migration 568 | succeeded | migration `20261211180000_po_payment_first_term` |
 | review-CODE | A1 fe r2 | codex:gpt-6-luna medium (cli) | `46bc8a1ab` | delta | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-code-a1-fe-r2.md` |
 | docs | T28 | claude:opus-5-5 (ARC Mikael) | feature | api.md cancel key, `PAYMENT_TOTAL_EXCEEDED`, `recorded_payment`; Postman bodies and descriptions; `postman:validate` 0; lesson L529 (wrong kill of an Orca helper) | 0 | this commit |
+| fix | A1 be 2, 3 | claude:sonnet (BE Mikael, Orca ctx_555b44aae900, ctx_601ac9480464) | `40fe1e9d8` → `f679f2d51` | first_term_slug stored; guard mapping unit test (DDL probe removed, L214); payment tests 102, purchase 1475, api gate | succeeded | `docs/reviews/2026-12-11-termin-tracking-code-a1-be-r2.md` |
+| review-CODE | A1 be r2, r3 | codex:gpt-6-luna medium (cli) | `c4d6bc9e7`, `f679f2d51` | delta | REVISE (1 medium), then APPROVED | `docs/reviews/2026-12-11-termin-tracking-code-a1-be-r2.md`, `-r3.md` |
+| review-CODE | branch A1 r1 | codex:gpt-6-luna medium (cli, slices wa, wb parallel) | `2d2f795c8` | delta from `21ecaee1b` | REVISE (wa 1 high; wb APPROVED) | `docs/reviews/2026-12-11-termin-tracking-code-branch-a1-r1.md` |
+| execute | A1 guard race test | claude:sonnet (ARC Mikael, Orca ctx_195c7c342fbc) | → `791ae0c0d` | test:migration 569 | succeeded | B waits on A (`pg_blocking_pids`) |
+| qa | live rerun 1 | claude:haiku | `2d2f795c8` | R1–R5 | R1, R2 FAIL (Q2, Q3); R3–R5 PASS; P4 → user decision | `.design-board/qa/termin-tracking-s1/live-qa-rerun-report.md` |
+| decision | P4 | user (Mikael) | – | AskUserQuestion | record order | docs `61f71f436` |
+| fix | A1 fe bug (Q2, Q3) | claude:sonnet (FE Mikael, Orca ctx_36e3adfd440b) | `cde9790c6` → `56d76e9b4` | web gate 4786, test:ui 838, greps | succeeded | root cause: a form error copied at submit and never cleared |
+| execute | A1 ARC record order | claude:sonnet (ARC Mikael, Orca ctx_974d3c48f56f) | → `87b57f891` | shared 348, gate 2412, api payment 102, turbo typecheck | succeeded | orchestrator ran payment-preview 10 and record-payment-dialog 29 web tests: pass |
+| review-CODE | branch A1 r2 (contract) | codex:gpt-6-luna medium (cli) | `87b57f891` | delta | APPROVED | `docs/reviews/2026-12-11-termin-tracking-code-branch-a1-r2.md` |
+| review-CODE | A1 fe r3 | codex:gpt-6-luna medium (cli) | `56d76e9b4` | delta (first run BLOCKED: RED evidence not attached) | APPROVED | `docs/reviews/2026-12-11-termin-tracking-code-a1-fe-r3.md` |
+| verify | final 2 | claude:opus-5-5 (QA Mikael) | `a3120fe67` | full set (api gate, shared gate, api test, test:migration 572, parity strict, web gate 4786, test:ui 4029, build, greps, check:security) | all 0 | `security-quality: PASS (113 changed files, 2 security scope(s))`; logs `/tmp/purchase-termin-tracking/final-verify2/`; the backend evidence of this run covers the final head (no apps/api or packages change after it) |
+| qa | live rerun 2 | claude:haiku | `a3120fe67` | A0–A2, B1–B3 | PASS (Q4 low found) | `.design-board/qa/termin-tracking-s1/live-qa-rerun2-report.md` |
+| fix | A1 fe percent (Q4) | claude:sonnet (FE Mikael, Orca ctx_9fa3a083372f) | `83364d87b` → `307108d3d` | web gate 4786, test:ui 840, greps | succeeded | |
+| review-CODE | A1 fe r4 | codex:gpt-6-luna medium (cli) | `307108d3d` | delta | APPROVED | `docs/reviews/2026-12-11-termin-tracking-code-a1-fe-r4.md` |
+| qa | T29 | claude:opus-5-5 (QA Mikael) | `ab47b7671` | BB29–BB34, WB14–WB19, live runs | PASS | `docs/qa/2026-12-11-termin-tracking-s1.md` |
 
