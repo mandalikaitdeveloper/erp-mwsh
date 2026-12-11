@@ -116,6 +116,21 @@ describe("recordPurchaseOrderPayment — notification fan-out", () => {
         expect(await prisma.notification.count({ where: { po_id: po.id } })).toBe(0);
     });
 
+    test("BE-SEC-02: 501 recipients are written in two createMany calls of 500 and 1 rows", async () => {
+        const batches: number[] = [];
+        const fake = {
+            account: { findMany: async () => Array.from({ length: 501 }, (_, index) => ({ id: `fake-${index}` })) },
+            notification: { createMany: async (args: Prisma.NotificationCreateManyArgs) => { const size = (args.data as unknown[]).length; batches.push(size); return { count: size }; } },
+        } as unknown as Prisma.TransactionClient;
+
+        const written = await notifyAccounts(fake, {
+            type: "PO_PAYMENT_RECORDED", po_id: "po", payment_id: "pay", category: "IMPORT", required_keys: IMPORT_KEYS, excluded_account_ids: [],
+        });
+
+        expect(batches).toEqual([500, 1]);
+        expect(written).toBe(501);
+    });
+
     test("D09: the helper runs one recipient query and one createMany, and a repeat writes nothing", async () => {
         await pay(payerOf(accounts.p1));
         const payment = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } });

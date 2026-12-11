@@ -16,8 +16,10 @@ export type NotifyAccountsInput = {
     excluded_account_ids: readonly string[];
 };
 
+const INSERT_CHUNK_SIZE = 500;
+
 /**
- * One recipient query and one `createMany` (D09). `skipDuplicates` backs the unique key
+ * One recipient query and one `createMany` per 500 recipients (D09, D03). `skipDuplicates` backs the unique key
  * `(account_id, payment_id, type)`, so a repeated fan-out writes nothing new. Returns the number of rows written.
  */
 export const notifyAccounts = async (tx: Prisma.TransactionClient, input: NotifyAccountsInput): Promise<number> => {
@@ -32,16 +34,19 @@ export const notifyAccounts = async (tx: Prisma.TransactionClient, input: Notify
         select: { id: true },
     });
     if (recipients.length === 0) return 0;
-    const created = await tx.notification.createMany({
-        data: recipients.map((account) => ({
-            slug: `ntf-${randomUUID()}`,
-            account_id: account.id,
-            type: input.type,
-            po_id: input.po_id,
-            payment_id: input.payment_id,
-            category: input.category,
-        })),
-        skipDuplicates: true,
-    });
-    return created.count;
+    const rows = recipients.map((account) => ({
+        slug: `ntf-${randomUUID()}`,
+        account_id: account.id,
+        type: input.type,
+        po_id: input.po_id,
+        payment_id: input.payment_id,
+        category: input.category,
+    }));
+    // D03 bulk rule: chunks of 500 rows, all inside the caller's transaction (BE-SEC-02).
+    let written = 0;
+    for (let start = 0; start < rows.length; start += INSERT_CHUNK_SIZE) {
+        const created = await tx.notification.createMany({ data: rows.slice(start, start + INSERT_CHUNK_SIZE), skipDuplicates: true });
+        written += created.count;
+    }
+    return written;
 };
