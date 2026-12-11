@@ -36,3 +36,9 @@ Verdict: REVISE. S3-F1 to S3-F5 fixed.
 - R3-F1 (medium) ui.md permission matrix — QC reads that show PO references also need a PO category key
   (`packages/shared/src/rbac/permissions.ts:223`). **Accepted.** The matrix now states the scope rule (`:219` for
   PO Tracking, `:223` for QC) and the read rows name the category key.
+
+## Round 4 (slice 3 delta, SHA b9811de9b)
+
+Verdict: APPROVED. R3-F1 fixed; no new defect. DESIGN review closed: slices 1 and 2 APPROVED at a0675113e (r2),
+slice 3 APPROVED at b9811de9b (r4). The later commits change only slice 3 files (`ui.md`, README BR13, BR16, BR22,
+AC12, AC23, `api.md` S4-2 rows), which slice 3 reviewed.

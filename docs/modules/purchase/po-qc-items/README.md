@@ -1,6 +1,6 @@
 # PO and QC on items (item slice S4)
 
-Status: ready (2026-12-11). Not designed. Not approved.
+Status: designed (2026-12-11; DESIGN review closed r4). Plan open. Not approved.
 Owner modules: backend `apps/api/src/modules/application/purchase/` (po, candidates, amend, approval, suppliers,
 prodev-source, internal, tracking), `apps/api/src/modules/application/qc/` (incoming, issue, internal),
 `apps/api/src/modules/integration/purchase-order/` (removed, BR19), `apps/api/src/modules/application/forecast/rm/internal/rm-open-po.shared.ts`;
