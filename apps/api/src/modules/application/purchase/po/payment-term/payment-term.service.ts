@@ -22,7 +22,7 @@ const formatIdMoney = (value: Prisma.Decimal): string => {
 const PAYMENT_TX = { maxWait: 10_000, timeout: 30_000 } as const;
 const NOT_PAYABLE_MESSAGE = "Termin Purchase Order tidak dapat dibayar pada status ini";
 const PAYMENT_TOTAL_GUARD_CODE = "PAYMENT_TOTAL_EXCEEDED";
-const PAID_BEFORE_PO_DATE_MESSAGE = "Tanggal bayar tidak boleh sebelum tanggal PO";
+const PAID_BEFORE_PO_CREATED_MESSAGE = "Tanggal bayar tidak boleh sebelum PO dibuat";
 
 /**
  * BE-SEC-03: the deferred database guard (`purchase_order_payments_total_guard`) raises check_violation (23514) at commit.
@@ -122,9 +122,9 @@ export const recordPurchaseOrderPayment = async (
             const message = "Tanggal bayar tidak boleh setelah hari ini";
             throw new ValidationError(message, [{ path: ["paid_on"], message }]);
         }
-        // A5, A12: the PO date is a Jakarta day too.
-        if (paidOn.getTime() < jakartaDay(po.po_date).getTime()) {
-            throw new ValidationError(PAID_BEFORE_PO_DATE_MESSAGE, [{ path: ["paid_on"], message: PAID_BEFORE_PO_DATE_MESSAGE }]);
+        // A12: the lower bound is the Jakarta day the PO was created in ERP, not the PO date (the PO date can be in a later month).
+        if (paidOn.getTime() < jakartaDay(po.created_at).getTime()) {
+            throw new ValidationError(PAID_BEFORE_PO_CREATED_MESSAGE, [{ path: ["paid_on"], message: PAID_BEFORE_PO_CREATED_MESSAGE }]);
         }
         const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { amount: true } });
         const payments = await tx.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" }, select: { amount: true } });

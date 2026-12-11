@@ -102,7 +102,7 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
  */
 export async function seedPaymentPo(
     prefix: string,
-    options: { amounts?: readonly number[]; rate?: string; source?: "LOCAL" | "IMPORT"; dueDates?: readonly string[]; poDate?: string } = {},
+    options: { amounts?: readonly number[]; rate?: string; source?: "LOCAL" | "IMPORT"; dueDates?: readonly string[]; poDate?: string; createdOn?: string } = {},
 ): Promise<PaymentPoFixture> {
     await cleanupPaymentFixtures(prefix);
     const amounts = options.amounts ?? [1000, 1000, 1000];
@@ -112,7 +112,7 @@ export async function seedPaymentPo(
     await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${prefix}`, name: `RM ${prefix}`, is_others: false, updated_by: PAYMENT_FIXTURE_ACTOR } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: "IDR", raw_material_id: rmId, unit_price: total, is_preferred: true } });
     const warehouse = await prisma.warehouse.create({ data: { slug: `${prefix}-wh`, name: `${prefix} WH`, type: ["RAW_MATERIAL"], updated_by: PAYMENT_FIXTURE_ACTOR } });
-    // A fixed past PO date: the payment date may not be before it (A12), and tests pay on today or on fixed past days.
+    // A fixed past PO date and creation day, so tests can pay on today or on fixed past days.
     const poDate = dayOf(options.poDate ?? DEFAULT_PO_DATE);
     const percent = (index: number): number => (index === amounts.length - 1 ? Number((100 - Number((100 / amounts.length).toFixed(2)) * (amounts.length - 1)).toFixed(2)) : Number((100 / amounts.length).toFixed(2)));
     const draft = await createDraft({
@@ -120,7 +120,9 @@ export async function seedPaymentPo(
         items: [{ rm_slug: rmId, ordered_qty: 1, manual_qty: 1, unit_price: total, allocations: [] }],
         payment_terms: amounts.map((_, index) => ({ percent_of_total: percent(index), due_date: dayOf(options.dueDates?.[index] ?? DEFAULT_DUE_DATES[index] ?? "2027-06-01") })),
     }, paymentFixtureSystem, undefined, PAYMENT_FIXTURE_ACTOR);
-    await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
+    // A12: the payment date may not be before the Jakarta day the PO was created. Back-date `created_at` so tests can pay on fixed past days.
+    const createdAt = new Date(`${options.createdOn ?? DEFAULT_PO_DATE}T10:00:00+07:00`);
+    await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id, created_at: createdAt } });
     const submitted = await submitCompleteDraft(draft.slug, { expected_version: draft.version }, paymentFixtureSystem, PAYMENT_FIXTURE_ACTOR);
     await approveAndClearChoices(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, paymentFixtureSystem, `${PAYMENT_FIXTURE_ACTOR}.approver`);
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true, version: true } });

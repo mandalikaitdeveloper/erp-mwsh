@@ -146,10 +146,10 @@ describe("POST /:slug/payments", () => {
         expect(await paymentCount()).toBe(0);
     });
 
-    test("AC1b: 422 at paid_on for a date before the PO date, and nothing is stored", async () => {
-        const res = await postPayment(payToken, await createBody({ paid_on: "2025-12-31" }));
+    test("AC1b: 422 at paid_on for a date before the PO was created, and nothing is stored", async () => {
+        const res = await postPayment(payToken, await createBody({ paid_on: "2026-01-04" }));
         expect(res.status).toBe(422);
-        expect(await res.json()).toMatchObject({ code: "VALIDATION_ERROR", message: "Tanggal bayar tidak boleh sebelum tanggal PO", details: [{ path: ["paid_on"] }] });
+        expect(await res.json()).toMatchObject({ code: "VALIDATION_ERROR", message: "Tanggal bayar tidak boleh sebelum PO dibuat", details: [{ path: ["paid_on"] }] });
         expect(await paymentCount()).toBe(0);
     });
 

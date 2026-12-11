@@ -447,12 +447,13 @@ describe("recordPurchaseOrderPayment — payment date and recorded_payment (Amen
         amount: "100", paid_on: paidOn, expected_version: await currentVersion(), idempotency_key: randomUUID(),
     }, system, ACTOR);
 
-    test("AC1b: a payment dated before the PO date is 422 at paid_on and nothing is stored; the PO date itself is accepted", async () => {
-        po = await seedPaymentPo(PREFIX, { poDate: "2026-11-04" });
+    test("AC1b: a payment dated before the Jakarta day the PO was created is 422 at paid_on and nothing is stored; the creation day itself is accepted", async () => {
+        // Created 2026-11-04 (Jakarta), PO date 2026-12-01: a down payment before the PO date is real and accepted.
+        po = await seedPaymentPo(PREFIX, { poDate: "2026-12-01", createdOn: "2026-11-04" });
         const before = await currentVersion();
         await expect(recordOn(dayOf("2026-11-03"))).rejects.toMatchObject({
             statusCode: 422,
-            details: [{ path: ["paid_on"], message: "Tanggal bayar tidak boleh sebelum tanggal PO" }],
+            details: [{ path: ["paid_on"], message: "Tanggal bayar tidak boleh sebelum PO dibuat" }],
         });
         expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(0);
         expect(await currentVersion()).toBe(before);
