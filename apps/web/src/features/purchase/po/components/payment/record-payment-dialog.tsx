@@ -19,7 +19,7 @@ import { formatCurrencyAmount } from "@/lib/utils/currency";
 import { notificationAtom } from "@/shared/store";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { poFailureMessage, poOutcomeDescription } from "../../po-command-outcome";
-import { PaymentFormSchema, parsePaymentAmount, toPaymentRequest, todayInJakarta, type PaymentFormValues } from "../../payment-form.schema";
+import { createPaymentFormSchema, parsePaymentAmount, poCreatedDayInJakarta, toPaymentRequest, todayInJakarta, type PaymentFormValues } from "../../payment-form.schema";
 import { buildPaymentPreview, paymentUnallocatedAmount } from "../../payment-preview";
 import { poPermission } from "../../po-permissions";
 import { defaultTermDocumentTitle } from "../../term-document-files";
@@ -30,16 +30,6 @@ const STALE_MESSAGE = "PO sudah berubah. Muat ulang lalu catat lagi.";
 const NO_DUPLICATE = "Pembayaran tidak akan tercatat dua kali.";
 const formatRemaining = (value: number): string => value.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const toInputText = (value: number): string => value.toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-
-/**
- * The first term whose paid amount grew in the saved PO: the term that receives the optional document. The record call
- * sends `expected_version` of the snapshot the dialog opened with. Any other payment in between bumps the version and the
- * server answers 409, so a saved response differs from that snapshot only by this payment.
- */
-function firstTouchedTerm(before: ResponsePurchaseOrderDTO, after: ResponsePurchaseOrderDTO): string | null {
-    const prior = new Map((before.payment_terms ?? []).map((term) => [term.slug, term.paid_amount ?? 0]));
-    return (after.payment_terms ?? []).find((term) => (term.paid_amount ?? 0) > (prior.get(term.slug) ?? 0))?.slug ?? null;
-}
 
 /** `Catat Pembayaran`: one amount, the server allocates it over the terms. The body mounts per open: one attempt, one key (AB2). */
 type BodyProps = { onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; onRefreshResult?: (fresh: boolean) => void };
@@ -53,7 +43,10 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProp
     const outcome = useFormPurchaseOrderPayment(po.slug, onRefreshResult);
     const { upload } = useActionPurchaseOrderTermDocument();
     const notify = useSetAtom(notificationAtom);
-    const form = useForm<PaymentFormValues>({ resolver: zodResolver(PaymentFormSchema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "" } });
+    // A12: a payment is not dated before the day the PO was created (Asia/Jakarta); today is always valid then.
+    const createdDay = useMemo(() => poCreatedDayInJakarta(po.created_at), [po.created_at]);
+    const schema = useMemo(() => createPaymentFormSchema(createdDay), [createdDay]);
+    const form = useForm<PaymentFormValues>({ resolver: zodResolver(schema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "" } });
     const [draft, setDraft] = useState<PaymentDocumentDraft>(EMPTY_PAYMENT_DOCUMENT);
     const [message, setMessage] = useState<string | null>(null);
     const [savedTerm, setSavedTerm] = useState<string | null | undefined>(undefined);
@@ -66,7 +59,7 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProp
     const paidOn = useWatch({ control: form.control, name: "paid_on" });
     const decimalAmount = parsePaymentAmount(amountText ?? "");
     const preview = useMemo(
-        () => (decimalAmount === null || !paidOn ? null : buildPaymentPreview(po, decimalAmount, paidOn, new Date().toISOString())),
+        () => (decimalAmount === null || !paidOn ? null : buildPaymentPreview(po, decimalAmount, paidOn)),
         [po, decimalAmount, paidOn],
     );
 
@@ -94,7 +87,8 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProp
     };
     const afterSave = (response: ResponsePurchaseOrderDTO) => {
         notify({ title: "Purchase Order", message: "Pembayaran dicatat" });
-        const termSlug = firstTouchedTerm(po, response);
+        // The server names the term that received the payment (F3); a response without it leaves nothing to upload to.
+        const termSlug = response.recorded_payment?.first_term_slug ?? null;
         setSavedTerm(termSlug);
         uploadDocument(termSlug);
     };
@@ -103,7 +97,7 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProp
         setMessage(null);
         const amount = parsePaymentAmount(values.amount);
         // The shared allocation (decimal strings) tells whether money stays above the remaining payable; the 422 stays the authority.
-        const unallocated = amount === null ? null : paymentUnallocatedAmount(po, amount, values.paid_on, new Date().toISOString());
+        const unallocated = amount === null ? null : paymentUnallocatedAmount(po, amount, values.paid_on);
         if (remaining !== undefined && unallocated !== null && /[1-9]/.test(unallocated)) {
             form.setError("amount", { type: "validate", message: `Nominal melebihi sisa pembayaran PO (${formatRemaining(remaining)})` });
             return;
@@ -153,7 +147,7 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProp
                             <InputForm name="amount" control={form.control} label="Nominal" inputMode="decimal" autoComplete="off" disabled={readOnly} error={form.formState.errors.amount} />
                             <Button type="button" variant="outline" size="sm" disabled={readOnly || noPayment} onClick={() => form.setValue("amount", toInputText(remaining ?? 0), { shouldValidate: true })}>Bayar Lunas</Button>
                         </div>
-                        <DatePickerForm name="paid_on" control={form.control} label="Tanggal Bayar" disabled={readOnly} error={form.formState.errors.paid_on} isDateDisabled={(date) => format(date, "yyyy-MM-dd") > todayInJakarta()} />
+                        <DatePickerForm name="paid_on" control={form.control} label="Tanggal Bayar" disabled={readOnly} error={form.formState.errors.paid_on} isDateDisabled={(date) => { const day = format(date, "yyyy-MM-dd"); return day > todayInJakarta() || day < createdDay; }} />
                         <TextareaForm name="note" control={form.control} label="Catatan" maxLength={500} disabled={readOnly} error={form.formState.errors.note} />
                         {preview !== null && preview.length > 0 && <section aria-label="Pratinjau alokasi" className="flex flex-col gap-1.5 rounded-md border border-border p-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Pratinjau alokasi</p>

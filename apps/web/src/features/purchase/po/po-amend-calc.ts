@@ -42,9 +42,12 @@ export function summarizeAmendTerms(terms: ReadonlyArray<{ amount: number; locke
     const paidTotal = round2(terms.filter((term) => term.locked).reduce((sum, term) => sum + term.amount, 0));
     const percentages = terms.map((term) => (total > 0 ? round2((term.amount / total) * 100) : 0));
     const lastUnlocked = terms.reduce((last, term, index) => (term.locked ? last : index), -1);
+    // FQ01: every unlocked term must be above 0, not only the one that absorbs the change.
+    const nonPositive = terms.findIndex((term) => !term.locked && term.amount <= 0);
     const error = terms.some((term) => !Number.isFinite(term.amount)) ? "Nominal termin tidak valid"
-        : total < paidTotal ? "Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar"
-        : lastUnlocked >= 0 && (terms[lastUnlocked]?.amount ?? 0) <= 0 ? "Nominal termin melebihi tagihan supplier"
+        : total < paidTotal ? "Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar."
+        : nonPositive === lastUnlocked && nonPositive >= 0 ? "Termin terakhir yang belum dibayar harus lebih dari 0."
+        : nonPositive >= 0 ? "Nominal termin yang belum dibayar harus lebih dari 0."
         : null;
     return { paidTotal, percentages, error };
 }

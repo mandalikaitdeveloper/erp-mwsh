@@ -217,12 +217,14 @@ export const recordPurchaseOrderPayment = (
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/payments`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
+/** Cancels one payment (S11 write: the outcome layer needs the unknown-outcome error). The body carries the cancel key. */
 export const cancelPurchaseOrderPayment = (
     slug: string,
     paymentSlug: string,
     body: RequestPurchaseOrderPaymentCancelDTO,
+    isCurrent?: () => boolean,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/payments/${encodeURIComponent(paymentSlug)}/cancel`, { method: "POST", json: body })
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/payments/${encodeURIComponent(paymentSlug)}/cancel`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 const termDocumentsPath = (slug: string, termSlug: string): string =>
