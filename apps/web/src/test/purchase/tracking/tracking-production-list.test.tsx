@@ -212,6 +212,29 @@ describe("PO Tracking tab Produksi: Ubah Progres (AC36)", () => {
         expect(screen.queryByRole("button", { name: /Ubah Progres/ })).toBeNull();
     });
 
+    test.each([403, 404])("F2: a terminal %i of the PO detail shows the denial text and Tutup, with no retry", (status) => {
+        detailState = { data: undefined, isPending: false, isError: true, error: new ApiClientError(status, "x", null), refetch: vi.fn(() => Promise.resolve(undefined)) } as typeof detailState;
+        view();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Progres PO-202611-0001 Bahan A" }));
+        const alert = screen.getByRole("alert");
+        expect(alert.textContent).toContain("PO tidak ditemukan atau Anda tidak memiliki akses");
+        expect(within(alert).queryByRole("button", { name: "Coba lagi" })).toBeNull();
+        fireEvent.click(within(alert).getByRole("button", { name: "Tutup" }));
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    test("a temporary error of the PO detail keeps the retry and Tutup", () => {
+        const retry = vi.fn(() => Promise.resolve(undefined));
+        detailState = { data: undefined, isPending: false, isError: true, error: new ApiClientError(500, "x", null), refetch: retry } as typeof detailState;
+        view();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Progres PO-202611-0001 Bahan A" }));
+        const alert = screen.getByRole("alert");
+        expect(alert.textContent).toContain("Progres produksi tidak dapat dimuat.");
+        fireEvent.click(within(alert).getByRole("button", { name: "Coba lagi" }));
+        expect(retry).toHaveBeenCalledTimes(1);
+        expect(within(alert).getByRole("button", { name: "Tutup" })).toBeTruthy();
+    });
+
     test("shows a loading note while the PO detail of the dialog loads, and an error with a retry when it fails", () => {
         detailState = { data: undefined, isPending: true, isError: false, refetch: vi.fn(() => Promise.resolve(undefined)) };
         view();

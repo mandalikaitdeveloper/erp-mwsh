@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { formatNumber } from "@/lib/utils";
 import { TRACKING_WRITE } from "../tracking-access";
-import { isTerminalTrackingError } from "../tracking-errors";
+import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingNumericDate, formatTrackingQuantity } from "../tracking-format";
 import { trackingProductionQuery, type TrackingListSearch } from "../tracking-search";
 import { TRACKING_CHECK_PRODUCTION_LABEL, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, TRACKING_TIMELINE_STATUS } from "../tracking.labels";
@@ -37,10 +37,12 @@ function TrackingProductionRowDialog({ target, onClose }: RowDialogProps) {
     const detail = query.data;
     const item = detail?.items.find((entry) => entry.slug === target.poItemSlug) ?? null;
     if (detail === undefined || item === null) {
+        // A denial (401, 403, 404) ends access to the PO: a retry cannot succeed, so only Tutup is offered, as the detail page does.
+        const terminal = query.isError && isTerminalTrackingError(query.error);
         return (
             <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-3 text-sm text-destructive">
-                <span>Progres produksi tidak dapat dimuat.</span>
-                <Button type="button" variant="outline" size="sm" onClick={() => { void query.refetch(); }}>Coba lagi</Button>
+                <span>{terminal ? TRACKING_DENIED_MESSAGE : "Progres produksi tidak dapat dimuat."}</span>
+                {!terminal && <Button type="button" variant="outline" size="sm" onClick={() => { void query.refetch(); }}>Coba lagi</Button>}
                 <Button type="button" variant="outline" size="sm" onClick={onClose}>Tutup</Button>
             </div>
         );
