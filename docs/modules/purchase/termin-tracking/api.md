@@ -9,7 +9,7 @@ Contract source after the lock: `packages/shared/src/purchase/po/` (payment sche
 | Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
 | POST | `/:slug/payments` | Record a payment (dialog `Catat Pembayaran`) | `requireAnyPerm(pay keys)` + category `pay` in the service | 201, the PO detail | 401; 403 category; 404 PO; 422 `VALIDATION_ERROR` (amount ≤ 0, more than 2 decimals, amount above the remaining, `paid_on` after today, note above 500, PO status not payable, unknown field); 409 `STALE_PURCHASE_ORDER_VERSION`; 409 idempotency key with another payload | implemented |
-| POST | `/:slug/payments/:payment_slug/cancel` | Cancel a payment (dialog `Batalkan Pembayaran`) | same | 200, the PO detail | 401; 403; 404 PO or payment of another PO; 422 note missing or above 500, PO status not payable; 409 `STALE_PURCHASE_ORDER_VERSION`; 409 `PAYMENT_ALREADY_CANCELLED` | implemented |
+| POST | `/:slug/payments/:payment_slug/cancel` | Cancel a payment (dialog `Batalkan Pembayaran`) | same | 200, the PO detail; a replay with the same key and note returns 200 with the current detail | 401; 403; 404 PO or payment of another PO; 422 note missing or above 500, PO status not payable; 409 `STALE_PURCHASE_ORDER_VERSION`; 409 `PAYMENT_ALREADY_CANCELLED` (another key); 409 key with another payload | implemented; key added in Amendment 1 |
 | GET | `/:slug` | PO detail (card `Termin Pembayaran`) | category `read` (existing) | 200 | existing | implemented (change) |
 | PATCH | `/:slug/payment-terms/:term_slug/pay` | - | - | - | - | removed in S1, same release as the ledger |
 | PATCH | `/:slug/payment-terms/:term_slug/unpay` | - | - | - | - | removed in S1, same release as the ledger |
@@ -21,7 +21,8 @@ The amend endpoint keeps its path. Its lock rule changes (BR13).
 ## Contract changes (H06)
 
 - New request schemas: payment create (`amount`, `paid_on`, `note`, `expected_version`,
-  `idempotency_key`) and payment cancel (`note`, `expected_version`). Both are `.strict()` (AB1).
+  `idempotency_key`) and payment cancel (`note`, `expected_version`, `idempotency_key`, Amendment 1). Both are `.strict()` (AB1).
+  The `amount` number path accepts only values below 1e13 with whole cents; larger amounts come as a decimal string.
   `amount` is a decimal string or number with at most 2 decimals. `paid_on` uses `zDate`.
 - PO detail response, additive:
   - each term gains `planned_amount`, `planned_amount_idr`, `paid_amount`, `paid_amount_idr`;
@@ -30,6 +31,8 @@ The amend endpoint keeps its path. Its lock rule changes (BR13).
     `term_index` (legacy rows only), `created_by`, `created_at`, `cancel_note`, `cancelled_by`,
     `cancelled_at`.
   List responses omit `payments` and `payment_summary`.
+  - `recorded_payment` (Amendment 1, optional): only the record response sets it: `slug` of the new payment and
+    `first_term_slug`, the first term the payment touched. The dialog uploads the optional document to that term (FE F3).
 - New enums: payment status `ACTIVE | CANCELLED`; payment source `MANUAL | LEGACY`.
 - New shared function: the payment allocation (`flow.md#allocation`). The backend uses it to write
   the terms; the dialog uses it for `Pratinjau alokasi`.

@@ -174,7 +174,7 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A payment records an amount above 0 in the PO currency, with 2 decimals, a payment date, the actor, and an optional note. Each payment is one ledger row of the PO. | User point 1 | contract, service, DB | implemented |
+| BR1 | A payment records an amount above 0 in the PO currency, with 2 decimals, a payment date (not after today, not before the PO date), the actor, and an optional note. Each payment is one ledger row of the PO. | User point 1 | contract, service, DB | implemented |
 | BR2 | A payment allocates to the open terms in `sort_order`, starting at the earliest open term. | ASSUMPTION A1; user Q1 | service | implemented |
 | BR3 | The payment amount may not exceed the PO remaining payable (Σ term amounts − active payments; the term sum equals the supplier payable after approval, `completeness.utils.ts:58-61`). A larger amount is refused with 422 and nothing is stored. | User Q4 | contract, service | implemented |
 | BR4 | `Bayar Lunas` fills the amount with the PO remaining payable. Its save closes every open term. | User Q4 | form, service | implemented |
@@ -183,7 +183,7 @@ Out of scope:
 | BR7 | Underpayment of the last term: the term stays open as partially paid with its remainder. | User Q2b | service | implemented |
 | BR8 | The IDR amount of a payment and of each recalculated term is `round2(amount × locked exchange rate)`; the last term takes the IDR rounding remainder. | `amend/amend.utils.ts:36-99` | service | implemented |
 | BR9 | The PO payment status follows amounts: `UNPAID` when active payments = 0; `PARTIALLY_PAID` when 0 < payments < Σ term amounts; `PAID` when payments = Σ term amounts. | User Q4; replaces `purchase-order.shared.ts:43-47` | service | implemented |
-| BR10 | A recorded payment cannot be edited. It can be cancelled with a required note (1–500 characters). A cancel recalculates every term from the remaining active payments in date and creation order. The cancelled row stays in the history. | User Q3; `payment-term.service.ts:37-110` | service, DB | implemented |
+| BR10 | A recorded payment cannot be edited. It can be cancelled with a required note (1–500 characters). A cancel recalculates every term from the remaining active payments in date and creation order. The cancelled row stays in the history. A cancel carries an idempotency key: a repeat with the same key and note returns the first result. | User Q3; `payment-term.service.ts:37-110` | service, DB | implemented |
 | BR11 | A payment is allowed on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`, by a holder of the category `pay` key. | `payment-term.service.ts:8-36` | route, service | implemented |
 | BR12 | At release, each `PAID` term becomes one active payment row with its amount, `paid_at`, and `paid_by`. Term amounts and PO payment status do not change. | `docs` production DB rule; finding (103 `PAID` terms in dev) | migration | implemented |
 | BR13 | The amend locks of a paid term (amount, due date, exchange rate, currency) apply to every term that has an allocated payment. | `amend.service.ts:183`, `:214`; ASSUMPTION A2 | service | implemented |
@@ -226,6 +226,10 @@ Out of scope:
 | AC13 | BR12 | Given a PO with term 1 `PAID` 1.000 and term 2 `UNPAID` 1.000 before the release, when the migration runs, then one active payment of 1.000 with the old `paid_at` and `paid_by` exists, the terms keep their amounts, and the PO stays `PARTIALLY_PAID` | - | migration test |
 | AC14 | BR8 | Given a USD PO with locked rate 15.555,55 and terms 100,00 / 100,00, when Purchasing pays 60,00, then term 1 closes at 60,00 (IDR 933.333,00) and term 2 becomes 140,00 (IDR 2.177.777,00) | - | service test |
 | AC15 | BR13 | Given term 1 closed at 600, when Purchasing amends term 1 amount, then the amend is refused with `PAID_PAYMENT_TERM_AMOUNT_LOCKED` | `/purchase/po/$slug` | service test |
+| AC15b | BR13, A13 | Given term 1 closed at 100.000.000 on a payable of 498.857.532, when Purchasing adds a discount in the amend drawer so the payable drops to 99.000.000, then `Termin Pembayaran` shows "Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar." and `Simpan Perubahan` sends nothing; with a payable of 443.357.532 the drawer saves and term 2 becomes 343.357.532 | `/purchase/po/$slug` | FE UI test + QA black box |
+| AC1b | BR1, A12 | Given a PO dated 2026-11-04, when Purchasing records a payment dated 2026-11-03, then 422 at `paid_on` with "Tanggal bayar tidak boleh sebelum tanggal PO" and nothing is stored; 2026-11-04 is accepted | `/purchase/po/$slug` | route test + FE UI test |
+| AC8b | BR10 | Given a cancel sent with key K and note "Salah nominal" whose answer was lost, when the dialog sends `Kirim Ulang` with K and the same note, then 200 with the current detail and one cancel change row; the same K with another note is 409 | `/purchase/po/$slug` | service test + FE logic test |
+| AC3b | BR3 | Given a PO with a term total of 3.000, when a direct SQL insert adds active payments of 3.500 in one transaction, then the commit fails on the payment total guard | - | migration test |
 | AC16 | BR14 | Given PO date 2027-03-01 with item A lead time 30 and item B lead time 45, when the tab `Terbuka` opens, then `Estimasi Selesai` shows 2027-03-31 | `/purchase/po?scope=open` | service test + QA black box |
 | AC17 | BR14 | Given PO date 2027-03-01 with item A lead time empty and item B lead time 0, when the tab opens, then the cell shows "LT belum diisi" | `/purchase/po?scope=open` | service test |
 | AC18 | BR15, BR16 | Given PO items A and B in stage `WAITING`, and supplier × RM of A has two finished rows of 28 and 33 days, when the first payment is saved on 2027-03-05, then A is `IN_PRODUCTION` with start 2027-03-05 and 31 days (30,5 rounded up), and B is `IN_PRODUCTION` with start 2027-03-05 and empty days | `/purchase/tracking` | service test |
@@ -251,7 +255,7 @@ Out of scope:
 | AC38 | BR31 | Given P2 has one unread notification, when P2 clicks it, then the PO Tracking detail opens and the unread count becomes 0 | topbar | FE UI test + QA black box |
 | AC39 | BR32 | Given P2 lost the import read after the notification, when P2 opens the bell, then the notification is not shown | topbar | service test |
 
-QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases AB1–AB6.
+QA scope: report needed: black box AC1–AC39 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR32, abuse cases AB1–AB6.
 
 ## Abuse cases
 
@@ -274,6 +278,8 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases
 | D07, R013 | One allocation function in `@erp/shared` with the shared decimal primitives; the backend result is the authority, the dialog shows a preview | FA01: the frontend never decides money; one function avoids two rule copies |
 | H06 | The PO detail response gains `payments`, `payment_summary`, and four term amount fields (additive) | The card needs them; list responses stay unchanged |
 | D11 | Legacy `PAID` terms become pinned `LEGACY` payments | A re-run of the allocation never moves an old payment to another term |
+| D13 | A deferred constraint trigger refuses a commit where the active payments of a PO exceed its term total; it takes the PO row lock (L321) | BR3 holds for direct SQL writes too (BE-SEC-03) |
+| S11 | A cancel carries an idempotency key, unique per payment, with a request hash | A lost answer can be resent safely (BE-SEC-04) |
 | H06 | Payment endpoints are new; the old `pay` and `unpay` routes, schemas, and service functions are removed in S1, in the same release as the ledger | One write path for payments; no window with a count-based writer |
 
 ## Coverage
@@ -296,6 +302,10 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases
 
 ## Clarifications
 
+### Session 2026-12-11 (Amendment 1)
+
+- Q: Which findings to fix → A: all of them, low included ("fix semua meskipun itu low"), plus QA P1 (negative absorbing term in the amend drawer).
+
 ### Session 2026-12-11 (design S1)
 
 - Q: Design scope → A: S1 in full now; S2–S4 are designed right before their plan.
@@ -309,9 +319,12 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases
   its term returns to unpaid and the allocation runs again.
 - ASSUMPTION A11 (build): the PO timeline does not show `PAYMENT_RECORDED` and `PAYMENT_CANCELLED` rows; the shared timeline
   entry schema has no entry for them. `Riwayat Pembayaran` on the card is the payment history. The change rows are stored.
-- Risk accepted (BE security, low): a back-dated `paid_on` re-flows the later payments by the approved order (BR10); no lower
-  bound on `paid_on`. The sum rule (BR3) has no database constraint; the PO row lock and the AB3 tests guard it. A cancel has
-  no idempotency key; a repeat answers 409 `PAYMENT_ALREADY_CANCELLED`.
+- Superseded 2026-12-11 (user: "fix semua meskipun itu low"): the low risks BE-SEC-01, BE-SEC-03, BE-SEC-04, FE F3, branch w4 F2,
+  and QA P1 are fixed in plan Amendment 1.
+- ASSUMPTION A12 (Amendment 1): `paid_on` is not before the PO date (`po_date`). A payment before the document date is refused at
+  `paid_on` ("Tanggal bayar tidak boleh sebelum tanggal PO"). Source: BE-SEC-01 fix; the user asked to fix every finding.
+- ASSUMPTION A13 (Amendment 1): the amend drawer refuses a save while the term that absorbs the change is 0 or below, or while the
+  new supplier payable is below the paid total; the message shows under `Termin Pembayaran`. The server rule stays the authority.
 
 ### Session 2026-12-11 (discovery)
 

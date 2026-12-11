@@ -92,6 +92,20 @@ Notes (only decisions a skill template cannot show):
 - N6 Old routes: T10 removes the `pay` and `unpay` routes and service functions in the same release
   as the ledger. T18 removes their shared schemas after both tracks merge (L246).
 
+## Amendment 1 (2026-12-11, user: "P1 sekalian fix di branch ini", "fix semua meskipun itu low")
+
+Fixes every open low finding and QA P1 on this branch. Module docs: README A12, A13, AC1b, AC3b, AC8b, AC15b, SOP D13 and S11;
+api.md (cancel key, `recorded_payment`); data.md (cancel key columns, payment total guard); ui.md. Same roster and positions.
+The CODE review runs on the delta of these tasks; QA reruns the affected cases with the Haiku live runner.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T25 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_po_payment_guard/migration.sql`, `apps/api/src/test/migration/po-payment-guard.migration.test.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `po.schema.test.ts`, `packages/shared/src/purchase/po/payment/payment-allocation.ts`, `payment-allocation.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D13, S11, H06, L321, L527 | Two phases (O4). Migration: `cancel_idempotency_key`, `cancel_request_hash` with a pair CHECK (null on old rows); deferred constraint trigger with the PO row lock (AC3b). Shared: cancel body `idempotency_key` (required uuid); optional `recorded_payment` on the detail response; allocation orders a payment without `created_at` after every stored payment of the same `paid_on` (w4 F2). `bun run test:migration`; `cd packages/shared && bun test src/purchase/po`; shared gate; turbo typecheck api+web with errors only in the callers the hand-off lists | T24 |
+| T26 | be | BE | service, endpoint | `apps/api/src/modules/application/purchase/po/payment-term/`, `apps/api/src/test/purchase/po/payment/` | `backend-endpoint`, `backend-database`, `backend-testing` | S11, D12, D13, S10 | `bun run --cwd apps/api test src/test/purchase/po/payment/` (fails first): AC1b, AC8b (replay 200, other note 409, parallel same key one cancel), `recorded_payment.first_term_slug` on AC1 and AC3; api typecheck | T25 |
+| T27 | fe | FE | form, ui | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/` | `frontend-forms`, `frontend-ui`, `frontend-testing`, `file-upload` | FS10, FS12, FA01, DS-M07 | `bun run --cwd apps/web test:logic src/test/purchase/po`; `bun run --cwd apps/web test:ui src/test/purchase/po` (fail first): AC15b (both messages, no request), AC1b (date picker min and the 422 mapping), AC8b (one cancel key per open, `Kirim Ulang` keeps it), F3 (upload to `recorded_payment.first_term_slug`), w4 F2 preview order; web gate; verify-greps | T25 |
+| T28 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, Postman collection | `module-documentation` | – | api.md and Postman cancel body with `idempotency_key`; `postman:validate` | T26, T27 |
+| T29 | qa | QA | black box, white box | `docs/qa/2026-12-11-termin-tracking-s1.md` | `frontend-testing`, `backend-testing` | – | BB rows for AC1b, AC3b, AC8b, AC15b; live Haiku rerun of P1 (amend drawer) and a cancel; QA final review round on the report | T28 |
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |

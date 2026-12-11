@@ -35,7 +35,12 @@ erDiagram
 
 Columns of `PurchaseOrderPayment`: `id`, `slug`, `po_id`, `amount`, `amount_idr`, `paid_on` (date),
 `note` (≤ 500), `status`, `source`, `legacy_term_id`, `idempotency_key`, `request_hash`,
-`created_by`, `created_at`, `cancel_note` (≤ 500), `cancelled_by`, `cancelled_at`.
+`created_by`, `created_at`, `cancel_note` (≤ 500), `cancelled_by`, `cancelled_at`, and since Amendment 1
+`cancel_idempotency_key` (uuid) and `cancel_request_hash`: both null on an active row, both set on a row cancelled after the
+amendment; a row cancelled before it keeps them null.
+
+Amendment 1 guard (D13): a deferred constraint trigger on `purchase_order_payments` (insert and update) takes the PO row lock and
+refuses the commit when Σ `amount` of the `ACTIVE` payments of the PO exceeds Σ `amount` of its terms (BR3, BE-SEC-03).
 
 Meaning of the term columns:
 

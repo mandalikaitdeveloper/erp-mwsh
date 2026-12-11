@@ -79,10 +79,10 @@ Dokumen (opsional): Jenis | Judul | file @muted
 |---|---|---|---|---|
 | `Nominal` | sends `amount`; 2 decimals; above 0 | field error 422 at `amount` | pay | AC5, AC6 |
 | `Bayar Lunas` | fills `amount` = `payment_summary.remaining_amount` | - | pay | AC7 |
-| `Tanggal Bayar` | sends `paid_on`; default today (Asia/Jakarta); editable; not after today | field error 422 at `paid_on` | pay | AC1 |
+| `Tanggal Bayar` | sends `paid_on`; default today (Asia/Jakarta); editable; not after today and not before the PO date (A12) | field error 422 at `paid_on` | pay | AC1 |
 | `Catatan` | sends `note` (optional, 0–500 characters) | - | pay | - |
 | `Pratinjau alokasi` | per term touched: amount paid, new state, moved remainder; computed with the shared allocation function of `@erp/shared` on the loaded terms. Read-only; the server result decides | - | pay | AC1–AC4 |
-| `Dokumen` (optional) | existing type, title, file; uploaded after the save to the first term that the payment touched | existing `POST` term document | `*Document` key | - |
+| `Dokumen` (optional) | existing type, title, file; uploaded after the save to `recorded_payment.first_term_slug` of the response (Amendment 1) | existing `POST` term document | `*Document` key | - |
 | `Catat Pembayaran` | sends `amount`, `paid_on`, `note`, `expected_version`, `idempotency_key` (one per dialog open) | `POST /api/app/purchase/po/:slug/payments` | pay | AC1–AC7, AB2 |
 | `Batal` | - | closes the dialog | - | - |
 
@@ -107,7 +107,7 @@ Catatan [ wajib ] @field
 |---|---|---|---|---|
 | Title | `amount`, `paid_on` of the row | - | pay | AC8 |
 | `Catatan` | sends `note` (required, 1–500 characters) | field error 422 at `note` | pay | AC9 |
-| `Batalkan Pembayaran` | sends `note`, `expected_version` | `POST /api/app/purchase/po/:slug/payments/:payment_slug/cancel` | pay | AC8 |
+| `Batalkan Pembayaran` | sends `note`, `expected_version`, `idempotency_key` (one per dialog open; `Kirim Ulang` keeps it, DS-M07) | `POST /api/app/purchase/po/:slug/payments/:payment_slug/cancel` | pay | AC8 |
 
 Success toast "Pembayaran dibatalkan".
 
@@ -115,7 +115,8 @@ Success toast "Pembayaran dibatalkan".
 
 | Element | Change | AC |
 |---|---|---|
-| Term row | Locked (amount, due date) when `paid_amount` > 0, not only when `status` is `PAID` | AC15 |
+| Term row | Locked (amount, due date, position) when `paid_amount` > 0, not only when `status` is `PAID` | AC15 |
+| `Termin Pembayaran` message (A13) | "Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar." when the new payable is below the paid total, or "Termin terakhir yang belum dibayar harus lebih dari 0." when the absorbing term is 0 or below; `Simpan Perubahan` sends nothing while either shows | AC15 |
 
 ## Permission matrix
 
