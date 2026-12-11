@@ -2,13 +2,13 @@
 
 Scope: apps/web/src/features/me/notification, apps/web/src/components/layout/topbar.tsx, apps/web/src/test/me/notification (no route file added; the bell has no page)
 Skill: frontend-security-review
-Findings: 2 found, 0 high, 1 medium, 1 low. F1 (medium) `auth.cross-tab.ts:27` — the personal cache cleanup at logout does not remove the notification queries (FS02, BR32). F2 (low) `notification-bell.tsx:20` — raw permission key string (FS01). Both are OPEN: this launch does not fix security findings. The continuation launch applies the dispositions below.
-Remediation: proposed only (see Findings). F1: add `qc.removeQueries({ queryKey: [NOTIFICATION_KEY] })` to `removePersonalCaches` plus a test; this file is outside the FE ownership list of the plan, so ARC or the orchestrator must allow the write. F2: use `PERMISSIONS.purchase.trackingWrite` in the bell.
-Re-review: checks before this review, on HEAD 0efd273c5: `test:logic src/test/me/notification` exit 0 (2 files, 7 tests). `test:ui src/test/me/notification` exit 0 (1 file, 13 tests). `bun run --cwd apps/web typecheck` exit 0. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exit 0 (494 files, 4793 tests). `bun run check:parity` exit 0 (1 warn: `features/me/notification` orphan until the BE module merges). Scan output of `check:security` is recorded in the continuation launch after F1 and F2 are fixed.
+Findings: 2 found, 0 high, 1 medium, 1 low. F1 (medium) `auth.cross-tab.ts:27` — the personal cache cleanup at logout does not remove the notification queries (FS02, BR32). F2 (low) `notification-bell.tsx:20` — raw permission key string (FS01). Both accepted and fixed in the continuation launch: F1 in bf396cb61, F2 in 78607fab0. 0 open.
+Remediation: F1 `qc.removeQueries({ queryKey: [NOTIFICATION_KEY] })` in `removePersonalCaches` (`auth.cross-tab.ts`), covered by two new keys in `remove-personal-caches.test.ts`; logout, login, and the cross-tab handler all call this function. F2 `has(PERMISSIONS.purchase.trackingWrite)` in the bell.
+Re-review: after bf396cb61 and 78607fab0: `test:logic src/test/me/notification src/test/auth` exit 0 (23 files, 172 tests). `test:ui src/test/me/notification` exit 0 (13 tests). `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exit 0 (conventions 0 error, arch 4 files 11 tests, tsc, test:logic 494 files 4793 tests). `bun run check:parity` exit 0 (1 warn: `features/me/notification` orphan until the BE module merges). `bun run check:security -- --base 550d67f09 --head HEAD` exit 0, prints `security-quality: PASS (45 changed files, 1 security scope(s))`.
 Status: PASS
 Date: 2026-12-11
-Diff: `git diff b3404062c..HEAD -- apps/web/` (contract SHA b3404062c; T10 941d51da2, T11 0efd273c5)
-Outcome: checkpoint (the two findings stay open for the continuation launch; `Status: PASS` is the label that `check:security` reads, and it does not mean "no open finding").
+Diff: `git diff b3404062c..HEAD -- apps/web/` (contract SHA b3404062c; T10 941d51da2, T11 0efd273c5, F1 bf396cb61, F2 78607fab0)
+Outcome: succeeded (dispositions applied).
 
 ## Entry points reviewed: 3
 
@@ -21,12 +21,12 @@ Outcome: checkpoint (the two findings stay open for the continuation launch; `St
 1. **apps/web/src/features/auth/auth.cross-tab.ts:27 — `removePersonalCaches` does not remove `[NOTIFICATION_KEY]` (FS02, BR32)** · 🟡 medium
    Evidence: the logout flow (`use.auth.ts:144-146`), the login flow, and the cross-tab handler call `removePersonalCaches`. It lists `me`, `me.address`, act-as, and warehouse keys only. The new keys are `["me.notification", "count"]` and `["me.notification", "list"]` (`notification.queries.ts`). The global `gcTime` is 5 minutes and the list `staleTime` is 30 s.
    Risk: on a shared computer, account A logs out and account B logs in within 5 minutes in the same tab. The bell can show A's unread count and A's list rows (PO number, amount) until the next refetch (the list for up to 30 s after mount, the count until the first poll). This is a display leak between two authenticated accounts; the server never returns A's rows to B. Act-as start and end already call `resetQueries`, so they are not affected.
-   Disposition: open.
+   Disposition: accepted, fixed in bf396cb61. RED: the new key assertions failed before the change; GREEN after.
    Proposed fix: in `removePersonalCaches` add `qc.removeQueries({ queryKey: [NOTIFICATION_KEY] })` (import from `@/features/me/notification/notification.queries`). Add one assertion to the existing cross-tab or logout test. Needs a plan ownership change: the plan lists `apps/web/src/features/me/notification/`, `topbar.tsx`, and the notification tests only.
 2. **apps/web/src/features/me/notification/components/notification-bell.tsx:20 — raw string `"purchase:tracking:write"` (FS01)** · 🟢 low
    Evidence: `has("purchase:tracking:write")`. The rule says every permission key comes from `PERMISSIONS` (`@/shared/permissions`). `tracking-access.ts:16` already names the same key through `PERMISSIONS.purchase.trackingWrite`.
    Risk: no authorization impact (UX only; the API is the authority). A key rename in the registry would not be caught by a search for the constant.
-   Disposition: open.
+   Disposition: accepted, fixed in 78607fab0. The bell UI test still passes (13 tests).
    Proposed fix: `has(PERMISSIONS.purchase.trackingWrite)` with `import { PERMISSIONS } from "@/shared/permissions"`. The UI test mock of `usePermissions` stays valid.
 
 ## Coverage (owasp.md)
