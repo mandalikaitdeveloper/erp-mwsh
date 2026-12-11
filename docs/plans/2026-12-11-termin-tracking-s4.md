@@ -138,4 +138,10 @@ Filled by `github-tracking` after the approval.
 | merge | be | orchestrator | b936c7531 → ecc51419f | `git merge --no-ff feature/purchase-termin-tracking-s4-be` | clean | - |
 | docs | T14 | orchestrator (ARC) | ecc51419f → this commit | module docs and BR31, BR32, AB6 implemented; AB4 notification part; modules README; PRD `qa`, `Next: QA`; Postman `Me / Notifications` (3 items); `bun run --cwd apps/api postman:validate` | pass | - |
 | self-review ARC | T16 | orchestrator (ARC) | this commit | every S4 doc status matches the merged code; no `planned` left in `docs/modules/notification/` | pass | - |
+| verify | O7 baseline | orchestrator | ecc51419f | check:bun, shared gate, api build, api gate, api test (parallel suite), test:migration, parity --strict, web gate, web build, check:security PASS | test:ui FAIL 2 (topbar mock) → fixed e7f4c18a9, test:ui 4047 pass on 0f91210de | `/tmp/purchase-termin-tracking-s2s4/verify-s4-1/` |
+| review-CODE branch | r1 | codex:gpt-6-luna medium (cli, slices c1–c3) | 0f91210de | `codex exec -s read-only` | c1 BLOCKED (slice artifact, rejected) + F2 medium accepted; c2 F1 medium rejected with evidence; c3 F1 low accepted | `docs/reviews/2026-12-12-termin-tracking-s4-code-branch-r1-{c1,c2,c3}.md` |
+| contract | branch fix | Mikael (claude:sonnet), Orca ctx_202d329.. | → b12364d58 | index plan test; test:migration 582 pass | succeeded | c1 F2 |
+| fe | branch fix | Mikael (claude:sonnet), Orca ctx_b79327c.. | → 9f6360e36 | a11y unread text; test:ui notification + layout 87 pass | succeeded | c3 F1; merged 7dc4d79e5 |
+| review-CODE branch | r2 | codex:gpt-6-luna medium (cli, delta) | 7dc4d79e5 | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s4-code-branch-r2.md` |
+| qa | T17–T18 | Mikael (QA) + Haiku live runner | 7dc4d79e5 | BB1–BB24 from tests; live L1–L8 on `flamboyan_ptt2_s4_qa` | PASS | `docs/qa/2026-12-12-termin-tracking-s4.md`; Q1 rollout prerequisite (grant tracking keys) |
 
