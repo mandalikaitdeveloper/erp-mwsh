@@ -657,6 +657,26 @@ describe("TrackingDetail items", () => {
         expect(screen.getByText("Kendala: Menunggu bahan")).toBeTruthy();
     });
 
+    test("shows start, days and the estimated finish of the production (BR17, BR18)", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem({ production: { ...trackingItem().production, planned_start_date: "2027-03-05T00:00:00.000Z", planned_finish_date: "2027-04-04T00:00:00.000Z", production_days: 30 } })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText(/Mulai 05 Mar 2027 · 30 hari · ETA 04 Apr 2027/)).toBeTruthy();
+    });
+
+    test("AC36: an auto-started item shows the badge Cek Produksi, and the badge is gone after the production save", () => {
+        const checking = trackingItem({ production: { ...trackingItem().production, check_required: true } });
+        detailState = ok(parseDetail({ items: [checking] }));
+        const first = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Cek Produksi")).toBeTruthy();
+        first.unmount();
+        // After the save the detail refetch returns check_required false.
+        detailState = ok(parseDetail({ items: [trackingItem()] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByText("Cek Produksi")).toBeNull();
+    });
+
     test("opens the production dialog for a writer and offers no edit button to a reader (AC8)", () => {
         const { unmount } = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));

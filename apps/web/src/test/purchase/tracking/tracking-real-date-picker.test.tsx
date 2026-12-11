@@ -85,6 +85,19 @@ describe("real DatePickerForm", () => {
         expect(productionMutate.mock.calls[0]?.[0]).toMatchObject({ body: { actual_start_date: null } });
     });
 
+    test("clearing the start date while days are saved asks for the start date and does not save (BR17)", async () => {
+        const item = ResponsePurchaseTrackingItemSchema.parse(trackingItem({ production: { ...trackingItem().production, production_days: 30 } }));
+        render(
+            <TrackingProductionDialog open onOpenChange={vi.fn()} poSlug="po-a" item={item} liveItem={item} capabilities={{ mode: "EDIT", can_write: true }} onReload={vi.fn()} />,
+            { store },
+        );
+        const start = within(screen.getByRole("dialog")).getByText("Mulai Produksi").closest("div") as HTMLElement;
+        fireEvent.click(within(start).getByRole("button", { name: "Hapus tanggal" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        expect(await screen.findByText("Isi Mulai Produksi terlebih dahulu.")).toBeTruthy();
+        expect(productionMutate).not.toHaveBeenCalled();
+    });
+
     test("clearing the ETA of a shipment sends null", async () => {
         render(<TrackingShipmentSheet open onOpenChange={() => {}} poSlug="po-a" shipmentSlug="ship-a" />, { store });
         const eta = screen.getByText("ETA").closest("div") as HTMLElement;

@@ -65,17 +65,81 @@ describe("supplier production wording (AC19, BR14)", () => {
         expect(screen.getByRole("dialog", { name: "Progres Produksi Supplier" })).toBeTruthy();
         expect(screen.getByText("Diisi dari kabar supplier. Bukan produksi internal perusahaan.")).toBeTruthy();
         expect(screen.getByLabelText("Tahap produksi supplier")).toBeTruthy();
-        expect(field("Rencana selesai (supplier)")).toBeTruthy();
         expect(field("Catatan kendala supplier")).toBeTruthy();
+    });
+});
+
+describe("production days and estimated finish (BR17, AC21, AC22)", () => {
+    test("AC21: start 05/03/2027 and 30 days show the estimate 04/04/2027 as text, with no date input for it", () => {
+        renderDialog({ item: item({ production: { ...trackingItem().production, planned_start_date: "2027-03-05T00:00:00.000Z", production_days: 30 } }) });
+        expect(field("Lama Produksi (hari)").value).toBe("30");
+        expect(screen.getByText("Estimasi Selesai").nextElementSibling?.textContent).toBe("04/04/2027");
+        expect(screen.queryByLabelText(/Estimasi Selesai/)).toBeNull();
+        expect(screen.queryByLabelText(/Rencana selesai/)).toBeNull();
+    });
+
+    test("AC21: the estimate follows the typed days and shows a dash while the days are empty", () => {
+        renderDialog();
+        expect(screen.getByText("Estimasi Selesai").nextElementSibling?.textContent).toBe("—");
+        fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "31" } });
+        expect(screen.getByText("Estimasi Selesai").nextElementSibling?.textContent).toBe("02/12/2026");
+    });
+
+    test("AC21: saves production_days with the start date and never planned_finish_date", async () => {
+        renderDialog();
+        fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "30" } });
+        save();
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+        const body = (mutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
+        expect(body).toMatchObject({ planned_start_date: "2026-11-01", production_days: 30 });
+        expect(body).not.toHaveProperty("planned_finish_date");
+    });
+
+    test.each(["0", "1000", "2.5"])("AC22: %s days show the field error and do not save", async (value) => {
+        renderDialog();
+        fireEvent.change(field("Lama Produksi (hari)"), { target: { value } });
+        save();
+        expect(await screen.findByText("Isi bilangan bulat 1 sampai 999.")).toBeTruthy();
+        expect(mutate).not.toHaveBeenCalled();
+    });
+
+    test("days without a start date ask for Mulai Produksi first", async () => {
+        renderDialog({ item: item({ production: null }) });
+        fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "10" } });
+        save();
+        expect(await screen.findByText("Isi Mulai Produksi terlebih dahulu.")).toBeTruthy();
+        expect(mutate).not.toHaveBeenCalled();
+    });
+
+    test("an empty days field is allowed and sends null", async () => {
+        renderDialog();
+        save();
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { production_days: null } });
+    });
+});
+
+describe("auto-start note (BR30, AC36)", () => {
+    const autoStarted = (check: boolean) =>
+        item({ production: { ...trackingItem().production, actual_start_date: "2027-03-05T00:00:00.000Z", check_required: check } });
+
+    test("shows the note with the payment date while check_required is true", () => {
+        renderDialog({ item: autoStarted(true) });
+        expect(screen.getByText("Dimulai otomatis dari pembayaran 05/03/2027. Periksa lalu simpan.")).toBeTruthy();
+    });
+
+    test("shows no note once the item was checked", () => {
+        renderDialog({ item: autoStarted(false) });
+        expect(screen.queryByText(/Dimulai otomatis dari pembayaran/)).toBeNull();
     });
 });
 
 describe("saving", () => {
     test("fills the saved production and sends the base revision (AC18, AC41)", async () => {
         renderDialog();
-        expect(field("Rencana mulai (supplier)").value).toBe("2026-11-01");
+        expect(field("Mulai Produksi").value).toBe("2026-11-01");
         fireEvent.change(field("Catatan kendala supplier"), { target: { value: " Menunggu bahan " } });
-        fireEvent.change(field("Rencana selesai (supplier)"), { target: { value: "2026-12-05" } });
+        fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "34" } });
         save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
         expect(mutate.mock.calls[0]?.[0]).toEqual({
@@ -85,7 +149,7 @@ describe("saving", () => {
                 expected_revision: 2,
                 stage: "IN_PRODUCTION",
                 planned_start_date: "2026-11-01",
-                planned_finish_date: "2026-12-05",
+                production_days: 34,
                 actual_start_date: "2026-11-02",
                 actual_finish_date: null,
                 blocker_note: "Menunggu bahan",
@@ -144,10 +208,10 @@ describe("API errors", () => {
         new ApiClientError(422, "Validasi gagal", { success: false, details });
 
     test("shows a field error at its control", async () => {
-        mutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["planned_finish_date"], message: "Tanggal tidak sesuai kalender PO" }])));
+        mutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["production_days"], message: "Hari produksi maksimal 999" }])));
         renderDialog();
         save();
-        expect(await screen.findByText("Tanggal tidak sesuai kalender PO")).toBeTruthy();
+        expect(await screen.findByText("Hari produksi maksimal 999")).toBeTruthy();
     });
 
     test("shows a path without a control as a form message instead of hiding it", async () => {
@@ -299,10 +363,10 @@ describe("form layout and controls", () => {
 
     test("a cleared date is sent as null so the saved value is removed", async () => {
         renderDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Rencana mulai (supplier)" }));
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Mulai Produksi" }));
         save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
-        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { planned_start_date: null, planned_finish_date: "2026-11-20" } });
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { planned_start_date: null, production_days: null } });
     });
 
     test("the Simpan button uses the success variant", () => {
