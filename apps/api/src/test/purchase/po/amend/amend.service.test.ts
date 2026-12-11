@@ -4,7 +4,8 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { approveAndClearChoices as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "../po-gate.fixture.js";
 import { cancelPurchaseOrder, createDraft } from "../../../../modules/application/purchase/po/po.service.js";
-import { payPurchaseOrderPaymentTerm } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { payTermFixture, todayFixture } from "../payment/payment.fixture.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { seedLegacyReceipt } from "../../receipt/receipt.fixtures.js";
@@ -23,6 +24,7 @@ const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11
 async function cleanup() {
     if (supplierId) {
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
@@ -224,7 +226,7 @@ describe("amendPurchaseOrder — totals edge cases", () => {
 describe("amendPurchaseOrder — PAID terms", () => {
     test("keeps PAID nominal and rebalances the last UNPAID term", async () => {
         const po = await ordered({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
-        const paidPo = await payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR);
+        const paidPo = await payTermFixture(po.slug, po.terms[0]!.slug, ACTOR);
         const { data } = await amend(po.slug, {
             expected_version: paidPo.version, reason: "Harga naik",
             items: [{ item_slug: po.items[0]!.slug, unit_price: 2000 }],
@@ -240,7 +242,7 @@ describe("amendPurchaseOrder — PAID terms", () => {
 
     test("total below paid amount → AMEND_TOTAL_BELOW_PAID", async () => {
         const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-11-01") }] });
-        const paidPo = await payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR);
+        const paidPo = await payTermFixture(po.slug, po.terms[0]!.slug, ACTOR);
         await expect(amend(po.slug, {
             expected_version: paidPo.version, reason: "Diskon",
             items: [{ item_slug: po.items[0]!.slug, unit_price: 500 }],
@@ -295,7 +297,7 @@ describe("amendPurchaseOrder — currency", () => {
 
     test("rejects currency change with a PAID term", async () => {
         const po = await ordered({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
-        const paidPo = await payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR);
+        const paidPo = await payTermFixture(po.slug, po.terms[0]!.slug, ACTOR);
         const snapshotId = await snapshot("16000");
         await expect(amend(po.slug, {
             expected_version: paidPo.version, reason: "USD", currency: "USD", expected_exchange_rate_history_id: snapshotId,
@@ -428,7 +430,7 @@ describe("amendPurchaseOrder — negotiated rate", () => {
 
     test("a rate change is refused while a term is PAID", async () => {
         const po = await orderedUsd({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
-        const paid = await payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR);
+        const paid = await payTermFixture(po.slug, po.terms[0]!.slug, ACTOR);
         await expect(amend(po.slug, { expected_version: paid.version, reason: "Kurs", exchange_rate: 16000 }))
             .rejects.toMatchObject({ statusCode: 400, code: "AMEND_RATE_PAID_TERM_EXISTS" });
     });
@@ -456,7 +458,7 @@ describe("amendPurchaseOrder — negotiated rate", () => {
         const results = await Promise.allSettled([
             amend(po.slug, { expected_version: po.version, reason: "Kurs", exchange_rate: 16000,
                 payment_terms: [{ slug: po.terms[0]!.slug, amount: 0.75, due_date: "2026-11-01" }, { slug: po.terms[1]!.slug, amount: 0.75, due_date: "2026-12-01" }] }),
-            payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR),
+            recordPurchaseOrderPayment(po.slug, { amount: "0.75", paid_on: todayFixture(), expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR),
         ]);
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const rejected = results.find((result) => result.status === "rejected");
@@ -480,7 +482,7 @@ describe("amendPurchaseOrder — concurrency", () => {
         const po = await ordered({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
         const results = await Promise.allSettled([
             amend(po.slug, { expected_version: po.version, reason: "ETA", expected_delivery_date: "2026-11-05" }),
-            payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR),
+            recordPurchaseOrderPayment(po.slug, { amount: "10000", paid_on: todayFixture(), expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR),
         ]);
         expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
         const rejected = results.find((r) => r.status === "rejected");

@@ -70,6 +70,8 @@ middleware, dan test yang relevan tersedia.
 | Sementara | Tanda rencana sampling lot yang belum dihitung: qty lot memakai qty terima fisik (`received_qty`), bukan hasil hitung. |
 | Tidak berlaku | Lot tanpa rencana sampling, dengan satu alasan: satuan kosong atau bukan `PCS`, qty lot `PCS` bukan bilangan bulat, qty lot di luar batas hitung, atau standar sampling belum berlaku (belum ada versi default, artinya belum ada versi terbit). Lot tanpa rencana tidak membawa versi atau alasan pilihan. Keputusan kualitas tetap bisa disimpan. |
 | Kepala QC | Nama peran untuk pemegang key `qc:sampling-standard:read`, `qc:sampling-standard:write`, dan `qc:sampling-standard:publish`: membuat, mengubah, dan menghapus draft; menerbitkan versi; menjadikan default; mengarsipkan dan memulihkan. Kepala QC biasanya juga memegang `qc:incoming:sampling-choose`. Bukan role bawaan; role table-driven, dan deployment bisa memberi tiap key terpisah. |
+| Pembayaran (PO) | Satu transfer ke supplier untuk satu PO, dengan nominal dan tanggal bayar. Pembayaran dialokasikan ke termin terbuka paling awal; kelebihan melunasi termin berikutnya, kekurangan pindah ke termin berikutnya. Pembayaran tidak diubah; salah catat dibatalkan dengan catatan (`docs/modules/purchase/termin-tracking/`). |
+| Bayar Lunas | Tombol di dialog `Catat Pembayaran` yang mengisi nominal dengan sisa pembayaran PO; simpan menutup semua termin terbuka. |
 
 ## Domain Boundaries And Source Of Truth
 

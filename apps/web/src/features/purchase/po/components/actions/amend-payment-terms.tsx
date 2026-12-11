@@ -13,7 +13,7 @@ import type { AmendFormValues } from "./amend-form";
 
 export function AmendPaymentTerms({ terms, percentages, currency, error, onChange, onAdd, onRemove }: {
     terms: AmendTermRow[];
-    percentages: number[];
+    percentages: Array<number | null>;
     currency: SupplierCurrencyDTO;
     error: string | null;
     onChange: (index: number, patch: Partial<AmendTermRow>) => void;
@@ -32,7 +32,7 @@ export function AmendPaymentTerms({ terms, percentages, currency, error, onChang
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-bold text-foreground">Termin #{index + 1}</span>
                     <Badge variant="outline" className={`text-[9px] font-black uppercase tracking-widest ${term.locked ? "border-success/25 bg-success/10 text-success" : auto ? "border-info/25 bg-info/10 text-info" : "border-border bg-muted text-muted-foreground"}`}>
-                        {term.locked ? "Lunas · Terkunci" : auto ? "Sisa otomatis" : "Belum dibayar"}
+                        {term.locked ? (term.partlyPaid ? "Dibayar Sebagian · Terkunci" : "Lunas · Terkunci") : auto ? "Sisa otomatis" : "Belum dibayar"}
                     </Badge>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -48,7 +48,7 @@ export function AmendPaymentTerms({ terms, percentages, currency, error, onChang
                     </div>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] tabular-nums text-muted-foreground">{percentages[index]?.toLocaleString("id-ID", { maximumFractionDigits: 2 })}% dari total PO</span>
+                    <span className="text-[11px] tabular-nums text-muted-foreground">{(auto && !(term.amount > 0)) || percentages[index] == null ? "-" : `${percentages[index].toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`} dari total PO</span>
                     {!term.locked && <Button type="button" variant="destructive" size="icon" className="size-8 rounded-md shadow-none" aria-label={`Hapus termin ${index + 1}`} onClick={() => onRemove(index)}><Trash2 className="size-4" /></Button>}
                 </div>
             </CardContent></Card>;

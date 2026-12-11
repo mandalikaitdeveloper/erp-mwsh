@@ -101,6 +101,8 @@ enum PurchaseOrderChangeType {
   PAYMENT_TERM_UNPAID
   PAYMENT_TERM_DOCUMENT_ADDED
   PAYMENT_TERM_DOCUMENT_REMOVED
+  PAYMENT_RECORDED
+  PAYMENT_CANCELLED
 }
 
 enum PurchaseOrderChargeType {
@@ -1893,6 +1895,7 @@ model PurchaseOrder {
   tracking_changes         PurchaseTrackingChange[]
   tracking_po_remark       PurchaseTrackingPoRemark?
   numbers                  PurchaseOrderNumber[]
+  payments                 PurchaseOrderPayment[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -2068,13 +2071,65 @@ model PurchaseOrderPaymentTerm {
   paid_at          DateTime?
   paid_by          String?
   sort_order       Int
+  // Termin tracking S1: `planned_amount*` keep the approved or amended plan; `amount*` hold the
+  // current allocation result; `paid_amount*` the part covered by active payments.
+  planned_amount     Decimal                      @default(0) @db.Decimal(18, 2)
+  planned_amount_idr Decimal                      @default(0) @db.Decimal(18, 2)
+  paid_amount        Decimal                      @default(0) @db.Decimal(18, 2)
+  paid_amount_idr    Decimal                      @default(0) @db.Decimal(18, 2)
   created_at       DateTime                       @default(now())
   updated_at       DateTime                       @updatedAt
   po               PurchaseOrder                  @relation(fields: [po_id], references: [id], onDelete: Cascade)
+  legacy_payments  PurchaseOrderPayment[]
 
   @@unique([po_id, sort_order])
   @@index([po_id, status])
   @@map("purchase_order_payment_terms")
+}
+
+enum PurchaseOrderPaymentRecordStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum PurchaseOrderPaymentSource {
+  MANUAL
+  LEGACY
+}
+
+/// One supplier payment of a PO, append-only: a cancel sets CANCELLED with a note, never a delete.
+/// Database CHECKs (added by hand in the migration SQL): amount > 0, amount_idr >= 0,
+/// status ACTIVE <=> cancelled_at/cancelled_by/cancel_note null, source LEGACY <=>
+/// legacy_term_id set <=> idempotency_key null.
+model PurchaseOrderPayment {
+  id              String                           @id @default(uuid())
+  slug            String                           @unique @db.VarChar(255)
+  po_id           String
+  amount          Decimal                          @db.Decimal(18, 2)
+  amount_idr      Decimal                          @db.Decimal(18, 2)
+  paid_on         DateTime                         @db.Date
+  note            String?                          @db.VarChar(500)
+  status          PurchaseOrderPaymentRecordStatus @default(ACTIVE)
+  source          PurchaseOrderPaymentSource       @default(MANUAL)
+  legacy_term_id  String?
+  first_term_slug String?                          @db.VarChar(255)
+  idempotency_key String?                          @db.Uuid
+  request_hash    String?                          @db.VarChar(64)
+  created_by      String                           @db.VarChar(100)
+  created_at      DateTime                         @default(now())
+  cancel_note     String?                          @db.VarChar(500)
+  cancelled_by    String?                          @db.VarChar(100)
+  cancelled_at    DateTime?
+  cancel_idempotency_key String? @db.Uuid
+  cancel_request_hash    String? @db.VarChar(64)
+
+  po          PurchaseOrder             @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  legacy_term PurchaseOrderPaymentTerm? @relation(fields: [legacy_term_id], references: [id], onDelete: Restrict)
+
+  @@unique([po_id, created_by, idempotency_key])
+  @@index([po_id, status, paid_on, created_at])
+  @@index([legacy_term_id])
+  @@map("purchase_order_payments")
 }
 
 enum PurchaseOrderTermDocumentType {

@@ -8,6 +8,7 @@ import { amendPurchaseOrder } from "../../../modules/application/purchase/po/ame
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
+import { markTermsPaidFixture } from "./payment/payment.fixture.js";
 
 // T8: the explicit charge choices on draft create, replace, financials, and amend (BR11, BR14,
 // BR17), and the amend key (BR7). AC8, AC11, AC14, AC17, AC26, AC33, AC34, AB5, and the AC20 rows.
@@ -516,7 +517,7 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
 
         test("422 VALIDATION_ERROR for a draft rule (a PAID term on the draft)", async () => {
             const draft = await create({ payment_terms: [{ percent_of_total: 100, due_date: new Date(Date.now() + 30 * 86_400_000) }] });
-            await prisma.purchaseOrderPaymentTerm.updateMany({ where: { po: { slug: draft.slug } }, data: { status: "PAID", paid_at: new Date(), paid_by: ACTOR } });
+            await markTermsPaidFixture((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true } })).id, ACTOR);
 
             const res = await send(writeToken, "PATCH", `/${draft.slug}/financials`, { expected_version: 1, no_additional_charges: true });
 

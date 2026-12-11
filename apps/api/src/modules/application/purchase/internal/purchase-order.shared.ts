@@ -7,6 +7,7 @@ import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { PURCHASE_ORDER_ERROR_CODE, type PurchaseOrderChargeBreakdownDTO, type PurchaseOrderChargeInputSchema } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
+import { allocatePurchaseOrderPayments } from "@erp/shared/purchase/po/payment/payment-allocation";
 import type { RequestUser } from "../../../../types/index.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, BadRequestError } from "../../../../lib/errors.js";
 import { derivePurchaseOrderStatusFromCoverage } from "./purchase.coverage.utils.js";
@@ -40,11 +41,58 @@ export function stalePurchaseOrder(): never {
     );
 }
 
-export const recalculatePaymentStatus = (
-    paidCount: number,
-    totalCount: number,
+/** BR9: the PO payment status follows amounts, never a term count. */
+export const paymentStatusByAmount = (
+    paidTotal: Prisma.Decimal,
+    termTotal: Prisma.Decimal,
 ): "UNPAID" | "PAID" | "PARTIALLY_PAID" =>
-    paidCount === 0 ? "UNPAID" : paidCount === totalCount ? "PAID" : "PARTIALLY_PAID";
+    paidTotal.lessThanOrEqualTo(0) ? "UNPAID" : paidTotal.greaterThanOrEqualTo(termTotal) ? "PAID" : "PARTIALLY_PAID";
+
+const isoDay = (value: Date): string => value.toISOString().slice(0, 10);
+
+/**
+ * Run the shared payment allocation over the terms and the active payments of a PO and write the result to the term rows
+ * (flow.md#allocation). The caller holds the PO row lock (D14) and sets `payment_status` and the version. Every writer of
+ * term amounts or payments calls this: payment create, payment cancel, and the amend (BR9, BR13).
+ */
+export const reallocatePurchaseOrderTerms = async (
+    tx: Prisma.TransactionClient,
+    po: { id: string; exchange_rate: Prisma.Decimal },
+): Promise<{ paymentStatus: "UNPAID" | "PAID" | "PARTIALLY_PAID"; paidTotal: Prisma.Decimal; termTotal: Prisma.Decimal }> => {
+    // One client runs the whole transaction: the reads go one after the other.
+    const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
+    const payments = await tx.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } });
+    const result = allocatePurchaseOrderPayments({
+        terms: terms.map((term) => ({ key: term.id, planned_amount: term.planned_amount.toFixed(2), planned_amount_idr: term.planned_amount_idr.toFixed(2) })),
+        payments: payments.map((payment) => ({
+            id: payment.id, source: payment.source, amount: payment.amount.toFixed(2), paid_on: isoDay(payment.paid_on),
+            created_at: payment.created_at.toISOString(), legacy_term_key: payment.legacy_term_id,
+        })),
+        exchange_rate: po.exchange_rate.toFixed(6),
+    });
+    if (result.unallocated_amount !== "0.00") {
+        throw new Error(`Payments of PO ${po.id} exceed the term total by ${result.unallocated_amount}`);
+    }
+    const paymentById = new Map(payments.map((payment) => [payment.id, payment]));
+    if (result.terms.length > 0) {
+        // One statement writes every term (D09). paid_at and paid_by follow the payment that closed the term.
+        const rows = result.terms.map((allocated) => {
+            const closer = allocated.closing_payment_id === null ? undefined : paymentById.get(allocated.closing_payment_id);
+            return Prisma.sql`(${allocated.key}::text, ${allocated.amount}::numeric, ${allocated.amount_idr}::numeric, ${allocated.paid_amount}::numeric, ${allocated.paid_amount_idr}::numeric, ${allocated.percent_of_total}::numeric, ${closer === undefined ? "UNPAID" : "PAID"}::"PurchaseOrderPaymentTermStatus", ${closer?.created_at.toISOString() ?? null}::timestamp, ${closer?.created_by ?? null}::text)`;
+        });
+        await tx.$executeRaw(Prisma.sql`
+            UPDATE purchase_order_payment_terms AS t
+            SET amount = v.amount, amount_idr = v.amount_idr, paid_amount = v.paid_amount, paid_amount_idr = v.paid_amount_idr,
+                percent_of_total = v.percent_of_total, status = v.status, paid_at = v.paid_at, paid_by = v.paid_by,
+                updated_at = NOW() AT TIME ZONE 'UTC'
+            FROM (VALUES ${Prisma.join(rows)}) AS v(id, amount, amount_idr, paid_amount, paid_amount_idr, percent_of_total, status, paid_at, paid_by)
+            WHERE t.id = v.id AND t.po_id = ${po.id}
+        `);
+    }
+    const paidTotal = payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0));
+    const termTotal = result.terms.reduce((sum, term) => sum.add(term.amount), new Prisma.Decimal(0));
+    return { paymentStatus: paymentStatusByAmount(paidTotal, termTotal), paidTotal, termTotal };
+};
 
 export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseOrderAction, PermissionKey>> = {
     FRAGRANCE: {
@@ -536,6 +584,7 @@ export type LockedPurchaseOrderRow = {
     exchange_rate_history_id: string | null;
     version: number;
     po_date: Date;
+    created_at: Date;
     expected_delivery_date: Date | null;
     notes: string | null;
     total_amount: Prisma.Decimal;
@@ -578,34 +627,13 @@ export type LockedPurchaseOrderItemRow = {
 
 const PURCHASE_ORDER_COLUMNS = `
     po.id, po.slug, po.po_number, po.supplier_id, po.source, po.status, po.currency,
-    exchange_rate, exchange_rate_date, po.exchange_rate_history_id, version, po_date, expected_delivery_date,
+    exchange_rate, exchange_rate_date, po.exchange_rate_history_id, version, po_date, po.created_at, expected_delivery_date,
     notes, total_amount, total_amount_idr, ordered_by, ordered_at,
     po.cancelled_by, po.cancelled_at, po.subtotal_amount, po.subtotal_amount_idr,
     po.supplier_payable_amount, po.supplier_payable_amount_idr,
     po.payment_status, po.destination_warehouse_id, po.created_by, supplier.source AS supplier_source,
     supplier.is_fragrance AS supplier_is_fragrance
 `;
-
-type LockedPaymentTerm = {
-    id: string; slug: string; po_id: string; percent_of_total: Prisma.Decimal;
-    due_date: Date; amount: Prisma.Decimal; amount_idr: Prisma.Decimal;
-    status: "UNPAID" | "PAID"; paid_at: Date | null; paid_by: string | null; sort_order: number;
-};
-
-export const lockPurchaseOrderPaymentTerm = async (
-    tx: Prisma.TransactionClient,
-    poId: string,
-    termSlug: string,
-): Promise<LockedPaymentTerm | null> => {
-    const rows = await tx.$queryRaw<LockedPaymentTerm[]>(Prisma.sql`
-        SELECT id, slug, po_id, percent_of_total, due_date, amount, amount_idr,
-               status, paid_at, paid_by, sort_order
-        FROM "purchase_order_payment_terms"
-        WHERE po_id = ${poId} AND slug = ${termSlug}
-        FOR UPDATE
-    `);
-    return rows[0] ?? null;
-};
 
 export async function lockPurchaseOrder(
     tx: Prisma.TransactionClient,
@@ -905,6 +933,7 @@ export const createChargesAndPaymentTerms = async (
             data: terms.map((term) => ({
                 slug: makeSlug("pot"), po_id: poId, percent_of_total: term.percentOfTotal,
                 due_date: term.dueDate, amount: term.amount, amount_idr: term.amountIdr,
+                planned_amount: term.amount, planned_amount_idr: term.amountIdr,
                 sort_order: term.sortOrder,
             })),
         });

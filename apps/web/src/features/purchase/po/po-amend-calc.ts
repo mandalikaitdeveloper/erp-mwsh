@@ -24,7 +24,8 @@ export function calculateAmendTotals(lines: readonly AmendCalcLine[], charges: r
 }
 
 // `input` keeps the raw text the user is typing (e.g. "1500,") so decimals survive re-renders.
-export type AmendTermRow = { slug?: string; amount: number; due_date: string; locked: boolean; input?: string };
+/** `locked`: the term holds an allocated payment (BR13). `partlyPaid`: locked, but not closed (only the last term can be). */
+export type AmendTermRow = { slug?: string; amount: number; due_date: string; locked: boolean; partlyPaid?: boolean; input?: string };
 
 export function rebalanceAmendTerms(terms: readonly AmendTermRow[], total: number, defaultDueDate: string): AmendTermRow[] {
     if (terms.length === 0) return [];
@@ -37,13 +38,17 @@ export function rebalanceAmendTerms(terms: readonly AmendTermRow[], total: numbe
     return terms.map((term, index) => (index === lastUnlocked ? { ...term, amount: round2(total - others) } : term));
 }
 
-export function summarizeAmendTerms(terms: ReadonlyArray<{ amount: number; locked: boolean }>, total: number): { paidTotal: number; percentages: number[]; error: string | null } {
+export function summarizeAmendTerms(terms: ReadonlyArray<{ amount: number; locked: boolean }>, total: number): { paidTotal: number; percentages: Array<number | null>; error: string | null } {
     const paidTotal = round2(terms.filter((term) => term.locked).reduce((sum, term) => sum + term.amount, 0));
-    const percentages = terms.map((term) => (total > 0 ? round2((term.amount / total) * 100) : 0));
+    // A payable below the paid total has no valid split: every percent is null (shown as "-").
+    const percentages = terms.map((term) => (total < paidTotal ? null : total > 0 ? round2((term.amount / total) * 100) : 0));
     const lastUnlocked = terms.reduce((last, term, index) => (term.locked ? last : index), -1);
+    // FQ01: every unlocked term must be above 0, not only the one that absorbs the change.
+    const nonPositive = terms.findIndex((term) => !term.locked && term.amount <= 0);
     const error = terms.some((term) => !Number.isFinite(term.amount)) ? "Nominal termin tidak valid"
-        : total < paidTotal ? "Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar"
-        : lastUnlocked >= 0 && (terms[lastUnlocked]?.amount ?? 0) <= 0 ? "Nominal termin melebihi tagihan supplier"
+        : total < paidTotal ? "Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar."
+        : nonPositive === lastUnlocked && nonPositive >= 0 ? "Termin terakhir yang belum dibayar harus lebih dari 0."
+        : nonPositive >= 0 ? "Nominal termin yang belum dibayar harus lebih dari 0."
         : null;
     return { paidTotal, percentages, error };
 }

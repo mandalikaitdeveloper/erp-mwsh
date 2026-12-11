@@ -16670,9 +16670,9 @@
               "response": []
             },
             {
-              "name": "Unpay PO Payment Term",
+              "name": "Record PO Payment",
               "request": {
-                "method": "PATCH",
+                "method": "POST",
                 "header": [
                   {
                     "key": "Authorization",
@@ -16686,7 +16686,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/payment-terms/{{purchase_payment_term_slug}}/unpay",
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/payments",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -16696,21 +16696,64 @@
                     "purchase",
                     "po",
                     "{{purchase_po_slug}}",
-                    "payment-terms",
-                    "{{purchase_payment_term_slug}}",
-                    "unpay"
+                    "payments"
                   ]
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": 2,\n  \"reason\": \"Kesalahan input pembayaran\"\n}",
+                  "raw": "{\n  \"amount\": \"2000.00\",\n  \"paid_on\": \"2026-12-11\",\n  \"note\": \"Transfer termin 1\",\n  \"expected_version\": 2,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "Batalkan status PAID pada payment term secara transaksional. Requires purchase:po:{category}:pay. Body strict; reason 1–500 karakter. Returns 200, 400, 403, 404, 409, or 422 (DRAFT domain rule)."
+                "description": "Catat satu pembayaran supplier dengan nominal; server mengalokasikan ke termin terbuka paling awal (lebih bayar melunasi termin berikutnya, kurang bayar pindah ke termin berikutnya). Requires purchase:po:{category}:pay. Body strict; amount > 0 dengan 2 desimal, maksimum sisa pembayaran PO; paid_on tidak setelah hari ini. Returns 201 with the PO detail and recorded_payment (slug, first_term_slug), 401, 403, 404, 409 (STALE_PURCHASE_ORDER_VERSION, idempotency key with another payload, or PAYMENT_TOTAL_EXCEEDED), or 422 (paid_on after today or before the PO creation day). A replay with the same key and payload returns 201 with the current detail and the stored recorded_payment."
+              },
+              "response": []
+            },
+            {
+              "name": "Cancel PO Payment",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/payments/{{purchase_payment_slug}}/cancel",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "payments",
+                    "{{purchase_payment_slug}}",
+                    "cancel"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"note\": \"Salah nominal\",\n  \"expected_version\": 3,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Batalkan satu pembayaran dengan catatan; semua termin dihitung ulang dari pembayaran yang tersisa. Requires purchase:po:{category}:pay. Body strict; note 1-500 karakter. Returns 200 with the PO detail (a replay with the same key and note returns 200 with the current detail), 401, 403, 404 (payment of another PO), 409 (STALE_PURCHASE_ORDER_VERSION, PAYMENT_ALREADY_CANCELLED for another key, or IDEMPOTENCY_CONFLICT), or 422."
               },
               "response": []
             },
