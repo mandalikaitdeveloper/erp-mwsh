@@ -32,6 +32,7 @@ const checkDataMock = vi.fn<() => Promise<boolean>>();
 vi.mock("@/features/qc/incoming/use.incoming", () => import("./incoming-hooks.stub"));
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useActionTrackingDocumentDelete: () => ({ ready: false, isPending: false, remove: vi.fn() }),
+    useFormTrackingProduction: () => ({ mutate: productionMutate, isPending: false }),
     trackingShipmentIdentity: (scope: string, poSlug: string, shipmentSlug?: string) => JSON.stringify([scope, poSlug, shipmentSlug ?? null]),
     useTrackingDetail: () => detailState,
     useTrackingShipments: () => shipmentsState,
@@ -92,14 +93,23 @@ const shipmentSheetProps = vi.hoisted(() => ({
     onOpenChange: undefined as ((open: boolean) => void) | undefined,
 }));
 const realSheetMode = vi.hoisted(() => ({ enabled: false }));
-vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", () => ({
-    TrackingProductionDialog: ({ item, liveItem, capabilities, onReload }: { item: { slug: string; rm: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> }) => (
-        <div role="dialog" aria-label="Progres Produksi" data-live-item={liveItem?.slug ?? "none"}>
-            {item.rm.name}{capabilities.mode === "CORRECTION" ? " koreksi" : ""}
-            <button type="button" onClick={() => { reloadSpy(onReload(item.slug)); }}>Muat ulang item</button>
-        </div>
-    ),
-}));
+const realDialogMode = vi.hoisted(() => ({ enabled: false }));
+const productionMutate = vi.hoisted(() => vi.fn<(variables: unknown, options: { onSuccess?: () => void; onSettled?: () => void }) => void>());
+vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/features/purchase/tracking/components/tracking-production-dialog")>();
+    return {
+        TrackingProductionDialog: (props: { item: { slug: string; rm: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> } & Record<string, unknown>) => {
+            const { item, liveItem, capabilities, onReload } = props;
+            if (realDialogMode.enabled) return <actual.TrackingProductionDialog {...(props as unknown as React.ComponentProps<typeof actual.TrackingProductionDialog>)} />;
+            return (
+                <div role="dialog" aria-label="Progres Produksi" data-live-item={liveItem?.slug ?? "none"}>
+                    {item.rm.name}{capabilities.mode === "CORRECTION" ? " koreksi" : ""}
+                    <button type="button" onClick={() => { reloadSpy(onReload(item.slug)); }}>Muat ulang item</button>
+                </div>
+            );
+        },
+    };
+});
 vi.mock("@/features/purchase/tracking/components/tracking-remark-dialog", () => ({
     TrackingRemarkDialog: ({ open, remark }: { open: boolean; remark: { text: string } | null }) =>
         open ? <div role="dialog" aria-label="Ubah Keterangan" data-remark={remark?.text ?? ""} /> : null,
@@ -208,6 +218,8 @@ beforeEach(() => {
     shipmentSheetProps.onRefreshResult = undefined;
     shipmentSheetProps.onOpenChange = undefined;
     realSheetMode.enabled = false;
+    realDialogMode.enabled = false;
+    productionMutate.mockReset();
 });
 
 describe("TrackingDetail header and actions", () => {
@@ -655,6 +667,35 @@ describe("TrackingDetail items", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
         expect(screen.getByText("Kendala: Menunggu bahan")).toBeTruthy();
+    });
+
+    test("shows start, days and the estimated finish of the production (BR17, BR18)", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem({ production: { ...trackingItem().production, planned_start_date: "2027-03-05T00:00:00.000Z", planned_finish_date: "2027-04-04T00:00:00.000Z", production_days: 30 } })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText(/Mulai 05 Mar 2027 · 30 hari · ETA 04 Apr 2027/)).toBeTruthy();
+    });
+
+    test("AC36: an auto-started item shows the badge Cek Produksi, and the badge is gone after the production save", async () => {
+        realDialogMode.enabled = true;
+        const checking = trackingItem({ production: { ...trackingItem().production, check_required: true } });
+        detailState = ok(parseDetail({ items: [checking] }));
+        // The save succeeds; the detail refetch that follows answers check_required false.
+        productionMutate.mockImplementation((_variables, options) => {
+            detailState = ok(parseDetail({ items: [trackingItem()] }));
+            options.onSuccess?.();
+            options.onSettled?.();
+        });
+        const view = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Cek Produksi")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(productionMutate).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Progres Produksi Supplier" })).toBeNull());
+        // The mocked query hook is not reactive: render the page again as the query observer does after the refetch.
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByText("Cek Produksi")).toBeNull();
     });
 
     test("opens the production dialog for a writer and offers no edit button to a reader (AC8)", () => {

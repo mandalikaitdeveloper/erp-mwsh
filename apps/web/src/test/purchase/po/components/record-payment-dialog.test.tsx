@@ -139,6 +139,19 @@ describe("RecordPaymentDialog save", () => {
         expect(useFormPayment).toHaveBeenCalledWith("po-new", onRefreshResult);
     });
 
+    test("BR29: tells the page once after a confirmed save, and not after a failed one", async () => {
+        const onRecorded = vi.fn();
+        submit.mockResolvedValueOnce({ sent: false, reason: "blocked" });
+        render(<Provider store={store}><RecordPaymentDialog open onOpenChange={vi.fn()} po={po()} onRecorded={onRecorded} /></Provider>);
+        type("2.000");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+        expect(onRecorded).not.toHaveBeenCalled();
+        submit.mockResolvedValue({ sent: true, response: po() });
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(onRecorded).toHaveBeenCalledTimes(1));
+    });
+
     test("sends the wire body once and closes with the success toast", async () => {
         submit.mockResolvedValue({ sent: true, response: po() });
         const onOpenChange = renderDialog();

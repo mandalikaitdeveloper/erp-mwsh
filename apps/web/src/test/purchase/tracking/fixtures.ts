@@ -8,6 +8,8 @@ export const production = (overrides: Record<string, unknown> = {}) => ({
     stage: "IN_PRODUCTION",
     planned_start_date: "2026-11-01T00:00:00.000Z",
     planned_finish_date: "2026-11-20T00:00:00.000Z",
+    production_days: null,
+    check_required: false,
     actual_start_date: "2026-11-02T00:00:00.000Z",
     actual_finish_date: null,
     blocker_note: null,

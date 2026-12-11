@@ -155,10 +155,10 @@ belong to `fe-s3` only.
 - Team mode: team (`docs/team.md` at `origin/main`)
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-12-11-termin-tracking-s2.md` (black box AC16–AC24, AC35, AC36, AC42; white box BR14–BR20, BR29, BR30) and `docs/qa/2026-12-11-termin-tracking-s3.md` (black box AC25–AC34, AC43, AC44; white box BR21–BR28; AB4 tracking part)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Contract SHA: `a511567f5` (40fe7e077 + CHECK fix)
+- Fork SHA (track worktrees start here): `a511567f5`; branch `feature/purchase-termin-tracking-s3` created at it
+- Base commit: `861dfa368`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): Redis `redis-server --port 6384` (no persistence). contract (`Purchase-Flow`): dev `flamboyan_ptt2_contract` (clone of `flamboyan`), test `flamboyan_ptt2_contract_test`, Redis 6384 index 0 / 1, API 3120. be-s2 (`Purchase-Flow-s2-be`): `flamboyan_ptt2_s2be` (clone), `_test`, index 2 / 3, API 3121. be-s3 (`Purchase-Flow-s3-be`): `flamboyan_ptt2_s3be` (clone), `_test`, index 4 / 5, API 3122. fe-s2 (`Purchase-Flow-s2-fe`), fe-s3 (`Purchase-Flow-s3-fe`): Vitest only, Vite 3130 / 3131. Parallel suite (`bun run --cwd apps/api test`): test Redis 6380 with its run lock, one runner at a time, at integration only
 
 ## GitHub
 
@@ -180,3 +180,8 @@ Filled by `github-tracking` after the approval.
 | review-PLAN | r2 | codex:gpt-6-luna high (P1 delta) | df2c66d62 | same | APPROVED, 0 open | `docs/reviews/2026-12-11-termin-tracking-s2s4-plan-r2-P1.md` |
 | self-review ARC | – | Mikael (claude:opus-5-5) | df2c66d62 | plan checklist; `references/plan-checks.md` (L115 operation enum callers N2, L212 additive lock N1, L246 removals T26/T40, L230 last fe tasks, L290 n/a) | pass | this plan |
 | start bundle | – | user (Mikael) | bd9dfd568 | docs + plans + A14–A20 approved; mode 1; executors as the S1 roster | approved | user answer 2026-12-11 |
+| contract | T4 phase A | Mikael (claude:sonnet), Orca ctx_e003f2112fe5 | 861dfa368 → (uncommitted) | schema edit; `prisma validate` | checkpoint | migration name `tracking_days` |
+| contract | T4 phase B | Mikael (claude:sonnet), Orca ctx_677ed17fade0 | 861dfa368 → 40fe7e077 | `migrate diff` by the orchestrator (4 unintended DROPs removed by the worker); migrate deploy dev + test; test:migration 600 pass; shared bun test 439 pass; shared gate 2439 pass; check:parity 0 error; turbo typecheck api pass, web 3 expected TS2741 (N2) | succeeded | deviation: shared schema edited before its tests (no RED run recorded) |
+| contract | T4 fix | Mikael (claude:sonnet), Orca ctx_e0294f6b245a | 40fe7e077 → a511567f5 | coherence CHECKs refuse days without the computed date (worker note b, accepted); RED 2 fail then test:migration 602 pass | succeeded | deviation: the worker used psql on `flamboyan_ptt2_contract_test` (forbidden); the orchestrator dropped and recreated that database and redeployed |
+| fan-out | O5 | orchestrator | a511567f5 | worktrees s2-be, s2-fe, s3-be, s3-fe; env per track; migrate deploy; API build | launched | Orca ctx_ec5faf65fe43 (be-s2), ctx_62c33bf678b6 (fe-s2), ctx_980c0b0144c9 (be-s3), ctx_dab47ace9690 (fe-s3) |
+
