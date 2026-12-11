@@ -121,7 +121,7 @@ the routes mount under the existing `po.route.ts` → `payment-term.route.ts`.
 - Team mode: team (`docs/team.md` at `origin/main`)
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-12-11-termin-tracking-s1.md` (black box AC1–AC15, white box BR1–BR13, AB1–AB3, AB5)
-- Contract SHA: `PENDING`
+- Contract SHA: `250939525`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `bdd3650b8`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): feature Redis `redis-server --port 6383` (6379 has no free index; other worktrees use 6381, 6382). contract (feature worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Purchase-Flow`): dev `flamboyan_ptt_contract` (clone of the dev database, 103 `PAID` terms), test `flamboyan_ptt_contract_test`, Redis 6383 index 0 dev / 1 test, API 3110. be (`/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Purchase-Flow-be`): dev `flamboyan_ptt_be` (clone), test `flamboyan_ptt_be_test`, Redis 6383 index 2 dev / 3 test, API 3111. fe (`/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Purchase-Flow-fe`): no database (Vitest only), Vite 3112. Parallel suite (`bun run --cwd apps/api test`): test Redis 6380 with its run lock, one runner at a time; owner order be, then the orchestrator in O7
@@ -149,3 +149,9 @@ Filled by `github-tracking` after the approval.
 | review-PLAN | r2 A | codex:gpt-6-luna high | `d19cfa922` | delta `62d774e58..d19cfa922` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-plan-r2-A.md` |
 | review-PLAN | r2 B | codex:gpt-6-luna high | `d19cfa922` | delta `62d774e58..d19cfa922` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-plan-r2-B.md` |
 | start-bundle | – | user (Mikael) | `6643d0007` | AskUserQuestion | approved, mode 1 | design `docs/modules/purchase/termin-tracking/` + this plan |
+| execute | T4 phase A | claude:sonnet (ARC Mikael, Orca ctx_caf62584420a) | `ce908128a` → uncommitted schema | `bunx prisma validate` | checkpoint | `/tmp/purchase-termin-tracking/wait-t4a.json` |
+| migrate-create | T4 | claude:opus-5-5 (orchestrator) | schema → `20261211120000_po_payment_ledger` | `prisma migrate diff --from-config-datasource` (non-interactive, L085) | 0 | diff held 4 unintended DROPs; worker removed them in phase B |
+| execute | T4 phase B | claude:sonnet (ARC Mikael, Orca ctx_2f686b48fd49) | → `7e1326b65` | migrate deploy dev/test, `test:migration` 558 pass, shared gate 2409 pass, parity 0, tsc api only N4 | succeeded | `/tmp/purchase-termin-tracking/report-T4.txt` |
+| fix | T4 fix 1 | claude:sonnet (ARC Mikael, Orca ctx_617bf9068c10) | `7e1326b65` → `250939525` (amend) | zero-amount term CHECK and LEGACY insert; `test:migration` 559 pass, shared gate 2410 pass, parity 0 | succeeded | orchestrator finding; lesson L527 |
+| verify | T4 | claude:opus-5-5 (orchestrator) | `250939525` | `bun test src/purchase/po/payment` rerun; SQL read (no DROP) | 0 | 17 pass before the fix; SQL lines 89, 114 checked |
+| hand-off | T6 | claude:opus-5-5 (ARC Mikael) | `250939525` | – | done | Contract SHA `250939525`; N4: `purchase-order.mapper.shared.ts:571` TS2322 (BE T7); `po-timeline.tsx:15` labels (FE T13, no type error: map not exhaustive) |
