@@ -1,0 +1,283 @@
+# PO and QC on items (item slice S4)
+
+Status: ready (2026-12-11). Not designed. Not approved.
+Owner modules: backend `apps/api/src/modules/application/purchase/` (po, candidates, amend, approval, suppliers,
+prodev-source, internal, tracking), `apps/api/src/modules/application/qc/` (incoming, issue, internal),
+`apps/api/src/modules/integration/purchase-order/` (removed, BR19), `apps/api/src/modules/application/forecast/rm/internal/rm-open-po.shared.ts`;
+contract `packages/shared/src/purchase/`, `packages/shared/src/qc/`, `packages/shared/src/integration/purchase-order/`;
+frontend `apps/web/src/features/purchase/`, `apps/web/src/features/qc/`
+Base path: `/api/app/purchase/po`, `/api/app/purchase/tracking`, `/api/app/qc/incoming`, `/api/app/qc/issue`
+Branch: `feature/item-s4-po-qc` (from `staging` 565379fea)
+Job: item slice S4, order 3 of the module moves ([item slices → Principle and order](../../item/slices-todo.md#principle-and-order-user-2026-12-07)). Data model: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md).
+
+## Purpose
+
+A Purchase Order buys items, not `raw_materials`. Item Work Orders of RM Recommendation become PO candidates.
+The arrival posts to the item stock ledger. The existing module, routes, menu, and screens change in place on
+`staging`. Production gets the change only at the final release, after the release gate comparison.
+
+## Problem and impact
+
+- **Problem.** After S3b, RM Recommendation writes item Work Orders, but Purchase reads only Work Orders with an
+  empty `item_id` (`candidates.service.ts:333`, "not a candidate until S4"). A PO line holds `rm_id`
+  (`schema.prisma:2120`). The QC arrival posts to `rm_stocks` and `fg_stocks` through the old ledger
+  (`incoming.service.ts:1087-1100`). Item stock never grows from a purchase, and Open PO of an item is 0
+  (rm-items BR9). A PO line has one unit only: the RM unit as text (`rm_uom_snapshot`). A supplier that sells by
+  ROLL while the stock is in PCS cannot be ordered in its own unit.
+- **Who has it.** Purchasing staff (Kandidat WO, PO draft, approval, amend, PO Tracking and shipments), approvers,
+  the warehouse (`Terima Fisik`), QC staff (count, decision, goods issue), and PPIC planners (Open PO).
+- **Outcome.** A buyer turns an item Work Order into a PO line, picks the purchase unit of the line, and sends the
+  PO. Purchasing records the shipment. The warehouse receives it, and the item stock grows in the item unit.
+  RM Recommendation counts the open quantity of item PO lines.
+- **Success signal.** On `staging`, an item Work Order goes Kandidat WO → PO → approval → shipment →
+  `Terima Fisik` → QC count → item stock, and RM Recommendation shows its Open PO until the receipt. On a production
+  clone after the S12 migration script, open PO quantity per SKU and month equals the `main` build, except the
+  intended differences below (release gate, decision item 8).
+- **Delivery.** Two PRs into `staging` (user, 2026-12-11):
+  - **S4-1 PO.** One migration for the whole key chain (PO line, QC incoming item, QC lot). PO, Kandidat WO,
+    allocation, approval, amend, supplier comparison, PO Tracking and shipment, the purchase unit, Open PO in
+    RM Recommendation, and the removal of the integration purchase order (BR19).
+  - **S4-2 QC.** `Terima Fisik`, QC count, decision, reject, goods issue, return, loan settlement, and their
+    corrections on item lots, posted to the item stock ledger; the sampling unit by id.
+  - Between S4-1 and S4-2, a shipment of an item PO line creates no QC incoming that can be received (BR22).
+- **Non-goals.**
+  - The old QC flow (HOLD in a QC Warehouse, count, decision, `Penyerahan RM` handover) and the paired RM → FG
+    handover. Item arrivals use only the direct receipt flow (arrival-document BR20). The handover module keeps
+    the old `rm_id` rows until S5 and S12.
+  - The old PO receipt endpoint and its reversal (`receipt.service.ts:188-513`): replay of receipts made before the
+    QC cutover only. Old rows, untouched.
+  - Prodev and Forecast Discontinue Work Orders (`rm_id`) to PO: they stop on `staging` until S9 (BR4).
+  - A purchase unit stored on the supplier row (`item_suppliers`), a default purchase unit, and rounding of the
+    recommendation to a purchase unit (user, 2026-12-11: option A).
+  - Any change to `raw_materials`, `supplier_materials`, `rm_stocks`, `fg_stocks`, and `stock_movements`.
+    Removed in S12.
+  - The S12 migration script and the comparison tool (own job).
+  - Organization isolation (open decision S09).
+- **Affected modules and data.** Tables re-keyed (BR2): `purchase_order_items`, `qc_incoming_items`, `qc_lots`.
+  Readers and writers by `po_item_id` only (no key change): `po_work_order_allocations`, `purchase_receipt_items`,
+  `purchase_tracking_shipment_items`, `purchase_tracking_productions`, `purchase_reject_followups`,
+  `purchase_order_changes`, `qc_issue_items`. `purchase_approval_corrections.anchor_rm_id` stays for old rows.
+  Readers on items: `items`, `item_suppliers`, `unit_conversions` and levels, `rm_work_orders` item rows (S3b),
+  `item_stock_balances` and `item_stock_movements` (ADR 0023).
+
+### Weak points of the request
+
+1. **The largest slice so far.** 43 of 87 purchase API test files and 7 QC fixtures use `rm_id`; 86 test files use
+   `rm_slug`. About 40 web purchase files and 15 web QC files read `rm`. Mitigation: two PRs (user, 2026-12-11). [Certain]
+2. **One migration for three tables.** The composite keys carry `rm_id`: `purchase_order_items @@unique([id, po_id, rm_id])`
+   (`schema.prisma:2134`) → `qc_incoming_items_po_item_fkey` (`:3423`) → `qc_lots_incoming_item_fkey` (`:3466`).
+   S4-1 must change all three, also when the QC code moves in S4-2. [Certain]
+3. **A unit per PO line breaks the one-line rule.** `@@unique([po_id, rm_id])` (`schema.prisma:2131`) allows one
+   line per RM per PO. Two lines of one item in two units need a key with the unit. [Certain]
+4. **Price per unit is not proportional.** The user said a price per unit can differ ("per unit bisa beda harga").
+   The master price on `item_suppliers` is one price per item, with no unit. A comparison or a "sync master
+   price" from a line in another unit can write a wrong master price (Q8). [Certain]
+5. **A conversion can give a fraction.** `5000 KG = 150 PACK` gives 1 PACK = 33.333… KG. The ledger takes 2
+   decimals for RM and whole numbers for FG (`item-stock-ledger.ts:399-402`). A rounding rule is needed (Q7). [Certain]
+6. **`staging` stops in parts.** Old PO rows (dev: 122 open POs) vanish from PO screens on `staging` until S12
+   fills `item_id` (BR3). Prodev and Discontinue Work Orders cannot reach a PO until S9. Between S4-1 and S4-2,
+   item lines cannot be received. Production does not see this (D5). [Certain]
+7. **Frozen compat shapes.** `packages/shared/src/purchase/po/compat-main/*.frozen.ts` and
+   `compat-pre-discount/*.frozen.ts` parse new PO responses. The `rm` object shape must stay parseable, or the
+   compat test fails. [Certain]
+8. **No wire baseline for the integration purchase order.** Only `forecast-group.baseline.test.ts` exists.
+   Closed: the user removes the endpoint in S4-1 (BR19), so no baseline is needed. A client that still calls it
+   gets 404. [Certain]
+
+## Codebase findings
+
+- Exists: PO line `PurchaseOrderItem` (`schema.prisma:2094-2139`): `rm_id` NOT NULL (Restrict), snapshots
+  `rm_code_snapshot`, `rm_name_snapshot`, `rm_uom_snapshot` (text unit), `ordered_qty`, `cancelled_qty`,
+  `manual_qty` (18,2), `unit_price` (20,4), `line_total`, `line_total_idr`. No line discount; DISCOUNT is a PO
+  charge (`:116`, `:2159`). [Certain]
+- Exists: PO write path `po.service.ts`: `lockDraftResources` locks `raw_materials` and `supplier_materials` and
+  derives fragrance from the single active preferred supplier (`:1066-1157`); Work Order must match the line RM
+  (`:1021`); one active PO per RM per month (`findActivePoByRm`, `assertNoActivePoLineForRm`, `:1294-1355`); line
+  insert writes `rm_id` and snapshots (`:1395-1398`); `sync_master_price` writes `supplier_materials.unit_price`
+  (`:1431-1441`; amend `amend.service.ts:267-400`). The master price is optional for completeness: BR6 compares only
+  when the link currency equals the PO currency (`po.service.ts:1236-1262`). [Certain]
+- Exists: Kandidat WO reads open `rm_work_orders` (DRAFT or APPROVED) with `item_id IS NULL`, a live RM, and an
+  active preferred `supplier_materials` row (`candidates.open-work-orders.shared.ts:10-28`,
+  `candidates.units.shared.ts:58-60`); sign-off stage filter (`candidates.units.shared.ts:117`); buckets fragrance,
+  local, import from the preferred supplier (`candidates.route.ts:47-75`, `:rm_slug`). [Certain]
+- Exists: allocation `po_work_order_allocations` (`schema.prisma:2232-2249`): `work_order_id`, `po_item_id`,
+  `allocated_qty`, `cancelled_qty`. Other readers: `recommendation-stage.shared.ts:196-206`,
+  `rm-forecast.service.ts:290,366,592`, `rm-forecast.reset.shared.ts:35`, `discontinue/material/material.service.ts:211`. [Certain]
+- Exists: item Work Orders since S3b: `rm_work_orders.item_id`, `item_type`, CHECK one owner, item rows GENERAL
+  only, partial unique `rm_work_orders_general_item_period_key` (`schema.prisma:1077-1128`). [Certain]
+- Exists: approval correction anchor `anchor_rm_id` (`approval.service.ts:433-447`); the anchor group is removed on
+  items (rm-items BR12). [Certain]
+- Exists: supplier comparison per RM via `supplier_materials` (`suppliers.service.ts:57-103`). [Certain]
+- Exists: PO Tracking reads snapshots, `rm.slug`, `rm.paired_fg` (`tracking.service.ts:99-104,150-153`,
+  `tracking.shared.ts:61-65,198-221`). [Certain]
+- Exists: direct receipt flow (arrival-document BR12–BR21, shipment-arrival BR1–BR23, `staging` #889): the shipment
+  save with a document creates an `AWAITING_RECEIPT` incoming; `Terima Fisik` posts GOOD at the destination;
+  QC count, REJECT, and goods issue adjust GOOD at the destination; nothing posts on the QC Warehouse; no handover.
+  Every arrival after that release uses it (BR20). Destination: one STANDARD RAW_MATERIAL Warehouse per shipment
+  (BR12); per item, a Kertas Tester RM with an active paired FG may take a STANDARD FINISH_GOODS Warehouse and then
+  posts the paired FG (BR13, BR15; `incoming-arrival.shared.ts:168-245`, `direct-stock.shared.ts:24-57`). [Certain]
+- Exists: every QC posting uses the old `postStockEntries` (`lib/stock-ledger.ts:270`) with `entity_type` RM or FG
+  and a `period_month` (`incoming.service.ts:1087-1902`, `issue.service.ts:282-292`). `postItemStockEntries`
+  (`lib/item-stock-ledger.ts:291`) has callers only in warehouse modules. It supports HOLD, has no month, checks
+  the item type, FG whole numbers, and RM 2 decimals (`:399-402,499`). It has no rule on the Warehouse type. [Certain]
+- Exists: `PurchaseReceiptItem.stock_movement_id` → old `StockMovement` (`schema.prisma:2484`). An item posting
+  has no link column there yet. [Certain]
+- Exists: QC sampling BR7 compares the unit text with `PCS` (`sampling-plan.calc.utils.ts:115-117`); the unit is
+  `uom_snapshot ?? raw_materials.unit.name` (`qc/internal/lot-unit.shared.ts:11,23-28`).
+  `docs/modules/qc/sampling-standard/flow.md` → Notes for S4: store the item unit id and compare the id. [Certain]
+- Exists: Open PO for RM Recommendation = `fetchOpenPoQuantityMap` on `purchase_order_items.rm_id`
+  (`forecast/rm/internal/rm-open-po.shared.ts:16-108`); item Open PO is 0 (rm-items BR9). [Certain]
+- Exists: integration purchase order item shape `rm { slug, code (rm_code_snapshot ?? barcode), name, uom, category }`
+  plus `ordered_qty`, `cancelled_qty`, `received_qty`, `missing_qty`, `open_qty`, `expected_delivery_date`
+  (`integration/purchase-order/purchase-order.service.ts:84-90`; strict schema
+  `packages/shared/src/integration/purchase-order/purchase-order.schema.ts:31-46`). No price fields. No baseline. [Certain]
+- Exists: `Item` (`schema.prisma:4252-4327`: `sku`, `type`, `unit_id`, `unit_conversion_id`, `plan_purchase` FG only,
+  `status`); `ItemSupplier` (`:4413-4437`: no unit; unique `(item_id, supplier_id)`; one preferred per item);
+  `UnitConversion` and `UnitConversionLevel` (`:4342`, `:4364`). Conversion helper `quantityInItemUnit`
+  (`packages/shared/src/lib/unit-ratio.ts:145`). Unit conversion is not used in purchase or QC today. [Certain]
+- Exists: web PO line picker reads the old RM list (`po-line-editor.tsx:10,68,247`, `features/inventory/rm/use.rm.ts:293`). [Certain]
+- Dev data (local `flamboyan`, `main` schema, 2026-12-11): 607 PO lines; 123 POs (15 DRAFT, 47 ORDERED,
+  14 PARTIALLY_RECEIVED, 46 RECEIVED, 1 CANCELLED); 77 paired RM; 0 `qc_incoming_items`. 2026-12-07 check: 605 of
+  607 lines use the RM unit; no PO holds one RM on two lines. [Certain]
+- Practice: ADR 0029 (same table, second key; readers filter); ADR 0023 (live balance, post at posting time, no
+  back-dating). [Certain]
+- Practice: SAP MM keeps an order unit per PO line beside the base unit, with the conversion stored on the line;
+  goods receipt posts the base unit (SAP Help, "Units of Measure in Purchasing",
+  <https://help.sap.com/docs/SAP_S4HANA_ON-PREMISE> → Materials Management → Purchasing → Order Unit). [Likely]
+- Practice: Parallel Change (expand → migrate → contract), Martin Fowler,
+  <https://www.martinfowler.com/bliki/ParallelChange.html>. S4 is expand + migrate; S12 contracts. [Certain]
+
+## Intended differences (for the release comparison)
+
+| # | Old (`main`, RM) | New (`staging`, items) | Source |
+|---|---|---|---|
+| ID1 | A PO line has the RM unit (text) only | A PO line has a unit: the item unit or a unit of its conversion; quantities and price in that unit; Open PO and stock in the item unit | User, 2026-12-11 (option A) |
+| ID2 | One line per RM per PO | One line per item and unit per PO | Follows ID1 |
+| ID3 | A Kertas Tester RM paired with an FG posts the paired FG at an FG destination | An FG item with "Rencanakan Pembelian" is bought and posted as itself | D14; user, 2026-12-11 (D13) |
+| ID4 | Arrival posts `rm_stocks` / `fg_stocks` with a month | Arrival posts the item stock ledger, no month | ADR 0023 |
+| ID5 | Prodev and Discontinue Work Orders reach a PO | Not until S9 | User, 2026-12-11 |
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | A PO line buys one item: an RM item, or an FG item with "Rencanakan Pembelian", not in Trash. An old RM, and an FG item without the flag, are refused | rm-items BR1; item purchase BR1 | service | draft |
+| BR2 | `purchase_order_items`, `qc_incoming_items`, and `qc_lots` keep their rows. Each gets `item_id` and `item_type`. Old rows keep `rm_id` with an empty `item_id`. The composite keys of the chain carry the owner key. The migration writes no row | ADR 0029; user, 2026-12-08 | DB | draft |
+| BR3 | Every PO, Kandidat WO, PO Tracking, shipment, QC incoming, QC lot, goods issue, Open PO, and integration read uses rows with an `item_id` only. Old rows never show, count, lock, or change on `staging` until S12 | ADR 0029 decision 6; user, 2026-12-11 (Q2) | service | draft |
+| BR4 | Kandidat WO lists open item Work Orders (DRAFT or APPROVED, signed stage as today). Prodev and Discontinue Work Orders (`rm_id`) are not candidates and cannot be allocated until S9 | rm-items BR15; user, 2026-12-11 | service | draft |
+| BR5 | Bucket of an item candidate and the PO category: from the preferred `item_suppliers` row (fragrance supplier → fragrance; else LOCAL or IMPORT). An item without one active preferred supplier is not a candidate | Old rule, key change only (`candidates.open-work-orders.shared.ts:10-28`) | service | draft |
+| BR6 | Every PO line holds a unit: the item unit, or a unit of the item's unit conversion. A unit outside it is refused (unit conversion BR6). Ordered, cancelled, and manual quantity, unit price, and line total are in the line unit | User, 2026-12-07, 2026-12-11 (option A) | contract + service | draft |
+| BR7 | A PO holds at most one line per item and unit. Two units of one item are two lines | Follows BR6 | DB unique | draft |
+| BR8 | Every quantity of the line in the item unit = line quantity × the conversion factor of the line unit (unit conversion BR5). Allocation to Work Orders, Open PO, and stock postings use the item unit | User, 2026-12-11 (Q6) | service | draft |
+| BR9 | Shipment, `Terima Fisik`, QC count, REJECT, goods issue, and their screens use the line unit. The posting to the item stock ledger converts to the item unit (BR8) | User, 2026-12-11 (Q6) | service + UI | draft |
+| BR10 | A candidate added to a PO creates a line in the item unit with the open Work Order quantity. The buyer may change the unit and the quantity by hand. No default purchase unit exists | User, 2026-12-11 (Q8) | service + UI | draft |
+| BR11 | One active PO per item per month (old BR-1 rule, key change only). Lines of one item in two units in one PO are allowed | `po.service.ts:1294-1355` | service | draft |
+| BR12 | A line in the item unit gets its master price from the `item_suppliers` row of the PO supplier when its currency equals the PO currency, and may sync it (old BR6 and `sync_master_price`, key change). A line in another unit has no master price, and a sync request for it is refused with 422 | `po.service.ts:1236-1262,1431-1441`; user, 2026-12-11 (Q8) | service | draft |
+| BR13 | The shipment destination stays one STANDARD RAW_MATERIAL Warehouse (arrival-document BR12). A line of an FG item may take, per item, a STANDARD FINISH_GOODS Warehouse instead (arrival-document BR13 on items). An RM item never takes an FG-only Warehouse | User, 2026-12-11 (D13: "Sama seperti BR13") | contract + service + form | draft |
+| BR14 | S4-2: `Terima Fisik` of an item lot posts GOOD of that item at its destination in the item stock ledger, at the posting time. Count, REJECT, goods issue, return, loan settlement, and corrections adjust that balance (arrival-document BR15–BR19 on items). Stock never goes negative | ADR 0023; arrival-document BR15–BR19 | service | draft |
+| BR15 | The item-unit quantity of a PO line, shipment, receipt, count, reject, or goods issue is whole for an FG item and has at most 2 decimals for an RM item. A quantity whose conversion breaks this is refused with 422; nothing is rounded | `item-stock-ledger.ts:399-402`; user, 2026-12-11 (Q7: bought FG items are `KT*` in PCS, KA is bought by KG); ASSUMPTION A1 | contract + service | draft |
+| BR16 | S4-2: QC sampling (BR7 of sampling-standard) compares the item unit id of the lot with the `PCS` unit id, not the text | sampling-standard flow.md → Notes for S4 | service | draft |
+| BR17 | Open PO of an item in RM Recommendation = Σ open quantity of its item PO lines in the item unit (BR8), by the existing Open PO rules (arrival-document BR21). Replaces rm-items BR9 for PO | rm-items BR9; user, 2026-12-11 | service | draft |
+| BR18 | The PO contract identifies a line item by `item_id`. Responses show `item_id`, `sku`, `item_type`, the item name, and the line unit. The screens show "SKU". The frozen compat shapes still parse new responses | S8 BR18 pattern; compat tests | contract | draft |
+| BR19 | S4-1 removes the integration purchase order endpoints (list and detail): route, service, `@erp/shared` schema, OpenAPI entries, the web integration docs, Postman entries, and their tests. A call to the old path answers 404 | User, 2026-12-11 ("Hapus endpoint di S4-1") | route + contract | draft |
+| BR20 | Permission keys stay. Approval policy, amend, cancel, PO number, payment terms, charges, documents, print, and CSV keep their behavior on item lines | In place decision | route + service | draft |
+| BR21 | An approval correction on an item line has no anchor (`anchor_rm_id` empty); the anchor group is removed on items | rm-items BR12; `approval.service.ts:433-447` | service | draft |
+| BR22 | S4-1 only: a shipment save of an item PO line is refused with 409 until S4-2 is merged (no QC incoming of item lines exists before S4-2) | User, 2026-12-11 (split) | service | draft |
+| BR23 | Every write keeps the snapshots (code = SKU, name, unit name) on the PO line at insert (T5) | Item README T5 | service | draft |
+| BR24 | The unit of a line can change in the draft, and through amend while the line has no shipment and no receipt. After the first shipment or receipt of the line, a unit change is refused with 409 | User, 2026-12-11 (Q10) | service | draft |
+
+## Acceptance criteria
+
+Example items: RM item `SHR-10` with unit PCS and conversion `1 ROLL = 500 PCS`; RM item `KA-0.6MM` with unit KG;
+FG item `KTP-GOR` with "Rencanakan Pembelian" and unit PCS. Supplier S (LOCAL, preferred for all three).
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given FG item `KTL-HOL` without the flag, when a buyer adds it to a PO draft, then 422 and no line is stored | `/purchase/po` | route test |
+| AC2 | BR1 | Given RM item `SHR-10` in Trash, when a buyer adds it to a PO draft, then 422 | `/purchase/po` | route test |
+| AC3 | BR2 | Given 3 PO lines, 2 QC incoming items, and 2 QC lots with `rm_id` before the migration, when the migration runs, then the tables hold the same rows with the same values and an empty `item_id` | - | migration test |
+| AC4 | BR3 | Given an old PO with an `rm_id` line and an item PO for the same supplier, when a buyer opens the PO list, then only the item PO shows | `/purchase/po` | service test |
+| AC5 | BR4 | Given an APPROVED item Work Order of `SHR-10` for 2027-01 in a DIRILIS unit and an open Prodev Work Order of old RM X, when a buyer opens Kandidat WO, then `SHR-10` shows and X does not | `/purchase/po/candidates` | service test |
+| AC6 | BR5 | Given `SHR-10` without a preferred supplier row, when a buyer opens Kandidat WO, then `SHR-10` does not show | `/purchase/po/candidates` | service test |
+| AC7 | BR6, BR8 | Given a PO line of `SHR-10` with unit ROLL, quantity 3, and price 100,000, when the draft is saved, then the line total is 300,000 and its item-unit quantity is 1,500 PCS | `/purchase/po` | service test |
+| AC8 | BR6 | Given `SHR-10` (conversion has PCS and ROLL only), when a buyer saves a line with unit KG, then 422 | `/purchase/po` | route test |
+| AC9 | BR7, BR11 | Given a draft with line `SHR-10` 3 ROLL, when the buyer adds `SHR-10` 200 PCS, then the draft holds two lines; a second `SHR-10` ROLL line is refused with 422 | `/purchase/po` | route test |
+| AC10 | BR8, BR10 | Given an item Work Order `SHR-10` 2027-01 = 1,234 PCS, when the buyer adds it to a draft, changes the line to 3 ROLL, and saves, then the allocation is 1,234 PCS and the line keeps 266 PCS free | `/purchase/po/candidates` | service test |
+| AC11 | BR11 | Given an ORDERED PO of supplier S with `SHR-10` for 2027-01, when a buyer saves another PO of supplier T with `SHR-10` for 2027-01, then 422 with the active PO number | `/purchase/po` | route test |
+| AC12 | BR13 | Given a shipment to RAW_MATERIAL Warehouse W1 with lines `SHR-10` and `KTP-GOR`, when Purchasing sets `KTP-GOR` to FINISH_GOODS Warehouse F1, then the save passes; setting `SHR-10` to F1 is refused with 422 | `/purchase/tracking` | route test (S4-2) |
+| AC13 | BR9, BR14 | Given an item lot of `SHR-10` line unit ROLL with shipped 3 ROLL, when the warehouse runs `Terima Fisik` with 3 ROLL to W1, then the item stock of `SHR-10` at W1 GOOD grows by 1,500 and one item stock movement exists | `/qc/incoming` | service test (S4-2) |
+| AC14 | BR14 | Given AC13 and a QC count of 2.9 ROLL, when QC saves the count, then GOOD at W1 drops by 50 PCS and Open PO rises by 0.1 ROLL | `/qc/incoming` | service test (S4-2) |
+| AC15 | BR14 | Given GOOD of `SHR-10` at W1 = 100 PCS after an opname, when QC rejects 1 ROLL (500 PCS) of the lot, then 400 `STOCK_INSUFFICIENT` with the message to run a stock opname first (`direct-stock.shared.ts:74-75`), and nothing posts | `/qc/incoming` | service test (S4-2) |
+| AC16 | BR15 | Given `KTP-GOR` (FG, PCS) on a line, when QC counts 10.5, then 422 | `/qc/incoming` | route test (S4-2) |
+| AC17 | BR16 | Given the unit `PCS` renamed to `Pieces` and an item lot of `KTP-GOR` in PCS, when QC opens its sampling plan, then AQL applies (no `UNIT_NOT_PCS`) | `/qc/incoming` | service test (S4-2) |
+| AC18 | BR17 | Given an ORDERED item PO line `SHR-10` 3 ROLL for 2027-01 with 1 ROLL received, when a planner opens RM Recommendation 2027-01, then Open PO of `SHR-10` = 1,000 | `/forecast/rm` | service test |
+| AC19 | BR18 | Given an item PO line, when a client reads the PO detail, then the line shows `item_id`, `sku`, `item_type`, and unit; the frozen compat schemas parse the response | - | contract test |
+| AC20 | BR19 | Given a valid integration API key with the purchase order scope, when a client calls `GET /api/integration/v1/purchase-orders` after S4-1, then 404, and the OpenAPI document has no purchase order path | - | route test |
+| AC21 | BR20 | Given a token without `purchase:po:local:write`, when it saves a draft with an item line, then 403 | - | route test |
+| AC22 | BR21 | Given an approval correction request on an item line, when the approver saves it, then the correction row has no `anchor_rm_id` | `/purchase/po` | service test |
+| AC23 | BR22 | Given S4-1 without S4-2 and an ORDERED item PO, when Purchasing saves a shipment with a document, then 409 and no incoming is created | `/purchase/tracking` | route test (S4-1) |
+| AC24 | BR23 | Given a line of `SHR-10` stored, when the item name changes later, then the PO detail shows the old name snapshot | `/purchase/po` | service test |
+| AC25 | BR12 | Given `item_suppliers` price of `SHR-10` at supplier S = 250 IDR per PCS and a PO in IDR, when a buyer saves a line 3 ROLL at 100,000 with `sync_master_price` = true, then 422 and the master price stays 250; a line 500 PCS at 240 with sync sets it to 240 | `/purchase/po` | route test |
+| AC26 | BR15 | Given `KA-0.6MM` (KG) with conversion `5000 KG = 150 PACK`, when a buyer saves a line of 1 PACK, then 422 with a message; 3 PACK (100 KG) passes | `/purchase/po` | route test |
+| AC27 | BR24 | Given an ORDERED PO with line `SHR-10` 3 ROLL and no shipment, when a buyer amends the line to 1,500 PCS, then it passes; after a shipment of that line, the same amend answers 409 | `/purchase/po` | route test |
+
+QA scope: S4-1 black box AC1–AC11, AC18–AC27; white box BR1–BR13, BR15, BR17–BR24. S4-2 black box AC12–AC17; white box BR9,
+BR13–BR16.
+
+## Abuse cases
+
+| ID | Case | Guard |
+|---|---|---|
+| AB1 | A reader forgets the `item_id` filter, and old RM lines inflate Open PO or show on a screen | BR3; AC4, AC18 |
+| AB2 | A client sends an old RM id, an FG item without the flag, or a unit outside the conversion | BR1, BR6; AC1, AC2, AC8 |
+| AB3 | Two buyers allocate one Work Order to two PO lines at the same time beyond its open quantity | Existing allocation lock and check, on item Work Orders; race test |
+| AB4 | A line in a large unit hides a stock fraction that the ledger rounds | BR15; AC16, AC26 |
+| AB5 | A line unit changes after a shipment and changes the meaning of the shipped quantity | BR24; AC27 |
+| AB6 | A price per ROLL is synced as the master price per PCS | BR12; AC25 |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | This README |
+| C2 | Actors, permissions, scope | Clear | Existing keys (BR20) |
+| C3 | Scope and non-goals | Clear | User, 2026-12-11 (split, old PO, handover out) |
+| C4 | Rules and examples | Clear | BR1–BR24, AC1–AC27 |
+| C5 | Data, lifecycle, delete | Clear | BR2 (ADR 0029); posted records unchanged |
+| C6 | States and transitions | Clear | PO and incoming states unchanged |
+| C7 | UX flow and list mode | Clear | Same screens and list modes; a unit picker on the PO line; quantities in the line unit (BR9). `ui.md` in design |
+| C8 | Edge, failure, abuse | Clear | AB1–AB6, weak points 1–8 |
+| C9 | Integrations and background | Clear | Integration purchase order removed (BR19); no queue |
+| C10 | Non-functional | Clear | Dev volume: 607 lines, 123 POs |
+| C11 | Impact on modules and contract | Clear | Findings; `@erp/shared` purchase, qc, integration |
+| C12 | Terminology | Clear | Item, SKU, unit conversion, line unit (`docs/product-context.md`) |
+| C13 | Completion signal | Clear | AC1–AC24; release gate with ID1–ID5 |
+
+## Clarifications
+
+### Session 2026-12-11
+
+- Q: How many PRs? → A: two, S4-1 PO and S4-2 QC. Applied: Delivery, BR22, QA scope.
+- Q: Old PO rows on `staging`? → A: follow ADR 0029, hide them; Prodev and Discontinue to PO stop until S9.
+  Applied: BR3, BR4, weak point 6, ID5.
+- Q: D13, first answer → A: "coba pull dulu dari staging karena harusnya ada flow baru". Finding: the branch was
+  already at `origin/staging`; the new flow is the direct receipt of arrival-document BR12–BR21 and shipment-arrival.
+  Applied: Codebase findings; the old handover flow is a non-goal.
+- Q: D13 in the direct receipt flow? → A: as arrival-document BR13: the FG Warehouse per item is optional.
+  Applied: BR13, AC12, ID3.
+- Q: Purchase unit storage? → A: option A, the unit on the PO line only. Applied: BR6–BR8, ID1, ID2, non-goals.
+- Q: Unit of shipment, `Terima Fisik`, QC, and Open PO? → A: the line unit; the ledger in the item unit.
+  Applied: BR8, BR9, BR17.
+- Q: Fraction after conversion? → A: "kan bentuknya sudah FG kalau KT*-* dan uom PCS" (a bought FG item is a `KT*`
+  item in PCS, so whole numbers fit). The RM case stays open (Q7). Applied: BR15.
+- Q: Candidate to PO line unit? → A: the item unit; the buyer changes it by hand. Applied: BR10, AC10.
+- Q7: RM quantity with more than 2 decimals after conversion? → A: "Kemungkinan belinya juga Kiloan kok" (KA is
+  bought by KG, so the case is rare). ASSUMPTION A1: refuse such a quantity with 422; never round. Applied: BR15, AC26.
+- Q8: master price and sync for a line in another unit? → A: only for a line in the item unit. Applied: BR12, AC25.
+- Q9: integration purchase order? → A: "kemungkinan integrations ini akan kita hapus". Follow-up → A: remove the
+  endpoints in S4-1. Applied: BR19, AC20, weak point 8 closed.
+- Q10: when can the line unit change? → A: in the draft, and by amend before the first shipment. Applied: BR24, AC27.
+
+## Ready
+
+Ready: 2026-12-11, user (SA: mikaeladityan.99@gmail.com). Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
