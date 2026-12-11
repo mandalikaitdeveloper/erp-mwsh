@@ -76,7 +76,7 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | BR7 | Show payment status from the PO. | `purchase-order.mapper.shared.ts:211`; workbook column I |
 | BR8 | Show aggregate quantities by unit of measure. | Workbook `IMPORT26` and `LOCAL26`, column H |
 | BR9 | Each shipment contains items from one PO. | User Q2 |
-| BR10 | Record actual arrival as a shipment milestone. Replaced 2026-11-22 by [receipt flow BR2, BR13](../receipt-flow/README.md#business-rules): "Tandai Tiba" sets the arrival date and creates the QC incoming. | User Q3 |
+| BR10 | Record actual arrival as a shipment milestone. Replaced 2026-11-22 by [receipt flow BR2, BR13](../receipt-flow/README.md#business-rules): "Tandai Tiba" sets the arrival date and creates the QC incoming. | User Q3; replaced again 2026-12-11 by [shipment-arrival](../shipment-arrival/README.md) BR16: the ATA is the `Terima Fisik` date |
 | BR11 | Purchasing staff need an explicit tracking write grant and read access to the affected PO. | User Q4 |
 | BR12 | Hide tracking navigation and data from users without tracking access. | User Q4; OWASP Authorization Cheat Sheet |
 | BR13 | Enter active PO progress manually in ERP at rollout. | User Q5 |

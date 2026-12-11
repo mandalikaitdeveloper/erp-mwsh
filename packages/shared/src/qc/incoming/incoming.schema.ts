@@ -340,7 +340,7 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
 }
 
 // ─── Arrival document limits ─────────────────────────────────────────────────
-// The multipart create of POST /qc/incoming is withdrawn. The arrival command (Tandai Tiba) of Purchase Tracking
+// The multipart create of POST /qc/incoming is withdrawn. The shipment save of Purchase Tracking
 // carries the Surat Jalan files and uses these limits: `sj_files` (0–5 files) and `packing_list_files` (0–5 files)
 // together hold 1–5 files, at most QC_ARRIVAL_MAX_FILES files and QC_ARRIVAL_MAX_TOTAL_BYTES bytes.
 // Each file keeps the QC_ATTACHMENT_MAX_BYTES limit. The route and the service enforce the counts and sizes.
@@ -481,7 +481,17 @@ export const ResponseQCIncomingSchema = z.object({
   // Null for an incoming created by an arrival: QC picks the destination at the handover (receipt flow BR7, plan N6).
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
   // Additive: the arrival shipment; null for an incoming created before the release.
-  shipment: z.object({ slug: z.string(), reference: z.string().nullable(), po_slug: z.string() }).nullable().optional(),
+  // Additive (single form): eta_date and overdue_days for the "Dalam Perjalanan" list; overdue_days is null after the receive.
+  shipment: z
+    .object({
+      slug: z.string(),
+      reference: z.string().nullable(),
+      po_slug: z.string(),
+      eta_date: zDate.nullable().optional(),
+      overdue_days: z.number().int().positive().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   // Additive: LEGACY posts the receipt at physical receipt, COUNT at the count (receipt flow BR12), DIRECT GOOD on the destination (part B).
   coverage_rule: QCIncomingCoverageRuleEnumSchema.optional(),
   // Additive: RM or FG (Kertas Tester to an FG warehouse); stored at create, never changes.

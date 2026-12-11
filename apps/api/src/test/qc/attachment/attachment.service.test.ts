@@ -6,7 +6,7 @@ import * as attachmentService from "../../../modules/application/qc/attachment/a
 import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { cleanupQcIncoming, createArrivalWithFile, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { cleanupQcIncoming, createArrivalWithFile, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -49,6 +49,20 @@ const seedAwaiting = async () => {
     putSpy.mockClear();
     deleteSpy.mockClear();
     return { ctx, slug: incoming.slug, version: incoming.version, initialSj: incoming.attachments![0]!.slug };
+};
+/**
+ * An unlinked incoming (no shipment link, LEGACY fixture path, BR12) that waits for the receive with one Surat Jalan file.
+ * The cancel cases use it: BR10 refuses the cancel of an incoming linked to a shipment.
+ */
+const seedCancellable = async () => {
+    const ctx = await seedQcContext({ ordered: [100] });
+    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 60 }] }), SYSTEM_ACTOR);
+    const { attachment } = await attachmentService.upload(
+        "INCOMING", incoming.slug, uploadInput(incoming.version, crypto.randomUUID(), "SURAT_JALAN"), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR,
+    );
+    putSpy.mockClear();
+    deleteSpy.mockClear();
+    return { ctx, slug: incoming.slug, version: attachment.owner_version!, initialSj: attachment.slug };
 };
 const versionOfSlug = async (slug: string) => (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug }, select: { version: true } })).version;
 /** Uploads one file of the given type and returns the attachment with the new owner version. */
@@ -271,7 +285,7 @@ describe("QC attachment document type (BR3, AC6)", () => {
 
 describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => {
     test("an upload to a cancelled arrival is refused with QC_ATTACHMENT_LOCKED before the object upload", async () => {
-        const { slug, version } = await seedAwaiting();
+        const { slug, version } = await seedCancellable();
         await incomingService.cancel(slug, { expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
         putSpy.mockClear();
         await expect(attachmentService.upload("INCOMING", slug, uploadInput(version + 1, crypto.randomUUID(), "OTHER"), fileOf(PDF, "late.pdf", "application/pdf"), SYSTEM_ACTOR))
@@ -282,7 +296,7 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
     });
 
     test("a retry of an upload after the arrival is cancelled returns the first result and stores no object (S11, T08)", async () => {
-        const { slug, version } = await seedAwaiting();
+        const { slug, version } = await seedCancellable();
         const input = uploadInput(version, crypto.randomUUID(), "OTHER");
         const file = () => fileOf(PDF, "sj.pdf", "application/pdf");
         const first = await attachmentService.upload("INCOMING", slug, input, file(), SYSTEM_ACTOR);
@@ -303,7 +317,7 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
     });
 
     test("a new upload after the cancel is refused with QC_ATTACHMENT_LOCKED while the first key still replays", async () => {
-        const { slug, version } = await seedAwaiting();
+        const { slug, version } = await seedCancellable();
         const first = await attachmentService.upload("INCOMING", slug, uploadInput(version, crypto.randomUUID(), "OTHER"), fileOf(PDF, "a.pdf", "application/pdf"), SYSTEM_ACTOR);
         await incomingService.cancel(slug, { expected_version: first.attachment.owner_version!, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
         putSpy.mockClear();
@@ -317,7 +331,7 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
     });
 
     test("a retry of a delete after the receive status change returns the first result, not QC_ATTACHMENT_LOCKED", async () => {
-        const { slug, version } = await seedAwaiting();
+        const { slug, version } = await seedCancellable();
         const added = await attachmentService.upload("INCOMING", slug, uploadInput(version, crypto.randomUUID(), "OTHER"), fileOf(PDF, "a.pdf", "application/pdf"), SYSTEM_ACTOR);
         const body = { expected_version: added.attachment.owner_version!, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" };
         const removed = await attachmentService.remove("INCOMING", slug, added.attachment.slug, body, SYSTEM_ACTOR);
@@ -343,7 +357,7 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
     });
 
     test("a delete on a cancelled arrival is refused with QC_ATTACHMENT_LOCKED", async () => {
-        const { slug, version } = await seedAwaiting();
+        const { slug, version } = await seedCancellable();
         const added = await attachmentService.upload("INCOMING", slug, uploadInput(version, crypto.randomUUID(), "OTHER"), fileOf(PDF, "a.pdf", "application/pdf"), SYSTEM_ACTOR);
         await incomingService.cancel(slug, { expected_version: added.attachment.owner_version!, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
         await expect(attachmentService.remove("INCOMING", slug, added.attachment.slug, await removeInput(slug), SYSTEM_ACTOR))

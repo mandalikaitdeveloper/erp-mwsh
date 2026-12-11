@@ -1,16 +1,12 @@
 import { useState } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
-import type { PurchaseOrderCategoryDTO } from "@erp/shared";
-import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { qcIncomingCreatePermissions } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useTrackingShipments, type TrackingShipmentAttemptSlot } from "../use.tracking";
+import { useTrackingShipments } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
-import { TrackingArrivalSheet } from "./tracking-arrival-sheet";
 import { TrackingPager } from "./tracking-pager";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentCard } from "./tracking-shipment-card";
@@ -21,28 +17,18 @@ const TAKE = 10;
 export type TrackingShipmentsSectionProps = {
     poSlug: string;
     canWrite: boolean;
-    /** The PO category: "Tandai Tiba" needs its receive key. */
-    category: PurchaseOrderCategoryDTO;
     /** False when the PO has no shipment record (`shipment_data_available`). */
     dataAvailable: boolean;
     onOpenShipment: (shipmentSlug?: string) => void;
     savedRefreshFailed?: boolean;
     savedRefreshRetrying?: boolean;
     onRetrySavedRefresh?: () => void;
-    /** The attempt slot of the PO, shared with the shipment sheets (FS12). A section that stands alone keeps none. */
-    slot?: TrackingShipmentAttemptSlot;
-    /** A confirmed arrival whose refresh failed: reported for the shipment, the page keeps the saved-but-stale notice. */
-    onArrivalRefreshResult?: (shipmentSlug: string, fresh: boolean) => void;
 };
 
-export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvailable, onOpenShipment, savedRefreshFailed = false, savedRefreshRetrying = false, onRetrySavedRefresh, slot, onArrivalRefreshResult }: TrackingShipmentsSectionProps) {
+export function TrackingShipmentsSection({ poSlug, canWrite, dataAvailable, onOpenShipment, savedRefreshFailed = false, savedRefreshRetrying = false, onRetrySavedRefresh }: TrackingShipmentsSectionProps) {
     const [page, setPage] = useState(1);
-    const [arriving, setArriving] = useState<ResponsePurchaseTrackingShipmentDTO | null>(null);
-    const { hasAll, has } = usePermissions();
+    const { has } = usePermissions();
     const canOpenIncoming = has(PERMISSIONS.qc.incomingRead);
-    // Tandai Tiba creates a QC incoming: it needs the tracking write grant (`canWrite`), the category receive key and the QC create key.
-    // Its dialog reads the QC warehouse lookup, which needs no Warehouse key (receipt-flow BR17).
-    const canArrive = canWrite && hasAll(qcIncomingCreatePermissions(category));
     const query = useTrackingShipments(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
     // A terminal error hides the cached rows and their links; a temporary one keeps them.
@@ -79,9 +65,7 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
                                 key={entry.slug}
                                 shipment={entry}
                                 canWrite={canWrite}
-                                canArrive={canArrive}
                                 canOpenIncoming={canOpenIncoming}
-                                onArrive={setArriving}
                                 onOpenShipment={onOpenShipment}
                             />
                         ))}
@@ -91,16 +75,6 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
             )}
                 </CardContent>
             </Card>
-            {arriving !== null && (
-                <TrackingArrivalSheet
-                    open
-                    onOpenChange={(open) => { if (!open) setArriving(null); }}
-                    poSlug={poSlug}
-                    shipment={arriving}
-                    slot={slot}
-                    onRefreshResult={(fresh) => onArrivalRefreshResult?.(arriving.slug, fresh)}
-                />
-            )}
         </>
     );
 }

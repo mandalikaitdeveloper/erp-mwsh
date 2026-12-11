@@ -18,29 +18,35 @@ import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { setNotificationAtom } from "@/shared/store";
 import { useFormTrackingShipment, type TrackingShipmentAttemptSlot } from "../use.tracking";
 import { Can } from "@/components/auth/can";
-import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
+import { TRACKING_WRITE, useTrackingDocumentAccess, useTrackingWriteAccess } from "../tracking-access";
+import { useDestinationWarehouseOptions } from "@/features/qc/incoming/use.incoming";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import {
+    changesExistingDate,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
     shipmentFormToCreateRequest,
     shipmentFormToUpdateRequest,
     shipmentFormWithAttempt,
+    splitShipmentDocuments,
     type ShipmentFormValues,
 } from "../tracking-form.schema";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
+import { TrackingShipmentDocuments } from "./tracking-shipment-documents";
 import { TrackingShipmentItems } from "./tracking-shipment-items";
 import { TrackingShipmentSummary } from "./tracking-shipment-summary";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
 import { TRACKING_TRANSPORT_OPTIONS } from "../tracking.labels";
-import { TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice, trackingShipmentFailureMessage, trackingShipmentOutcomeDescription } from "./tracking-shipment-outcome";
+import { TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice, trackingShipmentFailureMessage, trackingShipmentOutcomeDescription, trackingShipmentSavedMessage as savedMessage } from "./tracking-shipment-outcome";
 import { TrackingShipmentCloseDialog } from "./tracking-shipment-close-dialog";
 
 const DATE_FIELDS = [
     ["shipped_on", "Tanggal Kirim"],
     ["eta_date", "ETA"],
 ] as const;
+export const RECEIVED_NOTE = "Sudah diterima QC. Hanya Metode, Referensi, dan Catatan yang dapat diubah.";
+const SHIPPED_ON_DESCRIPTION = "Isi saat supplier mengonfirmasi barang dikirim. Wajib diisi jika ada dokumen. Kosong = belum dikirim.";
 
 export type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePurchaseTrackingShipmentDTO | null };
 
@@ -88,9 +94,13 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     const isNew = base.shipment === null;
     // A new shipment is added to an active PO only. A completed PO allows corrections of an existing shipment.
     const readOnly = !writable || (isNew && mode !== "EDIT") || otherAttemptPending;
-    // After "Tandai Tiba" the items and quantities lock; corrections go through QC (receipt flow D1, AC14).
-    const itemsLocked = (shipment ?? base.shipment)?.qc_incoming != null;
+    // After `Terima Fisik` the items, dates, destination, SJ data, and documents lock; only the method, the reference, and
+    // the note stay editable (shipment-arrival BR6).
+    const liveShipment = shipment ?? base.shipment;
+    const received = liveShipment !== null && (liveShipment.is_received ?? liveShipment.arrived_on !== null);
     const correction = mode === "CORRECTION";
+    const { canSend } = useTrackingDocumentAccess(detail.category);
+    const warehouses = useDestinationWarehouseOptions({ enabled: open && canSend && writable });
     const saving = create.isSaving || update.isSaving;
     const outcome = isNew ? create : update;
     const uncertain = outcome.status === "uncertain" || outcome.resending;
@@ -111,8 +121,9 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
         if (restoredKey !== null && committedKey === restoredKey && !closing.current) onOpenChange(false);
     }, [restoredKey, committedKey, onOpenChange]);
 
+    const storedDocumentCount = base.shipment?.documents?.length ?? 0;
     const resolver: Resolver<ShipmentFormValues> = async (values, context, options) => {
-        const result = await zodResolver(shipmentFormSchema({ requireReason: correction }))(values, context, options);
+        const result = await zodResolver(shipmentFormSchema({ requireNote: correction, saved: base.shipment, storedDocumentCount }))(values, context, options);
         const transportError = result.errors.transport_method;
         if (transportError) {
             if (values.transport_choice === "OTHER") result.errors.other_transport_method = transportError;
@@ -124,11 +135,12 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     // A restored sheet shows the pending payload. The saved shipment stays the base of the dirty check, so a form that
     // unlocks after a rejected resend still asks before it drops what the user entered.
     const baseValues = shipmentFormDefaults(base.shipment, base.detail.items);
-    // An arrival attempt belongs to the Tandai Tiba sheet, never to this form (its body has no shipment fields).
+    // The restored form holds the body and the chosen files of the pending attempt (a resend sends the same files).
     const [restoredValues] = useState(() => {
         const command = restoredAttempt?.payload;
-        if (command === undefined || command.kind === "arrival") return undefined;
-        return shipmentFormWithAttempt(baseValues, command.variables.body);
+        if (command === undefined) return undefined;
+        const { body, sj_files, packing_list_files } = command.variables;
+        return shipmentFormWithAttempt(baseValues, body, { sj_files, packing_list_files });
     });
     const form = useForm<ShipmentFormValues>({
         resolver,
@@ -140,6 +152,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     // Read during render: the form only tracks a flag that is read here.
     const isDirty = form.formState.isDirty;
     const watched = form.watch();
+    // BR12: the note is required when a save changes an existing ship date or ETA, and for every change of a completed PO.
+    const noteRequired = correction || changesExistingDate(watched, base.shipment);
 
     const requestOpenChange = (nextOpen: boolean) => {
         if (nextOpen) { onOpenChange(true); return; }
@@ -177,10 +191,15 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
         // The guard is released when the request settles, not when validation ends.
         try {
         // A refused send (`sent: false`) shows no success: the outcome notice or the failure message tells why.
+        const files = splitShipmentDocuments(values.documents);
+        const withFiles = {
+            ...(files.sj_files.length > 0 ? { sj_files: files.sj_files } : {}),
+            ...(files.packing_list_files.length > 0 ? { packing_list_files: files.packing_list_files } : {}),
+        };
         if (base.shipment === null) {
             const body = shipmentFormToCreateRequest(values);
-            const sent = await create.submit({ poSlug, body });
-            if (sent.sent) done("Pengiriman ditambahkan.");
+            const sent = await create.submit({ poSlug, body, ...withFiles });
+            if (sent.sent) done(savedMessage(sent.response));
             return;
         }
         const body = shipmentFormToUpdateRequest(values, base.shipment);
@@ -190,8 +209,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
             return;
         }
         const slug = base.shipment.slug;
-        const sent = await update.submit({ poSlug, shipmentSlug: slug, body });
-        if (sent.sent) done("Pengiriman disimpan.");
+        const sent = await update.submit({ poSlug, shipmentSlug: slug, body, ...withFiles });
+        if (sent.sent) done(savedMessage(sent.response));
         } catch {
             // A confirmed rejection is held by the slot and shown below, also when this sheet was closed meanwhile.
         } finally {
@@ -204,7 +223,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
         submitting.current = true;
         try {
             const sent = await outcome.resend();
-            if (sent.sent) done(isNew ? "Pengiriman ditambahkan." : "Pengiriman disimpan.");
+            if (sent.sent) done(savedMessage(sent.response));
         } catch {
             // The slot holds the answer: a block hides Kirim Ulang, a listed post-replay code is shown below, and any
             // other rejection stays uncertain with its message.
@@ -221,9 +240,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     const [shownRejectionKey, setShownRejectionKey] = useState<string | null>(null);
     useEffect(() => {
         if (rejection === null) return;
-        // This sheet never owns an arrival attempt, so the payload is a shipment create or update.
         const { payload } = rejection.attempt;
-        const submittedSlugs = payload.kind === "arrival" ? [] : (payload.variables.body.items ?? []).map((entry) => entry.po_item_slug);
+        const submittedSlugs = (payload.variables.body.items ?? []).map((entry) => entry.po_item_slug);
         fail(rejection.error, submittedSlugs);
         setShownRejectionKey(rejection.key);
     }, [rejectionKey]);
@@ -295,7 +313,9 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                     {/* A reader cannot save, so the conflict notice only applies to a writable form. */}
                     {isStale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
                     {uncertain && <TrackingShipmentUncertainNotice description={outcomeDescription} checking={checkingData} onCheckData={() => void checkData()} />}
+                    {received && <p role="note" className="rounded-md border border-border bg-muted/50 p-3 text-sm text-muted-foreground">{RECEIVED_NOTE}</p>}
                     <fieldset disabled={locked} className="m-0 min-w-0 space-y-5 border-0 p-0">
+                        <h2 className="text-sm font-bold text-foreground">Pengiriman</h2>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
                             {watched.transport_choice === "OTHER" && <InputForm control={form.control} name="other_transport_method" label="Metode lainnya" required disabled={locked} maxLength={30} error={form.formState.errors.other_transport_method} />}
@@ -307,8 +327,9 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                                     name={name}
                                     label={label}
                                     clearable
+                                    disabled={received}
                                     error={form.formState.errors[name]}
-                                    description={name === "shipped_on" ? "Isi saat supplier mengonfirmasi barang dikirim. Kosong = belum dikirim." : "Perkiraan tiba dari supplier atau ekspedisi. Lewat ETA tanpa tiba = terlambat."}
+                                    description={name === "shipped_on" ? SHIPPED_ON_DESCRIPTION : "Perkiraan tiba dari supplier atau ekspedisi. Lewat ETA tanpa tiba = terlambat."}
                                     // The picker empties a field to undefined; the form holds an empty string.
                                     onClear={() => form.setValue(name, "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
                                 />
@@ -324,21 +345,23 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                                 savedShipment={base.shipment}
                                 rowSlugs={watched.items.map((entry) => entry.po_item_slug)}
                                 isStale={isStale}
-                                disabled={locked || itemsLocked}
+                                disabled={locked || received}
+                                destinations={canSend ? { shipmentDestination: watched.destination_warehouse_slug, rmOptions: warehouses.options, fgOptions: warehouses.finishGoodsOptions } : null}
                             />
-                            {itemsLocked && <p role="note" className="text-xs text-muted-foreground">Pengiriman sudah tiba. Item dan kuantitas terkunci; koreksi lewat QC.</p>}
                             {itemsError && <p role="alert" className="text-sm text-destructive">{itemsError}</p>}
                         </section>
 
-                        {correction && <TextareaForm
+                        <TrackingShipmentDocuments form={form} category={detail.category} saved={liveShipment} warehouses={warehouses} locked={received} disabled={locked} />
+
+                        <TextareaForm
                             control={form.control}
-                            name="reason"
+                            name="note"
                             label="Catatan"
-                            required
+                            required={noteRequired}
                             maxLength={500}
-                            placeholder="Wajib diisi untuk perubahan ini"
-                            error={form.formState.errors.reason}
-                        />}
+                            placeholder="Wajib diisi jika Tanggal Kirim atau ETA diubah"
+                            error={form.formState.errors.note}
+                        />
                     </fieldset>
 
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}

@@ -302,3 +302,49 @@ describe("AC22: browser title", () => {
         expect(document.title).toBe(`${brand.name} — PO Tracking`);
     });
 });
+
+describe("TrackingList ETA, ATA, and Keterangan columns (AC21, AC25, AC34)", () => {
+    const REMARK = { text: "Supplier minta DP 30% sebelum kirim", version: 1, updated_by: "rina@test.local", updated_at: "2026-12-14T03:00:00.000Z" };
+    const headers = () => screen.getAllByRole("columnheader").map((header) => header.textContent);
+
+    test("puts ETA, ATA, and Keterangan after Status Pembayaran", () => {
+        renderList(ACTIVE);
+        expect(headers()).toEqual(["Nomor PO", "Supplier", "Kategori", "Status PO", "Status Pembayaran", "ETA", "ATA", "Keterangan", "Perlu Tindak Lanjut"]);
+    });
+
+    test("keeps the three columns on the history tab", () => {
+        state.data = page([parse({ status: "RECEIVED" })], 1, { tab: "history" });
+        renderList(HISTORY);
+        expect(headers()).toEqual(["Nomor PO", "Supplier", "Kategori", "Status PO", "Status Pembayaran", "ETA", "ATA", "Keterangan"]);
+    });
+
+    test("shows the earliest open ETA and the latest ATA (AC25)", () => {
+        state.data = page([parse({ eta_date: "2026-12-18T00:00:00.000Z", ata_date: "2026-12-10T00:00:00.000Z" })]);
+        renderList(ACTIVE);
+        const cells = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell");
+        expect(cells[5]?.textContent).toBe("18 Des 2026");
+        expect(cells[6]?.textContent).toBe("10 Des 2026");
+    });
+
+    test("shows - for a missing ETA, ATA, and remark", () => {
+        state.data = page([parse({ eta_date: null, ata_date: null, remark: null })]);
+        renderList(ACTIVE);
+        const cells = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell");
+        expect([cells[5]?.textContent, cells[6]?.textContent, cells[7]?.textContent]).toEqual(["-", "-", "-"]);
+        expect(screen.queryByRole("button", { name: /Keterangan PO/ })).toBeNull();
+    });
+
+    test("shows the remark in one line and opens the full text in a popover on click (AC34)", async () => {
+        const long = `${REMARK.text}. ${"Tambahan ".repeat(30)}`.trim();
+        state.data = page([parse({ remark: { ...REMARK, text: long } })]);
+        renderList(ACTIVE);
+        const trigger = screen.getByRole("button", { name: "Keterangan PO-202611-0001" });
+        expect(trigger.textContent).toBe(long);
+        expect(trigger.className).toContain("truncate");
+        expect(trigger.getAttribute("title")).toBeNull();
+        expect(screen.queryByRole("dialog")).toBeNull();
+        fireEvent.click(trigger);
+        const popover = await screen.findByRole("dialog");
+        expect(popover.textContent).toContain(long);
+    });
+});

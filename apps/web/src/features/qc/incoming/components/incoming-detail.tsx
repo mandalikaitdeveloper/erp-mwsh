@@ -16,11 +16,12 @@ import { notificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
+import { canCancelIncoming, useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
+import { incomingStatusView } from "../incoming-status";
+import { IncomingShipmentHint } from "./incoming-shipment-hint";
 import { useIncomingDecisionRecovery, type DecisionRecovery } from "../use.incoming-decision-recovery";
 import { useQCSession } from "../../use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
-import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
 import {
   QCError,
@@ -58,7 +59,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
   const [correction, setCorrection] = useState<IncomingCorrectionTarget | null>(null);
   const cancel = useIncomingCancel(incoming.slug);
   const correct = useIncomingCorrect(incoming.slug);
-  const status = INCOMING_STATUS[incoming.status];
+  const status = incomingStatusView(incoming);
   const items = incoming.items ?? [];
   const lots = items.flatMap((item) => item.lots);
   const uncounted = lots.filter(isCountableLot).length;
@@ -72,7 +73,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
   const categoryReceive = has(poPermission(category, "receive"));
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
-  const canCancel = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingCancel);
+  const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel);
   const canCount = received && uncounted > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
   const canDecide = allowDecision && ((received && ready > 0) || Boolean(recovery.command.attempt));
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
@@ -163,6 +164,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
               Dibatalkan oleh {incoming.cancelled_by ?? "—"} ({formatAuditTime(incoming.cancelled_at)}): {incoming.cancel_reason}
             </p>
           )}
+          {incoming.shipment && <IncomingShipmentHint shipment={incoming.shipment} canOpenTracking={has(PERMISSIONS.purchase.trackingRead)} />}
           {canCancel && (
             <div>
               <Button type="button" size="sm" variant="outline" onClick={() => setDialog("cancel")}>

@@ -59,9 +59,10 @@ describe("putObject", () => {
         mockWrite.mockImplementationOnce(() =>
             Promise.reject(new Error("network")),
         );
-        await expect(
-            putObject("k", Buffer.from("x"), "image/webp"),
-        ).rejects.toThrow(StorageError);
+        const error = await putObject("k", Buffer.from("x"), "image/webp").catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(StorageError);
+        expect((error as StorageError).message).toBe("Gagal mengunggah file. Coba lagi.");
+        expect((error as StorageError).code).toBe("S3_UPLOAD_ERROR");
     });
 });
 
@@ -75,7 +76,10 @@ describe("deleteObject", () => {
         mockDelete.mockImplementationOnce(() =>
             Promise.reject(new Error("forbidden")),
         );
-        await expect(deleteObject("k")).rejects.toThrow(StorageError);
+        const error = await deleteObject("k").catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(StorageError);
+        expect((error as StorageError).message).toBe("Gagal menghapus file. Coba lagi.");
+        expect((error as StorageError).code).toBe("S3_DELETE_ERROR");
     });
 });
 

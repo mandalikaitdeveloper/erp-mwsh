@@ -213,6 +213,13 @@ export function useIncomingCorrect(slug: string, sessionId?: string) {
   });
 }
 
+/**
+ * QC cancels only an awaiting incoming that has no shipment (shipment-arrival BR10, AC14). A linked incoming, also one
+ * created before the release, belongs to its shipment in PO Tracking.
+ */
+export const canCancelIncoming = (incoming: Pick<ResponseQCIncomingDTO, "status" | "shipment">): boolean =>
+  incoming.status === "AWAITING_RECEIPT" && !incoming.shipment;
+
 export function useIncomingCancel(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.cancel>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.cancel(slug, { ...body, idempotency_key }),

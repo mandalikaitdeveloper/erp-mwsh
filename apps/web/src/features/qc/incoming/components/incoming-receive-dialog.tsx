@@ -22,6 +22,7 @@ import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachme
 import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
 import { SJ_FILE_REQUIRED_MESSAGE, buildReceiveItems, type ReceiveRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
+import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
 import { ArrivalFileAreaField } from "./arrival-files";
@@ -145,7 +146,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   canPreview?: boolean;
 }) {
   const items = incoming.items ?? [];
-  const storedSj = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null && attachment.document_type === "SURAT_JALAN");
+  // Every active stored document shows (BR14); only a stored Surat Jalan file lifts the SJ file rule (BR3).
+  const storedDocuments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
+  const storedSj = storedDocuments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
@@ -247,13 +250,16 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                   <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
                   <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
                 </div>
-                {storedSj.length > 0 && (
+                {storedDocuments.length > 0 && (
                   <div className="flex flex-col gap-1.5">
-                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">File SJ tersimpan</p>
+                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Dokumen tersimpan</p>
                     <ul className="flex flex-col gap-1">
-                      {storedSj.map((attachment) => (
+                      {storedDocuments.map((attachment) => (
                         <li key={attachment.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1">
-                          <span className="truncate text-xs font-bold">{attachment.original_name}</span>
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate text-xs font-bold">{attachment.original_name}</span>
+                            <span className="text-[10px] text-muted-foreground">{QC_DOCUMENT_TYPE[attachment.document_type]}</span>
+                          </span>
                           {canPreview && (
                             <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewing(attachment)}>
                               Lihat<span className="sr-only"> {attachment.original_name}</span>

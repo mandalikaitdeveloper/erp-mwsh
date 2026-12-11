@@ -46,8 +46,17 @@ afterEach(cleanupTracking);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
 const get = (t: string, path: string) => app.request(`${BASE}${path}`, { headers: auth(t) });
+// The shipment save is multipart (shipment-arrival api.md): the payload goes in the `payload` part, without files here.
+const isShipmentSave = (method: string, path: string): boolean => (method === "POST" || method === "PATCH") && /\/shipments(\/[^/]+)?$/.test(path);
+const multipart = (payload: Record<string, unknown>): FormData => {
+    const data = new FormData();
+    data.set("payload", JSON.stringify(payload));
+    return data;
+};
 const send = (t: string, method: string, path: string, payload: Record<string, unknown>) =>
-    app.request(`${BASE}${path}`, { method, headers: json(t), body: JSON.stringify(payload) });
+    isShipmentSave(method, path)
+        ? app.request(`${BASE}${path}`, { method, headers: auth(t), body: multipart(payload) })
+        : app.request(`${BASE}${path}`, { method, headers: json(t), body: JSON.stringify(payload) });
 const key = (): string => crypto.randomUUID();
 const body = async <T>(response: Response): Promise<T> => (await response.json() as { data: T }).data;
 const errorBody = async (response: Response) => await response.json() as { success: boolean; code?: string; message?: string };
@@ -98,7 +107,7 @@ describe("401 and 403 on every route", () => {
 
         for (const t of [tokens.poOnly, tokens.none]) {
             for (const [method, path, payload] of requests) {
-                const response = await app.request(`${BASE}${path}`, { method, headers: json(t), ...(payload && { body: JSON.stringify(payload) }) });
+                const response = payload ? await send(t, method, path, payload) : await app.request(`${BASE}${path}`, { method, headers: json(t) });
                 expect([method, path, response.status]).toEqual([method, path, 403]);
             }
         }
@@ -403,7 +412,7 @@ describe("POST /:poSlug/shipments", () => {
             code: "VALIDATION_ERROR",
             details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })],
         });
-        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02", reason: "Bonus supplier" }))).status).toBe(422);
+        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02", note: "Bonus supplier" }))).status).toBe(422);
         expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1000, { shipped_on: "2026-01-02" }))).status).toBe(201);
         expect((await send(tokens.writer, "POST", "/missing-po/shipments", shipmentBody(po, 5))).status).toBe(404);
     });
@@ -445,7 +454,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 600 }] });
         const path = `/${po.po_slug}/shipments/${shipment.slug}`;
-        const payload = { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-19" };
+        const payload = { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-19", note: "Jadwal maju" };
 
         const first = await send(tokens.writer, "PATCH", path, payload);
         expect(first.status).toBe(200);
@@ -487,7 +496,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await send(tokens.writer, "PUT", productionPath, productionPayload)).status).toBe(200);
         const shipmentPayload = shipmentBody(active, 10, { reference: secrets[1] });
         const created = await body<{ slug: string }>(await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, shipmentPayload));
-        const correctionPayload = { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-10", reason: secrets[2] };
+        const correctionPayload = { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX", note: secrets[2] };
         const correctionPath = `/${completed.po_slug}/shipments/${done.slug}`;
         expect((await send(tokens.writer, "PATCH", correctionPath, correctionPayload)).status).toBe(200);
 
@@ -503,8 +512,8 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, shipmentPayload)).status).toBe(200);
         expect((await send(tokens.writer, "PATCH", correctionPath, correctionPayload)).status).toBe(200);
         // Rejections add none: stale, missing reason, conflict, not editable, foreign child, invalid body.
-        expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-11", reason: "x" })).status).toBe(409);
-        expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 2, eta_date: "2026-01-11" })).status).toBe(422);
+        expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 1, reference: "BL-X", note: "x" })).status).toBe(409);
+        expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 2, reference: "BL-Y" })).status).toBe(422);
         expect((await send(tokens.writer, "PUT", productionPath, { ...productionPayload, stage: "READY_TO_SHIP" })).status).toBe(409);
         expect((await send(tokens.writer, "POST", `/${completed.po_slug}/shipments`, shipmentBody(completed, 1))).status).toBe(409);
         expect((await send(tokens.writer, "PATCH", `/${active.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01" })).status).toBe(404);
@@ -518,11 +527,11 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const cancelled = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
         const stopped = await seedShipment(cancelled, { items: [{ index: 0, qty: 10 }] });
 
-        const noReason = await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-10" });
+        const noReason = await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX" });
         expect(noReason.status).toBe(422);
         expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai" });
-        expect((await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-10", reason: "Salah input" })).status).toBe(200);
-        const blocked = await send(tokens.writer, "PATCH", `/${cancelled.po_slug}/shipments/${stopped.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", reason: "x" });
+        expect((await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX", note: "Salah input" })).status).toBe(200);
+        const blocked = await send(tokens.writer, "PATCH", `/${cancelled.po_slug}/shipments/${stopped.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", note: "x" });
         expect(blocked.status).toBe(409);
         expect(await errorBody(blocked)).toMatchObject({ code: "PO_NOT_EDITABLE" });
     });
@@ -548,6 +557,22 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);
     });
 
+    test("a create or update body with the removed reason field answers 422 VALIDATION_ERROR and writes nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
+        const before = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
+
+        const created = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { shipped_on: "2026-01-02", reason: "Catatan" }));
+        expect(created.status).toBe(422);
+        expect(await errorBody(created)).toMatchObject({ code: "VALIDATION_ERROR" });
+        const updated = await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", reason: "Catatan" });
+        expect(updated.status).toBe(422);
+        expect(await errorBody(updated)).toMatchObject({ code: "VALIDATION_ERROR" });
+
+        expect(await prisma.purchaseTrackingShipment.count()).toBe(1);
+        expect(await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).toEqual(before);
+    });
+
     test("Q3: an update body with arrived_on answers 422 VALIDATION_ERROR and keeps the shipment unchanged", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
@@ -564,7 +589,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect(await prisma.qCIncoming.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 
-    test("D1 (Q3): a PATCH of an arrived shipment that changes items or the shipping date answers 409 SHIPMENT_ALREADY_ARRIVED", async () => {
+    test("D1 (Q3): a PATCH of an arrived shipment that changes items or the shipping date answers 409 SHIPMENT_ALREADY_RECEIVED", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 10 }] });
         const path = `/${po.po_slug}/shipments/${shipment.slug}`;
@@ -572,7 +597,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         for (const change of [{ items: [{ po_item_slug: po.po_item_slugs[0], quantity: 5 }] }, { shipped_on: "2026-01-03" }, { shipped_on: null }]) {
             const response = await send(tokens.writer, "PATCH", path, { idempotency_key: key(), expected_revision: 1, ...change });
             expect([JSON.stringify(change), response.status]).toEqual([JSON.stringify(change), 409]);
-            expect(await errorBody(response)).toMatchObject({ code: "SHIPMENT_ALREADY_ARRIVED" });
+            expect(await errorBody(response)).toMatchObject({ code: "SHIPMENT_ALREADY_RECEIVED" });
         }
 
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);
@@ -676,23 +701,29 @@ describe("AC17 and AB5: standard Purchase responses carry no tracking data", () 
     });
 });
 
-describe("T26: the arrival route refuses a file in another part (AC4, BR1)", () => {
-    test("AC4: a file in a part other than sj_files or packing_list_files answers 422 and no arrival exists", async () => {
+describe("AC13, BR9: Tandai Tiba has no endpoint", () => {
+    // The shipment save takes the files now; the part rule that this block proved (AC4, BR1) lives in
+    // tracking.shipment-documents.test.ts ("a file in a part with another name answers 422").
+    test("AC13: POST .../shipments/<slug>/arrival answers 404 for a full-access token, for a multipart body, and creates no incoming", async () => {
         const arriver = await token([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate]);
         const po = await seedTrackingPo({ quantities: [100] });
-        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-AC4", items: [{ index: 0, qty: 40 }] });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-AC13", items: [{ index: 0, qty: 40 }] });
         const form = new FormData();
         form.append("payload", JSON.stringify({}));
-        form.append("lainnya", pdfFile("lain.pdf"));
+        form.append("sj_files", pdfFile("sj.pdf"));
 
-        const response = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}/arrival`, {
-            method: "POST",
-            headers: auth(arriver),
-            body: form,
-        });
+        const multipartResponse = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}/arrival`, { method: "POST", headers: auth(arriver), body: form });
+        const jsonResponse = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}/arrival`, { method: "POST", headers: json(tokens.super), body: "{}" });
 
-        expect(response.status).toBe(422);
+        expect(multipartResponse.status).toBe(404);
+        expect(jsonResponse.status).toBe(404);
         expect(await prisma.qCIncoming.count({ where: { po_id: po.po_id } })).toBe(0);
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).arrived_on).toBeNull();
+    });
+
+    test("AC13: no method of the arrival path is registered", () => {
+        const arrivalRoutes = app.routes.filter((route) => route.path.endsWith("/arrival"));
+
+        expect(arrivalRoutes).toEqual([]);
     });
 });

@@ -1,9 +1,10 @@
 import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PURCHASE_ORDER_READ_PERMISSIONS } from "@/features/purchase/po/po-permissions";
+import { PURCHASE_ORDER_READ_PERMISSIONS, poPermission, qcIncomingCreatePermissions } from "@/features/purchase/po/po-permissions";
 import { ApiClientError } from "@/lib/api";
 import type { jotaiStore } from "@/lib/store";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseTrackingDetailDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 
 /**
@@ -40,4 +41,19 @@ export function requireTrackingAccess(store: typeof jotaiStore): boolean {
 export function useTrackingWriteAccess(capabilities: ResponsePurchaseTrackingDetailDTO["capabilities"]): boolean {
     const { has } = usePermissions();
     return has(TRACKING_WRITE) && capabilities.can_write && capabilities.mode !== "READ_ONLY";
+}
+
+/**
+ * Whether the current identity may send documents to QC from a shipment save (UX only; the API is the authority): the
+ * QC create key and the receive key of the PO category (shipment-arrival BR4). Opening the linked incoming needs the
+ * QC read key. Deleting a stored document needs the QC create key and the category read key, not the receive key
+ * (the attachment route checks the owner write key and the Purchase category read key).
+ */
+export function useTrackingDocumentAccess(category: PurchaseOrderCategoryDTO): { canSend: boolean; canDelete: boolean; canOpenIncoming: boolean } {
+    const { has, hasAll } = usePermissions();
+    return {
+        canSend: hasAll(qcIncomingCreatePermissions(category)),
+        canDelete: has(PERMISSIONS.qc.incomingCreate) && has(poPermission(category, "read")),
+        canOpenIncoming: has(PERMISSIONS.qc.incomingRead),
+    };
 }

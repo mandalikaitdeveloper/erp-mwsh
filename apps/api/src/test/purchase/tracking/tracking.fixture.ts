@@ -80,9 +80,10 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.purchaseTrackingShipmentItem.deleteMany({ where: { po_id: inPos } });
     await prisma.purchaseTrackingShipment.deleteMany({ where: { po_id: inPos } });
     await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: inPos } });
+    // The remark row restricts its PO (L290).
+    await prisma.purchaseTrackingPoRemark.deleteMany({ where: { po_id: inPos } });
     const qcWarehouseIds = incomings.map((row) => row.qc_warehouse_id);
     await prisma.rMStock.deleteMany({ where: { location_id: { in: qcWarehouseIds } } });
-    await prisma.warehouse.deleteMany({ where: { id: { in: qcWarehouseIds } } });
 
     // Receipts, their stock movements and the PO rows (the receipt and reversal rows are the tracking POs' own).
     const receipts = await prisma.purchaseReceipt.findMany({ where: { po_id: inPos }, select: { id: true, receipt_number: true } });
@@ -101,6 +102,8 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.rawMaterial.deleteMany({ where: { id: { in: batch.flatMap((row) => row.rm_ids) } } });
     await prisma.supplier.deleteMany({ where: { id: { in: batch.map((row) => row.supplier_id) } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: batch.map((row) => row.warehouse_id) } } });
+    // A received incoming has a receipt in its QC warehouse (RESTRICT): the QC warehouses go after the receipts.
+    await prisma.warehouse.deleteMany({ where: { id: { in: qcWarehouseIds } } });
     }, { timeout: 60_000 });
 
     // The transaction committed: forget exactly the ids of this batch (a PO seeded meanwhile stays registered).
