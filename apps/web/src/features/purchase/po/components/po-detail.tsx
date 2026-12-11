@@ -21,6 +21,7 @@ import { AmendDrawer } from "./actions/amend-drawer";
 import { CancelDialog } from "./actions/cancel-dialog";
 import { RecordPaymentDialog } from "./payment/record-payment-dialog";
 import { CancelPaymentDialog } from "./payment/cancel-payment-dialog";
+import { PaymentSavedBanner } from "./payment/payment-saved-banner";
 import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-dialog";
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoDraftRequirements } from "./po-draft-requirements";
@@ -112,6 +113,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   };
   const [cancelOpen, setCancelOpen] = useState(false);
   const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
+  // BR29: page state of this visit. A reload or a new visit does not show the banner.
+  const [paymentSaved, setPaymentSaved] = useState(false);
   const [cancelPaymentTarget, setCancelPaymentTarget] = useState<PurchaseOrderPaymentResponseDTO | null>(null);
   const [documentTarget, setDocumentTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
@@ -204,6 +207,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
           </AlertDescription>
         </Alert>
       )}
+
+      {paymentSaved && <PaymentSavedBanner po={po} onClose={() => setPaymentSaved(false)} />}
 
       <PoDraftRequirements po={po} canEdit={canEdit} />
 
@@ -309,7 +314,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       />
       {activeEditor === "amend" && <AmendDrawer open onOpenChange={(open) => open ? setEditor("amend") : closeEditor("amend")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
       <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
-      <RecordPaymentDialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen} po={po} onRefreshResult={onRefreshResult} />
+      <RecordPaymentDialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen} po={po} onRefreshResult={onRefreshResult} onRecorded={() => setPaymentSaved(true)} />
       {cancelPaymentTarget && <CancelPaymentDialog open onOpenChange={(open) => { if (!open) setCancelPaymentTarget(null); }} po={po} payment={cancelPaymentTarget} onRefreshResult={onRefreshResult} />}
       {documentTarget && <TermDocumentUploadDialog open onOpenChange={(open) => { if (!open) setDocumentTarget(null); }} poSlug={po.slug} term={documentTarget} index={(po.payment_terms ?? []).findIndex((row) => row.slug === documentTarget.slug)} />}
       {reversalTarget && (

@@ -12,7 +12,7 @@ import type { ResponsePurchaseTrackingDetailDTO } from "@erp/shared/purchase/tra
  * read key and at least one PO category read key. Writing also needs the tracking write key, and the API must report
  * a writable PO (`capabilities`).
  */
-const TRACKING_READ: PermissionKey = PERMISSIONS.purchase.trackingRead;
+export const TRACKING_READ: PermissionKey = PERMISSIONS.purchase.trackingRead;
 export const TRACKING_WRITE: PermissionKey = PERMISSIONS.purchase.trackingWrite;
 
 export const TRACKING_REQUIRED_ALL: readonly PermissionKey[] = [TRACKING_READ];

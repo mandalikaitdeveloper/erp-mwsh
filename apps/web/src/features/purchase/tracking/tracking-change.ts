@@ -6,16 +6,20 @@ import { TRACKING_STAGE_LABELS } from "./tracking.labels";
 
 const EMPTY = "—";
 
+// BR15: only production rows get this operation; the title stays the same for every target so the record is total.
+const AUTO_START_TITLE = "Produksi dimulai otomatis dari pembayaran";
+
 const TITLES: Record<ResponsePurchaseTrackingChangeDTO["target"], Record<ResponsePurchaseTrackingChangeDTO["operation"], string>> = {
-    PRODUCTION: { SET: "Progres produksi diatur", CREATE: "Progres produksi dibuat", UPDATE: "Progres produksi diubah" },
-    SHIPMENT: { SET: "Pengiriman diatur", CREATE: "Pengiriman dibuat", UPDATE: "Pengiriman diubah" },
-    REMARK: { SET: "Keterangan diubah", CREATE: "Keterangan dibuat", UPDATE: "Keterangan diubah" },
+    PRODUCTION: { SET: "Progres produksi diatur", CREATE: "Progres produksi dibuat", UPDATE: "Progres produksi diubah", AUTO_START: AUTO_START_TITLE },
+    SHIPMENT: { SET: "Pengiriman diatur", CREATE: "Pengiriman dibuat", UPDATE: "Pengiriman diubah", AUTO_START: AUTO_START_TITLE },
+    REMARK: { SET: "Keterangan diubah", CREATE: "Keterangan dibuat", UPDATE: "Keterangan diubah", AUTO_START: AUTO_START_TITLE },
 };
 
 const FIELD_LABELS: Record<string, string> = {
     stage: "Tahap",
     planned_start_date: "Tanggal mulai rencana",
     planned_finish_date: "Tanggal selesai rencana",
+    production_days: "Lama produksi (hari)",
     actual_start_date: "Tanggal mulai aktual",
     actual_finish_date: "Tanggal selesai aktual",
     blocker_note: "Kendala",
