@@ -19,7 +19,16 @@ vi.mock("@/features/auth/use.auth", () => ({
     useActionAuth: () => ({ logout: { mutate: vi.fn(), isPending: false } }),
 }));
 vi.mock("@/features/me/use.me", () => ({ useMe: () => ({ data: undefined }) }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ hasAny: () => false }) }));
+const bell = vi.hoisted(() => ({ canTrackWrite: false }));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ hasAny: () => false, has: () => bell.canTrackWrite }),
+}));
+// The bell has its own tests (src/test/me/notification); here only its presence in the topbar matters.
+vi.mock("@/features/me/notification/use.notification", () => ({
+    useNotificationCount: () => ({ data: { unread_count: 0 } }),
+    useNotificationList: () => ({ data: undefined, isLoading: false, isError: false, hasNextPage: false, isFetchingNextPage: false }),
+    useActionNotificationRead: () => ({ mutate: vi.fn() }),
+}));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: () => ({ data: undefined }) }));
 vi.mock("@/features/purchase/po/use.po", () => ({
     usePurchaseSettings: () => ({ poApprovalEnabled: false }),
@@ -30,7 +39,18 @@ vi.mock("@/components/layout/sidebar", () => ({ Sidebar: () => <div>Sidebar</div
 // The act-as banner has its own test (src/test/me/act-as/act-as-banner.test.tsx); this test is about the shell navigation.
 vi.mock("@/features/me/act-as/components/act-as-banner", () => ({ ActAsBanner: () => null }));
 
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); bell.canTrackWrite = false; });
+
+describe("topbar notification bell", () => {
+    it("renders the bell for a holder of purchase:tracking:write only", () => {
+        const view = render(<Topbar />);
+        expect(screen.queryByRole("button", { name: "Notifikasi" })).toBeNull();
+        view.unmount();
+        bell.canTrackWrite = true;
+        render(<Topbar />);
+        expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+    });
+});
 
 describe("topbar navigation", () => {
     it("keeps navigation controls in the topbar without a search trigger", () => {
