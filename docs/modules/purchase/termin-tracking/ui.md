@@ -23,7 +23,7 @@ Entry point: Purchasing or finance opens a PO from the PO list or the approval i
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/$slug` | PO detail, card `Termin Pembayaran` | `purchase:po:<category>:read` | record payment, cancel payment (`purchase:po:<category>:pay`) | planned |
+| `/purchase/po/$slug` | PO detail, card `Termin Pembayaran` | `purchase:po:<category>:read` | record payment, cancel payment (`purchase:po:<category>:pay`) | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
 
 ## Elements
 
@@ -139,8 +139,8 @@ payments).
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Catat Pembayaran | `amount`, `paid_on`, `note`, `expected_version`, `idempotency_key` | 422 → `amount`, `paid_on`, `note`; 409 → dialog message and refetch | planned |
-| Batalkan Pembayaran | `note`, `expected_version` | 422 → `note`; 409 → dialog message and refetch | planned |
+| Catat Pembayaran | `amount`, `paid_on`, `note`, `expected_version`, `idempotency_key` | 422 → `amount`, `paid_on`, `note`; 409 → dialog message and refetch | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| Batalkan Pembayaran | `note`, `expected_version` | 422 → `note`; 409 → dialog message and refetch | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
 
 ## States
 

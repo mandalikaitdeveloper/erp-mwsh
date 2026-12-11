@@ -107,7 +107,7 @@ the routes mount under the existing `po.route.ts` → `payment-term.route.ts`.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-11)
 - Transport: `orca`
 - Orchestrator: this session (claude:opus-5-5)
 - Doc author: claude:opus-5-5 (this session; SA and ARC = Mikael)
@@ -130,9 +130,9 @@ the routes mount under the existing `po.route.ts` → `payment-term.route.ts`.
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #78
+- Issues: contract #900, be #901, fe #902, docs #903, qa #904
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
@@ -148,3 +148,4 @@ Filled by `github-tracking` after the approval.
 | review-PLAN | r1 B | codex:gpt-6-luna high | `62d774e58` | Orca worker, spec `/tmp/purchase-termin-tracking/spec-plan-B-r1.txt` | REVISE (3 medium) | `docs/reviews/2026-12-11-termin-tracking-plan-r1-B.md` |
 | review-PLAN | r2 A | codex:gpt-6-luna high | `d19cfa922` | delta `62d774e58..d19cfa922` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-plan-r2-A.md` |
 | review-PLAN | r2 B | codex:gpt-6-luna high | `d19cfa922` | delta `62d774e58..d19cfa922` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-plan-r2-B.md` |
+| start-bundle | – | user (Mikael) | `6643d0007` | AskUserQuestion | approved, mode 1 | design `docs/modules/purchase/termin-tracking/` + this plan |

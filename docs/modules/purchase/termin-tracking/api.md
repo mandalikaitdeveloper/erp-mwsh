@@ -8,9 +8,9 @@ Contract source after the lock: `packages/shared/src/purchase/po/` (payment sche
 
 | Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/:slug/payments` | Record a payment (dialog `Catat Pembayaran`) | `requireAnyPerm(pay keys)` + category `pay` in the service | 201, the PO detail | 401; 403 category; 404 PO; 422 `VALIDATION_ERROR` (amount ≤ 0, more than 2 decimals, amount above the remaining, `paid_on` after today, note above 500, PO status not payable, unknown field); 409 `STALE_PURCHASE_ORDER_VERSION`; 409 idempotency key with another payload | planned |
-| POST | `/:slug/payments/:payment_slug/cancel` | Cancel a payment (dialog `Batalkan Pembayaran`) | same | 200, the PO detail | 401; 403; 404 PO or payment of another PO; 422 note missing or above 500, PO status not payable; 409 `STALE_PURCHASE_ORDER_VERSION`; 409 `PAYMENT_ALREADY_CANCELLED` | planned |
-| GET | `/:slug` | PO detail (card `Termin Pembayaran`) | category `read` (existing) | 200 | existing | planned change |
+| POST | `/:slug/payments` | Record a payment (dialog `Catat Pembayaran`) | `requireAnyPerm(pay keys)` + category `pay` in the service | 201, the PO detail | 401; 403 category; 404 PO; 422 `VALIDATION_ERROR` (amount ≤ 0, more than 2 decimals, amount above the remaining, `paid_on` after today, note above 500, PO status not payable, unknown field); 409 `STALE_PURCHASE_ORDER_VERSION`; 409 idempotency key with another payload | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| POST | `/:slug/payments/:payment_slug/cancel` | Cancel a payment (dialog `Batalkan Pembayaran`) | same | 200, the PO detail | 401; 403; 404 PO or payment of another PO; 422 note missing or above 500, PO status not payable; 409 `STALE_PURCHASE_ORDER_VERSION`; 409 `PAYMENT_ALREADY_CANCELLED` | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| GET | `/:slug` | PO detail (card `Termin Pembayaran`) | category `read` (existing) | 200 | existing | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`), change |
 | PATCH | `/:slug/payment-terms/:term_slug/pay` | - | - | - | - | removed in S1, same release as the ledger |
 | PATCH | `/:slug/payment-terms/:term_slug/unpay` | - | - | - | - | removed in S1, same release as the ledger |
 

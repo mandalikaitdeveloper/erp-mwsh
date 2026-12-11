@@ -29,9 +29,9 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `PurchaseOrderPayment` (`purchase_order_payments`), new | One supplier payment of a PO, append-only (BR1, BR10) | FK `po_id` → `purchase_orders` `Restrict`; FK `legacy_term_id` → `purchase_order_payment_terms` `Restrict`, nullable; `slug` unique; `@@unique([po_id, created_by, idempotency_key])`; CHECK `amount > 0`, `amount_idr >= 0`; CHECK `status = 'ACTIVE'` ⇔ `cancelled_at`, `cancelled_by`, `cancel_note` all null; CHECK `source = 'LEGACY'` ⇔ `legacy_term_id IS NOT NULL` ⇔ `idempotency_key IS NULL` | `@@index([po_id, status, paid_on, created_at])` | planned |
-| `PurchaseOrderPaymentTerm` (`purchase_order_payment_terms`), changed | The term plan and its current allocation result | New columns `planned_amount`, `planned_amount_idr`, `paid_amount`, `paid_amount_idr`. New CHECK `0 <= paid_amount <= amount`, `planned_amount >= 0`, and `(status = 'PAID' AND paid_amount = amount) OR (status = 'UNPAID' AND paid_amount < amount)`. It adds to the existing `purchase_order_payment_terms_contract_check` (`percent_of_total > 0`, `status = 'PAID'` ⇔ `paid_at` and `paid_by` set); both hold together | unchanged | planned |
-| `PurchaseOrder` (`purchase_orders`), unchanged columns | `payment_status` is now set from amounts (BR9) | - | - | planned |
+| `PurchaseOrderPayment` (`purchase_order_payments`), new | One supplier payment of a PO, append-only (BR1, BR10) | FK `po_id` → `purchase_orders` `Restrict`; FK `legacy_term_id` → `purchase_order_payment_terms` `Restrict`, nullable; `slug` unique; `@@unique([po_id, created_by, idempotency_key])`; CHECK `amount > 0`, `amount_idr >= 0`; CHECK `status = 'ACTIVE'` ⇔ `cancelled_at`, `cancelled_by`, `cancel_note` all null; CHECK `source = 'LEGACY'` ⇔ `legacy_term_id IS NOT NULL` ⇔ `idempotency_key IS NULL` | `@@index([po_id, status, paid_on, created_at])` | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| `PurchaseOrderPaymentTerm` (`purchase_order_payment_terms`), changed | The term plan and its current allocation result | New columns `planned_amount`, `planned_amount_idr`, `paid_amount`, `paid_amount_idr`. New CHECK `0 <= paid_amount <= amount`, `planned_amount >= 0`, and `(status = 'PAID' AND paid_amount = amount) OR (status = 'UNPAID' AND paid_amount < amount)`. It adds to the existing `purchase_order_payment_terms_contract_check` (`percent_of_total > 0`, `status = 'PAID'` ⇔ `paid_at` and `paid_by` set); both hold together | unchanged | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| `PurchaseOrder` (`purchase_orders`), unchanged columns | `payment_status` is now set from amounts (BR9) | - | - | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
 
 Columns of `PurchaseOrderPayment`: `id`, `slug`, `po_id`, `amount`, `amount_idr`, `paid_on` (date),
 `note` (≤ 500), `status`, `source`, `legacy_term_id`, `idempotency_key`, `request_hash`,
@@ -51,9 +51,9 @@ Meaning of the term columns:
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `PurchaseOrderPaymentRecordStatus` (new) | `PURCHASE_ORDER_PAYMENT_RECORD_STATUS` in `packages/shared/src/enums.ts` | `ACTIVE`, `CANCELLED` | planned |
-| `PurchaseOrderPaymentSource` (new) | `PURCHASE_ORDER_PAYMENT_SOURCE` in `packages/shared/src/enums.ts` | `MANUAL`, `LEGACY` | planned |
-| `PurchaseOrderChangeType` (changed) | existing | adds `PAYMENT_RECORDED`, `PAYMENT_CANCELLED`; keeps the old values for history | planned |
+| `PurchaseOrderPaymentRecordStatus` (new) | `PURCHASE_ORDER_PAYMENT_RECORD_STATUS` in `packages/shared/src/enums.ts` | `ACTIVE`, `CANCELLED` | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| `PurchaseOrderPaymentSource` (new) | `PURCHASE_ORDER_PAYMENT_SOURCE` in `packages/shared/src/enums.ts` | `MANUAL`, `LEGACY` | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
+| `PurchaseOrderChangeType` (changed) | existing | adds `PAYMENT_RECORDED`, `PAYMENT_CANCELLED`; keeps the old values for history | planned (`docs/plans/2026-12-11-termin-tracking-s1.md`) |
 
 A new Postgres enum value cannot be used in the transaction that adds it. The backfill writes no
 change rows, so the migration can add the values and backfill in one file.
