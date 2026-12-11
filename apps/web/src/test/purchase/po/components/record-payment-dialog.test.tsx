@@ -94,6 +94,44 @@ describe("RecordPaymentDialog fields", () => {
     });
 });
 
+describe("RecordPaymentDialog preview rows of AC1 to AC4 (T14)", () => {
+    const terms = [{ amount: 1000 }, { amount: 1000 }, { amount: 1000 }];
+    const rowText = (label: string) => screen.getByText(label).parentElement?.textContent ?? "";
+    const rows = () => within(screen.getByRole("region", { name: "Pratinjau alokasi" })).getAllByRole("listitem").map((item) => item.textContent);
+
+    test("AC1: 2.000 pays terms 1 and 2 and leaves term 3 out", () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
+        type("2.000");
+        expect(rows()).toEqual(["Termin 1Rp1.000 → Lunas", "Termin 2Rp1.000 → Lunas"]);
+        expect(screen.queryByText("Termin 3")).toBeNull();
+    });
+
+    test("AC2: 1.500 closes term 1, closes term 2 at 500, and term 3 becomes 1.500", () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
+        type("1.500");
+        expect(rowText("Termin 1")).toContain("Rp1.000 → Lunas");
+        expect(rowText("Termin 2")).toContain("Rp500 → Lunas, termin menjadi Rp500");
+        expect(rowText("Termin 3")).toContain("bertambah Rp500 dari termin sebelumnya, menjadi Rp1.500");
+    });
+
+    test("AC3: 600 closes term 1 at 600 and term 2 becomes 1.400", () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
+        type("600");
+        expect(rowText("Termin 1")).toContain("Rp600 → Lunas, termin menjadi Rp600");
+        expect(rowText("Termin 2")).toContain("bertambah Rp400 dari termin sebelumnya, menjadi Rp1.400");
+        expect(screen.queryByText("Termin 3")).toBeNull();
+    });
+
+    test("AC4: 600 on the last open term leaves 400", () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({
+            terms: [{ amount: 1000, paid_amount: 1000 }, { amount: 1000, paid_amount: 1000 }, { amount: 1000 }],
+            payments: [{ amount: 2000, paid_on: "2027-03-01" }],
+        }) });
+        type("600");
+        expect(rows()).toEqual(["Termin 3Rp600 → Dibayar Sebagian, sisa Rp400"]);
+    });
+});
+
 describe("RecordPaymentDialog save", () => {
     test("hands the page the refresh result of a saved payment (DS-M07: the page shows the warning)", () => {
         const onRefreshResult = vi.fn();
@@ -197,6 +235,24 @@ describe("RecordPaymentDialog document section (moved from pay-term-dialog, N7)"
         expect(screen.queryByText("Dokumen (opsional)")).toBeNull();
         expect(screen.queryByRole("button", { name: "Pilih file" })).toBeNull();
         expect(screen.getByRole("button", { name: "Catat Pembayaran" })).toBeDefined();
+    });
+
+    test("locks the dropzone and the document fields while saving or uncertain", () => {
+        grants.add(DOC);
+        for (const state of [{ status: "saving", isSaving: true }, { status: "uncertain", canResend: true }]) {
+            outcome = { ...baseOutcome(), ...state };
+            const view = render(<Provider store={createStore()}><RecordPaymentDialog open onOpenChange={vi.fn()} po={po()} /></Provider>);
+            expect(screen.getByRole("button", { name: "Pilih file" }).hasAttribute("disabled")).toBe(true);
+            expect((document.body.querySelector('input[type="file"]') as HTMLInputElement).disabled).toBe(true);
+            expect((screen.getByLabelText("Judul") as HTMLInputElement).disabled).toBe(true);
+            view.unmount();
+        }
+    });
+
+    test("keeps the dropzone usable while the dialog is idle", () => {
+        grants.add(DOC);
+        renderDialog();
+        expect(screen.getByRole("button", { name: "Pilih file" }).hasAttribute("disabled")).toBe(false);
     });
 
     test("shows the optional document step when the payer also holds the document key", () => {

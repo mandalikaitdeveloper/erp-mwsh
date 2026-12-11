@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
-import { ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { buildLedgerPurchaseOrder } from "../fixtures";
 
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -61,5 +61,32 @@ describe("RecordPaymentDialog idempotency key (FS10, AB2)", () => {
         pay("2.000");
         await waitFor(() => expect(record).toHaveBeenCalledTimes(3));
         expect(keyOf(2)).not.toBe(keyOf(0));
+    });
+
+    test("a payload change before the first send uses a new key", async () => {
+        const hold = new Promise<never>(() => undefined);
+        record.mockReturnValueOnce(hold).mockResolvedValueOnce(order);
+        const view = mount();
+        pay("2.000");
+        await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+        view.unmount();
+        mount();
+        pay("1.500");
+        await waitFor(() => expect(record).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).not.toBe(keyOf(0));
+        expect((record.mock.calls[1]?.[1] as { amount: string }).amount).not.toBe((record.mock.calls[0]?.[1] as { amount: string }).amount);
+    });
+
+    test("a definite failure then a changed payload uses a new key", async () => {
+        record
+            .mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR" }))
+            .mockResolvedValueOnce(order);
+        mount();
+        pay("2.000");
+        await screen.findByRole("alert");
+        await waitFor(() => expect((screen.getByRole("button", { name: "Catat Pembayaran" }) as HTMLButtonElement).disabled).toBe(false));
+        pay("1.500");
+        await waitFor(() => expect(record).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).not.toBe(keyOf(0));
     });
 });

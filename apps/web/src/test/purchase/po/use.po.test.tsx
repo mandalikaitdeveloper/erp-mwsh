@@ -453,6 +453,61 @@ describe("useFormPurchaseOrderPayment", () => {
         await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-a"));
     });
 
+    test("a rejected resend keeps the uncertain state, the key, and the payload (FS12)", async () => {
+        recordPurchaseOrderPaymentMock
+            .mockRejectedValueOnce(lostAnswer())
+            .mockRejectedValueOnce(new ApiClientError(422, "Nominal melebihi", { code: "VALIDATION_ERROR" }))
+            .mockResolvedValueOnce({ slug: "po-a", version: 4 });
+        const { result } = setup();
+
+        await act(async () => { await result.current.submit({ body: PAYMENT_BODY }).catch(() => undefined); });
+        await waitFor(() => expect(result.current.status).toBe("uncertain"));
+        await act(async () => { await result.current.resend().catch(() => undefined); });
+
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.postReplayRejection).toBeNull();
+        expect(result.current.canResend).toBe(true);
+        await act(async () => { await result.current.resend(); });
+        const [first, second, third] = recordPurchaseOrderPaymentMock.mock.calls.map((call) => call[1] as Record<string, unknown>);
+        expect(second).toEqual(first);
+        expect(third).toEqual(first);
+    });
+
+    test("a changed PO identity before Kirim Ulang sends no request", async () => {
+        recordPurchaseOrderPaymentMock.mockRejectedValueOnce(lostAnswer());
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        const store = createStore();
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <Provider store={store}><QueryClientProvider client={qc}>{children}</QueryClientProvider></Provider>
+        );
+        const { result, rerender } = renderHook(({ slug }: { slug: string }) => useFormPurchaseOrderPayment(slug), { wrapper, initialProps: { slug: "po-a" } });
+
+        await act(async () => { await result.current.submit({ body: PAYMENT_BODY }).catch(() => undefined); });
+        await waitFor(() => expect(result.current.status).toBe("uncertain"));
+        rerender({ slug: "po-b" });
+        let sent: unknown;
+        await act(async () => { sent = await result.current.resend().catch(() => "threw"); });
+
+        expect(recordPurchaseOrderPaymentMock).toHaveBeenCalledTimes(1);
+        expect(sent).toMatchObject({ sent: false });
+    });
+
+    test("two parallel submits send one request", async () => {
+        let release: (value: unknown) => void = () => undefined;
+        recordPurchaseOrderPaymentMock.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+        const { result } = setup();
+
+        let results: Array<{ sent: boolean }> = [];
+        await act(async () => {
+            const pending = Promise.all([result.current.submit({ body: PAYMENT_BODY }), result.current.submit({ body: PAYMENT_BODY })]);
+            release({ slug: "po-a", version: 4 });
+            results = await pending;
+        });
+
+        expect(recordPurchaseOrderPaymentMock).toHaveBeenCalledTimes(1);
+        expect(results.filter((entry) => entry.sent)).toHaveLength(1);
+    });
+
     test("a 422 keeps the dialog form and does not refresh the detail", async () => {
         recordPurchaseOrderPaymentMock.mockRejectedValueOnce(new ApiClientError(422, "Nominal melebihi", { code: "VALIDATION_ERROR" }));
         const { qc, result } = setup();
