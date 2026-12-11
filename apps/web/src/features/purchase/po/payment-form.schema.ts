@@ -47,5 +47,5 @@ export function toPaymentRequest(values: PaymentFormValues, expectedVersion: num
     return { amount, paid_on: String(values.paid_on), ...(note === "" ? {} : { note }), expected_version: expectedVersion };
 }
 
-export const CancelPaymentFormSchema = RequestPurchaseOrderPaymentCancelSchema.omit({ expected_version: true });
+export const CancelPaymentFormSchema = RequestPurchaseOrderPaymentCancelSchema.omit({ expected_version: true, idempotency_key: true });
 export type CancelPaymentFormValues = z.input<typeof CancelPaymentFormSchema>;

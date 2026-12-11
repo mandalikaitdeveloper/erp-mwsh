@@ -8,10 +8,11 @@ const minor = (value: string): number => Math.round(Number(value) * 100);
 const day = (value: Date | string): string => (typeof value === "string" ? value : value.toISOString()).slice(0, 10);
 const instant = (value: Date | string): string => (typeof value === "string" ? value : value.toISOString());
 
+
 type PaymentRun = { before: AllocationResult; after: AllocationResult };
 
 /** Runs the shared allocation without and with the new payment. `null` while the ledger is not loaded or the input is refused. */
-function runAllocation(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string, nowIso: string): PaymentRun | null {
+function runAllocation(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string): PaymentRun | null {
     const terms = po.payment_terms ?? [];
     if (terms.length === 0 || po.payments === undefined || Number.isNaN(Number(amount)) || amount.trim() === "") return null;
     const termInputs = terms.map((term) => ({ key: term.slug, planned_amount: term.planned_amount, planned_amount_idr: term.planned_amount_idr }));
@@ -24,7 +25,8 @@ function runAllocation(po: ResponsePurchaseOrderDTO, amount: string, paidOn: str
         if (payment.source === "LEGACY" && pinned === null) return null;
         existing.push({ id: payment.slug, source: payment.source, amount: payment.amount.toFixed(2), paid_on: day(payment.paid_on), created_at: instant(payment.created_at), legacy_term_key: pinned });
     }
-    const added: AllocationPaymentInput = { id: "~new", source: "MANUAL", amount, paid_on: paidOn, created_at: nowIso, legacy_term_key: null };
+    // No `created_at`: the shared allocation sorts the new payment after every stored payment of the same `paid_on`.
+    const added: AllocationPaymentInput = { id: "~new", source: "MANUAL", amount, paid_on: paidOn, legacy_term_key: null };
     const base = {
         terms: termInputs.map((term) => ({ key: term.key, planned_amount: (term.planned_amount ?? 0).toFixed(2), planned_amount_idr: (term.planned_amount_idr ?? 0).toFixed(2) })),
         exchange_rate: po.exchange_rate.toFixed(6),
@@ -40,8 +42,8 @@ function runAllocation(po: ResponsePurchaseOrderDTO, amount: string, paidOn: str
 }
 
 /** Money of the new payment that no open term can take, as a decimal string (`0.00` when it all fits). `null` when it cannot be computed. */
-export function paymentUnallocatedAmount(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string, nowIso: string): string | null {
-    return runAllocation(po, amount, paidOn, nowIso)?.after.unallocated_amount ?? null;
+export function paymentUnallocatedAmount(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string): string | null {
+    return runAllocation(po, amount, paidOn)?.after.unallocated_amount ?? null;
 }
 
 /**
@@ -49,8 +51,8 @@ export function paymentUnallocatedAmount(po: ResponsePurchaseOrderDTO, amount: s
  * server result decides (FA01). Returns `null` while the ledger fields are not loaded, for an empty or too large amount,
  * and for data the allocation refuses.
  */
-export function buildPaymentPreview(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string, nowIso: string): PaymentPreviewRow[] | null {
-    const run = runAllocation(po, amount, paidOn, nowIso);
+export function buildPaymentPreview(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string): PaymentPreviewRow[] | null {
+    const run = runAllocation(po, amount, paidOn);
     if (run === null || minor(run.after.unallocated_amount) > 0) return null;
     const { before, after } = run;
     const money = (cents: number): string => formatCurrencyAmount(cents / 100, po.currency);

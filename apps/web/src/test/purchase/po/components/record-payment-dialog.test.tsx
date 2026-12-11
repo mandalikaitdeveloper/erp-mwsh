@@ -273,7 +273,7 @@ describe("RecordPaymentDialog document section (moved from pay-term-dialog, N7)"
             terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000, paid_amount: 1400 }, { amount: 1000, paid_amount: 600 }],
             payments: [{ amount: 600, paid_on: "2027-03-01" }, { amount: 2000, paid_on: "2027-03-05" }],
         });
-        submit.mockResolvedValue({ sent: true, response: saved });
+        submit.mockResolvedValue({ sent: true, response: { ...saved, recorded_payment: { slug: "pay-2", first_term_slug: "pot-2" } } });
         uploadMutate.mockImplementation((_input: unknown, options: { onError: (error: Error) => void }) => options.onError(new Error("Ukuran terlalu besar")));
         const onOpenChange = vi.fn();
         const { container } = render(<Provider store={store}><RecordPaymentDialog open onOpenChange={onOpenChange} po={po()} /></Provider>);
@@ -286,5 +286,64 @@ describe("RecordPaymentDialog document section (moved from pay-term-dialog, N7)"
         expect(screen.getByRole("button", { name: "Coba unggah lagi" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
         expect(container).toBeDefined();
+    });
+
+    test("F3: uploads to recorded_payment.first_term_slug, not to a term found by diffing", async () => {
+        grants.add(DOC);
+        const saved = buildLedgerPurchaseOrder({
+            terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000, paid_amount: 1400 }, { amount: 1000, paid_amount: 600 }],
+            payments: [{ amount: 600, paid_on: "2027-03-01" }, { amount: 2000, paid_on: "2027-03-05" }],
+        });
+        submit.mockResolvedValue({ sent: true, response: { ...saved, recorded_payment: { slug: "pay-2", first_term_slug: "pot-3" } } });
+        uploadMutate.mockImplementation((_input: unknown, options: { onSuccess: () => void }) => options.onSuccess());
+        const onOpenChange = renderDialog();
+        type("2.000");
+        chooseFile(document.body);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(uploadMutate.mock.calls[0]?.[0]).toMatchObject({ slug: "po-new", termSlug: "pot-3" });
+    });
+
+    test("F3: a null first_term_slug uploads nothing and says why; the saved state stays", async () => {
+        grants.add(DOC);
+        submit.mockResolvedValue({ sent: true, response: { ...po(), recorded_payment: { slug: "pay-2", first_term_slug: null } } });
+        const onOpenChange = renderDialog();
+        type("2.000");
+        chooseFile(document.body);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: termin tujuan tidak ditemukan")).toBeDefined();
+        expect(uploadMutate).not.toHaveBeenCalled();
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    test("F3: a response without recorded_payment uploads nothing and says why", async () => {
+        grants.add(DOC);
+        submit.mockResolvedValue({ sent: true, response: po() });
+        renderDialog();
+        type("2.000");
+        chooseFile(document.body);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: termin tujuan tidak ditemukan")).toBeDefined();
+        expect(uploadMutate).not.toHaveBeenCalled();
+    });
+});
+
+describe("RecordPaymentDialog Tanggal Bayar lower bound (A12, AC1b)", () => {
+    test("a day before the PO date cannot be picked; the PO date itself can", async () => {
+        renderDialog({ order: { ...po(), po_date: new Date("2027-03-03T00:00:00.000Z") } });
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal Bayar" }));
+        expect(((await screen.findByRole("button", { name: "Selasa, 2 Maret 2027" })) as HTMLButtonElement).disabled).toBe(true);
+        const sameDay = screen.getByRole("button", { name: "Rabu, 3 Maret 2027" }) as HTMLButtonElement;
+        expect(sameDay.disabled).toBe(false);
+        fireEvent.click(sameDay);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Tanggal Bayar" }).textContent).toContain("3 Maret 2027"));
+    });
+
+    test("a 422 at paid_on lands at Tanggal Bayar", async () => {
+        const error = new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["paid_on"], message: "Tanggal bayar tidak boleh sebelum tanggal PO" }] });
+        outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k9", error, attempt: {} } };
+        renderDialog();
+        expect(await screen.findByText("Tanggal bayar tidak boleh sebelum tanggal PO")).toBeDefined();
+        expect(acknowledge).toHaveBeenCalledWith("k9");
     });
 });
