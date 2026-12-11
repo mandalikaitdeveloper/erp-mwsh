@@ -154,6 +154,14 @@ describe("recordPurchaseOrderPayment — refusals", () => {
         await expect(pay("100", { paid_on: todayFixture() })).resolves.toBeDefined();
     });
 
+    test("BE-SEC-02: a paid_on with a time part is stored as its Asia/Jakarta business day", async () => {
+        // 18:30 UTC is 01:30 the next day in Jakarta. (A date in 2027 would be refused by the future-date guard.)
+        await pay("100", { paid_on: new Date("2026-12-01T18:30:00.000Z") });
+        await pay("100", { paid_on: new Date("2026-12-03T00:00:00.000Z") });
+        const rows = await prisma.purchaseOrderPayment.findMany({ where: { po_id: po.id }, orderBy: { paid_on: "asc" } });
+        expect(rows.map((row) => row.paid_on.toISOString().slice(0, 10))).toEqual(["2026-12-02", "2026-12-03"]);
+    });
+
     test("an old expected_version is 409 STALE_PURCHASE_ORDER_VERSION and stores nothing", async () => {
         await expect(recordPurchaseOrderPayment(po.slug, { amount: "100", paid_on: todayFixture(), expected_version: po.version + 7, idempotency_key: randomUUID() }, system, ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION" });

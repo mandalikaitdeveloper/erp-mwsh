@@ -36,7 +36,8 @@ export const recordPurchaseOrderPayment = async (
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "pay");
         const amount = new Prisma.Decimal(body.amount);
-        const paidOn = new Date(`${body.paid_on.toISOString().slice(0, 10)}T00:00:00.000Z`);
+        // The business day is the Asia/Jakarta day of the input (BE-SEC-02); a date-only input keeps its day.
+        const paidOn = jakartaDay(body.paid_on);
         const note = body.note === undefined || body.note === "" ? null : body.note;
         const requestHash = hashRequest({ amount: amount.toFixed(2), paid_on: paidOn.toISOString().slice(0, 10), note });
         const existing = await tx.purchaseOrderPayment.findUnique({
