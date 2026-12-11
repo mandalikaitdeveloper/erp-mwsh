@@ -1,6 +1,6 @@
 # PO and QC on items — API
 
-Status: planned. Paths stay unless this file says otherwise. Every response goes through `sendSuccess`; every write
+Status: planned ([plan S4-1](../../../plans/2026-12-11-item-s4-1-po.md); S4-2 plan after S4-1 merges). Paths stay unless this file says otherwise. Every response goes through `sendSuccess`; every write
 writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `purchase/po`, `purchase/po/candidates`,
 `purchase/approval`, `purchase/tracking`, `qc/incoming`, `qc/issue`.
 
@@ -18,7 +18,7 @@ writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `p
 
 | Method and path | Purpose | Permission | Request | Response | Status |
 |---|---|---|---|---|---|
-| `GET /api/app/purchase/po/item-options` | Item picker of the PO line editor and the item filter: eligible items (BR1) linked to the supplier through `item_suppliers`, with their unit list and master price | the read key of the supplier's category (`purchase:po:fragrance:read` for a fragrance supplier, else `:local:read` or `:import:read` by source); checked in the service after the supplier lookup, `requireAnyPerm` of the three read keys on the route | query `supplier_slug` (required), `search` (SKU or name), `take` (1–50, default 50) | `items[]`: `item_id`, `sku`, `name`, `item_type`, `unit { id, name }`, `units[] { unit_id, name, ratio { n, d } }` (`unitOptionsFor` of `unit-ratio.ts`: item unit first, then the conversion units), `master_price`, `master_currency` | planned (S4-1) |
+| `GET /api/app/purchase/po/item-options` | Item picker of the PO line editor and the item filter: eligible items (BR1) linked to the supplier through `item_suppliers`, with their unit list and master price | the read key of the supplier's category (`purchase:po:fragrance:read` for a fragrance supplier, else `:local:read` or `:import:read` by source); checked in the service after the supplier lookup, `requireAnyPerm` of the three read keys on the route | query `supplier_slug` (required), `search` (SKU or name), `take` (1–50, default 50) | `items[]`: `item_id`, `sku`, `name`, `item_type`, `unit { id, name }`, `units[] { unit_id, name, ratio { n, d } }` (`unitOptionsFor` of `unit-ratio.ts`: item unit first, then the conversion units), `master_price`, `master_currency` | planned ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 
 ## Changed endpoints (S4-1)
 
