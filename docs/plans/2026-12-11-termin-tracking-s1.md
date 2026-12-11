@@ -70,8 +70,8 @@ Notes (only decisions a skill template cannot show):
 - N2 The allocation lives once in `packages/shared/src/purchase/po/payment/payment-allocation.ts`
   (T4), on decimal strings with the shared decimal primitives. The service (T8) writes its result;
   the dialog (T14) shows it as a preview only (FA01).
-- N3 `payments` order: `paid_on` DESC, `created_at` DESC. Allocation order: `paid_on`, `created_at`,
-  `id` ascending (`flow.md#allocation`).
+- N3 `payments` order: `paid_on` DESC, `created_at` DESC. Allocation order: `created_at`, `id` ascending
+  (`flow.md#allocation`; changed from `paid_on` first by the user on 2026-12-11, live QA P4).
 - N4 Callers that the lock breaks (L115): the new `PurchaseOrderChangeType` values reach the label map
   in `apps/web/src/features/purchase/po/components/po-timeline.tsx:15` (T13) and the change mapping
   in `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts` (T7). The

@@ -47,7 +47,7 @@ closed or open, the payment that closed it.
 1. Start each term from its planned amounts, with nothing paid.
 2. Apply each `LEGACY` payment to its pinned term (BR12). This keeps an old paid term paid even when
    an earlier term is unpaid.
-3. Take the `MANUAL` payments in `paid_on`, then `created_at`, then `id` order. For each payment,
+3. Take the `MANUAL` payments in record order: `created_at`, then `id` (user decision 2026-12-11, live QA P4; `paid_on` does not order them). For each payment,
    walk the open terms in `sort_order` while money is left:
    - money ≥ term remainder: the term is paid in full and closes (BR5); continue with the rest;
    - money < term remainder and a later open term exists: the term closes at what it has now; the
