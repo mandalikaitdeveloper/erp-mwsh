@@ -300,3 +300,42 @@ describe("first payment starts production (BR15, BR16)", () => {
         expect(await productions()).toHaveLength(3);
     });
 });
+
+describe("auto-start races (D12, D14, S11)", () => {
+    const pays = (key: string, version: number, amount = "100") =>
+        recordPurchaseOrderPayment(po.slug, { amount, paid_on: dayOf(PAID_ON), expected_version: version, idempotency_key: key }, system, ACTOR);
+
+    test("two identical first-payment requests in parallel: one payment, one start per eligible item, one set of AUTO_START rows", async () => {
+        await addItem(RM_B);
+        const key = randomUUID();
+
+        const results = await Promise.allSettled(Array.from({ length: 4 }, () => pays(key, po.version)));
+
+        expect(results.every((result) => result.status === "fulfilled")).toBe(true);
+        const answers = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+        expect(answers.filter((answer) => !answer.replayed)).toHaveLength(1);
+        expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(1);
+        const rows = await productions();
+        expect(rows).toHaveLength(2);
+        expect(rows.every((row) => row.revision === 1 && row.stage === "IN_PRODUCTION" && row.check_required)).toBe(true);
+        expect(await autoStarts()).toHaveLength(2);
+    });
+
+    test("two first payments with different keys in parallel: the winner starts production, the loser is stale; its retry starts nothing", async () => {
+        await addItem(RM_B);
+
+        const results = await Promise.allSettled([pays(randomUUID(), po.version), pays(randomUUID(), po.version)]);
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const loser = results.find((result) => result.status === "rejected");
+        expect(loser).toMatchObject({ reason: { statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION" } });
+        expect(await autoStarts()).toHaveLength(2);
+
+        await pays(randomUUID(), await currentVersion());
+
+        expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(2);
+        const rows = await productions();
+        expect(rows.map((row) => row.revision)).toEqual([1, 1]);
+        expect(await autoStarts()).toHaveLength(2);
+    });
+});

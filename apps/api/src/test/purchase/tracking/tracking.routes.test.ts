@@ -330,6 +330,12 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
             const response = await send(tokens.writer, "PUT", path, { ...productionBody({ expected_revision: 1 }), ...invalid });
             expect([JSON.stringify(invalid), response.status]).toEqual([JSON.stringify(invalid), 422]);
         }
+        // AC22: the 422 names the field production_days.
+        for (const days of [{ planned_start_date: "2027-03-05", production_days: 0 }, { planned_start_date: "2027-03-05", production_days: 1000 }, { production_days: 30 }]) {
+            const response = await send(tokens.writer, "PUT", path, { ...productionBody({ expected_revision: 1 }), ...days });
+            const body = await response.json() as { details?: Array<{ path: unknown[] }> };
+            expect([JSON.stringify(days), body.details?.map((detail) => detail.path)]).toEqual([JSON.stringify(days), [["production_days"]]]);
+        }
         expect((await send(tokens.writer, "PUT", `/${po.po_slug}/items/${other.po_item_slugs[0]}/production`, productionBody())).status).toBe(404);
         expect((await send(tokens.writer, "PUT", `/${po.po_slug}/items/missing/production`, productionBody())).status).toBe(404);
         expect((await send(tokens.writer, "PUT", `/missing-po/items/${po.po_item_slugs[0]}/production`, productionBody())).status).toBe(404);
