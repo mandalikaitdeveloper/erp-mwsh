@@ -175,4 +175,8 @@ Filled by `github-tracking` after the approval.
 | hand-off | T20 | claude:opus-5-5 (ARC Mikael) | records commit | – | done | next QA (Mikael) |
 | verify | O7 baseline | claude:opus-5-5 (orchestrator) | `d4fe55b89` | check:bun; api gate; shared gate; api test (parallel); test:migration; check-parity --strict; web gate; web test:ui; web build; verify-greps --include-ui; check:security --base merge-base | all 0 | api 9975 pass; web logic 4775, ui 4013; `security-quality: PASS (91 changed files, 2 security scope(s))`; logs `/tmp/purchase-termin-tracking/baseline/` |
 | review-CODE | branch r1 | codex:gpt-6-luna medium (cli, slices w1–w4; w3 rerun) | `d4fe55b89` | `codex exec -s read-only` | REVISE (3 medium open; 1 high and 1 low rejected with evidence) | `docs/reviews/2026-12-11-termin-tracking-code-branch-r1.md` |
+| fix | branch r1 | claude:sonnet (ARC + FE Mikael, Orca ctx_134f5cf02874) | `d7b1fbf1a` → `6459d00d6` | shared gate, turbo typecheck, web gate, api payment tests, parity | succeeded | `/tmp/purchase-termin-tracking/report-branchfix1.txt` |
+| review-CODE | branch r2 | codex:gpt-6-luna medium (cli) | `6459d00d6` | delta | REVISE (1 medium) | `docs/reviews/2026-12-11-termin-tracking-code-branch-r2.md` |
+| fix | branch r2 | claude:sonnet (ARC Mikael, Orca ctx_ee91ca60eb29) | `591070919` → `21ecaee1b` | `bun test src/purchase/po` 345, shared gate 2409, turbo typecheck | succeeded | number path below 1e13 |
+| review-CODE | branch r3 | codex:gpt-6-luna medium (cli) | `21ecaee1b` | delta | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-code-branch-r3.md` |
 
