@@ -1,4 +1,4 @@
-# Payment by amount — API (slice S1)
+# Payment by amount, Open PO estimate, PO Tracking and PO Delivery — API
 
 Contract source after the lock: `packages/shared/src/purchase/po/` (payment schemas) and
 `apps/api/src/modules/application/purchase/po/payment-term/payment-term.route.ts`. Base path
@@ -75,3 +75,124 @@ and "Pembayaran Purchase Order dibatalkan <po number>".
 ## Postman
 
 Folder `Purchase / PO / Payments`: two new items. Remove the `pay` and `unpay` items.
+
+## Slice S2 (planned)
+
+### Endpoints (S2)
+
+| Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| GET | `/api/app/purchase/po` | PO list; each row gains `estimated_completion_date` (column `Estimasi Selesai`, tab `Terbuka`) | existing (category read) | 200 | existing | planned (additive) |
+| POST | `/api/app/purchase/po/:slug/payments` | Record a payment; the first active payment of an active PO also starts production (BR15, BR16) in the same transaction | existing | 201 | existing; no new error: the auto-start never refuses a payment | planned (behavior) |
+| GET | `/api/app/purchase/tracking/:poSlug` | Tracking detail; `production` gains `production_days`, `check_required` | existing | 200 | existing | planned (additive) |
+| PUT | `/api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` | Save production with start date and days (BR17) | existing | 200 | existing; 422 at `production_days` (not a whole number 1–999, or set without `planned_start_date`) | planned (change) |
+| GET | `/api/app/purchase/tracking/:poSlug/changes` | Change history; `operation` gains `AUTO_START` | existing | 200 | existing | planned (additive) |
+
+### Contract changes (S2, H06)
+
+- `ResponsePurchaseOrderSchema` (list row, `packages/shared/src/purchase/po/po.schema.ts:584`): adds
+  `estimated_completion_date` (`zDate` string or null). Every list scope returns it; only the tab `Terbuka` shows it.
+- Production request (`tracking.schema.ts:146-156`): adds `production_days` (integer 1–999 or null). Removes
+  `planned_finish_date`: the server computes it as `planned_start_date + production_days` (BR17). A body that still
+  sends `planned_finish_date` gets 422 (strict schema). The only caller is the web app (production dialog).
+  `superRefine`: `production_days` needs `planned_start_date`.
+- Production response (`tracking.schema.ts:262-272`): adds `production_days` (integer or null) and `check_required`
+  (boolean). `planned_finish_date` stays: it is the production ETA (BR18).
+- `PURCHASE_TRACKING_CHANGE_OPERATION` (`tracking.schema.ts:30`): adds `AUTO_START`. `OPERATIONS_OF_TARGET`
+  (`tracking.shared.ts:478`) maps it to `PRODUCTION`; the web change label map gains "Produksi dimulai otomatis dari pembayaran".
+
+### Response fields and their source (S2)
+
+| Field | Source |
+|---|---|
+| `estimated_completion_date` | `po_date` + MIN(`supplier_materials.lead_time`) over the PO items, where the supplier is the PO supplier, the RM is the item RM, and `lead_time >= 1`; null when no item qualifies (BR14). Read live, like `estimated_arrival_date` (`purchase-order.mapper.shared.ts:263-266`). One grouped query per page, not per row |
+| `production.production_days` | `purchase_tracking_productions.production_days` (new) |
+| `production.check_required` | `purchase_tracking_productions.check_required` (new) |
+| `production.planned_finish_date` | stored; written as `planned_start_date + production_days` when both exist (BR17, `data.md` → S2) |
+
+## Slice S3 (planned)
+
+### Endpoints (S3)
+
+Both list routes are static paths registered before `/:poSlug` (as `/destination-warehouses`, `tracking.route.ts:53`).
+
+| Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| GET | `/api/app/purchase/tracking/production-items` | PO Tracking tab `Produksi`: outstanding PO items with timeline and totals (BR21–BR24) | `requirePerm(trackingRead)`; category read scope in the service | 200 | 400 query; 401; 403 (no tracking read, or no PO category read) | planned (new) |
+| GET | `/api/app/purchase/tracking/deliveries` | PO Delivery: one row per shipment (BR25) | same | 200 | 400; 401; 403 | planned (new) |
+| GET | `/api/app/purchase/tracking` | PO Tracking tab `Riwayat` (existing, `tab=history`). `tab=active` stays in the API; the web stops calling it | existing | 200 | existing | unchanged |
+| POST | `/api/app/purchase/tracking/:poSlug/shipments` | Create a shipment with `transit_days` (BR26) | existing | 201 | existing; 422 at `transit_days` (not a whole number 0–365, or set without `shipped_on`) | planned (change) |
+| PATCH | `/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug` | Update a shipment with `transit_days` | existing | 200 | same as POST | planned (change) |
+
+### Query (S3)
+
+| Endpoint | Parameter | Values | Default |
+|---|---|---|---|
+| `production-items` | `category` | `IMPORT`, `LOCAL`, `FRAGRANCE` | all readable categories |
+| `production-items` | `search` | trimmed, ≤ 100; matches PO number, RM code, or RM name (case-insensitive) | empty |
+| `deliveries` | `tab` | `in_transit`, `all` | `in_transit` |
+| `deliveries` | `category` | as above | all readable categories |
+| `deliveries` | `search` | trimmed, ≤ 100; matches PO number or shipment `reference` | empty |
+| both | `page`, `take` | `withListWindow`, `zListTake` (ADR 0026) | 1, 50 |
+
+A category filter outside the actor's scope gives an empty list and zero totals (AB4).
+
+### Response (S3)
+
+`production-items`: `{ items, total, page, take, summary }`.
+
+| Field | Source |
+|---|---|
+| `items[].po` | `slug`, `po_number`, `po_date`, `category`, `supplier { slug, name }` of the PO |
+| `items[].po_item_slug`, `rm { code, name }`, `unit` | PO item snapshot |
+| `items[].net_ordered_qty` | `ordered_qty − cancelled_qty` (`quantitiesOf`, `tracking.shared.ts:185`) |
+| `items[].shipped_qty` | Σ quantity of the item on shipments with `shipped_on` set (`loadFacts`, `tracking.service.ts:248-252`) |
+| `items[].outstanding_qty` | `shipped_qty − net_ordered_qty`; the list keeps only rows below 0 (BR22, BR23) |
+| `items[].production` | the production row (S2 response shape) or null |
+| `items[].timeline_status` | `FINISHED`, `OVERDUE`, `NOT_STARTED`, `NEAR_FINISH`, `FOLLOW_UP`, `IN_PRODUCTION`, or null (BR21, `flow.md` → Timeline status) |
+| `items[].days_left` | `planned_finish_date − today` (Asia/Jakarta, `jakartaDay`) in days; null without ETA or with an ATA |
+| `items[].can_edit_production` | tracking write held and the PO is `ORDERED` or `PARTIALLY_RECEIVED` |
+| `summary.po_count`, `item_count`, `supplier_count` | distinct counts over all filtered rows (BR24) |
+| `summary.outstanding_by_unit[]` | `{ unit, qty }`: Σ `outstanding_qty` per unit over all filtered rows, as a negative decimal |
+
+Order: `po_date` ASC, then PO `id`, then the PO item order (BR23). Rows: PO status `ORDERED` or `PARTIALLY_RECEIVED`
+only (AC28).
+
+`deliveries`: `{ items, total, page, take }`.
+
+| Field | Source |
+|---|---|
+| `items[].slug`, `transport_method`, `reference`, `shipped_on`, `eta_date`, `arrived_on` | `purchase_tracking_shipments` |
+| `items[].transit_days` | `purchase_tracking_shipments.transit_days` (new) |
+| `items[].po` | `slug`, `po_number`, `category`, `status`, `supplier { slug, name }` |
+| `items[].item_count` | number of shipment items |
+| `items[].status` | `NOT_SHIPPED` (no `shipped_on`), `IN_TRANSIT`, `LATE` (shipped, no ATA, today > ETA), `ARRIVED` (`arrived_on` set) |
+| `items[].late_days` | with ATA: `arrived_on − eta_date` when above 0; without ATA: `today − eta_date` when above 0; else 0; null without ETA |
+
+Tab `in_transit`: `shipped_on` set and `arrived_on` null; order `eta_date` ASC NULLS LAST, then `id`. Tab `all`: every
+shipment of a PO in scope; order `created_at` DESC, then `id` DESC.
+
+### Contract changes (S3, H06)
+
+- New query and response schemas for both lists in `packages/shared/src/purchase/tracking/`. New enums
+  `PURCHASE_TRACKING_TIMELINE_STATUS`, `PURCHASE_TRACKING_DELIVERY_TAB`, `PURCHASE_TRACKING_DELIVERY_STATUS`.
+- Shipment create and update requests (`tracking.schema.ts:192-234`): add `transit_days` (integer 0–365 or null);
+  remove `eta_date` (the server computes it, BR26). The only caller is the web shipment sheet. A body that still sends
+  `eta_date` gets 422.
+- Shipment responses (`ResponsePurchaseTrackingShipmentSchema` and the summary row): add `transit_days`. `eta_date` stays
+  (the QC incoming readers keep it: `incoming.service.ts`, `incoming-shipment-list.shared.ts`).
+
+### Callers of the changed contract (S2, S3)
+
+| Caller | Change |
+|---|---|
+| `apps/web/src/features/purchase/tracking/tracking-form.schema.ts`, `components/tracking-production-dialog.tsx`, `components/tracking-shipment-form-body.tsx` | days fields replace the date inputs |
+| `apps/web/src/features/purchase/tracking/tracking-change.ts` | label of `AUTO_START` |
+| `apps/web/src/test/purchase/tracking/*` (fixtures, form, dialog, sheet, list, service tests) | fixtures send days |
+| `apps/api/src/test/purchase/tracking/*` (fixture, write, routes, read, shippable, documents), `apps/api/src/test/qc/incoming/incoming.arrival.test.ts`, `incoming.direct.fixture.ts` | requests send `transit_days` / `production_days` |
+| `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | production and shipment bodies; two new list items |
+
+### Activity log (S2, S3)
+
+No new write endpoint. The auto-start writes inside the payment request; its record is the tracking change row
+(`AUTO_START`), and the payment keeps its own activity line.

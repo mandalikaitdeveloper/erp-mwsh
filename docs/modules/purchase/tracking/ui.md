@@ -240,3 +240,11 @@ All grants refer to the PO's category. The ERP system position follows the exist
 | ERP system position | allow | allow | allow | allow | deny | deny |
 
 Hide the menu when the user lacks tracking read or any PO category read. Enforce grants in the route guard and every API request. Use API capability flags for actions whose availability depends on PO state.
+
+## Change 2026-12-11 (termin-tracking S2, S3; planned)
+
+[termin-tracking](../termin-tracking/README.md) changes this module: the list `/purchase/tracking` gets the tabs `Produksi`
+(one row per outstanding PO item, BR23–BR24) and `Riwayat` (the per-PO history); a new list `/purchase/delivery` (BR25);
+production days and transit days replace the finish date and ETA inputs (BR17, BR26); the first payment starts production
+(BR15). The termin-tracking `ui.md`, `api.md`, `data.md`, and `flow.md` (sections S2 and S3) are the design. This module's
+rules BR22 (manual ETA) and BR29 (production dates) apply with days as the input.

@@ -1,4 +1,4 @@
-# Payment by amount — Data (slice S1)
+# Payment by amount, Open PO estimate, PO Tracking and PO Delivery — Data
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.
 
@@ -110,3 +110,64 @@ A new column and a new CHECK reach every writer of `purchase_order_payment_terms
 |---|---|---|---|
 | `PurchaseOrderPayment` | never deleted; cancel sets `CANCELLED` with a note (S13, S17) | kept with the PO | money audit |
 | `PurchaseOrderPaymentTerm` | unchanged: recreated only on draft edit and approval, before any payment | - | existing |
+
+## Slices S2 and S3 (planned)
+
+One contract lock serves S2 and S3 (user 2026-12-11). Its migration changes two tracking tables and one CHECK list.
+No new table. Slice S4 has its own table: [notification/data.md](../../notification/data.md).
+
+### Models (S2, S3)
+
+| Prisma model (table) | Change | Key constraints | Status |
+|---|---|---|---|
+| `PurchaseTrackingProduction` (`purchase_tracking_productions`) | New `production_days Int?` (BR17) and `check_required Boolean @default(false)` (BR30) | CHECK `production_days IS NULL OR production_days BETWEEN 1 AND 999`; CHECK `production_days IS NULL OR (planned_start_date IS NOT NULL AND planned_finish_date = planned_start_date + production_days)`. Both accept every old row: the backfill sets days only where the coherence holds (L527). The existing CHECKs stay (`planned_dates_coherent`, `actual_dates_coherent`, `migrations/20261120130000_purchase_order_tracking/migration.sql:135-139`) | planned |
+| `PurchaseTrackingShipment` (`purchase_tracking_shipments`) | New `transit_days Int?` (BR26) | CHECK `transit_days IS NULL OR transit_days BETWEEN 0 AND 365`; CHECK `transit_days IS NULL OR (shipped_on IS NOT NULL AND eta_date = shipped_on + transit_days)`. Old rows keep `transit_days` null unless the backfill fits (no CHECK guards `eta_date >= shipped_on` today, so a negative gap exists in principle) | planned |
+| `PurchaseTrackingChange` (`purchase_tracking_changes`) | `operation` gains `AUTO_START` | Replace CHECK `purchase_tracking_changes_operation_valid` (`migrations/20261120130100_purchase_tracking_change_checks/migration.sql:5`) with `operation IN ('SET', 'CREATE', 'UPDATE', 'AUTO_START')` (L525) | planned |
+| `SupplierMaterial` (`supplier_materials`) | Read only: `lead_time` for BR14 | Unique `(supplier_id, raw_material_id)` serves the lookup | unchanged |
+
+Meaning of the production columns after S2:
+
+| Column | Meaning |
+|---|---|
+| `planned_start_date` | The production start (BR17 "start date"; workbook `PROD START DATE`). BR15 sets it to the payment date |
+| `production_days` | The production lead time in days. BR15 sets it from BR16 or leaves it null |
+| `planned_finish_date` | The production ETA = `planned_start_date + production_days` when both exist (BR18). A row from before the release with `production_days` null keeps its stored value (BR19) |
+| `actual_start_date` | The day production really started. BR15 sets it to the payment date. BR16 reads it |
+| `actual_finish_date` | The production ATA (BR18). BR16 reads it |
+| `check_required` | True after BR15 started the row; false after the next production save by Purchasing (BR30) |
+
+### Historical production days (BR16)
+
+The source rows: production rows with `actual_start_date` and `actual_finish_date` both set, whose PO has the same
+`supplier_id` and whose PO item has the same `rm_id` as the item to start. The value: `round_half_up(avg(actual_finish_date − actual_start_date))`
+in days. A result below 1 or above 999 gives null (the CHECK range). One grouped query per auto-start, over the RM ids of the PO.
+
+### Migration and backfill (production data is kept)
+
+One migration file, data-preserving, no row deleted or changed except the new columns:
+
+1. Add `production_days`, `check_required` (default false), `transit_days`.
+2. Backfill BR19: `production_days = planned_finish_date − planned_start_date` where both exist and the difference is
+   1–999. Other rows keep null and keep their dates (AC23).
+3. Backfill BR27: `transit_days = eta_date − shipped_on` where both exist and the difference is 0–365. Other rows keep
+   null and keep `eta_date` (AC32).
+4. Add the CHECK constraints above. Replace the operation CHECK.
+
+The migration test (`apps/api/src/test/migration/`) covers AC23, AC32, a row with a gap of 0 days (production null),
+a row with a negative ETA gap (transit null), and a row with only one date.
+
+Rollout check before deploy, on a production clone (L322): count production rows and shipments per backfill outcome
+(days set, null by range, null by a missing date). The development database has 0 rows of both (README → Codebase findings).
+
+### Other writers and fixtures (L137)
+
+| Writer | Change |
+|---|---|
+| `runSetProduction` (`tracking.service.ts:521`) | writes `production_days`, computes `planned_finish_date`, sets `check_required = false` |
+| BR15 auto-start (new, `purchase/internal/`) | creates or updates rows; sets `check_required = true` |
+| `runCreateShipment`, `runUpdateShipment` (`tracking.service.ts:812`, `:921`) | write `transit_days`, compute `eta_date` |
+| `apps/api/src/test/purchase/tracking/tracking.fixture.ts`, `tracking.read.snapshot.test.ts`, `apps/api/src/test/migration/purchase-tracking.test.ts`, `apps/api/src/test/qc/incoming/incoming.direct.fixture.ts` | fixtures that insert production rows or shipments with a finish date or ETA keep the coherence CHECK: set days null, or set the dates to match |
+
+### Delete strategy (S2, S3)
+
+Unchanged: tracking rows are never deleted (tracking `data.md`). The auto-start writes no delete.

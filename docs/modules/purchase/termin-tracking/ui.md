@@ -1,9 +1,10 @@
-# Payment by amount — UI (slice S1)
+# Payment by amount, Open PO estimate, PO Tracking and PO Delivery — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po/`. Route:
 `apps/web/src/app/(application)/purchase/po/$slug`. QA report: `docs/qa/<YYYY-MM-DD>-termin-tracking-s1.md`.
 
-Scope of this file: slice S1 (BR1–BR13). Slices S2–S4 add their screens here before their plan.
+Scope of this file: slice S1 (BR1–BR13, implemented), slice S2 (BR14–BR20, BR29, BR30, planned) and slice S3
+(BR21–BR28, planned) below. Slice S4 (BR31, BR32) has its screens in [notification/ui.md](../../notification/ui.md).
 
 ## Screen flow
 
@@ -149,3 +150,241 @@ payments).
 - No terms: "Belum ada termin pembayaran." (existing). No payments: "Belum ada pembayaran.".
 - PO not payable (draft, approval, cancelled): no `Catat Pembayaran` and no `Batalkan Pembayaran`.
 - Fully paid PO: no `Catat Pembayaran`; history rows keep `Batalkan Pembayaran`.
+
+## Slice S2 — Production start and Open PO estimate (planned)
+
+Feature code: `apps/web/src/features/purchase/po/` (list column, banner) and
+`apps/web/src/features/purchase/tracking/` (production dialog, badge). No new route.
+
+### Screen flow (S2)
+
+```mermaid
+flowchart LR
+  list["/purchase/po?scope=open tab Terbuka"] -->|"Open PO"| detail["/purchase/po/$slug PO detail"]
+  detail -->|"Catat Pembayaran"| pay{{"Catat Pembayaran dialog"}}
+  pay -->|"saved"| banner["PO detail + banner Pembayaran tercatat"]
+  banner -->|"Buka PO Tracking"| tdetail["/purchase/tracking/$poSlug"]
+  tdetail -->|"Ubah Progres"| prod{{"Production dialog: start + days"}}
+  prod -->|"Simpan"| tdetail
+```
+
+Entry point: Purchasing opens the tab `Terbuka`, or records a payment on the PO detail.
+
+### PO list → tab `Terbuka`, column `Estimasi Selesai`
+
+Floorplan: list report (existing). The document view of the tab `Terbuka` gains one column after
+`Tanggal PO`. The item view keeps its `Estimasi Tiba` column. The other tabs do not show the column.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| `Estimasi Selesai` | `estimated_completion_date` (`dd/MM/yyyy`); "LT belum diisi" (muted) when it is null | `GET /api/app/purchase/po?scope=open` (existing list, additive field) | `purchase:po:<category>:read` | AC16, AC17 |
+
+### PO detail → banner after a payment save (BR29)
+
+Floorplan: object page (existing). The banner is a page status message (DS-M01 → `Alert`, variant `default`).
+It shows in the slot of the pending-approval `Alert` (`po-detail.tsx:199-206`).
+
+```wireframe
+┌ Alert ─────────────────────────────────────────────────────────────┐
+│ Pembayaran tercatat. Cek PO Tracking produksi.  [Buka PO Tracking] [Tutup] │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Banner text | fixed text | - | `purchase:tracking:write` + `purchase:tracking:read` + `purchase:po:<category>:read` | AC35 |
+| `Buka PO Tracking` | - | link to `/purchase/tracking/$poSlug` (the PO `slug`) | same | AC35 |
+| `Tutup` | - | hides the banner | same | - |
+
+Rules: the banner shows after a confirmed payment save in this page visit (the `Catat Pembayaran` success path),
+only when the PO status is `ORDERED` or `PARTIALLY_RECEIVED`. It is page state: a reload or a new visit does not
+show it. A replay of the same save shows it once. A user without the three keys sees no banner.
+
+### PO tracking detail → item table and production dialog (BR15–BR18, BR30)
+
+Floorplan: object page (existing `/purchase/tracking/$poSlug`). The `Produksi` cell of the item table shows the stage,
+`Mulai <planned_start_date> · <production_days> hari · ETA <planned_finish_date>`, and the badge `Cek Produksi`
+(warning tone) while `check_required` is true.
+
+The production dialog stays a dialog (DS-F04: 7 fields, one group). It replaces the date input
+`Estimasi Selesai` with a days input and a read-only estimate.
+
+```wireframe
+Progres Produksi Supplier — <RM name> @title
+Dimulai otomatis dari pembayaran 05/03/2027. Periksa lalu simpan. @alert
+Tahap Produksi [ Diproduksi supplier v ] @field
+Mulai Produksi [ 05/03/2027 ] @field
+Lama Produksi (hari) [ 31 ] @field
+Estimasi Selesai  04/04/2027 @readonly
+Mulai Aktual [ 05/03/2027 ] @field
+Selesai Aktual [ ........ ] @field
+Catatan Kendala [ ............ ] @field
+Alasan Koreksi [ ............ ] (completed PO only) @field
+[Batal] [Simpan] @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Auto-start note | shows while `check_required` is true: "Dimulai otomatis dari pembayaran <actual_start_date>. Periksa lalu simpan." | - | tracking write | AC36 |
+| `Tahap Produksi` | `stage` (existing) | - | tracking write | - |
+| `Mulai Produksi` | `planned_start_date` (existing field) | - | tracking write | AC21 |
+| `Lama Produksi (hari)` | sends `production_days`; whole number 1–999; empty allowed | field error 422 at `production_days` | tracking write | AC21, AC22 |
+| `Estimasi Selesai` | `planned_start_date` + `production_days`, computed in the form; read-only text, no date input; "-" when one is empty | - | tracking write | AC21 |
+| `Mulai Aktual`, `Selesai Aktual` | `actual_start_date`, `actual_finish_date` (existing); `Selesai Aktual` is the production ATA (BR18) | - | tracking write | - |
+| `Catatan Kendala`, `Alasan Koreksi` | `blocker_note`, `reason` (existing) | - | tracking write | - |
+| `Simpan` | sends `idempotency_key`, `expected_revision`, `stage`, `planned_start_date`, `production_days`, `actual_start_date`, `actual_finish_date`, `blocker_note`, `reason`; clears `check_required` | `PUT /api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` (changed) | tracking write + tracking read + category read | AC21, AC22, AC36 |
+
+Messages: the existing production dialog messages stay (toast "Produksi disimpan", stale 409, field 422).
+`Lama Produksi (hari)` error text: "Isi bilangan bulat 1 sampai 999.". `Lama Produksi (hari)` without `Mulai Produksi`:
+"Isi Mulai Produksi terlebih dahulu." at `production_days`.
+
+The change history card shows the auto-start row as "Produksi dimulai otomatis dari pembayaran" (operation
+`AUTO_START`), actor = the payment actor.
+
+### Permission matrix (S2)
+
+| Action (permission) | Purchasing (tracking write + read + category read) | PO reader (category read only) |
+|---|---|---|
+| See `Estimasi Selesai` (`purchase:po:<category>:read`) | allow | allow |
+| See the payment banner (tracking write + tracking read + category read) | allow | deny |
+| See the `Cek Produksi` badge (tracking read + category read) | allow | deny |
+| Save production with days (tracking write + tracking read + category read) | allow | deny |
+
+## Slice S3 — PO Tracking (Production) and PO Delivery (planned)
+
+Feature code: `apps/web/src/features/purchase/tracking/` (both lists; delivery is a tracking read). Routes:
+`apps/web/src/app/(application)/purchase/tracking/index.tsx` (changed) and
+`apps/web/src/app/(application)/purchase/delivery/index.tsx` (new, thin).
+
+### Screen flow (S3)
+
+```mermaid
+flowchart LR
+  menu1["Menu: PO Tracking"] --> prodlist["/purchase/tracking tab Produksi"]
+  prodlist -->|"tab Riwayat"| hist["/purchase/tracking tab Riwayat"]
+  prodlist -->|"Ubah Progres (row)"| prod{{"Production dialog"}}
+  prod -->|"Simpan"| prodlist
+  prodlist -->|"PO number"| tdetail["/purchase/tracking/$poSlug"]
+  hist -->|"PO number"| tdetail
+  menu2["Menu: PO Delivery"] --> dlist["/purchase/delivery tab Dalam Perjalanan / Semua"]
+  dlist -->|"PO number"| tdetail
+  tdetail -->|"Ubah (shipment card)"| sheet{{"Shipment sheet: ship date + transit days"}}
+  sheet -->|"Simpan"| tdetail
+```
+
+Entry point: Purchasing opens `PO Tracking` or `PO Delivery` from the Purchase menu. The PO detail link
+`Lihat PO Tracking` keeps opening the tracking detail. Back from the tracking detail returns to the list and tab the
+user came from; a direct entry returns to tab `Produksi` for an active PO and `Riwayat` otherwise.
+
+### Screens (S3)
+
+| Route | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|
+| `/purchase/tracking` | PO Tracking: tab `Produksi` (per PO item, BR23) and tab `Riwayat` (per PO, existing history) | `purchase:tracking:read` + any PO category read | `Ubah Progres` (tracking write) | planned (change) |
+| `/purchase/delivery` | PO Delivery: one row per shipment, tabs `Dalam Perjalanan` and `Semua` | `purchase:tracking:read` + any PO category read | none (open the tracking detail) | planned (new) |
+| `/purchase/tracking/$poSlug` | PO tracking detail (existing); shipment sheet with transit days | same | existing | planned (change) |
+
+### PO Tracking → tab `Produksi`
+
+Floorplan: list report (DS-F02): title, tabs, filter row, KPI tiles, table. No primary action.
+List mode: infinite with auto-load (BR28), page size 50 (AC34). Search, category, and tab live in the URL; the page
+does not (FD04).
+
+```wireframe
+PO Tracking
+[Produksi] [Riwayat]
+[Cari nomor PO / kode RM / nama RM] [Kategori] [Reset]
+[PO Outstanding 2] [Item Outstanding 3] [Qty Outstanding 350 pcs · 2 L] [Supplier Outstanding 2] @kpi
+Item Outstanding | 3 hasil
+Nomor PO | Tanggal PO | Supplier | Kode RM | Nama RM | Qty Order | Qty Dikirim | Outstanding | Tahap | Status Timeline | Sisa Hari | [⋯]
+PO-0012 | 01/03/2027 | Supplier A | RM-01 | Bahan A | 900 pcs | 600 pcs | -300 pcs | Diproduksi supplier [Cek Produksi] | Perlu Follow Up | 15 | [Ubah Progres]
+(sentinel: next 50 rows load on scroll)
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Search | sends `search` (PO number, RM code, or RM name; trimmed, ≤ 100) | `GET /api/app/purchase/tracking/production-items` | tracking read + category read | AC26 |
+| `Kategori` | sends `category` | same | same | AB4 |
+| KPI tiles | `summary.po_count`, `summary.item_count`, `summary.outstanding_by_unit[]` (`unit`, `qty`, shown as absolute values), `summary.supplier_count`; over the filtered rows, not the loaded page | same | same | AC29 |
+| `Nomor PO` (first column, bold) | `po.po_number`; opens `/purchase/tracking/$poSlug` | `GET /:poSlug` (existing) | same | AC26 |
+| `Tanggal PO`, `Supplier` | `po.po_date`, `po.supplier.name` | - | same | AC26 |
+| `Kode RM`, `Nama RM` | `rm.code`, `rm.name` | - | same | AC26 |
+| `Qty Order`, `Qty Dikirim`, `Outstanding` | `net_ordered_qty`, `shipped_qty`, `outstanding_qty` (negative) with `unit`; right-aligned | - | same | AC26, AC27 |
+| `Tahap` | `production.stage` label; badge `Cek Produksi` (warning) while `production.check_required` | - | same | AC36 |
+| `Status Timeline` | `timeline_status` label: `Selesai` (success), `Terlambat` (warning), `Belum Mulai` (neutral), `Hampir Selesai` (warning), `Perlu Follow Up` (info), `Dalam Produksi` (info); "-" when null | - | same | AC25 |
+| `Sisa Hari` | `days_left` (negative when late); "-" when null | - | same | AC25 |
+| `Ubah Progres` (row button) | opens the production dialog of S2 with the row `production` and `po_item.slug`; shown when `can_edit_production` | `PUT /:poSlug/items/:poItemSlug/production` | tracking write + tracking read + category read | AC36 |
+
+Empty text: "Tidak ada item outstanding." (no rows); "Tidak ada item yang cocok dengan filter." (filter or search).
+Load failure: "Daftar item outstanding gagal dimuat." with `Coba lagi`. After a production save the list and the
+summary refetch.
+
+### PO Tracking → tab `Riwayat`
+
+The existing per-PO history list (`GET /?tab=history`), unchanged columns. It changes from paged to infinite with
+auto-load (BR28), page size 50. The tab `Aktif` per PO is removed from the screen (user 2026-12-11). Empty texts
+stay ("Belum ada riwayat PO", "Tidak ada PO yang cocok dengan filter", "Tidak ada hasil untuk pencarian ini").
+
+### PO Delivery
+
+Floorplan: list report (DS-F02). No primary action. List mode: infinite with auto-load, page size 50.
+
+```wireframe
+PO Delivery
+[Dalam Perjalanan] [Semua]
+[Cari nomor PO / referensi] [Kategori] [Reset]
+Pengiriman | 12 hasil
+Nomor PO | Supplier | Metode | Referensi | Tanggal Kirim | Lama Kirim | ETA | ATA | Terlambat | Status
+PO-0012 | Supplier A | Laut (SEA) | BL-778 | 01/03/2027 | 35 hari | 05/04/2027 | - | 2 hari | Terlambat
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tabs | sends `tab` = `in_transit` (default) or `all` | `GET /api/app/purchase/tracking/deliveries` | tracking read + category read | AC33 |
+| Search, `Kategori` | sends `search` (PO number or shipment reference), `category` | same | same | AB4 |
+| `Nomor PO` (first column, bold) | `po.po_number`; opens `/purchase/tracking/$poSlug` | `GET /:poSlug` (existing) | same | AC33 |
+| `Supplier`, `Metode`, `Referensi` | `po.supplier.name`, `transport_method` label, `reference` | - | same | AC33 |
+| `Tanggal Kirim`, `Lama Kirim`, `ETA`, `ATA` | `shipped_on`, `transit_days` ("<n> hari"; "-" when null), `eta_date` ("ETA belum diisi" when null), `arrived_on` | - | same | AC30, AC33 |
+| `Terlambat` | `late_days` ("<n> hari"; "-" when null or 0) | - | same | AC33 |
+| `Status` | `status` label: `Belum Dikirim` (neutral), `Dalam Perjalanan` (info), `Terlambat` (warning), `Tiba` (success) | - | same | AC33 |
+
+Empty text: "Tidak ada pengiriman dalam perjalanan." (tab `Dalam Perjalanan`), "Belum ada pengiriman." (tab `Semua`),
+"Tidak ada pengiriman yang cocok dengan filter." Load failure: "Daftar pengiriman gagal dimuat." with `Coba lagi`.
+
+### Shipment sheet → transit days (BR26)
+
+The existing sheet replaces the `ETA` date input with `Lama Pengiriman (hari)` and a read-only `ETA`.
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| `Tanggal Kirim` | `shipped_on` (existing) | - | tracking write | AC30 |
+| `Lama Pengiriman (hari)` | sends `transit_days`; whole number 0–365; empty allowed; needs `Tanggal Kirim` | field error 422 at `transit_days` | tracking write | AC30, AC31 |
+| `ETA` | `shipped_on` + `transit_days`, computed in the form; read-only, no date input. A shipment saved before the release with `transit_days` null shows its stored `eta_date` with "(data lama)" | - | tracking write | AC30, AC32 |
+| `Simpan` | create and update send `transit_days`, never `eta_date` | `POST /:poSlug/shipments`, `PATCH /:poSlug/shipments/:shipmentSlug` (changed) | tracking write + tracking read + category read | AC30, AC31 |
+
+Error text at `transit_days`: "Isi bilangan bulat 0 sampai 365." and "Isi Tanggal Kirim terlebih dahulu.".
+
+### Menu (S3)
+
+The Purchase menu has two entries with the same gate (`sidebar.config.ts:353-360`): `PO Tracking` →
+`/purchase/tracking` and `PO Delivery` → `/purchase/delivery` (BR28).
+
+### Permission matrix (S3)
+
+| Action (permission) | Purchasing (tracking write + read + category read) | Tracking reader (tracking read + category read) | PO reader without tracking read |
+|---|---|---|---|
+| See PO Tracking tabs and totals | allow | allow | deny |
+| See PO Delivery | allow | allow | deny |
+| `Ubah Progres` from a row | allow | deny | deny |
+| Save a shipment with transit days | allow | deny | deny |
+
+Rows and totals include only PO of the categories the user can read (AB4).
+
+### List loading mode
+
+| Screen | Mode | Page size | Source |
+|---|---|---|---|
+| PO Tracking tab `Produksi` | infinite, auto-load | 50 | BR28, AC34 |
+| PO Tracking tab `Riwayat` | infinite, auto-load | 50 | BR28 |
+| PO Delivery (both tabs) | infinite, auto-load | 50 | BR28 |
+| PO list tab `Terbuka` | unchanged (infinite) | unchanged | - |
