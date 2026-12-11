@@ -318,10 +318,11 @@ export type ParamPurchaseOrderDTO = z.infer<typeof ParamPurchaseOrderSchema>;
 // PO currency. A number is accepted for the dialog; the parsed value is always the decimal string that the
 // shared allocation takes. The server computes the term allocation: the body never carries it (AB1).
 const PAYMENT_AMOUNT_MESSAGE = "Nominal pembayaran harus lebih dari 0 dengan maksimal 2 angka di belakang koma";
-// A number input holds its cents exactly only up to MAX_SAFE_INTEGER / 100 (S12); a larger value must come as a string.
-const MAX_EXACT_CENTS_NUMBER = Number.MAX_SAFE_INTEGER / 100;
+// A JSON number is rounded before the schema sees it (S12). Below 1e13 the spacing of doubles is under 0.002,
+// so every cent is a distinct double. A number at or above 1e13 is refused; a larger value must come as a string.
+const MAX_EXACT_CENTS_NUMBER_EXCLUSIVE = 1e13;
 const PurchaseOrderPaymentAmountSchema = z
-  .union([z.number().max(MAX_EXACT_CENTS_NUMBER), z.string().trim().regex(/^\d{1,15}(\.\d{1,2})?$/)])
+  .union([z.number().lt(MAX_EXACT_CENTS_NUMBER_EXCLUSIVE), z.string().trim().regex(/^\d{1,15}(\.\d{1,2})?$/)])
   .refine((value) => (typeof value === "number" ? value > 0 && hasMaxDecimals(2)(value) && Number.isSafeInteger(Math.round(value * 100)) : /[1-9]/.test(value)), { message: PAYMENT_AMOUNT_MESSAGE })
   .transform((value) => String(value));
 

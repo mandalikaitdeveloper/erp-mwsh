@@ -1302,8 +1302,11 @@ describe("payment ledger contract (termin tracking S1)", () => {
   test("S12: the number path accepts only cents a double holds exactly; a string stays accepted to the column limit", () => {
     const parse = (amount: unknown) => RequestPurchaseOrderPaymentCreateSchema.safeParse({ ...createBody, amount });
     expect(parse(1234.56).success).toBe(true);
-    expect(parse(90071992547409.91).success).toBe(true);
+    expect(parse(9999999999999.99).success).toBe(true);
+    expect(parse(90071992547409.91).success).toBe(false);
+    expect(parse(10000000000000).success).toBe(false);
     expect(parse(100000000000000.01).success).toBe(false);
+    expect(parse("90071992547409.91").success).toBe(true);
     expect(parse("100000000000000.01").success).toBe(true);
   });
 
