@@ -102,7 +102,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("BR21: saving production with no change keeps the revision and writes no change row", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const body = { planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Tunda" };
         const first = await trackingService.setProduction(po.po_slug, item, production(body), WRITER);
 
         const again = await trackingService.setProduction(po.po_slug, item, production({ ...body, expected_revision: 1, blocker_note: "  Tunda " }), WRITER);
@@ -118,7 +118,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("Q8: a no-op save reserves no idempotency key", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const body = { planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Tunda" };
         const first = await trackingService.setProduction(po.po_slug, item, production({ ...body, idempotency_key: key() }), WRITER);
         expect(first.production.revision).toBe(1);
 
@@ -149,7 +149,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("Q8: retrying a no-op key after another change answers STALE_VERSION and writes nothing", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const body = { planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Tunda" };
         await trackingService.setProduction(po.po_slug, item, production(body), WRITER);
 
         const noop = production({ ...body, expected_revision: 1 });
@@ -169,7 +169,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("PUT replaces the record: omitted optional fields become empty", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        await trackingService.setProduction(po.po_slug, item, production({ planned_finish_date: "2026-01-20", blocker_note: "Tunda" }), WRITER);
+        await trackingService.setProduction(po.po_slug, item, production({ planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Tunda" }), WRITER);
 
         const result = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, stage: "READY_TO_SHIP" }), WRITER);
 
@@ -284,7 +284,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("AB1: replaying a command returns the first result and writes nothing twice", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = production({ stage: "IN_PRODUCTION", planned_finish_date: "2026-01-20" });
+        const body = production({ stage: "IN_PRODUCTION", planned_start_date: "2026-01-02", production_days: 18 });
 
         const first = await trackingService.setProduction(po.po_slug, item, body, WRITER);
         const replay = await trackingService.setProduction(po.po_slug, item, body, WRITER);
