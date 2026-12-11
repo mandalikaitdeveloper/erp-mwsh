@@ -41,12 +41,6 @@ export function stalePurchaseOrder(): never {
     );
 }
 
-export const recalculatePaymentStatus = (
-    paidCount: number,
-    totalCount: number,
-): "UNPAID" | "PAID" | "PARTIALLY_PAID" =>
-    paidCount === 0 ? "UNPAID" : paidCount === totalCount ? "PAID" : "PARTIALLY_PAID";
-
 /** BR9: the PO payment status follows amounts, never a term count. */
 export const paymentStatusByAmount = (
     paidTotal: Prisma.Decimal,
@@ -639,27 +633,6 @@ const PURCHASE_ORDER_COLUMNS = `
     po.payment_status, po.destination_warehouse_id, po.created_by, supplier.source AS supplier_source,
     supplier.is_fragrance AS supplier_is_fragrance
 `;
-
-type LockedPaymentTerm = {
-    id: string; slug: string; po_id: string; percent_of_total: Prisma.Decimal;
-    due_date: Date; amount: Prisma.Decimal; amount_idr: Prisma.Decimal;
-    status: "UNPAID" | "PAID"; paid_at: Date | null; paid_by: string | null; sort_order: number;
-};
-
-export const lockPurchaseOrderPaymentTerm = async (
-    tx: Prisma.TransactionClient,
-    poId: string,
-    termSlug: string,
-): Promise<LockedPaymentTerm | null> => {
-    const rows = await tx.$queryRaw<LockedPaymentTerm[]>(Prisma.sql`
-        SELECT id, slug, po_id, percent_of_total, due_date, amount, amount_idr,
-               status, paid_at, paid_by, sort_order
-        FROM "purchase_order_payment_terms"
-        WHERE po_id = ${poId} AND slug = ${termSlug}
-        FOR UPDATE
-    `);
-    return rows[0] ?? null;
-};
 
 export async function lockPurchaseOrder(
     tx: Prisma.TransactionClient,

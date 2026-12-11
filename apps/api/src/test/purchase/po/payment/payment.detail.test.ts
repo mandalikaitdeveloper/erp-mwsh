@@ -19,7 +19,7 @@ afterAll(async () => { await cleanupPaymentFixtures(PREFIX); });
 const day = (offset: number): Date => new Date(todayFixture().getTime() + offset * 86_400_000);
 const record = async (amount: string, paidOn: Date, note?: string) => {
     const version = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } })).version;
-    return recordPurchaseOrderPayment(po.slug, { amount, paid_on: paidOn, ...(note === undefined ? {} : { note }), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR);
+    return (await recordPurchaseOrderPayment(po.slug, { amount, paid_on: paidOn, ...(note === undefined ? {} : { note }), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR)).data;
 };
 
 describe("PO detail — payment ledger fields", () => {

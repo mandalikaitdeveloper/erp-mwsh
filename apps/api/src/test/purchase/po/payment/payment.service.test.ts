@@ -18,10 +18,10 @@ afterAll(async () => { await cleanupPaymentFixtures(PREFIX); });
 
 const currentVersion = async (): Promise<number> => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } })).version;
 const pay = async (amount: string, extra: { paid_on?: Date; note?: string; key?: string; actor?: RequestUser; email?: string } = {}) =>
-    recordPurchaseOrderPayment(po.slug, {
+    (await recordPurchaseOrderPayment(po.slug, {
         amount, paid_on: extra.paid_on ?? todayFixture(), ...(extra.note === undefined ? {} : { note: extra.note }),
         expected_version: await currentVersion(), idempotency_key: extra.key ?? randomUUID(),
-    }, extra.actor ?? system, extra.email ?? ACTOR);
+    }, extra.actor ?? system, extra.email ?? ACTOR)).data;
 const poRow = () => prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id } });
 const view = (rows: Awaited<ReturnType<typeof readTerms>>) => rows.map((row) => [row.amount, row.paid, row.status]);
 
@@ -178,8 +178,10 @@ describe("recordPurchaseOrderPayment — idempotency (AB2, S11)", () => {
         const first = await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key }, system, ACTOR);
         const replay = await recordPurchaseOrderPayment(po.slug, { amount: "600", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key }, system, ACTOR);
         expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(1);
-        expect(replay.version).toBe(first.version);
-        expect(replay.payment_terms?.map((term) => term.amount)).toEqual(first.payment_terms?.map((term) => term.amount));
+        expect(first.replayed).toBe(false);
+        expect(replay.replayed).toBe(true);
+        expect(replay.data.version).toBe(first.data.version);
+        expect(replay.data.payment_terms?.map((term) => term.amount)).toEqual(first.data.payment_terms?.map((term) => term.amount));
         expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_RECORDED" } })).toBe(1);
     });
 

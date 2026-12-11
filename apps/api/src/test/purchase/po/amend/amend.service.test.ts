@@ -4,8 +4,8 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { approveAndClearChoices as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "../po-gate.fixture.js";
 import { cancelPurchaseOrder, createDraft } from "../../../../modules/application/purchase/po/po.service.js";
-import { payPurchaseOrderPaymentTerm } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
-import { payTermFixture } from "../payment/payment.fixture.js";
+import { recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { payTermFixture, todayFixture } from "../payment/payment.fixture.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { seedLegacyReceipt } from "../../receipt/receipt.fixtures.js";
@@ -458,7 +458,7 @@ describe("amendPurchaseOrder — negotiated rate", () => {
         const results = await Promise.allSettled([
             amend(po.slug, { expected_version: po.version, reason: "Kurs", exchange_rate: 16000,
                 payment_terms: [{ slug: po.terms[0]!.slug, amount: 0.75, due_date: "2026-11-01" }, { slug: po.terms[1]!.slug, amount: 0.75, due_date: "2026-12-01" }] }),
-            payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR),
+            recordPurchaseOrderPayment(po.slug, { amount: "0.75", paid_on: todayFixture(), expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR),
         ]);
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const rejected = results.find((result) => result.status === "rejected");
@@ -482,7 +482,7 @@ describe("amendPurchaseOrder — concurrency", () => {
         const po = await ordered({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
         const results = await Promise.allSettled([
             amend(po.slug, { expected_version: po.version, reason: "ETA", expected_delivery_date: "2026-11-05" }),
-            payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR),
+            recordPurchaseOrderPayment(po.slug, { amount: "10000", paid_on: todayFixture(), expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR),
         ]);
         expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
         const rejected = results.find((r) => r.status === "rejected");

@@ -45,7 +45,7 @@ async function withHeldLock<T>(contenders: () => Array<Promise<T>>, waiters: num
     return settled;
 }
 
-const record = (amount: string, version: number) => recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR);
+const record = async (amount: string, version: number) => (await recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR)).data;
 
 describe("payment races (AB3, AB5)", () => {
     test("AB3: two payments of 2.000 on a payable of 3.000 — one succeeds, one is refused, the total never exceeds the payable", async () => {

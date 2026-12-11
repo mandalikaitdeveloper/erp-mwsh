@@ -6,7 +6,6 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import { completeDraftForGate } from "./po-gate.fixture.js";
-import { payTermFixture } from "./payment/payment.fixture.js";
 import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
@@ -22,7 +21,6 @@ let deleteToken: string;
 let orderToken: string;
 let amendToken: string;
 let approveToken: string;
-let payToken: string;
 let createOrderToken: string;
 let fragranceCreateToken: string;
 let bothCreateToken: string;
@@ -70,8 +68,8 @@ const endpointAuthCases = [
     { name: "approval-preview", path: () => `/api/app/purchase/po/po-route-detail-a/approval-preview`, method: "GET" as const, denied: () => readToken },
     { name: "approve", path: () => `/api/app/purchase/po/po-route-detail-a/approve`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
     { name: "request-correction", path: () => `/api/app/purchase/po/po-route-detail-a/request-correction`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1, reason: "Koreksi", idempotency_key: crypto.randomUUID() }), denied: () => readToken },
-    { name: "pay", path: () => `/api/app/purchase/po/po-route-detail-a/payment-terms/term-a/pay`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
-    { name: "unpay", path: () => `/api/app/purchase/po/po-route-detail-a/payment-terms/term-a/unpay`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1, reason: "Batal bayar" }), denied: () => readToken },
+    { name: "record-payment", path: () => `/api/app/purchase/po/po-route-detail-a/payments`, method: "POST" as const, body: () => JSON.stringify({ amount: "100", paid_on: "2026-09-11", expected_version: 1, idempotency_key: crypto.randomUUID() }), denied: () => readToken },
+    { name: "cancel-payment", path: () => `/api/app/purchase/po/po-route-detail-a/payments/pay-a/cancel`, method: "POST" as const, body: () => JSON.stringify({ note: "Salah", expected_version: 1 }), denied: () => readToken },
     { name: "deleted-drafts", path: "/api/app/purchase/po/deleted-drafts", method: "GET" as const, denied: () => noPermToken },
     { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Ubah jadwal kirim", idempotency_key: crypto.randomUUID() }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
@@ -173,7 +171,6 @@ beforeAll(async () => {
     // BR7: amend has its own key since wo-single-approval.
     amendToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:amend"], is_system: false, email: ACTOR });
     approveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:approve"], is_system: false, email: "approver@po-route.test" });
-    payToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:pay"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write", "purchase:po:local:order"], is_system: false, email: ACTOR });
     fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: ACTOR });
     bothCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write", "purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: ACTOR });
@@ -872,29 +869,6 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCountBefore);
     });
 
-    test("payment on a DRAFT returns 422 before version or term lookup", async () => {
-        const draft = await createDraft();
-        const before = await prisma.purchaseOrder.findUniqueOrThrow({
-            where: { slug: draft.slug },
-            include: { payment_terms: true, changes: true },
-        });
-
-        for (const expected_version of [draft.version, draft.version + 99]) {
-            const res = await app.request(`/api/app/purchase/po/${draft.slug}/payment-terms/missing-term/pay`, {
-                method: "PATCH",
-                headers: json(payToken),
-                body: JSON.stringify({ expected_version }),
-            });
-            expect(res.status).toBe(422);
-            expect(await res.json()).toMatchObject({ message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
-        }
-
-        const after = await prisma.purchaseOrder.findUniqueOrThrow({
-            where: { slug: draft.slug },
-            include: { payment_terms: true, changes: true },
-        });
-        expect(after).toEqual(before);
-    });
 });
 
 // BR5: a stored number of either width stays readable in the detail and the history. These tests
@@ -1001,17 +975,6 @@ describe("purchase PO boundary and domain errors", () => {
         return (await approve.json()).data;
     }
 
-    async function markFirstPaymentTermPaid(poSlug: string) {
-        const po = await prisma.purchaseOrder.findUniqueOrThrow({
-            where: { slug: poSlug },
-            include: { payment_terms: { orderBy: { sort_order: "asc" } } },
-        });
-        const term = po.payment_terms[0];
-        if (!term) throw new Error("Expected a payment term fixture");
-        await payTermFixture(poSlug, term.slug, ACTOR, { paidAt: new Date("2026-09-24T10:00:00.000Z"), bumpVersion: false });
-        return term;
-    }
-
     async function createDraftForUnpay() {
         const res = await app.request("/api/app/purchase/po", {
             method: "POST", headers: json(createOrderToken),
@@ -1026,66 +989,6 @@ describe("purchase PO boundary and domain errors", () => {
         expect(res.status).toBe(201);
         return PurchaseOrderEnvelopeSchema.parse(await res.json()).data;
     }
-
-    test("unpay returns updated PO and writes one UPDATE activity", async () => {
-        const ordered = await createOrdered();
-        const term = await markFirstPaymentTermPaid(ordered.slug);
-        const activityBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
-
-        const res = await app.request(`/api/app/purchase/po/${ordered.slug}/payment-terms/${term.slug}/unpay`, {
-            method: "PATCH",
-            headers: json(payToken),
-            body: JSON.stringify({ expected_version: ordered.version, reason: "Pembayaran dicatat keliru" }),
-        });
-
-        expect(res.status).toBe(200);
-        expect(PurchaseOrderEnvelopeSchema.safeParse(await res.json()).success).toBe(true);
-        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, select: { id: true } });
-        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_TERM_UNPAID" } })).toBe(1);
-        const activities = await prisma.loggingActivity.findMany({ where: { email: ACTOR }, orderBy: [{ created_at: "asc" }, { id: "asc" }] });
-        expect(activities).toHaveLength(activityBefore + 1);
-        expect(activities.at(-1)).toMatchObject({ activity: "UPDATE", description: `Termin Purchase Order pembayaran dibatalkan ${term.slug}` });
-    });
-
-    test("unpay rejects malformed strict payload, unauthorized access, missing term, stale version, and DRAFT", async () => {
-        const draft = await createDraftForUnpay();
-        const base = `/api/app/purchase/po/${draft.slug}/payment-terms`;
-        const malformed = await app.request(`${base}/missing/unpay`, {
-            method: "PATCH", headers: json(payToken), body: JSON.stringify({ expected_version: draft.version, reason: "   ", ignored: true }),
-        });
-        expect(malformed.status).toBe(400);
-
-        const denied = await app.request(`${base}/missing/unpay`, {
-            method: "PATCH", headers: json(readToken), body: JSON.stringify({ expected_version: draft.version, reason: "Valid reason" }),
-        });
-        expect(denied.status).toBe(403);
-
-        const draftRule = await app.request(`${base}/missing/unpay`, {
-            method: "PATCH", headers: json(payToken), body: JSON.stringify({ expected_version: draft.version, reason: "Valid reason" }),
-        });
-        expect(draftRule.status).toBe(422);
-
-        const deletedDraft = await app.request(`/api/app/purchase/po/${draft.slug}`, {
-            method: "DELETE", headers: json(deleteToken), body: JSON.stringify({ expected_version: draft.version }),
-        });
-        expect(deletedDraft.status).toBe(200);
-
-        const ordered = await createOrdered();
-        const term = await markFirstPaymentTermPaid(ordered.slug);
-        const missing = await app.request(`/api/app/purchase/po/${ordered.slug}/payment-terms/missing/unpay`, {
-            method: "PATCH", headers: json(payToken), body: JSON.stringify({ expected_version: ordered.version, reason: "Valid reason" }),
-        });
-        expect(missing.status).toBe(404);
-
-        const stale = await app.request(`/api/app/purchase/po/${ordered.slug}/payment-terms/${term.slug}/unpay`, {
-            method: "PATCH", headers: json(payToken), body: JSON.stringify({ expected_version: ordered.version + 1, reason: "Valid reason" }),
-        });
-        expect(stale.status).toBe(409);
-        expect(await stale.clone().json()).toMatchObject({
-            code: "STALE_PURCHASE_ORDER_VERSION",
-            message: "Versi Purchase Order sudah berubah; muat ulang data",
-        });
-    });
 
     test("boundary parse failures return 400", async () => {
         const tooLarge = await app.request("/api/app/purchase/po?take=501", { headers: auth(readToken) });
