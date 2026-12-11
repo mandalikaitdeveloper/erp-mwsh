@@ -1,7 +1,7 @@
 import type { ResponsePurchaseTrackingItemDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
-import { UNAVAILABLE, formatTrackingDate } from "../tracking-format";
+import { UNAVAILABLE, formatTrackingDate, formatTransitDays } from "../tracking-format";
 
 export type TrackingShipmentSummaryProps = {
     /** The latest shipment record, not the one the page opened with. */
@@ -19,12 +19,13 @@ export function TrackingShipmentSummary({ shipment, items }: TrackingShipmentSum
         ["Metode", shipment.transport_method],
         ["Referensi", shipment.reference ?? "—"],
         ["Tanggal Kirim", formatTrackingDate(shipment.shipped_on)],
+        ["Lama Pengiriman", formatTransitDays(shipment.transit_days)],
         ["ETA", formatTrackingDate(shipment.eta_date)],
         ["Tanggal Tiba", formatTrackingDate(shipment.arrived_on)],
     ];
     return (
         <div className="flex flex-col gap-5">
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {fields.map(([label, value]) => (
                     <div key={label}><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt><dd className="text-sm font-medium">{value}</dd></div>
                 ))}

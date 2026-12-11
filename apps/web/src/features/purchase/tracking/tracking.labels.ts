@@ -39,6 +39,8 @@ export const TRACKING_TRANSPORT_OPTIONS = [
 ] as const;
 
 export const TRACKING_MISSING_ETA_LABEL = "ETA belum diisi";
+// BR27: a shipment saved before the release shows its stored ETA with this label.
+export const TRACKING_LEGACY_ETA_LABEL = "(data lama)";
 export const TRACKING_UNAVAILABLE_LABEL = "Riwayat tracking belum tersedia";
 
 export const TRACKING_SHIPMENT_STATUS_LABELS = {

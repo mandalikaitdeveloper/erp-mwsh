@@ -78,6 +78,7 @@ export const shipment = (overrides: Record<string, unknown> = {}) => ({
     reference: "BL-001",
     shipped_on: "2026-11-12T00:00:00.000Z",
     eta_date: "2026-11-25T00:00:00.000Z",
+    transit_days: 13,
     arrived_on: null,
     is_shipped: true,
     overdue_days: null,

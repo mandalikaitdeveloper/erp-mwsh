@@ -23,6 +23,7 @@ import { useDestinationWarehouseOptions } from "@/features/qc/incoming/use.incom
 import { applyTrackingApiError } from "../tracking-form-errors";
 import {
     changesExistingDate,
+    shipmentEtaView,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
@@ -37,14 +38,11 @@ import { TrackingShipmentDocuments } from "./tracking-shipment-documents";
 import { TrackingShipmentItems } from "./tracking-shipment-items";
 import { TrackingShipmentSummary } from "./tracking-shipment-summary";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
-import { TRACKING_TRANSPORT_OPTIONS } from "../tracking.labels";
+import { TRACKING_LEGACY_ETA_LABEL as LEGACY_ETA_LABEL, TRACKING_TRANSPORT_OPTIONS } from "../tracking.labels";
+import { formatTrackingDay } from "../tracking-format";
 import { TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice, trackingShipmentFailureMessage, trackingShipmentOutcomeDescription, trackingShipmentSavedMessage as savedMessage } from "./tracking-shipment-outcome";
 import { TrackingShipmentCloseDialog } from "./tracking-shipment-close-dialog";
 
-const DATE_FIELDS = [
-    ["shipped_on", "Tanggal Kirim"],
-    ["eta_date", "ETA"],
-] as const;
 export const RECEIVED_NOTE = "Sudah diterima QC. Hanya Metode, Referensi, dan Catatan yang dapat diubah.";
 const SHIPPED_ON_DESCRIPTION = "Isi saat supplier mengonfirmasi barang dikirim. Wajib diisi jika ada dokumen. Kosong = belum dikirim.";
 
@@ -154,6 +152,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     const watched = form.watch();
     // BR12: the note is required when a save changes an existing ship date or ETA, and for every change of a completed PO.
     const noteRequired = correction || changesExistingDate(watched, base.shipment);
+    // BR26: the ETA is read-only text, computed from the ship date and the transit days.
+    const etaView = shipmentEtaView(watched, base.shipment);
 
     const requestOpenChange = (nextOpen: boolean) => {
         if (nextOpen) { onOpenChange(true); return; }
@@ -320,20 +320,35 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                             <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
                             {watched.transport_choice === "OTHER" && <InputForm control={form.control} name="other_transport_method" label="Metode lainnya" required disabled={locked} maxLength={30} error={form.formState.errors.other_transport_method} />}
                             <InputForm control={form.control} name="reference" label="Referensi" maxLength={100} error={form.formState.errors.reference} />
-                            {DATE_FIELDS.map(([name, label]) => (
-                                <DatePickerForm
-                                    key={name}
-                                    control={form.control}
-                                    name={name}
-                                    label={label}
-                                    clearable
-                                    disabled={received}
-                                    error={form.formState.errors[name]}
-                                    description={name === "shipped_on" ? SHIPPED_ON_DESCRIPTION : "Perkiraan tiba dari supplier atau ekspedisi. Lewat ETA tanpa tiba = terlambat."}
-                                    // The picker empties a field to undefined; the form holds an empty string.
-                                    onClear={() => form.setValue(name, "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
-                                />
-                            ))}
+                            <DatePickerForm
+                                control={form.control}
+                                name="shipped_on"
+                                label="Tanggal Kirim"
+                                clearable
+                                disabled={received}
+                                error={form.formState.errors.shipped_on}
+                                description={SHIPPED_ON_DESCRIPTION}
+                                // The picker empties a field to undefined; the form holds an empty string.
+                                onClear={() => form.setValue("shipped_on", "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
+                            />
+                            <InputForm
+                                control={form.control}
+                                name="transit_days"
+                                label="Lama Pengiriman (hari)"
+                                inputMode="numeric"
+                                maxLength={3}
+                                disabled={received}
+                                aria-invalid={form.formState.errors.transit_days ? true : undefined}
+                                error={form.formState.errors.transit_days}
+                            />
+                            <div className="space-y-1.5">
+                                <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">ETA</span>
+                                <p data-testid="shipment-eta" className="flex h-9 items-center text-sm tabular-nums">
+                                    {etaView.date === "" ? "—" : formatTrackingDay(etaView.date)}
+                                    {etaView.legacy && <>{" "}<span className="ml-1 text-muted-foreground">{LEGACY_ETA_LABEL}</span></>}
+                                </p>
+                                <p className="text-xs text-muted-foreground">Tanggal Kirim + Lama Pengiriman. Lewat ETA tanpa tiba = terlambat.</p>
+                            </div>
                         </div>
 
                         <section aria-label="Item pengiriman" className="flex flex-col gap-2">
