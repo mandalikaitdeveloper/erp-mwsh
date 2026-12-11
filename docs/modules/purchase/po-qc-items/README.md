@@ -176,7 +176,7 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 | BR13 | The shipment destination stays one STANDARD RAW_MATERIAL Warehouse (arrival-document BR12). A line of an FG item may take, per item, a STANDARD FINISH_GOODS Warehouse instead (arrival-document BR13 on items). An RM item never takes an FG-only Warehouse | User, 2026-12-11 (D13: "Sama seperti BR13") | contract + service + form | draft |
 | BR14 | S4-2: `Terima Fisik` of an item lot posts GOOD of that item at its destination in the item stock ledger, at the posting time. Count, REJECT, goods issue, return, loan settlement, and corrections adjust that balance (arrival-document BR15–BR19 on items). Stock never goes negative | ADR 0023; arrival-document BR15–BR19 | service | draft |
 | BR15 | The item-unit quantity of a PO line, shipment, receipt, count, reject, or goods issue is whole for an FG item and has at most 2 decimals for an RM item. A quantity whose conversion breaks this is refused with 422; nothing is rounded | `item-stock-ledger.ts:399-402`; user, 2026-12-11 (Q7: bought FG items are `KT*` in PCS, KA is bought by KG); ASSUMPTION A1 | contract + service | draft |
-| BR16 | S4-2: QC sampling (BR7 of sampling-standard) compares the item unit id of the lot with the `PCS` unit id, not the text | sampling-standard flow.md → Notes for S4 | service | draft |
+| BR16 | S4-2: AQL (sampling-standard BR7) applies to an item lot when its line unit or its item unit is the unit named `PCS` (read by unit id, current name, BR7 text test). The lot quantity of the plan is the lot quantity in that `PCS` unit: the lot quantity when the line unit is `PCS`, else the lot quantity × the line factor. A lot with neither unit `PCS` shows "Tidak berlaku" | sampling-standard flow.md → Notes for S4; user, 2026-12-11 (design Q3: "cari cara handle") | service | draft |
 | BR17 | Open PO of an item in RM Recommendation = Σ open quantity of its item PO lines in the item unit (BR8), by the existing Open PO rules (arrival-document BR21). Replaces rm-items BR9 for PO | rm-items BR9; user, 2026-12-11 | service | draft |
 | BR18 | The PO contract identifies a line item by `item_id`. Responses show `item_id`, `sku`, `item_type`, the item name, and the line unit. The screens show "SKU". The frozen compat shapes still parse new responses | S8 BR18 pattern; compat tests | contract | draft |
 | BR19 | S4-1 removes the integration purchase order endpoints (list and detail): route, service, `@erp/shared` schema, OpenAPI entries, the web integration docs, Postman entries, and their tests. A call to the old path answers 404 | User, 2026-12-11 ("Hapus endpoint di S4-1") | route + contract | draft |
@@ -209,7 +209,7 @@ FG item `KTP-GOR` with "Rencanakan Pembelian" and unit PCS. Supplier S (LOCAL, p
 | AC14 | BR14 | Given AC13 and a QC count of 2.9 ROLL, when QC saves the count, then GOOD at W1 drops by 50 PCS and Open PO rises by 0.1 ROLL | `/qc/incoming` | service test (S4-2) |
 | AC15 | BR14 | Given GOOD of `SHR-10` at W1 = 100 PCS after an opname, when QC rejects 1 ROLL (500 PCS) of the lot, then 400 `STOCK_INSUFFICIENT` with the message to run a stock opname first (`direct-stock.shared.ts:74-75`), and nothing posts | `/qc/incoming` | service test (S4-2) |
 | AC16 | BR15 | Given `KTP-GOR` (FG, PCS) on a line, when QC counts 10.5, then 422 | `/qc/incoming` | route test (S4-2) |
-| AC17 | BR16 | Given the unit `PCS` renamed to `Pieces` and an item lot of `KTP-GOR` in PCS, when QC opens its sampling plan, then AQL applies (no `UNIT_NOT_PCS`) | `/qc/incoming` | service test (S4-2) |
+| AC17 | BR16 | Given an item lot of `SHR-10` (item unit PCS) on a line of 3 ROLL (factor 500) and a sampling standard whose range 1,201–3,200 has sample size 125, when QC opens the lot, then the plan applies to lot quantity 1,500 PCS with sample size 125; a lot of `KA-0.6MM` (KG) on a KG line shows "Tidak berlaku" | `/qc/incoming` | service test (S4-2) |
 | AC18 | BR17 | Given an ORDERED item PO line `SHR-10` 3 ROLL for 2027-01 with 1 ROLL received, when a planner opens RM Recommendation 2027-01, then Open PO of `SHR-10` = 1,000 | `/forecast/rm` | service test |
 | AC19 | BR18 | Given an item PO line, when a client reads the PO detail, then the line shows `item_id`, `sku`, `item_type`, and unit; the frozen compat schemas parse the response | - | contract test |
 | AC20 | BR19 | Given a valid integration API key with the purchase order scope, when a client calls `GET /api/integration/v1/purchase-orders` after S4-1, then 404, and the OpenAPI document has no purchase order path | - | route test |
@@ -278,6 +278,24 @@ BR13–BR16.
   endpoints in S4-1. Applied: BR19, AC20, weak point 8 closed.
 - Q10: when can the line unit change? → A: in the draft, and by amend before the first shipment. Applied: BR24, AC27.
 
+### Session 2026-12-11 (design)
+
+- Q: Source of the PO line item picker? → A: "jangan gunakan inventory RM … akan saya hapus" (legacy inventory RM and
+  FG screens go away). Applied: a purchase-owned item lookup (`api.md`), no call to `/inventory/rm`.
+- Q: Line factor frozen or live? → A: frozen on the PO line at save; amend stores it again. Applied: BR8, `data.md`.
+- Q: Unit of the AQL plan for a ROLL line of a PCS item? → A: "coba cari cara handle case tersebut". Proposal (SA):
+  AQL applies when the line unit or the item unit is `PCS`; the lot size is the lot quantity in `PCS` through the
+  frozen factor. Applied: BR16, AC17. The user confirms it at the start bundle.
+- Q: Integration purchase order scope? → A: remove it from the scope registry. Applied: BR19, `api.md`.
+
 ## Ready
 
 Ready: 2026-12-11, user (SA: mikaeladityan.99@gmail.com). Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
+
+SA hand-off (2026-12-11): `ui.md` requirements written (Screen design decisions, Screen flow, Elements, Permission
+matrix). Self-review part A: PASS — every answer of the 2026-12-11 sessions is in a BR, AC, or `ui.md`; one
+ASSUMPTION row (A1) plus the BR16 proposal that the user confirms at the start bundle; each AC is a black-box case;
+every changed screen has a Screen flow node and an Elements table; no empty matrix cell. Open questions for ARC:
+the PO line key and unique keys with the unit (BR7), the frozen factor columns (BR8), the item posting link on
+`purchase_receipt_items`, and the removal list of the integration purchase order (BR19). SA executor: claude opus 5.5
+(this session). Next: ARC.
