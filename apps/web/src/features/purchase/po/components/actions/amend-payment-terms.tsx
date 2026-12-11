@@ -32,7 +32,7 @@ export function AmendPaymentTerms({ terms, percentages, currency, error, onChang
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-bold text-foreground">Termin #{index + 1}</span>
                     <Badge variant="outline" className={`text-[9px] font-black uppercase tracking-widest ${term.locked ? "border-success/25 bg-success/10 text-success" : auto ? "border-info/25 bg-info/10 text-info" : "border-border bg-muted text-muted-foreground"}`}>
-                        {term.locked ? "Lunas · Terkunci" : auto ? "Sisa otomatis" : "Belum dibayar"}
+                        {term.locked ? (term.partlyPaid ? "Dibayar Sebagian · Terkunci" : "Lunas · Terkunci") : auto ? "Sisa otomatis" : "Belum dibayar"}
                     </Badge>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">

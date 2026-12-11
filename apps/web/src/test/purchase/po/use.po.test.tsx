@@ -15,7 +15,6 @@ const uploadTermDocumentMock = vi.fn();
 const deleteTermDocumentMock = vi.fn();
 const getTermDocumentDownloadMock = vi.fn();
 const cancelPurchaseOrderMock = vi.fn();
-const unpayPurchaseOrderPaymentTermMock = vi.fn();
 const recordPurchaseOrderPaymentMock = vi.fn();
 const cancelPurchaseOrderPaymentMock = vi.fn();
 const listMock = vi.fn();
@@ -37,7 +36,6 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     deleteTermDocument: (...args: unknown[]) => deleteTermDocumentMock(...args),
     getTermDocumentDownload: (...args: unknown[]) => getTermDocumentDownloadMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
-    unpayPurchaseOrderPaymentTerm: (...args: unknown[]) => unpayPurchaseOrderPaymentTermMock(...args),
     recordPurchaseOrderPayment: (...args: unknown[]) => recordPurchaseOrderPaymentMock(...args),
     cancelPurchaseOrderPayment: (...args: unknown[]) => cancelPurchaseOrderPaymentMock(...args),
     approvePurchaseOrder: (...args: unknown[]) => approvePurchaseOrderMock(...args),
@@ -52,7 +50,6 @@ import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 import {
     useActionPurchaseOrder,
     useActionPurchaseOrderTermDocument,
-    useActionPurchaseOrderPayTerm,
     useActionPurchaseOrderPaymentCancel,
     useFormPurchaseOrderPayment,
     useFormPurchaseOrder,
@@ -387,55 +384,6 @@ describe("useActionPurchaseOrder", () => {
     });
 });
 
-describe("useActionPurchaseOrderPayTerm", () => {
-    beforeEach(() => unpayPurchaseOrderPaymentTermMock.mockReset());
-
-    test("unpay mutation forwards variables and invalidates purchase and forecast roots", async () => {
-        unpayPurchaseOrderPaymentTermMock.mockResolvedValue({ slug: "po-a", payment_status: "UNPAID" });
-        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const qcWrapper = ({ children }: { children: ReactNode }) => (
-            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-        );
-        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
-
-        const { result } = renderHook(() => useActionPurchaseOrderPayTerm(), { wrapper: qcWrapper });
-        result.current.unpayTerm.mutate({
-            slug: "po-a",
-            termSlug: "term-a",
-            body: { expected_version: 3, reason: "Pembayaran dicatat keliru" },
-        });
-
-        await waitFor(() => expect(unpayPurchaseOrderPaymentTermMock).toHaveBeenCalledWith(
-            "po-a", "term-a", { expected_version: 3, reason: "Pembayaran dicatat keliru" },
-        ));
-        const roots = invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey?.[0]);
-        expect(roots).toContain("purchase-po");
-        expect(roots).toContain("forecast-rm");
-    });
-
-    test("unpay 409 leaves refresh to the dialog conflict-recovery flow", async () => {
-        unpayPurchaseOrderPaymentTermMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
-        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const qcWrapper = ({ children }: { children: ReactNode }) => (
-            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-        );
-        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
-        const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
-
-        const { result } = renderHook(() => useActionPurchaseOrderPayTerm(), { wrapper: qcWrapper });
-        await act(async () => {
-            await result.current.unpayTerm.mutateAsync({
-                slug: "po-a",
-                termSlug: "term-a",
-                body: { expected_version: 3, reason: "Pembayaran dicatat keliru" },
-            }).catch(() => undefined);
-        });
-
-        expect(invalidateSpy).not.toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
-        expect(fetchQuerySpy).not.toHaveBeenCalled();
-    });
-});
-
 const PAYMENT_BODY = { amount: "2000.00", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3 };
 const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
 
@@ -502,6 +450,13 @@ describe("useFormPurchaseOrderPayment", () => {
 
         expect(invalidateSpy).not.toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
         expect(detailMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("the old term pay hook", () => {
+    test("is gone: payments go through the ledger hooks", async () => {
+        const hooks = await import("@/features/purchase/po/use.po");
+        expect("useActionPurchaseOrderPayTerm" in hooks).toBe(false);
     });
 });
 

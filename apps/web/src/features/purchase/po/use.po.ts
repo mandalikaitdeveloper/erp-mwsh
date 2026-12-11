@@ -17,8 +17,6 @@ import {
     type RequestPurchaseOrderDTO,
     type RequestPurchaseOrderPaymentCancelDTO,
     type RequestPurchaseOrderPaymentCreateDTO,
-    type RequestPurchaseOrderPaymentTermPayDTO,
-    type RequestPurchaseOrderPaymentTermUnpayDTO,
     type ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
@@ -574,26 +572,6 @@ export function useActionPurchaseOrder() {
     });
 
     return { submit, approve, requestCorrection, amend, cancel, refreshAfterConflict };
-}
-
-// Removed in T15 with the term dialogs that call it.
-export function useActionPurchaseOrderPayTerm() {
-    const queryClient = useQueryClient();
-    const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
-    const refreshAfterConflict = useCallback(async (slug: string): Promise<ResponsePurchaseOrderDTO> => {
-        await queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
-        return queryClient.fetchQuery(poQueries.detail(slug));
-    }, [queryClient]);
-    const payTerm = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; termSlug: string; body: RequestPurchaseOrderPaymentTermPayDTO }>({
-        mutationFn: ({ slug, termSlug, body }) => poService.payPurchaseOrderPaymentTerm(slug, termSlug, body),
-        onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
-        onError: (error, { slug }) => { if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined); },
-    });
-    const unpayTerm = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; termSlug: string; body: RequestPurchaseOrderPaymentTermUnpayDTO }>({
-        mutationFn: ({ slug, termSlug, body }) => poService.unpayPurchaseOrderPaymentTerm(slug, termSlug, body),
-        onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
-    });
-    return { payTerm, unpayTerm, refreshAfterConflict };
 }
 
 export type PurchaseOrderPaymentCommand = { body: Omit<RequestPurchaseOrderPaymentCreateDTO, "idempotency_key"> };

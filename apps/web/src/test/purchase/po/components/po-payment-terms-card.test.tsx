@@ -1,60 +1,108 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { POPaymentTermsCard } from "@/features/purchase/po/components/po-payment-terms-card";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { POPaymentTermsCard, type POPaymentTermsCardProps } from "@/features/purchase/po/components/po-payment-terms-card";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { buildLedgerPurchaseOrder } from "../fixtures";
 
+const grants = new Set<string>(["purchase:po:local:pay", "purchase:po:local:document"]);
 vi.mock("@/features/auth/use.permissions", () => ({
-  usePermissions: () => ({ has: () => true, hasAny: () => true, hasAll: () => true }),
+    usePermissions: () => ({ has: (key: string) => grants.has(key), hasAny: () => false, hasAll: () => false }),
 }));
 
-const term = {
-  slug: "term-a",
-  percent_of_total: 100,
-  amount: 1000,
-  amount_idr: 1000,
-  due_date: new Date("2026-09-01T00:00:00.000Z"),
-  status: "UNPAID" as const,
-  paid_at: null,
-};
+// AC3 state: 600 paid, term 1 closed at 600, term 2 holds 1.400, remaining 2.400.
+const afterPartialPayment = () => buildLedgerPurchaseOrder({
+    terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000 }, { amount: 1000 }],
+    payments: [{ amount: 600, paid_on: "2027-03-05" }],
+});
+const props = (po: ResponsePurchaseOrderDTO, overrides: Partial<POPaymentTermsCardProps> = {}): POPaymentTermsCardProps => ({
+    po, paymentActionsEnabled: true, documentActionsEnabled: true,
+    paymentPermission: "purchase:po:local:pay", documentPermission: "purchase:po:local:document",
+    onRecordPayment: vi.fn(), onCancelPayment: vi.fn(), onAddDocument: vi.fn(), ...overrides,
+});
+const rowOf = (label: string): HTMLElement => screen.getByText(new RegExp(`^${label} —`)).closest("div.rounded-md") as HTMLElement;
 
-describe("POPaymentTermsCard", () => {
-  test("does not expose payment actions when the PO status is not mutable", () => {
-    render(
-      <POPaymentTermsCard
-        terms={[term]}
-        currency="IDR"
-        paymentActionsEnabled={false}
-        paymentPermission="purchase:po:local:pay"
-        documentActionsEnabled={false}
-        documentPermission="purchase:po:local:document"
-        poSlug="po-a"
-        onPay={vi.fn()}
-        onUnpay={vi.fn()}
-        onAddDocument={vi.fn()}
-        isPaying={false}
-        isUnpaying={false}
-      />,
-    );
-    expect(screen.queryByRole("button", { name: "Bayar" })).toBeNull();
-  });
+describe("POPaymentTermsCard summary and term rows (AC1–AC3, AC7)", () => {
+    test("shows the summary line from payment_summary", () => {
+        render(<POPaymentTermsCard {...props(afterPartialPayment())} />);
+        const summary = screen.getByText(/Total Termin/).textContent ?? "";
+        expect(summary).toContain("Total Termin Rp3.000");
+        expect(summary).toContain("Dibayar Rp600");
+        expect(summary).toContain("Sisa Rp2.400");
+    });
 
-  test("exposes payment actions when the PO status is mutable and permission is present", () => {
-    render(
-      <POPaymentTermsCard
-        terms={[term]}
-        currency="IDR"
-        paymentActionsEnabled
-        paymentPermission="purchase:po:local:pay"
-        documentActionsEnabled={false}
-        documentPermission="purchase:po:local:document"
-        poSlug="po-a"
-        onPay={vi.fn()}
-        onUnpay={vi.fn()}
-        onAddDocument={vi.fn()}
-        isPaying={false}
-        isUnpaying={false}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Bayar" })).toBeDefined();
-  });
+    test("labels each term and marks an adjusted term with the chip and the planned amount", () => {
+        render(<POPaymentTermsCard {...props(afterPartialPayment())} />);
+        const first = within(rowOf("Termin 1"));
+        expect(first.getByText("Lunas")).toBeDefined();
+        expect(first.getByText("Disesuaikan")).toBeDefined();
+        expect(first.getByText("Rencana Rp1.000")).toBeDefined();
+        const second = within(rowOf("Termin 2"));
+        expect(second.getByText("Belum Dibayar")).toBeDefined();
+        expect(second.getByText("Disesuaikan")).toBeDefined();
+        const third = within(rowOf("Termin 3"));
+        expect(third.getByText("Belum Dibayar")).toBeDefined();
+        expect(third.queryByText("Disesuaikan")).toBeNull();
+        expect(third.queryByText(/^Rencana/)).toBeNull();
+    });
+
+    test("labels a term that is paid in part Dibayar Sebagian (AC4)", () => {
+        const po = buildLedgerPurchaseOrder({ terms: [{ amount: 1000, paid_amount: 1000 }, { amount: 1000, paid_amount: 400 }], payments: [{ amount: 1400, paid_on: "2027-03-05" }] });
+        render(<POPaymentTermsCard {...props(po)} />);
+        const last = within(rowOf("Termin 2"));
+        expect(last.getByText("Dibayar Sebagian")).toBeDefined();
+        expect(last.getByText(/Dibayar Rp400/)).toBeDefined();
+    });
+
+    test("does not crash and shows no summary or history while the ledger fields are not loaded", () => {
+        const po = afterPartialPayment();
+        const unloaded = { ...po, payments: undefined, payment_summary: undefined, payment_terms: po.payment_terms?.map(({ planned_amount: _a, planned_amount_idr: _b, paid_amount: _c, paid_amount_idr: _d, ...term }) => term) } as ResponsePurchaseOrderDTO;
+        render(<POPaymentTermsCard {...props(unloaded)} />);
+        expect(screen.queryByText(/Total Termin/)).toBeNull();
+        expect(screen.queryByText("Riwayat Pembayaran")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+        expect(screen.getAllByText("Belum Dibayar").length).toBeGreaterThan(0);
+    });
+
+    test("keeps the document controls of each term and drops the per-term pay buttons", () => {
+        const onAddDocument = vi.fn();
+        render(<POPaymentTermsCard {...props(afterPartialPayment(), { onAddDocument })} />);
+        expect(screen.queryByRole("button", { name: "Bayar" })).toBeNull();
+        expect(within(rowOf("Termin 1")).queryByRole("button", { name: "Batalkan Pembayaran" })).toBeNull();
+        fireEvent.click(within(rowOf("Termin 1")).getByRole("button", { name: "Tambah dokumen" }));
+        expect(onAddDocument).toHaveBeenCalledWith(expect.objectContaining({ slug: "pot-1" }));
+    });
+
+    test("shows the empty text when the PO has no terms", () => {
+        render(<POPaymentTermsCard {...props(buildLedgerPurchaseOrder({ terms: [] }))} />);
+        expect(screen.getByText("Belum ada termin pembayaran.")).toBeDefined();
+    });
+});
+
+describe("POPaymentTermsCard Catat Pembayaran (AC11, AC12)", () => {
+    test("is one header button that opens the dialog", () => {
+        const onRecordPayment = vi.fn();
+        render(<POPaymentTermsCard {...props(afterPartialPayment(), { onRecordPayment })} />);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(onRecordPayment).toHaveBeenCalledTimes(1);
+    });
+
+    test("is hidden from a user without the category pay key", () => {
+        grants.delete("purchase:po:local:pay");
+        render(<POPaymentTermsCard {...props(afterPartialPayment())} />);
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+        grants.add("purchase:po:local:pay");
+    });
+
+    test("is hidden on a PO that is not payable", () => {
+        render(<POPaymentTermsCard {...props(afterPartialPayment(), { paymentActionsEnabled: false })} />);
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+    });
+
+    test("is hidden on a fully paid PO", () => {
+        const po = buildLedgerPurchaseOrder({ terms: [{ amount: 1000, paid_amount: 1000 }], payments: [{ amount: 1000, paid_on: "2027-03-05" }] });
+        render(<POPaymentTermsCard {...props(po)} />);
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+        expect(screen.getByText("Riwayat Pembayaran")).toBeDefined();
+    });
 });

@@ -172,37 +172,9 @@ describe("purchasePoService", () => {
         await expect(poService.cancelPurchaseOrderPayment("po-a", "pay-a", { note: "Salah", expected_version: 2 })).rejects.toThrow("Versi PO sudah berubah");
     });
 
-    test("pay term PATCHes an encoded endpoint", async () => {
-        apiFetchMock.mockResolvedValue(po({ payment_status: "PAID" }) as never);
-        await poService.payPurchaseOrderPaymentTerm("po-1", "term 1", { expected_version: 2 });
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/po-1/payment-terms/term%201/pay",
-            { method: "PATCH", json: { expected_version: 2 } },
-        );
-    });
-
-    test("unpay term PATCHes strict body to encoded endpoint and parses PO response", async () => {
-        const expected = po({ payment_status: "UNPAID" });
-        apiFetchMock.mockResolvedValue(expected as never);
-
-        const result = await poService.unpayPurchaseOrderPaymentTerm("po/1", "term 1", {
-            expected_version: 2,
-            reason: "Pembayaran dicatat keliru",
-        });
-
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/po%2F1/payment-terms/term%201/unpay",
-            { method: "PATCH", json: { expected_version: 2, reason: "Pembayaran dicatat keliru" } },
-        );
-        expect(result).toMatchObject({ slug: "po-a", payment_status: "UNPAID" });
-    });
-
-    test("unpay term propagates transport errors", async () => {
-        apiFetchMock.mockRejectedValueOnce(new Error("Versi PO sudah berubah"));
-        await expect(poService.unpayPurchaseOrderPaymentTerm("po-a", "term-a", {
-            expected_version: 2,
-            reason: "Pembayaran dicatat keliru",
-        })).rejects.toThrow("Versi PO sudah berubah");
+    test("the pay and unpay term services no longer exist", () => {
+        expect("payPurchaseOrderPaymentTerm" in poService).toBe(false);
+        expect("unpayPurchaseOrderPaymentTerm" in poService).toBe(false);
     });
 
     test("list() sends the canonical Draft scope without an exact status", async () => {

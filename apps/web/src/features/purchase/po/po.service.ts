@@ -24,8 +24,6 @@ import {
     type RequestPurchaseOrderDTO,
     type RequestPurchaseOrderPaymentCancelDTO,
     type RequestPurchaseOrderPaymentCreateDTO,
-    type RequestPurchaseOrderPaymentTermPayDTO,
-    type RequestPurchaseOrderPaymentTermUnpayDTO,
     type ResponsePurchaseOrderDTO,
     type ResponsePurchaseOrderLineDTO,
 } from "@erp/shared/purchase/po/po.schema";
@@ -226,27 +224,6 @@ export const cancelPurchaseOrderPayment = (
 ): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/payments/${encodeURIComponent(paymentSlug)}/cancel`, { method: "POST", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
-
-// Removed in T15 with the term dialogs that call them (the callers keep type check green until then).
-export const payPurchaseOrderPaymentTerm = (
-    slug: string,
-    termSlug: string,
-    body: RequestPurchaseOrderPaymentTermPayDTO,
-): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(
-        `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/pay`,
-        { method: "PATCH", json: body },
-    ).then((response) => ResponsePurchaseOrderSchema.parse(response));
-
-export const unpayPurchaseOrderPaymentTerm = (
-    slug: string,
-    termSlug: string,
-    body: RequestPurchaseOrderPaymentTermUnpayDTO,
-): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(
-        `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/unpay`,
-        { method: "PATCH", json: body },
-    ).then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 const termDocumentsPath = (slug: string, termSlug: string): string =>
     `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/documents`;

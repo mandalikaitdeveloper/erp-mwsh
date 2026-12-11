@@ -24,7 +24,8 @@ export function calculateAmendTotals(lines: readonly AmendCalcLine[], charges: r
 }
 
 // `input` keeps the raw text the user is typing (e.g. "1500,") so decimals survive re-renders.
-export type AmendTermRow = { slug?: string; amount: number; due_date: string; locked: boolean; input?: string };
+/** `locked`: the term holds an allocated payment (BR13). `partlyPaid`: locked, but not closed (only the last term can be). */
+export type AmendTermRow = { slug?: string; amount: number; due_date: string; locked: boolean; partlyPaid?: boolean; input?: string };
 
 export function rebalanceAmendTerms(terms: readonly AmendTermRow[], total: number, defaultDueDate: string): AmendTermRow[] {
     if (terms.length === 0) return [];

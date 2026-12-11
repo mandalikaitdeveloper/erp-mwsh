@@ -19,7 +19,9 @@ import { ApproveDialog } from "./actions/approve-dialog";
 import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
 import { AmendDrawer } from "./actions/amend-drawer";
 import { CancelDialog } from "./actions/cancel-dialog";
-import { PoTermDialogs } from "./po-term-dialogs";
+import { RecordPaymentDialog } from "./payment/record-payment-dialog";
+import { CancelPaymentDialog } from "./payment/cancel-payment-dialog";
+import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-dialog";
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoDraftRequirements } from "./po-draft-requirements";
 import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
@@ -32,12 +34,12 @@ import { printFailureMessage } from "@/lib/utils/print-host";
 import { usePageTitle } from "@/components/providers/page-title";
 import { PoTrackingLink } from "./po-tracking-link";
 import { formatPoNumberLabel } from "../po-number-label";
-import { useActionPurchaseOrder, useActionPurchaseOrderPayTerm, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
+import { useActionPurchaseOrder, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderPaymentResponseDTO, PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { PurchaseOrderCommand, PurchaseOrderCommandSlot, PurchaseOrderCommandTarget } from "../use.po-command";
 
@@ -109,8 +111,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
     else setLocalEditor((current) => current === kind ? null : current);
   };
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [unpayTarget, setUnpayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
-  const [payTarget, setPayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
+  const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
+  const [cancelPaymentTarget, setCancelPaymentTarget] = useState<PurchaseOrderPaymentResponseDTO | null>(null);
   const [documentTarget, setDocumentTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
   const [reversalTarget, setReversalTarget] = useState<{
@@ -120,7 +122,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   const { has, hasAll } = usePermissions();
   const { remove } = useFormPurchaseOrder();
   const settings = usePurchaseSettings(po.status === "DRAFT");
-  const { payTerm, unpayTerm } = useActionPurchaseOrderPayTerm();
   const { refreshAfterConflict } = useActionPurchaseOrder();
 
   // The server-derived category is a UX hint only; the backend rechecks the
@@ -266,17 +267,13 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       <PoChargeBreakdownCard po={po} />
 
        <POPaymentTermsCard
-         poSlug={po.slug}
-         terms={po.payment_terms ?? []}
-         currency={po.currency}
+         po={po}
          paymentActionsEnabled={paymentActionsEnabled}
          documentActionsEnabled={paymentActionsEnabled}
          paymentPermission={poPermission(po.category, "pay")}
          documentPermission={poPermission(po.category, "document")}
-         isPaying={payTerm.isPending}
-         isUnpaying={unpayTerm.isPending}
-         onPay={setPayTarget}
-         onUnpay={setUnpayTarget}
+         onRecordPayment={() => setRecordPaymentOpen(true)}
+         onCancelPayment={setCancelPaymentTarget}
          onAddDocument={setDocumentTarget}
          correctedIndexes={corrected.termIndexes}
        />
@@ -312,15 +309,9 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       />
       {activeEditor === "amend" && <AmendDrawer open onOpenChange={(open) => open ? setEditor("amend") : closeEditor("amend")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
       <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
-      <PoTermDialogs
-        po={po}
-        payTarget={payTarget}
-        onPayTargetChange={setPayTarget}
-        documentTarget={documentTarget}
-        onDocumentTargetChange={setDocumentTarget}
-        unpayTarget={unpayTarget}
-        onUnpayTargetChange={setUnpayTarget}
-      />
+      <RecordPaymentDialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen} po={po} />
+      {cancelPaymentTarget && <CancelPaymentDialog open onOpenChange={(open) => { if (!open) setCancelPaymentTarget(null); }} po={po} payment={cancelPaymentTarget} />}
+      {documentTarget && <TermDocumentUploadDialog open onOpenChange={(open) => { if (!open) setDocumentTarget(null); }} poSlug={po.slug} term={documentTarget} index={(po.payment_terms ?? []).findIndex((row) => row.slug === documentTarget.slug)} />}
       {reversalTarget && (
         <ReversalDialog
           open
