@@ -184,6 +184,8 @@ export async function resolveDetail(
             },
             charges: { orderBy: { sort_order: "asc" as const }, include: { category: { select: { slug: true, name: true } } } },
             payment_terms: { orderBy: { sort_order: "asc" as const } },
+            // The ledger rides with the PO in one query: the pinned term of a LEGACY row is a relation, not a lookup per row (D09).
+            payments: { orderBy: [{ paid_on: "desc" as const }, { created_at: "desc" as const }], include: { legacy_term: { select: { sort_order: true } } } },
         },
     });
     if (!po) throw new NotFoundError("Purchase Order tidak ditemukan");
@@ -339,6 +341,7 @@ export async function resolveDetail(
             ...term,
             documents: documents.filter((document) => document.term_slug === term.slug),
         })),
+        payments: po.payments,
         approvals: po.approvals,
         completeness_missing: completenessMissing,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
