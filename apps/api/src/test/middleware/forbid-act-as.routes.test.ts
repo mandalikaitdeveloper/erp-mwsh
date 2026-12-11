@@ -57,6 +57,7 @@ const BR8_ROUTES = [
     "PATCH /api/app/me/addresses/:id",
     "DELETE /api/app/me/addresses/:id",
     "PATCH /api/app/me/addresses/:id/default",
+    "POST /api/app/me/notifications/:slug/read",
     "POST /api/app/me/signature",
     "DELETE /api/app/me/signature",
     "POST /api/app/me/sso/authorize",
