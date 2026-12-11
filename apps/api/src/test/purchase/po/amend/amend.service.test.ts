@@ -24,6 +24,7 @@ const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11
 async function cleanup() {
     if (supplierId) {
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });

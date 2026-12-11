@@ -1,6 +1,6 @@
 # Notification (bell)
 
-Status: planned ([plan](../../plans/2026-12-11-termin-tracking-s4.md), slice S4 of [termin-tracking](../purchase/termin-tracking/README.md))
+Status: implemented ([plan](../../plans/2026-12-11-termin-tracking-s4.md), slice S4 of [termin-tracking](../purchase/termin-tracking/README.md))
 Owner modules: backend `apps/api/src/modules/application/me/notification/` (read) and `apps/api/src/lib/notification.ts` (fan-out helper); contract `packages/shared/src/me/notification/`; frontend `apps/web/src/features/me/notification/`
 Base path: `/api/app/me/notifications`
 Plans: [2026-12-11-termin-tracking-s4](../../plans/2026-12-11-termin-tracking-s4.md)
@@ -50,8 +50,8 @@ It serves one event only: a payment recorded on a PO (user 2026-12-11: "Bell min
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchasing (recipient) | Receive a notification for a payment on a PO | role holds `purchase:tracking:write`, `purchase:tracking:read` (A15), and `purchase:po:<category>:read` | PO category of the payment | planned |
-| Any signed-in account | Read and mark read its own notifications | none (self-service, S01 exception) | own rows, PO categories the token reads now | planned |
+| Purchasing (recipient) | Receive a notification for a payment on a PO | role holds `purchase:tracking:write`, `purchase:tracking:read` (A15), and `purchase:po:<category>:read` | PO category of the payment | implemented |
+| Any signed-in account | Read and mark read its own notifications | none (self-service, S01 exception) | own rows, PO categories the token reads now | implemented |
 
 No new permission key. A system position is not a recipient for being a system position (Clarifications).
 
@@ -67,8 +67,8 @@ The rules live in the termin-tracking README. This module implements them.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR31 | [termin-tracking BR31](../purchase/termin-tracking/README.md#business-rules) | User "Bell minimal"; A5 | lib helper (fan-out), UI | planned |
-| BR32 | [termin-tracking BR32](../purchase/termin-tracking/README.md#business-rules) | S05, S09 | service (read, count, mark read) | planned |
+| BR31 | [termin-tracking BR31](../purchase/termin-tracking/README.md#business-rules) | User "Bell minimal"; A5 | lib helper (fan-out), UI | implemented |
+| BR32 | [termin-tracking BR32](../purchase/termin-tracking/README.md#business-rules) | S05, S09 | service (read, count, mark read) | implemented |
 
 ## Acceptance criteria
 
@@ -85,8 +85,8 @@ QA scope: part of the termin-tracking S4 report (black box AC37–AC41, AC45, wh
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB4 | Cross-scope read | An account without the import read lists, counts, or marks read a notification of an import PO | Not in the list or the count; mark read 404 | S05, BR32 | route test | planned |
-| AB6 | Notification of another account | P2 marks P3's notification read by its slug | 404; P3's `read_at` stays null | S09, BR32 | route test | planned |
+| AB4 | Cross-scope read | An account without the import read lists, counts, or marks read a notification of an import PO | Not in the list or the count; mark read 404 | S05, BR32 | route test | implemented |
+| AB6 | Notification of another account | P2 marks P3's notification read by its slug | 404; P3's `read_at` stays null | S09, BR32 | route test | implemented |
 
 ## SOP decisions
 

@@ -1,6 +1,6 @@
 # Purchase — Payment by amount, Open PO estimate, PO Tracking and PO Delivery
 
-Status: S1 implemented ([plan](../../../plans/2026-12-11-termin-tracking-s1.md)); S2–S4 planned (2026-12-11, approved)
+Status: S1 implemented ([plan](../../../plans/2026-12-11-termin-tracking-s1.md)); S4 implemented (branch `feature/purchase-termin-tracking-s4`); S2, S3 planned
 
 Design (S1–S3): [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md). Design (S4): [notification](../../notification/README.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/purchase/tracking/`, a new notification module; contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/po/`, `apps/web/src/features/purchase/tracking/`; S4: `apps/api/src/modules/application/me/notification/`, `apps/api/src/lib/notification.ts`, `apps/web/src/features/me/notification/`
@@ -149,7 +149,7 @@ automatic start.
 | Purchasing / finance | Record a payment, record a full payment, cancel a payment with a note | `purchase:po:<category>:pay` (existing) | PO category | implemented |
 | Purchasing | Read PO Tracking and PO Delivery | `purchase:tracking:read` + PO category read (existing) | PO category | planned |
 | Purchasing | Enter production days, start, and actual finish; enter shipment transit days | `purchase:tracking:write` + PO category read (existing) | PO category | planned |
-| Purchasing | See the "Cek Produksi" banner, badge, and notification | `purchase:tracking:write` + PO category read | PO category | planned |
+| Purchasing | See the "Cek Produksi" banner, badge, and notification | `purchase:tracking:write` + PO category read | PO category | notification implemented (S4); banner and badge planned (S2) |
 | PO reader | See the estimated completion in tab `Terbuka` | `purchase:po:<category>:read` (existing) | PO category | planned |
 
 No new permission key. A system position passes every permission check.
@@ -204,9 +204,8 @@ Out of scope:
 | BR28 | PO Tracking (Production) and PO Delivery are two menu entries. Both use infinite loading that loads the next page on scroll without a click. | User "infinite ... otomatis"; `use-load-more-sentinel.ts:35-47` | UI | planned |
 | BR29 | After a payment save, the PO detail shows a banner "Pembayaran tercatat. Cek PO Tracking produksi." with a link, to a holder of `purchase:tracking:write` and the PO category read. | User "1 dan 2" | UI | planned |
 | BR30 | A PO item that BR15 started shows the badge `Cek Produksi` in PO Tracking (Production) until a production save by Purchasing. | User "1 dan 2" | service, UI | planned |
-| BR31 | Each payment save creates one unread notification "Pembayaran tercatat, cek PO Tracking produksi" per active account whose role holds `purchase:tracking:write` and the PO category read (and `purchase:tracking:read`, A15), except the actor (A16). A system position alone does not make an account a recipient. The topbar bell shows the unread count; a click opens the PO Tracking detail and marks it read. | User "Bell minimal"; ASSUMPTION A5 | service, UI | planned |
-| BR32 | An account reads only its own notifications, and only for PO categories it can still read. | S05, S09 | service | planned |
-
+| BR31 | Each payment save creates one unread notification "Pembayaran tercatat, cek PO Tracking produksi" per active account whose role holds `purchase:tracking:write` and the PO category read (and `purchase:tracking:read`, A15), except the actor (A16). A system position alone does not make an account a recipient. The topbar bell shows the unread count; a click opens the PO Tracking detail and marks it read. | User "Bell minimal"; ASSUMPTION A5 | service, UI | implemented (S4) |
+| BR32 | An account reads only its own notifications, and only for PO categories it can still read. | S05, S09 | service | implemented (S4) |
 ## Acceptance criteria
 
 | ID | Rule | Given / when / then | Screen | Covered by |
@@ -270,10 +269,9 @@ QA scope: report needed: black box AC1–AC45 (S1 adds AC1b, AC3b, AC8b, AC15b),
 | AB1 | Tampered allocation | Client sends term amounts, a term state, or an IDR amount in the payment body | 422 `VALIDATION_ERROR` (strict schema); the server computes the allocation | S10, BR5–BR8 | route test | implemented |
 | AB2 | Double submit | The same payment request sent twice, or in parallel | One payment; the replay returns the same payment | S11, D12 | service test (idempotency key, parallel) | implemented |
 | AB3 | Parallel payments overpay | Two payments of 2.000 in parallel on a remaining payable of 3.000 | One succeeds, the other 422 or 409; total paid never exceeds payable | BR3, D12–D14 | held-lock race test | implemented |
-| AB4 | Cross-scope read | An actor without the import read requests a notification, a payment, PO Tracking, or PO Delivery row of an import PO | 404 or not in the list; totals exclude it | S05, BR32 | route test | planned |
+| AB4 | Cross-scope read | An actor without the import read requests a notification, a payment, PO Tracking, or PO Delivery row of an import PO | 404 or not in the list; totals exclude it | S05, BR32 | route test | notification part implemented (S4); tracking part planned (S3) |
 | AB5 | Cancel race | Cancel of payment 1 in parallel with a new payment | Both serialize on the PO row lock; the final allocation equals a sequential run | BR10, D14 | race test | implemented |
-| AB6 | Notification of another account | P2 marks P3's notification as read by its id | 404; P3's state does not change | BR32 | route test | planned |
-
+| AB6 | Notification of another account | P2 marks P3's notification as read by its id | 404; P3's state does not change | BR32 | route test | implemented (S4) |
 ## SOP decisions
 
 | Rule | Decision | Reason |

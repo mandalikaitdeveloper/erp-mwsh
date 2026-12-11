@@ -68,6 +68,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseTrackingPoRemark.deleteMany();
   // Payment term documents restrict their PO.
   await prisma.purchaseOrderPaymentTermDocument.deleteMany();
+  // Notifications restrict their PO and their payment (L290): before both.
+  await prisma.notification.deleteMany();
   // Ledger payments restrict their PO and their legacy term (L144).
   await prisma.purchaseOrderPayment.deleteMany();
   await prisma.pOWorkOrderAllocation.deleteMany();
