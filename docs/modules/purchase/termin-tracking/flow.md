@@ -56,7 +56,7 @@ closed or open, the payment that closed it.
 4. IDR (BR8): a payment's IDR is `round2(amount × rate)`. When a remainder moves, the closed term
    gets `round2(new amount × rate)`, and the next term takes the IDR difference, so the IDR total
    of the PO does not change.
-5. `percent_of_total` of each term is recomputed (`data.md`).
+5. `percent_of_total` of each term is recomputed for display (`data.md`). `paid_at` and `paid_by` follow the closing payment; an open term gets null.
 
 The rounding uses the shared decimal primitives (R013). Amounts are compared as decimals, never as
 floats.
@@ -72,7 +72,7 @@ Worked example (AC2): plan 1.000 / 1.000 / 1.000, one payment 1.500.
 ## Payment status (BR9)
 
 `UNPAID` when Σ active payments = 0; `PAID` when it equals Σ term amounts; else `PARTIALLY_PAID`.
-It replaces `recalculatePaymentStatus(paidCount, totalCount)`
+Every writer of term status and `payment_status` uses this rule: payment create, payment cancel, and the amend. No writer of the old count rule stays after S1: the `pay` and `unpay` routes and service functions are removed in the same release as the ledger. It replaces `recalculatePaymentStatus(paidCount, totalCount)`
 (`apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts:43-47`) at every caller,
 the amend (`amend.service.ts:441`) included.
 

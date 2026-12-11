@@ -274,7 +274,7 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases
 | D07, R013 | One allocation function in `@erp/shared` with the shared decimal primitives; the backend result is the authority, the dialog shows a preview | FA01: the frontend never decides money; one function avoids two rule copies |
 | H06 | The PO detail response gains `payments`, `payment_summary`, and four term amount fields (additive) | The card needs them; list responses stay unchanged |
 | D11 | Legacy `PAID` terms become pinned `LEGACY` payments | A re-run of the allocation never moves an old payment to another term |
-| H06 | Payment endpoints are new; the old `pay` and `unpay` routes are removed after the frontend moves | One write path for payments |
+| H06 | Payment endpoints are new; the old `pay` and `unpay` routes, schemas, and service functions are removed in S1, in the same release as the ledger | One write path for payments; no window with a count-based writer |
 
 ## Coverage
 

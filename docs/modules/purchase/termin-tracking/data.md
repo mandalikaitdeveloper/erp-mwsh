@@ -30,7 +30,7 @@ erDiagram
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `PurchaseOrderPayment` (`purchase_order_payments`), new | One supplier payment of a PO, append-only (BR1, BR10) | FK `po_id` → `purchase_orders` `Restrict`; FK `legacy_term_id` → `purchase_order_payment_terms` `Restrict`, nullable; `slug` unique; `@@unique([po_id, created_by, idempotency_key])`; CHECK `amount > 0`, `amount_idr >= 0`; CHECK `status = 'ACTIVE'` ⇔ `cancelled_at`, `cancelled_by`, `cancel_note` all null; CHECK `source = 'LEGACY'` ⇔ `legacy_term_id IS NOT NULL` ⇔ `idempotency_key IS NULL` | `@@index([po_id, status, paid_on, created_at])` | planned |
-| `PurchaseOrderPaymentTerm` (`purchase_order_payment_terms`), changed | The term plan and its current allocation result | New columns `planned_amount`, `planned_amount_idr`, `paid_amount`, `paid_amount_idr`. New CHECK `0 <= paid_amount <= amount`, `planned_amount >= 0`; CHECK `status = 'PAID'` ⇔ `paid_amount = amount`. The existing `purchase_order_payment_terms_contract_check` stays (`percent_of_total > 0`, the `status`–`paid_at` pair) | unchanged | planned |
+| `PurchaseOrderPaymentTerm` (`purchase_order_payment_terms`), changed | The term plan and its current allocation result | New columns `planned_amount`, `planned_amount_idr`, `paid_amount`, `paid_amount_idr`. New CHECK `0 <= paid_amount <= amount`, `planned_amount >= 0`, and `(status = 'PAID' AND paid_amount = amount) OR (status = 'UNPAID' AND paid_amount < amount)`. It adds to the existing `purchase_order_payment_terms_contract_check` (`percent_of_total > 0`, `status = 'PAID'` ⇔ `paid_at` and `paid_by` set); both hold together | unchanged | planned |
 | `PurchaseOrder` (`purchase_orders`), unchanged columns | `payment_status` is now set from amounts (BR9) | - | - | planned |
 
 Columns of `PurchaseOrderPayment`: `id`, `slug`, `po_id`, `amount`, `amount_idr`, `paid_on` (date),
@@ -44,8 +44,8 @@ Meaning of the term columns:
 | `planned_amount` | The amount of the term from the approved plan, or from the last amend. The allocation starts from it |
 | `amount` | The current amount after the allocation: a closed term holds its paid amount; the next term holds the moved remainder (BR6) |
 | `paid_amount` | The part of `amount` that active payments cover |
-| `status`, `paid_at`, `paid_by` | `PAID` when `paid_amount = amount`; `paid_at` and `paid_by` come from the payment that closed the term |
-| `percent_of_total` | `round2(amount / Σ amount × 100)`, minimum `0.01` for the existing CHECK |
+| `status`, `paid_at`, `paid_by` | `PAID` when `paid_amount = amount`. A closed term takes `paid_at` = `created_at` and `paid_by` = `created_by` of the payment that closed it; an open term has both null. A legacy term keeps its old values, which its pinned payment carries |
+| `percent_of_total` | Display only: the share of the current `amount` in the term total, `round2(amount / Σ amount × 100)`, minimum `0.01` for the existing CHECK. The plan weight is `planned_amount`, not the percent. The allocation never makes a term amount 0: a closed term holds its paid amount (> 0), and a moved remainder only raises a later term |
 
 ## Enums
 
@@ -80,9 +80,23 @@ One migration, data-preserving, no row deleted:
 
 Term amounts, `paid_at`, `paid_by`, and `purchase_orders.payment_status` do not change (AC13).
 
+The migration test recomputes `payment_status` by amount (`flow.md#payment-status-br9`) for every PO and expects zero differences: each legacy payment equals its whole term, so the count rule and the amount rule agree on old rows.
+
 Rollout check before deploy, on a production clone (L322): count PO with a `PAID` term after an
 `UNPAID` term, and PO whose term sum differs from `supplier_payable_amount` (development: 0 and 1).
 The legacy pin keeps both cases stable (`flow.md#allocation`).
+
+## Other writers and fixtures of the term table
+
+A new column and a new CHECK reach every writer of `purchase_order_payment_terms` (L137):
+
+| Writer | Change in S1 |
+|---|---|
+| `createChargesAndPaymentTerms` (`apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts:904`): draft create, draft replace, approval | writes `planned_amount` = `amount` and `planned_amount_idr` = `amount_idr`, paid 0 |
+| Amend term recreation (`apps/api/src/modules/application/purchase/po/amend/amend.service.ts:435`) | same; then the allocation runs (`flow.md#amend-interaction-br13`) |
+| `payment-term.service.ts:27`, `:72` (pay, unpay) | removed |
+| Test fixtures that set `status: "PAID"` directly: `po.service.test.ts:2303`, `:2929`, `amend/amend.discount.test.ts:75`, `candidates/buckets.routes.test.ts:361`, and the other files under `apps/api/src/test/purchase/` that write `PAID` | set `paid_amount` = `amount` too, or record the payment through one shared fixture helper |
+| `apps/api/src/test/migration/purchase-database-contract.test.ts` | adds the new CHECK cases |
 
 ## Delete strategy (D11)
 

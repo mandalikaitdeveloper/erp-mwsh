@@ -59,7 +59,8 @@ Removed: the `Bayar` and `Batalkan Pembayaran` buttons on each term row, and `Pa
 
 ### Dialog `Catat Pembayaran`
 
-Dialog test (DS-F04): 3–4 fields, one object, no line items → dialog.
+Dialog test (DS-F04): 3–4 fields, one object, no line items → dialog. The wireframe shows a partial
+payment of 2.000 out of the 2.400 remaining (state of the card wireframe above).
 
 ```wireframe
 Catat Pembayaran @title
@@ -87,7 +88,10 @@ Dokumen (opsional): Jenis | Judul | file @muted
 
 Messages: success toast "Pembayaran dicatat". Busy text "Menyimpan...". 422 maps to the fields. 409
 stale version: "PO sudah berubah. Muat ulang lalu catat lagi." and the detail refetches. Uncertain
-outcome (DS-M07): "Status penyimpanan belum pasti" with `Kirim Ulang` (same key and payload).
+outcome (DS-M07): title "Status penyimpanan belum pasti", text "Server belum memberi jawaban yang dapat
+dibaca. Pilih Kirim Ulang untuk memastikan. Pembayaran tidak akan tercatat dua kali.", action `Kirim Ulang`
+(same `idempotency_key` and payload). Close while uncertain asks "Tutup tanpa memastikan status?" —
+"Periksa Riwayat Pembayaran sebelum mencatat lagi agar tidak ganda." with `Kembali` and `Tutup`.
 Document upload failure after a saved payment: "Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: <pesan>" with "Coba unggah lagi".
 
 ### Dialog `Batalkan Pembayaran`
@@ -114,6 +118,10 @@ Success toast "Pembayaran dibatalkan".
 | Term row | Locked (amount, due date) when `paid_amount` > 0, not only when `status` is `PAID` | AC15 |
 
 ## Permission matrix
+
+`<category>` is the PO category: `purchase:po:fragrance:pay`, `purchase:po:import:pay`, or
+`purchase:po:local:pay` with the matching `...:read` key (`packages/shared/src/rbac/permissions.ts`).
+The buttons show only for the key of the PO's own category (`<Can>`); the backend checks the same key.
 
 | Action (permission) | Purchasing / finance (pay + read) | PO reader (read only) |
 |---|---|---|
