@@ -92,10 +92,10 @@ const receiveIncoming = async (po: TrackingPoFixture) => {
     await receivePhysical(po, incoming!.slug, 60);
 };
 
-/** AC1: SH-01 of 60 kg with ETA 2026-12-20 and no document. */
+/** AC1: SH-01 of 60 kg shipped 2026-12-10 with 10 transit days (ETA 2026-12-20) and no document. */
 const seedPlanned = async (quantities = [100]) => {
     const po = await seedTrackingPo({ quantities });
-    const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po, { eta_date: "2026-12-20" }));
+    const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po, { shipped_on: "2026-12-10", transit_days: 10 }));
     expect(response.status).toBe(201);
     return { po, shipment: ResponsePurchaseTrackingShipmentSchema.parse(await data(response)) };
 };
@@ -386,7 +386,7 @@ describe("after Terima Fisik (BR6, AC9, AC10, X4)", () => {
         const other = await createWarehouse("STANDARD");
         const attempts: Array<[string, Record<string, unknown>, Files]> = [
             ["shipped_on", { shipped_on: "2026-12-13", note: "Koreksi" }, {}],
-            ["eta_date", { eta_date: "2026-12-30", note: "Koreksi" }, {}],
+            ["transit_days", { transit_days: 20, note: "Koreksi" }, {}],
             ["sj_number", { sj_number: "SJ-LOCK" }, {}],
             ["destination", { destination_warehouse_slug: other }, {}],
             // The update schema wants one changed field; the file alone is not enough, so the note rides along.
@@ -435,7 +435,7 @@ describe("the note on a date change (BR12, AC15, AC16, AC17)", () => {
     test("AC15: changing an existing ETA without a note is refused at note", async () => {
         const { po, shipment } = await seedDocumented();
 
-        const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { eta_date: "2026-12-27" }));
+        const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { transit_days: 17 }));
 
         expect(response.status).toBe(422);
         expect((await failure(response)).details).toEqual([expect.objectContaining({ path: ["note"] })]);
@@ -446,7 +446,7 @@ describe("the note on a date change (BR12, AC15, AC16, AC17)", () => {
         const { po, shipment } = await seedDocumented();
 
         const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchPayload(shipment.revision, { eta_date: "2026-12-27", note: "Kapal ditunda supplier" }));
+            patchPayload(shipment.revision, { transit_days: 17, note: "Kapal ditunda supplier" }));
 
         expect(response.status).toBe(200);
         const changes = await prisma.purchaseTrackingChange.findMany({ where: { po_id: po.po_id, target: "SHIPMENT", operation: "UPDATE" }, orderBy: { created_at: "desc" }, take: 1 });
@@ -468,18 +468,19 @@ describe("the note on a date change (BR12, AC15, AC16, AC17)", () => {
         const created = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po));
         const shipment = ResponsePurchaseTrackingShipmentSchema.parse(await data(created));
 
-        const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { eta_date: "2026-12-20" }));
+        const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { shipped_on: "2026-12-10", transit_days: 10 }));
 
         expect(response.status).toBe(200);
+        expect((await shipmentsOf(po))[0]!.eta_date?.toISOString().slice(0, 10)).toBe("2026-12-20");
     });
 
     test("the removed reason field is refused with 422 and the note is saved", async () => {
         const { po, shipment } = await seedDocumented();
 
-        const refused = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { eta_date: "2026-12-28", reason: "Alasan lama" }));
+        const refused = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { transit_days: 18, reason: "Alasan lama" }));
         expect(refused.status).toBe(422);
 
-        const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { eta_date: "2026-12-28", note: "Catatan baru" }));
+        const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, { transit_days: 18, note: "Catatan baru" }));
         expect(response.status).toBe(200);
         expect((await shipmentsOf(po))[0]!.note).toBe("Catatan baru");
     });
@@ -519,7 +520,7 @@ describe("replay and races (X2, X3, AC27)", () => {
         const { po, shipment } = await seedPlanned();
         const destination = await createWarehouse("STANDARD");
         const run = (variant: string) => save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchPayload(shipment.revision, { shipped_on: "2026-12-12", destination_warehouse_slug: destination }), { sj: [pdfFile(`${variant}.pdf`, variant)] });
+            patchPayload(shipment.revision, { shipped_on: "2026-12-10", destination_warehouse_slug: destination }), { sj: [pdfFile(`${variant}.pdf`, variant)] });
 
         const results = await Promise.all([run("a"), run("b")]);
 

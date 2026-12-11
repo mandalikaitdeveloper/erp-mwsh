@@ -357,7 +357,7 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
 describe("POST /:poSlug/shipments", () => {
     test("AC3: 201 once, 200 on an identical retry with one activity log, 409 for another body", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
-        const payload = shipmentBody(po, 600, { shipped_on: "2026-01-02", eta_date: "2026-01-20", reference: "RAHASIA-REF-1" });
+        const payload = shipmentBody(po, 600, { shipped_on: "2026-01-02", transit_days: 18, reference: "RAHASIA-REF-1" });
 
         const first = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(first.status).toBe(201);
@@ -452,9 +452,9 @@ describe("POST /:poSlug/shipments", () => {
 describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
     test("AC13, AC19: 200 with the new revision, activity log once, 409 STALE_VERSION on the old revision", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
-        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 600 }] });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), transit_days: 18, items: [{ index: 0, qty: 600 }] });
         const path = `/${po.po_slug}/shipments/${shipment.slug}`;
-        const payload = { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-19", note: "Jadwal maju" };
+        const payload = { idempotency_key: key(), expected_revision: 1, transit_days: 17, note: "Jadwal maju" };
 
         const first = await send(tokens.writer, "PATCH", path, payload);
         expect(first.status).toBe(200);
@@ -465,10 +465,10 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         // L3: the replay returns the first DTO unchanged.
         expect(await body(replay)).toEqual(firstBody);
         expect(await activityCount(`Updated tracking shipment ${shipment.slug}`)).toBe(1);
-        const stale = await send(tokens.writer, "PATCH", path, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01" });
+        const stale = await send(tokens.writer, "PATCH", path, { idempotency_key: key(), expected_revision: 1, transit_days: 30 });
         expect(stale.status).toBe(409);
         expect(await errorBody(stale)).toMatchObject({ code: "STALE_VERSION" });
-        const conflict = await send(tokens.writer, "PATCH", path, { ...payload, eta_date: "2026-01-18" });
+        const conflict = await send(tokens.writer, "PATCH", path, { ...payload, transit_days: 16 });
         expect(conflict.status).toBe(409);
         expect(await errorBody(conflict)).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     });

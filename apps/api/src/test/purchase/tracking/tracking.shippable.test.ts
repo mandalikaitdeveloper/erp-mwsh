@@ -149,14 +149,14 @@ describe("AC46: planned shipments that have not arrived count against the room",
 describe("AC47: an old excess shipment stays editable", () => {
   const seedExcess = async () => {
     const po = await seedCountPo(100);
-    const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 200 }] });
+    const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), transit_days: 18, items: [{ index: 0, qty: 200 }] });
     return { po, shipment };
   };
 
   test("an ETA change and a lower quantity are saved", async () => {
     const { po, shipment } = await seedExcess();
 
-    const eta = await patch(po, shipment.slug, 1, { eta_date: "2026-01-25", note: "Jadwal berubah" });
+    const eta = await patch(po, shipment.slug, 1, { transit_days: 23, note: "Jadwal berubah" });
     const lowered = await patch(po, shipment.slug, 2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 150 }] });
 
     expect(eta.shipment.revision).toBe(2);
