@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -119,5 +119,30 @@ describe("AmendDrawer payment terms guard", () => {
         const section = screen.getByRole("region", { name: "Termin pembayaran" });
         expect(section.textContent).not.toContain(LOW_PAYABLE);
         expect(section.textContent).not.toContain(LAST_TERM);
+    });
+
+    // Live QA rerun P1: the absorbing term never shows a negative number as a valid value.
+    test("a payable below the paid total shows no negative amount or percent for the absorbing term", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={poWithPaidTerm(800)} />, { wrapper });
+        lowerQuantity();
+        const section = screen.getByRole("region", { name: "Termin pembayaran" });
+        expect(section.textContent).not.toMatch(/-\d/);
+        expect((screen.getByLabelText("Nominal termin 2") as HTMLInputElement).value).toBe("-");
+    });
+
+    // Live QA rerun P2: an invalid save attempt must not leave a stale message once the value is valid again.
+    test("invalid, then valid: the message clears and one save sends the valid payload", async () => {
+        amendMock.mockResolvedValue({ sent: true });
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={poWithPaidTerm(800)} />, { wrapper });
+        lowerQuantity();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        // The live message and the save-attempt message are two alerts.
+        await waitFor(() => expect(screen.getAllByText(LOW_PAYABLE).length).toBeGreaterThan(0));
+        expect(amendMock).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText("Qty pesan RM-A RM A"), { target: { value: "9" } });
+        expect(document.body.textContent).not.toContain(LOW_PAYABLE);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
+        expect(document.body.textContent).not.toContain(LOW_PAYABLE);
     });
 });
