@@ -34,7 +34,7 @@ writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `p
 | `…/candidates/<bucket>/work-order/approve-bulk` | Item Work Orders only |
 | `GET /api/app/purchase/po/prodev-sources` | Unchanged path; item PO lines have no Prodev source until S9 (BR4) |
 | `GET /api/app/purchase/tracking/*` | Item identity and line unit; old-row POs hidden (BR3) |
-| Shipment save (`POST`/`PATCH /api/app/purchase/tracking/:poSlug/shipments[/:shipmentSlug]`), `GET /api/app/purchase/tracking/destination-warehouses` | Per-item destination: FG item → STANDARD FINISH_GOODS allowed (BR13). S4-1: a save that creates or changes a QC incoming of item lines answers 409 `QC_ITEM_FLOW_PENDING` (BR22) |
+| Shipment save (`POST`/`PATCH /api/app/purchase/tracking/:poSlug/shipments[/:shipmentSlug]`), `GET /api/app/purchase/tracking/destination-warehouses` | Per-item destination: FG item → STANDARD FINISH_GOODS allowed (BR13). S4-1: a save with a file, a destination, or SJ data (`touchesIncoming`, `tracking.service.ts:664-669`) on a PO with item lines answers 409 `QC_ITEM_FLOW_PENDING` before any write (BR22) |
 | `GET /api/app/forecast/rm` (Open PO read) | Item Open PO from item PO lines in the item unit (BR17); same response fields |
 
 ## Changed endpoints (S4-2)
@@ -43,10 +43,11 @@ writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `p
 |---|---|
 | `GET /api/app/qc/incoming`, `GET /api/app/qc/incoming/:slug` | Item lots only (BR3); lot identity and line unit |
 | `POST /api/app/qc/incoming/:slug/receive` | Posts GOOD of the item in the item stock ledger at the destination (BR14); quantities in the line unit; BR15 |
-| `POST /api/app/qc/incoming/:slug/counts`, `/decisions`, `/corrections`, `/cancel` | Item ledger postings; same rules (arrival-document BR17–BR19) |
+| `POST /api/app/qc/incoming/:slug/counts`, `/decisions`, `/corrections` | Item ledger postings; same rules (arrival-document BR17–BR19) |
+| `POST /api/app/qc/incoming/:slug/cancel` | No change: an item incoming always comes from a shipment, and QC cannot cancel it (shipment-arrival BR10) |
 | `GET /api/app/qc/incoming/:slug/sampling-plans` | Lot size in `PCS` by BR16 |
 | `GET /api/app/qc/incoming/destination-warehouses` | FG item lines get STANDARD FINISH_GOODS options (BR13) |
-| `/api/app/qc/issue/*` | Item lots; item ledger postings |
+| `/api/app/qc/issue` (`GET /`, `POST /`, `GET /:slug`, `POST /:slug/returns`, `POST /:slug/settlements`, `POST /:slug/reverse`, the event reverses) | Item lots; item ledger postings; quantities in the line unit |
 | Shipment save | The 409 of BR22 is removed |
 
 ## Removed (S4-1, BR19)

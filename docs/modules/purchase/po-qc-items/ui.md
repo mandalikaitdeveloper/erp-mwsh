@@ -17,8 +17,8 @@ the identity column. Data names come from `@erp/shared` after the contract lock 
 | Amend (`Ubah PO`) | A buyer changes an ORDERED PO | dialog (unchanged) | dialog | unchanged | A line without a shipment or receipt may change "Satuan" (BR24); after the first shipment the Select is disabled with the hint "Satuan terkunci setelah ada pengiriman" |
 | Kandidat WO `/purchase/candidates` (fragrance, local, import) | A buyer turns item Work Orders into PO lines (daily) | worklist (unchanged) | – | unchanged | Rows are item Work Orders (BR4); identity "SKU" + "Nama" + chip. Quantity in the item unit. Supplier compare dialog reads `item_suppliers` |
 | PO list `/purchase/po/*` and approvals | A buyer or approver finds a PO | list report (unchanged) | – | unchanged | Only POs with item lines show (BR3). The item filter uses the item options lookup (SKU) |
-| PO Tracking detail, shipment sheet (`Tambah Pengiriman`) | Purchasing records a shipment | object page + sheet (unchanged) | sheet (unchanged) | unchanged | Items table and shipment items show SKU, name, and quantities in the line unit. "Gudang tujuan" per item: an FG item line may pick a STANDARD FINISH_GOODS Warehouse (BR13); an RM item line uses the shipment destination only. S4-1: a save with a document for an item line shows the 409 message of BR22 in the sheet |
-| QC Incoming detail, `Terima Fisik`, count, correction, decision, sampling plan, coverage (S4-2) | QC and the warehouse receive and check a lot | object page + dialogs (unchanged) | dialogs | unchanged | Lot identity: SKU, name, chip; quantities in the line unit with "= n <item unit>" when they differ. The sampling plan shows the lot size in `PCS` (BR16). FG item quantity fields take whole numbers only |
+| PO Tracking detail, shipment sheet (`Tambah Pengiriman`) | Purchasing records a shipment | object page + sheet (unchanged) | sheet (unchanged) | unchanged | Items table and shipment items show SKU, name, and quantities in the line unit. "Gudang tujuan" per item: an FG item line may pick a STANDARD FINISH_GOODS Warehouse (BR13); an RM item line uses the shipment destination only. S4-1: a save with a file, a destination, or SJ data for a PO with item lines shows the 409 `QC_ITEM_FLOW_PENDING` message of BR22 in the sheet and keeps the sheet open; a save without them stores the shipment |
+| QC Incoming detail, `Terima Fisik`, count, correction, decision, sampling plan, coverage (S4-2) | QC and the warehouse receive and check a lot | object page + dialogs (unchanged) | dialogs | unchanged | Lot identity: SKU, name, chip; quantities in the line unit with "= n <item unit>" when they differ. The sampling plan shows the lot size in `PCS` and the lot quantity in the line unit when it differs (BR16). FG item quantity fields take whole numbers only |
 | QC Issue dialog and detail (S4-2) | QC issues decided GOOD from a lot | dialog (unchanged) | dialog | unchanged | Same identity and unit display as the lot |
 
 List loading mode: no new list screen. Each list keeps its current mode and page size.
@@ -99,24 +99,53 @@ Qty (ROLL) | Harga / ROLL | Total @muted
 | Item rows | `sku`, `name`, `item_type`, `unit` (line), shippable quantity | read → `GET /api/app/purchase/tracking/:po_slug` | `purchase:tracking:read` | AC12 |
 | Gudang tujuan per item | STANDARD FINISH_GOODS Warehouses (FG item only) | save → shipment endpoints (unchanged path) | `purchase:tracking:write` + receive keys | AC12, AC23 |
 
-### QC Incoming — lots, `Terima Fisik`, count, sampling (S4-2)
+### QC Incoming — lots, `Terima Fisik`, count, decision, correction, sampling (S4-2)
+
+Floorplan: object page with dialogs (unchanged). Only the identity, the unit display, and the posting target change.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Lot row | `sku`, `name`, `item_type`, `unit` (line), `item_unit_qty`, destination | read → `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` | AC13 |
-| Terima Fisik dialog | received quantity in the line unit, destination per item | `POST /api/app/qc/incoming/:slug/receive` | `qc:incoming:receive` | AC13, AC16 |
-| Count dialog | counted quantity in the line unit | `POST /api/app/qc/incoming/:slug/counts` (unchanged path) | `qc:incoming:count` | AC14 |
-| Decision (REJECT) | rejected quantity in the line unit | `POST /api/app/qc/incoming/:slug/decisions` (unchanged path) | `qc:incoming:decide` | AC15 |
-| Sampling plan | lot size in `PCS`, sample size, Ac, Re, or "Tidak berlaku" | read → `GET /api/app/qc/incoming/:slug/sampling-plans` (unchanged path) | `qc:incoming:read` | AC17 |
+| Terima Fisik dialog | received quantity in the line unit, destination per item (FG options for an FG item line) | `POST /api/app/qc/incoming/:slug/receive`; options → `GET /api/app/qc/incoming/destination-warehouses` | `qc:incoming:receive` | AC12, AC13, AC16 |
+| Count dialog | counted quantity in the line unit, "= n <item unit>" | `POST /api/app/qc/incoming/:slug/counts` | `qc:incoming:count` | AC14 |
+| Decision dialog (REJECT) | rejected quantity in the line unit | `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` | AC15 |
+| Count correction dialog | corrected quantity in the line unit, reason | `POST /api/app/qc/incoming/:slug/corrections` | `qc:incoming:correct` | AC14 |
+| Sampling plan | lot size in `PCS`, the lot quantity in the line unit when it differs, sample size, Ac, Re, or "Tidak berlaku" | read → `GET /api/app/qc/incoming/:slug/sampling-plans` | `qc:incoming:read` | AC17 |
+| Batalkan | not shown for an incoming from a shipment (shipment-arrival BR10, unchanged) | – | – | – |
+
+### QC Issue — dialog and detail (S4-2)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Issue list and detail | lot `sku`, `name`, `item_type`, `unit` (line), issued, returned, settled quantities | read → `GET /api/app/qc/issue`, `GET /api/app/qc/issue/:slug` | `qc:issue:read` | AC15 |
+| Issue dialog (from a lot) | quantity in the line unit | `POST /api/app/qc/issue` | `qc:issue:write` | AC15 |
+| Return dialog | returned quantity in the line unit | `POST /api/app/qc/issue/:slug/returns` | `qc:issue:return` | – |
+| Settlement dialog | settled quantity in the line unit | `POST /api/app/qc/issue/:slug/settlements` | `qc:issue:settle` | – |
+| Reverse (issue, return, settlement) | reason | `POST /api/app/qc/issue/:slug/reverse`, `…/returns/:event_slug/reverse`, `…/settlements/:event_slug/reverse` | `qc:issue:reverse` | – |
 
 ## Permission matrix
 
-Every key is unchanged (BR20). The matrix of the existing PO and QC docs holds. Delta: none.
+Every key is unchanged (BR20). Roles: Buyer (`purchase:po:<category>:read`, `:write`, `:amend`), Approver
+(`:read`, `:approve`), Purchasing tracking (`purchase:tracking:read`, `:write`, `qc:incoming:create`, category
+`:receive`), QC staff (`qc:incoming:*`, `qc:issue:*`). `<category>` is the PO category of the supplier; a role
+without the key of that category gets 403.
 
-| Action (permission) | Buyer | Approver | Purchasing tracking | Warehouse / QC |
+| Action (permission) | Buyer | Approver | Purchasing tracking | QC staff |
 |---|---|---|---|---|
 | read item options (`purchase:po:<category>:read`) | allow | allow | deny | deny |
 | save draft line with unit (`purchase:po:<category>:write`) | allow | deny | deny | deny |
 | amend line unit (`purchase:po:<category>:amend`) | allow | deny | deny | deny |
-| shipment save with FG destination (`purchase:tracking:write` + `qc:incoming:create` + category `receive`) | deny | deny | allow | deny |
-| `Terima Fisik`, count, decision, issue (`qc:incoming:*`, `qc:issue:*`) | deny | deny | deny | allow |
+| approve or request correction (`purchase:po:<category>:approve`) | deny | allow | deny | deny |
+| read PO Tracking (`purchase:tracking:read`) | deny | deny | allow | deny |
+| shipment save without incoming data (`purchase:tracking:write`) | deny | deny | allow | deny |
+| shipment save with a file, destination, or SJ data (`purchase:tracking:write` + `qc:incoming:create` + `purchase:po:<category>:receive`) | deny | deny | allow | deny |
+| read QC incoming and sampling plan (`qc:incoming:read`) | deny | deny | deny | allow |
+| `Terima Fisik` (`qc:incoming:receive`) | deny | deny | deny | allow |
+| count (`qc:incoming:count`) | deny | deny | deny | allow |
+| decision (`qc:incoming:decide`) | deny | deny | deny | allow |
+| count correction (`qc:incoming:correct`) | deny | deny | deny | allow |
+| read goods issue (`qc:issue:read`) | deny | deny | deny | allow |
+| goods issue (`qc:issue:write`) | deny | deny | deny | allow |
+| return (`qc:issue:return`) | deny | deny | deny | allow |
+| loan settlement (`qc:issue:settle`) | deny | deny | deny | allow |
+| reverse issue, return, settlement (`qc:issue:reverse`) | deny | deny | deny | allow |
