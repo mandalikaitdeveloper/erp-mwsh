@@ -197,7 +197,7 @@ describe("uploadSignature rejections keep the existing active signature", () => 
     });
 
     test("S3 upload failure", async () => {
-        mockPutObject.mockImplementationOnce(async () => { throw new StorageError("Failed to upload file", "S3_UPLOAD_ERROR"); });
+        mockPutObject.mockImplementationOnce(async () => { throw new StorageError("Gagal mengunggah file. Coba lagi.", "S3_UPLOAD_ERROR"); });
         await expect(uploadSignature(ownerA, pngFile())).rejects.toThrow(StorageError);
         await expectExistingUnchanged();
     });

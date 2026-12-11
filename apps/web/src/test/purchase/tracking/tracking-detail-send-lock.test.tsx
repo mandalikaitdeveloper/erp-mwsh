@@ -89,7 +89,7 @@ function renderDetail(poSlug = "po-a") {
 
 const detailKey = (poSlug = "po-a") => purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), poSlug);
 const refetchDetail = (poSlug = "po-a") => act(async () => { await queryClient.refetchQueries({ queryKey: detailKey(poSlug), exact: true }).catch(() => undefined); });
-const keyOf = (call: number) => (createShipmentMock.mock.calls[call]?.[1] as { idempotency_key: string }).idempotency_key;
+const keyOf = (call: number) => (createShipmentMock.mock.calls[call]?.[1] as { payload: { idempotency_key: string } }).payload.idempotency_key;
 
 /** Opens the sheet, fills one quantity and saves: the create request stays in flight until the test settles it. */
 async function startSave(post: Deferred) {
@@ -147,7 +147,7 @@ describe("H3: a send that is still running is held by the page", () => {
         expect(keyOf(1)).toBe(key);
         expect(createShipmentMock.mock.calls[1]?.[1]).toEqual(body);
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
-        expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
+        expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman disimpan." }]]);
         expect(store.get(errorAtom).message).toBe("");
         await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
         expect(screen.queryByText(PENDING_ALERT)).toBeNull();
@@ -166,7 +166,7 @@ describe("H3: a send that is still running is held by the page", () => {
         await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
         expect(screen.queryByText(PENDING_ALERT)).toBeNull();
         expect(createShipmentMock).toHaveBeenCalledTimes(1);
-        expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman ditambahkan." }]]);
+        expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman disimpan." }]]);
         expect(store.get(errorAtom).message).toBe("");
     });
 

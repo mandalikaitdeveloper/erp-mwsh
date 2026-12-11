@@ -14,6 +14,9 @@ describe("describeTrackingChange", () => {
         expect(describeTrackingChange(parse({ target: "PRODUCTION", operation: "SET" })).title).toBe("Progres produksi diatur");
         expect(describeTrackingChange(parse({ target: "SHIPMENT", operation: "CREATE" })).title).toBe("Pengiriman dibuat");
         expect(describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE" })).title).toBe("Pengiriman diubah");
+        expect(describeTrackingChange(parse({ target: "REMARK", operation: "SET" })).title).toBe("Keterangan diubah");
+        expect(describeTrackingChange(parse({ target: "REMARK", operation: "CREATE" })).title).toBe("Keterangan dibuat");
+        expect(describeTrackingChange(parse({ target: "REMARK", operation: "UPDATE" })).title).toBe("Keterangan diubah");
     });
 
     it("lists the new values of a first save", () => {
@@ -166,5 +169,14 @@ describe("event subject from the snapshot", () => {
         const result = describeTrackingChange(parse({ target: "PRODUCTION", operation: "SET", before: null, after: { stage: "IN_PRODUCTION" } }), LABELS);
         expect(result.subject).toBeNull();
         expect(result.lines).toEqual(["Tahap: Diproduksi supplier"]);
+    });
+});
+
+describe("PO remark change (BR21, AC29)", () => {
+    it("shows the old and the new remark text in one line", () => {
+        const result = describeTrackingChange(
+            parse({ target: "REMARK", operation: "SET", before: { remark: "Supplier minta DP 30% sebelum kirim" }, after: { remark: "DP sudah dibayar 2026-12-14" } }),
+        );
+        expect(result.lines).toEqual(["Keterangan: Supplier minta DP 30% sebelum kirim → DP sudah dibayar 2026-12-14"]);
     });
 });

@@ -18965,7 +18965,7 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and at least one PO category read grant. Use active or history, with an optional category, compatible status and PO-number search. Returns scoped paging and the normalized query. Errors: 400, 401, 403."
+                "description": "Requires purchase:tracking:read and at least one PO category read grant. Use active or history, with an optional category, compatible status and PO-number search. Returns scoped paging and the normalized query. Errors: 400, 401, 403. Each row adds eta_date (earliest ETA of shipments without Terima Fisik), ata_date (latest Terima Fisik date), and remark (shipment-arrival BR17, BR18, BR23)."
               },
               "response": [
                 {
@@ -19050,7 +19050,7 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns PO facts, quantities, item production, shipment availability and write capabilities. Each item has shippable_qty: the quantity that a new shipment may still hold (BR31, BR32). Errors: 400, 401, 403, 404."
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns PO facts, quantities, item production, shipment availability and write capabilities. Each item has shippable_qty: the quantity that a new shipment may still hold (BR31, BR32). Errors: 400, 401, 403, 404. The detail adds remark { text, version, updated_by, updated_at } or null (BR21)."
               },
               "response": []
             },
@@ -19095,7 +19095,7 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns paged shipment records and each shipment's item allocations. Errors: 400, 401, 403, 404."
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns paged shipment records and each shipment's item allocations. Errors: 400, 401, 403, 404. Each shipment adds note, sj_number, sj_date, destination, items[].destination, documents, is_received, qc_incoming.version; arrived_on is the ATA = the Terima Fisik date (BR16)."
               },
               "response": []
             },
@@ -19135,7 +19135,7 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns the shipment and its current revision. Errors: 400, 401, 403, 404."
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns the shipment and its current revision. Errors: 400, 401, 403, 404. Same additions as List shipments."
               },
               "response": [
                 {
@@ -19361,10 +19361,6 @@
                     "key": "Authorization",
                     "value": "Bearer {{access_token}}",
                     "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
                   }
                 ],
                 "url": {
@@ -19387,15 +19383,26 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Creates a shipment for an active PO. A confirmation date counts the shipment toward shipped quantities. The body has no arrived_on: the arrival date comes only from Mark shipment arrived (Tandai Tiba), and a body that sends it answers 422 VALIDATION_ERROR. Returns 201 for the first save and 200 for a replay. A PO Item quantity above its shippable quantity (arrival room minus the other shipments not yet arrived) answers 422 VALIDATION_ERROR at items.<n>.quantity, \"Kuantitas melebihi sisa yang dapat dikirim (<qty>)\", with or without a reason (BR31). Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                "description": "Creates a shipment for an active PO. Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422.",
                 "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-001\",\n  \"eta_date\": \"2026-11-30\",\n  \"items\": [{ \"po_item_slug\": \"{{tracking_po_item_slug}}\", \"quantity\": 1.25 }]\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-001\",\n  \"shipped_on\": \"{{qc_today}}\",\n  \"eta_date\": \"2026-12-20\",\n  \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [{ \"po_item_slug\": \"{{tracking_po_item_slug}}\", \"quantity\": 1.25 }]\n}"
+                    },
+                    {
+                      "key": "sj_files",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "packing_list_files",
+                      "type": "file",
+                      "src": []
                     }
-                  }
+                  ]
                 }
               },
               "response": [
@@ -19524,10 +19531,6 @@
                     "key": "Authorization",
                     "value": "Bearer {{access_token}}",
                     "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
                   }
                 ],
                 "url": {
@@ -19555,15 +19558,26 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Sends changed fields and the current revision. An items array replaces the allocation set. A completed PO correction requires a reason. The body has no arrived_on: the arrival date comes only from Mark shipment arrived (Tandai Tiba), and a body that sends it answers 422 VALIDATION_ERROR. After arrival, items and shipped_on answer 409 SHIPMENT_ALREADY_ARRIVED. A raised PO Item quantity above its shippable quantity (this shipment excluded) answers 422 VALIDATION_ERROR at items.<n>.quantity, as on create; a kept or lowered quantity is allowed (BR31). Returns the updated shipment and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                "description": "Changes a shipment (send only changed fields and the current revision; an items array replaces the item set). Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422.",
                 "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_shipment_revision}},\n  \"eta_date\": \"2026-12-01\",\n  \"reason\": \"Updated supplier estimate\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"eta_date\": \"2026-12-27\",\n  \"note\": \"Kapal ditunda supplier\"\n}"
+                    },
+                    {
+                      "key": "sj_files",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "packing_list_files",
+                      "type": "file",
+                      "src": []
                     }
-                  }
+                  ]
                 }
               },
               "response": [
@@ -19632,18 +19646,22 @@
               ]
             },
             {
-              "name": "Mark shipment arrived (Tandai Tiba)",
+              "name": "Set PO remark (Keterangan)",
               "request": {
-                "method": "POST",
+                "method": "PATCH",
                 "header": [
                   {
                     "key": "Authorization",
                     "value": "Bearer {{access_token}}",
                     "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival",
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/remark",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -19653,47 +19671,30 @@
                     "purchase",
                     "tracking",
                     ":poSlug",
-                    "shipments",
-                    ":shipmentSlug",
-                    "arrival"
+                    "remark"
                   ],
                   "variable": [
                     {
                       "key": "poSlug",
                       "value": "{{purchase_po_slug}}"
-                    },
-                    {
-                      "key": "shipmentSlug",
-                      "value": "{{tracking_shipment_slug}}"
                     }
                   ]
                 },
-                "description": "Tandai Tiba (arrival-document part B). Requires purchase:tracking:read and purchase:tracking:write, plus the PO category receive key and qc:incoming:create (checked in the service). Multipart: part payload (JSON: idempotency_key, expected_revision, arrived_on, destination_warehouse_slug = an active RM warehouse, optional items[] { po_item_slug, destination_warehouse_slug } that moves a Kertas Tester item with an active paired FG to an FG warehouse, optional sj_number and sj_date, notes); parts sj_files (0 to 5, Surat Jalan) and packing_list_files (0 to 5, Packing List), together 1 to 5 files, 50 MB each, 100 MB in total. One transaction creates the QC incoming with coverage_rule DIRECT, the per-item destinations, and the typed attachments; the QC warehouse is taken automatically (A7). 201 new, 200 replay; 400 QC_ARRIVAL_DOCUMENT_REQUIRED, VALIDATION_ERROR (not multipart); 409 idempotency conflict (same key, other payload, files, or destinations), stale revision, already arrived; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED (items.N.destination_warehouse_slug).",
+                "description": "One editable remark per PO (shipment-arrival BR21-BR23). Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. remark 0-1,000 characters (empty clears it); expected_version is the version read (0 when no remark exists); note (1-500) is required on a completed PO. The change history keeps the old and the new text (target REMARK). 200 with remark { text, version, updated_by, updated_at }; replay returns the first response; 401; 403; 409 STALE_VERSION, PO_NOT_EDITABLE (cancelled PO), IDEMPOTENCY_CONFLICT; 422 VALIDATION_ERROR.",
                 "body": {
-                  "mode": "formdata",
-                  "formdata": [
-                    {
-                      "key": "payload",
-                      "type": "text",
-                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"arrived_on\": \"{{qc_today}}\",\n  \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\",\n  \"items\": [{ \"po_item_slug\": \"{{qc_po_item_slug}}\", \"destination_warehouse_slug\": \"{{fg_warehouse_slug}}\" }],\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"notes\": \"Opsional\"\n}"
-                    },
-                    {
-                      "key": "sj_files",
-                      "type": "file",
-                      "src": []
-                    },
-                    {
-                      "key": "packing_list_files",
-                      "type": "file",
-                      "src": []
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_version\": 0,\n  \"remark\": \"Supplier minta DP 30% sebelum kirim\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
                     }
-                  ]
+                  }
                 }
               },
               "response": []
             },
             {
-              "name": "Destination warehouses for Tandai Tiba",
+              "name": "Destination warehouses for the shipment documents",
               "request": {
                 "method": "GET",
                 "header": [
@@ -19716,7 +19717,7 @@
                     "destination-warehouses"
                   ]
                 },
-                "description": "Active STANDARD warehouses { slug, name, kind RM|FG } for Tandai Tiba (arrival-document BR12, BR13). Requires purchase:tracking:write and qc:incoming:create. 200; 401; 403."
+                "description": "Active STANDARD warehouses { slug, name, kind RM|FG } for the destination of a shipment with documents (shipment-arrival BR3; arrival-document BR12, BR13). Requires purchase:tracking:write and qc:incoming:create. 200; 401; 403."
               },
               "response": []
             }
@@ -23180,7 +23181,7 @@
                     "{{qc_incoming_slug}}"
                   ]
                 },
-                "description": "Edit before receive (AWAITING_RECEIPT only). Requires qc:incoming:create and the category receive key. Optional sj_number, sj_date, qc_warehouse_slug, notes, items. 200 (new or replay); 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Edit before receive (AWAITING_RECEIPT only). Requires qc:incoming:create and the category receive key. Optional sj_number, sj_date, qc_warehouse_slug, notes, items. 200 (new or replay); 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. An incoming created from a PO Tracking shipment answers 409 INCOMING_FROM_SHIPMENT; change it through the shipment (shipment-arrival BR8).",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"notes\": \"Catatan revisi\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -23237,7 +23238,7 @@
                     "receive"
                   ]
                 },
-                "description": "Terima Fisik: multipart/form-data with part payload (JSON, at most 16 KiB; sj_number and sj_date required; items[] rows with received_qty, optional supplier_batch, optional destination_warehouse_slug to change the destination, BR14) and 0-5 parts sj_files (Surat Jalan; PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total). The incoming must hold at least one active Surat Jalan file after the request. For a DIRECT incoming (every arrival after the part B release) the receive posts GOOD on each item destination (RM item, or the paired FG for a Kertas Tester item with an FG destination) and lowers the PO Open at once; an old COUNT incoming keeps the old flow (HOLD on the QC warehouse, Open falls at the QC count). Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_SJ_DOCUMENT_REQUIRED, QC_STATE_INVALID, QC_QUANTITY_MISMATCH, STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload, files, or destinations), STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED.",
+                "description": "Terima Fisik: multipart/form-data with part payload (JSON, at most 16 KiB; sj_number and sj_date required; items[] rows with received_qty, optional supplier_batch, optional destination_warehouse_slug to change the destination, BR14) and 0-5 parts sj_files (Surat Jalan; PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total). The incoming must hold at least one active Surat Jalan file after the request. For a DIRECT incoming (every arrival after the part B release) the receive posts GOOD on each item destination (RM item, or the paired FG for a Kertas Tester item with an FG destination) and lowers the PO Open at once; an old COUNT incoming keeps the old flow (HOLD on the QC warehouse, Open falls at the QC count). Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_SJ_DOCUMENT_REQUIRED, QC_STATE_INVALID, QC_QUANTITY_MISMATCH, STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload, files, or destinations), STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED. For an incoming from a shipment the receive also locks the shipment, refuses received_on before the shipment shipped_on with 422 at received_on, and sets the shipment ATA (arrived_on) to received_on (shipment-arrival BR15, BR16).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -23780,7 +23781,7 @@
                     "cancel"
                   ]
                 },
-                "description": "Cancel before receive (AWAITING_RECEIPT only) and release the allocation. Requires qc:incoming:cancel and the category receive key. 200 (new or replay); 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Cancel before receive (AWAITING_RECEIPT only) and release the allocation. Requires qc:incoming:cancel and the category receive key. 200 (new or replay); 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. An incoming created from a PO Tracking shipment answers 409 INCOMING_FROM_SHIPMENT (shipment-arrival BR10).",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"reason\": \"Kedatangan batal\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",

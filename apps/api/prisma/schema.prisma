@@ -2015,6 +2015,7 @@ model PurchaseOrder {
   tracking_productions     PurchaseTrackingProduction[]
   tracking_shipment_items  PurchaseTrackingShipmentItem[]
   tracking_changes         PurchaseTrackingChange[]
+  tracking_po_remark       PurchaseTrackingPoRemark?
   numbers                  PurchaseOrderNumber[]
 
   @@index([status, po_date])
@@ -2313,6 +2314,8 @@ model PurchaseTrackingShipment {
   shipped_on       DateTime? @db.Date
   eta_date         DateTime? @db.Date
   arrived_on       DateTime? @db.Date
+  // CHECK (note IS NULL OR btrim(note) <> '') lives in the migration SQL (BR12).
+  note             String?   @db.VarChar(500)
   revision         Int       @default(1)
   created_by       String    @db.VarChar(100)
   updated_by       String    @db.VarChar(100)
@@ -2350,6 +2353,22 @@ model PurchaseTrackingShipmentItem {
   @@index([po_item_id])
   @@index([po_id])
   @@map("purchase_tracking_shipment_items")
+}
+
+/// Editable remark (`Keterangan`) of one PO in PO Tracking: one row per PO, created on the first save (BR21).
+/// A save replaces the text and raises `version`; the old and new text stay in `purchase_tracking_changes`
+/// (target REMARK). CHECK (version >= 1) lives in the migration SQL.
+model PurchaseTrackingPoRemark {
+  po_id      String   @id
+  remark     String   @db.VarChar(1000)
+  version    Int      @default(1)
+  updated_by String   @db.VarChar(100)
+  updated_at DateTime @updatedAt
+  created_at DateTime @default(now())
+
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Restrict)
+
+  @@map("purchase_tracking_po_remarks")
 }
 
 /// Append-only mutation journal and command replay result: one row per committed command.

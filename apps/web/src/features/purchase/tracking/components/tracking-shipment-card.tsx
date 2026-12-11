@@ -30,35 +30,26 @@ function ShipmentStatus({ shipment }: { shipment: ResponsePurchaseTrackingShipme
 
 type Step = { label: string; done: boolean; tone: keyof typeof STEP_TONE };
 
-// QC incoming statuses after AWAITING_RECEIPT in the receipt flow. CANCELLED is not a step forward.
-const QC_RECEIVED_STATUSES: readonly string[] = ["QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED"];
-
-/** The four steps of a shipment: Dibuat, Dikirim, Tiba, Diterima QC. Diterima QC is done once the QC incoming passes AWAITING_RECEIPT. */
+/** The four steps of a shipment: Dibuat, Dikirim, Di QC (the incoming exists), Tiba (`arrived_on` is the ATA of `Terima Fisik`). */
 export function shipmentSteps(shipment: ResponsePurchaseTrackingShipmentDTO): Step[] {
     return [
         { label: "Dibuat", done: true, tone: "info" },
         { label: TRACKING_SHIPMENT_STATUS_LABELS.shipped, done: shipment.is_shipped, tone: "info" },
+        { label: "Di QC", done: shipment.qc_incoming != null, tone: "info" },
         { label: TRACKING_SHIPMENT_STATUS_LABELS.arrived, done: shipment.arrived_on !== null, tone: "success" },
-        { label: "Diterima QC", done: shipment.qc_incoming != null && QC_RECEIVED_STATUSES.includes(shipment.qc_incoming.status), tone: "success" },
     ];
 }
 
 export type TrackingShipmentCardProps = {
     shipment: ResponsePurchaseTrackingShipmentDTO;
     canWrite: boolean;
-    /** Tandai Tiba is offered: the tracking write grant, the category receive key and the QC create key. */
-    canArrive: boolean;
     canOpenIncoming: boolean;
-    onArrive: (shipment: ResponsePurchaseTrackingShipmentDTO) => void;
     onOpenShipment: (shipmentSlug: string) => void;
 };
 
-/** One shipment: its dates, items, the status steps, the QC document, and the one primary action of its step. */
-export function TrackingShipmentCard({ shipment, canWrite, canArrive, canOpenIncoming, onArrive, onOpenShipment }: TrackingShipmentCardProps) {
+/** One shipment: its dates (ETA, ATA), items, the status steps, the note, the QC document, and Ubah or Lihat. */
+export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOpenShipment }: TrackingShipmentCardProps) {
     const name = shipment.reference ?? shipment.transport_method;
-    const arrived = shipment.arrived_on !== null;
-    // BR13: an unshipped shipment can be marked arrived; an empty ship date takes the arrival date.
-    const offerArrival = !arrived && canArrive;
     return (
         <article aria-label={`Pengiriman ${name}`} className="flex flex-col gap-3 rounded-md border border-border p-4">
             <header className="flex flex-wrap items-start justify-between gap-3">
@@ -71,11 +62,12 @@ export function TrackingShipmentCard({ shipment, canWrite, canArrive, canOpenInc
             <dl className="grid grid-cols-3 gap-2 text-xs">
                 <div><dt className="text-muted-foreground">Tanggal Kirim</dt><dd className="tabular-nums">{formatTrackingDate(shipment.shipped_on)}</dd></div>
                 <div><dt className="text-muted-foreground">ETA</dt><dd className="tabular-nums">{formatTrackingDate(shipment.eta_date)}</dd></div>
-                <div><dt className="text-muted-foreground">Tanggal Tiba</dt><dd className="tabular-nums">{formatTrackingDate(shipment.arrived_on)}</dd></div>
+                <div><dt className="text-muted-foreground">ATA</dt><dd className="tabular-nums">{formatTrackingDate(shipment.arrived_on)}</dd></div>
             </dl>
             <ul className="flex flex-col gap-0.5 text-xs">
                 {shipment.items.map((entry) => <li key={entry.po_item_slug}>{entry.rm_name} × {formatQuantity(entry.quantity)}{entry.unit ? ` ${entry.unit}` : ""}</li>)}
             </ul>
+            {shipment.note && <p className="text-xs text-muted-foreground">Catatan: {shipment.note}</p>}
             <ol aria-label="Tahap pengiriman" className="flex flex-wrap gap-1.5">
                 {shipmentSteps(shipment).map((step) => (
                     // The mark is part of the text, as in the ui.md wireframe ("Dibuat ✓ Dikirim ✓ Tiba ○"). The state word is for screen readers.
@@ -90,13 +82,12 @@ export function TrackingShipmentCard({ shipment, canWrite, canArrive, canOpenInc
                 ))}
             </ol>
             <footer className="flex flex-wrap items-center gap-2">
-                {offerArrival && <Button type="button" size="sm" aria-label={`Tandai tiba pengiriman ${name}`} onClick={() => onArrive(shipment)}>Tandai Tiba</Button>}
-                {arrived && shipment.qc_incoming && canOpenIncoming && (
+                {shipment.qc_incoming && canOpenIncoming && (
                     <Button asChild variant="outline" size="sm">
                         <Link to="/qc/incoming/$slug" params={{ slug: shipment.qc_incoming.slug }} aria-label={`Buka dokumen QC ${shipment.qc_incoming.code}`}>{shipment.qc_incoming.code}</Link>
                     </Button>
                 )}
-                {/* Writers can edit shipment fields after arrival; item quantities stay locked. */}
+                {/* After `Terima Fisik` a writer still edits the transport, the reference, and the note; the sheet locks the rest. */}
                 <Button type="button" variant="ghost" size="sm" aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${name}`} onClick={() => onOpenShipment(shipment.slug)}>{canWrite ? "Ubah" : "Lihat"}</Button>
             </footer>
         </article>

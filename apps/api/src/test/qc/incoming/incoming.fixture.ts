@@ -4,7 +4,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import type { RequestUser } from "../../../types/index.js";
-import { arriveShipment } from "../../../modules/application/purchase/tracking/tracking.service.js";
+import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import { seedShipment } from "../../purchase/tracking/tracking.fixture.js";
@@ -150,9 +150,53 @@ export const arrivalFiles = (variant = ""): ArrivalFilesInput => {
 
 const ARRIVAL_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], email: "qc-system@test.local", is_system: true };
 
+export type DocumentSave = {
+    destination_warehouse_slug: string;
+    sj_number?: string | undefined;
+    sj_date?: string | undefined;
+    /** Destination of single items (BR13): the quantities of the shipment stay. */
+    destinations?: Array<{ po_item_slug: string; destination_warehouse_slug: string }> | undefined;
+    actor?: RequestUser | undefined;
+    files?: ArrivalFilesInput | undefined;
+    idempotency_key?: string | undefined;
+    shipped_on?: string | undefined;
+};
+
 /**
- * An arrival WITH a Surat Jalan file, made through the arrival command (plan N11): one shipment of `qty` per PO item, then
- * `arriveShipment` with S3 faked. The LEGACY fixture path without files stays `incomingService.create` (BR12).
+ * The shipment save that adds documents to a shipment (shipment-arrival BR2, BR3, N4): the one way a QC incoming exists after
+ * the release. It reads the shipment revision, sends the destination, the SJ data, and the files through `updateShipment`,
+ * and returns the saved shipment with `arrival.qc_incoming`, the shape the old arrival fixtures returned. A shipment without
+ * a ship date gets today as its ship date (BR3). S3 stays faked. The ATA stays empty until `Terima Fisik` (BR16).
+ */
+export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string, input: DocumentSave) => {
+    fakeS3Storage();
+    const row = await prisma.purchaseTrackingShipment.findFirstOrThrow({
+        where: { slug: shipmentSlug, po: { slug: poSlug } },
+        select: { revision: true, shipped_on: true, items: { select: { quantity: true, po_item: { select: { slug: true } } } } },
+    });
+    const destinationOf = new Map((input.destinations ?? []).map((entry) => [entry.po_item_slug, entry.destination_warehouse_slug]));
+    const { shipment } = await trackingService.updateShipment(poSlug, shipmentSlug, {
+        idempotency_key: input.idempotency_key ?? crypto.randomUUID(),
+        expected_revision: row.revision,
+        ...(row.shipped_on === null && { shipped_on: input.shipped_on ?? jakartaDate() }),
+        destination_warehouse_slug: input.destination_warehouse_slug,
+        ...(input.sj_number !== undefined && { sj_number: input.sj_number }),
+        ...(input.sj_date !== undefined && { sj_date: input.sj_date }),
+        ...(destinationOf.size > 0 && {
+            items: row.items.map((item) => ({
+                po_item_slug: item.po_item.slug,
+                quantity: Number(item.quantity),
+                ...(destinationOf.has(item.po_item.slug) && { destination_warehouse_slug: destinationOf.get(item.po_item.slug)! }),
+            })),
+        }),
+    }, input.actor ?? ARRIVAL_ACTOR, undefined, input.files ?? arrivalFiles());
+    if (!shipment.qc_incoming) throw new Error("The shipment save created no incoming");
+    return { shipment, arrival: { qc_incoming: shipment.qc_incoming } };
+};
+
+/**
+ * An incoming WITH a Surat Jalan file, made through the shipment save (plan N4): one shipment of `qty` per PO item, then
+ * `saveShipmentDocuments` with S3 faked. The LEGACY fixture path without files stays `incomingService.create` (BR12).
  */
 export const createArrivalWithFile = async (
     ctx: QcContext,
@@ -168,19 +212,18 @@ export const createArrivalWithFile = async (
         shipped_on: new Date("2026-11-10T00:00:00.000Z"),
         items: ctx.po.po_item_ids.map((_id, index) => ({ index, qty: over.qty ?? 60 })),
     });
-    // `sj_data: false` is the Packing List only arrival of BR2 (no SJ number, no SJ date).
+    // `sj_data: false` is the Packing List only save of BR1 (no SJ number, no SJ date).
     const sjData = over.sj_data === false ? {} : {
         sj_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
         sj_date: jakartaDate(),
     };
-    const { arrival } = await arriveShipment(ctx.po.po_slug, shipment.slug, {
-        idempotency_key: crypto.randomUUID(),
-        expected_revision: 1,
-        arrived_on: jakartaDate(),
+    const { arrival } = await saveShipmentDocuments(ctx.po.po_slug, shipment.slug, {
         destination_warehouse_slug: over.destination_warehouse_slug ?? ctx.destination.slug,
-        ...(over.items ? { items: over.items } : {}),
+        ...(over.items && { destinations: over.items }),
         ...sjData,
-    }, over.actor ?? ARRIVAL_ACTOR, over.files ?? arrivalFiles());
+        actor: over.actor,
+        files: over.files,
+    });
     // Old flow on purpose (BR20): the count and decision tests of this fixture keep the COUNT rule of a part A arrival.
     await prisma.qCIncoming.update({ where: { slug: arrival.qc_incoming.slug }, data: { coverage_rule: "COUNT" } });
     const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);

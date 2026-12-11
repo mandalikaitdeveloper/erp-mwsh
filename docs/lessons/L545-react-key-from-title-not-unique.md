@@ -13,7 +13,7 @@ Live QA of PR #857 showed many console errors "Encountered two children with the
 
 ## Rule
 
-Key a rendered list by a field that is unique among siblings, or join the index to the title; never by a display title alone.
+Key a rendered list by a field unique among siblings, never by a display title alone.
 
 ## Guard
 

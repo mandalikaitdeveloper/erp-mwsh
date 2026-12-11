@@ -64,6 +64,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseTrackingShipmentItem.deleteMany();
   await prisma.purchaseTrackingShipment.deleteMany();
   await prisma.purchaseTrackingProduction.deleteMany();
+  // The remark row restricts its PO (L290).
+  await prisma.purchaseTrackingPoRemark.deleteMany();
   // Payment term documents restrict their PO.
   await prisma.purchaseOrderPaymentTermDocument.deleteMany();
   await prisma.pOWorkOrderAllocation.deleteMany();

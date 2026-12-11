@@ -9,6 +9,7 @@ const EMPTY = "—";
 const TITLES: Record<ResponsePurchaseTrackingChangeDTO["target"], Record<ResponsePurchaseTrackingChangeDTO["operation"], string>> = {
     PRODUCTION: { SET: "Progres produksi diatur", CREATE: "Progres produksi dibuat", UPDATE: "Progres produksi diubah" },
     SHIPMENT: { SET: "Pengiriman diatur", CREATE: "Pengiriman dibuat", UPDATE: "Pengiriman diubah" },
+    REMARK: { SET: "Keterangan diubah", CREATE: "Keterangan dibuat", UPDATE: "Keterangan diubah" },
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -25,6 +26,7 @@ const FIELD_LABELS: Record<string, string> = {
     arrived_on: "Tanggal tiba",
     items: "Item",
     qc_incoming_slug: "Dokumen QC",
+    remark: "Keterangan",
 };
 
 // Only these fields hold calendar days. Any other text, such as a reference or a note, is shown as written.

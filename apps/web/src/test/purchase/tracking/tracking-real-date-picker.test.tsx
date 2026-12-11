@@ -16,7 +16,9 @@ const updateMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>
 let detailState: { data?: unknown; isPending: boolean; isError: boolean; refetch: () => void };
 let shipmentState: { data?: unknown; isPending: boolean; isError: boolean; refetch: () => void };
 
+vi.mock("@/features/qc/incoming/use.incoming", () => import("./incoming-hooks.stub"));
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+    useActionTrackingDocumentDelete: () => ({ ready: false, isPending: false, remove: vi.fn() }),
     useFormTrackingProduction: () => ({ mutate: productionMutate, isPending: false }),
     useTrackingDetail: () => detailState,
     useTrackingShipment: () => shipmentState,
@@ -87,8 +89,10 @@ describe("real DatePickerForm", () => {
         render(<TrackingShipmentSheet open onOpenChange={() => {}} poSlug="po-a" shipmentSlug="ship-a" />, { store });
         const eta = screen.getByText("ETA").closest("div") as HTMLElement;
         fireEvent.click(within(eta).getByRole("button", { name: "Hapus tanggal" }));
+        // BR12: clearing an existing ETA is a change of it, so the note is required.
+        fireEvent.change(screen.getByLabelText(/Catatan/), { target: { value: "ETA belum pasti" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
-        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { eta_date: null } });
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { eta_date: null, note: "ETA belum pasti" } });
     });
 });
