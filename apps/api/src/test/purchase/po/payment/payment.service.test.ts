@@ -495,6 +495,19 @@ describe("recordPurchaseOrderPayment — payment date and recorded_payment (Amen
         expect(first.data.recorded_payment?.first_term_slug).toBe(po.terms[0]!.slug);
     });
 
+    test("S11: the first term is stored on the payment row, and a replay after the payment was cancelled returns the first answer", async () => {
+        const key = randomUUID();
+        const body = { amount: "2000", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key };
+        const first = await recordPurchaseOrderPayment(po.slug, body, system, ACTOR);
+        const stored = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } });
+        expect(stored.first_term_slug).toBe(po.terms[0]!.slug);
+        await cancelPurchaseOrderPayment(po.slug, stored.slug, { note: "Salah nominal", expected_version: await currentVersion(), idempotency_key: randomUUID() }, system, ACTOR);
+        const replay = await recordPurchaseOrderPayment(po.slug, body, system, ACTOR);
+        expect(replay.replayed).toBe(true);
+        expect(replay.data.recorded_payment).toEqual(first.data.recorded_payment);
+        expect(replay.data.recorded_payment?.first_term_slug).toBe(po.terms[0]!.slug);
+    });
+
     test("paying the whole payable names term 1", async () => {
         const detail = await pay("3000");
         expect(detail.recorded_payment?.first_term_slug).toBe(po.terms[0]!.slug);
@@ -570,7 +583,7 @@ describe("cancelPurchaseOrderPayment — idempotency key (Amendment 1, AC8b)", (
 });
 
 describe("payment total guard error (BE-SEC-03)", () => {
-    test("the commit error of the database guard is recognised, so the service maps it to 409 and never a 500", async () => {
+    test("the commit error of the database guard is classified as a payment total guard error", async () => {
         // Two direct writes in one transaction push the active total above the term total (3.000); the deferred trigger fails the commit.
         const error = await prisma.$transaction(async (tx) => {
             for (const amount of ["2000", "1500"]) {
@@ -583,5 +596,29 @@ describe("payment total guard error (BE-SEC-03)", () => {
         expect(isPaymentTotalGuardError(error)).toBe(true);
         expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(0);
         expect(isPaymentTotalGuardError(new Error("connection reset"))).toBe(false);
+    });
+
+    test("T02: recordPurchaseOrderPayment maps the guard error of the commit to 409 PAYMENT_TOTAL_EXCEEDED and stores nothing", async () => {
+        // A forced state: after the service work, the same transaction adds a payment that pushes the total above 3.000; the real trigger fails the commit.
+        // A temporary trigger of this test database adds the extra payment inside the service transaction (it fires on the PAYMENT_RECORDED change row, the last write of the service, after the service own total check).
+        await prisma.$executeRawUnsafe(`
+            CREATE FUNCTION ptt_svc_force_guard() RETURNS trigger AS $$
+            BEGIN
+              INSERT INTO "purchase_order_payments" ("id", "slug", "po_id", "amount", "amount_idr", "paid_on", "source", "idempotency_key", "created_by")
+              VALUES (gen_random_uuid()::text, 'pay-guard-extra', NEW."po_id", 3000, 3000, CURRENT_DATE, 'MANUAL', gen_random_uuid(), 'ptt-svc-guard');
+              RETURN NULL;
+            END; $$ LANGUAGE plpgsql`);
+        await prisma.$executeRawUnsafe(`
+            CREATE TRIGGER ptt_svc_force_guard_trigger AFTER INSERT ON "purchase_order_changes"
+            FOR EACH ROW WHEN (NEW."type" = 'PAYMENT_RECORDED' AND NEW."po_id" = '${po.id}') EXECUTE FUNCTION ptt_svc_force_guard()`);
+        try {
+            await expect(recordPurchaseOrderPayment(po.slug, {
+                amount: "100", paid_on: todayFixture(), expected_version: await currentVersion(), idempotency_key: randomUUID(),
+            }, system, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "PAYMENT_TOTAL_EXCEEDED" });
+        } finally {
+            await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ptt_svc_force_guard_trigger ON "purchase_order_changes"`);
+            await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ptt_svc_force_guard()`);
+        }
+        expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(0);
     });
 });

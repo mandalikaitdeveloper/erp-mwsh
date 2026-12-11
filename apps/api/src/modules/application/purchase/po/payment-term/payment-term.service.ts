@@ -108,12 +108,13 @@ export const recordPurchaseOrderPayment = async (
         const requestHash = hashRequest({ amount: amount.toFixed(2), paid_on: paidOn.toISOString().slice(0, 10), note });
         const existing = await tx.purchaseOrderPayment.findUnique({
             where: { po_id_created_by_idempotency_key: { po_id: po.id, created_by: actorEmail, idempotency_key: body.idempotency_key } },
-            select: { id: true, slug: true, status: true, request_hash: true },
+            select: { slug: true, first_term_slug: true, request_hash: true },
         });
         if (existing) {
             assertSameRequest(existing.request_hash ?? "", requestHash, "IDEMPOTENCY_CONFLICT");
             replayed = true;
-            recorded = { slug: existing.slug, first_term_slug: existing.status === "ACTIVE" ? await firstTouchedTermSlug(tx, po, existing.id) : null };
+            // S11: the stored value, so a replay after a cancel still answers like the first call.
+            recorded = { slug: existing.slug, first_term_slug: existing.first_term_slug };
             return;
         }
         if (!MUTABLE_ORDERED_PO_STATUSES.includes(po.status)) throw new ValidationError(NOT_PAYABLE_MESSAGE);
@@ -146,7 +147,9 @@ export const recordPurchaseOrderPayment = async (
             data: { payment_status: paymentStatus, version: po.version + 1, updated_by: actorEmail },
         });
         if (updated.count !== 1) stalePurchaseOrder();
-        recorded = { slug: payment.slug, first_term_slug: await firstTouchedTermSlug(tx, po, payment.id) };
+        const firstTermSlug = await firstTouchedTermSlug(tx, po, payment.id);
+        if (firstTermSlug !== null) await tx.purchaseOrderPayment.update({ where: { id: payment.id }, data: { first_term_slug: firstTermSlug } });
+        recorded = { slug: payment.slug, first_term_slug: firstTermSlug };
         await tx.purchaseOrderChange.create({
             data: {
                 po_id: po.id, type: "PAYMENT_RECORDED", reason: null, created_by: actorEmail,

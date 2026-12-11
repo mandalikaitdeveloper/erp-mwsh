@@ -93,3 +93,4 @@ Routes reviewed: 2 new routes in `payment-term.route.ts`, and the touched routes
 - API4 Resource consumption: not found: bounded schemas; one write statement for the terms; no new list.
 - API9 Inventory: n/a for this track: the Postman collection and docs are T19 (ARC).
 - API10 Third-party APIs: n/a: no outbound call.
+Re-review (CODE A1 be r1 fixes): `first_term_slug` is stored on the payment row in the create transaction; the record replay reads the stored value (S11, also after a cancel). A service test now drives the commit-time guard through `recordPurchaseOrderPayment` and asserts 409 `PAYMENT_TOTAL_EXCEEDED` (T02). `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0; `bun run --cwd apps/api test src/test/purchase/` exit 0 (1475 pass, 0 fail).
