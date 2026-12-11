@@ -17,6 +17,7 @@ async function cleanup() {
     if (state.supplierId) {
         const where = { po: { supplier_id: state.supplierId } };
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
+        await prisma.notification.deleteMany({ where });
         await prisma.purchaseOrderPayment.deleteMany({ where });
         await prisma.purchaseOrderChange.deleteMany({ where });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: state.supplierId } } } });
