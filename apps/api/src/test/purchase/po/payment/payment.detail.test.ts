@@ -105,6 +105,25 @@ describe("PO detail — payment ledger fields", () => {
     });
 });
 
+describe("PO detail — non-IDR PO", () => {
+    test("IDR fields follow the locked rate: planned and paid term IDR, and payment amount_idr (rate 16.000)", async () => {
+        const usd = await seedPaymentPo(`${PREFIX}-usd`, { amounts: [100, 50.5], rate: "16000" });
+        try {
+            const version = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: usd.id }, select: { version: true } })).version;
+            await recordPurchaseOrderPayment(usd.slug, { amount: "120", paid_on: todayFixture(), expected_version: version, idempotency_key: randomUUID() }, system, ACTOR);
+            const data = await detail(usd.slug, system);
+            // 120 USD: term 1 (100) closes, term 2 holds 20 of 50.5. IDR = round2(amount × 16.000).
+            expect(data.payment_terms?.map((term) => [term.amount, term.amount_idr, term.planned_amount_idr, term.paid_amount, term.paid_amount_idr])).toEqual([
+                [100, 1_600_000, 1_600_000, 100, 1_600_000],
+                [50.5, 808_000, 808_000, 20, 320_000],
+            ]);
+            expect(data.payments?.map((payment) => [payment.amount, payment.amount_idr])).toEqual([[120, 1_920_000]]);
+        } finally {
+            await cleanupPaymentFixtures(`${PREFIX}-usd`);
+        }
+    });
+});
+
 describe("PO list — no ledger fields", () => {
     test("a list row has no payments, no payment_summary, and no term fields", async () => {
         await record("600", day(0));

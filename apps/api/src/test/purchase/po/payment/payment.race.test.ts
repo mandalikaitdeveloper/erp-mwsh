@@ -1,11 +1,15 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { cancelPurchaseOrderPayment, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, paymentFixtureSystem as system, readTerms, seedPaymentPo, todayFixture, type PaymentPoFixture } from "./payment.fixture.js";
 
 const PREFIX = "ptt-race";
 let po: PaymentPoFixture;
+
+/** Exact money sum (D07): never `Number`. */
+const sumDecimal = (values: Array<Prisma.Decimal | string>): Prisma.Decimal => values.reduce<Prisma.Decimal>((sum, value) => sum.add(value), new Prisma.Decimal(0));
 
 beforeEach(async () => { po = await seedPaymentPo(PREFIX); });
 afterAll(async () => { await cleanupPaymentFixtures(PREFIX); });
@@ -59,7 +63,7 @@ describe("payment races (AB3, AB5)", () => {
         expect(rejected?.status === "rejected" && rejected.reason).toMatchObject({ statusCode: expect.any(Number) });
         const active = await prisma.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } });
         expect(active).toHaveLength(1);
-        expect(active.reduce((sum, row) => sum + row.amount.toNumber(), 0)).toBeLessThanOrEqual(3000);
+        expect(sumDecimal(active.map((row) => row.amount)).lte(3000)).toBe(true);
     });
 
     test("AB3: the second payment is read after the first — an amount above the new remaining is 422, not a silent overpay", async () => {
@@ -74,8 +78,8 @@ describe("payment races (AB3, AB5)", () => {
         const results = await Promise.allSettled(Array.from({ length: 10 }, () => record("1000", po.version)));
         const ok = results.filter((result) => result.status === "fulfilled").length;
         expect(ok).toBeLessThanOrEqual(1); // all carry one version, so exactly one wins; the rest are stale
-        const total = (await prisma.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } })).reduce((sum, row) => sum + row.amount.toNumber(), 0);
-        expect(total).toBeLessThanOrEqual(3000);
+        const total = sumDecimal((await prisma.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } })).map((row) => row.amount));
+        expect(total.lte(3000)).toBe(true);
     });
 
     test("AB5: a cancel of payment 1 racing a new payment serializes on the PO lock; the final terms equal a sequential run", async () => {
@@ -90,9 +94,9 @@ describe("payment races (AB3, AB5)", () => {
         const active = await prisma.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } });
         const terms = await readTerms(po.id);
         // Whichever order the lock gave, the stored terms cover exactly the active payments, and the plan total is intact.
-        const paid = terms.reduce((sum, row) => sum + Number(row.paid), 0);
-        expect(paid).toBe(active.reduce((sum, row) => sum + row.amount.toNumber(), 0));
-        expect(terms.reduce((sum, row) => sum + Number(row.amount), 0)).toBe(3000);
+        const paid = sumDecimal(terms.map((row) => row.paid));
+        expect(paid.eq(sumDecimal(active.map((row) => row.amount)))).toBe(true);
+        expect(sumDecimal(terms.map((row) => row.amount)).eq(3000)).toBe(true);
     });
 
     test("AB5: a cancel and a payment that both read the final version run one after the other and both succeed", async () => {

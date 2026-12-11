@@ -36,9 +36,9 @@ export async function payTermFixture(
             },
         });
         const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { amount: true, paid_amount: true } });
-        const paid = terms.reduce((sum, row) => sum + row.paid_amount.toNumber(), 0);
-        const total = terms.reduce((sum, row) => sum + row.amount.toNumber(), 0);
-        const payment_status = paid === 0 ? "UNPAID" : paid >= total ? "PAID" : "PARTIALLY_PAID";
+        const paid = terms.reduce((sum, row) => sum.add(row.paid_amount), new Prisma.Decimal(0));
+        const total = terms.reduce((sum, row) => sum.add(row.amount), new Prisma.Decimal(0));
+        const payment_status = paid.isZero() ? "UNPAID" : paid.gte(total) ? "PAID" : "PARTIALLY_PAID";
         const updated = await tx.purchaseOrder.update({ where: { id: po.id }, data: { payment_status, ...(options.bumpVersion === false ? {} : { version: { increment: 1 } }), updated_by: actorEmail }, select: { version: true } });
         return { version: updated.version, payment_status };
     });
@@ -105,7 +105,7 @@ export async function seedPaymentPo(
 ): Promise<PaymentPoFixture> {
     await cleanupPaymentFixtures(prefix);
     const amounts = options.amounts ?? [1000, 1000, 1000];
-    const total = amounts.reduce((sum, value) => sum + value, 0);
+    const total = amounts.reduce((sum, value) => sum.add(value), new Prisma.Decimal(0)).toNumber();
     const rmId = `rm-${prefix}`;
     const supplier = await prisma.supplier.create({ data: { code: prefix.toUpperCase().slice(0, 20), slug: `${prefix}-supplier`, name: `${prefix} supplier`, source: options.source ?? "LOCAL", currency: "IDR", updated_by: PAYMENT_FIXTURE_ACTOR } });
     await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${prefix}`, name: `RM ${prefix}`, is_others: false, updated_by: PAYMENT_FIXTURE_ACTOR } });

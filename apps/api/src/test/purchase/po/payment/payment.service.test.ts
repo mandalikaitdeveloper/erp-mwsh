@@ -6,7 +6,7 @@ import { cancelPurchaseOrderPayment, recordPurchaseOrderPayment } from "../../..
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
-    PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, paymentFixtureSystem as system, payTermFixture, readTerms, seedPaymentPo, todayFixture,
+    PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, paymentFixtureSystem as system, payTermFixture, dayOf, readTerms, seedPaymentPo, todayFixture,
     type PaymentPoFixture,
 } from "./payment.fixture.js";
 
@@ -296,13 +296,54 @@ describe("cancelPurchaseOrderPayment", () => {
         expect((await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { slug } })).status).toBe("ACTIVE");
     });
 
-    test("DRAFT and CANCELLED POs refuse a cancel; a payer without the category key is 403", async () => {
+    test("a payer without the category key is 403", async () => {
         await pay("600");
         const slug = await slugOf("600");
         const other: RequestUser = { id: "po-payment-other", role: "staff", perms: ["purchase:po:import:pay"], is_system: false, email: "other@test.local" };
         await expect(cancelPurchaseOrderPayment(po.slug, slug, { note: "x", expected_version: await currentVersion() }, other, "other@test.local")).rejects.toMatchObject({ statusCode: 403 });
-        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
+    });
+
+    test.each(["DRAFT", "PENDING_APPROVAL", "CANCELLED"] as const)("a %s PO refuses a cancel with 422 and changes nothing", async (status) => {
+        await pay("600");
+        const slug = await slugOf("600");
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status } });
+        const before = await poRow();
+        const changes = await prisma.purchaseOrderChange.count({ where: { po_id: po.id } });
         await expect(cancel(slug)).rejects.toMatchObject({ statusCode: 422 });
+        expect((await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { slug } })).status).toBe("ACTIVE");
+        expect(view(await readTerms(po.id))[0]).toEqual(["600.00", "600.00", "PAID"]);
+        const after = await poRow();
+        expect([after.version, after.payment_status]).toEqual([before.version, before.payment_status]);
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id } })).toBe(changes);
+    });
+
+    test("a RECEIVED PO allows a cancel", async () => {
+        await pay("600");
+        const slug = await slugOf("600");
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "RECEIVED" } });
+        const detail = await cancel(slug);
+        expect(detail.payment_status).toBe("UNPAID");
+        expect((await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { slug } })).status).toBe("CANCELLED");
+    });
+
+    test("the PAYMENT_CANCELLED change row holds the note, the payment, and the PO versions", async () => {
+        await pay("600", { paid_on: dayOf("2026-12-01"), email: "payer@test.local" });
+        const slug = await slugOf("600");
+        const payment = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { slug } });
+        const versionBefore = await currentVersion();
+        await cancel(slug, "Dobel input");
+        const rows = await prisma.purchaseOrderChange.findMany({ where: { po_id: po.id, type: "PAYMENT_CANCELLED" } });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+            reason: "Dobel input", created_by: ACTOR,
+            before: { version: versionBefore, payment_status: "PARTIALLY_PAID" },
+            after: { version: versionBefore + 1, payment_slug: slug, amount: "600.00", payment_status: "UNPAID", paid_total: "0.00", term_total: "3000.00" },
+        });
+        // The change row names the payment; its paid_on and creator stay on the payment row.
+        expect(payment.created_by).toBe("payer@test.local");
+        expect(payment.amount.toFixed(2)).toBe("600.00");
+        expect(payment.paid_on.toISOString().slice(0, 10)).toBe("2026-12-01");
+        expect((await poRow()).version).toBe(versionBefore + 1);
     });
 });
 
