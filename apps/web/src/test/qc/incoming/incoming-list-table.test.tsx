@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -27,7 +27,9 @@ describe("IncomingListTable SJ before the receive (AC5)", () => {
     it("AC5: shows - for a missing SJ number and a missing SJ date", () => {
         view([row({ sj_number: null, sj_date: null })]);
         // Staging shows the SJ number on its own line; the SJ date is not a list column.
-        expect(screen.getByText("-")).toBeTruthy();
+        // The ETA column also shows "-" without a shipment, so read the Incoming / SJ cell only.
+        const numberCell = screen.getByText(wireIncoming.incoming_number).closest("a")!.parentElement!;
+        expect(within(numberCell).getByText("-")).toBeTruthy();
     });
 });
 
