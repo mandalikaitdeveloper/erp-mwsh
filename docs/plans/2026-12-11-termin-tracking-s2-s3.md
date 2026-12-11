@@ -141,7 +141,7 @@ belong to `fe-s3` only.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-11: "jangan lupa paralel kerjanya ya")
 - Transport: `orca`
 - Orchestrator: this session (claude:opus-5-5)
 - Doc author: claude:opus-5-5 (this session; SA and ARC = Mikael)
@@ -164,9 +164,9 @@ belong to `fe-s3` only.
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #79
+- Issues: contract #906, be-s2 #907, fe-s2 #908, be-s3 #909, fe-s3 #910, docs #911, qa #912
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
@@ -179,3 +179,4 @@ Filled by `github-tracking` after the approval.
 | review-PLAN | r1 | codex:gpt-6-luna high (P1) | d84aa520e | same | REVISE (2 medium accepted) | `docs/reviews/2026-12-11-termin-tracking-s2s4-plan-r1-P1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna high (P1 delta) | df2c66d62 | same | APPROVED, 0 open | `docs/reviews/2026-12-11-termin-tracking-s2s4-plan-r2-P1.md` |
 | self-review ARC | – | Mikael (claude:opus-5-5) | df2c66d62 | plan checklist; `references/plan-checks.md` (L115 operation enum callers N2, L212 additive lock N1, L246 removals T26/T40, L230 last fe tasks, L290 n/a) | pass | this plan |
+| start bundle | – | user (Mikael) | bd9dfd568 | docs + plans + A14–A20 approved; mode 1; executors as the S1 roster | approved | user answer 2026-12-11 |

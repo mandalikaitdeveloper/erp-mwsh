@@ -1,9 +1,9 @@
 # Notification (bell)
 
-Status: planned (plan path added by `feature-plan`, slice S4 of [termin-tracking](../purchase/termin-tracking/README.md))
+Status: planned ([plan](../../plans/2026-12-11-termin-tracking-s4.md), slice S4 of [termin-tracking](../purchase/termin-tracking/README.md))
 Owner modules: backend `apps/api/src/modules/application/me/notification/` (read) and `apps/api/src/lib/notification.ts` (fan-out helper); contract `packages/shared/src/me/notification/`; frontend `apps/web/src/features/me/notification/`
 Base path: `/api/app/me/notifications`
-Plans: added by `feature-plan`
+Plans: [2026-12-11-termin-tracking-s4](../../plans/2026-12-11-termin-tracking-s4.md)
 
 Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 

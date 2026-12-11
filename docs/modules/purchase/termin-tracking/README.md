@@ -1,11 +1,11 @@
 # Purchase — Payment by amount, Open PO estimate, PO Tracking and PO Delivery
 
-Status: S1 implemented ([plan](../../../plans/2026-12-11-termin-tracking-s1.md)); S2–S4 designed (2026-12-11), plan before build
+Status: S1 implemented ([plan](../../../plans/2026-12-11-termin-tracking-s1.md)); S2–S4 planned (2026-12-11, approved)
 
 Design (S1–S3): [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md). Design (S4): [notification](../../notification/README.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/purchase/tracking/`, a new notification module; contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/po/`, `apps/web/src/features/purchase/tracking/`; S4: `apps/api/src/modules/application/me/notification/`, `apps/api/src/lib/notification.ts`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/purchase/po`, `/api/app/purchase/tracking`
-Plans: [2026-12-11-termin-tracking-s1](../../../plans/2026-12-11-termin-tracking-s1.md) (S1)
+Plans: [2026-12-11-termin-tracking-s1](../../../plans/2026-12-11-termin-tracking-s1.md) (S1), [2026-12-11-termin-tracking-s2-s3](../../../plans/2026-12-11-termin-tracking-s2-s3.md) (S2, S3), [2026-12-11-termin-tracking-s4](../../../plans/2026-12-11-termin-tracking-s4.md) (S4)
 Changes: [tracking](../tracking/README.md) BR14, BR22, BR28, BR29; [shipment-arrival](../shipment-arrival/README.md) BR18; payment rules of `payment-term.service.ts`.
 
 ## Purpose

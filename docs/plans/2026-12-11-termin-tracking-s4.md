@@ -84,7 +84,7 @@ No permission key is added. §6.3 wiring: `me.route.ts` (be) and `topbar.tsx` (f
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-11: "jangan lupa paralel kerjanya ya")
 - Transport: `orca`
 - Orchestrator: this session (claude:opus-5-5)
 - Doc author: claude:opus-5-5 (this session; SA and ARC = Mikael)
@@ -107,9 +107,9 @@ No permission key is added. §6.3 wiring: `me.route.ts` (be) and `topbar.tsx` (f
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #80
+- Issues: contract #913, be #914, fe #915, docs #916, qa #917
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
@@ -121,3 +121,4 @@ Filled by `github-tracking` after the approval.
 | review-DESIGN | r3 | codex:gpt-6-luna high (A delta) | d84aa520e | same | APPROVED (1 low, fixed in df2c66d62) | `docs/reviews/2026-12-11-termin-tracking-s2s4-design-r3-A.md` |
 | review-PLAN | r1 | codex:gpt-6-luna high (P2) | d84aa520e | same | APPROVED, 0 open | `docs/reviews/2026-12-11-termin-tracking-s2s4-plan-r1-P2.md` |
 | self-review ARC | – | Mikael (claude:opus-5-5) | df2c66d62 | plan checklist; `references/plan-checks.md` (L290 cleanup N2, L135 parity me/notification, L115 enum `NotificationType`, L525 enum not CHECK) | pass | this plan |
+| start bundle | – | user (Mikael) | bd9dfd568 | docs + plans + A14–A20 approved; mode 1; executors as the S1 roster | approved | user answer 2026-12-11 |
