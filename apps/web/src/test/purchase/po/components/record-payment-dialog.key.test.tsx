@@ -77,6 +77,26 @@ describe("RecordPaymentDialog idempotency key (FS10, AB2)", () => {
         expect((record.mock.calls[1]?.[1] as { amount: string }).amount).not.toBe((record.mock.calls[0]?.[1] as { amount: string }).amount);
     });
 
+    test("same mount: an edit before the first send sends once with the final amount; a definite failure then an edit gets a new key", async () => {
+        record
+            .mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR" }))
+            .mockResolvedValueOnce(order);
+        mount();
+        fireEvent.change(screen.getByLabelText("Nominal"), { target: { value: "2.000" } });
+        fireEvent.change(screen.getByLabelText("Nominal"), { target: { value: "1.500" } });
+        expect(record).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+        expect((record.mock.calls[0]?.[1] as { amount: string }).amount).toBe("1500");
+
+        await screen.findByRole("alert");
+        await waitFor(() => expect((screen.getByRole("button", { name: "Catat Pembayaran" }) as HTMLButtonElement).disabled).toBe(false));
+        pay("1.200");
+        await waitFor(() => expect(record).toHaveBeenCalledTimes(2));
+        expect((record.mock.calls[1]?.[1] as { amount: string }).amount).toBe("1200");
+        expect(keyOf(1)).not.toBe(keyOf(0));
+    });
+
     test("a definite failure then a changed payload uses a new key", async () => {
         record
             .mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR" }))
