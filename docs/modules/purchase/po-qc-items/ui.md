@@ -127,8 +127,11 @@ Floorplan: object page with dialogs (unchanged). Only the identity, the unit dis
 
 Every key is unchanged (BR20). Roles: Buyer (`purchase:po:<category>:read`, `:write`, `:amend`), Approver
 (`:read`, `:approve`), Purchasing tracking (`purchase:tracking:read`, `:write`, `qc:incoming:create`, category
-`:receive`), QC staff (`qc:incoming:*`, `qc:issue:*`). `<category>` is the PO category of the supplier; a role
-without the key of that category gets 403.
+`:read` and `:receive`), QC staff (`qc:incoming:*`, `qc:issue:*`, and a category key: `:read`, `:receive`, or
+`:reverse`). `<category>` is the PO category of the supplier. Scope rule (unchanged, `permissions.ts:219,223`):
+PO Tracking needs a category read key, and every QC screen that shows PO references needs a category key
+(read, receive, or reverse); that key sets the rows the user sees. A role without the key of a PO's category
+does not see that PO (404 or an empty list) and gets 403 on its actions.
 
 | Action (permission) | Buyer | Approver | Purchasing tracking | QC staff |
 |---|---|---|---|---|
@@ -136,15 +139,15 @@ without the key of that category gets 403.
 | save draft line with unit (`purchase:po:<category>:write`) | allow | deny | deny | deny |
 | amend line unit (`purchase:po:<category>:amend`) | allow | deny | deny | deny |
 | approve or request correction (`purchase:po:<category>:approve`) | deny | allow | deny | deny |
-| read PO Tracking (`purchase:tracking:read`) | deny | deny | allow | deny |
+| read PO Tracking (`purchase:tracking:read` + `purchase:po:<category>:read`) | deny | deny | allow | deny |
 | shipment save without incoming data (`purchase:tracking:write`) | deny | deny | allow | deny |
 | shipment save with a file, destination, or SJ data (`purchase:tracking:write` + `qc:incoming:create` + `purchase:po:<category>:receive`) | deny | deny | allow | deny |
-| read QC incoming and sampling plan (`qc:incoming:read`) | deny | deny | deny | allow |
+| read QC incoming and sampling plan (`qc:incoming:read` + `purchase:po:<category>:{read,receive,reverse}`) | deny | deny | deny | allow |
 | `Terima Fisik` (`qc:incoming:receive`) | deny | deny | deny | allow |
 | count (`qc:incoming:count`) | deny | deny | deny | allow |
 | decision (`qc:incoming:decide`) | deny | deny | deny | allow |
 | count correction (`qc:incoming:correct`) | deny | deny | deny | allow |
-| read goods issue (`qc:issue:read`) | deny | deny | deny | allow |
+| read goods issue (`qc:issue:read` + `purchase:po:<category>:{read,receive,reverse}`) | deny | deny | deny | allow |
 | goods issue (`qc:issue:write`) | deny | deny | deny | allow |
 | return (`qc:issue:return`) | deny | deny | deny | allow |
 | loan settlement (`qc:issue:settle`) | deny | deny | deny | allow |

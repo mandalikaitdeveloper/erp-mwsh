@@ -28,3 +28,11 @@ Scope: whole slice target per slice (r1 coverage was limited), plus the r1 fixes
 
 Candidate lessons: a design review of a rule change must see that the rule is a change (name the code it replaces);
 an Orca Codex reviewer can end its turn without `worker_done` (nudge with `orchestration send`).
+
+## Round 3 (slice 3 delta, SHA 17f186d5b)
+
+Verdict: REVISE. S3-F1 to S3-F5 fixed.
+
+- R3-F1 (medium) ui.md permission matrix — QC reads that show PO references also need a PO category key
+  (`packages/shared/src/rbac/permissions.ts:223`). **Accepted.** The matrix now states the scope rule (`:219` for
+  PO Tracking, `:223` for QC) and the read rows name the category key.
