@@ -84,6 +84,18 @@ describe("summarizeAmendTerms", () => {
     });
 });
 
+describe("summarizeAmendTerms unlocked terms at 0 or below (FQ01)", () => {
+    it("flags an earlier unlocked term at 0 even when the last term is positive", () => {
+        expect(summarizeAmendTerms([{ amount: 0, locked: false }, { amount: 1000, locked: false }], 1000).error).toBe("Nominal termin yang belum dibayar harus lebih dari 0.");
+    });
+    it("flags an earlier unlocked term below 0 after a locked term", () => {
+        expect(summarizeAmendTerms([{ amount: 400, locked: true }, { amount: -50, locked: false }, { amount: 650, locked: false }], 1000).error).toBe("Nominal termin yang belum dibayar harus lebih dari 0.");
+    });
+    it("keeps the last-term message when the last unlocked term is the one at 0", () => {
+        expect(summarizeAmendTerms([{ amount: 500, locked: false }, { amount: 0, locked: false }], 500).error).toBe("Termin terakhir yang belum dibayar harus lebih dari 0.");
+    });
+});
+
 describe("round2", () => {
     it("rounds half up", () => { expect(round2(1.005)).toBe(1.01); expect(round2(2.675)).toBe(2.68); });
 });

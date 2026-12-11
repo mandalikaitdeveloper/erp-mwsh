@@ -19,7 +19,7 @@ import { formatCurrencyAmount } from "@/lib/utils/currency";
 import { notificationAtom } from "@/shared/store";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { poFailureMessage, poOutcomeDescription } from "../../po-command-outcome";
-import { PaymentFormSchema, parsePaymentAmount, toPaymentRequest, todayInJakarta, type PaymentFormValues } from "../../payment-form.schema";
+import { createPaymentFormSchema, parsePaymentAmount, poCreatedDayInJakarta, toPaymentRequest, todayInJakarta, type PaymentFormValues } from "../../payment-form.schema";
 import { buildPaymentPreview, paymentUnallocatedAmount } from "../../payment-preview";
 import { poPermission } from "../../po-permissions";
 import { defaultTermDocumentTitle } from "../../term-document-files";
@@ -43,7 +43,10 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProp
     const outcome = useFormPurchaseOrderPayment(po.slug, onRefreshResult);
     const { upload } = useActionPurchaseOrderTermDocument();
     const notify = useSetAtom(notificationAtom);
-    const form = useForm<PaymentFormValues>({ resolver: zodResolver(PaymentFormSchema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "" } });
+    // A12: a payment is not dated before the day the PO was created (Asia/Jakarta); today is always valid then.
+    const createdDay = useMemo(() => poCreatedDayInJakarta(po.created_at), [po.created_at]);
+    const schema = useMemo(() => createPaymentFormSchema(createdDay), [createdDay]);
+    const form = useForm<PaymentFormValues>({ resolver: zodResolver(schema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "" } });
     const [draft, setDraft] = useState<PaymentDocumentDraft>(EMPTY_PAYMENT_DOCUMENT);
     const [message, setMessage] = useState<string | null>(null);
     const [savedTerm, setSavedTerm] = useState<string | null | undefined>(undefined);
@@ -121,8 +124,6 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProp
     const busy = outcome.isSaving || upload.isPending;
     const failure = outcome.status === "failure" ? poFailureMessage(outcome.error) : null;
     const readOnly = uncertain || busy;
-    // A12: a payment is not dated before the PO date.
-    const poDay = po.po_date ? (typeof po.po_date === "string" ? po.po_date : po.po_date.toISOString()).slice(0, 10) : null;
     const noPayment = remaining === undefined || remaining <= 0;
     const shownMessage = message ?? failure;
 
@@ -146,7 +147,7 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProp
                             <InputForm name="amount" control={form.control} label="Nominal" inputMode="decimal" autoComplete="off" disabled={readOnly} error={form.formState.errors.amount} />
                             <Button type="button" variant="outline" size="sm" disabled={readOnly || noPayment} onClick={() => form.setValue("amount", toInputText(remaining ?? 0), { shouldValidate: true })}>Bayar Lunas</Button>
                         </div>
-                        <DatePickerForm name="paid_on" control={form.control} label="Tanggal Bayar" disabled={readOnly} error={form.formState.errors.paid_on} isDateDisabled={(date) => { const day = format(date, "yyyy-MM-dd"); return day > todayInJakarta() || (poDay !== null && day < poDay); }} />
+                        <DatePickerForm name="paid_on" control={form.control} label="Tanggal Bayar" disabled={readOnly} error={form.formState.errors.paid_on} isDateDisabled={(date) => { const day = format(date, "yyyy-MM-dd"); return day > todayInJakarta() || day < createdDay; }} />
                         <TextareaForm name="note" control={form.control} label="Catatan" maxLength={500} disabled={readOnly} error={form.formState.errors.note} />
                         {preview !== null && preview.length > 0 && <section aria-label="Pratinjau alokasi" className="flex flex-col gap-1.5 rounded-md border border-border p-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Pratinjau alokasi</p>

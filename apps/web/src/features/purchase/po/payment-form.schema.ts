@@ -25,8 +25,12 @@ export function parsePaymentAmount(text: string): string | null {
     return /[1-9]/.test(decimal) ? decimal : null;
 }
 
+/** A12: the lower bound of `Tanggal Bayar` is the Asia/Jakarta day the PO was created in ERP (not `po_date`). */
+export const poCreatedDayInJakarta = (createdAt: Date | string): string => todayInJakarta(new Date(createdAt));
+
 // The form keeps the wire field names. `amount` is text here, `note` is always a string.
-export const PaymentFormSchema = RequestPurchaseOrderPaymentCreateSchema
+// `minPaidOn` is the creation day of the PO (`YYYY-MM-DD`), or `null` when it is unknown.
+export const createPaymentFormSchema = (minPaidOn: string | null) => RequestPurchaseOrderPaymentCreateSchema
     .omit({ expected_version: true, idempotency_key: true })
     .extend({
         amount: z.string().trim().min(1, "Nominal wajib diisi"),
@@ -36,8 +40,9 @@ export const PaymentFormSchema = RequestPurchaseOrderPaymentCreateSchema
     .superRefine((value, ctx) => {
         if (value.amount !== "" && parsePaymentAmount(value.amount) === null) ctx.addIssue({ code: "custom", path: ["amount"], message: AMOUNT_MESSAGE });
         if (value.paid_on !== "" && value.paid_on > todayInJakarta()) ctx.addIssue({ code: "custom", path: ["paid_on"], message: "Tanggal bayar tidak boleh setelah hari ini" });
+        else if (value.paid_on !== "" && minPaidOn !== null && value.paid_on < minPaidOn) ctx.addIssue({ code: "custom", path: ["paid_on"], message: "Tanggal bayar tidak boleh sebelum PO dibuat" });
     });
-export type PaymentFormValues = z.input<typeof PaymentFormSchema>;
+export type PaymentFormValues = z.input<ReturnType<typeof createPaymentFormSchema>>;
 
 /** The wire body without the key: the outcome layer adds the idempotency key. The server computes the allocation (AB1). */
 export function toPaymentRequest(values: PaymentFormValues, expectedVersion: number): Omit<RequestPurchaseOrderPaymentCreateDTO, "idempotency_key"> {

@@ -589,6 +589,60 @@ describe("useFormPurchaseOrderPaymentCancel (AC8b, BE-SEC-04)", () => {
         expect(second).toEqual(first);
     });
 
+    test("a definite failure then an edited note sends a new key", async () => {
+        cancelPurchaseOrderPaymentMock
+            .mockRejectedValueOnce(new ApiClientError(422, "Catatan wajib", { code: "VALIDATION_ERROR" }))
+            .mockResolvedValueOnce({ slug: "po-a", version: 4 });
+        const { result } = setup();
+
+        await act(async () => { await result.current.submit({ body: CANCEL_BODY }).catch(() => undefined); });
+        // The dialog acknowledges the rejected attempt before the user edits the note.
+        await waitFor(() => expect(result.current.firstSendFailure).not.toBeNull());
+        act(() => result.current.acknowledge(result.current.firstSendFailure!.key));
+        await act(async () => { await result.current.submit({ body: { ...CANCEL_BODY, note: "Salah nominal" } }); });
+
+        expect(cancelPurchaseOrderPaymentMock).toHaveBeenCalledTimes(2);
+        const [first, second] = cancelPurchaseOrderPaymentMock.mock.calls.map((call) => call[2] as Record<string, unknown>);
+        expect(second?.note).toBe("Salah nominal");
+        expect(second?.idempotency_key).not.toBe(first?.idempotency_key);
+    });
+
+    test("a changed PO identity before Kirim Ulang sends no request", async () => {
+        cancelPurchaseOrderPaymentMock.mockRejectedValueOnce(lostAnswer());
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        const store = createStore();
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <Provider store={store}><QueryClientProvider client={qc}>{children}</QueryClientProvider></Provider>
+        );
+        const { result, rerender } = renderHook(({ slug }: { slug: string }) => useFormPurchaseOrderPaymentCancel(slug, "pay-a"), { wrapper: qcWrapper, initialProps: { slug: "po-a" } });
+
+        await act(async () => { await result.current.submit({ body: CANCEL_BODY }).catch(() => undefined); });
+        await waitFor(() => expect(result.current.status).toBe("uncertain"));
+        rerender({ slug: "po-b" });
+        let sent: unknown;
+        await act(async () => { sent = await result.current.resend().catch(() => "threw"); });
+
+        expect(cancelPurchaseOrderPaymentMock).toHaveBeenCalledTimes(1);
+        expect(sent).toMatchObject({ sent: false });
+    });
+
+    test("a refresh that fails after a committed cancel goes to the page notice, not to a failed cancel", async () => {
+        cancelPurchaseOrderPaymentMock.mockResolvedValue({ slug: "po-a", version: 4 });
+        const onRefreshResult = vi.fn();
+        const { qc, result } = setup(onRefreshResult);
+        await qc.query(poQueries.detail("po-a"));
+        detailMock.mockRejectedValue(new Error("offline"));
+        let sent: unknown;
+
+        await act(async () => { sent = await result.current.submit({ body: CANCEL_BODY }); });
+
+        expect(sent).toMatchObject({ sent: true });
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(false));
+        expect(result.current.status).not.toBe("failure");
+        expect(result.current.status).not.toBe("uncertain");
+        expect(result.current.firstSendFailure).toBeNull();
+    });
+
     test("a 409 refreshes the detail and rethrows", async () => {
         cancelPurchaseOrderPaymentMock.mockRejectedValueOnce(new ApiClientError(409, "PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
         const { qc, result } = setup();

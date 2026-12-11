@@ -94,6 +94,25 @@ describe("AmendDrawer payment terms guard", () => {
         expect(amendMock).not.toHaveBeenCalled();
     });
 
+    test("an earlier unpaid term set to 0 shows the term message and sends nothing", () => {
+        const base = poWithPaidTerm(0);
+        const unpaid = base.payment_terms![1]!;
+        const order = ResponsePurchaseOrderSchema.parse({
+            ...base,
+            payment_terms: [
+                { ...unpaid, slug: "pot-1", amount: 500, amount_idr: 500, planned_amount: 500, planned_amount_idr: 500 },
+                { ...unpaid, slug: "pot-2", amount: 500, amount_idr: 500, planned_amount: 500, planned_amount_idr: 500 },
+            ],
+        });
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={order} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Nominal termin 1"), { target: { value: "0" } });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah termin" } });
+        const section = screen.getByRole("region", { name: "Termin pembayaran" });
+        expect(section.textContent).toContain("Nominal termin yang belum dibayar harus lebih dari 0.");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(amendMock).not.toHaveBeenCalled();
+    });
+
     test("a payable above the paid total shows no message", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={poWithPaidTerm(400)} />, { wrapper });
         lowerQuantity();

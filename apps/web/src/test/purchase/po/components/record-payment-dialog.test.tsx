@@ -150,6 +150,15 @@ describe("RecordPaymentDialog save", () => {
         expect(store.get(notificationAtom)).toMatchObject({ message: "Pembayaran dicatat" });
     });
 
+    test("A12: a PO dated next month still accepts today (the bound is the creation day, not po_date)", async () => {
+        submit.mockResolvedValue({ sent: true, response: po() });
+        const onOpenChange = renderDialog({ order: { ...po(), po_date: new Date("2027-04-10T00:00:00.000Z") } });
+        type("2.000");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(submit.mock.calls[0]?.[0]).toMatchObject({ body: { paid_on: "2027-03-05" } });
+    });
+
     test("AC5: an amount above the remaining payable shows the field error and sends nothing", async () => {
         renderDialog();
         type("2.400,01");
@@ -329,8 +338,8 @@ describe("RecordPaymentDialog document section (moved from pay-term-dialog, N7)"
 });
 
 describe("RecordPaymentDialog Tanggal Bayar lower bound (A12, AC1b)", () => {
-    test("a day before the PO date cannot be picked; the PO date itself can", async () => {
-        renderDialog({ order: { ...po(), po_date: new Date("2027-03-03T00:00:00.000Z") } });
+    test("a day before the PO creation day cannot be picked; the creation day itself can", async () => {
+        renderDialog({ order: { ...po(), created_at: new Date("2027-03-02T20:00:00.000Z") } });
         fireEvent.click(screen.getByRole("button", { name: "Tanggal Bayar" }));
         expect(((await screen.findByRole("button", { name: "Selasa, 2 Maret 2027" })) as HTMLButtonElement).disabled).toBe(true);
         const sameDay = screen.getByRole("button", { name: "Rabu, 3 Maret 2027" }) as HTMLButtonElement;

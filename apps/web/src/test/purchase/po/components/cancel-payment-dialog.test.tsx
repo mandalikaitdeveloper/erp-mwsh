@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
@@ -103,6 +103,22 @@ describe("CancelPaymentDialog uncertain outcome (AC8b, DS-M07)", () => {
         expect((screen.getByLabelText(/Catatan/) as HTMLTextAreaElement).disabled).toBe(true);
         expect(screen.queryByRole("button", { name: "Batalkan Pembayaran" })).toBeNull();
         expect(screen.getByRole("button", { name: "Periksa Data" })).toBeDefined();
+    });
+
+    test("closing asks Tutup tanpa memastikan status? and drops the attempt only on Tutup", async () => {
+        discard.mockReturnValue(true);
+        const onOpenChange = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        const question = await screen.findByText("Tutup tanpa memastikan status?");
+        const confirm = question.closest("[role=dialog]") as HTMLElement;
+        expect(within(confirm).getByText("Periksa Riwayat Pembayaran sebelum membatalkan lagi agar tidak ganda.")).toBeDefined();
+        fireEvent.click(within(confirm).getByRole("button", { name: "Kembali" }));
+        expect(discard).not.toHaveBeenCalled();
+        expect(onOpenChange).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+        fireEvent.click(within(await screen.findByText("Tutup tanpa memastikan status?").then((node) => node.closest("[role=dialog]") as HTMLElement)).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(discard).toHaveBeenCalledTimes(1));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
     test("Kirim Ulang resends the held attempt and closes on a confirmed cancel", async () => {

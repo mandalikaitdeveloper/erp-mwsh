@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { CancelPaymentFormSchema, PaymentFormSchema, parsePaymentAmount, toPaymentRequest, todayInJakarta } from "@/features/purchase/po/payment-form.schema";
+import { CancelPaymentFormSchema, createPaymentFormSchema, parsePaymentAmount, toPaymentRequest, todayInJakarta } from "@/features/purchase/po/payment-form.schema";
+
+const PaymentFormSchema = createPaymentFormSchema("2027-03-01");
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2027-03-05T20:30:00.000Z")); });
 afterEach(() => vi.useRealTimers());
@@ -38,6 +40,17 @@ describe("PaymentFormSchema", () => {
         expect(messages.amount).toBe("Nominal pembayaran harus lebih dari 0 dengan maksimal 2 angka di belakang koma");
         expect(messages.paid_on).toBe("Tanggal bayar tidak boleh setelah hari ini");
         expect(messages.note).toBe("Catatan pembayaran maksimal 500 karakter");
+    });
+
+    test("A12: the day the PO was created is accepted, the day before is refused", () => {
+        expect(PaymentFormSchema.safeParse({ ...valid, paid_on: "2027-03-01" }).success).toBe(true);
+        const result = PaymentFormSchema.safeParse({ ...valid, paid_on: "2027-02-28" });
+        expect(result.success).toBe(false);
+        expect(result.error?.issues.map((issue) => [String(issue.path[0]), issue.message])).toEqual([["paid_on", "Tanggal bayar tidak boleh sebelum PO dibuat"]]);
+    });
+
+    test("without a creation day the lower bound is not checked", () => {
+        expect(createPaymentFormSchema(null).safeParse({ ...valid, paid_on: "2020-01-01" }).success).toBe(true);
     });
 
     test("requires the amount and the date", () => {
