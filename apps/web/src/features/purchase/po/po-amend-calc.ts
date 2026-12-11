@@ -38,9 +38,10 @@ export function rebalanceAmendTerms(terms: readonly AmendTermRow[], total: numbe
     return terms.map((term, index) => (index === lastUnlocked ? { ...term, amount: round2(total - others) } : term));
 }
 
-export function summarizeAmendTerms(terms: ReadonlyArray<{ amount: number; locked: boolean }>, total: number): { paidTotal: number; percentages: number[]; error: string | null } {
+export function summarizeAmendTerms(terms: ReadonlyArray<{ amount: number; locked: boolean }>, total: number): { paidTotal: number; percentages: Array<number | null>; error: string | null } {
     const paidTotal = round2(terms.filter((term) => term.locked).reduce((sum, term) => sum + term.amount, 0));
-    const percentages = terms.map((term) => (total > 0 ? round2((term.amount / total) * 100) : 0));
+    // A payable below the paid total has no valid split: every percent is null (shown as "-").
+    const percentages = terms.map((term) => (total < paidTotal ? null : total > 0 ? round2((term.amount / total) * 100) : 0));
     const lastUnlocked = terms.reduce((last, term, index) => (term.locked ? last : index), -1);
     // FQ01: every unlocked term must be above 0, not only the one that absorbs the change.
     const nonPositive = terms.findIndex((term) => !term.locked && term.amount <= 0);

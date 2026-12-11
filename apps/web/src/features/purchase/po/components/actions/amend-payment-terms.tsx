@@ -13,7 +13,7 @@ import type { AmendFormValues } from "./amend-form";
 
 export function AmendPaymentTerms({ terms, percentages, currency, error, onChange, onAdd, onRemove }: {
     terms: AmendTermRow[];
-    percentages: number[];
+    percentages: Array<number | null>;
     currency: SupplierCurrencyDTO;
     error: string | null;
     onChange: (index: number, patch: Partial<AmendTermRow>) => void;
@@ -48,7 +48,7 @@ export function AmendPaymentTerms({ terms, percentages, currency, error, onChang
                     </div>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] tabular-nums text-muted-foreground">{auto && !(term.amount > 0) ? "-" : `${percentages[index]?.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`} dari total PO</span>
+                    <span className="text-[11px] tabular-nums text-muted-foreground">{(auto && !(term.amount > 0)) || percentages[index] == null ? "-" : `${percentages[index].toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`} dari total PO</span>
                     {!term.locked && <Button type="button" variant="destructive" size="icon" className="size-8 rounded-md shadow-none" aria-label={`Hapus termin ${index + 1}`} onClick={() => onRemove(index)}><Trash2 className="size-4" /></Button>}
                 </div>
             </CardContent></Card>;

@@ -130,6 +130,23 @@ describe("AmendDrawer payment terms guard", () => {
         expect((screen.getByLabelText("Nominal termin 2") as HTMLInputElement).value).toBe("-");
     });
 
+    // Live QA rerun 2 P1: while the payable message shows, no term shows a number percent (no value above 100).
+    test("a payable below the paid total shows a dash instead of every term percent", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={poWithPaidTerm(800)} />, { wrapper });
+        lowerQuantity();
+        const section = screen.getByRole("region", { name: "Termin pembayaran" });
+        expect(section.textContent).toContain(LOW_PAYABLE);
+        expect(section.textContent).not.toMatch(/\d%/);
+        expect(section.textContent).toContain("- dari total PO");
+    });
+
+    test("a valid payable keeps the percent of every term", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={poWithPaidTerm(400)} />, { wrapper });
+        lowerQuantity();
+        const section = screen.getByRole("region", { name: "Termin pembayaran" });
+        expect(section.textContent).toContain("66,67% dari total PO");
+    });
+
     // Live QA rerun P2: an invalid save attempt must not leave a stale message once the value is valid again.
     test("invalid, then valid: the message clears and one save sends the valid payload", async () => {
         amendMock.mockResolvedValue({ sent: true });
