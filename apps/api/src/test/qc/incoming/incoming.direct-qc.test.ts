@@ -8,7 +8,7 @@ import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, SYSTEM_ACTOR 
 import { fgBalance, openQtyOf, receiveRequest, seedDirectScenario, type Scenario } from "./incoming.direct.fixture.js";
 
 // Part B QC on a DIRECT incoming (BR17–BR19, BR20, D12–D14, A4): the QC count, decision, and goods issue move GOOD of
-// the lot destination. Numbers come from the README rows AC33–AC40 and AB9 (`docs/modules/qc/arrival-document/README.md`).
+// the lot destination. Numbers come from the README rows AC33–AC40 and AB9 (the arrival-document README of the QC module docs).
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);

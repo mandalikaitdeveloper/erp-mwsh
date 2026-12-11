@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { Prisma } from "@prisma/client";
 import { lockPurchaseOrder } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { arriveShipmentOf, cleanupCoverage, countLot, lockWaiters, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { syncShipmentIncoming } from "../../../modules/application/qc/incoming/internal/incoming-arrival.shared.js";
 import { TRACKING_WRITER, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.shippable.test.ts
@@ -82,7 +84,7 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
   test("the over-shipment reason no longer allows an excess", async () => {
     const po = await seedCountPo(1000);
 
-    await expect(create(po, 1025, { shipped_on: "2026-01-02", reason: "Bonus supplier" })).rejects.toMatchObject(refusal("items.0.quantity", 1000));
+    await expect(create(po, 1025, { shipped_on: "2026-01-02", note: "Bonus supplier" })).rejects.toMatchObject(refusal("items.0.quantity", 1000));
 
     expect(await shipmentCount(po)).toBe(0);
   });
@@ -154,7 +156,7 @@ describe("AC47: an old excess shipment stays editable", () => {
   test("an ETA change and a lower quantity are saved", async () => {
     const { po, shipment } = await seedExcess();
 
-    const eta = await patch(po, shipment.slug, 1, { eta_date: "2026-01-25" });
+    const eta = await patch(po, shipment.slug, 1, { eta_date: "2026-01-25", note: "Jadwal berubah" });
     const lowered = await patch(po, shipment.slug, 2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 150 }] });
 
     expect(eta.shipment.revision).toBe(2);
@@ -179,6 +181,60 @@ describe("AC47: an old excess shipment stays editable", () => {
 
     expect(raised.shipment.items[0]?.quantity).toBe(100);
     await expect(patch(po, shipment.slug, 2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 101 }] })).rejects.toMatchObject(refusal("items.0.quantity", 100));
+  });
+});
+
+describe("AC8 BR13: a shipment with an AWAITING_RECEIPT incoming counts once", () => {
+  const withIncoming = async (qty: number) => {
+    const po = await seedCountPo(100);
+    const destination = await seedCoverageWarehouse();
+    const shipment = await seedShipment(po, { reference: "SH-01", shipped_on: day("2026-12-12"), items: [{ index: 0, qty }] });
+    await prisma.$transaction(async (tx) => {
+      await syncShipmentIncoming(tx, {
+        poId: po.po_id,
+        shipment: { id: shipment.id, slug: shipment.slug, reference: shipment.reference },
+        items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: new Prisma.Decimal(qty) }],
+        destination_warehouse_slug: destination,
+        destination_overrides: [],
+        sj_number: "SJ-001",
+        sj_date: "2026-12-12",
+        shipped_on_set: null,
+        actor: { id: "shippable-actor", email: "shippable@test.local" },
+        incomingId: crypto.randomUUID(),
+        files: [{ kind: "SURAT_JALAN", name: "sj.pdf", size: 10, buffer: Buffer.from("%PDF-1.4"), sha256: "0".repeat(64), mime: "application/pdf", extension: "pdf", key: `qc-attachments/incoming/shippable/${crypto.randomUUID()}.pdf` }],
+      });
+    });
+    return { po, shipment };
+  };
+
+  test("incoming 60 of 100: the shippable quantity is 40, not 100 and not -20", async () => {
+    const { po } = await withIncoming(60);
+
+    expect(await shippableOf(po)).toBe(40);
+  });
+
+  test("a new shipment of 41 is refused (shippable 40) and 40 is saved", async () => {
+    const { po } = await withIncoming(60);
+
+    await expect(create(po, 41)).rejects.toMatchObject(refusal("items.0.quantity", 40));
+    await create(po, 40);
+
+    expect(await shippableOf(po)).toBe(0);
+  });
+
+  test("a shipment without an incoming still counts as open", async () => {
+    const po = await seedCountPo(100);
+    await seedShipment(po, { shipped_on: day("2026-12-12"), items: [{ index: 0, qty: 60 }] });
+
+    expect(await shippableOf(po)).toBe(40);
+  });
+
+  test("a cancelled incoming is not counted as active: the shipment returns to the open count", async () => {
+    const { po, shipment } = await withIncoming(60);
+    await prisma.qCIncoming.update({ where: { tracking_shipment_id: shipment.id }, data: { status: "CANCELLED", cancel_reason: "Test", cancelled_by: "shippable@test.local", cancelled_at: new Date() } });
+
+    // CANCELLED leaves the active incoming quantity (coverage) and the shipment counts as open again: 100 - 60.
+    expect(await shippableOf(po)).toBe(40);
   });
 });
 

@@ -6,6 +6,13 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { TRACKING_WRITE } from "../tracking-access";
 import { TRACKING_DENIED_MESSAGE } from "../tracking-errors";
+import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+
+/** The toast after a save. The save that creates the incoming names it (shipment-arrival ui.md → Toast after save). */
+export function trackingShipmentSavedMessage(response: ResponsePurchaseTrackingShipmentDTO): string {
+    const code = response.incoming_created === true ? (response.qc_incoming?.incoming_number ?? response.qc_incoming?.code) : undefined;
+    return code ? `Pengiriman disimpan. Dokumen QC ${code} dibuat.` : "Pengiriman disimpan.";
+}
 
 export function trackingShipmentOutcomeDescription(reloadError: unknown, error: unknown): string {
     if (reloadError instanceof Error) return reloadError.message;

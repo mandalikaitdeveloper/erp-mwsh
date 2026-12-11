@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -27,7 +27,9 @@ describe("IncomingListTable SJ before the receive (AC5)", () => {
     it("AC5: shows - for a missing SJ number and a missing SJ date", () => {
         view([row({ sj_number: null, sj_date: null })]);
         // Staging shows the SJ number on its own line; the SJ date is not a list column.
-        expect(screen.getByText("-")).toBeTruthy();
+        // The ETA column also shows "-" without a shipment, so read the Incoming / SJ cell only.
+        const numberCell = screen.getByText(wireIncoming.incoming_number).closest("a")!.parentElement!;
+        expect(within(numberCell).getByText("-")).toBeTruthy();
     });
 });
 
@@ -65,5 +67,38 @@ describe("QA-B: DIRECT wording of the hold column", () => {
     it("QA-B: a COUNT incoming row keeps no DIRECT wording", () => {
         view([row({ coverage_rule: "COUNT", summary: { ...wireIncoming.summary, hold_qty: 10 } })]);
         expect(screen.queryByText("Menunggu keputusan QC")).toBeNull();
+    });
+});
+
+const SHIPMENT = { slug: "ship-1", reference: "BL-001", po_slug: "po-1", eta_date: "2026-12-12T00:00:00.000Z", overdue_days: 3 };
+const headersOf = () => screen.getAllByRole("columnheader").map((header) => header.textContent);
+
+describe("AC24: Dalam Perjalanan with ETA and delay in the QC list", () => {
+    it("AC24: an awaiting incoming from a shipment shows Dalam Perjalanan, the ETA, and Terlambat 3 hari", () => {
+        view([row({ status: "AWAITING_RECEIPT", received_on: null, receipt: null, shipment: SHIPMENT })]);
+        expect(screen.getByText("Dalam Perjalanan")).toBeTruthy();
+        expect(screen.queryByText("Menunggu Terima")).toBeNull();
+        expect(screen.getByText("12 Des 2026")).toBeTruthy();
+        expect(screen.getByText("Terlambat 3 hari")).toBeTruthy();
+        expect(headersOf()).toContain("ETA");
+    });
+
+    it("shows the ETA without a pill when the shipment is not late", () => {
+        view([row({ status: "AWAITING_RECEIPT", received_on: null, receipt: null, shipment: { ...SHIPMENT, overdue_days: null } })]);
+        expect(screen.getByText("12 Des 2026")).toBeTruthy();
+        expect(screen.queryByText(/Terlambat/)).toBeNull();
+    });
+
+    it("keeps Menunggu Terima and shows - for an awaiting incoming without a shipment", () => {
+        view([row({ status: "AWAITING_RECEIPT", received_on: null, receipt: null, shipment: null })]);
+        expect(screen.getByText("Menunggu Terima")).toBeTruthy();
+        expect(screen.queryByText("Dalam Perjalanan")).toBeNull();
+        expect(screen.getByTestId("incoming-eta").textContent).toBe("-");
+    });
+
+    it("keeps the normal status label of a received incoming that has a shipment", () => {
+        view([row({ status: "QUANTITY_CHECK", shipment: { ...SHIPMENT, overdue_days: null } })]);
+        expect(screen.getByText("Hitung Kuantitas")).toBeTruthy();
+        expect(screen.queryByText("Dalam Perjalanan")).toBeNull();
     });
 });

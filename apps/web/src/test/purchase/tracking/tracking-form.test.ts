@@ -18,6 +18,7 @@ import {
     shipmentFormToUpdateRequest,
     shipmentFormWithAttempt,
     shipmentItemShippableQty,
+    splitShipmentDocuments,
     type ProductionFormValues,
     type ShipmentFormValues,
 } from "@/features/purchase/tracking/tracking-form.schema";
@@ -45,9 +46,17 @@ const shipmentValues = (overrides: Partial<ShipmentFormValues> = {}): ShipmentFo
     shipped_on: "",
     eta_date: "",
     items: [{ po_item_slug: "item-a", quantity: "" }],
-    reason: "",
+    sj_number: "",
+    sj_date: "",
+    destination_warehouse_slug: "",
+    item_destinations: {},
+    documents: [],
+    note: "",
     ...overrides,
 });
+
+const pdf = (name = "pl.pdf") => new File(["x"], name, { type: "application/pdf" });
+const document = (id: string, kind: "SURAT_JALAN" | "PACKING_LIST" = "PACKING_LIST") => ({ selection: { id, file: pdf(`${id}.pdf`) }, kind });
 
 describe("production form", () => {
     it("starts a first save at WAITING with empty dates", () => {
@@ -132,6 +141,7 @@ describe("shipment form defaults", () => {
         const values = shipmentFormDefaults(saved, [item(), item({ slug: "item-b" })]);
         expect(values).toMatchObject({ transport_method: "SEA", reference: "BL-001", shipped_on: "2026-11-12", eta_date: "" });
         expect(values).not.toHaveProperty("arrived_on");
+        expect(values).toMatchObject({ note: "", sj_number: "", sj_date: "", destination_warehouse_slug: "", item_destinations: {}, documents: [] });
         expect(values.items).toEqual([
             { po_item_slug: "item-a", quantity: "40" },
             { po_item_slug: "item-b", quantity: "" },
@@ -154,7 +164,7 @@ describe("shipment form defaults", () => {
 });
 
 describe("shipment form validation", () => {
-    const schema = shipmentFormSchema({ requireReason: false });
+    const schema = shipmentFormSchema({ requireNote: false });
     const valid = shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "5" }] });
 
     it("accepts one item with a quantity", () => {
@@ -235,10 +245,91 @@ describe("shipment form validation", () => {
         expect(shipmentFormToCreateRequest({ ...valid, arrived_on: "2026-11-01" } as ShipmentFormValues)).not.toHaveProperty("arrived_on");
     });
 
-    it("requires a reason when the form says so (AC24, AC29)", () => {
-        const required = shipmentFormSchema({ requireReason: true });
-        expect(required.safeParse(valid).error?.issues[0]).toMatchObject({ path: ["reason"] });
-        expect(required.safeParse({ ...valid, reason: "Kelebihan kirim disetujui" }).success).toBe(true);
+    it("requires a note on a completed PO (correction)", () => {
+        const required = shipmentFormSchema({ requireNote: true });
+        expect(required.safeParse(valid).error?.issues[0]).toMatchObject({ path: ["note"] });
+        expect(required.safeParse({ ...valid, note: "Koreksi jumlah" }).success).toBe(true);
+    });
+});
+
+describe("shipment form documents rule (BR1, BR3)", () => {
+    const schema = shipmentFormSchema({ requireNote: false });
+    const base = shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "5" }] });
+
+    it("keeps the ship date and destination optional without a document (AC1)", () => {
+        expect(schema.safeParse(base).success).toBe(true);
+    });
+
+    it("refuses a new document without Tanggal Kirim, with a field error on shipped_on (AC3)", () => {
+        const result = schema.safeParse({ ...base, destination_warehouse_slug: "gudang-rm", documents: [document("a")] });
+        expect(result.success).toBe(false);
+        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["shipped_on"], message: "Tanggal Kirim wajib diisi jika ada dokumen" })]);
+    });
+
+    it("refuses a new document without a destination warehouse", () => {
+        const result = schema.safeParse({ ...base, shipped_on: "2026-12-12", documents: [document("a")] });
+        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib dipilih jika ada dokumen" })]);
+    });
+
+    it("accepts a document with the ship date and the destination (AC2)", () => {
+        expect(schema.safeParse({ ...base, shipped_on: "2026-12-12", destination_warehouse_slug: "gudang-rm", documents: [document("a")] }).success).toBe(true);
+    });
+
+    it("counts a stored document: the date and the destination stay required", () => {
+        const withStored = shipmentFormSchema({ requireNote: false, storedDocumentCount: 1 });
+        const result = withStored.safeParse(base);
+        expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["shipped_on", "destination_warehouse_slug"]);
+    });
+
+    it("holds at most 5 documents, stored and new together", () => {
+        const values = { ...base, shipped_on: "2026-12-12", destination_warehouse_slug: "gudang-rm" };
+        const five = Array.from({ length: 5 }, (_unused, index) => document(`d${index}`));
+        expect(schema.safeParse({ ...values, documents: five }).success).toBe(true);
+        expect(schema.safeParse({ ...values, documents: [...five, document("d5")] }).error?.issues[0]).toMatchObject({ path: ["documents"] });
+        const withStored = shipmentFormSchema({ requireNote: false, storedDocumentCount: 2 });
+        expect(withStored.safeParse({ ...values, documents: five.slice(0, 3) }).success).toBe(true);
+        expect(withStored.safeParse({ ...values, documents: five.slice(0, 4) }).error?.issues[0]).toMatchObject({ path: ["documents"] });
+    });
+
+    it("checks the SJ number and the SJ date against the shared fields", () => {
+        const result = schema.safeParse({ ...base, sj_number: "x".repeat(101), sj_date: "2026-02-31" });
+        expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(["sj_number", "sj_date"]);
+        expect(schema.safeParse({ ...base, sj_number: " SJ-01 ", sj_date: "2026-12-12" }).success).toBe(true);
+    });
+
+    it("splits the documents into the two multipart parts by kind, in order", () => {
+        const documents = [document("a", "SURAT_JALAN"), document("b"), document("c", "SURAT_JALAN")];
+        const { sj_files, packing_list_files } = splitShipmentDocuments(documents);
+        expect(sj_files.map((entry) => entry.id)).toEqual(["a", "c"]);
+        expect(packing_list_files.map((entry) => entry.id)).toEqual(["b"]);
+    });
+});
+
+describe("shipment note rule (BR12)", () => {
+    const original = savedShipment({ shipped_on: "2026-12-12T00:00:00.000Z", eta_date: "2026-12-20T00:00:00.000Z" });
+    const same = shipmentFormDefaults(original, [item()]);
+    const schemaFor = (saved: typeof original | null) => shipmentFormSchema({ requireNote: false, saved });
+
+    it("refuses a changed ETA without a note, with a field error on note (AC15)", () => {
+        const result = schemaFor(original).safeParse({ ...same, eta_date: "2026-12-27" });
+        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["note"] })]);
+    });
+
+    it("accepts a changed ETA with a note (AC16)", () => {
+        expect(schemaFor(original).safeParse({ ...same, eta_date: "2026-12-27", note: "Kapal ditunda supplier" }).success).toBe(true);
+    });
+
+    it("requires the note for a changed or cleared ship date", () => {
+        expect(schemaFor(original).safeParse({ ...same, shipped_on: "2026-12-13" }).error?.issues[0]).toMatchObject({ path: ["note"] });
+        expect(schemaFor(original).safeParse({ ...same, shipped_on: "" }).error?.issues[0]).toMatchObject({ path: ["note"] });
+    });
+
+    it("needs no note when the date was empty before, when nothing changed, or for a new shipment", () => {
+        const noEta = savedShipment({ eta_date: null, shipped_on: "2026-12-12T00:00:00.000Z" });
+        const values = shipmentFormDefaults(noEta, [item()]);
+        expect(schemaFor(noEta).safeParse({ ...values, eta_date: "2026-12-27" }).success).toBe(true);
+        expect(schemaFor(original).safeParse(same).success).toBe(true);
+        expect(schemaFor(null).safeParse({ ...same, eta_date: "2026-12-27" }).success).toBe(true);
     });
 });
 
@@ -259,6 +350,34 @@ describe("shipment create request", () => {
         });
         expect(body).not.toHaveProperty("eta_date");
         expect(body).not.toHaveProperty("reason");
+        expect(body).not.toHaveProperty("note");
+        expect(body).not.toHaveProperty("destination_warehouse_slug");
+    });
+
+    it("sends the note, the SJ data, the destination, and a different item destination (AC2)", () => {
+        const body = shipmentFormToCreateRequest(
+            shipmentValues({
+                shipped_on: "2026-12-12",
+                note: " Kapal ditunda ",
+                sj_number: " SJ-01 ",
+                sj_date: "2026-12-12",
+                destination_warehouse_slug: "gudang-rm",
+                item_destinations: { "item-a": "gudang-fg", "item-b": "gudang-rm" },
+                items: [{ po_item_slug: "item-a", quantity: "60" }, { po_item_slug: "item-b", quantity: "5" }],
+            }),
+        );
+        expect(body).toEqual({
+            transport_method: "Laut (SEA)",
+            shipped_on: "2026-12-12",
+            note: "Kapal ditunda",
+            sj_number: "SJ-01",
+            sj_date: "2026-12-12",
+            destination_warehouse_slug: "gudang-rm",
+            items: [
+                { po_item_slug: "item-a", quantity: 60, destination_warehouse_slug: "gudang-fg" },
+                { po_item_slug: "item-b", quantity: 5 },
+            ],
+        });
     });
 
     it("keeps a ready-stock shipment without production data (AC22)", () => {
@@ -266,8 +385,8 @@ describe("shipment create request", () => {
         expect(body.shipped_on).toBe("2026-11-12");
     });
 
-    it("does not include an over-shipment reason in a create request", () => {
-        expect(shipmentFormToCreateRequest(shipmentValues({ reason: "Lebih", items: [{ po_item_slug: "item-a", quantity: "1" }] }))).not.toHaveProperty("reason");
+    it("never sends the old over-shipment reason", () => {
+        expect(shipmentFormToCreateRequest(shipmentValues({ note: "Lebih", items: [{ po_item_slug: "item-a", quantity: "1" }] }))).not.toHaveProperty("reason");
     });
 });
 
@@ -314,9 +433,53 @@ describe("shipment update request", () => {
         });
     });
 
-    it("adds the typed reason to a changed request but never makes it a change on its own", () => {
-        expect(shipmentFormToUpdateRequest({ ...same, reason: "Koreksi" }, original)).toBeNull();
-        expect(shipmentFormToUpdateRequest({ ...same, eta_date: "2026-12-01", reason: "Koreksi" }, original)).toMatchObject({ reason: "Koreksi" });
+    it("adds the typed note to a changed request", () => {
+        expect(shipmentFormToUpdateRequest({ ...same, eta_date: "2026-12-01", note: " Kapal ditunda " }, original)).toEqual({
+            expected_revision: 1,
+            eta_date: "2026-12-01",
+            note: "Kapal ditunda",
+        });
+    });
+
+    it("sends a note alone as a change: the note stays editable after the receive (BR6)", () => {
+        expect(shipmentFormToUpdateRequest({ ...same, note: "Barang sudah di gudang" }, original)).toEqual({ expected_revision: 1, note: "Barang sudah di gudang" });
+    });
+
+    it("sends the changed SJ data and destination, and a null to clear the SJ data", () => {
+        const saved = savedShipment({ sj_number: "SJ-01", sj_date: "2026-12-12T00:00:00.000Z", destination: { slug: "gudang-rm", name: "Gudang RM" } });
+        const values = shipmentFormDefaults(saved, [item()]);
+        expect(values).toMatchObject({ sj_number: "SJ-01", sj_date: "2026-12-12", destination_warehouse_slug: "gudang-rm" });
+        expect(shipmentFormToUpdateRequest(values, saved)).toBeNull();
+        expect(shipmentFormToUpdateRequest({ ...values, sj_number: "", sj_date: "" }, saved)).toEqual({ expected_revision: 1, sj_number: null, sj_date: null });
+        expect(shipmentFormToUpdateRequest({ ...values, sj_number: "SJ-02", destination_warehouse_slug: "gudang-rm-2" }, saved)).toEqual({
+            expected_revision: 1,
+            sj_number: "SJ-02",
+            destination_warehouse_slug: "gudang-rm-2",
+        });
+    });
+
+    it("sends the items with a changed item destination", () => {
+        const saved = savedShipment({
+            items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40, destination: { slug: "gudang-fg", name: "Gudang FG", kind: "FG" } }],
+        });
+        const values = shipmentFormDefaults(saved, [item()]);
+        expect(values.item_destinations).toEqual({ "item-a": "gudang-fg" });
+        expect(shipmentFormToUpdateRequest(values, saved)).toBeNull();
+        expect(shipmentFormToUpdateRequest({ ...values, item_destinations: {} }, saved)).toEqual({
+            expected_revision: 1,
+            items: [{ po_item_slug: "item-a", quantity: 40 }],
+        });
+    });
+
+    it("keeps the files out of the wire body: they go in their own parts", () => {
+        const body = shipmentFormToUpdateRequest({ ...same, eta_date: "2026-12-01", documents: [document("a")] }, original);
+        expect(body).not.toHaveProperty("documents");
+    });
+
+    it("makes new files alone a valid save: the body repeats the destination so the shared schema sees a change (AC2)", () => {
+        const values = { ...same, destination_warehouse_slug: "gudang-rm", documents: [document("a")] };
+        expect(shipmentFormToUpdateRequest(values, original)).toMatchObject({ expected_revision: 1, destination_warehouse_slug: "gudang-rm" });
+        expect(shipmentFormToUpdateRequest({ ...same, documents: [] }, original)).toBeNull();
     });
 });
 
@@ -342,12 +505,31 @@ describe("shipment form restored from a pending attempt", () => {
         const values = shipmentFormWithAttempt(shipmentFormDefaults(saved, items), {
             expected_revision: saved.revision,
             eta_date: null,
-            reason: "Koreksi jadwal",
+            note: "Koreksi jadwal",
         });
         expect(values.reference).toBe("BL-001");
         expect(values.eta_date).toBe("");
-        expect(values.reason).toBe("Koreksi jadwal");
+        expect(values.note).toBe("Koreksi jadwal");
         expect(values.items).toEqual(shipmentFormDefaults(saved, items).items);
+    });
+
+    it("restores the SJ data, the destinations, and the chosen files of the pending attempt", () => {
+        const files = { sj_files: [{ id: "f1", file: pdf("sj.pdf") }], packing_list_files: [{ id: "f2", file: pdf("pl.pdf") }] };
+        const values = shipmentFormWithAttempt(
+            shipmentFormDefaults(null, items),
+            {
+                transport_method: "Laut (SEA)",
+                shipped_on: "2026-12-12",
+                sj_number: "SJ-01",
+                sj_date: "2026-12-12",
+                destination_warehouse_slug: "gudang-rm",
+                note: "Catatan",
+                items: [{ po_item_slug: "item-a", quantity: 10, destination_warehouse_slug: "gudang-fg" }],
+            },
+            files,
+        );
+        expect(values).toMatchObject({ sj_number: "SJ-01", sj_date: "2026-12-12", destination_warehouse_slug: "gudang-rm", note: "Catatan", item_destinations: { "item-a": "gudang-fg" } });
+        expect(values.documents.map((entry) => [entry.selection.id, entry.kind])).toEqual([["f1", "SURAT_JALAN"], ["f2", "PACKING_LIST"]]);
     });
 
     it("shows a transport method outside the options as Lainnya", () => {
@@ -375,12 +557,19 @@ describe("API error path mapping", () => {
 
     it("maps a whole-list error and known fields to visible controls", () => {
         expect(shipmentFieldForApiPath(["items"], submitted, rows)).toBe("items");
-        for (const field of ["reference", "shipped_on", "eta_date", "reason"] as const) {
+        for (const field of ["reference", "shipped_on", "eta_date", "note", "sj_number", "sj_date", "destination_warehouse_slug"] as const) {
             expect(shipmentFieldForApiPath([field], submitted, rows)).toBe(field);
         }
         expect(shipmentFieldForApiPath(["transport_method"], submitted, rows, "SEA")).toBe("transport_choice");
         expect(shipmentFieldForApiPath(["transport_method"], submitted, rows, "OTHER")).toBe("other_transport_method");
         expect(shipmentFieldForApiPath(["arrived_on"], submitted, rows)).toBeNull();
+    });
+
+    it("maps a file error to the document area, and an item destination to the row of its item", () => {
+        expect(shipmentFieldForApiPath(["sj_files", 0], submitted, rows)).toBe("documents");
+        expect(shipmentFieldForApiPath(["packing_list_files"], submitted, rows)).toBe("documents");
+        expect(shipmentFieldForApiPath(["items", 1, "destination_warehouse_slug"], submitted, rows)).toBe("item_destinations.item-c");
+        expect(shipmentFieldForApiPath(["items", 9, "destination_warehouse_slug"], submitted, rows)).toBeNull();
     });
 
     it("returns null for a path without a control so the caller shows a form message", () => {
@@ -449,7 +638,7 @@ describe("wire bounds come from @erp/shared (FF02)", () => {
     it("shipment reference accepts exactly what the shared field accepts", () => {
         const wire = RequestPurchaseTrackingShipmentCreateSchema.shape.reference;
         const [atLimit, overLimit] = overlongAround(limitOf(wire));
-        const schema = shipmentFormSchema({ requireReason: false });
+        const schema = shipmentFormSchema({ requireNote: false });
         expect(messages(schema, shipmentValues({ reference: atLimit }), "reference")).toEqual([]);
         expect(messages(schema, shipmentValues({ reference: overLimit }), "reference")).toEqual([wireMessage(wire, overLimit)]);
     });

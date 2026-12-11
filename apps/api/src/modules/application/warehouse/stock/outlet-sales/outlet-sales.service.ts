@@ -405,7 +405,7 @@ export const cancel = async (slug: string, body: RequestCancelItemStockSalesImpo
     const scope = salesImportCancelScope(actor.id);
     const request = { ...body, reason: body.reason.trim() };
     const requestHash = salesImportCancelRequestHash(slug, request);
-    const replay = await findSalesImportCancelReplay(prisma, scope, key, slug, requestHash);
+    const replay = await findSalesImportCancelReplay(prisma, scope, key, requestHash);
     if (replay) return { import: replay, replayed: true };
 
     try {
@@ -413,7 +413,7 @@ export const cancel = async (slug: string, body: RequestCancelItemStockSalesImpo
             const [locked] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM item_stock_sales_imports WHERE slug = ${slug} FOR UPDATE`;
             if (!locked) throw salesImportNotFound();
             // An identical cancel that committed while the lock waited answers first (S11).
-            const concurrent = await findSalesImportCancelReplay(tx, scope, key, slug, requestHash);
+            const concurrent = await findSalesImportCancelReplay(tx, scope, key, requestHash);
             if (concurrent) return { replay: concurrent };
 
             const header = await tx.itemStockSalesImport.findUniqueOrThrow({ where: { id: locked.id }, select: { id: true, status: true, version: true } });
@@ -471,7 +471,7 @@ export const cancel = async (slug: string, body: RequestCancelItemStockSalesImpo
     } catch (error) {
         // A parallel identical request commits first and wins the unique (scope, key): answer its result or its conflict (S11).
         if (!(error instanceof AppError) && isPrismaUniqueError(error)) {
-            const concurrent = await findSalesImportCancelReplay(prisma, scope, key, slug, requestHash);
+            const concurrent = await findSalesImportCancelReplay(prisma, scope, key, requestHash);
             if (concurrent) return { import: concurrent, replayed: true };
             throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
         }

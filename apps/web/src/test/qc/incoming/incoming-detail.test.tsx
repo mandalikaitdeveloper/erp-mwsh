@@ -18,7 +18,7 @@ const { correctCountMock } = vi.hoisted(() => ({ correctCountMock: vi.fn() }));
 let incoming: ResponseQCIncomingDTO;
 
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children, to, search }: { children: ReactNode; to?: string; search?: unknown }) => <a data-to={to} data-search={JSON.stringify(search)}>{children}</a>,
+    Link: ({ children, to, search, params }: { children: ReactNode; to?: string; search?: unknown; params?: unknown }) => <a data-to={to} data-search={JSON.stringify(search)} data-params={JSON.stringify(params)}>{children}</a>,
     useNavigate: () => vi.fn(),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
@@ -669,5 +669,50 @@ describe("IncomingDetailPage Penyerahan RM by coverage rule (BR15)", () => {
         renderDetail();
         expect(screen.getByText("Penyerahan ke gudang")).toBeDefined();
         expect(screen.getByRole("button", { name: "Buat draft penyerahan" })).toBeDefined();
+    });
+});
+
+describe("IncomingDetailPage linked to a shipment (AC14, AC24)", () => {
+    const linked = (): ResponseQCIncomingDTO =>
+        ({ ...arrival(), shipment: { slug: "ship-1", reference: "BL-001", po_slug: "po-tracking-1", eta_date: new Date("2026-12-12T00:00:00.000Z"), overdue_days: 3 } }) as unknown as ResponseQCIncomingDTO;
+    const HINT = "Item dan dokumen diubah dari pengiriman di PO Tracking.";
+
+    it("AC14: shows no Batalkan for an incoming linked to a shipment, even with the cancel permission", () => {
+        incoming = linked();
+        heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        renderDetail();
+        expect(screen.queryByRole("button", { name: /^Batal/ })).toBeNull();
+    });
+
+    it("AC14: shows the hint with a link to the PO Tracking detail when the account may read tracking", () => {
+        incoming = linked();
+        heldPermissions.add(PERMISSIONS.purchase.trackingRead);
+        renderDetail();
+        expect(screen.getByText(HINT)).toBeTruthy();
+        const link = screen.getByText("Buka di PO Tracking").closest("a") as HTMLElement;
+        expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
+        expect(JSON.parse(link.getAttribute("data-params") ?? "null")).toEqual({ poSlug: "po-tracking-1" });
+    });
+
+    it("shows the hint without the link when the account cannot read tracking", () => {
+        incoming = linked();
+        renderDetail();
+        expect(screen.getByText(HINT)).toBeTruthy();
+        expect(screen.queryByText("Buka di PO Tracking")).toBeNull();
+    });
+
+    it("shows Dalam Perjalanan as the status of a linked awaiting incoming", () => {
+        incoming = linked();
+        renderDetail();
+        expect(screen.getAllByText("Dalam Perjalanan").length).toBeGreaterThan(0);
+    });
+
+    it("keeps Batalkan for an incoming created before the release (no shipment) and shows no hint", () => {
+        incoming = arrival();
+        heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        renderDetail();
+        expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
+        expect(screen.queryByText(HINT)).toBeNull();
+        expect(screen.queryByText("Dalam Perjalanan")).toBeNull();
     });
 });

@@ -76,10 +76,12 @@ import {
     resolvePoItems,
     resolveReceiveDestinations,
     lockArrivalShipment,
-    reopenArrivalShipment,
+    incomingFromShipment,
+    recordShipmentArrival,
     type LockedPo,
     type ResolvedPoItem,
 } from "./internal/incoming-arrival.shared.js";
+import { shipmentOverdueDays } from "./internal/incoming-shipment-list.shared.js";
 import {
     arrivalFilesHash,
     checkReceiveSjFiles,
@@ -193,7 +195,7 @@ const incomingHeaderInclude = {
     },
     qc_warehouse: { select: { slug: true, name: true } },
     destination_warehouse: { select: { slug: true, name: true } },
-    tracking_shipment: { select: { slug: true, reference: true } },
+    tracking_shipment: { select: { slug: true, reference: true, eta_date: true, arrived_on: true } },
     receipt: { select: { slug: true, receipt_number: true } },
 } satisfies Prisma.QCIncomingInclude;
 
@@ -306,7 +308,15 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
         received_on: row.received_on ? dateOnly(row.received_on) : null,
         qc_warehouse: row.qc_warehouse,
         destination_warehouse: row.destination_warehouse,
-        shipment: row.tracking_shipment ? { slug: row.tracking_shipment.slug, reference: row.tracking_shipment.reference, po_slug: row.po.slug } : null,
+        shipment: row.tracking_shipment
+            ? {
+                slug: row.tracking_shipment.slug,
+                reference: row.tracking_shipment.reference,
+                po_slug: row.po.slug,
+                eta_date: row.tracking_shipment.eta_date,
+                overdue_days: shipmentOverdueDays(row.tracking_shipment),
+            }
+            : null,
         coverage_rule: row.coverage_rule,
         destination_kind: row.destination_kind ?? undefined,
         receipt: row.receipt,
@@ -500,11 +510,11 @@ async function loadIncoming(client: QCClient, id: string, known?: KnownActiveSta
 
 // ─── Locks and resolution ────────────────────────────────────────────────────
 // The PO lock, the receivable check, and the PO item lookup are shared with the Tracking arrival (./internal).
-type LockedIncoming = { id: string; po_id: string; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string | null; destination_kind: QCDestinationKind | null; coverage_rule: QCIncomingCoverageRule; sj_number: string | null; sj_date: Date | null };
+type LockedIncoming = { id: string; po_id: string; tracking_shipment_id: string | null; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string | null; destination_kind: QCDestinationKind | null; coverage_rule: QCIncomingCoverageRule; sj_number: string | null; sj_date: Date | null };
 
 async function lockIncoming(tx: QCClient, id: string): Promise<LockedIncoming> {
     const [row] = await tx.$queryRaw<LockedIncoming[]>`
-        SELECT id, po_id, status, version, qc_warehouse_id, destination_warehouse_id, destination_kind, coverage_rule, sj_number, sj_date
+        SELECT id, po_id, tracking_shipment_id, status, version, qc_warehouse_id, destination_warehouse_id, destination_kind, coverage_rule, sj_number, sj_date
         FROM qc_incomings WHERE id = ${id}::uuid FOR UPDATE
     `;
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
@@ -807,7 +817,10 @@ export const update = async (slug: string, data: UpdateIncomingInput, actor: QCA
     return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
+        // Lock order PO → shipment (when linked) → incoming (flow.md → Lock order). The link is read again under the lock (X5).
+        if (identity.tracking_shipment_id) await lockArrivalShipment(tx, identity.tracking_shipment_id);
         const incoming = await lockIncoming(tx, identity.id);
+        if (incoming.tracking_shipment_id !== null) throw incomingFromShipment();
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;
         if (incoming.version !== data.expected_version) throw staleVersion();
@@ -871,23 +884,22 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
     return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
-        // An arrival incoming locks its shipment between the PO and the incoming (plan N2).
-        const shipment = identity.tracking_shipment_id ? await lockArrivalShipment(tx, identity.tracking_shipment_id) : null;
+        // A shipment incoming locks its shipment between the PO and the incoming (plan N2), then the cancel refuses it (BR10).
+        if (identity.tracking_shipment_id) await lockArrivalShipment(tx, identity.tracking_shipment_id);
         const incoming = await lockIncoming(tx, identity.id);
+        if (incoming.tracking_shipment_id !== null) throw incomingFromShipment();
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;
         if (incoming.status !== "AWAITING_RECEIPT") {
             throw stateInvalid("Incoming yang sudah diterima atau dibatalkan tidak dapat dibatalkan; gunakan koreksi penerimaan");
         }
         if (incoming.version !== data.expected_version) throw staleVersion();
-        // Cancel releases the active allocation of PO remaining quantity, and reopens the shipment of an arrival (D1).
+        // Cancel releases the active allocation of PO remaining quantity.
         await tx.qCIncomingItem.updateMany({ where: { incoming_id: incoming.id }, data: { allocated_qty: 0 } });
-        const reopened = shipment ? await reopenArrivalShipment(tx, { incomingId: incoming.id, shipment, actorEmail: actor.email }) : null;
         await tx.qCIncoming.update({
             where: { id: incoming.id },
             data: {
                 status: "CANCELLED", cancel_reason: reason, cancelled_by: actor.email, cancelled_at: new Date(), version: { increment: 1 },
-                ...(shipment && { tracking_shipment_id: null }),
             },
         });
         await writeAuditEvents(tx, [{
@@ -895,7 +907,7 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
             owner: { incoming_id: incoming.id },
             actor,
             idempotency,
-            payload: { reason, ...(reopened ?? {}) },
+            payload: { reason },
         }]);
         return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
@@ -958,6 +970,8 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
     const result = await settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
+        // Lock order PO → shipment (when linked) → incoming (flow.md → Lock order, N3): the receive writes the shipment ATA.
+        const shipment = identity.tracking_shipment_id ? await lockArrivalShipment(tx, identity.tracking_shipment_id) : null;
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;
@@ -965,6 +979,8 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         assertReceivablePo(po);
+        // BR15, BR16: the receive date is not before the ship date; the shipment ATA becomes the receive date. A later refusal rolls both back.
+        if (shipment) await recordShipmentArrival(tx, { shipment, receivedOn: receivedOn.date, actorEmail: actor.email });
         // BR3, BR4: the effective SJ number and date are the request values, or the stored ones when the request omits them.
         const sjNumber = (data.sj_number ?? incoming.sj_number ?? "").trim();
         if (!sjNumber) throw new ValidationError("Nomor SJ wajib diisi", [{ path: ["sj_number"], message: "Nomor SJ wajib diisi" }]);

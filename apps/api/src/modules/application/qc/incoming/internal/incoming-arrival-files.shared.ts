@@ -32,13 +32,14 @@ const atFile = (error: AppError, field: string, index: number) =>
     new ValidationError(error.message, [{ path: [field, index], message: error.message }], error.statusCode, error.code);
 
 /**
- * Checks the count and the sizes before any byte is read: one file of either type at least (BR1), at most 5 files in all,
+ * Checks the count and the sizes before any byte is read: one file of either type at least (BR1; `allowEmpty` for an edit), at most 5 files in all,
  * at most 5 Packing List files, and 100 MB in total (BR9). The sizes come from the File objects, so an oversize request
  * never reaches the buffer copy.
  */
-export function checkArrivalFiles(data: ArrivalFilesInput): CheckedArrivalFiles {
+export function checkArrivalFiles(data: ArrivalFilesInput, options: { allowEmpty?: boolean } = {}): CheckedArrivalFiles {
     const packing = data.packing_list_files ?? [];
-    if (data.sj_files.length + packing.length === 0) {
+    // A shipment edit may add no file when the incoming already holds one (BR5); a first save may not (BR1, BR2).
+    if (data.sj_files.length + packing.length === 0 && !options.allowEmpty) {
         // The documents path names the one upload area of Tandai Tiba (BR1).
         const missing = arrivalDocumentRequired("Lampirkan minimal 1 file Surat Jalan atau Packing List");
         throw new ValidationError(missing.message, [{ path: ["documents"], message: missing.message }], missing.statusCode, missing.code);

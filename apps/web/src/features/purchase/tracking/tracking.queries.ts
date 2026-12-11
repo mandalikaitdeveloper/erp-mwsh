@@ -467,6 +467,8 @@ export const trackingQueries = {
         queryOptions({
             ...OWN_DATA,
             queryKey: purchaseTrackingKeys.shipment(scope, poSlug, shipmentSlug),
+            // The read belongs to the sheet: after a save it must not outlive the sheet with the old revision.
+            gcTime: 0,
             queryFn:
                 scope === "" || shipmentSlug === undefined
                     ? skipToken

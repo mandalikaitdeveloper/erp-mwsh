@@ -678,3 +678,27 @@ describe("sampling plan contract (QC sampling standard)", () => {
     expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, paired_fg: { slug: "x" } }] }).success).toBe(false);
   });
 });
+
+describe("QC list shipment ETA (N2, BR19)", () => {
+  const shipment = { slug: "ship-1", reference: null, po_slug: "po-a" };
+
+  test("an old shipment object still parses; eta_date and overdue_days are absent", () => {
+    const parsed = ResponseQCIncomingSchema.parse({ ...incoming, shipment });
+    expect(parsed.shipment?.eta_date).toBeUndefined();
+    expect(parsed.shipment?.overdue_days).toBeUndefined();
+  });
+
+  test("the shipment carries eta_date and overdue_days, each nullable", () => {
+    const parsed = ResponseQCIncomingSchema.parse({ ...incoming, shipment: { ...shipment, eta_date: "2026-12-05", overdue_days: 6 } });
+    expect(parsed.shipment?.eta_date).toEqual(new Date("2026-12-05T00:00:00.000Z"));
+    expect(parsed.shipment?.overdue_days).toBe(6);
+    const cleared = ResponseQCIncomingSchema.parse({ ...incoming, shipment: { ...shipment, eta_date: null, overdue_days: null } });
+    expect(cleared.shipment?.overdue_days).toBeNull();
+  });
+
+  test("overdue_days must be a positive integer", () => {
+    for (const overdue_days of [0, -1, 1.5]) {
+      expect(ResponseQCIncomingSchema.safeParse({ ...incoming, shipment: { ...shipment, overdue_days } }).success).toBe(false);
+    }
+  });
+});

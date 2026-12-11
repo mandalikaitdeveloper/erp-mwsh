@@ -1,10 +1,11 @@
 import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
-import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
 import { warehouseDestinationKind } from "../../../../../lib/warehouse-destination.js";
 import { isActivePairFg } from "../../internal/destination-warehouse.shared.js";
 import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../../../lib/purchase-coverage/coverage.js";
 import {
+    arrivalDocumentRequired,
     nextQcNumbers,
     qcNotFound,
     stateInvalid,
@@ -18,8 +19,8 @@ import {
 import type { StoredArrivalFile } from "./incoming-arrival-files.shared.js";
 
 // Internal primitive of the QC Incoming aggregate for the Tracking arrival (receipt flow N4, A02). The arrival
-// (purchase) creates its QC incoming inside its own transaction through `createArrivalIncoming`; a QC cancel of that
-// incoming reopens the shipment through `reopenArrivalShipment`. The PO lock helpers sit here because the incoming
+// (purchase) creates its QC incoming inside its own transaction through `createArrivalIncoming`; the receive sets the
+// ATA of the shipment through `recordShipmentArrival`. The PO lock helpers sit here because the incoming
 // service shares them. Lock order: PO row, the shipment, then the incoming (plan N2, flow.md Locking D14).
 
 // ─── PO lock and resolution (shared with incoming.service.ts) ────────────────
@@ -302,6 +303,30 @@ export async function createIncomingAttachments(
     });
 }
 
+/** Writes the items of one arrival incoming: SJ quantity and allocation equal the shipment quantity (BR12, BR13). */
+async function writeIncomingItems(
+    tx: QCClient,
+    input: { incomingId: string; poId: string; items: readonly ResolvedPoItem[]; requested: ReadonlyMap<string, Prisma.Decimal>; destinations: ReadonlyMap<string, ArrivalDestination> },
+): Promise<void> {
+    await tx.qCIncomingItem.createMany({
+        data: input.items.map((item) => {
+            const destination = input.destinations.get(item.slug)!;
+            return {
+                slug: `qcii-${crypto.randomUUID()}`,
+                incoming_id: input.incomingId,
+                po_id: input.poId,
+                po_item_id: item.id,
+                rm_id: item.rm_id,
+                uom_snapshot: item.rm_uom_snapshot,
+                sj_qty: input.requested.get(item.slug)!,
+                allocated_qty: input.requested.get(item.slug)!,
+                destination_warehouse_id: destination.warehouse_id,
+                destination_kind: destination.kind,
+            };
+        }),
+    });
+}
+
 /**
  * Creates the QC incoming of one Tracking arrival: SJ qty and allocation equal the shipment quantity, the destination of
  * every item (BR12, BR13), coverage rule DIRECT (part B), linked to the shipment (BR9). The caller holds the PO and
@@ -342,23 +367,7 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
         },
         select: { id: true, slug: true, incoming_number: true, status: true },
     });
-    await tx.qCIncomingItem.createMany({
-        data: items.map((item) => {
-            const destination = destinations.get(item.slug)!;
-            return {
-                slug: `qcii-${crypto.randomUUID()}`,
-                incoming_id: incoming.id,
-                po_id: po.id,
-                po_item_id: item.id,
-                rm_id: item.rm_id,
-                uom_snapshot: item.rm_uom_snapshot,
-                sj_qty: requested.get(item.slug)!,
-                allocated_qty: requested.get(item.slug)!,
-                destination_warehouse_id: destination.warehouse_id,
-                destination_kind: destination.kind,
-            };
-        }),
-    });
+    await writeIncomingItems(tx, { incomingId: incoming.id, poId: po.id, items, requested, destinations });
     const attachments = await createIncomingAttachments(tx, {
         incomingId: incoming.id,
         files: input.files,
@@ -392,35 +401,107 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
     return incoming;
 }
 
-// ─── Cancel reopens the shipment ─────────────────────────────────────────────
-const dayText = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
+/**
+ * The QC incoming of a shipment save (shipment-arrival BR2, BR5, BR13). The caller holds the PO lock and the shipment
+ * lock, in that order (flow.md → Lock order), and writes the shipment rows. Here the incoming row is locked last:
+ * - no incoming yet: it is created (BR2) and needs at least one stored file;
+ * - an AWAITING_RECEIPT incoming: its items, destinations, and SJ fields follow the shipment, the new files are added,
+ *   and `version` goes up by one, so a receive that read the old version answers 409 STALE_VERSION;
+ * - any other status: 400 QC_STATE_INVALID before any write (the shipment is posted, BR6).
+ * The own quantity of the incoming leaves the room check: the items are replaced first, in the same transaction.
+ */
+export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingInput): Promise<{ incoming: ArrivalIncoming; created: boolean }> {
+    const [existing] = await tx.$queryRaw<Array<{ id: string; status: QCIncomingStatus }>>`
+        SELECT id, status FROM qc_incomings WHERE tracking_shipment_id = ${input.shipment.id} FOR UPDATE
+    `;
+    if (!existing) {
+        if (input.files.length === 0) throw arrivalDocumentRequired();
+        return { incoming: await createArrivalIncoming(tx, input), created: true };
+    }
+    if (existing.status !== "AWAITING_RECEIPT") throw stateInvalid("Incoming hanya dapat diubah sebelum diterima");
+
+    const po = await lockPurchaseOrder(tx, input.poId);
+    assertReceivablePo(po);
+    const items = await resolvePoItems(tx, po.id, input.items.map((item) => item.po_item_slug));
+    const requested = new Map(input.items.map((item) => [item.po_item_slug, item.quantity]));
+    // No lot exists before the receive, so the item set is replaced (as the QC patch does). Done before the room
+    // check, so the active quantity of this incoming does not count against itself.
+    await tx.qCIncomingItem.deleteMany({ where: { incoming_id: existing.id } });
+    await assertArrivalRoom(tx, items, requested);
+    const destinations = await resolveArrivalDestinations(tx, {
+        items,
+        destinationSlug: input.destination_warehouse_slug,
+        overrides: input.destination_overrides,
+    });
+    await writeIncomingItems(tx, { incomingId: existing.id, poId: po.id, items, requested, destinations });
+
+    const sjNumber = input.sj_number?.trim() || null;
+    const incoming = await tx.qCIncoming.update({
+        where: { id: existing.id },
+        data: {
+            sj_number: sjNumber,
+            sj_date: input.sj_date ? new Date(`${input.sj_date}T00:00:00.000Z`) : null,
+            ...(input.notes !== undefined && { notes: input.notes.trim() || null }),
+            version: { increment: 1 },
+        },
+        select: { id: true, slug: true, incoming_number: true, status: true },
+    });
+    const attachments = input.files.length === 0
+        ? []
+        : await createIncomingAttachments(tx, {
+            incomingId: incoming.id,
+            files: input.files,
+            title: (item) => `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber ?? incoming.incoming_number}`,
+            uploadedBy: input.actor.email,
+        });
+    await writeAuditEvents(tx, [
+        {
+            event_type: "INCOMING_UPDATED",
+            owner: { incoming_id: incoming.id },
+            actor: input.actor,
+            payload: {
+                po_slug: po.slug,
+                sj_number: sjNumber,
+                shipment_slug: input.shipment.slug,
+                shipment_reference: input.shipment.reference,
+                items: input.items.map((item) => ({ po_item_slug: item.po_item_slug, sj_qty: item.quantity.toFixed(2) })),
+            },
+        },
+        ...attachments.map((attachment) => ({
+            event_type: "ATTACHMENT_ADDED" as const,
+            owner: { incoming_id: incoming.id },
+            actor: input.actor,
+            source_type: "QC_ATTACHMENT",
+            source_id: attachment.id,
+            payload: { title: attachment.title, mime_type: attachment.mime_type, size_bytes: attachment.size_bytes, result: toQcResultJson(toQcAttachment(attachment)) },
+        })),
+    ]);
+    return { incoming, created: false };
+}
+
+// ─── Receive writes the ATA; QC change and cancel refuse a linked incoming ───
+/** 409 for a QC `PATCH` or cancel of an incoming linked to a shipment: Purchasing changes it from PO Tracking (BR8, BR10, BR20). */
+export const incomingFromShipment = () =>
+    new ConflictError("Dokumen QC ini dibuat dari pengiriman PO Tracking. Ubah dari PO Tracking.", "INCOMING_FROM_SHIPMENT");
+
+const dayText = (value: Date): string => value.toISOString().slice(0, 10);
 
 /**
- * A QC cancel of an arrival incoming (AWAITING_RECEIPT only) clears the shipment arrival so it can arrive again (D1):
- * `arrived_on` always, `shipped_on` only when the arrival set it and nobody changed it since. The caller holds the PO,
- * shipment, and incoming locks, and unlinks the incoming (`tracking_shipment_id` null) in its own cancel update.
- * Returns the shipment reference for the audit event of the cancel.
+ * `Terima Fisik` of a shipment incoming (BR15, BR16): refuses a receive date before the ship date with a field error on
+ * `received_on`, then sets the ATA of the shipment to the receive date. The caller holds the PO, shipment, and incoming
+ * locks and runs this inside its receive transaction, so a later refusal rolls the ATA back.
  */
-export async function reopenArrivalShipment(
+export async function recordShipmentArrival(
     tx: QCClient,
-    input: { incomingId: string; shipment: LockedArrivalShipment; actorEmail: string },
-): Promise<{ shipment_slug: string; shipment_reference: string | null }> {
-    const created = await tx.qCAuditEvent.findFirst({
-        where: { incoming_id: input.incomingId, event_type: "INCOMING_CREATED" },
-        orderBy: [{ created_at: "asc" }, { id: "asc" }],
-        select: { payload: true },
-    });
-    const payload = created?.payload;
-    const shippedOnSet = payload !== null && typeof payload === "object" && !Array.isArray(payload) ? payload.shipped_on_set : null;
-    const clearShipped = typeof shippedOnSet === "string" && shippedOnSet === dayText(input.shipment.shipped_on);
+    input: { shipment: LockedArrivalShipment; receivedOn: Date; actorEmail: string },
+): Promise<void> {
+    const { shipment, receivedOn } = input;
+    if (shipment.shipped_on !== null && receivedOn < shipment.shipped_on) {
+        const message = `Tanggal terima tidak boleh sebelum tanggal kirim ${dayText(shipment.shipped_on)}.`;
+        throw new ValidationError(message, [{ path: ["received_on"], message }]);
+    }
     await tx.purchaseTrackingShipment.update({
-        where: { id: input.shipment.id },
-        data: {
-            arrived_on: null,
-            ...(clearShipped && { shipped_on: null }),
-            revision: { increment: 1 },
-            updated_by: input.actorEmail,
-        },
+        where: { id: shipment.id },
+        data: { arrived_on: receivedOn, revision: { increment: 1 }, updated_by: input.actorEmail },
     });
-    return { shipment_slug: input.shipment.slug, shipment_reference: input.shipment.reference };
 }

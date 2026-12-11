@@ -6,7 +6,7 @@ import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import { ValidationError } from "../../../../lib/errors.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as fgService from "./fg.service.js";
-import type { RequestFGDTO, QueryFGDTO, QueryFGDeleteDTO, ParamFGDTO, ResponseFGDTO, ResponseFGDeleteDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO } from "./fg.schema.js";
+import type { RequestFGDTO, QueryFGDTO, QueryFGDeleteDTO, ParamFGDTO, ResponseFGDeleteDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO } from "./fg.schema.js";
 import { assertPairPerms, pairLogDetail, withoutControlChars } from "./paired-rm/paired-rm.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { FGStatus } from "@prisma/client";

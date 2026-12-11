@@ -30,8 +30,6 @@ export interface R013Config {
 // Exemptions for R013 (as R002_EXEMPT). `file` is relative to `src/modules/application/`.
 // Each entry needs a reason. An entry that matches no reference is an error.
 export const R013_EXEMPT: readonly R013Exempt[] = [
-    // tracking.shared.ts:48 counts whole days between two dates. It is not money.
-    { file: "purchase/tracking/tracking.shared.ts", member: "round", reason: "whole days between dates" },
     // suppliers/sheet/sheet.service.ts:188 rounds a job progress percent.
     { file: "suppliers/sheet/sheet.service.ts", member: "round", reason: "job progress percent" },
     // suppliers/fragrance/sheet/sheet.service.ts:190 rounds a job progress percent.

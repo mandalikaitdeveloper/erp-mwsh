@@ -33,7 +33,6 @@ export async function findSalesImportCancelReplay(
     client: ReplayClient,
     scope: string,
     key: string,
-    slug: string,
     requestHash: string,
 ): Promise<ResponseItemStockSalesImportDTO | null> {
     const stored = await client.itemStockSalesImport.findFirst({

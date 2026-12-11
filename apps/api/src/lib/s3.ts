@@ -19,7 +19,7 @@ export async function putObject(key: string, buf: Buffer, contentType: string): 
     try {
         await client.file(key).write(buf, { type: contentType });
     } catch {
-        throw new StorageError("Failed to upload file", "S3_UPLOAD_ERROR");
+        throw new StorageError("Gagal mengunggah file. Coba lagi.", "S3_UPLOAD_ERROR");
     }
 }
 
@@ -27,7 +27,7 @@ export async function deleteObject(key: string): Promise<void> {
     try {
         await client.file(key).delete();
     } catch {
-        throw new StorageError("Failed to delete file", "S3_DELETE_ERROR");
+        throw new StorageError("Gagal menghapus file. Coba lagi.", "S3_DELETE_ERROR");
     }
 }
 

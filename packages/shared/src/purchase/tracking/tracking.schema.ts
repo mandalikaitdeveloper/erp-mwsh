@@ -6,12 +6,12 @@ import {
   PurchaseOrderCategory,
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseTrackingProductionStageEnumSchema,
+  QCAttachmentDocumentTypeEnumSchema,
   QCDestinationKindEnumSchema,
   QCIncomingStatusEnumSchema,
 } from "../../enums.js";
 import {
   StockBusinessDateSchema,
-  StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
 } from "../../inventory/stock-condition/stock-condition.schema.js";
@@ -25,8 +25,9 @@ export const PURCHASE_TRACKING_ACTIVE_STATUS = ["ORDERED", "PARTIALLY_RECEIVED"]
 export const PURCHASE_TRACKING_HISTORY_STATUS = ["RECEIVED", "CANCELLED"] as const;
 export const PURCHASE_TRACKING_STATUS = [...PURCHASE_TRACKING_ACTIVE_STATUS, ...PURCHASE_TRACKING_HISTORY_STATUS] as const;
 export const PURCHASE_TRACKING_FOLLOW_UP = ["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER", "EXCESS_SHIPPED"] as const;
-export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT"] as const;
-// PUT production = SET, POST shipment = CREATE, PATCH shipment = UPDATE.
+export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT", "REMARK"] as const;
+// PUT production = SET, POST shipment = CREATE, PATCH shipment = UPDATE, PATCH remark = SET (BR21).
+// A caller that narrows by target (apps/api OPERATIONS_OF_TARGET, a web label map) gains the key in its track.
 export const PURCHASE_TRACKING_CHANGE_OPERATION = ["SET", "CREATE", "UPDATE"] as const;
 // EDIT: active PO. CORRECTION: completed PO (reason required). READ_ONLY: cancelled PO or no write grant.
 export const PURCHASE_TRACKING_MODE = ["EDIT", "CORRECTION", "READ_ONLY"] as const;
@@ -74,6 +75,13 @@ export const PurchaseTrackingTransportMethodSchema = z
 export type PurchaseTrackingTransportMethodDTO = z.infer<typeof PurchaseTrackingTransportMethodSchema>;
 
 const ReferenceSchema = z.string().trim().min(1, "Referensi wajib diisi").max(100, "Referensi maksimal 100 karakter");
+// Shipment note (`Catatan`, BR12) and the PO remark correction note: trimmed 1-500, as the table CHECK.
+const ShipmentNoteSchema = z.string().trim().min(1, "Catatan wajib diisi").max(500, "Catatan maksimal 500 karakter");
+const ShipmentSjNumberSchema = z.string().trim().min(1, "Nomor SJ wajib diisi").max(100, "Nomor SJ maksimal 100 karakter");
+// PO remark (`Keterangan`, BR21): trimmed 0-1,000; an empty text clears it.
+const PoRemarkTextSchema = z.string({ error: "Keterangan harus berupa teks" }).trim().max(1000, "Keterangan maksimal 1.000 karakter");
+// 0 is the marker for a PO that has no remark row yet.
+const PoRemarkVersionSchema = z.number({ error: "Versi harus berupa angka" }).int("Versi harus bilangan bulat").min(0, "Versi minimal 0");
 const BlockerNoteSchema = z.string().trim().min(1, "Catatan kendala wajib diisi").max(500, "Catatan kendala maksimal 500 karakter");
 const SearchSchema = z
   .string()
@@ -160,6 +168,8 @@ export type RequestPurchaseTrackingProductionDTO = z.input<typeof RequestPurchas
 export const PurchaseTrackingShipmentItemInputSchema = z.strictObject({
   po_item_slug: StockSlugSchema,
   quantity: PurchaseTrackingQuantitySchema,
+  // Additive (single form): overrides the shipment destination of a Kertas Tester item with an active pair.
+  destination_warehouse_slug: StockSlugSchema.optional(),
 });
 export type PurchaseTrackingShipmentItemInputDTO = z.infer<typeof PurchaseTrackingShipmentItemInputSchema>;
 
@@ -178,7 +188,7 @@ const ShipmentItemsSchema = z
   });
 
 // POST /:poSlug/shipments. A shipped_on date marks the shipment as shipped.
-// There is no arrived_on: only the arrival command (Tandai Tiba) sets it, and the strict object refuses it.
+// There is no arrived_on: only the receive command sets it, and the strict object refuses it.
 // The request schema equals the base schema; both names stay because the web form extends the base.
 export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
   idempotency_key: PurchaseTrackingCommandKeySchema,
@@ -187,8 +197,11 @@ export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
   shipped_on: StockBusinessDateSchema.nullable().optional(),
   eta_date: StockBusinessDateSchema.nullable().optional(),
   items: ShipmentItemsSchema,
-  // Required by the service for a quantity above net ordered.
-  reason: StockReasonSchema.optional(),
+  // Additive (single form, BR1, BR3, BR12): the service requires shipped_on and the destination once a document exists.
+  note: ShipmentNoteSchema.optional(),
+  sj_number: ShipmentSjNumberSchema.optional(),
+  sj_date: StockBusinessDateSchema.optional(),
+  destination_warehouse_slug: StockSlugSchema.optional(),
 });
 export type RequestPurchaseTrackingShipmentCreateBaseDTO = z.input<typeof RequestPurchaseTrackingShipmentCreateBaseSchema>;
 export const RequestPurchaseTrackingShipmentCreateSchema = RequestPurchaseTrackingShipmentCreateBaseSchema;
@@ -196,7 +209,7 @@ export type RequestPurchaseTrackingShipmentCreateDTO = z.input<typeof RequestPur
 
 // PATCH /:poSlug/shipments/:shipmentSlug. Send only changed fields. A null clears an optional field.
 // An items array replaces the whole allocation set; the service records the previous set in the change.
-// There is no arrived_on: only the arrival command (Tandai Tiba) sets it, and the strict object refuses it.
+// There is no arrived_on: only the receive command sets it, and the strict object refuses it.
 export const RequestPurchaseTrackingShipmentUpdateSchema = z
   .strictObject({
     idempotency_key: PurchaseTrackingCommandKeySchema,
@@ -206,47 +219,38 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
     shipped_on: StockBusinessDateSchema.nullable().optional(),
     eta_date: StockBusinessDateSchema.nullable().optional(),
     items: ShipmentItemsSchema.optional(),
-    // Required by the service on a completed PO or a quantity above net ordered.
-    reason: StockReasonSchema.optional(),
+    // Additive (single form, BR12): required by the service when a save changes an existing ship date or ETA.
+    note: ShipmentNoteSchema.optional(),
+    sj_number: ShipmentSjNumberSchema.nullable().optional(),
+    sj_date: StockBusinessDateSchema.nullable().optional(),
+    destination_warehouse_slug: StockSlugSchema.optional(),
   })
   .superRefine((value, ctx) => {
-    const changed = [value.transport_method, value.reference, value.shipped_on, value.eta_date, value.items]
-      .some((field) => field !== undefined);
+    const changed = [
+      value.transport_method, value.reference, value.shipped_on, value.eta_date, value.items,
+      value.note, value.sj_number, value.sj_date, value.destination_warehouse_slug,
+    ].some((field) => field !== undefined);
     if (!changed) ctx.addIssue({ code: "custom", message: "Minimal satu data pengiriman harus diubah" });
   });
 export type RequestPurchaseTrackingShipmentUpdateDTO = z.input<typeof RequestPurchaseTrackingShipmentUpdateSchema>;
 
-// Multipart part names of the arrival command (api.md → "Arrival request (multipart)").
-// Part `payload` holds one JSON text that RequestPurchaseTrackingArrivalSchema validates;
-// `sj_files` (0–5 files) and `packing_list_files` (0–5 files), together 1–5, hold the files. The route and the service enforce
+// PATCH /:poSlug/remark (BR21, BR22). expected_version 0 means no remark row yet; an empty remark clears it.
+// `note` is the correction note the service requires on a completed PO (tracking BR20).
+export const RequestPurchaseTrackingRemarkSchema = z.strictObject({
+  idempotency_key: PurchaseTrackingCommandKeySchema,
+  expected_version: PoRemarkVersionSchema,
+  remark: PoRemarkTextSchema,
+  note: ShipmentNoteSchema.optional(),
+});
+export type RequestPurchaseTrackingRemarkDTO = z.input<typeof RequestPurchaseTrackingRemarkSchema>;
+
+// Multipart part names of the shipment save (api.md → "Shipment create and edit").
+// Part `payload` holds one JSON text that the shipment create or update schema validates;
+// `sj_files` (0–5 files) and `packing_list_files` (0–5 files) hold the Surat Jalan files. The route and the service enforce
 // the counts and sizes with QC_ARRIVAL_MAX_* from the QC incoming contract.
 export const PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD = "payload";
 export const PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD = "sj_files";
 export const PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD = "packing_list_files";
-
-// POST /:poSlug/shipments/:shipmentSlug/arrival (Tandai Tiba). One transaction sets arrived_on and creates the QC incoming.
-// The server sets shipped_on (when empty), the incoming items, and the allocation; the strict object refuses them.
-export const RequestPurchaseTrackingArrivalSchema = z.strictObject({
-  idempotency_key: PurchaseTrackingCommandKeySchema,
-  expected_revision: PurchaseTrackingRevisionSchema,
-  arrived_on: StockBusinessDateSchema,
-  // Part B: the arrival goes straight to this RM warehouse (BR12). items overrides the destination of a Kertas Tester item (BR13).
-  destination_warehouse_slug: StockSlugSchema,
-  items: z
-    .array(z.strictObject({ po_item_slug: StockSlugSchema, destination_warehouse_slug: StockSlugSchema }))
-    .min(1, "Minimal 1 item")
-    .max(100, "Maksimal 100 item")
-    .refine((rows) => new Set(rows.map((row) => row.po_item_slug)).size === rows.length, "Item PO tidak boleh duplikat")
-    .optional(),
-  // BR2: Tandai Tiba accepts an empty SJ number and an empty SJ date. A blank SJ number counts as absent.
-  sj_number: z.string().trim().max(100, "Nomor SJ maksimal 100 karakter").transform((value) => (value === "" ? null : value)).nullable().optional(),
-  // An empty or blank SJ date (an empty date field) counts as null; any other value must be a valid date.
-  sj_date: z
-    .union([z.string().trim().max(0).transform(() => null), StockBusinessDateSchema, z.null()])
-    .optional(),
-  notes: StockNotesSchema.optional(),
-});
-export type RequestPurchaseTrackingArrivalDTO = z.input<typeof RequestPurchaseTrackingArrivalSchema>;
 
 // ─── Responses ───────────────────────────────────────────────────────────────
 const PoStatusSchema = z.enum(PURCHASE_TRACKING_STATUS);
@@ -275,6 +279,8 @@ export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   arrival_room_qty: z.number().nonnegative().optional(),
   // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
+  // Additive (single form): the destination of this item; null when the shipment destination applies.
+  destination: z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema }).nullable().optional(),
 });
 export type ResponsePurchaseTrackingShipmentItemDTO = z.infer<typeof ResponsePurchaseTrackingShipmentItemSchema>;
 
@@ -282,9 +288,39 @@ export type ResponsePurchaseTrackingShipmentItemDTO = z.infer<typeof ResponsePur
 export const ResponsePurchaseTrackingQcIncomingSchema = z.object({
   slug: z.string(),
   code: z.string(),
+  // Additive (single form): the QC incoming number shown in the toast and the list.
+  incoming_number: z.string().optional(),
+  // Additive: the incoming version, for a stored-document delete without `qc:incoming:read`.
+  version: z.number().int().optional(),
   status: QCIncomingStatusEnumSchema,
 });
 export type ResponsePurchaseTrackingQcIncomingDTO = z.infer<typeof ResponsePurchaseTrackingQcIncomingSchema>;
+
+// An active document of the linked incoming (single form, BR1).
+export const ResponsePurchaseTrackingShipmentDocumentSchema = z.object({
+  slug: z.string(),
+  file_name: z.string(),
+  document_type: QCAttachmentDocumentTypeEnumSchema,
+  size: z.number().int().nonnegative(),
+  url: z.string(),
+});
+export type ResponsePurchaseTrackingShipmentDocumentDTO = z.infer<typeof ResponsePurchaseTrackingShipmentDocumentSchema>;
+
+// The remark (`Keterangan`) of one PO (BR21).
+export const ResponsePurchaseTrackingRemarkSchema = z.object({
+  text: z.string(),
+  version: PurchaseTrackingRevisionSchema,
+  updated_by: z.string(),
+  updated_at: zDate,
+});
+export type ResponsePurchaseTrackingRemarkDTO = z.infer<typeof ResponsePurchaseTrackingRemarkSchema>;
+
+// PATCH /:poSlug/remark response. A replay returns the first response with replayed: true.
+export const ResponsePurchaseTrackingRemarkResultSchema = z.object({
+  remark: ResponsePurchaseTrackingRemarkSchema,
+  replayed: z.boolean().optional(),
+});
+export type ResponsePurchaseTrackingRemarkResultDTO = z.infer<typeof ResponsePurchaseTrackingRemarkResultSchema>;
 
 export const ResponsePurchaseTrackingShipmentSchema = z.object({
   slug: z.string(),
@@ -304,23 +340,22 @@ export const ResponsePurchaseTrackingShipmentSchema = z.object({
   items: z.array(ResponsePurchaseTrackingShipmentItemSchema),
   // Additive: the QC incoming of the arrival; absent or null while the shipment has not arrived.
   qc_incoming: ResponsePurchaseTrackingQcIncomingSchema.nullable().optional(),
+  // Additive (single form): arrived_on is the ATA, the receive date of `Terima Fisik` (BR16).
+  note: z.string().nullable().optional(),
+  sj_number: z.string().nullable().optional(),
+  sj_date: zDate.nullable().optional(),
+  destination: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
+  documents: z.array(ResponsePurchaseTrackingShipmentDocumentSchema).optional(),
+  // arrived_on != null; the web locks the sheet on it (BR6).
+  is_received: z.boolean().optional(),
+  // True only on the save that created the incoming.
+  incoming_created: z.boolean().optional(),
   created_by: z.string(),
   updated_by: z.string(),
   created_at: zDate,
   updated_at: zDate,
 });
 export type ResponsePurchaseTrackingShipmentDTO = z.infer<typeof ResponsePurchaseTrackingShipmentSchema>;
-
-// Arrival command response. A replay of the same key returns the first response with 200 and replayed: true.
-export const ResponsePurchaseTrackingArrivalSchema = z.object({
-  slug: z.string(),
-  arrived_on: zDate,
-  shipped_on: zDate,
-  revision: PurchaseTrackingRevisionSchema,
-  qc_incoming: ResponsePurchaseTrackingQcIncomingSchema,
-  replayed: z.boolean().optional(),
-});
-export type ResponsePurchaseTrackingArrivalDTO = z.infer<typeof ResponsePurchaseTrackingArrivalSchema>;
 
 // GET /destination-warehouses: the active STANDARD Warehouses the Tandai Tiba dialog offers, by name, no paging.
 // kind RM (type RAW_MATERIAL) or FG (type FINISH_GOODS). It needs no Warehouse key.
@@ -375,6 +410,11 @@ export const ResponsePurchaseTrackingRowSchema = z.object({
   po_date: zDate,
   tracking_available: z.boolean(),
   next_eta_date: zDate.nullable(),
+  // Additive (single form, BR18): ETA = earliest ETA of the open shipments; ATA = latest receive date. Null shows "-".
+  eta_date: zDate.nullable().optional(),
+  ata_date: zDate.nullable().optional(),
+  // Additive (BR21): null when no remark row exists.
+  remark: ResponsePurchaseTrackingRemarkSchema.nullable().optional(),
   // Calendar days in Asia/Jakarta; null when nothing is overdue.
   overdue_days: z.number().int().positive().nullable(),
   // Shown separately from follow_up.

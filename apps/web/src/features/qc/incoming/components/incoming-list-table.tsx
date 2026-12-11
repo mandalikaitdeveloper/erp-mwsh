@@ -3,8 +3,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
 import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
 import { QCStatusBadge, formatSjNumber } from "@/features/qc/components/qc-ui";
+import { formatShipmentEta, incomingStatusView } from "@/features/qc/incoming/incoming-status";
 
 type Row = ResponseQCIncomingDTO;
 
@@ -53,7 +53,7 @@ export function IncomingListTable({ rows, total, search, onPage, onTake }: {
       id: "status",
       header: "Pemeriksaan",
       cell: ({ row }) => {
-        const status = INCOMING_STATUS[row.original.status];
+        const status = incomingStatusView(row.original);
         return (
           <div className="flex flex-col gap-1">
             <QCStatusBadge label={status.label} tone={status.tone} />
@@ -63,6 +63,19 @@ export function IncomingListTable({ rows, total, search, onPage, onTake }: {
           </div>
         );
       },
+    },
+    {
+      id: "eta",
+      header: "ETA",
+      cell: ({ row }) => (
+        <div className="flex flex-col items-start gap-1">
+          <span className="block text-xs text-muted-foreground md:hidden">ETA</span>
+          <span data-testid="incoming-eta" className="text-sm tabular-nums text-foreground">{formatShipmentEta(row.original.shipment)}</span>
+          {typeof row.original.shipment?.overdue_days === "number" && (
+            <QCStatusBadge label={`Terlambat ${row.original.shipment.overdue_days} hari`} tone="warning" />
+          )}
+        </div>
+      ),
     },
   ], [search]);
 

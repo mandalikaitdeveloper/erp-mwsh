@@ -19,6 +19,7 @@ const changesMock = vi.fn();
 const setProductionMock = vi.fn();
 const createShipmentMock = vi.fn();
 const updateShipmentMock = vi.fn();
+const setRemarkMock = vi.fn();
 
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
@@ -29,12 +30,16 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     setProduction: (...args: unknown[]) => setProductionMock(...args),
     createShipment: (...args: unknown[]) => createShipmentMock(...args),
     updateShipment: (...args: unknown[]) => updateShipmentMock(...args),
+    setRemark: (...args: unknown[]) => setRemarkMock(...args),
 }));
 
 import { TRACKING_REVALIDATE, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import {
     useFormTrackingProduction,
+    useFormTrackingRemark,
     useFormTrackingShipment,
     useRefreshTracking,
     useTrackingChanges,
@@ -43,7 +48,7 @@ import {
     useTrackingShipment,
     useTrackingShipments,
 } from "@/features/purchase/tracking/use.tracking";
-import type { TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
+import type { TrackingRemarkTarget, TrackingRemarkVariables, TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
 
 const user = (id: string, permissions = ["purchase:tracking:read", "purchase:po:import:read"]): AuthUser => ({
     id,
@@ -63,13 +68,18 @@ function wrapper({ children }: { children: ReactNode }) {
 const ACTIVE = { tab: "active" as const, page: 1, take: 25 };
 const page = (slug: string) => ({ items: [{ slug }], total: 1, page: 1, take: 25, query: ACTIVE });
 const KEY_PATTERN = /^[0-9a-f-]{36}$/;
-const keysOf = (mock: ReturnType<typeof vi.fn>, index: number) => mock.mock.calls.map((call) => (call[index] as { idempotency_key: string }).idempotency_key);
+// A shipment write sends `{ payload, sj_files, packing_list_files }`; the other writes send the body itself.
+const keysOf = (mock: ReturnType<typeof vi.fn>, index: number) =>
+    mock.mock.calls.map((call) => {
+        const arg = call[index] as { idempotency_key?: string; payload?: { idempotency_key: string } };
+        return arg.payload ? arg.payload.idempotency_key : String(arg.idempotency_key);
+    });
 
 beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     store = createStore();
     store.set(currentUserAtom, user("a"));
-    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock]) mock.mockReset();
+    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock, setRemarkMock]) mock.mockReset();
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
@@ -789,6 +799,52 @@ describe("useFormTrackingShipment", () => {
         expect(queryClient.getQueryState(purchaseTrackingKeys.list(trackingAuthScopeFromStore(store), ACTIVE))?.isInvalidated).toBe(true);
     });
 
+    test("a confirmed edit reports fresh when the sheet closes (its shipment read unmounts) while the refresh runs", async () => {
+        const onRefreshResult = vi.fn();
+        const readers = renderHook(() => {
+            useTrackingDetail("po-a");
+            useTrackingShipments("po-a", { page: 1, take: 10 });
+            useTrackingChanges("po-a", { page: 1, take: 25 });
+        }, { wrapper });
+        // The sheet owns the shipment read: closing it after a save unmounts the only observer of that read.
+        const sheetRead = renderHook(() => useTrackingShipment("po-a", "ship-a"), { wrapper });
+        const command = renderHook(() => {
+            const slot = useCommandAttemptSlot<TrackingShipmentCommandAttempt["payload"], string, TrackingShipmentCommandAttempt["target"]>();
+            return useFormTrackingShipment({ poSlug: "po-a", shipmentSlug: "ship-a", slot, onRefreshResult });
+        }, { wrapper });
+        await waitFor(() => expect(shipmentMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(1));
+        updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 2 });
+        // The refresh read of the shipment answers after the sheet has closed.
+        shipmentMock.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ slug: "ship-a", revision: 2 }), 150)));
+        const shipmentKey = purchaseTrackingKeys.shipment(trackingAuthScopeFromStore(store), "po-a", "ship-a");
+
+        await act(async () => { await command.result.current.update.submit(updateVars); });
+        // The sheet unmounts a moment after the save, while the shipment refresh read is still in flight.
+        await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(2));
+        sheetRead.unmount();
+        command.unmount();
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalled());
+
+        expect(onRefreshResult).toHaveBeenCalledWith(true);
+        expect(command.result.current.update.status).toBe("success");
+        // The shipment read leaves with its sheet and is read again by the next one.
+        expect(queryClient.getQueryState(shipmentKey)).toBeUndefined();
+        readers.unmount();
+    });
+
+    test("a confirmed save refreshes the PO and the QC incoming caches: it can create an incoming (AC2)", async () => {
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        createShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 1, incoming_created: true });
+
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }); });
+        await waitFor(() => expect(result.current.create.status).toBe("success"));
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: purchasePoKeys.all, type: "all" });
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: qcIncomingKeys.all, type: "all" });
+    });
+
     test("a current-user identity change before resend drops the pilot attempt without another service call", async () => {
         createShipmentMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
         const { result } = renderHook(() => useShipmentHook(), { wrapper });
@@ -1000,6 +1056,35 @@ describe("useFormTrackingShipment", () => {
         expect(result.current.create.status).toBe("success");
     });
 
+    test("sends the chosen files to the service and resends the same files and key after a lost answer (FS10)", async () => {
+        createShipmentMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        await waitFor(() => expect(shipmentsMock).toHaveBeenCalledTimes(1));
+        const sj = { id: "s1", file: new File(["x"], "sj.pdf", { type: "application/pdf" }) };
+        const pl = { id: "p1", file: new File(["y"], "pl.pdf", { type: "application/pdf" }) };
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody, sj_files: [sj], packing_list_files: [pl] }).catch(() => undefined); });
+        await act(() => result.current.create.resend());
+        expect(createShipmentMock.mock.calls).toHaveLength(2);
+        for (const call of createShipmentMock.mock.calls) {
+            expect(call[0]).toBe("po-a");
+            expect(call[1]).toEqual({
+                payload: { ...createBody, idempotency_key: expect.stringMatching(KEY_PATTERN) },
+                sj_files: [sj],
+                packing_list_files: [pl],
+            });
+        }
+        expect(keysOf(createShipmentMock, 1)[0]).toBe(keysOf(createShipmentMock, 1)[1]);
+    });
+
+    test("a save without files sends empty file lists", async () => {
+        createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        await waitFor(() => expect(shipmentsMock).toHaveBeenCalledTimes(1));
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }); });
+        expect(createShipmentMock.mock.calls[0]?.[1]).toMatchObject({ sj_files: [], packing_list_files: [] });
+    });
+
     test.each([
         ["create", "PO_NOT_EDITABLE", true],
         ["create", "STALE_VERSION", false],
@@ -1072,5 +1157,50 @@ describe("useRefreshTracking", () => {
 
         detailMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
         await expect(act(() => result.current())).rejects.toBeInstanceOf(ApiClientError);
+    });
+});
+
+describe("useFormTrackingRemark (BR21, AC28, AC29, FS12)", () => {
+    const body = { expected_version: 0, remark: "Supplier minta DP 30% sebelum kirim" };
+    const vars = { poSlug: "po-a", body };
+    const saved = { remark: { text: body.remark, version: 1, updated_by: "a", updated_at: "2026-12-14T00:00:00.000Z" } };
+    const useRemark = () => {
+        const slot = useCommandAttemptSlot<TrackingRemarkVariables, string, TrackingRemarkTarget>();
+        return { ...useFormTrackingRemark({ poSlug: "po-a", slot }), slot };
+    };
+
+    test("sends a lazily created key to setRemark with the session guard and marks the other tracking reads stale on success", async () => {
+        const uuid = vi.spyOn(crypto, "randomUUID");
+        setRemarkMock.mockResolvedValueOnce(saved);
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useRemark(), { wrapper });
+        expect(uuid).not.toHaveBeenCalled();
+        await act(() => result.current.submit(vars));
+        expect(setRemarkMock.mock.calls).toEqual([["po-a", { ...body, idempotency_key: expect.stringMatching(KEY_PATTERN) }, expect.any(Function)]]);
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: purchaseTrackingKeys.all, type: "all", refetchType: "none" });
+    });
+
+    test("a lost answer is uncertain and Kirim Ulang resends the same key and payload", async () => {
+        setRemarkMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        setRemarkMock.mockResolvedValueOnce(saved);
+        const { result } = renderHook(() => useRemark(), { wrapper });
+        await act(async () => { await result.current.submit(vars).catch(() => undefined); });
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.canResend).toBe(true);
+        await act(async () => { await result.current.resend(); });
+        expect(setRemarkMock).toHaveBeenCalledTimes(2);
+        expect(setRemarkMock.mock.calls[1]?.[1]).toEqual(setRemarkMock.mock.calls[0]?.[1]);
+        expect(result.current.slot.attempt).toBeNull();
+    });
+
+    test("a 403 stays an ApiClientError for the caller (AC31), is a confirmed failure, and invalidates nothing", async () => {
+        setRemarkMock.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { success: false }));
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useRemark(), { wrapper });
+        const error = await act(() => result.current.submit(vars).catch((caught: unknown) => caught));
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 403 });
+        expect(result.current.status).not.toBe("uncertain");
+        expect(invalidate).not.toHaveBeenCalled();
     });
 });

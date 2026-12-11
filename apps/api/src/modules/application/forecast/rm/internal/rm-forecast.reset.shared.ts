@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { logActivityForTransaction, type AuditActor } from "../../../../../lib/activity-logger.js";
-import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { ConflictError } from "../../../../../lib/errors.js";
 import { hasKey } from "../../../../../lib/utils/has-key.js";
 import type {
     QueryForecastRmDTO,

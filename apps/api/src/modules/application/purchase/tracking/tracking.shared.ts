@@ -1,8 +1,9 @@
 import { Prisma } from "@prisma/client";
-import type { PurchaseOrderCategoryDTO, QCIncomingStatusDTO } from "@erp/shared/enums";
+import type { PurchaseOrderCategoryDTO, QCAttachmentDocumentTypeDTO, QCDestinationKindDTO, QCIncomingStatusDTO } from "@erp/shared/enums";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
-import { MS_PER_DAY, derivePurchaseOrderCategory, jakartaDay } from "../internal/purchase-order.shared.js";
+import { derivePurchaseOrderCategory } from "../internal/purchase-order.shared.js";
+import { jakartaDay, overdueDaysOf } from "../../../../lib/business-day.js";
 import { arrivalRoomQty, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
@@ -12,6 +13,7 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingItemDTO,
     type ResponsePurchaseTrackingProductionDTO,
+    type ResponsePurchaseTrackingRemarkDTO,
     type ResponsePurchaseTrackingRowDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingTotalDTO,
@@ -40,13 +42,6 @@ export const trackingCapabilities = (
 ): ResponsePurchaseTrackingDetailDTO["capabilities"] => {
     if (status === "CANCELLED" || !canWriteTracking(actor)) return { mode: "READ_ONLY", can_write: false };
     return { mode: status === "RECEIVED" ? "CORRECTION" : "EDIT", can_write: true };
-};
-
-/** Whole Asia/Jakarta calendar days after the ETA; null when the ETA is missing or not passed. */
-export const overdueDaysOf = (etaDate: Date | null, today: Date): number | null => {
-    if (!etaDate) return null;
-    const days = Math.round((today.getTime() - etaDate.getTime()) / MS_PER_DAY);
-    return days > 0 ? days : null;
 };
 
 /** Per-shipment flags. An open shipment has no actual arrival; a history PO shows recorded facts only. */
@@ -105,6 +100,15 @@ export type TrackingProductionRow = {
     updated_at: Date;
 };
 
+export type TrackingRemarkRow = { remark: string; version: number; updated_by: string; updated_at: Date };
+
+export const toRemark = (row: TrackingRemarkRow): ResponsePurchaseTrackingRemarkDTO => ({
+    text: row.remark,
+    version: row.version,
+    updated_by: row.updated_by,
+    updated_at: row.updated_at,
+});
+
 /** Facts of one PO that live outside the PO row: tracking records, confirmed quantities and supplier coverage. */
 export type TrackingFacts = {
     hasShipments: boolean;
@@ -114,6 +118,10 @@ export type TrackingFacts = {
     // Open shipments (no actual arrival) reduced per PO: the earliest ETA and whether one has no ETA.
     earliestOpenEta: Date | null;
     hasOpenWithoutEta: boolean;
+    // ATA of the PO list column: the latest receive date of its shipments (BR18). Null without a received shipment.
+    latestArrivedOn: Date | null;
+    // The PO remark (`Keterangan`, BR21); null when no row exists.
+    remark: TrackingRemarkRow | null;
     productions: ReadonlyMap<string, TrackingProductionRow>;
     coverage: ReadonlyMap<string, SupplierCoverageRow>;
 };
@@ -124,6 +132,8 @@ export const emptyFacts = (): TrackingFacts => ({
     openShippedByItem: new Map(),
     earliestOpenEta: null,
     hasOpenWithoutEta: false,
+    latestArrivedOn: null,
+    remark: null,
     productions: new Map(),
     coverage: new Map(),
 });
@@ -251,6 +261,10 @@ export const buildRow = (po: TrackingPoRow, facts: TrackingFacts, now: Date): Re
         po_date: po.po_date,
         tracking_available: active || facts.hasShipments || facts.productions.size > 0,
         next_eta_date: nextEta,
+        // BR18: ETA = the earliest ETA of the open shipments, ATA = the latest receive date. Null shows "-".
+        eta_date: nextEta,
+        ata_date: facts.latestArrivedOn,
+        remark: facts.remark ? toRemark(facts.remark) : null,
         overdue_days: overdue,
         missing_eta: active && facts.hasOpenWithoutEta,
         follow_up: followUp,
@@ -312,8 +326,25 @@ export const shipmentSnapshot = (
 });
 
 // ─── Shipment and change rows ────────────────────────────────────────────────
+/** The linked incoming as the shipment selects read it: SJ data, destinations, and active documents in one query (D09). */
+export type TrackingIncomingRow = {
+    slug: string;
+    incoming_number: string;
+    status: QCIncomingStatusDTO;
+    version?: number;
+    sj_number?: string | null;
+    sj_date?: Date | null;
+    items?: Array<{
+        destination_kind: QCDestinationKindDTO | null;
+        destination_warehouse: { slug: string; name: string } | null;
+        po_item: { slug: string };
+    }>;
+    attachments?: Array<{ slug: string; original_name: string; document_type: QCAttachmentDocumentTypeDTO; size_bytes: number }>;
+};
+
 export type TrackingShipmentRow = {
     slug: string;
+    note?: string | null;
     transport_method: string;
     reference: string | null;
     shipped_on: Date | null;
@@ -324,7 +355,7 @@ export type TrackingShipmentRow = {
     updated_by: string;
     created_at: Date;
     updated_at: Date;
-    qc_incoming?: { slug: string; incoming_number: string; status: QCIncomingStatusDTO } | null;
+    qc_incoming?: TrackingIncomingRow | null;
     items: Array<{
         quantity: Prisma.Decimal;
         po_item: { slug: string; rm_code_snapshot: string | null; rm_name_snapshot: string; rm_uom_snapshot: string | null; rm: PairedFgSelect };
@@ -338,6 +369,27 @@ export const arrivalRoomBySlug = (
 ): Map<string, Prisma.Decimal> => {
     const byItemId = new Map(coverage.map((row) => [row.po_item_id, row]));
     return new Map(items.map((item) => [item.slug, arrivalRoomQty(byItemId.get(item.id))]));
+};
+
+/** The download route of an incoming document; the web asks it for the short-lived signed link. */
+const documentUrl = (incomingSlug: string, attachmentSlug: string): string =>
+    `/api/app/qc/attachment/INCOMING/${encodeURIComponent(incomingSlug)}/${encodeURIComponent(attachmentSlug)}/download`;
+
+/** The shipment destination: the warehouse of the RM items of the linked incoming; null without an incoming (BR12). */
+const shipmentDestinationOf = (incoming: TrackingIncomingRow | null | undefined): { slug: string; name: string } | null => {
+    const warehouse = incoming?.items?.find((item) => item.destination_kind === "RM")?.destination_warehouse;
+    return warehouse ? { slug: warehouse.slug, name: warehouse.name } : null;
+};
+
+/** A per-item destination exists only for an FG override (Kertas Tester, BR13); otherwise the shipment destination applies. */
+const itemDestinationOf = (
+    incoming: TrackingIncomingRow | null | undefined,
+    poItemSlug: string,
+): { slug: string; name: string; kind: QCDestinationKindDTO } | null => {
+    const item = incoming?.items?.find((row) => row.po_item.slug === poItemSlug);
+    return item?.destination_kind === "FG" && item.destination_warehouse
+        ? { slug: item.destination_warehouse.slug, name: item.destination_warehouse.name, kind: "FG" }
+        : null;
 };
 
 /**
@@ -361,7 +413,28 @@ export const toShipment = (
     is_shipped: row.shipped_on !== null,
     ...shipmentFlags(row, poStatus, now),
     revision: row.revision,
-    qc_incoming: row.qc_incoming ? { slug: row.qc_incoming.slug, code: row.qc_incoming.incoming_number, status: row.qc_incoming.status } : null,
+    qc_incoming: row.qc_incoming
+        ? {
+            slug: row.qc_incoming.slug,
+            code: row.qc_incoming.incoming_number,
+            incoming_number: row.qc_incoming.incoming_number,
+            status: row.qc_incoming.status,
+            ...(row.qc_incoming.version !== undefined && { version: row.qc_incoming.version }),
+        }
+        : null,
+    note: row.note ?? null,
+    sj_number: row.qc_incoming?.sj_number ?? null,
+    sj_date: row.qc_incoming?.sj_date ?? null,
+    destination: shipmentDestinationOf(row.qc_incoming),
+    documents: (row.qc_incoming?.attachments ?? []).map((file) => ({
+        slug: file.slug,
+        file_name: file.original_name,
+        document_type: file.document_type,
+        size: file.size_bytes,
+        url: documentUrl(row.qc_incoming!.slug, file.slug),
+    })),
+    // arrived_on is the ATA, the receive date of Terima Fisik (BR16); the web locks the sheet on it (BR6).
+    is_received: row.arrived_on !== null,
     items: row.items.map((item) => ({
         po_item_slug: item.po_item.slug,
         rm_code: item.po_item.rm_code_snapshot,
@@ -370,6 +443,7 @@ export const toShipment = (
         quantity: toQty(item.quantity),
         ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
         paired_fg: pairedFgOf(item.po_item.rm),
+        destination: itemDestinationOf(row.qc_incoming, item.po_item.slug),
     })),
     created_by: row.created_by,
     updated_by: row.updated_by,
@@ -398,6 +472,7 @@ const asRecord = (value: Prisma.JsonValue | null): Record<string, unknown> | nul
 const OPERATIONS_OF_TARGET: Record<ResponsePurchaseTrackingChangeDTO["target"], readonly ResponsePurchaseTrackingChangeDTO["operation"][]> = {
     PRODUCTION: ["SET"],
     SHIPMENT: ["CREATE", "UPDATE"],
+    REMARK: ["SET"],
 };
 
 const eventOf = (row: Pick<TrackingChangeRow, "id" | "target" | "operation">): Pick<ResponsePurchaseTrackingChangeDTO, "target" | "operation"> => {
