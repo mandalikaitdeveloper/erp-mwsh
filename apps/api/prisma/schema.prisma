@@ -2119,6 +2119,8 @@ model PurchaseOrderPayment {
   cancel_note     String?                          @db.VarChar(500)
   cancelled_by    String?                          @db.VarChar(100)
   cancelled_at    DateTime?
+  cancel_idempotency_key String? @db.Uuid
+  cancel_request_hash    String? @db.VarChar(64)
 
   po          PurchaseOrder             @relation(fields: [po_id], references: [id], onDelete: Restrict)
   legacy_term PurchaseOrderPaymentTerm? @relation(fields: [legacy_term_id], references: [id], onDelete: Restrict)

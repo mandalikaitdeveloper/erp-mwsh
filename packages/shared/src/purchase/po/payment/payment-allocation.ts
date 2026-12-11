@@ -19,8 +19,8 @@ export type AllocationPaymentInput = {
   amount: string;
   /** Calendar date, `YYYY-MM-DD`. */
   paid_on: string;
-  /** ISO timestamp. */
-  created_at: string;
+  /** ISO timestamp. Omitted for the new payment of a preview: it sorts after every stored payment of the same `paid_on`. */
+  created_at?: string;
   /** `key` of the pinned term; required for `LEGACY`, null for `MANUAL`. */
   legacy_term_key: string | null;
 };
@@ -87,7 +87,11 @@ type TermState = {
 
 function compareManual(left: AllocationPaymentInput, right: AllocationPaymentInput): number {
   if (left.paid_on !== right.paid_on) return left.paid_on < right.paid_on ? -1 : 1;
-  if (left.created_at !== right.created_at) return left.created_at < right.created_at ? -1 : 1;
+  if (left.created_at !== right.created_at) {
+    if (left.created_at === undefined) return 1;
+    if (right.created_at === undefined) return -1;
+    return left.created_at < right.created_at ? -1 : 1;
+  }
   if (left.id === right.id) return 0;
   return left.id < right.id ? -1 : 1;
 }

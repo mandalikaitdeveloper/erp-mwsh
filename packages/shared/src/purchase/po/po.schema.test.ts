@@ -1339,14 +1339,28 @@ describe("payment ledger contract (termin tracking S1)", () => {
     }
   });
 
-  test("AC9: cancel needs a note of 1 to 500 characters and a version; the body is strict", () => {
-    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "salah input", expected_version: 4 }).success).toBe(true);
-    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ expected_version: 4 }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "   ", expected_version: 4 }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "x".repeat(501), expected_version: 4 }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "ok", expected_version: 0 }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "ok" }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "ok", expected_version: 4, amount: 1 }).success).toBe(false);
+  test("AC9, AC8b: cancel needs a note of 1 to 500 characters, a version, and an idempotency key; the body is strict", () => {
+    const cancelBody = { note: "salah input", expected_version: 4, idempotency_key: "7d5b3c52-6f0e-4d8a-9a41-2b8f1c3e9a10" };
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse(cancelBody).success).toBe(true);
+    const { idempotency_key: _key, ...withoutKey } = cancelBody;
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse(withoutKey).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ ...cancelBody, idempotency_key: "not-a-uuid" }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ expected_version: 4, idempotency_key: cancelBody.idempotency_key }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ ...cancelBody, note: "   " }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ ...cancelBody, note: "x".repeat(501) }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ ...cancelBody, expected_version: 0 }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ note: "ok", idempotency_key: cancelBody.idempotency_key }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentCancelSchema.safeParse({ ...cancelBody, amount: 1 }).success).toBe(false);
+  });
+
+  test("AC1b: the PO detail response carries an optional recorded_payment { slug, first_term_slug }", () => {
+    const shape = ResponsePurchaseOrderSchema.shape;
+    expect(shape.recorded_payment.safeParse(undefined).success).toBe(true);
+    expect(shape.recorded_payment.safeParse({ slug: "pay-1", first_term_slug: "t1" }).success).toBe(true);
+    expect(shape.recorded_payment.safeParse({ slug: "pay-1", first_term_slug: null }).success).toBe(true);
+    expect(shape.recorded_payment.safeParse({ slug: "pay-1" }).success).toBe(false);
+    expect(shape.recorded_payment.safeParse({ first_term_slug: "t1" }).success).toBe(false);
+    expect(shape.recorded_payment.safeParse({ slug: "pay-1", first_term_slug: "t1", extra: 1 }).success).toBe(false);
   });
 
   test("AC10: no amount edit shape exists in the cancel schema", () => {

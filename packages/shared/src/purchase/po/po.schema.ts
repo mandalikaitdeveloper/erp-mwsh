@@ -338,6 +338,8 @@ export type RequestPurchaseOrderPaymentCreateDTO = z.input<typeof RequestPurchas
 export const RequestPurchaseOrderPaymentCancelSchema = z.object({
   note: z.string({ error: "Catatan pembatalan pembayaran wajib diisi" }).trim().min(1, "Catatan pembatalan pembayaran wajib diisi").max(500, "Catatan pembatalan pembayaran maksimal 500 karakter"),
   expected_version: z.number().int().positive(),
+  // Amendment 1 (S11): unique per payment; a resend after a lost answer replays the same cancel.
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
 }).strict();
 export type RequestPurchaseOrderPaymentCancelDTO = z.input<typeof RequestPurchaseOrderPaymentCancelSchema>;
 
@@ -364,6 +366,13 @@ export const PurchaseOrderPaymentResponseSchema = z.object({
   cancelled_at: zDate.nullable(),
 }).strict();
 export type PurchaseOrderPaymentResponseDTO = z.infer<typeof PurchaseOrderPaymentResponseSchema>;
+
+// Amendment 1 (AC1b): the payment this request's idempotency key recorded, and the first term it touched.
+export const PurchaseOrderRecordedPaymentSchema = z.object({
+  slug: z.string(),
+  first_term_slug: z.string().nullable(),
+}).strict();
+export type PurchaseOrderRecordedPaymentDTO = z.infer<typeof PurchaseOrderRecordedPaymentSchema>;
 
 export const PurchaseOrderPaymentSummaryResponseSchema = z.object({
   total_amount: z.number(),
@@ -639,6 +648,8 @@ export const ResponsePurchaseOrderSchema = z.object({
   // Detail-only, additive (termin tracking S1): ordered by paid_on DESC, created_at DESC. List rows omit both.
   payments: z.array(PurchaseOrderPaymentResponseSchema).optional(),
   payment_summary: PurchaseOrderPaymentSummaryResponseSchema.optional(),
+  // Amendment 1: present only on the answer of a payment create or a replay of it.
+  recorded_payment: PurchaseOrderRecordedPaymentSchema.optional(),
   approvals: z.array(ResponsePurchaseApprovalSchema).optional(),
   pending_submission: z.object({
     submitted_by: z.string(),

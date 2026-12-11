@@ -158,6 +158,19 @@ describe("allocatePurchaseOrderPayments (flow.md#allocation)", () => {
     expect(tie.terms[0]!.closing_payment_id).toBe("y");
   });
 
+  it("sorts a MANUAL payment without created_at (the preview's new payment) after every stored payment of the same paid_on", () => {
+    const stored = manual("1000", { id: "z", paid_on: "2026-12-01", created_at: "2026-12-01T00:00:00.000Z" });
+    const { created_at: _omitted, ...fresh } = manual("500", { id: "a", paid_on: "2026-12-01" });
+    for (const payments of [[stored, fresh], [fresh, stored]]) {
+      const result = allocatePurchaseOrderPayments({ terms: terms("1000", "1000"), payments, exchange_rate: "1" });
+      expect(result.terms[0]!.closing_payment_id).toBe("z");
+      expect(result.terms[1]).toMatchObject({ paid_amount: "500.00", closed: false });
+    }
+    const earlier = manual("300", { id: "m", paid_on: "2026-11-30", created_at: "2026-12-09T00:00:00.000Z" });
+    const result = allocatePurchaseOrderPayments({ terms: terms("300", "1000"), payments: [fresh, earlier], exchange_rate: "1" });
+    expect(result.terms[0]!.closing_payment_id).toBe("m");
+  });
+
   it("keeps a LEGACY pin on an out-of-order PAID term and then fills the open terms around it", () => {
     const legacy = manual("700", { id: "legacy", source: "LEGACY", legacy_term_key: "t2" });
     const result = allocatePurchaseOrderPayments({
