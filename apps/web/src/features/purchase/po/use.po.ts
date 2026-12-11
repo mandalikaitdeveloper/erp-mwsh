@@ -8,20 +8,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ResponsePurchaseOrderProdevSourceDTO } from "@erp/shared/purchase/po/po-prodev-source.schema";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useStore } from "jotai";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import {
     PURCHASE_ORDER_ERROR_CODE,
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderLineDTO,
     type RequestPurchaseOrderDTO,
-    type RequestPurchaseOrderPaymentTermPayDTO,
-    type RequestPurchaseOrderPaymentTermUnpayDTO,
+    type RequestPurchaseOrderPaymentCancelDTO,
+    type RequestPurchaseOrderPaymentCreateDTO,
     type ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
 import type { RequestPurchaseApprovalPolicyDTO, ResponsePurchaseApprovalPolicyDTO } from "@erp/shared/purchase/po/settings.schema";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
+import { purchaseOrderCommandIdentity } from "./use.po-command";
 import { isApprovalPolicyConflict } from "./po-approval-policy";
 import { isPoNumberTakenError } from "./po-amend-payload";
 import { poQueries, purchasePoKeys } from "./po.queries";
@@ -570,23 +574,72 @@ export function useActionPurchaseOrder() {
     return { submit, approve, requestCorrection, amend, cancel, refreshAfterConflict };
 }
 
-export function useActionPurchaseOrderPayTerm() {
+export type PurchaseOrderPaymentCommand = { body: Omit<RequestPurchaseOrderPaymentCreateDTO, "idempotency_key"> };
+type PurchaseOrderPaymentTarget = { slug: string };
+
+// A resend answered with one of these codes is a confirmed rejection: the key ends and the dialog shows the message.
+// The generic VALIDATION_ERROR is not listed: a 422 can come before the replay check, so it must keep the uncertain state (FS12).
+const PAYMENT_POST_REPLAY_CODES = ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS"] as const;
+
+/**
+ * Record a payment on the S11 outcome layer (FS10, FS12, AB2). The dialog mounts the hook per open, so one open holds one
+ * attempt slot: a retry of the same payload and `Kirim Ulang` reuse its idempotency key, and a changed payload gets a new
+ * key. A confirmed save refreshes the detail and reports the result to the page (`onRefreshResult`, DS-M07); a 409
+ * refreshes it too, so the next attempt sends the current version.
+ */
+export function useFormPurchaseOrderPayment(slug: string, onRefreshResult?: (fresh: boolean) => void) {
+    const store = useStore();
+    useAuthScope();
+    const queryClient = useQueryClient();
+    const slot = useCommandAttemptSlot<PurchaseOrderPaymentCommand, string, PurchaseOrderPaymentTarget>();
+    const readIdentity = useCallback(() => purchaseOrderCommandIdentity(authScopeFromStore(store), slug), [store, slug]);
+    const markOtherReadsStale = useCallback(() => {
+        for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]) {
+            void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
+        }
+    }, [queryClient]);
+    const outcome = useCommandOutcome<PurchaseOrderPaymentCommand, ResponsePurchaseOrderDTO, string, PurchaseOrderPaymentTarget>({
+        execute: (command, key, isCurrent) => poService.recordPurchaseOrderPayment(slug, { ...command.body, idempotency_key: key }, isCurrent),
+        readIdentity,
+        slot,
+        target: { slug },
+        postReplayCodes: PAYMENT_POST_REPLAY_CODES,
+        refreshQueryKeys: [purchasePoKeys.detail(slug)],
+        onCommit: markOtherReadsStale,
+        onRefreshResult,
+    });
+    const refreshOn409 = useCallback((error: unknown): void => {
+        if (error instanceof ApiClientError && error.status === 409) {
+            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+            void queryClient.query(poQueries.detail(slug)).catch(() => undefined);
+        }
+    }, [queryClient, slug]);
+    const { submit: submitOutcome, resend: resendOutcome } = outcome;
+    const submit = useCallback(
+        (command: PurchaseOrderPaymentCommand) => submitOutcome(command).catch((error: unknown) => { refreshOn409(error); throw error; }),
+        [submitOutcome, refreshOn409],
+    );
+    const resend = useCallback(
+        () => resendOutcome().catch((error: unknown) => { refreshOn409(error); throw error; }),
+        [resendOutcome, refreshOn409],
+    );
+    return { ...outcome, submit, resend };
+}
+
+/** Cancel one payment with a note. A 409 refreshes the detail (the dialog then shows the conflict notice). */
+export function useActionPurchaseOrderPaymentCancel() {
     const queryClient = useQueryClient();
     const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
     const refreshAfterConflict = useCallback(async (slug: string): Promise<ResponsePurchaseOrderDTO> => {
         await queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
-        return queryClient.fetchQuery(poQueries.detail(slug));
+        return queryClient.query(poQueries.detail(slug));
     }, [queryClient]);
-    const payTerm = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; termSlug: string; body: RequestPurchaseOrderPaymentTermPayDTO }>({
-        mutationFn: ({ slug, termSlug, body }) => poService.payPurchaseOrderPaymentTerm(slug, termSlug, body),
+    const cancelPayment = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; paymentSlug: string; body: RequestPurchaseOrderPaymentCancelDTO }>({
+        mutationFn: ({ slug, paymentSlug, body }) => poService.cancelPurchaseOrderPayment(slug, paymentSlug, body),
         onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
         onError: (error, { slug }) => { if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined); },
     });
-    const unpayTerm = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; termSlug: string; body: RequestPurchaseOrderPaymentTermUnpayDTO }>({
-        mutationFn: ({ slug, termSlug, body }) => poService.unpayPurchaseOrderPaymentTerm(slug, termSlug, body),
-        onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
-    });
-    return { payTerm, unpayTerm, refreshAfterConflict };
+    return { cancelPayment, refreshAfterConflict };
 }
 
 export type PurchaseOrderReadData =
