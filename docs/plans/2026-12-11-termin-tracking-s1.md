@@ -1,0 +1,141 @@
+# Plan: termin-tracking S1 — payment by amount
+
+Date: 2026-12-11 · Branch: `feature/purchase-termin-tracking` (flow §2.0) · Tier: Full
+Modules: [purchase/termin-tracking](../modules/purchase/termin-tracking/README.md)
+
+## Change brief
+
+Purchasing records each supplier payment as an amount. ERP allocates it over the payment terms in
+order: overpayment pays the next terms, underpayment closes the term and moves the remainder to the
+next term, and the last term can stay partly paid (README BR1–BR13). A payment is append-only; a
+mistake is cancelled with a note and every term is recomputed. The PO payment status follows amounts.
+Old `PAID` terms become pinned `LEGACY` payments; no stored amount or status changes
+([data.md → Migration](../modules/purchase/termin-tracking/data.md)). The `pay` and `unpay` routes and
+schemas are removed in this slice ([api.md](../modules/purchase/termin-tracking/api.md)). The PO detail
+card `Termin Pembayaran` gets one `Catat Pembayaran` action, an allocation preview, and the payment
+history ([ui.md](../modules/purchase/termin-tracking/ui.md)).
+
+Non-goals (this slice): S2 production start and open PO estimate, S3 PO Tracking and PO Delivery
+split, S4 notification bell. Their requirements are Ready in the README; each gets its own design and
+plan.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready stop passed (`c8c162df0`); `ui.md` requirements written; SA self-review copied to the ledger | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T18–T20 | Start bundle approved, `self-review ARC` row, contract SHA with `packages/shared gate` green. After both tracks: old schemas removed (T18), records (T19) | BE (Mikael), FE (Mikael); after T20: QA (Mikael) |
+| BE | Mikael | T7–T12 | `be` tasks in the ledger, affected tests and API type check green, security evidence, CODE track review `APPROVED`, merged into the branch | ARC (Mikael) |
+| FE | Mikael | T13–T17 | `fe` tasks in the ledger, affected tests and web type check green, security evidence, CODE track review `APPROVED`, merged into the branch | ARC (Mikael) |
+| QA | Mikael | T21–T24 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish`
+§2, in the QA holder's session. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/termin-tracking/README.md`, `docs/modules/purchase/termin-tracking/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded (`c8c162df0`); `ui.md` Screen flow, Elements, Permission matrix (`270e80046`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR1–BR13 has an AC, every rejecting rule has a negative AC (AC5, AC6, AC9–AC12, AC15), every `ui.md` element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README `## Ready`, commit `dcc2a6649`, next ARC (Mikael). SA stops | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_po_payment_ledger/migration.sql`, `apps/api/src/test/migration/po-payment-ledger.migration.test.ts`, `apps/api/src/test/migration/purchase-database-contract.test.ts`, `apps/api/src/test/migration/purchase-index-plans.test.ts` (only if a term fixture breaks), `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/po/po.schema.test.ts`, `packages/shared/src/purchase/po/payment/payment-allocation.ts`, `packages/shared/src/purchase/po/payment/payment-allocation.test.ts`, `packages/shared/src/enums.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D01, D07, D11, D13, H06, H07, S10, S13, R013 | One contract-lock commit (L111). Two phases (`orchestrator` O4): schema edit → `migrate dev --create-only` (or `migrate diff`) by the main session → SQL reviewed (no unintended `DROP`; backfill steps 1–6 of data.md; enum values added). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration` (AC13: one LEGACY payment per PAID term, term amounts and `payment_status` unchanged, status recomputed by amount = 0 differences, new CHECK accepts and refuses). Then `cd packages/shared && bun test src/purchase/po` (allocation cases AC1–AC4, AC7, AC8, AC14 fail first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the callers of N4 (flow §6.2 step 4, L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every endpoint has a consumer, plan checks of `references/plan-checks.md` run | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Hand-off message: contract SHA, the N4 caller list with its type errors, next BE (Mikael) and FE (Mikael). ARC stops until T12 and T17 | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts`, `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/modules/application/purchase/po/amend/amend.service.ts`, `apps/api/src/test/purchase/po/payment/payment.fixture.ts`, the test files of N5 | `backend-database`, `backend-testing` | D13, A04 | First `be` task (N4): API type check green. Term writers set `planned_amount` (data.md → Other writers). Every N5 fixture passes the new CHECK. `bun run --cwd apps/api test src/test/purchase/po/` green; `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/purchase/po/payment-term/payment-term.service.ts`, `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts` (status by amount), `apps/api/src/modules/application/purchase/po/amend/amend.service.ts`, `apps/api/src/modules/application/purchase/po/amend/amend.utils.ts`, `apps/api/src/test/purchase/po/payment/payment.service.test.ts`, `apps/api/src/test/purchase/po/payment/payment.race.test.ts`, `apps/api/src/test/purchase/po/amend/amend.terms.test.ts` | `backend-database`, `backend-testing` | D03, D07, D12, D13, D14, S10, S11, S13, S17, T07, T08, R013 | `bun run --cwd apps/api test src/test/purchase/po/payment/ src/test/purchase/po/amend/` (fails first): AC1–AC4, AC7, AC8, AC11, AC14, AC15, AB2 (replay and parallel same key), AB3 (held-lock race, two payments of 2.000 on 3.000), AB5 (cancel against new payment), legacy pin (PAID term after an UNPAID term stays paid after a new payment), amend re-base then cancel. `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | service | `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts` (detail read), `apps/api/src/test/purchase/po/payment/payment.detail.test.ts` | `backend-endpoint`, `backend-testing` | H06, D09 | `bun run --cwd apps/api test src/test/purchase/po/payment/payment.detail.test.ts` (fails first): the detail fills `payments` (order N3), `payment_summary`, the four term fields; `term_index` for LEGACY rows only; the list response has none of them; no query per payment (D09); response parses with the `@erp/shared` detail schema. `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | endpoint | `apps/api/src/modules/application/purchase/po/payment-term/payment-term.{route,controller}.ts`, `apps/api/src/modules/application/purchase/po/payment-term/payment-term.service.ts` (remove pay and unpay), `apps/api/src/test/purchase/po/payment/payment.routes.test.ts`, `apps/api/src/test/purchase/po/po.routes.test.ts`, `apps/api/src/test/purchase/po/term-document/term-document.routes.test.ts`, `apps/api/src/test/purchase/po/po.service.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, A04, S01, S02, S05, S10, S11, H06 | `bun run --cwd apps/api test src/test/purchase/po/payment/ src/test/purchase/po/po.routes.test.ts src/test/purchase/po/term-document/` (401, 403 fail first): 401 and 403 per route, AC5, AC6, AC9, AC10 (old paths 404), AC11, AC12, AB1 (strict body: client term amounts refused 422), AB4 (other category 403), 409 stale version, 409 key with another payload, 409 `PAYMENT_ALREADY_CANCELLED`, 404 payment of another PO; activity log row per write. `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck` | T9 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-12-11-termin-tracking-s1-be-security.md`; ledger row `self-review BE` | T10 |
+| T12 | be | BE | hand-off | – | none (hand-off) | – | CODE track review `APPROVED`; track branch merged into the branch; next ARC (Mikael). BE stops | T11 |
+| T13 | fe | FE | api-client | `apps/web/src/features/purchase/po/po.service.ts`, `apps/web/src/features/purchase/po/use.po.ts`, `apps/web/src/features/purchase/po/components/po-timeline.tsx`, `apps/web/src/test/purchase/po/po.service.test.ts`, `apps/web/src/test/purchase/po/use.po.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FQ01, FS10, FT02 | First `fe` task (N4): web type check green with the new change types labelled ("Pembayaran Dicatat", "Pembayaran Dibatalkan"). `bun run --cwd apps/web test:logic src/test/purchase/po` (fails first): exact call list of the two new services; `useFormPurchaseOrderPayment` and `useActionPurchaseOrderPaymentCancel` refresh the detail on success and on 409; pay and unpay hooks and services removed. `bun run --cwd apps/web typecheck` | T6 |
+| T14 | fe | FE | form | `apps/web/src/features/purchase/po/components/payment/record-payment-dialog.tsx`, `apps/web/src/features/purchase/po/components/payment/cancel-payment-dialog.tsx`, `apps/web/src/features/purchase/po/payment-form.schema.ts`, `apps/web/src/test/purchase/po/components/record-payment-dialog.test.tsx`, `apps/web/src/test/purchase/po/components/cancel-payment-dialog.test.tsx` | `frontend-forms`, `frontend-design`, `frontend-ui`, `frontend-testing`, `file-upload` | FA01, FS10, DS-F04, DS-B01, DS-M07, DS-O01, DS-W01 | `bun run --cwd apps/web test:ui src/test/purchase/po/components` (fails first): AC5 field error at `Nominal`; AC7 `Bayar Lunas` fills 2.400; `Tanggal Bayar` default today and editable; preview rows of AC1–AC4 from the shared allocation; one key per dialog open, `Kirim Ulang` keeps it (AB2); DS-M07 text and close question; AC9 note required; upload failure after save keeps the saved state. `bun run --cwd apps/web typecheck` | T13 |
+| T15 | fe | FE | ui | `apps/web/src/features/purchase/po/components/po-payment-terms-card.tsx`, `apps/web/src/features/purchase/po/components/term-documents/po-payment-term-row.tsx`, `apps/web/src/features/purchase/po/components/payment/payment-history.tsx`, `apps/web/src/features/purchase/po/components/po-detail.tsx`, `apps/web/src/features/purchase/po/components/po-term-dialogs.tsx` (removed), `apps/web/src/features/purchase/po/components/term-documents/pay-term-dialog.tsx` (removed), `apps/web/src/features/purchase/po/components/actions/unpay-term-dialog.tsx` (removed), `apps/web/src/features/purchase/po/components/actions/amend-payment-terms.tsx`, `apps/web/src/test/purchase/po/components/po-payment-terms-card.test.tsx`, `apps/web/src/test/purchase/po/components/po-payment-terms.test.tsx`, `apps/web/src/test/purchase/po/components/pay-term-dialog.test.tsx` (removed), `apps/web/src/test/purchase/po/components/payment-history.test.tsx` | `frontend-ui`, `frontend-design`, `frontend-auth`, `frontend-testing` | FA01, FU04, DS-B01, DS-B02, DS-G06, DS-W01 | `bun run --cwd apps/web test:ui src/test/purchase/po/components` (fails first): term labels `Lunas`, `Dibayar Sebagian`, `Belum Dibayar`, chip `Disesuaikan` and `Rencana` text (AC2, AC3); summary line (AC1, AC7); history rows with `Dibatalkan` and the note (AC8); legacy rows show `Termin n` (AC13); `Catat Pembayaran` and `Batalkan Pembayaran` hidden without the category pay key and on a non-payable PO (AC11, AC12); amend locks a term with `paid_amount` > 0 (AC15). Each `ui.md` Elements row and permission matrix line checked against the component (L230). `bun run check:parity` (warnings only in the fe worktree); `bun run --cwd apps/web typecheck` | T14 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file `docs/reviews/2026-12-11-termin-tracking-s1-fe-security.md`; ledger row `self-review FE` | T15 |
+| T17 | fe | FE | hand-off | – | none (hand-off) | – | CODE track review `APPROVED`; track branch merged into the branch; next ARC (Mikael). FE stops | T16 |
+| T18 | contract | ARC | shared contract | `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/po/po.schema.test.ts` | `backend-endpoint` | H06 | Removes `RequestPurchaseOrderPaymentTermPaySchema`, `RequestPurchaseOrderPaymentTermUnpaySchema`, and their param schema if unused, after T12 and T17 merged (L246). Compat frozen schemas unchanged. `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green | T12, T17 |
+| T19 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | S1 rows and files `implemented`; PRD row `qa` with `Next: QA`; Postman: two payment items added, pay and unpay removed; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T18 |
+| T20 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off message: records commit, next QA (Mikael). ARC stops | T19 |
+| T21 | qa | QA | black box | `docs/qa/2026-12-11-termin-tracking-s1.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC15 with negative, boundary, and permission cases on the live app (browser QA after the user says yes); every row PASS | T20 |
+| T22 | qa | QA | white box | `docs/qa/2026-12-11-termin-tracking-s1.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR13 and AB1–AB3, AB5 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T20 |
+| T23 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` (`.agents/prompt-review.md` → Team mode) | T21, T22 |
+| T24 | qa | QA | hand-off | `docs/qa/2026-12-11-termin-tracking-s1.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user. QA stops | T23 |
+
+Notes (only decisions a skill template cannot show):
+
+- N1 Lock order: payment create and cancel take the PO row lock first (`lockPurchaseOrder`), then
+  read payments and terms of that PO. No other lock. The amend keeps its existing order.
+- N2 The allocation lives once in `packages/shared/src/purchase/po/payment/payment-allocation.ts`
+  (T4), on decimal strings with the shared decimal primitives. The service (T8) writes its result;
+  the dialog (T14) shows it as a preview only (FA01).
+- N3 `payments` order: `paid_on` DESC, `created_at` DESC. Allocation order: `paid_on`, `created_at`,
+  `id` ascending (`flow.md#allocation`).
+- N4 Callers that the lock breaks (L115): the new `PurchaseOrderChangeType` values reach the label map
+  in `apps/web/src/features/purchase/po/components/po-timeline.tsx:15` (T13) and the change mapping
+  in `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts` (T7). The
+  new response fields are optional in the lock (L212); T9 fills them.
+- N5 Fixtures that write term rows with `status: "PAID"` must also set `paid_amount` (new CHECK,
+  L137): `apps/api/src/test/purchase/po/po.service.test.ts:2303`, `:2929`,
+  `apps/api/src/test/purchase/po/amend/amend.discount.test.ts:75`,
+  `apps/api/src/test/purchase/po/candidates/buckets.routes.test.ts:361`, and every other file under
+  `apps/api/src/test/purchase/` that `rg -l -e 'status: "PAID"' -e "status: 'PAID'"` lists at T7
+  (10 hits under `apps/api/src/test/purchase/` at `dcc2a6649`; some set only the PO `payment_status`
+  and need no change). The two hits under `apps/api/src/test/migration/` belong to T4. T7 adds one
+  fixture helper that records a payment through the service path.
+- N6 Old routes: T10 removes the `pay` and `unpay` routes and service functions in the same release
+  as the ledger. T18 removes their shared schemas after both tracks merge (L246).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC — Mikael (claude:sonnet) | `feature/purchase-termin-tracking` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/po-payment-ledger.migration.test.ts`, `apps/api/src/test/migration/purchase-database-contract.test.ts`, `apps/api/src/test/migration/purchase-index-plans.test.ts`, `packages/shared/src/purchase/po/`, `packages/shared/src/enums.ts`. Team mode: ARC keeps these after the lock | `apps/web/`, `apps/api/src/modules/`, other `apps/api/src/test/` paths |
+| be | BE — Mikael (claude:sonnet) | `feature/purchase-termin-tracking-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/test/purchase/` | `apps/web/`, `packages/`, `apps/api/prisma/`, `apps/api/src/test/migration/` |
+| fe | FE — Mikael (claude:sonnet) | `feature/purchase-termin-tracking-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/` | `apps/api/`, `packages/` |
+| docs | ARC — Mikael (orchestrator session) | `feature/purchase-termin-tracking`, after the tracks merge | `docs/modules/purchase/termin-tracking/`, `docs/modules/README.md`, `docs/prd/README.md`, Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA — Mikael | `feature/purchase-termin-tracking`, after the records commit | `docs/qa/2026-12-11-termin-tracking-s1.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+No permission key is added, so `permission-scopes.ts` stays unchanged. No §6.3 wiring file changes:
+the routes mount under the existing `po.route.ts` → `payment-term.route.ts`.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: this session (claude:opus-5-5)
+- Doc author: claude:opus-5-5 (this session; SA and ARC = Mikael)
+- Doc reviewer: codex:gpt-6-luna, effort high
+- Main executor (contract): ARC = Mikael (claude:sonnet)
+- Parallel executors: be = BE Mikael (claude:sonnet); fe = FE Mikael (claude:sonnet)
+- Code reviewer: codex:gpt-6-luna, effort medium; parallel slices of at most 5 related files. Fallback: agy:gemini-4-neon-high
+- Review cap: 5 per stage
+- Finish: push + draft PR + CI check
+- GitHub tracking: yes
+- Team mode: team (`docs/team.md` at `origin/main`)
+- Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
+- QA report: `docs/qa/2026-12-11-termin-tracking-s1.md` (black box AC1–AC15, white box BR1–BR13, AB1–AB3, AB5)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## GitHub
+
+Filled by `github-tracking` after the approval.
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5-5 (SA Mikael) | `c8c162df0` → `270e80046` | `feature-discovery` checklist, `feature-design` step 6 part A | pass | Every BR1–BR13 has an AC; negative ACs AC5, AC6, AC9–AC12, AC15; every `ui.md` element names its source in `api.md` (fixed in DESIGN r1 B-F2) |
+| review-DESIGN | r1 A | codex:gpt-6-luna high | `270e80046` | Orca worker, spec `/tmp/purchase-termin-tracking/spec-design-A-r1.txt` | REVISE (1 high, 3 medium) | `docs/reviews/2026-12-11-termin-tracking-design-r1-A.md` |
+| review-DESIGN | r1 B | codex:gpt-6-luna high | `270e80046` | Orca worker, spec `/tmp/purchase-termin-tracking/spec-design-B-r1.txt` | REVISE (2 high, 2 medium, 1 low) | `docs/reviews/2026-12-11-termin-tracking-design-r1-B.md` |
+| review-DESIGN | r2 A | codex:gpt-6-luna high | `ba4dc8206` | delta `270e80046..ba4dc8206` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-design-r2-A.md` |
+| review-DESIGN | r2 B | codex:gpt-6-luna high | `ba4dc8206` | delta `270e80046..ba4dc8206` | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-design-r2-B.md` |
+| self-review ARC | – | claude:opus-5-5 (ARC Mikael) | `dcc2a6649` → plan commit | `feature-plan` checklist, `references/plan-checks.md` greps (L115 enum narrowings, L137/L121 fixtures, L246 schema removal task, L228 ownership) | pass | N4, N5, N6; T18 is the removal task; no path in two ownership rows |

@@ -346,7 +346,12 @@ Each slice is one PR to `main`, in this order. Data and contract come first in e
 
 ## Ready
 
-Ready: 2026-12-11, user (Mikael, SA). Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
+Ready: 2026-12-11, user (Mikael, SA).
+
+SA hand-off (S1), 2026-12-11: `ui.md` requirements for S1 written and DESIGN-reviewed (`dcc2a6649`).
+Self-review part A passed: every BR1–BR13 has an AC; rejecting rules have negative ACs (AC5, AC6, AC9–AC12,
+AC15); every `ui.md` element names its source in `api.md`. Open questions for ARC: none. Next: ARC (Mikael).
+S2–S4 stay Ready; SA writes their `ui.md` requirements before each slice plan.
 
 ## Open questions
 
