@@ -9,7 +9,7 @@ writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `p
 | Rule | Decision |
 |---|---|
 | Item identity in requests | `item_id` (UUID) replaces `rm_slug` in bodies, queries, and paths (S8 BR18 pattern, BR18) |
-| Item identity in responses | Additive object `item { id, sku, name, type }` and `unit { id, name }`, `item_unit_factor`, `item_unit { id, name }` on every PO line, candidate row, tracking item, QC incoming item, and lot reference |
+| Item identity in responses | Additive object `item { id, sku, name, type }` and `unit { id, name }`, `item_unit_ratio { n, d }` (text, `RatioText`), `item_unit { id, name }` on every PO line, candidate row, tracking item, QC incoming item, and lot reference |
 | The old `rm` object | Stays for the frozen compat schemas (`compat-main`, `compat-pre-discount`): `rm.slug` = item id, `rm.code` = SKU, `rm.name` = item name, `rm.uom` = line unit name, `rm.paired_fg` = null. Marked deprecated in `@erp/shared`; removed in S12 |
 | Quantities | In the line unit (BR9). Responses add `item_unit_qty` where a screen shows "= n <item unit>" |
 | Errors | 422 for a refused item, unit, or fraction (BR1, BR6, BR15, BR12 sync); 409 for a locked unit (BR24), a missing QC flow (BR22), and `ITEM_HAS_PURCHASE` |
@@ -18,7 +18,7 @@ writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `p
 
 | Method and path | Purpose | Permission | Request | Response | Status |
 |---|---|---|---|---|---|
-| `GET /api/app/purchase/po/item-options` | Item picker of the PO line editor and the item filter: eligible items (BR1) linked to the supplier through `item_suppliers`, with their unit list and master price | the read key of the supplier's category (`purchase:po:fragrance:read` for a fragrance supplier, else `:local:read` or `:import:read` by source); checked in the service after the supplier lookup, `requireAnyPerm` of the three read keys on the route | query `supplier_slug` (required), `search` (SKU or name), `take` (1–50, default 50) | `items[]`: `item_id`, `sku`, `name`, `item_type`, `unit { id, name }`, `units[] { id, name, factor }` (item unit first, then the conversion units by BR5), `master_price`, `master_currency` | planned (S4-1) |
+| `GET /api/app/purchase/po/item-options` | Item picker of the PO line editor and the item filter: eligible items (BR1) linked to the supplier through `item_suppliers`, with their unit list and master price | the read key of the supplier's category (`purchase:po:fragrance:read` for a fragrance supplier, else `:local:read` or `:import:read` by source); checked in the service after the supplier lookup, `requireAnyPerm` of the three read keys on the route | query `supplier_slug` (required), `search` (SKU or name), `take` (1–50, default 50) | `items[]`: `item_id`, `sku`, `name`, `item_type`, `unit { id, name }`, `units[] { unit_id, name, ratio { n, d } }` (`unitOptionsFor` of `unit-ratio.ts`: item unit first, then the conversion units), `master_price`, `master_currency` | planned (S4-1) |
 
 ## Changed endpoints (S4-1)
 
@@ -26,7 +26,7 @@ writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `p
 |---|---|
 | `GET /api/app/purchase/po` (and category lists, approvals, deleted drafts) | Lists POs with item lines only (BR3). Query `rm_slug` → `item_id` |
 | `GET /api/app/purchase/po/:slug` | Lines with the identity and unit fields above. Old-row PO → 404 (BR3) |
-| `POST /api/app/purchase/po`, `PUT /api/app/purchase/po/:slug` (draft) | Line: `item_id`, `unit_id`, `ordered_qty` and `unit_price` in the line unit, `sync_master_price` (refused for a line not in the item unit, BR12). Server checks BR1, BR6, BR7, BR11, BR15 and freezes `item_unit_factor` |
+| `POST /api/app/purchase/po`, `PUT /api/app/purchase/po/:slug` (draft) | Line: `item_id`, `unit_id`, `ordered_qty` and `unit_price` in the line unit, `sync_master_price` (refused for a line not in the item unit, BR12). Server checks BR1, BR6, BR7, BR11, BR15 and freezes the line ratio (BR8) |
 | `PATCH /api/app/purchase/po/:slug/amend` | Line `unit_id` may change under BR24; quantities in the line unit; price sync as BR12 |
 | Approval, correction, cancel, order, publish | Same paths; read item lines; correction anchor empty for item lines (BR21) |
 | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}` | Rows are item Work Orders (BR4, BR5) |

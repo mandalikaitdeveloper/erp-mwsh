@@ -31,7 +31,8 @@ erDiagram
         string item_id "new, nullable"
         string item_type "new, FG or RM"
         int unit_id "new, line unit"
-        decimal item_unit_factor "new, frozen"
+        numeric item_unit_ratio_n "new, frozen"
+        numeric item_unit_ratio_d "new, frozen"
         decimal ordered_qty "line unit"
     }
 ```
@@ -46,7 +47,7 @@ can change (`plan_purchase`), so the service owns it.
 
 | Prisma model (table) | New columns | Keys and constraints | Status |
 |---|---|---|---|
-| `PurchaseOrderItem` (`purchase_order_items`) | `item_id`, `item_type`, `unit_id INT NULL` (FK `units`, Restrict), `item_unit_factor DECIMAL(20,6) NULL` | CHECK `purchase_order_items_item_unit_check`: `(item_id IS NULL) = (unit_id IS NULL) AND (item_id IS NULL) = (item_unit_factor IS NULL)`; CHECK `purchase_order_items_item_unit_factor_check`: `item_unit_factor IS NULL OR item_unit_factor > 0`. New unique `(po_id, item_id, unit_id)` (BR7; NULLs distinct, so old rows never collide). New unique `(id, po_id, item_id)` (FK target of the QC chain). New index `(item_id, po_id)`. The old unique `(po_id, rm_id)` and `(id, po_id, rm_id)` stay for old rows | planned (S4-1) |
+| `PurchaseOrderItem` (`purchase_order_items`) | `item_id`, `item_type`, `unit_id INT NULL` (FK `units`, Restrict), `item_unit_ratio_n NUMERIC NULL`, `item_unit_ratio_d NUMERIC NULL` (whole numbers, no scale) | CHECK `purchase_order_items_item_unit_check`: `(item_id IS NULL) = (unit_id IS NULL) AND (item_id IS NULL) = (item_unit_ratio_n IS NULL) AND (item_id IS NULL) = (item_unit_ratio_d IS NULL)`; CHECK `purchase_order_items_item_unit_ratio_check`: both NULL, or both > 0 and whole (`= trunc(...)`). New unique `(po_id, item_id, unit_id)` (BR7). On an item row the unit CHECK makes all three columns non-null, so the unique key always applies; an old row has a NULL `item_id` and a NULL `unit_id`, so it never takes part (PostgreSQL treats NULLs as distinct). The service also refuses a duplicate line with 422 before the insert, and maps P2002 for the race. New unique `(id, po_id, item_id)` (FK target of the QC chain). New index `(item_id, po_id)`. The old unique `(po_id, rm_id)` and `(id, po_id, rm_id)` stay for old rows | planned (S4-1) |
 | `QCIncomingItem` (`qc_incoming_items`) | `item_id`, `item_type` | New FK `qc_incoming_items_po_item_item_fkey` `(po_item_id, po_id, item_id)` → `purchase_order_items (id, po_id, item_id)` (MATCH SIMPLE: old rows with a NULL `item_id` skip it). New unique `(id, incoming_id, po_item_id, item_id)` (FK target of the lot). The old FK on `rm_id` stays | planned (S4-1) |
 | `QCLot` (`qc_lots`) | `item_id`, `item_type` | New FK `qc_lots_incoming_item_item_fkey` `(incoming_item_id, incoming_id, po_item_id, item_id)` → `qc_incoming_items`. New index `(qc_warehouse_id, item_id)`. The old FK on `rm_id` stays | planned (S4-1) |
 | `IntegrationClient` (`integration_clients`) | – | Data step: `array_remove` of the three `integration:purchase-order:*:read` scopes from `scopes` (BR19). The only row update of the migration | planned (S4-1) |
@@ -57,11 +58,11 @@ can change (`plan_purchase`), so the service owns it.
 | Field | Meaning |
 |---|---|
 | `purchase_order_items.unit_id` | The line unit: the item unit, or a unit of the item's conversion at save time (BR6) |
-| `purchase_order_items.item_unit_factor` | Item-unit quantity of 1 line unit, computed by unit conversion BR5 at save and at each amend that changes the unit (frozen, design Q2). 1 when the line unit is the item unit |
+| `purchase_order_items.item_unit_ratio_n`, `item_unit_ratio_d` | The exact item-unit quantity of 1 line unit as a reduced fraction n/d (`Ratio` of `packages/shared/src/lib/unit-ratio.ts`), computed by unit conversion BR5 from the levels as entered (BR2). Written at line insert and at an amend or draft save that changes the line unit; never recomputed otherwise, also not when an editor later changes the conversion (unit conversion BR9 applies to new lines only; design Q2). 1/1 when the line unit is the item unit. Called "the line factor" in the other files |
 | `ordered_qty`, `cancelled_qty`, `manual_qty`, `unit_price`, `line_total` | In the line unit (BR6) |
-| Item-unit quantity | `qty × item_unit_factor`, computed, not stored. Whole for FG items, at most 2 decimals for RM items (BR15) |
+| Item-unit quantity | `qty × n / d`, computed exactly with `Ratio`, not stored. It must be whole for FG items and have at most 2 decimals for RM items (BR15); no rounding step exists. Example: `5000 KG = 150 PACK` gives 100/3 KG per PACK; 1 PACK = 33.333… KG is refused; 3 PACK = 100 KG passes |
 | `rm_code_snapshot`, `rm_name_snapshot`, `rm_uom_snapshot` | Column names stay (T5). An item line stores the SKU, the item name, and the line unit name |
-| QC quantities (`qc_incoming_items`, `qc_lots`, receipt rows, counts, corrections, issue rows) | In the line unit of their PO line (BR9). Postings multiply by `item_unit_factor` |
+| QC quantities (`qc_incoming_items`, `qc_lots`, receipt rows, counts, corrections, issue rows) | In the line unit of their PO line (BR9). Postings multiply by the line ratio |
 | `qc_incoming_items.destination_kind` | Unchanged meaning: the kind of the destination Warehouse. An FG item line may have `FG` (BR13); an RM item line always `RM` |
 
 ## Invariants
@@ -71,7 +72,7 @@ can change (`plan_purchase`), so the service owns it.
 | A PO line, QC incoming item, and QC lot have exactly one owner key | CHECK `<t>_owner_check` |
 | A QC incoming item and its lot carry the item of their PO line | Composite FKs of the chain |
 | One line per item and unit per PO (BR7) | Unique `(po_id, item_id, unit_id)` |
-| Item lines have a unit and a positive factor | CHECKs `purchase_order_items_item_unit_check`, `_item_unit_factor_check` |
+| Item lines have a unit and a positive whole-number ratio | CHECKs `purchase_order_items_item_unit_check`, `_item_unit_ratio_check` |
 | One active PO per item per month (BR11) | Service, under the existing PO domain lock (as for `rm_id`) |
 | The line unit changes only without a shipment or receipt (BR24) | Service, under the PO row lock of amend |
 | Item stock never negative; FG whole, RM 2 decimals | `postItemStockEntries` (`lib/item-stock-ledger.ts`) |
@@ -89,5 +90,5 @@ gets one more check: an item with PO lines answers 409 `ITEM_HAS_PURCHASE` befor
 - Old rows keep every value; the migration test compares row counts and values before and after (AC3).
 - Grep test deletes of `purchase_order_items`, `qc_incoming_items`, and `qc_lots` and the item fixtures for the new
   Restrict FK (L290). Grep `scripts/` and seeds for inserts into these tables (L137).
-- The S12 migration script fills `item_id`, `item_type`, `unit_id` (the item unit), and `item_unit_factor` = 1 on old
+- The S12 migration script fills `item_id`, `item_type`, `unit_id` (the item unit), and the ratio 1/1 on old
   rows by the map RM barcode = SKU.

@@ -67,7 +67,7 @@ Qty (ROLL) | Harga / ROLL | Total @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Item combobox | `item_id`, `sku`, `name`, `item_type`, `unit`, `units[]` (`unit_id`, `name`, `factor`), `master_price`, `master_currency` | search → `GET /api/app/purchase/po/item-options?supplier_slug&search` | `purchase:po:<category>:write` or `:read` | AC1, AC2 |
+| Item combobox | `item_id`, `sku`, `name`, `item_type`, `unit`, `units[]` (`unit_id`, `name`, `ratio`), `master_price`, `master_currency` | search → `GET /api/app/purchase/po/item-options?supplier_slug&search` | `purchase:po:<category>:write` or `:read` | AC1, AC2 |
 | Satuan select | `units[]` of the chosen item | – (form state) | – | AC7, AC8, AC26 |
 | Qty, Harga, Total | `ordered_qty`, `unit_price`, `line_total`, `item_unit_qty` | – | – | AC7 |
 | Sinkron harga master | `sync_master_price` | sent with the draft save | – | AC25 |

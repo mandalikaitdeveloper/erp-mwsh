@@ -15,7 +15,7 @@ sequenceDiagram
   participant L as Item stock ledger
   RM->>C: item Work Order (DRAFT/APPROVED, signed stage)
   C->>PO: add-to-draft: line item_id, unit = item unit, qty = open WO qty (BR10)
-  PO->>PO: buyer may change unit and qty; save freezes item_unit_factor (BR8)
+  PO->>PO: buyer may change unit and qty; save freezes the line ratio n/d (BR8)
   PO->>T: ORDERED; shipment with document (S4-1: 409 BR22)
   T->>QC: AWAITING_RECEIPT incoming, item lots in the line unit
   QC->>L: Terima Fisik: GOOD + qty × factor at the destination (BR14)
@@ -26,18 +26,18 @@ sequenceDiagram
 
 | Step | Computation | Rule |
 |---|---|---|
-| Line save, amend with a unit change | `item_unit_factor` = quantity in the item unit of 1 line unit, by unit conversion BR5 on the current conversion; the server rejects a unit outside the conversion | BR6, BR8, design Q2 |
-| Every quantity write on the line or its QC rows | `qty × item_unit_factor` must be whole (FG) or have at most 2 decimals (RM), else 422 | BR15 |
+| Line insert, draft save or amend that changes the unit | line ratio n/d = exact item-unit quantity of 1 line unit, by unit conversion BR5 on the current conversion (`Ratio`, no decimal step); a unit outside the conversion is refused. A save that keeps the unit keeps the stored ratio, also after a conversion edit | BR6, BR8, design Q2 |
+| Every quantity write on the line or its QC rows | `qty × n / d` (exact) must be whole (FG) or have at most 2 decimals (RM), else 422 | BR15 |
 | Allocation of Work Orders | `allocated_qty` (item unit) ≤ open line quantity × factor | BR8 |
 | Open PO in RM Recommendation | Σ open line quantity × factor per item and month, by the existing open quantity rules | BR17 |
-| Ledger posting | `delta = qty × item_unit_factor`, `item_type` of the line | BR9, BR14 |
+| Ledger posting | `delta = qty × n / d` (exact, already checked by BR15), `item_type` of the line | BR9, BR14 |
 | AQL lot size | line unit `PCS` → lot qty; else item unit `PCS` → lot qty × factor; else not applicable | BR16 |
 
 ## Locks
 
 | Check | Lock |
 |---|---|
-| One active PO per item per month (BR11) | The existing PO domain lock and row locks of `lockDraftResources`, keyed by `item_id` instead of `rm_id`; the item row is share-locked (`FOR SHARE`) instead of `raw_materials` |
+| One active PO per item per month (BR11) | As `assertNoActivePoLineForRm` today (`po.service.ts:1330-1356`): lock the `items` rows of the draft `FOR UPDATE` in id order (deadlock-free), then look for an item line in another PO with status DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED (`RESERVING_PO_STATUSES`, `purchase-order.shared.ts:31-36`), source not MANUAL, and `po_date` in the same calendar month (`po.service.ts:1290-1300`). Two buyers saving at once: the second waits on the row lock, then finds the first line and gets 422 with the active PO |
 | Allocation beyond open Work Order quantity | The existing Work Order and unit locks (`lockUnitsOfWorkOrderId`, `lockFinalizedWorkOrderPeriods`) on item Work Orders |
 | Unit change after a shipment (BR24) | The PO row lock of amend, then a read of shipment and receipt rows of the line in the same transaction |
 | Stock postings | `postItemStockEntries` row locks per item, location, condition |

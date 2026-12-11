@@ -168,10 +168,10 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 | BR5 | Bucket of an item candidate and the PO category: from the preferred `item_suppliers` row (fragrance supplier → fragrance; else LOCAL or IMPORT). An item without one active preferred supplier is not a candidate | Old rule, key change only (`candidates.open-work-orders.shared.ts:10-28`) | service | draft |
 | BR6 | Every PO line holds a unit: the item unit, or a unit of the item's unit conversion. A unit outside it is refused (unit conversion BR6). Ordered, cancelled, and manual quantity, unit price, and line total are in the line unit | User, 2026-12-07, 2026-12-11 (option A) | contract + service | draft |
 | BR7 | A PO holds at most one line per item and unit. Two units of one item are two lines | Follows BR6 | DB unique | draft |
-| BR8 | Every quantity of the line in the item unit = line quantity × the conversion factor of the line unit (unit conversion BR5). Allocation to Work Orders, Open PO, and stock postings use the item unit | User, 2026-12-11 (Q6) | service | draft |
+| BR8 | Every quantity of the line in the item unit = line quantity × the line factor: the exact item-unit quantity of 1 line unit (unit conversion BR5), frozen on the line when the line unit is set and kept when the conversion changes later. Allocation to Work Orders, Open PO, and stock postings use the item unit | User, 2026-12-11 (Q6) | service | draft |
 | BR9 | Shipment, `Terima Fisik`, QC count, REJECT, goods issue, and their screens use the line unit. The posting to the item stock ledger converts to the item unit (BR8) | User, 2026-12-11 (Q6) | service + UI | draft |
 | BR10 | A candidate added to a PO creates a line in the item unit with the open Work Order quantity. The buyer may change the unit and the quantity by hand. No default purchase unit exists | User, 2026-12-11 (Q8) | service + UI | draft |
-| BR11 | One active PO per item per month (old BR-1 rule, key change only). Lines of one item in two units in one PO are allowed | `po.service.ts:1294-1355` | service | draft |
+| BR11 | One active PO per item per month (old BR-1 rule, key change only): another PO with status DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED, source not MANUAL, and `po_date` in the same calendar month that holds the item refuses the save with 422. Lines of one item in two units in one PO are allowed | `po.service.ts:1294-1355` | service | draft |
 | BR12 | A line in the item unit gets its master price from the `item_suppliers` row of the PO supplier when its currency equals the PO currency, and may sync it (old BR6 and `sync_master_price`, key change). A line in another unit has no master price, and a sync request for it is refused with 422 | `po.service.ts:1236-1262,1431-1441`; user, 2026-12-11 (Q8) | service | draft |
 | BR13 | The shipment destination stays one STANDARD RAW_MATERIAL Warehouse (arrival-document BR12). A line of an FG item may take, per item, a STANDARD FINISH_GOODS Warehouse instead (arrival-document BR13 on items). An RM item never takes an FG-only Warehouse | User, 2026-12-11 (D13: "Sama seperti BR13") | contract + service + form | draft |
 | BR14 | S4-2: `Terima Fisik` of an item lot posts GOOD of that item at its destination in the item stock ledger, at the posting time. Count, REJECT, goods issue, return, loan settlement, and corrections adjust that balance (arrival-document BR15–BR19 on items). Stock never goes negative | ADR 0023; arrival-document BR15–BR19 | service | draft |
@@ -218,10 +218,14 @@ FG item `KTP-GOR` with "Rencanakan Pembelian" and unit PCS. Supplier S (LOCAL, p
 | AC23 | BR22 | Given S4-1 without S4-2 and an ORDERED item PO, when Purchasing saves a shipment with a document, then 409 and no incoming is created | `/purchase/tracking` | route test (S4-1) |
 | AC24 | BR23 | Given a line of `SHR-10` stored, when the item name changes later, then the PO detail shows the old name snapshot | `/purchase/po` | service test |
 | AC25 | BR12 | Given `item_suppliers` price of `SHR-10` at supplier S = 250 IDR per PCS and a PO in IDR, when a buyer saves a line 3 ROLL at 100,000 with `sync_master_price` = true, then 422 and the master price stays 250; a line 500 PCS at 240 with sync sets it to 240 | `/purchase/po` | route test |
-| AC26 | BR15 | Given `KA-0.6MM` (KG) with conversion `5000 KG = 150 PACK`, when a buyer saves a line of 1 PACK, then 422 with a message; 3 PACK (100 KG) passes | `/purchase/po` | route test |
+| AC26 | BR15 | Given `KA-0.6MM` (KG) with conversion `5000 KG = 150 PACK`, when a buyer saves a line of 1 PACK, then 422 with a message (1 PACK = 100/3 KG); 3 PACK (exactly 100 KG) passes | `/purchase/po` | route test |
 | AC27 | BR24 | Given an ORDERED PO with line `SHR-10` 3 ROLL and no shipment, when a buyer amends the line to 1,500 PCS, then it passes; after a shipment of that line, the same amend answers 409 | `/purchase/po` | route test |
 
-QA scope: S4-1 black box AC1–AC11, AC18–AC27; white box BR1–BR13, BR15, BR17–BR24. S4-2 black box AC12–AC17; white box BR9,
+| AC28 | BR8 | Given an ORDERED line `SHR-10` 3 ROLL saved with `1 ROLL = 500 PCS`, when an editor changes the conversion to `1 ROLL = 400 PCS`, then the line still means 1,500 PCS (Open PO, shipment, and posting); a new line in ROLL means 400 PCS each | `/purchase/po` | service test |
+| AC29 | BR15 | Given RM item `ALC-96` with unit KG and conversion `1 KG = 1000 GR`, when a buyer saves a line of 1 GR (0.001 KG), then 422; a line of 10 GR (0.01 KG) passes | `/purchase/po` | route test |
+| AC30 | BR11 | Given two buyers saving drafts of suppliers S and T with `SHR-10` for 2027-01 at the same time, when both commit, then one saves and the other gets 422 with the first PO | `/purchase/po` | race test |
+
+QA scope: S4-1 black box AC1–AC11, AC18–AC30; white box BR1–BR13, BR15, BR17–BR24. S4-2 black box AC12–AC17; white box BR9,
 BR13–BR16.
 
 ## Abuse cases
@@ -242,7 +246,7 @@ BR13–BR16.
 | C1 | Problem and outcome | Clear | This README |
 | C2 | Actors, permissions, scope | Clear | Existing keys (BR20) |
 | C3 | Scope and non-goals | Clear | User, 2026-12-11 (split, old PO, handover out) |
-| C4 | Rules and examples | Clear | BR1–BR24, AC1–AC27 |
+| C4 | Rules and examples | Clear | BR1–BR24, AC1–AC30 |
 | C5 | Data, lifecycle, delete | Clear | BR2 (ADR 0029); posted records unchanged |
 | C6 | States and transitions | Clear | PO and incoming states unchanged |
 | C7 | UX flow and list mode | Clear | Same screens and list modes; a unit picker on the PO line; quantities in the line unit (BR9). `ui.md` in design |
