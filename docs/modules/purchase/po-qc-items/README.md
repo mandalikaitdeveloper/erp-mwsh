@@ -253,6 +253,20 @@ BR13–BR16.
 | C12 | Terminology | Clear | Item, SKU, unit conversion, line unit (`docs/product-context.md`) |
 | C13 | Completion signal | Clear | AC1–AC24; release gate with ID1–ID5 |
 
+## SOP decisions
+
+| Rule | Choice |
+|---|---|
+| D11, S13 | No delete strategy changes; posted PO, QC, and receipt rows stay; the item FK is Restrict and the item permanent delete answers 409 `ITEM_HAS_PURCHASE` (`data.md`) |
+| D13 | Owner, item pair, unit, and factor CHECKs; unique `(po_id, item_id, unit_id)`; composite FKs of the QC chain on `item_id` (`data.md`) |
+| D14 | One active PO per item, the Work Order allocation, and the unit lock run under the existing PO, Work Order, and unit locks (`flow.md` → Locks) |
+| S01, S05 | Permission keys unchanged; the item options lookup checks the read key of the supplier category in the service (`api.md`) |
+| S10, S12 | Line total, item-unit quantity, and the frozen factor are computed on the server; FG whole and RM 2-decimal quantities are refused, never rounded (BR15) |
+| S11 | Existing `idempotency_key` of PO drafts, shipments, and QC posts stays |
+| H06 | Request field `rm_slug` → `item_id` is breaking; `apps/web` changes in the same PR. The `rm` response object stays for the frozen compat schemas (`api.md`) |
+| A08 | No new `src/lib` helper imports a module; the unit factor helper comes from `@erp/shared` `lib/unit-ratio.ts` |
+| DS-G02 | Identity column "SKU" first, then "Nama" with the type chip (`ui.md`) |
+
 ## Clarifications
 
 ### Session 2026-12-11

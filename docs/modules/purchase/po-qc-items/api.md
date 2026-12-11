@@ -1,0 +1,58 @@
+# PO and QC on items — API
+
+Status: planned. Paths stay unless this file says otherwise. Every response goes through `sendSuccess`; every write
+writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `purchase/po`, `purchase/po/candidates`,
+`purchase/approval`, `purchase/tracking`, `qc/incoming`, `qc/issue`.
+
+## Contract rules
+
+| Rule | Decision |
+|---|---|
+| Item identity in requests | `item_id` (UUID) replaces `rm_slug` in bodies, queries, and paths (S8 BR18 pattern, BR18) |
+| Item identity in responses | Additive object `item { id, sku, name, type }` and `unit { id, name }`, `item_unit_factor`, `item_unit { id, name }` on every PO line, candidate row, tracking item, QC incoming item, and lot reference |
+| The old `rm` object | Stays for the frozen compat schemas (`compat-main`, `compat-pre-discount`): `rm.slug` = item id, `rm.code` = SKU, `rm.name` = item name, `rm.uom` = line unit name, `rm.paired_fg` = null. Marked deprecated in `@erp/shared`; removed in S12 |
+| Quantities | In the line unit (BR9). Responses add `item_unit_qty` where a screen shows "= n <item unit>" |
+| Errors | 422 for a refused item, unit, or fraction (BR1, BR6, BR15, BR12 sync); 409 for a locked unit (BR24), a missing QC flow (BR22), and `ITEM_HAS_PURCHASE` |
+
+## New endpoint
+
+| Method and path | Purpose | Permission | Request | Response | Status |
+|---|---|---|---|---|---|
+| `GET /api/app/purchase/po/item-options` | Item picker of the PO line editor and the item filter: eligible items (BR1) linked to the supplier through `item_suppliers`, with their unit list and master price | the read key of the supplier's category (`purchase:po:fragrance:read` for a fragrance supplier, else `:local:read` or `:import:read` by source); checked in the service after the supplier lookup, `requireAnyPerm` of the three read keys on the route | query `supplier_slug` (required), `search` (SKU or name), `take` (1–50, default 50) | `items[]`: `item_id`, `sku`, `name`, `item_type`, `unit { id, name }`, `units[] { id, name, factor }` (item unit first, then the conversion units by BR5), `master_price`, `master_currency` | planned (S4-1) |
+
+## Changed endpoints (S4-1)
+
+| Method and path | Change |
+|---|---|
+| `GET /api/app/purchase/po` (and category lists, approvals, deleted drafts) | Lists POs with item lines only (BR3). Query `rm_slug` → `item_id` |
+| `GET /api/app/purchase/po/:slug` | Lines with the identity and unit fields above. Old-row PO → 404 (BR3) |
+| `POST /api/app/purchase/po`, `PUT /api/app/purchase/po/:slug` (draft) | Line: `item_id`, `unit_id`, `ordered_qty` and `unit_price` in the line unit, `sync_master_price` (refused for a line not in the item unit, BR12). Server checks BR1, BR6, BR7, BR11, BR15 and freezes `item_unit_factor` |
+| `PATCH /api/app/purchase/po/:slug/amend` | Line `unit_id` may change under BR24; quantities in the line unit; price sync as BR12 |
+| Approval, correction, cancel, order, publish | Same paths; read item lines; correction anchor empty for item lines (BR21) |
+| `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}` | Rows are item Work Orders (BR4, BR5) |
+| `…/candidates/<bucket>/:rm_slug/{suppliers,add-to-draft,work-order/approve,correction}` | Path param becomes `:item_id`; add-to-draft creates a line in the item unit (BR10) |
+| `…/candidates/<bucket>/work-order/approve-bulk` | Item Work Orders only |
+| `GET /api/app/purchase/po/prodev-sources` | Unchanged path; item PO lines have no Prodev source until S9 (BR4) |
+| `GET /api/app/purchase/tracking/*` | Item identity and line unit; old-row POs hidden (BR3) |
+| Shipment save (`POST`/`PATCH /api/app/purchase/tracking/:poSlug/shipments[/:shipmentSlug]`), `GET /api/app/purchase/tracking/destination-warehouses` | Per-item destination: FG item → STANDARD FINISH_GOODS allowed (BR13). S4-1: a save that creates or changes a QC incoming of item lines answers 409 `QC_ITEM_FLOW_PENDING` (BR22) |
+| `GET /api/app/forecast/rm` (Open PO read) | Item Open PO from item PO lines in the item unit (BR17); same response fields |
+
+## Changed endpoints (S4-2)
+
+| Method and path | Change |
+|---|---|
+| `GET /api/app/qc/incoming`, `GET /api/app/qc/incoming/:slug` | Item lots only (BR3); lot identity and line unit |
+| `POST /api/app/qc/incoming/:slug/receive` | Posts GOOD of the item in the item stock ledger at the destination (BR14); quantities in the line unit; BR15 |
+| `POST /api/app/qc/incoming/:slug/counts`, `/decisions`, `/corrections`, `/cancel` | Item ledger postings; same rules (arrival-document BR17–BR19) |
+| `GET /api/app/qc/incoming/:slug/sampling-plans` | Lot size in `PCS` by BR16 |
+| `GET /api/app/qc/incoming/destination-warehouses` | FG item lines get STANDARD FINISH_GOODS options (BR13) |
+| `/api/app/qc/issue/*` | Item lots; item ledger postings |
+| Shipment save | The 409 of BR22 is removed |
+
+## Removed (S4-1, BR19)
+
+| Item | Removal |
+|---|---|
+| `GET /api/integration/v1/purchase-orders`, `GET /api/integration/v1/purchase-orders/:slug` | Route, controller, service, `@erp/shared` `integration/purchase-order`, the OpenAPI paths (`lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`), the web integration docs entries, Postman entries, and tests. The path answers 404 |
+| Scopes `integration:purchase-order:{fragrance,import,local}:read` | Removed from `INTEGRATION_SCOPES` and the API key form; the migration removes them from stored keys (`data.md`) |
+| `docs/modules/integration/` purchase order docs | Marked removed, with a link to this module |
