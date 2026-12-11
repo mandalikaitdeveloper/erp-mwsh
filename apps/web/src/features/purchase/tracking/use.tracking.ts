@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type UseInfiniteQueryResult, type UseQueryResult } from "@tanstack/react-query";
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useStore } from "jotai";
 import { ApiClientError } from "@/lib/api";
@@ -8,7 +8,6 @@ import type { CommandAttemptSlot, CommandSlotAttempt } from "@/hooks/use-command
 import { useCommandKey } from "@/hooks/use-command-key";
 import {
     type QueryPurchaseTrackingChangeDTO,
-    type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingProductionDTO,
@@ -26,11 +25,13 @@ import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import {
     heldPosOf,
     purchaseTrackingKeys,
+    rowPoSlug,
     trackingDeniedKey,
     trackingListSubject,
     trackingPoReadKeys,
     trackingPoSubject,
     trackingQueries,
+    type ListRowOfPo,
     type TrackingDeliveryFeedQuery,
     type TrackingHistoryFeedQuery,
     type TrackingProductionFeedQuery,
@@ -59,7 +60,7 @@ function useScope() {
  * A suspicion (a shipment 404 is ambiguous) withholds the cached PO detail only (`withholdOnSuspect`): the detail shows its
  * loading state, or its own temporary error with a retry, until a fresh PO detail read confirms access.
  */
-function useAccess<T extends UseQueryResult<unknown, Error>>(
+function useAccess<T extends UseQueryResult<unknown, Error> | UseInfiniteQueryResult<unknown, Error>>(
     query: T,
     scope: string,
     subject: Parameters<typeof trackingDeniedKey>[1],
@@ -92,45 +93,44 @@ function useAccess<T extends UseQueryResult<unknown, Error>>(
 }
 
 /**
- * The worklist hides the rows of POs whose access is uncertain or denied (`held` of the list marker) until a fresh
- * authorized read confirms access: a fresh PO detail read of that PO, or fresh list reads once no other cached page can
- * still show the row. The server total stays as it is: it counts the whole worklist, and the pager must still reach the
- * next page; a hidden row only means that this page shows one row less.
+ * The shared rule of the three feeds (production, delivery, history): they hide the rows of POs whose access is uncertain or
+ * denied (`held` of the list marker) until a fresh authorized read confirms access: a fresh PO detail read of that PO, or
+ * fresh feed reads once no other cached page can still show the row. The server total stays as it is: it counts the whole
+ * list, and the next page must still load; a hidden row only means that a page shows one row less. A terminal error
+ * (401, 403, 404) of the list hides every cached page.
  */
-export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
-    const { scope, current } = useScope();
-    const result = useAccess(useQuery(trackingQueries.list(scope, query, current)), scope, trackingListSubject);
+function useHeldRowFilter<TPage extends { items: readonly ListRowOfPo[] }>(result: UseInfiniteQueryResult<InfiniteData<TPage>, Error>, scope: string) {
+    const accessed = useAccess(result, scope, trackingListSubject);
     // The marker re-renders this hook when a hold is added or ended; the hold itself is read from the cache (`heldPosOf`),
     // where a page stops counting only after Query committed a successful answer to it.
     useQuery<{ held?: readonly string[] }>({ queryKey: trackingDeniedKey(scope, trackingListSubject), queryFn: skipToken, staleTime: Infinity, gcTime: Infinity });
     const queryClient = useQueryClient();
     const held = heldPosOf(queryClient, scope);
     // `uncertain`: while any hold is active the screen must not show a result count (the cached answer is not confirmed),
-    // but the pager keeps the server total, so the next page stays reachable.
+    // but the list keeps the server total, so the next page stays reachable.
     const uncertain = held.length > 0;
-    const data = result.data;
-    if (data === undefined || !uncertain) return { ...result, uncertain };
-    const items = data.items.filter((row) => !held.includes(row.slug));
-    if (items.length === data.items.length) return { ...result, uncertain };
-    return { ...result, data: { ...data, items }, uncertain };
-};
+    const data = accessed.data;
+    if (data === undefined || !uncertain) return { ...accessed, uncertain };
+    const pages = data.pages.map((page) => ({ ...page, items: page.items.filter((row) => !held.includes(rowPoSlug(row) ?? "")) }));
+    return { ...accessed, data: { ...data, pages }, uncertain };
+}
 
 /** Tab `Produksi` of PO Tracking: outstanding PO items, read page by page (the sentinel calls `fetchNextPage`, BR28). */
 export const useTrackingProductionFeed = (query: TrackingProductionFeedQuery) => {
     const { scope, current } = useScope();
-    return useInfiniteQuery(trackingQueries.productionFeed(scope, query, current));
+    return useHeldRowFilter(useInfiniteQuery(trackingQueries.productionFeed(scope, query, current)), scope);
 };
 
 /** PO Delivery: one row per shipment, read page by page. */
 export const useTrackingDeliveryFeed = (query: TrackingDeliveryFeedQuery) => {
     const { scope, current } = useScope();
-    return useInfiniteQuery(trackingQueries.deliveryFeed(scope, query, current));
+    return useHeldRowFilter(useInfiniteQuery(trackingQueries.deliveryFeed(scope, query, current)), scope);
 };
 
 /** Tab `Riwayat` of PO Tracking: the history tab of the PO list, read page by page. */
 export const useTrackingHistoryFeed = (query: TrackingHistoryFeedQuery) => {
     const { scope, current } = useScope();
-    return useInfiniteQuery(trackingQueries.historyFeed(scope, query, current));
+    return useHeldRowFilter(useInfiniteQuery(trackingQueries.historyFeed(scope, query, current)), scope);
 };
 
 export const useTrackingDetail = (poSlug: string) => {

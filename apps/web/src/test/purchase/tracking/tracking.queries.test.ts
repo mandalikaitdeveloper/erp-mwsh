@@ -40,6 +40,22 @@ const SCOPE = "u1.own.0.abc";
 const OTHER = "u2.own.0.xyz";
 const ACTIVE = { tab: "active" as const, page: 1, take: 25 };
 
+// The paged worklist is the history feed since S3 (the held-PO rule moved onto the three feeds). The race tests below keep
+// their "page 1" and "page 2" as two feed queries of one page each: each old page is the feed with its own search text, and
+// `tab: "history"` is the feed filtered by a status.
+type WorklistPage = { tab?: string; page?: number; take?: number };
+const feedQueryOf = (page: WorklistPage) => ({
+    tab: "history" as const,
+    // One search text per old page: no key is a prefix of another, so a cancel of one query never reaches another.
+    search: `PO-${page.page ?? 1}`,
+    ...(page.tab === "history" ? { status: "CANCELLED" as const } : {}),
+});
+const listFeed = (scope: string, page: WorklistPage, current?: () => string) => trackingQueries.historyFeed(scope, feedQueryOf(page), current);
+const listKey = (scope: string, page: WorklistPage) => purchaseTrackingKeys.historyFeed(scope, feedQueryOf(page));
+// The data of a feed query as the list of the slugs of its first page.
+const slugsOf = (qc: QueryClient, key: readonly unknown[]) =>
+    qc.getQueryData<{ pages: { items: { slug: string }[] }[] }>(key)?.pages.flatMap((page) => page.items.map((row) => row.slug));
+
 beforeEach(() => {
     for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, destinationWarehousesMock]) mock.mockReset();
 });
@@ -49,7 +65,7 @@ afterEach(() => {
 
 describe("purchaseTrackingKeys", () => {
     it("puts the authorization scope right after the root of every key", () => {
-        expect(purchaseTrackingKeys.list(SCOPE, ACTIVE)).toEqual(["purchase-tracking", SCOPE, "list", ACTIVE]);
+        expect(listKey(SCOPE, ACTIVE)).toEqual(["purchase-tracking", SCOPE, "history-feed", { tab: "history", search: "PO-1" }]);
         expect(purchaseTrackingKeys.detail(SCOPE, "po-a")).toEqual(["purchase-tracking", SCOPE, "detail", "po-a"]);
         expect(purchaseTrackingKeys.shipments(SCOPE, "po-a", { page: 1, take: 10 })).toEqual(["purchase-tracking", SCOPE, "shipments", "po-a", { page: 1, take: 10 }]);
         expect(purchaseTrackingKeys.shipment(SCOPE, "po-a", "ship-a")).toEqual(["purchase-tracking", SCOPE, "shipment", "po-a", "ship-a"]);
@@ -57,8 +73,8 @@ describe("purchaseTrackingKeys", () => {
     });
 
     it("keeps accounts, tabs and POs in separate cache entries", () => {
-        expect(purchaseTrackingKeys.list(SCOPE, ACTIVE)).not.toEqual(purchaseTrackingKeys.list(OTHER, ACTIVE));
-        expect(purchaseTrackingKeys.list(SCOPE, ACTIVE)).not.toEqual(purchaseTrackingKeys.list(SCOPE, { ...ACTIVE, tab: "history" }));
+        expect(listKey(SCOPE, ACTIVE)).not.toEqual(listKey(OTHER, ACTIVE));
+        expect(listKey(SCOPE, ACTIVE)).not.toEqual(listKey(SCOPE, { ...ACTIVE, tab: "history" }));
         expect(purchaseTrackingKeys.shipments(SCOPE, "po-a", { page: 1, take: 10 })).not.toEqual(purchaseTrackingKeys.shipments(SCOPE, "po-b", { page: 1, take: 10 }));
     });
 });
@@ -131,7 +147,7 @@ describe("S3 infinite feeds (BR28, AC34)", () => {
 
 describe("trackingQueries", () => {
     it("builds factories whose keys match the key builders", () => {
-        expect(trackingQueries.list(SCOPE, ACTIVE).queryKey).toEqual(purchaseTrackingKeys.list(SCOPE, ACTIVE));
+        expect(listFeed(SCOPE, ACTIVE).queryKey).toEqual(listKey(SCOPE, ACTIVE));
         expect(trackingQueries.detail(SCOPE, "po-a").queryKey).toEqual(purchaseTrackingKeys.detail(SCOPE, "po-a"));
         expect(trackingQueries.shipments(SCOPE, "po-a", { page: 1, take: 10 }).queryKey).toEqual(purchaseTrackingKeys.shipments(SCOPE, "po-a", { page: 1, take: 10 }));
         expect(trackingQueries.shipment(SCOPE, "po-a", "ship-a").queryKey).toEqual(purchaseTrackingKeys.shipment(SCOPE, "po-a", "ship-a"));
@@ -139,7 +155,7 @@ describe("trackingQueries", () => {
     });
 
     it("never reuses rows of the previous request as placeholder", () => {
-        expect(trackingQueries.list(SCOPE, ACTIVE).placeholderData).toBeUndefined();
+        expect(listFeed(SCOPE, ACTIVE).placeholderData).toBeUndefined();
         expect(trackingQueries.shipments(SCOPE, "po-a", { page: 1, take: 10 }).placeholderData).toBeUndefined();
         expect(trackingQueries.changes(SCOPE, "po-a", { page: 1, take: 25 }).placeholderData).toBeUndefined();
     });
@@ -152,7 +168,7 @@ describe("trackingQueries", () => {
         changesMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
         destinationWarehousesMock.mockResolvedValueOnce([{ slug: "rm-a", name: "Gudang RM A", kind: "RM" }]);
         const qc = new QueryClient();
-        await qc.query({ ...trackingQueries.list(SCOPE, { ...ACTIVE, page: 2 }), staleTime: "static" });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, { ...ACTIVE, page: 2 }), staleTime: "static" });
         await qc.query({ ...trackingQueries.detail(SCOPE, "po-a"), staleTime: "static" });
         await qc.query({ ...trackingQueries.shipments(SCOPE, "po-a", { page: 1, take: 10 }), staleTime: "static" });
         await qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-a"), staleTime: "static" });
@@ -160,7 +176,7 @@ describe("trackingQueries", () => {
         const warehouses = await qc.query({ ...trackingQueries.destinationWarehouses(), staleTime: "static" });
         expect(trackingQueries.destinationWarehouses().queryKey).toEqual(purchaseTrackingKeys.destinationWarehouses());
         expect(purchaseTrackingKeys.destinationWarehouses()).toEqual(["purchase-tracking", "destination-warehouses"]);
-        expect(listMock.mock.calls).toEqual([[{ ...ACTIVE, page: 2 }]]);
+        expect(listMock.mock.calls).toEqual([[{ tab: "history", search: "PO-2", page: 1, take: 50 }]]);
         expect(detailMock.mock.calls).toEqual([["po-a"]]);
         expect(shipmentsMock.mock.calls).toEqual([["po-a", { page: 1, take: 10 }]]);
         expect(shipmentMock.mock.calls).toEqual([["po-a", "ship-a"]]);
@@ -171,7 +187,7 @@ describe("trackingQueries", () => {
 
     it("stays idle without a session scope and without a shipment slug", () => {
         for (const options of [
-            trackingQueries.list("", ACTIVE),
+            listFeed("", ACTIVE),
             trackingQueries.detail("", "po-a"),
             trackingQueries.shipments("", "po-a", { page: 1, take: 10 }),
             trackingQueries.changes("", "po-a", { page: 1, take: 25 }),
@@ -185,8 +201,8 @@ describe("trackingQueries", () => {
     it("does not fetch for another scope from a row cached under this scope", async () => {
         listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: ACTIVE } as never);
         const qc = new QueryClient();
-        await qc.query(trackingQueries.list(SCOPE, ACTIVE));
-        await qc.query(trackingQueries.list(OTHER, ACTIVE));
+        await qc.infiniteQuery(listFeed(SCOPE, ACTIVE));
+        await qc.infiniteQuery(listFeed(OTHER, ACTIVE));
         expect(listMock).toHaveBeenCalledTimes(2);
     });
 
@@ -195,16 +211,16 @@ describe("trackingQueries", () => {
         listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: ACTIVE } as never);
         detailMock.mockResolvedValue({ slug: "po-a" } as never);
         const qc = new QueryClient();
-        await qc.query(trackingQueries.list(SCOPE, ACTIVE));
+        await qc.infiniteQuery(listFeed(SCOPE, ACTIVE));
         await qc.query(trackingQueries.detail(SCOPE, "po-a"));
         // Loader and component mount together: still fresh, no second request.
-        await qc.query(trackingQueries.list(SCOPE, ACTIVE));
+        await qc.infiniteQuery(listFeed(SCOPE, ACTIVE));
         await qc.query(trackingQueries.detail(SCOPE, "po-a"));
         expect(listMock).toHaveBeenCalledTimes(1);
         expect(detailMock).toHaveBeenCalledTimes(1);
         // A later visit, after a receipt reversal or a payment, reads the server again.
         vi.advanceTimersByTime(TRACKING_PO_STALE_MS + 1);
-        await qc.query(trackingQueries.list(SCOPE, ACTIVE));
+        await qc.infiniteQuery(listFeed(SCOPE, ACTIVE));
         await qc.query(trackingQueries.detail(SCOPE, "po-a"));
         expect(listMock).toHaveBeenCalledTimes(2);
         expect(detailMock).toHaveBeenCalledTimes(2);
@@ -408,16 +424,16 @@ describe("access denial", () => {
     it("a PO denial removes the cached worklist pages of the scope and keeps the markers of the list consistent", async () => {
         listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: ACTIVE } as never);
         const qc = new QueryClient();
-        await qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), retry: false });
-        await qc.query({ ...trackingQueries.list(SCOPE, { ...ACTIVE, page: 2 }, never), retry: false });
-        const otherScope = purchaseTrackingKeys.list(OTHER, ACTIVE);
+        await qc.infiniteQuery({ ...listFeed(SCOPE, ACTIVE, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, { ...ACTIVE, page: 2 }, never), retry: false });
+        const otherScope = listKey(OTHER, ACTIVE);
         qc.setQueryData(otherScope, { items: [], total: 0 });
 
         detailMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
         await expect(qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), retry: false })).rejects.toMatchObject({ status: 404 });
 
-        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, ACTIVE))).toBeUndefined();
-        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, { ...ACTIVE, page: 2 }))).toBeUndefined();
+        expect(qc.getQueryData(listKey(SCOPE, ACTIVE))).toBeUndefined();
+        expect(qc.getQueryData(listKey(SCOPE, { ...ACTIVE, page: 2 }))).toBeUndefined();
         // Another scope is untouched, and the list itself is not denied by a PO denial.
         expect(qc.getQueryData(otherScope)).toEqual({ items: [], total: 0 });
         expect(isTrackingDenied(qc, SCOPE, trackingListSubject)).toBe(false);
@@ -427,7 +443,7 @@ describe("access denial", () => {
         const qc = new QueryClient();
         let resolveList: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { resolveList = (value) => resolve(value as never); }));
-        const inFlight = qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), retry: false }).then(() => "resolved", (error: unknown) => error);
+        const inFlight = qc.infiniteQuery({ ...listFeed(SCOPE, ACTIVE, never), retry: false }).then(() => "resolved", (error: unknown) => error);
         await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
 
         detailMock.mockRejectedValueOnce(new ApiClientError(403, "x"));
@@ -435,12 +451,12 @@ describe("access denial", () => {
 
         resolveList({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: ACTIVE });
         expect(await inFlight).not.toBe("resolved");
-        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, ACTIVE))).toBeUndefined();
+        expect(qc.getQueryData(listKey(SCOPE, ACTIVE))).toBeUndefined();
 
         // A list read that starts after the denial is accepted.
         listMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: ACTIVE } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), ...fresh });
-        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, ACTIVE))).toMatchObject({ total: 0 });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, ACTIVE, never), ...fresh });
+        expect(qc.getQueryData(listKey(SCOPE, ACTIVE))).toMatchObject({ pages: [{ total: 0 }] });
     });
 
     it("a repeated denial of an already denied PO still moves the list version, so a list read that started in between is dropped", async () => {
@@ -451,7 +467,7 @@ describe("access denial", () => {
         // A list read starts after the first denial and is slow.
         let resolveList: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { resolveList = (value) => resolve(value as never); }));
-        const inFlight = qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), retry: false }).then(() => "resolved", (error: unknown) => error);
+        const inFlight = qc.infiniteQuery({ ...listFeed(SCOPE, ACTIVE, never), retry: false }).then(() => "resolved", (error: unknown) => error);
         await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
 
         // The PO is denied again (another read of it), although it was already denied.
@@ -460,7 +476,7 @@ describe("access denial", () => {
 
         resolveList({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: ACTIVE });
         expect(await inFlight).not.toBe("resolved");
-        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, ACTIVE))).toBeUndefined();
+        expect(qc.getQueryData(listKey(SCOPE, ACTIVE))).toBeUndefined();
     });
 
     it("holds the PO in the worklist until a fresh list read or a fresh PO detail read confirms access", async () => {
@@ -482,7 +498,7 @@ describe("access denial", () => {
         await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-b", "ship-x", never), ...fresh })).rejects.toMatchObject({ status: 404 });
         expect(state()?.held).toEqual(["po-b"]);
         listMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: ACTIVE } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, ACTIVE, never), ...fresh });
         expect(state()?.held).toEqual([]);
     });
 
@@ -492,29 +508,29 @@ describe("access denial", () => {
         const page2 = { ...ACTIVE, page: 2 };
         const state = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject));
         listMock.mockResolvedValue({ items: [{ slug: "po-a" }, { slug: "po-b" }], total: 40, page: 1, take: 25, query: page1 } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, page1, never), retry: false });
-        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page1, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), retry: false });
 
         // The PO becomes uncertain: both cached pages are invalidated but keep their rows.
         shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
         await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
         expect(state()?.held).toEqual(["po-a"]);
-        expect(qc.getQueryState(purchaseTrackingKeys.list(SCOPE, page2))?.isInvalidated).toBe(true);
+        expect(qc.getQueryState(listKey(SCOPE, page2))?.isInvalidated).toBe(true);
 
         // Page 1 is refreshed with a filter that no longer lists the PO. Page 2 still holds the stale row.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-b" }], total: 1, page: 1, take: 25, query: page1 } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, page1, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page1, never), ...fresh });
         expect(state()?.held).toEqual(["po-a"]);
         expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
 
         // Page 2's revalidation fails: the hold stays and its cached row cannot come back.
         listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-        await expect(qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+        await expect(qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), ...fresh })).rejects.toMatchObject({ status: 503 });
         expect(state()?.held).toEqual(["po-a"]);
 
         // Once page 2 is refreshed too, nothing can show the row any more, and the hold ends.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), ...fresh });
         expect(state()?.held).toEqual([]);
     });
 
@@ -531,35 +547,35 @@ describe("access denial", () => {
 
         // Access comes back for a moment: page 2 loads and lists the PO. The PO detail marker is not cleared.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: page2 } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), ...fresh });
         expect(isTrackingDenied(qc, SCOPE, PO)).toBe(true);
-        expect(qc.getQueryState(purchaseTrackingKeys.list(SCOPE, page2))?.isInvalidated).toBe(false);
+        expect(qc.getQueryState(listKey(SCOPE, page2))?.isInvalidated).toBe(false);
 
         // The PO is denied again (another read of it). The cached page 2 is invalidated this time.
         shipmentsMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
         await expect(qc.query({ ...trackingQueries.shipments(SCOPE, "po-a", { page: 1, take: 10 }, never), retry: false })).rejects.toMatchObject({ status: 404 });
         expect(state()?.held).toEqual(["po-a"]);
-        expect(qc.getQueryState(purchaseTrackingKeys.list(SCOPE, page2))?.isInvalidated).toBe(true);
+        expect(qc.getQueryState(listKey(SCOPE, page2))?.isInvalidated).toBe(true);
 
         // A success of another page does not release the hold: page 2 can still show the row.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-b" }], total: 40, page: 1, take: 25, query: page1 } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, page1, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page1, never), ...fresh });
         expect(state()?.held).toEqual(["po-a"]);
         expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
 
         // Page 2 is replaced by a fresh answer without the PO: now nothing can show it, and the hold ends.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), ...fresh });
         expect(state()?.held).toEqual([]);
     });
 
     it("a cancelled worklist refetch cannot release the hold: when its replacement fails, the stale row stays hidden", async () => {
         const qc = new QueryClient();
         const page2 = { ...ACTIVE, page: 2 };
-        const pageKey = purchaseTrackingKeys.list(SCOPE, page2);
+        const pageKey = listKey(SCOPE, page2);
         const heldNow = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: page2 } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), retry: false });
 
         // The PO becomes uncertain: the page is invalidated but keeps its row, and the PO is held.
         shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
@@ -569,7 +585,7 @@ describe("access denial", () => {
         // A refetch of the page starts (after the decision, in the current epoch) and is cancelled by something that does not move the epoch.
         let answerCancelled: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { answerCancelled = (value) => resolve(value as never); }));
-        const cancelled = qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh }).then(() => "settled", () => "settled");
+        const cancelled = qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), ...fresh }).then(() => "settled", () => "settled");
         await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
         await qc.cancelQueries({ queryKey: pageKey });
         // The HTTP answer of the cancelled fetch still arrives: it does not contain the PO, and Query throws it away.
@@ -578,14 +594,14 @@ describe("access denial", () => {
         await quietWindow(10); // negative proof: the cancelled fetch must leave the marker and the page untouched
         // The queryFn of the cancelled fetch ended without touching the marker, and the page still holds its old row.
         expect(heldNow()).toEqual(["po-a"]);
-        expect(qc.getQueryData<{ items: { slug: string }[] }>(pageKey)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+        expect(slugsOf(qc, pageKey)).toEqual(["po-a"]);
 
         // The replacement fails: the cached page still has the row, and it is still hidden.
         listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-        await expect(qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+        await expect(qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), ...fresh })).rejects.toMatchObject({ status: 503 });
         expect(heldNow()).toEqual(["po-a"]);
         expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
-        expect(qc.getQueryData<{ items: { slug: string }[] }>(pageKey)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+        expect(slugsOf(qc, pageKey)).toEqual(["po-a"]);
     });
 
     // The query function of the options below runs completely (response processed, nothing left to check) and the fetch is
@@ -615,18 +631,18 @@ describe("access denial", () => {
         const qc = new QueryClient();
         const pageA = { ...ACTIVE, page: 1 };
         const pageB = { ...ACTIVE, page: 2 };
-        const keyA = purchaseTrackingKeys.list(SCOPE, pageA);
+        const keyA = listKey(SCOPE, pageA);
         const heldNow = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-x" }], total: 40, page: 1, take: 25, query: pageA } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), retry: false });
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-y" }], total: 40, page: 2, take: 25, query: pageB } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), retry: false });
 
         // Page A is refetched; its answer (which lists po-a) passes the epoch check, and its commit waits.
         let release: () => void = () => undefined;
         const gate = new Promise<void>((resolve) => { release = resolve; });
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 1, take: 25, query: pageA } as never);
-        const refetchA = qc.query({ ...committedLater(trackingQueries.list(SCOPE, pageA, never), gate), ...fresh });
+        const refetchA = qc.infiniteQuery({ ...committedLater(listFeed(SCOPE, pageA, never), gate), ...fresh });
         await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
         await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
 
@@ -638,24 +654,24 @@ describe("access denial", () => {
         // The stale answer is committed after the evidence. It carries po-a and must not count as fresh.
         release();
         await refetchA.catch(() => undefined);
-        expect(qc.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+        expect(slugsOf(qc, keyA)).toEqual(["po-a"]);
         expect(qc.getQueryState(keyA)?.isInvalidated).toBe(true);
 
         // Another page succeeds: it must not release the hold over page A's stale row.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-z" }], total: 40, page: 2, take: 25, query: pageB } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), ...fresh });
         expect(heldNow()).toEqual(["po-a"]);
         expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
 
         // Page A's own revalidation fails: the row is still cached, and still hidden.
         listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-        await expect(qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+        await expect(qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
         expect(heldNow()).toEqual(["po-a"]);
         expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
 
         // Only a committed replacement of page A ends the hold.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-q" }], total: 40, page: 1, take: 25, query: pageA } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), ...fresh });
         expect(heldNow()).toEqual([]);
     });
 
@@ -663,18 +679,18 @@ describe("access denial", () => {
         const qc = new QueryClient();
         const pageA = { ...ACTIVE, page: 1 };
         const pageB = { ...ACTIVE, page: 2 };
-        const keyA = purchaseTrackingKeys.list(SCOPE, pageA);
+        const keyA = listKey(SCOPE, pageA);
         const heldNow = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-x" }], total: 40, page: 1, take: 25, query: pageA } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), retry: false });
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-y" }], total: 40, page: 2, take: 25, query: pageB } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), retry: false });
 
         // 1. A starts and is accepted (its answer lists po-a); its commit waits.
         let release: () => void = () => undefined;
         const gate = new Promise<void>((resolve) => { release = resolve; });
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 1, take: 25, query: pageA } as never);
-        const refetchA = qc.query({ ...committedLater(trackingQueries.list(SCOPE, pageA, never), gate), ...fresh });
+        const refetchA = qc.infiniteQuery({ ...committedLater(listFeed(SCOPE, pageA, never), gate), ...fresh });
         await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
 
         // 2. The PO is denied (ambiguous shipment 404).
@@ -684,17 +700,17 @@ describe("access denial", () => {
 
         // 3. B succeeds first, while A is still pending: nothing may be released, because A can still commit an old row.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-z" }], total: 40, page: 2, take: 25, query: pageB } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), ...fresh });
         expect(heldNow()).toEqual(["po-a"]);
 
         // 4. A commits its old row.
         release();
         await refetchA.catch(() => undefined);
-        expect(qc.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+        expect(slugsOf(qc, keyA)).toEqual(["po-a"]);
 
         // 5. A's revalidation fails: the old row is still cached and still hidden.
         listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-        await expect(qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+        await expect(qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
         expect(heldNow()).toEqual(["po-a"]);
         expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
     });
@@ -704,20 +720,20 @@ describe("access denial", () => {
             const pageA = { ...ACTIVE, page: 1 };
             const pageB = { ...ACTIVE, page: 2 };
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-x" }], total: 40, page: 1, take: 25, query: pageA } as never);
-            await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), retry: false });
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-y" }], total: 40, page: 2, take: 25, query: pageB } as never);
-            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), retry: false });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), retry: false });
             // A is accepted before the denial and waits for its commit.
             let release: () => void = () => undefined;
             const gate = new Promise<void>((resolve) => { release = resolve; });
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-x" }], total: 40, page: 1, take: 25, query: pageA } as never);
-            const refetchA = qc.query({ ...committedLater(trackingQueries.list(SCOPE, pageA, never), gate), ...fresh }).catch(() => undefined);
+            const refetchA = qc.infiniteQuery({ ...committedLater(listFeed(SCOPE, pageA, never), gate), ...fresh }).catch(() => undefined);
             await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
             // The PO is denied, then B lists it: the older A blocks the release.
             shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
             await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: pageB } as never);
-            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), ...fresh });
             const held = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
             expect(held()).toEqual(["po-a"]);
             return { pageA, held, release, refetchA };
@@ -726,7 +742,7 @@ describe("access denial", () => {
         it("is applied when the older fetch aborts", async () => {
             const qc = new QueryClient();
             const { pageA, held, release, refetchA } = await setup(qc);
-            await qc.cancelQueries({ queryKey: purchaseTrackingKeys.list(SCOPE, pageA) });
+            await qc.cancelQueries({ queryKey: listKey(SCOPE, pageA) });
             await vi.waitFor(() => expect(held()).toEqual([]));
             release();
             await refetchA;
@@ -737,33 +753,33 @@ describe("access denial", () => {
             const qc = new QueryClient();
             const pageA = { ...ACTIVE, page: 1 };
             const pageB = { ...ACTIVE, page: 2 };
-            const keyA = purchaseTrackingKeys.list(SCOPE, pageA);
+            const keyA = listKey(SCOPE, pageA);
             const held = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
             // The cache of A already holds the row that is denied later.
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 1, take: 25, query: pageA } as never);
-            await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), retry: false });
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-y" }], total: 40, page: 2, take: 25, query: pageB } as never);
-            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), retry: false });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), retry: false });
             let release: () => void = () => undefined;
             const gate = new Promise<void>((resolve) => { release = resolve; });
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 1, take: 25, query: pageA } as never);
-            const refetchA = qc.query({ ...committedLater(trackingQueries.list(SCOPE, pageA, never), gate), ...fresh }).catch(() => undefined);
+            const refetchA = qc.infiniteQuery({ ...committedLater(listFeed(SCOPE, pageA, never), gate), ...fresh }).catch(() => undefined);
             await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
             shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
             await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: pageB } as never);
-            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), ...fresh });
             expect(held()).toEqual(["po-a"]);
 
             // A is aborted: Query restores the pre-denial snapshot as valid; it is marked invalid again before the hold is evaluated.
             await qc.cancelQueries({ queryKey: keyA });
             await quietWindow(20); // negative proof: the cancel must not drop the cached page or clear the invalidation
-            expect(qc.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+            expect(slugsOf(qc, keyA)).toEqual(["po-a"]);
             expect(qc.getQueryState(keyA)?.isInvalidated).toBe(true);
             expect(held()).toEqual(["po-a"]);
 
             listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-            await expect(qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+            await expect(qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
             expect(held()).toEqual(["po-a"]);
             expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
             release();
@@ -775,16 +791,16 @@ describe("access denial", () => {
                 const qc = new QueryClient();
                 const pageA = { ...ACTIVE, page: 1 };
                 const pageB = { ...ACTIVE, page: 2 };
-                const keyA = purchaseTrackingKeys.list(SCOPE, pageA);
+                const keyA = listKey(SCOPE, pageA);
                 const held = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
                 listMock.mockResolvedValueOnce({ items: [{ slug: seedSlug }], total: 40, page: 1, take: 25, query: pageA } as never);
-                await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+                await qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), retry: false });
                 listMock.mockResolvedValueOnce({ items: [{ slug: "po-y" }], total: 40, page: 2, take: 25, query: pageB } as never);
-                await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), retry: false });
+                await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), retry: false });
                 // The replacement fetch of A still awaits the API: nothing was accepted, no abort listener exists.
                 let answerA: (value: unknown) => void = () => undefined;
                 listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { answerA = resolve as (value: unknown) => void; }));
-                const refetchA = qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh }).catch(() => undefined);
+                const refetchA = qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), ...fresh }).catch(() => undefined);
                 await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
                 expect(pendingAcceptedReads(qc)).toBe(0);
                 shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
@@ -801,14 +817,14 @@ describe("access denial", () => {
 
             it("keeps the hold over a restored snapshot that shows the slug, so B cannot release it and the 503 of A's revalidation leaves the row hidden", async () => {
                 const { qc, pageB, pageA, keyA, held, answerA, refetchA } = await run("po-a").then((r) => ({ ...r, pageA: { ...ACTIVE, page: 1 } }));
-                expect(qc.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+                expect(slugsOf(qc, keyA)).toEqual(["po-a"]);
                 expect(qc.getQueryState(keyA)?.isInvalidated).toBe(true);
                 listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: pageB } as never);
-                await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+                await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), ...fresh });
                 expect(held()).toEqual(["po-a"]);
                 const unavailable = new ApiClientError(503, "x");
                 listMock.mockRejectedValueOnce(unavailable);
-                await expect(qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh })).rejects.toBe(unavailable);
+                await expect(qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), ...fresh })).rejects.toBe(unavailable);
                 expect(held()).toEqual(["po-a"]);
                 expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
                 answerA({ items: [], total: 0, page: 1, take: 25, query: pageA });
@@ -819,7 +835,7 @@ describe("access denial", () => {
                 const { qc, pageB, keyA, held, answerA, refetchA } = await run("po-x");
                 expect(qc.getQueryState(keyA)?.isInvalidated).toBe(true);
                 listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: pageB } as never);
-                await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+                await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), ...fresh });
                 expect(held()).toEqual([]);
                 answerA({ items: [], total: 0, page: 1, take: 25, query: { ...ACTIVE, page: 1 } });
                 await refetchA;
@@ -880,27 +896,27 @@ describe("access denial", () => {
             const answer = (page: number, slug: string) => ({ items: [{ slug }], total: 40, page, take: 25, query: { ...ACTIVE, page } }) as never;
             for (const [page, query, slug] of [[1, pageA, "po-x"], [2, pageB, "po-y"], [3, pageC, "po-w"]] as const) {
                 listMock.mockResolvedValueOnce(answer(page, slug));
-                await qc.query({ ...trackingQueries.list(SCOPE, query, never), retry: false });
+                await qc.infiniteQuery({ ...listFeed(SCOPE, query, never), retry: false });
             }
             const releases: Array<() => void> = [];
             const refetches: Array<Promise<unknown>> = [];
             for (const [page, query] of [[1, pageA], [3, pageC]] as const) {
                 const gate = new Promise<void>((resolve) => { releases.push(resolve); });
                 listMock.mockResolvedValueOnce(answer(page, "po-x"));
-                refetches.push(qc.query({ ...committedLater(trackingQueries.list(SCOPE, query, never), gate), ...fresh }).catch(() => undefined));
+                refetches.push(qc.infiniteQuery({ ...committedLater(listFeed(SCOPE, query, never), gate), ...fresh }).catch(() => undefined));
             }
             await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(2));
             shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
             await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
             listMock.mockResolvedValueOnce(answer(2, "po-a"));
-            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), ...fresh });
             expect(held()).toEqual(["po-a"]);
 
-            await qc.cancelQueries({ queryKey: purchaseTrackingKeys.list(SCOPE, pageA) });
+            await qc.cancelQueries({ queryKey: listKey(SCOPE, pageA) });
             await quietWindow(20); // negative proof: the cancel of page A alone must not release the hold
             expect(held()).toEqual(["po-a"]);
 
-            await qc.cancelQueries({ queryKey: purchaseTrackingKeys.list(SCOPE, pageC) });
+            await qc.cancelQueries({ queryKey: listKey(SCOPE, pageC) });
             await vi.waitFor(() => expect(held()).toEqual([]));
             for (const release of releases) release();
             await Promise.all(refetches);
@@ -920,7 +936,7 @@ describe("access denial", () => {
             expect(held()).toEqual(["po-a", "po-b"]);
 
             // The older candidate goes away: B's confirmation was given in the earlier epoch and must not release anything.
-            await qc.cancelQueries({ queryKey: purchaseTrackingKeys.list(SCOPE, pageA) });
+            await qc.cancelQueries({ queryKey: listKey(SCOPE, pageA) });
             release();
             await refetchA;
             await quietWindow(20); // negative proof: the older candidate must not release anything
@@ -929,14 +945,14 @@ describe("access denial", () => {
 
             // A new confirmation in the current epoch releases the slug it lists.
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }, { slug: "po-b" }], total: 40, page: 2, take: 25, query: pageB } as never);
-            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), ...fresh });
             expect(held()).toEqual([]);
         });
 
         it("is applied when the older fetch's query leaves the cache", async () => {
             const qc = new QueryClient();
             const { pageA, held, release, refetchA } = await setup(qc);
-            qc.getQueryCache().remove(qc.getQueryCache().find({ queryKey: purchaseTrackingKeys.list(SCOPE, pageA) })!);
+            qc.getQueryCache().remove(qc.getQueryCache().find({ queryKey: listKey(SCOPE, pageA) })!);
             expect(held()).toEqual([]);
             release();
             await refetchA;
@@ -949,7 +965,7 @@ describe("access denial", () => {
             await refetchA;
             expect(held()).toEqual([]);
             listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-            await expect(qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+            await expect(qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
             expect(held()).toEqual([]);
         });
 
@@ -958,16 +974,16 @@ describe("access denial", () => {
             const pageA = { ...ACTIVE, page: 1 };
             const pageB = { ...ACTIVE, page: 2 };
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-x" }], total: 40, page: 1, take: 25, query: pageA } as never);
-            await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageA, never), retry: false });
             let release: () => void = () => undefined;
             const gate = new Promise<void>((resolve) => { release = resolve; });
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 1, take: 25, query: pageA } as never);
-            const refetchA = qc.query({ ...committedLater(trackingQueries.list(SCOPE, pageA, never), gate), ...fresh }).catch(() => undefined);
+            const refetchA = qc.infiniteQuery({ ...committedLater(listFeed(SCOPE, pageA, never), gate), ...fresh }).catch(() => undefined);
             await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
             shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
             await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
             listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: pageB } as never);
-            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+            await qc.infiniteQuery({ ...listFeed(SCOPE, pageB, never), ...fresh });
             release();
             await refetchA;
             // A's stale commit lists po-a: the confirmation of B cannot release it while A can show the row.
@@ -978,16 +994,16 @@ describe("access denial", () => {
     it("no record of an accepted read is left when its fetch is aborted after the write, when its query is removed, or after a normal commit", async () => {
         const qc = new QueryClient();
         const page = { ...ACTIVE, page: 1 };
-        const key = purchaseTrackingKeys.list(SCOPE, page);
+        const key = listKey(SCOPE, page);
         listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: page } as never);
 
         // Aborted after the query function ended.
-        await qc.query({ ...cancelledBeforeCommit(qc, trackingQueries.list(SCOPE, page, never)), ...fresh }).catch(() => undefined);
+        await qc.infiniteQuery({ ...cancelledBeforeCommit(qc, listFeed(SCOPE, page, never)), ...fresh }).catch(() => undefined);
         await quietWindow(10); // negative proof: an aborted read must leave no record behind
         expect(pendingAcceptedReads(qc)).toBe(0);
 
         // A normal commit consumes its record.
-        await qc.query({ ...trackingQueries.list(SCOPE, page, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page, never), ...fresh });
         expect(pendingAcceptedReads(qc)).toBe(0);
         expect(key).toBeDefined();
     });
@@ -995,7 +1011,7 @@ describe("access denial", () => {
     it("a record is removed by the query's removed event alone, with no abort signal firing", async () => {
         const qc = new QueryClient();
         const page = { ...ACTIVE, page: 1 };
-        const key = purchaseTrackingKeys.list(SCOPE, page);
+        const key = listKey(SCOPE, page);
         listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: page } as never);
         // The abort cleanup is never installed: no abort listener is registered, so only the removed event can clean up.
         const registered: string[] = [];
@@ -1003,7 +1019,7 @@ describe("access denial", () => {
         try {
             let release: () => void = () => undefined;
             const gate = new Promise<void>((resolve) => { release = resolve; });
-            const pending = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate), ...fresh }).catch(() => undefined);
+            const pending = qc.infiniteQuery({ ...committedLater(listFeed(SCOPE, page, never), gate), ...fresh }).catch(() => undefined);
             await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
             expect(registered).toContain("abort");
 
@@ -1021,20 +1037,22 @@ describe("access denial", () => {
     it("an old fetch's abort cleanup that runs after its replacement installed a record for the same key leaves that record alone", async () => {
         const qc = new QueryClient();
         const page = { ...ACTIVE, page: 1 };
-        const key = purchaseTrackingKeys.list(SCOPE, page);
+        const key = listKey(SCOPE, page);
         // Each fetch gets its own answer, so the committed data tells which fetch committed.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-old" }], total: 1, page: 1, take: 25, query: page } as never);
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-new" }], total: 1, page: 1, take: 25, query: page } as never);
         // Capture the abort cleanups instead of registering them, so the test decides when each one runs.
         const cleanups: Array<() => void> = [];
-        const addListener = vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation((type: string, listener: unknown) => {
-            if (type === "abort" && typeof listener === "function") cleanups.push(listener as () => void);
+        const addListener = vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation((type: string, listener: unknown, options?: unknown) => {
+            // The infinite fetch of Query adds abort listeners of its own; only the cleanup of the read (it re-evaluates the hold) counts.
+            void options;
+            if (type === "abort" && typeof listener === "function" && String(listener).includes("reevaluateHold")) cleanups.push(listener as () => void);
         });
         try {
             // Fetch 1 is accepted and waits for its commit; its cleanup is captured.
             let release1: () => void = () => undefined;
             const gate1 = new Promise<void>((resolve) => { release1 = resolve; });
-            const first = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate1), ...fresh }).catch(() => undefined);
+            const first = qc.infiniteQuery({ ...committedLater(listFeed(SCOPE, page, never), gate1), ...fresh }).catch(() => undefined);
             await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
             expect(cleanups).toHaveLength(1);
 
@@ -1043,7 +1061,7 @@ describe("access denial", () => {
             let release2: () => void = () => undefined;
             const gate2 = new Promise<void>((resolve) => { release2 = resolve; });
             await qc.cancelQueries({ queryKey: key });
-            const second = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate2), ...fresh }).catch(() => undefined);
+            const second = qc.infiniteQuery({ ...committedLater(listFeed(SCOPE, page, never), gate2), ...fresh }).catch(() => undefined);
             await vi.waitFor(() => expect(cleanups).toHaveLength(2));
             expect(pendingAcceptedReads(qc)).toBe(2);
 
@@ -1056,14 +1074,14 @@ describe("access denial", () => {
             // fetch and accepted as fresh (an unmatched commit would be invalidated).
             release2();
             await second;
-            expect(qc.getQueryData<{ items: { slug: string }[] }>(key)?.items.map((row) => row.slug)).toEqual(["po-new"]);
+            expect(slugsOf(qc, key)).toEqual(["po-new"]);
             expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
             expect(pendingAcceptedReads(qc)).toBe(0);
 
             // The old fetch was cancelled: it cannot replace the replacement's data.
             release1();
             await first;
-            expect(qc.getQueryData<{ items: { slug: string }[] }>(key)?.items.map((row) => row.slug)).toEqual(["po-new"]);
+            expect(slugsOf(qc, key)).toEqual(["po-new"]);
             expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
         } finally {
             addListener.mockRestore();
@@ -1073,31 +1091,31 @@ describe("access denial", () => {
     it("a fetch cancelled after its query function processed the response but before the cache commit releases no hold: the old row stays hidden when the replacement fails", async () => {
         const qc = new QueryClient();
         const page2 = { ...ACTIVE, page: 2 };
-        const pageKey = purchaseTrackingKeys.list(SCOPE, page2);
+        const pageKey = listKey(SCOPE, page2);
         const heldNow = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: page2 } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), retry: false });
         shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
         await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
         expect(heldNow()).toEqual(["po-a"]);
 
         // A replacement answer (without the PO) is accepted by the query function, and the fetch is cancelled before the commit.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 } as never);
-        const gapped = cancelledBeforeCommit(qc, trackingQueries.list(SCOPE, page2, never));
-        await qc.query({ ...gapped, ...fresh }).catch(() => undefined);
+        const gapped = cancelledBeforeCommit(qc, listFeed(SCOPE, page2, never));
+        await qc.infiniteQuery({ ...gapped, ...fresh }).catch(() => undefined);
         await quietWindow(10); // negative proof: the cancelled replacement must not change the marker or the page
         expect(heldNow()).toEqual(["po-a"]);
-        expect(qc.getQueryData<{ items: { slug: string }[] }>(pageKey)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+        expect(slugsOf(qc, pageKey)).toEqual(["po-a"]);
 
         // The replacement fails: the old row is still cached and still hidden.
         listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-        await expect(qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+        await expect(qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), ...fresh })).rejects.toMatchObject({ status: 503 });
         expect(heldNow()).toEqual(["po-a"]);
         expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
 
         // A later fetch that is committed does release it.
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 } as never);
-        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, page2, never), ...fresh });
         expect(heldNow()).toEqual([]);
     });
 
@@ -1126,7 +1144,7 @@ describe("access denial", () => {
         const heldNow = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
         let finishList: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { finishList = (value) => resolve(value as never); }));
-        const list = qc.query({ ...trackingQueries.list(SCOPE, page1, never), retry: false });
+        const list = qc.infiniteQuery({ ...listFeed(SCOPE, page1, never), retry: false });
         await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
 
         // Same tick: the list answer resolves, and the shipment 404 is raised. The list's query function continues first.
@@ -1145,7 +1163,7 @@ describe("access denial", () => {
         const page1 = { ...ACTIVE, page: 1 };
         let finishList: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { finishList = (value) => resolve(value as never); }));
-        const before = qc.query({ ...trackingQueries.list(SCOPE, page1, never), retry: false }).then(() => "resolved", (error: unknown) => error);
+        const before = qc.infiniteQuery({ ...listFeed(SCOPE, page1, never), retry: false }).then(() => "resolved", (error: unknown) => error);
         await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
 
         shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
@@ -1153,7 +1171,7 @@ describe("access denial", () => {
 
         finishList({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: page1 });
         expect(await before).not.toBe("resolved");
-        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, page1))).toBeUndefined();
+        expect(qc.getQueryData(listKey(SCOPE, page1))).toBeUndefined();
         expect(qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held).toEqual(["po-a"]);
     });
 
@@ -1168,10 +1186,10 @@ describe("access denial", () => {
     it("an ambiguous shipment 404 invalidates the cached worklist pages instead of removing them", async () => {
         listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: ACTIVE } as never);
         const qc = new QueryClient();
-        await qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), retry: false });
+        await qc.infiniteQuery({ ...listFeed(SCOPE, ACTIVE, never), retry: false });
         shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
         await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
-        const state = qc.getQueryState(purchaseTrackingKeys.list(SCOPE, ACTIVE));
+        const state = qc.getQueryState(listKey(SCOPE, ACTIVE));
         expect(state?.data).toBeDefined();
         expect(state?.isInvalidated).toBe(true);
     });
@@ -1179,7 +1197,7 @@ describe("access denial", () => {
     it("a list denial is separate from a PO denial", async () => {
         listMock.mockRejectedValueOnce(new ApiClientError(403, "x"));
         const qc = new QueryClient();
-        await expect(qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), retry: false })).rejects.toMatchObject({ status: 403 });
+        await expect(qc.infiniteQuery({ ...listFeed(SCOPE, ACTIVE, never), retry: false })).rejects.toMatchObject({ status: 403 });
         expect(isTrackingDenied(qc, SCOPE, trackingListSubject)).toBe(true);
         expect(isTrackingDenied(qc, SCOPE, PO)).toBe(false);
     });

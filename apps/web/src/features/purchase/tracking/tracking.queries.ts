@@ -27,7 +27,6 @@ export type TrackingHistoryFeedQuery = Omit<QueryPurchaseTrackingDTO, "page" | "
  */
 export const purchaseTrackingKeys = {
     all: ["purchase-tracking"] as const,
-    list: (scope: string, query: QueryPurchaseTrackingDTO) => [...purchaseTrackingKeys.all, scope, "list", query] as const,
     // The three S3 feeds are infinite: the page is a page param, never part of the key.
     productionFeed: (scope: string, query: TrackingProductionFeedQuery) => [...purchaseTrackingKeys.all, scope, "production-items", query] as const,
     deliveryFeed: (scope: string, query: TrackingDeliveryFeedQuery) => [...purchaseTrackingKeys.all, scope, "deliveries", query] as const,
@@ -85,7 +84,10 @@ type AccessState = {
     confirmed?: { epoch: number; slugs: readonly string[] };
 };
 
-export const trackingDeniedKey = (scope: string, subject: Subject) => [...purchaseTrackingKeys.all, scope, "denied", subjectName(subject)] as const;
+/** What a read needs from the Query context: the client, the key, and the abort signal. A feed page passes its own context too. */
+type ReadContext = Pick<QueryFunctionContext, "client" | "queryKey" | "signal">;
+
+export const trackingDeniedKey =(scope: string, subject: Subject) => [...purchaseTrackingKeys.all, scope, "denied", subjectName(subject)] as const;
 
 export const trackingListSubject: Subject = { kind: "list" };
 export const trackingPoSubject = (poSlug: string): Subject => ({ kind: "po", poSlug });
@@ -94,7 +96,7 @@ export const TRACKING_RESPONSE_DISCARDED_MESSAGE = "Respons diabaikan karena aks
 
 const PO_KINDS: readonly unknown[] = ["detail", "shipments", "shipment", "changes"];
 // The worklist and the three infinite feeds of the S3 screens: every read that lists rows of many POs.
-const LIST_KINDS: readonly unknown[] = ["list", "history-feed", "production-items", "deliveries"];
+const LIST_KINDS: readonly unknown[] = ["history-feed", "production-items", "deliveries"];
 
 export type TrackingPoReadKind = "detail" | "shipments" | "shipment" | "changes";
 
@@ -131,7 +133,7 @@ const accessOf = (client: QueryClient, scope: string, subject: Subject): AccessS
  * already denied, so a read that started after the first denial but before this error cannot restore the data either.
  * Several reads of one PO fail together; only the first one resets.
  */
-function markDenied(context: QueryFunctionContext, scope: string, subject: Subject): void {
+function markDenied(context: ReadContext, scope: string, subject: Subject): void {
     const client = context.client;
     const state = accessOf(client, scope, subject);
     writeAccess(client, scope, subject, { ...state, denied: true, suspect: false, epoch: state.epoch + 1 });
@@ -188,7 +190,7 @@ function reachLists(client: QueryClient, scope: string, how: "reset" | "invalida
  * An ambiguous answer (a shipment 404): the PO may be denied or only the shipment missing. Cached PO data is withheld and
  * the PO detail is revalidated at once; the fresh PO read decides (success clears the suspicion, a 404 denies).
  */
-function markSuspect(context: QueryFunctionContext, scope: string, subject: Subject): void {
+function markSuspect(context: ReadContext, scope: string, subject: Subject): void {
     if (subject.kind !== "po") return;
     const client = context.client;
     const state = accessOf(client, scope, subject);
@@ -217,7 +219,7 @@ function releaseHeldPos(client: QueryClient, scope: string, ownHash: string, ans
     // lists once the stale candidates below are replaced or discarded. The confirmation is kept for the current epoch and
     // the hold is evaluated again when the last older candidate commits, aborts or leaves the cache (`reevaluateHold`).
     if (staleListCommitPending(client, scope, ownHash)) {
-        const listed = new Set(((answer as { items?: readonly { slug: string }[] } | undefined)?.items ?? []).map((row) => row.slug));
+        const listed = new Set(rowSlugsOf(answer));
         const slugs = new Set(lists.confirmed?.epoch === lists.epoch ? lists.confirmed.slugs : []);
         for (const slug of lists.held) if (listed.has(slug)) slugs.add(slug);
         writeAccess(client, scope, trackingListSubject, { ...lists, confirmed: { epoch: lists.epoch, slugs: [...slugs] } });
@@ -231,13 +233,30 @@ function releaseHeldPos(client: QueryClient, scope: string, ownHash: string, ans
 /** The slugs that the cached pages invalidated by a decision (and not refreshed since) can still show. */
 function staleListSlugs(client: QueryClient, scope: string, ownHash: string): Set<string> {
     const stale = new Set<string>();
-    for (const query of client.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, scope, "list"] })) {
+    for (const query of client.getQueryCache().findAll({ predicate: (candidate) => candidate.queryKey[1] === scope && LIST_KINDS.includes(candidate.queryKey[2]) })) {
         if (hashKey(query.queryKey) === ownHash) continue;
         if (!query.state.isInvalidated) continue;
-        const data = query.state.data as { items?: readonly { slug: string }[] } | undefined;
-        for (const row of data?.items ?? []) stale.add(row.slug);
+        for (const slug of rowSlugsOf(query.state.data)) stale.add(slug);
     }
     return stale;
+}
+
+/** The answers inside a cached value: the pages of a feed, or the value itself (one answer). */
+const pagesOf = (data: unknown): unknown[] => {
+    if (data === undefined || data === null) return [];
+    const pages = typeof data === "object" ? (data as { pages?: unknown }).pages : undefined;
+    return Array.isArray(pages) ? pages : [data];
+};
+
+export type ListRowOfPo = { slug?: string; po?: { slug?: string } };
+type ListRow = ListRowOfPo;
+
+/** The PO a row of the three feeds belongs to: `po.slug` for item and shipment rows, `slug` for a PO row. */
+export const rowPoSlug = (row: ListRow): string | undefined => row.po?.slug ?? row.slug;
+
+/** The PO slugs listed by an answer or a feed value. */
+function rowSlugsOf(data: unknown): string[] {
+    return pagesOf(data).flatMap((page) => (page as { items?: readonly ListRow[] }).items ?? []).flatMap((row) => rowPoSlug(row) ?? []);
 }
 
 /**
@@ -295,7 +314,7 @@ const committedEpochs = new WeakMap<object, number>();
  */
 function invalidateRestoredSnapshot(client: QueryClient, query: Query): void {
     const scope = query.queryKey[1];
-    if (typeof scope !== "string" || query.queryKey[2] !== "list") return;
+    if (typeof scope !== "string" || !LIST_KINDS.includes(query.queryKey[2])) return;
     const lists = accessOf(client, scope, trackingListSubject);
     if (!lists.held?.length) return;
     const data = query.state.data;
@@ -346,19 +365,25 @@ function watchCommits(client: QueryClient): void {
         if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
         // Only the tracking reads (not the access markers, not other modules of the same client).
         const kind = event.query.queryKey[2];
-        if (event.query.queryKey[0] !== purchaseTrackingKeys.all[0] || (kind !== "list" && !PO_KINDS.includes(kind))) return;
+        if (event.query.queryKey[0] !== purchaseTrackingKeys.all[0] || (!LIST_KINDS.includes(kind) && !PO_KINDS.includes(kind))) return;
         const hash = event.query.queryHash;
         const committed = (event.action as { data?: unknown }).data;
-        const read = [...accepted].find((record) => record.hash === hash && record.result === committed);
+        // A feed commits one value that holds one answer per page; a refetch of several pages accepted one read per page. A
+        // value of a single answer (a PO read) is its own only "page".
+        const answers = pagesOf(committed);
+        const matched = [...accepted].filter((record) => record.hash === hash && answers.includes(record.result));
         const scopeOfQuery = typeof event.query.queryKey[1] === "string" ? event.query.queryKey[1] : "";
+        const [read] = matched;
         if (!read) {
             event.query.invalidate();
             reevaluateHold(client, scopeOfQuery);
             return;
         }
-        accepted.delete(read);
-        if (read.subject.kind === "list" && typeof committed === "object" && committed !== null) committedEpochs.set(committed, read.epoch);
-        if (accessOf(client, read.scope, read.subject).epoch !== read.epoch) {
+        for (const record of matched) accepted.delete(record);
+        if (read.subject.kind === "list" && typeof committed === "object" && committed !== null) {
+            committedEpochs.set(committed, Math.min(...matched.map((record) => record.epoch)));
+        }
+        if (matched.some((record) => accessOf(client, record.scope, record.subject).epoch !== record.epoch)) {
             // The answer passed the checks before newer evidence against access arrived and was committed after it. Query now
             // holds data from before that evidence, marked as fresh. Mark it invalid at once, so the cache still tells that
             // it can show a row whose access is in doubt: a success of another page then cannot release the hold over it,
@@ -367,7 +392,8 @@ function watchCommits(client: QueryClient): void {
             reevaluateHold(client, read.scope);
             return;
         }
-        markAuthorized(client, read.scope, read.subject, read.confirmsPo, hash, committed);
+        // Only the pages this commit read count as a fresh answer; pages that were cached before stay as they are.
+        markAuthorized(client, read.scope, read.subject, read.confirmsPo, hash, { pages: matched.map((record) => record.result) });
         reevaluateHold(client, read.scope);
     });
 }
@@ -407,7 +433,7 @@ function inScope<T>(
     subject: Subject,
     run: (guard: [] | [ReadGuard]) => Promise<T>,
     access: ReadAccess = {},
-): (context: QueryFunctionContext) => Promise<T> {
+): (context: ReadContext) => Promise<T> {
     const assertScope = () => {
         if (current !== undefined && current() !== scope) throw new ApiClientError(401, TRACKING_SCOPE_CHANGED_MESSAGE);
     };
@@ -463,21 +489,11 @@ const shipmentAccess: ReadAccess = { ambiguous: (error) => error instanceof ApiC
 const OWN_DATA = { structuralSharing: false } as const;
 
 /**
- * A feed read runs only while the identity of its key still holds, before the dispatch and before the answer is accepted
- * (the same rule as `inScope`). It records no access state: the three feeds list rows, and the server alone decides which
- * rows an identity may see. A denial found on a PO detail resets them (`reachLists`).
+ * A page read of one of the three feeds. It is a read of the worklist subject: the identity check, the epoch rule, and the
+ * hold of POs with uncertain access (`inScope`, `watchCommits`) apply to it as they did to the paged worklist.
  */
-function scopedFeedRead<T>(scope: string, current: CurrentTrackingScope | undefined, run: (guard: [] | [ReadGuard]) => Promise<T>): () => Promise<T> {
-    const assertScope = () => {
-        if (current !== undefined && current() !== scope) throw new ApiClientError(401, TRACKING_SCOPE_CHANGED_MESSAGE);
-    };
-    const guard: [] | [ReadGuard] = current === undefined ? [] : [() => current() === scope];
-    return async () => {
-        assertScope();
-        const result = await run(guard);
-        assertScope();
-        return result;
-    };
+function feedPage<T>(scope: string, current: CurrentTrackingScope | undefined, context: ReadContext, run: (guard: [] | [ReadGuard]) => Promise<T>): Promise<T> {
+    return inScope(scope, current, trackingListSubject, run)(context);
 }
 
 export const trackingQueries = {
@@ -489,7 +505,7 @@ export const trackingQueries = {
             queryFn:
                 scope === ""
                     ? skipToken
-                    : ({ pageParam }) => scopedFeedRead(scope, current, (guard) => trackingService.productionItems({ ...query, page: pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard))(),
+                    : (context) => feedPage(scope, current, context, (guard) => trackingService.productionItems({ ...query, page: context.pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard)),
             getNextPageParam: (lastPage) => nextListPage(lastPage),
             staleTime: TRACKING_PO_STALE_MS,
         }),
@@ -501,7 +517,7 @@ export const trackingQueries = {
             queryFn:
                 scope === ""
                     ? skipToken
-                    : ({ pageParam }) => scopedFeedRead(scope, current, (guard) => trackingService.deliveries({ ...query, page: pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard))(),
+                    : (context) => feedPage(scope, current, context, (guard) => trackingService.deliveries({ ...query, page: context.pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard)),
             getNextPageParam: (lastPage) => nextListPage(lastPage),
             staleTime: TRACKING_PO_STALE_MS,
         }),
@@ -514,15 +530,8 @@ export const trackingQueries = {
             queryFn:
                 scope === ""
                     ? skipToken
-                    : ({ pageParam }) => scopedFeedRead(scope, current, (guard) => trackingService.list({ ...query, page: pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard))(),
+                    : (context) => feedPage(scope, current, context, (guard) => trackingService.list({ ...query, page: context.pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard)),
             getNextPageParam: (lastPage) => nextListPage(lastPage),
-            staleTime: TRACKING_PO_STALE_MS,
-        }),
-    list: (scope: string, query: QueryPurchaseTrackingDTO, current?: CurrentTrackingScope) =>
-        queryOptions({
-            ...OWN_DATA,
-            queryKey: purchaseTrackingKeys.list(scope, query),
-            queryFn: scope === "" ? skipToken : inScope(scope, current, trackingListSubject, (guard) => trackingService.list(query, ...guard)),
             staleTime: TRACKING_PO_STALE_MS,
         }),
     detail: (scope: string, poSlug: string, current?: CurrentTrackingScope) =>
