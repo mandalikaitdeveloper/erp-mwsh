@@ -122,7 +122,7 @@ the routes mount under the existing `po.route.ts` → `payment-term.route.ts`.
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-12-11-termin-tracking-s1.md` (black box AC1–AC15, white box BR1–BR13, AB1–AB3, AB5)
 - Contract SHA: `250939525`
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `5ea4a77aa`
 - Base commit: `bdd3650b8`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): feature Redis `redis-server --port 6383` (6379 has no free index; other worktrees use 6381, 6382). contract (feature worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Purchase-Flow`): dev `flamboyan_ptt_contract` (clone of the dev database, 103 `PAID` terms), test `flamboyan_ptt_contract_test`, Redis 6383 index 0 dev / 1 test, API 3110. be (`/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Purchase-Flow-be`): dev `flamboyan_ptt_be` (clone), test `flamboyan_ptt_be_test`, Redis 6383 index 2 dev / 3 test, API 3111. fe (`/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Purchase-Flow-fe`): no database (Vitest only), Vite 3112. Parallel suite (`bun run --cwd apps/api test`): test Redis 6380 with its run lock, one runner at a time; owner order be, then the orchestrator in O7
 
@@ -155,3 +155,12 @@ Filled by `github-tracking` after the approval.
 | fix | T4 fix 1 | claude:sonnet (ARC Mikael, Orca ctx_617bf9068c10) | `7e1326b65` → `250939525` (amend) | zero-amount term CHECK and LEGACY insert; `test:migration` 559 pass, shared gate 2410 pass, parity 0 | succeeded | orchestrator finding; lesson L527 |
 | verify | T4 | claude:opus-5-5 (orchestrator) | `250939525` | `bun test src/purchase/po/payment` rerun; SQL read (no DROP) | 0 | 17 pass before the fix; SQL lines 89, 114 checked |
 | hand-off | T6 | claude:opus-5-5 (ARC Mikael) | `250939525` | – | done | Contract SHA `250939525`; N4: `purchase-order.mapper.shared.ts:571` TS2322 (BE T7); `po-timeline.tsx:15` labels (FE T13, no type error: map not exhaustive) |
+| execute | T13–T16 | claude:sonnet (FE Mikael, Orca ctx_652f7c84df75) | `5ea4a77aa` → `fa95cd6e1` | test:logic PO 760, test:ui PO 811, web check, parity, check:security PASS | checkpoint | `/tmp/purchase-termin-tracking/report-fe-1.txt`; security 3 low |
+| continuation | fe security | claude:sonnet (FE Mikael, Orca ctx_452ee769be5b) | `fa95cd6e1` → `e468a8b5a` | F1, F2 fixed; F3 rejected (expected_version guard); web gate 4772, test:ui 813, greps 0, check:security PASS | succeeded | `docs/reviews/2026-12-11-termin-tracking-s1-fe-security.md` |
+| review-CODE | fe r1 | codex:gpt-6-luna medium (cli, slices fe1–fe4, fe2 rerun as fe2a/fe2b) | `e468a8b5a` | `codex exec -s read-only` | REVISE (1 high, 5 medium, 1 low) | `docs/reviews/2026-12-11-termin-tracking-code-fe-r1.md` |
+| fix | fe r1 | claude:sonnet (FE Mikael, Orca ctx_52e41f2b9ad2) | `e468a8b5a` → `ac07eae01` | web gate 4775, test:ui 821, greps 0, check:security PASS | succeeded | `/tmp/purchase-termin-tracking/report-fefix-3.txt` |
+| review-CODE | fe r2 | codex:gpt-6-luna medium (cli, slices fe1, fe2) | `ac07eae01` | delta | REVISE (1 medium) | `docs/reviews/2026-12-11-termin-tracking-code-fe-r2.md` |
+| fix | fe r2 | claude:sonnet (FE Mikael, Orca ctx_c2062e6568e0) | `ac07eae01` → `e0fb40797` | test:ui 822, web gate 4775, greps 0 | succeeded | `/tmp/purchase-termin-tracking/report-fefix2-4.txt` |
+| review-CODE | fe r3 | codex:gpt-6-luna medium (cli, slice fe1) | `e0fb40797` | delta | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-code-fe-r3.md` |
+| self-review FE | T16 | claude:sonnet (FE Mikael) | `e0fb40797` | frontend-security-review | pass | security evidence Status PASS; CODE fe APPROVED |
+
