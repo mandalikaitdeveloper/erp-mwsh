@@ -12,9 +12,9 @@ export type PaymentDocumentDraft = { file: File | null; documentType: PurchaseOr
 export const EMPTY_PAYMENT_DOCUMENT: PaymentDocumentDraft = { file: null, documentType: "PAYMENT_PROOF", title: "" };
 
 /** Optional document of a payment. Shown only to a payer who also holds the category `document` key (the server checks it again). */
-export function PaymentDocumentFields({ draft, onChange, disabled, documentPermission }: {
-    draft: PaymentDocumentDraft; onChange: (next: PaymentDocumentDraft) => void; disabled: boolean; documentPermission: PermissionKey;
-}) {
+type Props = { draft: PaymentDocumentDraft; onChange: (next: PaymentDocumentDraft) => void; disabled: boolean; documentPermission: PermissionKey };
+
+export function PaymentDocumentFields({ draft, onChange, disabled, documentPermission }: Props) {
     return <Can perm={documentPermission}>
         <section aria-label="Dokumen pembayaran" className="flex flex-col gap-3">
             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Dokumen (opsional)</p>
@@ -29,7 +29,7 @@ export function PaymentDocumentFields({ draft, onChange, disabled, documentPermi
                 <Label className="text-[10px] font-extrabold uppercase text-muted-foreground" htmlFor="payment-doc-title">Judul</Label>
                 <Input id="payment-doc-title" value={draft.title} maxLength={120} disabled={disabled} onChange={(event) => onChange({ ...draft, title: event.target.value })} className="h-9 text-xs" />
             </div>
-            <TermDocumentDropzone file={draft.file} onFileChange={(file) => onChange({ ...draft, file, title: file !== null && draft.title === "" ? defaultTermDocumentTitle(file.name) : draft.title })} />
+            <TermDocumentDropzone file={draft.file} disabled={disabled} onFileChange={(file) => onChange({ ...draft, file, title: file !== null && draft.title === "" ? defaultTermDocumentTitle(file.name) : draft.title })} />
         </section>
     </Can>;
 }

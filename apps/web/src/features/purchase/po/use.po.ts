@@ -578,7 +578,8 @@ export type PurchaseOrderPaymentCommand = { body: Omit<RequestPurchaseOrderPayme
 type PurchaseOrderPaymentTarget = { slug: string };
 
 // A resend answered with one of these codes is a confirmed rejection: the key ends and the dialog shows the message.
-const PAYMENT_POST_REPLAY_CODES = ["STALE_PURCHASE_ORDER_VERSION", "VALIDATION_ERROR", "PURCHASE_ORDER_INVALID_STATUS"] as const;
+// The generic VALIDATION_ERROR is not listed: a 422 can come before the replay check, so it must keep the uncertain state (FS12).
+const PAYMENT_POST_REPLAY_CODES = ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS"] as const;
 
 /**
  * Record a payment on the S11 outcome layer (FS10, FS12, AB2). The dialog mounts the hook per open, so one open holds one

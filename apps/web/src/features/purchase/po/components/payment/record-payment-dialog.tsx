@@ -42,11 +42,14 @@ function firstTouchedTerm(before: ResponsePurchaseOrderDTO, after: ResponsePurch
 }
 
 /** `Catat Pembayaran`: one amount, the server allocates it over the terms. The body mounts per open: one attempt, one key (AB2). */
-export function RecordPaymentDialog({ open, onOpenChange, po, onRefreshResult }: { open: boolean; onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; onRefreshResult?: (fresh: boolean) => void }) {
+type BodyProps = { onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; onRefreshResult?: (fresh: boolean) => void };
+type Props = BodyProps & { open: boolean };
+
+export function RecordPaymentDialog({ open, onOpenChange, po, onRefreshResult }: Props) {
     return open ? <RecordPaymentDialogBody onOpenChange={onOpenChange} po={po} onRefreshResult={onRefreshResult} /> : null;
 }
 
-function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: { onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; onRefreshResult?: (fresh: boolean) => void }) {
+function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProps) {
     const outcome = useFormPurchaseOrderPayment(po.slug, onRefreshResult);
     const { upload } = useActionPurchaseOrderTermDocument();
     const notify = useSetAtom(notificationAtom);
