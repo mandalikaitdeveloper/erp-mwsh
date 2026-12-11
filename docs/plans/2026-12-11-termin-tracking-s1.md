@@ -163,4 +163,11 @@ Filled by `github-tracking` after the approval.
 | fix | fe r2 | claude:sonnet (FE Mikael, Orca ctx_c2062e6568e0) | `ac07eae01` → `e0fb40797` | test:ui 822, web gate 4775, greps 0 | succeeded | `/tmp/purchase-termin-tracking/report-fefix2-4.txt` |
 | review-CODE | fe r3 | codex:gpt-6-luna medium (cli, slice fe1) | `e0fb40797` | delta | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-code-fe-r3.md` |
 | self-review FE | T16 | claude:sonnet (FE Mikael) | `e0fb40797` | frontend-security-review | pass | security evidence Status PASS; CODE fe APPROVED |
+| execute | T7–T11 | claude:sonnet (BE Mikael, Orca ctx_b358bbc99d56) | `5ea4a77aa` → `db488692e` | scoped purchase tests, full parallel suite 9968 pass, api gate | checkpoint | `/tmp/purchase-termin-tracking/report-be-5.txt`; security 4 low; `apps/api/src/test/setup.ts` outside ownership accepted (L144) |
+| continuation | be security | claude:sonnet (BE Mikael, Orca ctx_76d59f6a08df) | `db488692e` → `851cca998` | BE-SEC-02 fixed; 01, 03, 04 risk accepted; api gate, purchase tests 1449, shared 2410, parity, check:security PASS | succeeded | `docs/reviews/2026-12-11-termin-tracking-s1-be-security.md` |
+| verify | be | claude:opus-5-5 (orchestrator) | `851cca998` | `bun run --cwd apps/api test src/test/purchase/po/payment/` | 0 | 75 pass |
+| review-CODE | be r1 | codex:gpt-6-luna medium (cli, slices be1–be5; be1 and be5 rerun) | `851cca998` | `codex exec -s read-only` | REVISE (1 medium, 3 low) | `docs/reviews/2026-12-11-termin-tracking-code-be-r1.md` |
+| fix | be r1 | claude:sonnet (BE Mikael, Orca ctx_3c8c69f6ae1f) | `851cca998` → `78d5a06a2` | api gate, purchase tests 1455, check:security PASS | succeeded | `/tmp/purchase-termin-tracking/report-befix1.txt` |
+| review-CODE | be r2 | codex:gpt-6-luna medium (cli) | `78d5a06a2` | delta | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-code-be-r2.md` |
+| self-review BE | T11 | claude:sonnet (BE Mikael) | `78d5a06a2` | backend-security-review | pass | security evidence Status PASS; CODE be APPROVED |
 
