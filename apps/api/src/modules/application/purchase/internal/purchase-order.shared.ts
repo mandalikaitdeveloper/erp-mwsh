@@ -584,6 +584,7 @@ export type LockedPurchaseOrderRow = {
     exchange_rate_history_id: string | null;
     version: number;
     po_date: Date;
+    created_at: Date;
     expected_delivery_date: Date | null;
     notes: string | null;
     total_amount: Prisma.Decimal;
@@ -626,7 +627,7 @@ export type LockedPurchaseOrderItemRow = {
 
 const PURCHASE_ORDER_COLUMNS = `
     po.id, po.slug, po.po_number, po.supplier_id, po.source, po.status, po.currency,
-    exchange_rate, exchange_rate_date, po.exchange_rate_history_id, version, po_date, expected_delivery_date,
+    exchange_rate, exchange_rate_date, po.exchange_rate_history_id, version, po_date, po.created_at, expected_delivery_date,
     notes, total_amount, total_amount_idr, ordered_by, ordered_at,
     po.cancelled_by, po.cancelled_at, po.subtotal_amount, po.subtotal_amount_idr,
     po.supplier_payable_amount, po.supplier_payable_amount_idr,
