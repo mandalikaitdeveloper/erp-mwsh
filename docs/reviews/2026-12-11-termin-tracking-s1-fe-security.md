@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po (payment dialogs, payment history, term
 Skill: frontend-security-review
 Findings: 3 found, 0 high, 0 medium, 3 low. F1 and F2 fixed in df98bc461; F3 rejected with evidence. 0 open. F1 `FD05` deprecated `fetchQuery`; F2 UX over-limit check on floats; F3 document term chosen by a response diff.
 Remediation: F1 `queryClient.query` in both hooks and two tests; F2 over-limit message from `paymentUnallocatedAmount` (shared allocation, decimal strings); F3 no change, comment added (see dispositions).
-Re-review: after df98bc461: `bun run --cwd apps/web gate` exit 0 (conventions 0 error, arch 11 pass, tsc, test:logic 492 files 4772 tests). `test:ui src/test/purchase/po` exit 0 (59 files, 813 tests). `verify-greps.ts --include-ui` exit 0 (no hit, 1576 added lines). `check:parity` exit 0. `bun run check:security -- --base cedb25ccb --head HEAD` prints `security-quality: PASS`.
+Re-review: after 343a4ff79 (CODE r1 fixes: VALIDATION_ERROR left the payment post-replay codes, dropzone locked while busy or uncertain): `bun run --cwd apps/web gate` exit 0 (conventions 0 error, arch 11 pass, tsc, test:logic 492 files 4775 tests). `test:ui src/test/purchase/po` exit 0 (59 files, 821 tests). `verify-greps.ts --include-ui` exit 0 (no hit, 1726 added lines). `check:parity` exit 0. `bun run check:security -- --base cedb25ccb --head HEAD` exit 0, prints `security-quality: PASS`.
 Status: PASS
 Date: 2026-12-11
 Diff: `git diff 5ea4a77aa..HEAD -- apps/web/` (contract SHA 250939525, fork 5ea4a77aa; T13 83c2387fd, T14 3c8a9bfc8, T15 c73c37bb5, fix 4a4f9c7ae)
