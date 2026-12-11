@@ -97,8 +97,9 @@ export const recordPurchaseOrderPayment = async (
     body: RecordPaymentInput,
     actor: RequestUser,
     actorEmail: string,
-): Promise<{ data: ResponsePurchaseOrderDTO; replayed: boolean }> => {
+): Promise<{ data: ResponsePurchaseOrderDTO; replayed: boolean; started_production: number }> => {
     let replayed = false;
+    let startedProduction = 0;
     let recorded: { slug: string; first_term_slug: string | null } | undefined;
     await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
@@ -164,11 +165,11 @@ export const recordPurchaseOrderPayment = async (
         });
         // BR15: the first active payment of the PO starts production (a replay returned above; a cancel never calls this).
         if (payments.length === 0) {
-            await startProductionOnFirstPayment(tx, { po, payment: { slug: payment.slug, paid_on: paidOn }, actor: { id: actor.id, email: actorEmail } });
+            startedProduction = await startProductionOnFirstPayment(tx, { po, payment: { slug: payment.slug, paid_on: paidOn }, actor: { id: actor.id, email: actorEmail } });
         }
     }, PAYMENT_TX).catch(rethrowMapped);
     const detail = await resolveDetail(slug, actor, false);
-    return { data: recorded === undefined ? detail : { ...detail, recorded_payment: recorded }, replayed };
+    return { data: recorded === undefined ? detail : { ...detail, recorded_payment: recorded }, replayed, started_production: startedProduction };
 };
 
 /**
