@@ -222,7 +222,7 @@ describe("request log omits tracking mutation bodies (S03)", () => {
 });
 
 describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
-    test("the application exposes exactly the eleven documented tracking routes and no export or report route on any method", () => {
+    test("the application exposes exactly the twelve documented tracking routes and no export or report route on any method", () => {
         // Hono lists one entry per handler of a route (guards, validators, handler); the set is the distinct routes.
         const entries = app.routes
             .filter((route) => route.path.startsWith("/api/app/purchase/tracking"))
@@ -239,6 +239,7 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
             "GET /:poSlug/changes",
             "GET /:poSlug/shipments",
             "GET /:poSlug/shipments/:shipmentSlug",
+            "GET /deliveries",
             "GET /destination-warehouses",
             "GET /production-items",
             "PATCH /:poSlug/remark",
@@ -260,12 +261,12 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
 });
 
 describe("route registration structure (BSEC001)", () => {
-    test("each of the eleven registrations names its own guards; writes order read, write, limit, then validation (a shipment save: param, upload guard, limit)", async () => {
+    test("each of the twelve registrations names its own guards; writes order read, write, limit, then validation (a shipment save: param, upload guard, limit)", async () => {
         const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.route.ts", import.meta.url)).text();
         const chain = source.slice(source.indexOf("new Hono<"));
         const registrations = chain.split(/\n\s*\.(?=(?:get|put|post|patch)\()/).slice(1);
 
-        expect(registrations).toHaveLength(11);
+        expect(registrations).toHaveLength(12);
         for (const registration of registrations) {
             const method = registration.slice(0, registration.indexOf("("));
             // The destination lookup is gated by the keys of a save with documents, not the tracking read key (BR12, AC29).
@@ -293,7 +294,7 @@ describe("route registration structure (BSEC001)", () => {
                 expect(registration).not.toContain('validate("json"');
             }
         }
-        expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(7);
+        expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(8);
         // The day helper keeps the import used by the shared fixtures of this folder.
         expect(day("2026-01-01").toISOString()).toStartWith("2026-01-01");
     });

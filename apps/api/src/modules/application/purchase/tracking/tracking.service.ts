@@ -6,6 +6,7 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError
 import { IDEMPOTENCY_CONFLICT_MESSAGE, hashRequest } from "../../../../lib/idempotency.js";
 import { listDestinationWarehouseOptions } from "../../qc/internal/destination-warehouse.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { escapeLike } from "../../../../lib/sql-like.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
     PURCHASE_ORDER_PERMISSIONS,
@@ -41,6 +42,7 @@ import {
     ResponsePurchaseTrackingRemarkSchema,
     ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
+    type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
@@ -49,6 +51,8 @@ import {
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingChangeListDTO,
+    type ResponsePurchaseTrackingDeliveryDTO,
+    type ResponsePurchaseTrackingDeliveryListDTO,
     type ResponsePurchaseTrackingDestinationWarehouseListDTO,
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
@@ -406,6 +410,90 @@ export const listProductionItems = async (
                 supplier_count: totals.supplier_count,
                 outstanding_by_unit: (totals.by_unit ?? []).map((entry) => ({ unit: entry.unit, qty: new Prisma.Decimal(entry.qty).toFixed() })),
             },
+        };
+    });
+};
+
+// ─── Deliveries (PO Delivery; BR25) ───────────────────────────────────────────
+// Both dates are UTC-midnight calendar days, so the division is exact.
+const daysBetween = (later: Date, earlier: Date): number => (later.getTime() - earlier.getTime()) / MS_PER_DAY;
+
+/** BR25 status and late days of one shipment. Late days: ATA − ETA with an ATA, today − ETA without; 0 when on time; null without ETA. */
+const deliveryFlags = (
+    row: { shipped_on: Date | null; eta_date: Date | null; arrived_on: Date | null },
+    today: Date,
+): Pick<ResponsePurchaseTrackingDeliveryDTO, "status" | "late_days"> => {
+    const lateDays = row.eta_date === null ? null : Math.max(0, daysBetween(row.arrived_on ?? today, row.eta_date));
+    if (row.arrived_on !== null) return { status: "ARRIVED", late_days: lateDays };
+    if (row.shipped_on === null) return { status: "NOT_SHIPPED", late_days: lateDays };
+    return { status: lateDays !== null && lateDays > 0 ? "LATE" : "IN_TRANSIT", late_days: lateDays };
+};
+
+/**
+ * One row per shipment of the PO in the tracking scope. The tab, the search, the page and its count come from one snapshot.
+ * The category scope applies before the page and the count (S01, S05, AB4).
+ */
+export const listDeliveries = async (
+    query: QueryPurchaseTrackingDeliveryDTO,
+    actor: Actor,
+    now: Date = new Date(),
+): Promise<ResponsePurchaseTrackingDeliveryListDTO> => {
+    const categories = readableCategories(actor);
+    const { skip, take } = GetPagination(query.page, query.take);
+    const scoped = query.category ? categories.filter((category) => category === query.category) : categories;
+    // A valid category filter outside the actor's scope is an empty list, not an error.
+    if (scoped.length === 0) return { items: [], total: 0, page: query.page, take };
+    const inTransit = query.tab === "in_transit";
+    const where: Prisma.PurchaseTrackingShipmentWhereInput = {
+        po: { status: { in: [...PURCHASE_TRACKING_STATUS] }, supplier: supplierCategoryWhere(scoped) },
+        ...(inTransit && { shipped_on: { not: null }, arrived_on: null }),
+        // Prisma `contains` does not escape `%` and `_`: the term is escaped so it matches as plain text.
+        ...(query.search && {
+            OR: [
+                { reference: { contains: escapeLike(query.search), mode: "insensitive" } },
+                { po: { po_number: { contains: escapeLike(query.search), mode: "insensitive" } } },
+            ],
+        }),
+    };
+    const orderBy: Prisma.PurchaseTrackingShipmentOrderByWithRelationInput[] = inTransit
+        ? [{ eta_date: { sort: "asc", nulls: "last" } }, { id: "asc" }]
+        : [{ created_at: "desc" }, { id: "desc" }];
+    const today = jakartaDay(now);
+    return readSnapshot(async (db) => {
+        const rows = await db.purchaseTrackingShipment.findMany({
+            where,
+            orderBy,
+            skip,
+            take,
+            select: {
+                slug: true, transport_method: true, reference: true, shipped_on: true, eta_date: true, transit_days: true, arrived_on: true,
+                po: { select: { slug: true, po_number: true, status: true, supplier: { select: { slug: true, name: true, source: true, is_fragrance: true } } } },
+                _count: { select: { items: true } },
+            },
+        });
+        const total = await db.purchaseTrackingShipment.count({ where });
+        return {
+            items: rows.map((row): ResponsePurchaseTrackingDeliveryDTO => ({
+                slug: row.slug,
+                transport_method: row.transport_method,
+                reference: row.reference,
+                shipped_on: row.shipped_on,
+                eta_date: row.eta_date,
+                transit_days: row.transit_days,
+                arrived_on: row.arrived_on,
+                po: {
+                    slug: row.po.slug,
+                    po_number: row.po.po_number,
+                    category: derivePurchaseOrderCategory(row.po.supplier),
+                    status: row.po.status as ResponsePurchaseTrackingDeliveryDTO["po"]["status"],
+                    supplier: { slug: row.po.supplier.slug, name: row.po.supplier.name },
+                },
+                item_count: row._count.items,
+                ...deliveryFlags(row, today),
+            })),
+            total,
+            page: query.page,
+            take,
         };
     });
 };

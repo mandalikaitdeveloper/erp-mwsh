@@ -11,6 +11,7 @@ import {
     ParamPurchaseTrackingProductionSchema,
     ParamPurchaseTrackingShipmentSchema,
     QueryPurchaseTrackingChangeSchema,
+    QueryPurchaseTrackingDeliverySchema,
     QueryPurchaseTrackingProductionItemSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
@@ -22,6 +23,7 @@ import {
     detailHandler,
     listChangesHandler,
     listHandler,
+    listDeliveriesHandler,
     listDestinationWarehousesHandler,
     listProductionItemsHandler,
     listShipmentsHandler,
@@ -65,6 +67,12 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         requirePerm(PERMISSIONS.purchase.trackingRead),
         validate("query", QueryPurchaseTrackingProductionItemSchema, 400),
         listProductionItemsHandler,
+    )
+    .get(
+        "/deliveries",
+        requirePerm(PERMISSIONS.purchase.trackingRead),
+        validate("query", QueryPurchaseTrackingDeliverySchema, 400),
+        listDeliveriesHandler,
     )
     .get(
         "/:poSlug",
