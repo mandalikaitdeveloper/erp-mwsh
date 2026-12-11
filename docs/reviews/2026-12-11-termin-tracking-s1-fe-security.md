@@ -2,13 +2,13 @@
 
 Scope: apps/web/src/features/purchase/po (payment dialogs, payment history, terms card, po.service, use.po, amend term lock), apps/web/src/test/purchase/po (route `apps/web/src/app/(application)/purchase/po/$slug` unchanged)
 Skill: frontend-security-review
-Findings: 3 found, 0 high, 0 medium, 3 low (all proposed, none fixed in this launch). F1 `FD05` deprecated `fetchQuery`; F2 UX over-limit check on floats; F3 document term chosen by a response diff.
-Remediation: proposed fixes per finding below. None applied: this launch ends at the security checkpoint.
-Re-review: `bun run check:security -- --base cedb25ccb --head HEAD` prints `security-quality: PASS (57 changed files, 1 security scope(s))`. `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` before the fixes exits 1 with the 3 FD05 hits of F1 only (no other hit in 1531 added lines). `bun run --cwd apps/web check` exit 0 (conventions 0 error, arch 11 passed, typecheck 0). `bun run --cwd apps/web test:logic src/test/purchase/po` 72 files, 760 tests pass. `bun run --cwd apps/web test:ui src/test/purchase/po` 59 files, 811 tests pass. `bun run check:parity` 0 error, 0 warn.
+Findings: 3 found, 0 high, 0 medium, 3 low. F1 and F2 fixed in df98bc461; F3 rejected with evidence. 0 open. F1 `FD05` deprecated `fetchQuery`; F2 UX over-limit check on floats; F3 document term chosen by a response diff.
+Remediation: F1 `queryClient.query` in both hooks and two tests; F2 over-limit message from `paymentUnallocatedAmount` (shared allocation, decimal strings); F3 no change, comment added (see dispositions).
+Re-review: after df98bc461: `bun run --cwd apps/web gate` exit 0 (conventions 0 error, arch 11 pass, tsc, test:logic 492 files 4772 tests). `test:ui src/test/purchase/po` exit 0 (59 files, 813 tests). `verify-greps.ts --include-ui` exit 0 (no hit, 1576 added lines). `check:parity` exit 0. `bun run check:security -- --base cedb25ccb --head HEAD` prints `security-quality: PASS`.
 Status: PASS
 Date: 2026-12-11
 Diff: `git diff 5ea4a77aa..HEAD -- apps/web/` (contract SHA 250939525, fork 5ea4a77aa; T13 83c2387fd, T14 3c8a9bfc8, T15 c73c37bb5, fix 4a4f9c7ae)
-Outcome: checkpoint (findings are proposed, not fixed, in this launch). `Status: PASS` means no high or medium finding is open; the 3 low findings wait for the continuation launch.
+Outcome: succeeded (continuation launch applied the accepted dispositions).
 
 ## Entry points reviewed: 5
 
@@ -25,14 +25,17 @@ Outcome: checkpoint (findings are proposed, not fixed, in this launch). `Status:
 1. **apps/web/src/features/purchase/po/use.po.ts:613 — deprecated `queryClient.fetchQuery` (FD05)** · 🟡 low
    Evidence: `verify-greps.ts --include-ui` [6d] reports `use.po.ts:613` and `use.po.test.tsx:405`, `:437`. The cancel hook `refreshAfterConflict` (`use.po.ts`, copied from the removed pay-term hook) uses the same call.
    Risk: style and upgrade break only; no security impact. The `frontend-verify` grep is red until fixed.
+   Disposition: accepted, fixed in df98bc461. `verify-greps.ts --include-ui` exits 0 (no hit in 1576 added lines).
    Proposed fix: replace `queryClient.fetchQuery(poQueries.detail(slug))` with `queryClient.query(poQueries.detail(slug))` in both hooks and `qc.fetchQuery` with `qc.query` in the two tests; run `use.po.test.tsx` again.
 2. **apps/web/src/features/purchase/po/components/payment/record-payment-dialog.tsx:98 — over-limit pre-check compares floats (FF05, FA01)** · 🟡 low
    Evidence: `Math.round(Number(amount) * 100) > Math.round(remaining * 100)`. Above about 9×10^13 the double loses cents. The default date bound `todayInJakarta()` reads the device clock.
    Risk: UX only. A wrong pre-check shows a wrong field message or sends an amount that the server refuses with 422 at `amount`, which the dialog maps to the field. The server is the authority (BR3); no bypass.
+   Disposition: accepted, fixed in df98bc461. The float check is gone; `paymentUnallocatedAmount` (payment-preview.ts) reads `unallocated_amount` of the shared allocation. The 422 mapping stays the authority. UI test: 3.000,01 against 3.000.
    Proposed fix: compare the decimal strings with the shared decimal helper (the allocation already gives `unallocated_amount`: show the message when `buildPaymentPreview` finds money above the remaining payable), or drop the client pre-check and show the 422 message.
 3. **apps/web/src/features/purchase/po/components/payment/record-payment-dialog.tsx:35 — the document goes to the first term whose `paid_amount` grew between two PO snapshots (FS09, FD09)** · 🟡 low
    Evidence: `firstTouchedTerm(before, after)` diffs the PO the dialog opened with against the saved response. A payment of another user that lands between the two snapshots can move a term of the same PO.
    Risk: a supporting document attached to the wrong term of the same PO. The upload still passes the server permission and version checks; no cross-PO or cross-user data exposure.
+   Disposition: rejected with evidence. The record call sends `expected_version` of the snapshot the dialog opened with. Any other payment in between bumps the version and the server answers 409, so a saved response differs from that snapshot only by this payment. A comment at `record-payment-dialog.tsx` (`firstTouchedTerm`) states this; code kept, fixed in df98bc461 (comment only).
    Proposed fix: let the contract return the slug of the first term that the new payment closed or paid (or the payment slug), and upload to that term. Until then, keep the diff and show the term number in the success text ("Dokumen diunggah ke Termin n").
 
 ## Checked, no issue
