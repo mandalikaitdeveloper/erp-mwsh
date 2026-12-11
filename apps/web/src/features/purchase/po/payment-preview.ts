@@ -1,4 +1,4 @@
-import { allocatePurchaseOrderPayments, type AllocationPaymentInput } from "@erp/shared/purchase/po/payment/payment-allocation";
+import { allocatePurchaseOrderPayments, type AllocationPaymentInput, type AllocationResult } from "@erp/shared/purchase/po/payment/payment-allocation";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatCurrencyAmount } from "@/lib/utils/currency";
 
@@ -8,12 +8,10 @@ const minor = (value: string): number => Math.round(Number(value) * 100);
 const day = (value: Date | string): string => (typeof value === "string" ? value : value.toISOString()).slice(0, 10);
 const instant = (value: Date | string): string => (typeof value === "string" ? value : value.toISOString());
 
-/**
- * `Pratinjau alokasi`: the shared allocation run on the loaded terms with the new payment added. Display only; the
- * server result decides (FA01). Returns `null` while the ledger fields are not loaded, for an empty or too large amount,
- * and for data the allocation refuses.
- */
-export function buildPaymentPreview(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string, nowIso: string): PaymentPreviewRow[] | null {
+type PaymentRun = { before: AllocationResult; after: AllocationResult };
+
+/** Runs the shared allocation without and with the new payment. `null` while the ledger is not loaded or the input is refused. */
+function runAllocation(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string, nowIso: string): PaymentRun | null {
     const terms = po.payment_terms ?? [];
     if (terms.length === 0 || po.payments === undefined || Number.isNaN(Number(amount)) || amount.trim() === "") return null;
     const termInputs = terms.map((term) => ({ key: term.slug, planned_amount: term.planned_amount, planned_amount_idr: term.planned_amount_idr }));
@@ -32,23 +30,40 @@ export function buildPaymentPreview(po: ResponsePurchaseOrderDTO, amount: string
         exchange_rate: po.exchange_rate.toFixed(6),
     };
     try {
-        const before = allocatePurchaseOrderPayments({ ...base, payments: existing });
-        const after = allocatePurchaseOrderPayments({ ...base, payments: [...existing, added] });
-        if (minor(after.unallocated_amount) > 0) return null;
-        const money = (cents: number): string => formatCurrencyAmount(cents / 100, po.currency);
-        const rows: PaymentPreviewRow[] = [];
-        after.terms.forEach((term, index) => {
-            const prior = before.terms[index]!;
-            const paidDelta = minor(term.paid_amount) - minor(prior.paid_amount);
-            const amountDelta = minor(term.amount) - minor(prior.amount);
-            let text: string | null = null;
-            if (paidDelta > 0 && term.closed) text = `${money(paidDelta)} → Lunas${amountDelta < 0 ? `, termin menjadi ${money(minor(term.amount))}` : ""}`;
-            else if (paidDelta > 0) text = `${money(paidDelta)} → Dibayar Sebagian, sisa ${money(minor(term.amount) - minor(term.paid_amount))}`;
-            else if (amountDelta > 0) text = `bertambah ${money(amountDelta)} dari termin sebelumnya, menjadi ${money(minor(term.amount))}`;
-            if (text !== null) rows.push({ key: term.key, label: `Termin ${index + 1}`, text });
-        });
-        return rows;
+        return {
+            before: allocatePurchaseOrderPayments({ ...base, payments: existing }),
+            after: allocatePurchaseOrderPayments({ ...base, payments: [...existing, added] }),
+        };
     } catch {
         return null;
     }
+}
+
+/** Money of the new payment that no open term can take, as a decimal string (`0.00` when it all fits). `null` when it cannot be computed. */
+export function paymentUnallocatedAmount(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string, nowIso: string): string | null {
+    return runAllocation(po, amount, paidOn, nowIso)?.after.unallocated_amount ?? null;
+}
+
+/**
+ * `Pratinjau alokasi`: the shared allocation run on the loaded terms with the new payment added. Display only; the
+ * server result decides (FA01). Returns `null` while the ledger fields are not loaded, for an empty or too large amount,
+ * and for data the allocation refuses.
+ */
+export function buildPaymentPreview(po: ResponsePurchaseOrderDTO, amount: string, paidOn: string, nowIso: string): PaymentPreviewRow[] | null {
+    const run = runAllocation(po, amount, paidOn, nowIso);
+    if (run === null || minor(run.after.unallocated_amount) > 0) return null;
+    const { before, after } = run;
+    const money = (cents: number): string => formatCurrencyAmount(cents / 100, po.currency);
+    const rows: PaymentPreviewRow[] = [];
+    after.terms.forEach((term, index) => {
+        const prior = before.terms[index]!;
+        const paidDelta = minor(term.paid_amount) - minor(prior.paid_amount);
+        const amountDelta = minor(term.amount) - minor(prior.amount);
+        let text: string | null = null;
+        if (paidDelta > 0 && term.closed) text = `${money(paidDelta)} → Lunas${amountDelta < 0 ? `, termin menjadi ${money(minor(term.amount))}` : ""}`;
+        else if (paidDelta > 0) text = `${money(paidDelta)} → Dibayar Sebagian, sisa ${money(minor(term.amount) - minor(term.paid_amount))}`;
+        else if (amountDelta > 0) text = `bertambah ${money(amountDelta)} dari termin sebelumnya, menjadi ${money(minor(term.amount))}`;
+        if (text !== null) rows.push({ key: term.key, label: `Termin ${index + 1}`, text });
+    });
+    return rows;
 }

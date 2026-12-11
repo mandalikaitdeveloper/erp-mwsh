@@ -610,7 +610,7 @@ export function useFormPurchaseOrderPayment(slug: string, onRefreshResult?: (fre
     const refreshOn409 = useCallback((error: unknown): void => {
         if (error instanceof ApiClientError && error.status === 409) {
             void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
-            void queryClient.fetchQuery(poQueries.detail(slug)).catch(() => undefined);
+            void queryClient.query(poQueries.detail(slug)).catch(() => undefined);
         }
     }, [queryClient, slug]);
     const { submit: submitOutcome, resend: resendOutcome } = outcome;
@@ -631,7 +631,7 @@ export function useActionPurchaseOrderPaymentCancel() {
     const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
     const refreshAfterConflict = useCallback(async (slug: string): Promise<ResponsePurchaseOrderDTO> => {
         await queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
-        return queryClient.fetchQuery(poQueries.detail(slug));
+        return queryClient.query(poQueries.detail(slug));
     }, [queryClient]);
     const cancelPayment = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; paymentSlug: string; body: RequestPurchaseOrderPaymentCancelDTO }>({
         mutationFn: ({ slug, paymentSlug, body }) => poService.cancelPurchaseOrderPayment(slug, paymentSlug, body),

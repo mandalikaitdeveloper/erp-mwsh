@@ -402,7 +402,7 @@ describe("useFormPurchaseOrderPayment", () => {
     test("sends the body with a UUID idempotency key and refreshes the detail on success", async () => {
         recordPurchaseOrderPaymentMock.mockResolvedValue({ slug: "po-a", version: 4 });
         const { qc, result } = setup();
-        await qc.fetchQuery(poQueries.detail("po-a"));
+        await qc.query(poQueries.detail("po-a"));
         detailMock.mockClear();
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
@@ -434,7 +434,7 @@ describe("useFormPurchaseOrderPayment", () => {
         recordPurchaseOrderPaymentMock.mockResolvedValue({ slug: "po-a", version: 4 });
         const onRefreshResult = vi.fn();
         const { qc, result } = setup(onRefreshResult);
-        await qc.fetchQuery(poQueries.detail("po-a"));
+        await qc.query(poQueries.detail("po-a"));
         detailMock.mockRejectedValue(new Error("offline"));
 
         await act(async () => { await result.current.submit({ body: PAYMENT_BODY }); });

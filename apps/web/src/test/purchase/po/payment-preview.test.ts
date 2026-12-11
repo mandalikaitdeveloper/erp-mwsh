@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildPaymentPreview } from "@/features/purchase/po/payment-preview";
+import { buildPaymentPreview, paymentUnallocatedAmount } from "@/features/purchase/po/payment-preview";
 import { buildLedgerPurchaseOrder, buildPurchaseOrder } from "./fixtures";
 
 const terms = [{ amount: 1000 }, { amount: 1000 }, { amount: 1000 }];
@@ -60,5 +60,17 @@ describe("buildPaymentPreview (shared allocation, display only)", () => {
         expect(buildPaymentPreview(po, "3000.01", "2027-03-05", NOW)).toBeNull();
         expect(buildPaymentPreview(po, "", "2027-03-05", NOW)).toBeNull();
         expect(buildPaymentPreview(buildPurchaseOrder({ status: "ORDERED" }), "100", "2027-03-05", NOW)).toBeNull();
+    });
+});
+
+describe("paymentUnallocatedAmount (decimal strings, AC5)", () => {
+    const po = buildLedgerPurchaseOrder({ terms });
+    test("is 0.00 up to the remaining payable and the excess above it", () => {
+        expect(paymentUnallocatedAmount(po, "3000", "2027-03-05", NOW)).toBe("0.00");
+        expect(paymentUnallocatedAmount(po, "3000.01", "2027-03-05", NOW)).toBe("0.01");
+    });
+    test("is null while the ledger is not loaded or the amount is empty", () => {
+        expect(paymentUnallocatedAmount(buildPurchaseOrder({ status: "ORDERED" }), "100", "2027-03-05", NOW)).toBeNull();
+        expect(paymentUnallocatedAmount(po, "", "2027-03-05", NOW)).toBeNull();
     });
 });

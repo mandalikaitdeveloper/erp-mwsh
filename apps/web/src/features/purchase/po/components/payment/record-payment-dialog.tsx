@@ -20,7 +20,7 @@ import { notificationAtom } from "@/shared/store";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { poFailureMessage, poOutcomeDescription } from "../../po-command-outcome";
 import { PaymentFormSchema, parsePaymentAmount, toPaymentRequest, todayInJakarta, type PaymentFormValues } from "../../payment-form.schema";
-import { buildPaymentPreview } from "../../payment-preview";
+import { buildPaymentPreview, paymentUnallocatedAmount } from "../../payment-preview";
 import { poPermission } from "../../po-permissions";
 import { defaultTermDocumentTitle } from "../../term-document-files";
 import { useActionPurchaseOrderTermDocument, useFormPurchaseOrderPayment } from "../../use.po";
@@ -31,7 +31,11 @@ const NO_DUPLICATE = "Pembayaran tidak akan tercatat dua kali.";
 const formatRemaining = (value: number): string => value.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const toInputText = (value: number): string => value.toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
-/** The first term whose paid amount grew in the saved PO: the term that receives the optional document. */
+/**
+ * The first term whose paid amount grew in the saved PO: the term that receives the optional document. The record call
+ * sends `expected_version` of the snapshot the dialog opened with. Any other payment in between bumps the version and the
+ * server answers 409, so a saved response differs from that snapshot only by this payment.
+ */
 function firstTouchedTerm(before: ResponsePurchaseOrderDTO, after: ResponsePurchaseOrderDTO): string | null {
     const prior = new Map((before.payment_terms ?? []).map((term) => [term.slug, term.paid_amount ?? 0]));
     return (after.payment_terms ?? []).find((term) => (term.paid_amount ?? 0) > (prior.get(term.slug) ?? 0))?.slug ?? null;
@@ -95,7 +99,9 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: { onOpen
     const save = form.handleSubmit(async (values) => {
         setMessage(null);
         const amount = parsePaymentAmount(values.amount);
-        if (amount !== null && remaining !== undefined && Math.round(Number(amount) * 100) > Math.round(remaining * 100)) {
+        // The shared allocation (decimal strings) tells whether money stays above the remaining payable; the 422 stays the authority.
+        const unallocated = amount === null ? null : paymentUnallocatedAmount(po, amount, values.paid_on, new Date().toISOString());
+        if (remaining !== undefined && unallocated !== null && /[1-9]/.test(unallocated)) {
             form.setError("amount", { type: "validate", message: `Nominal melebihi sisa pembayaran PO (${formatRemaining(remaining)})` });
             return;
         }

@@ -120,6 +120,17 @@ describe("RecordPaymentDialog save", () => {
         expect(submit).not.toHaveBeenCalled();
     });
 
+    test("AC5: 3.000,01 against a remaining payable of 3.000 shows the field error and sends nothing", async () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({ terms: [{ amount: 1000 }, { amount: 1000 }, { amount: 1000 }] }) });
+        type("3.000,01");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Nominal melebihi sisa pembayaran PO (3.000,00)")).toBeDefined();
+        expect(submit).not.toHaveBeenCalled();
+        type("3.000");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    });
+
     test("AC5: a 422 detail of the server lands at Nominal", async () => {
         const error = new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["amount"], message: "Nominal melebihi sisa pembayaran PO (2.400,00)" }] });
         outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k1", error, attempt: {} } };
