@@ -473,6 +473,21 @@ describe("useFormPurchaseOrderPayment", () => {
         expect(third).toEqual(first);
     });
 
+    test("a resend refused with PURCHASE_ORDER_INVALID_STATUS keeps the uncertain state (FS12)", async () => {
+        recordPurchaseOrderPaymentMock
+            .mockRejectedValueOnce(lostAnswer())
+            .mockRejectedValueOnce(new ApiClientError(422, "PO tidak dapat dibayar", { code: "PURCHASE_ORDER_INVALID_STATUS" }));
+        const { result } = setup();
+
+        await act(async () => { await result.current.submit({ body: PAYMENT_BODY }).catch(() => undefined); });
+        await waitFor(() => expect(result.current.status).toBe("uncertain"));
+        await act(async () => { await result.current.resend().catch(() => undefined); });
+
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.postReplayRejection).toBeNull();
+        expect(result.current.canResend).toBe(true);
+    });
+
     test("a changed PO identity before Kirim Ulang sends no request", async () => {
         recordPurchaseOrderPaymentMock.mockRejectedValueOnce(lostAnswer());
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
