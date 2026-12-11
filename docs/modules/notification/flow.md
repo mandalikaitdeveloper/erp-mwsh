@@ -76,4 +76,4 @@ shows the current state.
 
 | Name | Queue | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| `notifyAccounts` (lib helper, no job) | none | new payment in `recordPurchaseOrderPayment` | PO row lock of the caller; `@@unique([account_id, payment_id, type])` | none: it commits or rolls back with the payment | planned |
+| `notifyAccounts` (lib helper, no job) | none | new payment in `recordPurchaseOrderPayment` | PO row lock of the caller; `@@unique([account_id, payment_id, type])` | none: it commits or rolls back with the payment | implemented |
