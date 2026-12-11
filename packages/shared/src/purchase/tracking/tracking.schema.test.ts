@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { PurchaseTrackingProductionStage, PurchaseTrackingProductionStageEnumSchema } from "../../enums.js";
 import { PERMISSIONS } from "../../rbac/permissions.js";
 import {
@@ -10,8 +11,16 @@ import {
   PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
   PURCHASE_TRACKING_CHANGE_TARGET,
   PURCHASE_TRACKING_ERROR_CODE,
+  PURCHASE_TRACKING_CHANGE_OPERATION,
+  PURCHASE_TRACKING_DELIVERY_STATUS,
+  PURCHASE_TRACKING_DELIVERY_TAB,
+  PURCHASE_TRACKING_TIMELINE_STATUS,
   QueryPurchaseTrackingChangeSchema,
+  QueryPurchaseTrackingDeliverySchema,
+  QueryPurchaseTrackingProductionItemSchema,
   QueryPurchaseTrackingSchema,
+  ResponsePurchaseTrackingDeliveryListSchema,
+  ResponsePurchaseTrackingProductionItemListSchema,
   QueryPurchaseTrackingShipmentSchema,
   RequestPurchaseTrackingProductionBaseSchema,
   RequestPurchaseTrackingProductionSchema,
@@ -750,5 +759,140 @@ describe("shipment arrival in one form: response additions (N2)", () => {
     expect(parsed.remark?.text).toBe("Menunggu dokumen");
     expect(ResponsePurchaseTrackingRowSchema.parse({ ...row, remark: null }).remark).toBeNull();
     expect(ResponsePurchaseTrackingDetailSchema.shape.remark.safeParse(remark).success).toBe(true);
+  });
+});
+
+describe("termin-tracking S2 and S3 contract lock", () => {
+  const production = { idempotency_key: KEY, expected_revision: 0, stage: "IN_PRODUCTION" };
+  const shipment = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-1", quantity: 10 }] };
+
+  test("registry gains AUTO_START and the three S3 enums", () => {
+    expect([...PURCHASE_TRACKING_CHANGE_OPERATION]).toEqual(["SET", "CREATE", "UPDATE", "AUTO_START"]);
+    expect([...PURCHASE_TRACKING_TIMELINE_STATUS]).toEqual(["FINISHED", "OVERDUE", "NOT_STARTED", "NEAR_FINISH", "FOLLOW_UP", "IN_PRODUCTION"]);
+    expect([...PURCHASE_TRACKING_DELIVERY_TAB]).toEqual(["in_transit", "all"]);
+    expect([...PURCHASE_TRACKING_DELIVERY_STATUS]).toEqual(["NOT_SHIPPED", "IN_TRANSIT", "LATE", "ARRIVED"]);
+  });
+
+  test("production request: days 1-999 with a start date; planned_finish_date still accepted", () => {
+    const ok = { ...production, planned_start_date: "2027-03-05", production_days: 30 };
+    expect(RequestPurchaseTrackingProductionSchema.safeParse(ok).success).toBe(true);
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...ok, production_days: 1 }).success).toBe(true);
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...ok, production_days: 999 }).success).toBe(true);
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...ok, production_days: null }).success).toBe(true);
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...production, planned_finish_date: "2027-04-04" }).success).toBe(true);
+  });
+
+  test("AC22: production days 0, 1000, a decimal, or a text are refused", () => {
+    const base = { ...production, planned_start_date: "2027-03-05" };
+    for (const production_days of [0, 1000, 1.5, "30"]) {
+      expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, production_days }).success).toBe(false);
+    }
+    expect(messages(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, production_days: 0 }))).toContain("Hari produksi minimal 1");
+  });
+
+  test("production days without a start date is refused at production_days", () => {
+    const result = RequestPurchaseTrackingProductionSchema.safeParse({ ...production, production_days: 30 });
+    expect(result.success).toBe(false);
+    expect(result.success ? [] : result.error.issues.map((issue) => issue.path.join("."))).toContain("production_days");
+  });
+
+  test("the production base schema takes production_days without a refinement", () => {
+    expect(RequestPurchaseTrackingProductionBaseSchema.safeParse({ ...production, production_days: 30 }).success).toBe(true);
+    expect(() => RequestPurchaseTrackingProductionBaseSchema.omit({ reason: true })).not.toThrow();
+  });
+
+  test("AC30, AC31, AC43: shipment create takes transit days 0-365 with a ship date", () => {
+    const ok = { ...shipment, shipped_on: "2027-03-01", transit_days: 35 };
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse(ok).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...ok, transit_days: 0 }).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...ok, transit_days: 365 }).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...ok, transit_days: null }).success).toBe(true);
+    for (const transit_days of [-1, 366, 1.5]) {
+      expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...ok, transit_days }).success).toBe(false);
+    }
+    const noShipDate = RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, transit_days: 35 });
+    expect(noShipDate.success).toBe(false);
+    expect(noShipDate.success ? [] : noShipDate.error.issues.map((issue) => issue.path.join("."))).toContain("transit_days");
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, eta_date: "2027-04-05" }).success).toBe(true);
+  });
+
+  test("shipment create base schema stays extendable and takes transit_days", () => {
+    expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse({ ...shipment, transit_days: 35 }).success).toBe(true);
+    expect(() => RequestPurchaseTrackingShipmentCreateBaseSchema.extend({ extra: z.string().optional() })).not.toThrow();
+  });
+
+  test("shipment update takes transit days 0-365 and counts it as a change", () => {
+    const base = { idempotency_key: KEY, expected_revision: 1 };
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, transit_days: 10 }).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, transit_days: null }).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, transit_days: 366 }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, transit_days: -1 }).success).toBe(false);
+  });
+
+  test("responses carry the new fields as optional", () => {
+    const row = {
+      po_item_slug: "item-1", stage: "IN_PRODUCTION", planned_start_date: "2027-03-05", planned_finish_date: "2027-04-04",
+      actual_start_date: null, actual_finish_date: null, blocker_note: null, revision: 1, updated_by: "a@test.local", updated_at: "2027-03-05T00:00:00.000Z",
+    };
+    expect(ResponsePurchaseTrackingProductionSchema.safeParse(row).success).toBe(true);
+    const parsed = ResponsePurchaseTrackingProductionSchema.parse({ ...row, production_days: 30, check_required: true });
+    expect(parsed.production_days).toBe(30);
+    expect(parsed.check_required).toBe(true);
+    expect(ResponsePurchaseTrackingProductionSchema.parse({ ...row, production_days: null }).production_days).toBeNull();
+  });
+
+  test("production-items query: default take 50, category, trimmed search, window and unknown keys", () => {
+    expect(QueryPurchaseTrackingProductionItemSchema.parse({})).toEqual({ page: 1, take: 50 });
+    expect(QueryPurchaseTrackingProductionItemSchema.parse({ category: "IMPORT", search: "  rm-1 ", page: "2", take: "100" })).toEqual({
+      category: "IMPORT", search: "rm-1", page: 2, take: 100,
+    });
+    expect(QueryPurchaseTrackingProductionItemSchema.safeParse({ take: "501" }).success).toBe(false);
+    expect(QueryPurchaseTrackingProductionItemSchema.safeParse({ search: "x".repeat(101) }).success).toBe(false);
+    expect(QueryPurchaseTrackingProductionItemSchema.safeParse({ category: "OTHER" }).success).toBe(false);
+    expect(QueryPurchaseTrackingProductionItemSchema.safeParse({ tab: "all" }).success).toBe(false);
+    expect(QueryPurchaseTrackingProductionItemSchema.safeParse({ page: "21", take: "500" }).success).toBe(false);
+  });
+
+  test("deliveries query: tab in_transit by default, take 50, search and category", () => {
+    expect(QueryPurchaseTrackingDeliverySchema.parse({})).toEqual({ tab: "in_transit", page: 1, take: 50 });
+    expect(QueryPurchaseTrackingDeliverySchema.parse({ tab: "all", category: "LOCAL", search: " SEA " })).toEqual({
+      tab: "all", category: "LOCAL", search: "SEA", page: 1, take: 50,
+    });
+    expect(QueryPurchaseTrackingDeliverySchema.safeParse({ tab: "history" }).success).toBe(false);
+    expect(QueryPurchaseTrackingDeliverySchema.safeParse({ status: "LATE" }).success).toBe(false);
+  });
+
+  const productionRow = {
+    po: { slug: "po-1", po_number: "PO-1", po_date: "2027-03-01", category: "IMPORT", supplier: { slug: "sup-1", name: "Supplier A" } },
+    po_item_slug: "item-1", rm: { code: "RM-1", name: "RM 1" }, unit: "pcs",
+    net_ordered_qty: 900, shipped_qty: 600, outstanding_qty: -300,
+    production: null, timeline_status: "IN_PRODUCTION", days_left: 21, can_edit_production: true,
+  };
+
+  test("AC26, AC29: production-items response with negative outstanding and positive summary quantities", () => {
+    const body = {
+      items: [productionRow], total: 1, page: 1, take: 50,
+      summary: { po_count: 2, item_count: 3, supplier_count: 2, outstanding_by_unit: [{ unit: "pcs", qty: "350" }, { unit: "L", qty: "2.5" }] },
+    };
+    expect(ResponsePurchaseTrackingProductionItemListSchema.safeParse(body).success).toBe(true);
+    expect(ResponsePurchaseTrackingProductionItemListSchema.safeParse({ ...body, items: [{ ...productionRow, outstanding_qty: 0 }] }).success).toBe(false);
+    expect(ResponsePurchaseTrackingProductionItemListSchema.safeParse({ ...body, items: [{ ...productionRow, timeline_status: null, days_left: null }] }).success).toBe(true);
+    expect(ResponsePurchaseTrackingProductionItemListSchema.safeParse({ ...body, items: [{ ...productionRow, timeline_status: "LATE" }] }).success).toBe(false);
+    for (const qty of ["-350", "0", "abc", "1,5"]) {
+      expect(ResponsePurchaseTrackingProductionItemListSchema.safeParse({ ...body, summary: { ...body.summary, outstanding_by_unit: [{ unit: "pcs", qty }] } }).success).toBe(false);
+    }
+  });
+
+  test("AC33: deliveries response row has transit days, status and late days", () => {
+    const row = {
+      slug: "shp-1", transport_method: "SEA", reference: null, shipped_on: "2027-03-01", eta_date: "2027-04-05", transit_days: 35, arrived_on: null,
+      po: { slug: "po-1", po_number: "PO-1", category: "IMPORT", status: "ORDERED", supplier: { slug: "sup-1", name: "Supplier A" } },
+      item_count: 2, status: "IN_TRANSIT", late_days: 0,
+    };
+    const body = { items: [row, { ...row, slug: "shp-2", status: "ARRIVED", arrived_on: "2027-04-07", late_days: 2 }], total: 2, page: 1, take: 50 };
+    expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse(body).success).toBe(true);
+    expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse({ ...body, items: [{ ...row, late_days: null, eta_date: null, transit_days: null }] }).success).toBe(true);
+    expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse({ ...body, items: [{ ...row, status: "WAITING" }] }).success).toBe(false);
+    expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse({ ...body, items: [{ ...row, late_days: -1 }] }).success).toBe(false);
   });
 });
