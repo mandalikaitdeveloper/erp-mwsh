@@ -1,6 +1,8 @@
 # Purchase — Payment by amount, Open PO estimate, PO Tracking and PO Delivery
 
-Status: discovery (branch `feature/purchase-termin-tracking`)
+Status: S1 designed (branch `feature/purchase-termin-tracking`); S2–S4 Ready, design before their plan
+
+Design (S1): [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/purchase/tracking/`, a new notification module; contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/po/`, `apps/web/src/features/purchase/tracking/`
 Base path: `/api/app/purchase/po`, `/api/app/purchase/tracking`
 Plans: none yet (`feature-plan` after design)
@@ -174,13 +176,13 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | A payment records an amount above 0 in the PO currency, with 2 decimals, a payment date, the actor, and an optional note. Each payment is one ledger row of the PO. | User point 1 | contract, service, DB | planned |
 | BR2 | A payment allocates to the open terms in `sort_order`, starting at the earliest open term. | ASSUMPTION A1; user Q1 | service | planned |
-| BR3 | The payment amount may not exceed the PO remaining payable (supplier payable − active payments). A larger amount is refused with 422 and nothing is stored. | User Q4 | contract, service | planned |
+| BR3 | The payment amount may not exceed the PO remaining payable (Σ term amounts − active payments; the term sum equals the supplier payable after approval, `completeness.utils.ts:58-61`). A larger amount is refused with 422 and nothing is stored. | User Q4 | contract, service | planned |
 | BR4 | `Bayar Lunas` fills the amount with the PO remaining payable. Its save closes every open term. | User Q4 | form, service | planned |
 | BR5 | Overpayment of a term: the amount above the term remainder pays the next terms in order. The amounts of fully paid terms do not change. | User Q1 | service | planned |
 | BR6 | Underpayment of a term that has a next term: the term closes at the paid amount, and its unpaid remainder is added to the next open term. The due date of the next term does not change. | User Q2 | service | planned |
 | BR7 | Underpayment of the last term: the term stays open as partially paid with its remainder. | User Q2b | service | planned |
 | BR8 | The IDR amount of a payment and of each recalculated term is `round2(amount × locked exchange rate)`; the last term takes the IDR rounding remainder. | `amend/amend.utils.ts:36-99` | service | planned |
-| BR9 | The PO payment status follows amounts: `UNPAID` when active payments = 0; `PARTIALLY_PAID` when 0 < payments < supplier payable; `PAID` when payments = supplier payable. | User Q4; replaces `purchase-order.shared.ts:43-47` | service | planned |
+| BR9 | The PO payment status follows amounts: `UNPAID` when active payments = 0; `PARTIALLY_PAID` when 0 < payments < Σ term amounts; `PAID` when payments = Σ term amounts. | User Q4; replaces `purchase-order.shared.ts:43-47` | service | planned |
 | BR10 | A recorded payment cannot be edited. It can be cancelled with a required note (1–500 characters). A cancel recalculates every term from the remaining active payments in date and creation order. The cancelled row stays in the history. | User Q3; `payment-term.service.ts:37-110` | service, DB | planned |
 | BR11 | A payment is allowed on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`, by a holder of the category `pay` key. | `payment-term.service.ts:8-36` | route, service | planned |
 | BR12 | At release, each `PAID` term becomes one active payment row with its amount, `paid_at`, and `paid_by`. Term amounts and PO payment status do not change. | `docs` production DB rule; finding (103 `PAID` terms in dev) | migration | planned |
@@ -268,7 +270,10 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases
 |---|---|---|
 | S13, S17 | A payment is append-only: cancel sets a cancelled state with a note; no edit, no delete | User Q3; money audit |
 | D12–D14 | Payment, cancel, and the automatic production start take the PO row lock in one transaction | Allocation reads all payments and terms of the PO |
-| S11 | A payment create carries an idempotency key | No guard exists today besides the PO version |
+| S11 | A payment create carries an idempotency key, unique per PO and actor, with a request hash (`apps/api/src/lib/idempotency.ts`) | No guard exists today besides the PO version |
+| D07, R013 | One allocation function in `@erp/shared` with the shared decimal primitives; the backend result is the authority, the dialog shows a preview | FA01: the frontend never decides money; one function avoids two rule copies |
+| H06 | The PO detail response gains `payments`, `payment_summary`, and four term amount fields (additive) | The card needs them; list responses stay unchanged |
+| D11 | Legacy `PAID` terms become pinned `LEGACY` payments | A re-run of the allocation never moves an old payment to another term |
 | H06 | Payment endpoints are new; the old `pay` and `unpay` routes are removed after the frontend moves | One write path for payments |
 
 ## Coverage
@@ -291,7 +296,15 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR32, abuse cases
 
 ## Clarifications
 
-### Session 2026-12-11
+### Session 2026-12-11 (design S1)
+
+- Q: Design scope → A: S1 in full now; S2–S4 are designed right before their plan.
+- Q: Payment action → A: one `Catat Pembayaran` button on the card `Termin Pembayaran`; no `Bayar` per term.
+- Q: Payment date → A: a date field, default today, editable ("optional bisa today, bisa disesuaikan"). Design adds: not after today.
+- Q: Payment proof → A: stays per term; the dialog uploads it to the first term the payment touched.
+- ASSUMPTION A8: the dialog shows `Pratinjau alokasi` from the shared allocation function; the server result decides.
+
+### Session 2026-12-11 (discovery)
 
 - Q: Run shape → A: Pipeline, Orca. Positions SA=ARC=BE=FE=QA=Mikael. GitHub tracking: ya.
 - Q: Roster → A: doc author this session (`claude:opus-5-5`); doc reviewer `codex:gpt-6-luna` high; contract, be, fe executors `claude:sonnet`; code reviewer `codex:gpt-6-luna` medium; fallback `agy:gemini-4-neon-high`; cap 5; finish push + draft PR + CI check.
