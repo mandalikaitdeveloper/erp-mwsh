@@ -61,6 +61,7 @@ import {
     emptyFacts,
     isActiveStatus,
     productionSnapshot,
+    addDays,
     shipmentSnapshot,
     shippableQty,
     toChange,
@@ -528,7 +529,7 @@ const runSetProduction = async (
     const data = {
         stage: body.stage,
         planned_start_date: dayOrNull(body.planned_start_date),
-        planned_finish_date: dayOrNull(body.planned_finish_date),
+        production_days: body.production_days ?? null,
         actual_start_date: dayOrNull(body.actual_start_date),
         actual_finish_date: dayOrNull(body.actual_finish_date),
         blocker_note: body.blocker_note?.trim() || null,
@@ -539,7 +540,7 @@ const runSetProduction = async (
         idempotencyKey: body.idempotency_key,
         hash: hashRequest({
             action: "PRODUCTION_SET", po_slug: poSlug, po_item_slug: poItemSlug, expected_revision: body.expected_revision,
-            stage: body.stage, planned_start_date: body.planned_start_date ?? null, planned_finish_date: body.planned_finish_date ?? null,
+            stage: body.stage, planned_start_date: body.planned_start_date ?? null, production_days: data.production_days,
             actual_start_date: body.actual_start_date ?? null, actual_finish_date: body.actual_finish_date ?? null,
             blocker_note: data.blocker_note, reason: reason ?? null,
         }),
@@ -555,12 +556,21 @@ const runSetProduction = async (
                 if (!reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             }
             if (body.expected_revision !== (existing?.revision ?? 0)) throw staleRevision();
+            // BR17: the server owns the finish. BR19: a row from before the release (days null) keeps its stored finish
+            // while the request leaves its start date.
+            const keepsLegacyFinish =
+                existing !== null && data.production_days === null && existing.production_days === null && sameDay(existing.planned_start_date, data.planned_start_date);
+            const planned_finish_date = data.planned_start_date && data.production_days !== null
+                ? addDays(data.planned_start_date, data.production_days)
+                : keepsLegacyFinish ? existing.planned_finish_date : null;
             if (
                 existing &&
+                !existing.check_required &&
                 existing.stage === data.stage &&
                 existing.blocker_note === data.blocker_note &&
+                existing.production_days === data.production_days &&
                 sameDay(existing.planned_start_date, data.planned_start_date) &&
-                sameDay(existing.planned_finish_date, data.planned_finish_date) &&
+                sameDay(existing.planned_finish_date, planned_finish_date) &&
                 sameDay(existing.actual_start_date, data.actual_start_date) &&
                 sameDay(existing.actual_finish_date, data.actual_finish_date)
             ) {
@@ -569,10 +579,10 @@ const runSetProduction = async (
             const row = existing
                 ? await tx.purchaseTrackingProduction.update({
                     where: { id: existing.id },
-                    data: { ...data, revision: existing.revision + 1, updated_by: identity.email },
+                    data: { ...data, planned_finish_date, check_required: false, revision: existing.revision + 1, updated_by: identity.email },
                 })
                 : await tx.purchaseTrackingProduction.create({
-                    data: { ...data, po_id: po.id, po_item_id: item.id, created_by: identity.email, updated_by: identity.email },
+                    data: { ...data, planned_finish_date, po_id: po.id, po_item_id: item.id, created_by: identity.email, updated_by: identity.email },
                 });
             const result = toProduction(item.slug, row);
             return {

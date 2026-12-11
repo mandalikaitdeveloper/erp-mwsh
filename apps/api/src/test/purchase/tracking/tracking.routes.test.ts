@@ -324,6 +324,8 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
             { idempotency_key: undefined }, { idempotency_key: "not-a-uuid" }, { expected_revision: -1 }, { expected_revision: undefined },
             { stage: "DONE" }, { planned_start_date: "2026-02-30" }, { planned_start_date: "2026-02-10", planned_finish_date: "2026-02-01" },
             { blocker_note: "" }, { unknown_field: 1 }, { reason: "x".repeat(501) },
+            // AC22: days 0 and 1000 are outside 1-999; days without a start date are refused at production_days.
+            { planned_start_date: "2027-03-05", production_days: 0 }, { planned_start_date: "2027-03-05", production_days: 1000 }, { production_days: 30 },
         ]) {
             const response = await send(tokens.writer, "PUT", path, { ...productionBody({ expected_revision: 1 }), ...invalid });
             expect([JSON.stringify(invalid), response.status]).toEqual([JSON.stringify(invalid), 422]);
