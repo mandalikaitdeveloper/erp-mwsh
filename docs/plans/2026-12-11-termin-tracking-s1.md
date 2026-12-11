@@ -179,4 +179,6 @@ Filled by `github-tracking` after the approval.
 | review-CODE | branch r2 | codex:gpt-6-luna medium (cli) | `6459d00d6` | delta | REVISE (1 medium) | `docs/reviews/2026-12-11-termin-tracking-code-branch-r2.md` |
 | fix | branch r2 | claude:sonnet (ARC Mikael, Orca ctx_ee91ca60eb29) | `591070919` → `21ecaee1b` | `bun test src/purchase/po` 345, shared gate 2409, turbo typecheck | succeeded | number path below 1e13 |
 | review-CODE | branch r3 | codex:gpt-6-luna medium (cli) | `21ecaee1b` | delta | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-code-branch-r3.md` |
+| qa | T21 | claude:opus-5-5 (QA Mikael) + claude:haiku live runner | `ee8bf0a6c` | BB1–BB28 from the test suites; live L1–L7 on `flamboyan_ptt_qa` (web :3121, API :3120) | PASS | `docs/qa/2026-12-11-termin-tracking-s1.md`; L7 confirmed through the QA API |
+| qa | T22 | claude:opus-5-5 (QA Mikael) | `ee8bf0a6c` | WB1–WB13; security evidence be and fe; CODE reviews APPROVED | PASS | `docs/qa/2026-12-11-termin-tracking-s1.md` |
 
