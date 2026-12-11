@@ -1,0 +1,216 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import { ApiClientError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { buildLedgerPurchaseOrder } from "../fixtures";
+
+const grants = new Set<string>();
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ has: (key: string) => grants.has(key), hasAny: () => false, hasAll: () => false }),
+}));
+
+const submit = vi.fn();
+const resend = vi.fn();
+const checkData = vi.fn();
+const discard = vi.fn();
+const acknowledge = vi.fn();
+const uploadMutate = vi.fn();
+const baseOutcome = () => ({
+    status: "idle" as string, error: null as unknown, reloadError: null as unknown, isSaving: false, attempt: null, postReplayRejection: null as unknown,
+    firstSendFailure: null as unknown, resending: false, canResend: false, submit, resend, checkData, discard, acknowledge,
+});
+let outcome = baseOutcome();
+vi.mock("@/features/purchase/po/use.po", () => ({
+    useFormPurchaseOrderPayment: () => outcome,
+    useActionPurchaseOrderTermDocument: () => ({ upload: { mutate: uploadMutate, isPending: false } }),
+}));
+
+import { RecordPaymentDialog } from "@/features/purchase/po/components/payment/record-payment-dialog";
+
+// Terms 1.000 / 1.000 / 1.000 after a 600 payment: term 1 closed at 600, term 2 holds 1.400 (AC3 state), remaining 2.400.
+const po = (): ResponsePurchaseOrderDTO => buildLedgerPurchaseOrder({
+    terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000 }, { amount: 1000 }],
+    payments: [{ amount: 600, paid_on: "2027-03-01" }],
+});
+const PAY = "purchase:po:local:pay";
+const DOC = "purchase:po:local:document";
+
+let store: ReturnType<typeof createStore>;
+const renderDialog = (options: { onOpenChange?: (open: boolean) => void; order?: ResponsePurchaseOrderDTO } = {}) => {
+    const onOpenChange = options.onOpenChange ?? vi.fn();
+    render(<Provider store={store}><RecordPaymentDialog open onOpenChange={onOpenChange} po={options.order ?? po()} /></Provider>);
+    return onOpenChange;
+};
+const amountInput = () => screen.getByLabelText("Nominal") as HTMLInputElement;
+const type = (value: string) => fireEvent.change(amountInput(), { target: { value } });
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-03-05T03:00:00.000Z"));
+    store = createStore();
+    grants.clear();
+    grants.add(PAY);
+    outcome = baseOutcome();
+    for (const fn of [submit, resend, checkData, discard, acknowledge, uploadMutate]) fn.mockReset();
+});
+afterEach(() => vi.useRealTimers());
+
+describe("RecordPaymentDialog fields", () => {
+    test("shows the remaining payable and defaults Tanggal Bayar to today in Asia/Jakarta", () => {
+        renderDialog();
+        expect(screen.getByRole("heading", { name: "Catat Pembayaran" })).toBeDefined();
+        expect(screen.getByText(/Sisa pembayaran PO/)).toBeDefined();
+        expect(screen.getByText(/Rp2\.400/)).toBeDefined();
+        expect(screen.getByRole("button", { name: "Tanggal Bayar" }).textContent).toContain("5 Maret 2027");
+    });
+
+    test("Tanggal Bayar can be edited; a day after today cannot be picked", async () => {
+        renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal Bayar" }));
+        const earlier = await screen.findByRole("button", { name: "Kamis, 4 Maret 2027" });
+        expect(screen.getByRole("button", { name: "Sabtu, 6 Maret 2027" }).hasAttribute("disabled")).toBe(true);
+        fireEvent.click(earlier);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Tanggal Bayar" }).textContent).toContain("4 Maret 2027"));
+    });
+
+    test("AC7: Bayar Lunas fills Nominal with the remaining payable", () => {
+        renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Bayar Lunas" }));
+        expect(amountInput().value).toBe("2.400");
+        expect(screen.getAllByText(/→ Lunas/)).toHaveLength(2);
+    });
+
+    test("Pratinjau alokasi lists the terms the payment touches from the shared allocation", () => {
+        renderDialog();
+        expect(screen.queryByText("Pratinjau alokasi")).toBeNull();
+        type("2.000");
+        expect(screen.getByText("Pratinjau alokasi")).toBeDefined();
+        expect(screen.getByText("Termin 2").parentElement?.textContent).toContain("Rp1.400 → Lunas");
+        expect(screen.getByText("Termin 3").parentElement?.textContent).toContain("Rp600 → Dibayar Sebagian, sisa Rp400");
+    });
+});
+
+describe("RecordPaymentDialog save", () => {
+    test("sends the wire body once and closes with the success toast", async () => {
+        submit.mockResolvedValue({ sent: true, response: po() });
+        const onOpenChange = renderDialog();
+        type("2.000");
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Transfer BCA" } });
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(submit.mock.calls).toEqual([[{ body: { amount: "2000", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3 } }]]);
+        expect(store.get(notificationAtom)).toMatchObject({ message: "Pembayaran dicatat" });
+    });
+
+    test("AC5: an amount above the remaining payable shows the field error and sends nothing", async () => {
+        renderDialog();
+        type("2.400,01");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Nominal melebihi sisa pembayaran PO (2.400,00)")).toBeDefined();
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    test("AC5: a 422 detail of the server lands at Nominal", async () => {
+        const error = new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["amount"], message: "Nominal melebihi sisa pembayaran PO (2.400,00)" }] });
+        outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k1", error, attempt: {} } };
+        renderDialog();
+        expect(await screen.findByText("Nominal melebihi sisa pembayaran PO (2.400,00)")).toBeDefined();
+        expect(acknowledge).toHaveBeenCalledWith("k1");
+    });
+
+    test("a stale version tells the user to reload and records again", async () => {
+        const error = new ApiClientError(409, "Versi PO berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
+        outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k2", error, attempt: {} } };
+        renderDialog();
+        expect(await screen.findByText("PO sudah berubah. Muat ulang lalu catat lagi.")).toBeDefined();
+    });
+
+    test("shows Menyimpan... while the request runs and blocks a second click", () => {
+        outcome = { ...baseOutcome(), status: "saving", isSaving: true };
+        renderDialog();
+        const button = screen.getByRole("button", { name: "Menyimpan..." });
+        expect(button.hasAttribute("disabled")).toBe(true);
+    });
+});
+
+describe("RecordPaymentDialog uncertain outcome (DS-M07, AB2)", () => {
+    beforeEach(() => { outcome = { ...baseOutcome(), status: "uncertain", canResend: true }; });
+
+    test("keeps the dialog open with read-only fields and the exact text", () => {
+        renderDialog();
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.getByText("Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Pembayaran tidak akan tercatat dua kali.")).toBeDefined();
+        expect(amountInput().disabled).toBe(true);
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Periksa Data" })).toBeDefined();
+    });
+
+    test("Kirim Ulang resends the held attempt and closes on a confirmed save", async () => {
+        resend.mockResolvedValue({ sent: true, response: po() });
+        const onOpenChange = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(resend).toHaveBeenCalledTimes(1);
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    test("closing asks Tutup tanpa memastikan status? and drops the attempt only on Tutup", async () => {
+        discard.mockReturnValue(true);
+        const onOpenChange = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        const question = await screen.findByText("Tutup tanpa memastikan status?");
+        const confirm = question.closest("[role=dialog]") as HTMLElement;
+        expect(within(confirm).getByText("Periksa Riwayat Pembayaran sebelum mencatat lagi agar tidak ganda.")).toBeDefined();
+        fireEvent.click(within(confirm).getByRole("button", { name: "Kembali" }));
+        expect(discard).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+        fireEvent.click(within(await screen.findByText("Tutup tanpa memastikan status?").then((node) => node.closest("[role=dialog]") as HTMLElement)).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(discard).toHaveBeenCalledTimes(1));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+});
+
+describe("RecordPaymentDialog document section (moved from pay-term-dialog, N7)", () => {
+    test("hides the optional document step from a payer without the document key", () => {
+        renderDialog();
+        expect(screen.queryByText("Dokumen (opsional)")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Pilih file" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Catat Pembayaran" })).toBeDefined();
+    });
+
+    test("shows the optional document step when the payer also holds the document key", () => {
+        grants.add(DOC);
+        renderDialog();
+        expect(screen.getByText("Dokumen (opsional)")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Pilih file" })).toBeDefined();
+    });
+
+    const chooseFile = (container: HTMLElement) => {
+        const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+        fireEvent.change(input, { target: { files: [new File(["x"], "bukti.pdf", { type: "application/pdf" })] } });
+    };
+
+    test("uploads after the save to the first term the payment touched; a failure keeps the saved state", async () => {
+        grants.add(DOC);
+        const saved = buildLedgerPurchaseOrder({
+            terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000, paid_amount: 1400 }, { amount: 1000, paid_amount: 600 }],
+            payments: [{ amount: 600, paid_on: "2027-03-01" }, { amount: 2000, paid_on: "2027-03-05" }],
+        });
+        submit.mockResolvedValue({ sent: true, response: saved });
+        uploadMutate.mockImplementation((_input: unknown, options: { onError: (error: Error) => void }) => options.onError(new Error("Ukuran terlalu besar")));
+        const onOpenChange = vi.fn();
+        const { container } = render(<Provider store={store}><RecordPaymentDialog open onOpenChange={onOpenChange} po={po()} /></Provider>);
+        type("2.000");
+        chooseFile(document.body);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: Ukuran terlalu besar")).toBeDefined();
+        expect(uploadMutate.mock.calls[0]?.[0]).toMatchObject({ slug: "po-new", termSlug: "pot-2", document_type: "PAYMENT_PROOF", title: "bukti" });
+        expect(onOpenChange).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Coba unggah lagi" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+        expect(container).toBeDefined();
+    });
+});
