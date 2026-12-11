@@ -2,14 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { PurchaseExchangeRateSchema, PurchaseNonnegativeDecimalSchema, PurchaseQuantitySchema } from "./po.schema.js";
 import {
   ParamPurchaseOrderSchema,
-  ParamPurchaseOrderPaymentTermSchema,
   QueryPurchaseOrderApprovalSchema,
   QueryPurchaseOrderLineSchema,
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
   RequestPurchaseOrderDeleteSchema,
-  RequestPurchaseOrderPaymentTermPaySchema,
-  RequestPurchaseOrderPaymentTermUnpaySchema,
   RequestPurchaseOrderPaymentCreateSchema,
   RequestPurchaseOrderPaymentCancelSchema,
   ParamPurchaseOrderPaymentSchema,
@@ -613,13 +610,7 @@ describe("PurchaseOrderPaymentTermInputSchema", () => {
 });
 
 describe("pay endpoint and response contracts", () => {
-  test("validates pay params, body, and payment status query", () => {
-    expect(ParamPurchaseOrderPaymentTermSchema.safeParse({ slug: "po-1", term_slug: "pot-1" }).success).toBe(true);
-    expect(ParamPurchaseOrderPaymentTermSchema.safeParse({ slug: "po-1" }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({ expected_version: 3 }).success).toBe(true);
-    expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({ expected_version: 0 }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({ expected_version: -1 }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({}).success).toBe(false);
+  test("validates the payment status query", () => {
     expect(QueryPurchaseOrderSchema.safeParse({ payment_status: "UNPAID" }).success).toBe(true);
     expect(QueryPurchaseOrderSchema.safeParse({ payment_status: "OVERDUE" }).success).toBe(false);
   });
@@ -645,26 +636,6 @@ describe("pay endpoint and response contracts", () => {
       type: "PAYMENT_TERM_PAID", reason: null, actor: "ops@test", created_at: "2026-09-03T00:00:00.000Z",
       before: { version: 1 }, after: { version: 2, term_slug: "pot-1", amount: 330000 },
     }).type).toBe("PAYMENT_TERM_PAID");
-  });
-
-  test("requires a strict unpay request with a bounded reason", () => {
-    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
-      expected_version: 3,
-      reason: "Kesalahan input pembayaran",
-    }).success).toBe(true);
-    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
-      expected_version: 3,
-      reason: " ",
-    }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
-      expected_version: 3,
-      reason: "x".repeat(501),
-    }).success).toBe(false);
-    expect(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({
-      expected_version: 3,
-      reason: "Kesalahan input pembayaran",
-      extra: true,
-    }).success).toBe(false);
   });
 
   test("requires non-null paid snapshot and nonblank reason for unpay timeline", () => {
@@ -1233,11 +1204,6 @@ describe("Catatan messages of the PO request reason fields (BR8, AC12)", () => {
     expect(messagesAt(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: long }), "reason")).toEqual(["Catatan penghapusan maksimal 500 karakter"]);
   });
 
-  test("the unpay reason says Catatan pembatalan pembayaran wajib diisi, and a long one has the limit message", () => {
-    expect(messagesAt(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({ expected_version: 1 }), "reason")).toEqual(["Catatan pembatalan pembayaran wajib diisi"]);
-    expect(messagesAt(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({ expected_version: 1, reason: " " }), "reason")).toEqual(["Catatan pembatalan pembayaran wajib diisi"]);
-    expect(messagesAt(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({ expected_version: 1, reason: long }), "reason")).toEqual(["Catatan pembatalan pembayaran maksimal 500 karakter"]);
-  });
 });
 
 describe("PO number edit additions (T4: BR2, BR3, BR6, BR11, BR12)", () => {

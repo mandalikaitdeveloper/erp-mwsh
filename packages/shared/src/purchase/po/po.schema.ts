@@ -314,23 +314,6 @@ export const ParamPurchaseOrderSchema = z.object({
 });
 export type ParamPurchaseOrderDTO = z.infer<typeof ParamPurchaseOrderSchema>;
 
-export const ParamPurchaseOrderPaymentTermSchema = z.object({
-  slug: z.string().min(1),
-  term_slug: z.string().min(1),
-});
-export type ParamPurchaseOrderPaymentTermDTO = z.infer<typeof ParamPurchaseOrderPaymentTermSchema>;
-
-export const RequestPurchaseOrderPaymentTermPaySchema = z.object({
-  expected_version: z.number().int().positive(),
-});
-export type RequestPurchaseOrderPaymentTermPayDTO = z.input<typeof RequestPurchaseOrderPaymentTermPaySchema>;
-
-export const RequestPurchaseOrderPaymentTermUnpaySchema = z.object({
-  expected_version: z.number().int().positive(),
-  reason: z.string({ error: "Catatan pembatalan pembayaran wajib diisi" }).trim().min(1, "Catatan pembatalan pembayaran wajib diisi").max(500, "Catatan pembatalan pembayaran maksimal 500 karakter"),
-}).strict();
-export type RequestPurchaseOrderPaymentTermUnpayDTO = z.input<typeof RequestPurchaseOrderPaymentTermUnpaySchema>;
-
 // Payment ledger (termin tracking S1). The amount is a positive decimal with at most 2 decimals in the
 // PO currency. A number is accepted for the dialog; the parsed value is always the decimal string that the
 // shared allocation takes. The server computes the term allocation: the body never carries it (AB1).
