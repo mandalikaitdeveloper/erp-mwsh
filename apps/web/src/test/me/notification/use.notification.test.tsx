@@ -93,6 +93,6 @@ describe("useActionNotificationRead", () => {
             await result.current.mutateAsync("n-1");
         });
         expect(notificationService.markRead).toHaveBeenCalledWith("n-1");
-        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [NOTIFICATION_KEY] });
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [NOTIFICATION_KEY], type: "all" });
     });
 });

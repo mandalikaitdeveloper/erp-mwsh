@@ -18,6 +18,6 @@ export function useActionNotificationRead() {
 
     return useMutation<ResponseNotificationDTO, ApiClientError, string>({
         mutationFn: (slug) => notificationService.markRead(slug),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: [NOTIFICATION_KEY] }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: [NOTIFICATION_KEY], type: "all" }),
     });
 }
