@@ -133,7 +133,7 @@ Both list routes are static paths registered before `/:poSlug` (as `/destination
 | `deliveries` | `tab` | `in_transit`, `all` | `in_transit` |
 | `deliveries` | `category` | as above | all readable categories |
 | `deliveries` | `search` | trimmed, ≤ 100; matches PO number or shipment `reference` | empty |
-| both | `page`, `take` | `withListWindow`, `zListTake` (ADR 0026) | 1, 50 |
+| both | `page`, `take` | `withListWindow`, `zListTake` (ADR 0026); the window is 10 000 rows (`MAX_LIST_WINDOW`) | 1, 50 |
 
 A category filter outside the actor's scope gives an empty list and zero totals (AB4).
 
@@ -153,7 +153,7 @@ A category filter outside the actor's scope gives an empty list and zero totals 
 | `items[].days_left` | `planned_finish_date − today` (Asia/Jakarta, `jakartaDay`) in days; null without ETA or with an ATA |
 | `items[].can_edit_production` | tracking write held and the PO is `ORDERED` or `PARTIALLY_RECEIVED` |
 | `summary.po_count`, `item_count`, `supplier_count` | distinct counts over all filtered rows (BR24) |
-| `summary.outstanding_by_unit[]` | `{ unit, qty }`: Σ `outstanding_qty` per unit over all filtered rows, as a negative decimal |
+| `summary.outstanding_by_unit[]` | `{ unit, qty }`: the absolute value of Σ `outstanding_qty` per unit over all filtered rows, a positive decimal (AC29: 350 pcs, 2 L). Row `outstanding_qty` stays negative (BR22) |
 
 Order: `po_date` ASC, then PO `id`, then the PO item order (BR23). Rows: PO status `ORDERED` or `PARTIALLY_RECEIVED`
 only (AC28).

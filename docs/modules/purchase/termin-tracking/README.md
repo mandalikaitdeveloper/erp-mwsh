@@ -259,8 +259,9 @@ Out of scope:
 | AC42 | BR15, A17 | Given a `RECEIVED` PO with no active payment, when Purchasing records a payment, then no production row is created or changed | - | service test |
 | AC43 | BR26 | Given a shipment form with transit days 35 and no ship date, when Purchasing saves, then 422 at `transit_days` and nothing is stored | `/purchase/tracking/$poSlug` | route test |
 | AC44 | BR25 | Given shipments A (shipped, no ATA) and B (arrived), when PO Delivery opens on tab `Dalam Perjalanan`, then only A is listed; tab `Semua` lists both | `/purchase/delivery` | service test + QA black box |
+| AC45 | BR32 | Given P1 acts as P2 and P2 has one unread notification, when P1 opens the bell and clicks the row, then the PO Tracking detail opens, no mark read request is sent, and P2's unread count stays 1; a direct `POST /:slug/read` in that session returns 403 | topbar | route test + FE UI test |
 
-QA scope: report needed: black box AC1–AC44 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR32, abuse cases AB1–AB6. One QA report per slice PR.
+QA scope: report needed: black box AC1–AC45 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR32, abuse cases AB1–AB6. One QA report per slice PR.
 
 ## Abuse cases
 

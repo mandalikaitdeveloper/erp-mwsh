@@ -55,7 +55,7 @@ Notifikasi @title
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | List | per row: `message`, `po.po_number`, `payment.amount`, `payment.currency`, `created_at`, `read_at` (unread when null) | load → `GET /api/app/me/notifications?page&take=50`; next page on scroll (`use-load-more-sentinel`) | own rows, readable categories (BR32) | AC37, AC39 |
-| Row click | - | `POST /api/app/me/notifications/:slug/read` (skipped when `read_at` is set or in act-as), then navigate to `/purchase/tracking/$poSlug` with `po.slug`; the popover closes | own row | AC38 |
+| Row click | - | `POST /api/app/me/notifications/:slug/read` (skipped when `read_at` is set or in act-as, AC45), then navigate to `/purchase/tracking/$poSlug` with `po.slug`; the popover closes | own row | AC38 |
 | Empty | "Belum ada notifikasi." | - | - | - |
 | Load error | "Notifikasi gagal dimuat." with `Coba lagi` | refetch the list | - | - |
 

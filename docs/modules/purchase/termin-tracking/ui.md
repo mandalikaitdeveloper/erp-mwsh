@@ -305,7 +305,7 @@ PO-0012 | 01/03/2027 | Supplier A | RM-01 | Bahan A | 900 pcs | 600 pcs | -300 p
 |---|---|---|---|---|
 | Search | sends `search` (PO number, RM code, or RM name; trimmed, ≤ 100) | `GET /api/app/purchase/tracking/production-items` | tracking read + category read | AC26 |
 | `Kategori` | sends `category` | same | same | AB4 |
-| KPI tiles | `summary.po_count`, `summary.item_count`, `summary.outstanding_by_unit[]` (`unit`, `qty`, shown as absolute values), `summary.supplier_count`; over the filtered rows, not the loaded page | same | same | AC29 |
+| KPI tiles | `summary.po_count`, `summary.item_count`, `summary.outstanding_by_unit[]` (`unit`, `qty`, a positive value per unit), `summary.supplier_count`; over the filtered rows, not the loaded page | same | same | AC29 |
 | `Nomor PO` (first column, bold) | `po.po_number`; opens `/purchase/tracking/$poSlug` | `GET /:poSlug` (existing) | same | AC26 |
 | `Tanggal PO`, `Supplier` | `po.po_date`, `po.supplier.name` | - | same | AC26 |
 | `Kode RM`, `Nama RM` | `rm.code`, `rm.name` | - | same | AC26 |
@@ -388,3 +388,8 @@ Rows and totals include only PO of the categories the user can read (AB4).
 | PO Tracking tab `Riwayat` | infinite, auto-load | 50 | BR28 |
 | PO Delivery (both tabs) | infinite, auto-load | 50 | BR28 |
 | PO list tab `Terbuka` | unchanged (infinite) | unchanged | - |
+
+The three new infinite lists are page-based (`withListWindow`, `nextListPage`). They stop at the list window
+(`MAX_LIST_WINDOW` = 10 000 rows, 200 pages of 50, `packages/shared/src/lib/boundary.ts:90`, `:146-150`). At the window
+end the list shows the existing info text of `isListWindowCapped` (`data-table-pagination.tsx:36`): use search or a
+filter to see the other rows. The KPI totals always cover every filtered row.

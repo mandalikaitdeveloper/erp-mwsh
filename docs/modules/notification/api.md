@@ -12,7 +12,9 @@ mounted in `me.route.ts` like `/addresses` (`apps/api/src/modules/application/me
 | POST | `/:slug/read` | Mark one notification read (row click) | same; `forbidActAs` | 200, the notification | 401; 403 `ACT_AS_BLOCKED`; 404 unknown slug, another account's row, or a category the token cannot read (AB4, AB6) | planned |
 
 The account is the token account (`getAccountId`, `apps/api/src/modules/application/me/me.controller.ts:9-10`). In
-act-as the reads return the target account's rows, as the other `me` reads do. No route takes an account id.
+act-as the two GET routes stay allowed and return the target account's rows, as the other `me` reads do; only the POST
+route is refused (`forbidActAs`, 403 `ACT_AS_BLOCKED`), so an act-as session never changes the target's read state
+(AC45). No route takes an account id.
 
 ## Scope filter (BR32)
 

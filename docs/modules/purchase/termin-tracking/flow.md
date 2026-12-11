@@ -175,7 +175,7 @@ One read snapshot (`readSnapshot`, `tracking.service.ts:184`) runs two tagged-te
 2. Per PO item: net ordered = ordered − cancelled; shipped = Σ quantity on shipments with `shipped_on` set;
    outstanding = shipped − net; keep outstanding < 0.
 3. Statement A: the page rows, `ORDER BY po_date ASC, po.id ASC, item order ASC`, `LIMIT take OFFSET skip`, with the
-   production row. Statement B: `COUNT(*)`, distinct PO, distinct supplier, and Σ outstanding per unit over the CTE.
+   production row. Statement B: `COUNT(*)`, distinct PO, distinct supplier, and the absolute value of Σ outstanding per unit over the CTE.
 4. The service maps the rows and runs the BR21 function with today.
 
 Raw SQL uses `Prisma.sql` tagged templates only (rules: no `$queryRawUnsafe`). The page and the totals share the
@@ -193,8 +193,18 @@ snapshot. `status` and `late_days` are computed in the service with today (Asia/
 
 - `transit_days` needs `shipped_on` (422 at `transit_days`, "Isi Tanggal Kirim terlebih dahulu.").
 - When both are set, the server writes `eta_date = shipped_on + transit_days`.
-- PATCH without `transit_days` keeps the stored value. When `shipped_on` changes and `transit_days` is set, `eta_date`
-  is recomputed. A PATCH that clears `shipped_on` while the stored `transit_days` is set must also clear `transit_days`
-  (422 otherwise); then `eta_date` becomes null.
-- A shipment from before the release with `transit_days` null keeps its stored `eta_date` until a save sets
-  `transit_days` (BR27).
+- PATCH matrix. "Effective" = the value in the body when the body has the field, else the stored value.
+
+  | Effective `shipped_on` | Effective `transit_days` | Result |
+  |---|---|---|
+  | set | set | `eta_date = shipped_on + transit_days` (recomputed on any change of either) |
+  | set | null, and the body sends `transit_days: null` | `eta_date` = null |
+  | set | null, stored null, body omits it (a row from before the release) | `eta_date` keeps its stored value (BR27); the sheet shows it with "(data lama)" |
+  | null | set | 422 at `transit_days` ("Isi Tanggal Kirim terlebih dahulu."), nothing stored |
+  | null | null | `eta_date` = null when the body clears `shipped_on`; else unchanged |
+
+- POST follows the same rules with "effective" = the body value.
+- The request hash of the replay (`executeCommand`) covers the normalized body, so `transit_days` is part of it.
+- The contract lock keeps `eta_date` as an optional request field so no caller breaks during the build (plan N1). The
+  service ignores a sent `eta_date` from the first `be-s3` task on. Plan task T40 removes it from both requests after the
+  tracks merge; then a body with `eta_date` gets 422 (strict). The only caller is the web shipment sheet.

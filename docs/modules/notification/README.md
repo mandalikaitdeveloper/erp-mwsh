@@ -72,14 +72,14 @@ The rules live in the termin-tracking README. This module implements them.
 
 ## Acceptance criteria
 
-AC37–AC41 of the [termin-tracking README](../purchase/termin-tracking/README.md#acceptance-criteria). AC40 and AC41 are copied here for reading.
+AC37–AC41 and AC45 of the [termin-tracking README](../purchase/termin-tracking/README.md#acceptance-criteria). AC40 and AC41 are copied here for reading.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
 | AC40 | BR31 | Given a payment request replayed with the same key, when it returns 201, then no new notification exists | - | service test |
 | AC41 | BR31 | Given P1 acts as P2 and records a payment, when the save commits, then neither P1 nor P2 gets a notification | - | service test |
 
-QA scope: part of the termin-tracking S4 report (black box AC37–AC39, white box BR31–BR32, AB4 notification part, AB6).
+QA scope: part of the termin-tracking S4 report (black box AC37–AC41, AC45, white box BR31–BR32, AB4 notification part, AB6).
 
 ## Abuse cases
 
@@ -106,7 +106,9 @@ QA scope: part of the termin-tracking S4 report (black box AC37–AC39, white bo
 ### Session 2026-12-11 (design S4)
 
 - Q: Do system-position accounts receive notifications → A: no, only roles that hold both keys ("Hanya kunci eksplisit").
-- Decided by design: under act-as, the mark read is refused like the other `me` writes (`forbidActAs`); the click still opens the PO Tracking detail.
+- Decided by design: under act-as, the list and the count stay readable (the target's rows), the mark read is refused like the
+  other `me` writes (`forbidActAs`), and a row click opens the PO Tracking detail without a mark read request; the unread
+  count does not change (AC45).
 
 ## Assumptions
 

@@ -1,0 +1,175 @@
+# Plan: termin-tracking S2 + S3 — production start, Open PO estimate, PO Tracking per item, PO Delivery
+
+Date: 2026-12-11 · Branches: `feature/purchase-termin-tracking-s2` (S2 PR, contract lock) and
+`feature/purchase-termin-tracking-s3` (S3 PR, forks from the contract SHA) (flow §2.0) · Tier: Full
+Modules: [purchase/termin-tracking](../modules/purchase/termin-tracking/README.md),
+[purchase/tracking](../modules/purchase/tracking/README.md)
+
+## Change brief
+
+S2: the first active payment of an active PO starts production for each waiting PO item, with the production days
+from the average actual lead time of the same supplier × RM (README BR15, BR16, BR20). Purchasing enters production as
+a start date plus days; the ETA is computed (BR17–BR19). Started rows carry the badge `Cek Produksi` until Purchasing
+saves them (BR30). The PO detail shows a banner after a payment save (BR29). The PO list tab `Terbuka` shows
+`Estimasi Selesai` = PO date + the smallest RM lead time of the PO supplier (BR14).
+Design: [ui.md → Slice S2](../modules/purchase/termin-tracking/ui.md), [api.md → Slice S2](../modules/purchase/termin-tracking/api.md),
+[data.md → Slices S2 and S3](../modules/purchase/termin-tracking/data.md), [flow.md → Slice S2](../modules/purchase/termin-tracking/flow.md).
+
+S3: `/purchase/tracking` gets the tab `Produksi` (one row per outstanding PO item with timeline status, days left, and four
+totals) and keeps the per-PO `Riwayat` tab; a new `/purchase/delivery` lists shipments (tabs `Dalam Perjalanan`, `Semua`);
+the shipment sheet takes transit days instead of an ETA date; all three lists load on scroll (BR21–BR28).
+Design: the S3 sections of the same files.
+
+One contract lock serves both slices (user 2026-12-11): one migration (production days, check flag, transit days,
+operation CHECK, backfills) and the shared schemas. S2 and S3 then build in parallel worktrees. One PR per slice to
+`main`; merge order S2 → S3 (S3 merges `main` after S2 lands; see N8).
+
+Non-goals: S4 notification bell (own plan `2026-12-11-termin-tracking-s4.md`), workbook import, transit day defaults (A7),
+tracking export.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). One holder (Mikael) holds every
+position; executors are workers (Execution Context).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | `ui.md` S2 and S3 requirements written (`1bc58bd0c`); SA self-review copied to the ledger | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T26–T29, T40–T43 | Start bundle approved; contract SHA with the shared gate green; after the tracks: old request fields removed (T26, T40), records (T27, T41) | BE, FE (Mikael); after T28 / T42: QA (Mikael) |
+| BE | Mikael | T7–T11 (S2), T16–T20 (S3) | Track tasks in the ledger, affected tests and API type check green, security evidence, CODE track review `APPROVED`, merged into its slice branch | ARC (Mikael) |
+| FE | Mikael | T12–T15 (S2), T21–T25 (S3) | Same for the web app | ARC (Mikael) |
+| QA | Mikael | T30–T33 (S2), T44–T47 (S3) | CODE branch review `APPROVED`, QA report PASS per slice, no open high or medium finding, sign-off | User (end stop per PR) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once per slice on its final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/termin-tracking/README.md`, `docs/modules/purchase/termin-tracking/ui.md` | `feature-design`, `module-documentation` | – | `ui.md` sections S2 and S3: Screen flow, Elements, Permission matrix, list modes (`1bc58bd0c`) | – |
+| T2 | docs | SA | self-review | – | `feature-design` | – | Ledger row `self-review SA`: every BR14–BR30 has an AC (AC16–AC36, AC42–AC44); negative ACs AC17, AC22, AC27, AC28, AC31, AC43; every element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README `## Ready` (`1bc58bd0c`), next ARC (Mikael). SA stops | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_tracking_days/migration.sql`, `apps/api/src/test/migration/tracking-days.migration.test.ts`, `apps/api/src/test/migration/purchase-tracking.test.ts`, `packages/shared/src/purchase/tracking/tracking.schema.ts`, `packages/shared/src/purchase/tracking/tracking.schema.test.ts`, `packages/shared/src/purchase/tracking/tracking-timeline.ts`, `packages/shared/src/purchase/tracking/tracking-timeline.test.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/po/po.schema.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D01, D11, D13, H06, H07, R013, L525, L527 | One contract-lock commit (L111). Two phases (O4): schema edit → `migrate diff --script` by the main session → SQL reviewed (no unintended `DROP`; steps 1–4 of data.md → Slices S2 and S3). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration` (fails first): AC23 (planned 2027-01-01 to 2027-01-31 → 30 days, dates unchanged), AC32 (ship 2027-01-01, ETA 2027-01-11 → 10), gap 0 days → production null, negative ETA gap → transit null, one date only → null; CHECKs refuse days 0 and 1000, transit −1 and 366, days that disagree with the dates; operation `AUTO_START` accepted. Shared (N1): `cd packages/shared && bun test src/purchase/tracking src/purchase/po` (timeline AC25 cases fail first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the callers of N2 (L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every endpoint has a consumer, `references/plan-checks.md` run | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Hand-off: contract SHA, the N2 caller list with its type errors, next BE and FE (Mikael) on both slices. ARC stops until T11, T15, T20, T25 | T4, T5 |
+| T7 | be-s2 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts` (`runSetProduction`), `apps/api/src/modules/application/purchase/tracking/tracking.shared.ts`, `apps/api/src/test/purchase/tracking/tracking.write.test.ts`, `apps/api/src/test/purchase/tracking/tracking.fixture.ts`, `apps/api/src/test/purchase/tracking/tracking.routes.test.ts`, `apps/api/src/test/purchase/tracking/tracking.read.snapshot.test.ts` | `backend-endpoint`, `backend-testing` | D12, D13, H06, S10 | First `be-s2` task (N2): API type check green. `bun run --cwd apps/api test src/test/purchase/tracking/` (fails first): AC21 (start 2027-03-05 + 30 → finish 2027-04-04), AC22 (0 and 1000 → 422 at `production_days`), days without start → 422, BR19 legacy row keeps its finish when the request leaves its dates, a save clears `check_required`, a no-change save with the flag true writes one `SET` row and raises the revision (AC36 service part), detail returns `production_days` and `check_required`, `AUTO_START` in `OPERATIONS_OF_TARGET`. `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be-s2 | BE | service | `apps/api/src/modules/application/purchase/internal/tracking-auto-start.shared.ts`, `apps/api/src/modules/application/purchase/po/payment-term/payment-term.service.ts`, `apps/api/src/test/purchase/po/payment/payment.auto-start.test.ts` | `backend-database`, `backend-testing` | D09, D12, D13, D14, A08, S11 | `bun run --cwd apps/api test src/test/purchase/po/payment/` (fails first): AC18 (A from 28 and 33 days → 31; B → null days; both start 2027-03-05), AC19, AC20, AC24 (cancel keeps rows), AC42 (`RECEIVED` PO starts nothing), A18 (net 0 item skipped), replay writes no second change row, one `AUTO_START` row per started item with the payment actor, no query per item (D09, N3). `bun run --cwd apps/api test src/test/arch/` (slices rule); `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be-s2 | BE | service | `apps/api/src/modules/application/purchase/po/po.service.ts` (`list`), `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/test/purchase/po/po.list-estimate.test.ts` | `backend-endpoint`, `backend-testing` | D09, H06 | `bun run --cwd apps/api test src/test/purchase/po/po.list-estimate.test.ts` (fails first): AC16 (2027-03-01 + min(30, 45) → 2027-03-31), AC17 (empty and 0 → null), lead time of another supplier ignored, one grouped query per page (N4), every scope returns the field. `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be-s2 | BE | self-review | – | `backend-security-review` | – | Affected tests and API type check green; evidence `docs/reviews/2026-12-11-termin-tracking-s2-be-security.md`; ledger row `self-review BE` | T9 |
+| T11 | be-s2 | BE | hand-off | – | none (hand-off) | – | CODE track review `APPROVED`; `be-s2` merged into `-s2`; next ARC. BE stops | T10 |
+| T12 | fe-s2 | FE | api-client, ui | `apps/web/src/features/purchase/tracking/tracking-change.ts`, `apps/web/src/features/purchase/tracking/tracking-form.schema.ts` (production part), `apps/web/src/test/purchase/tracking/tracking-change.test.ts`, `apps/web/src/test/purchase/tracking/tracking-form.test.ts`, `apps/web/src/test/purchase/tracking/fixtures.ts` | `frontend-api-client`, `frontend-forms`, `frontend-testing` | FA01, FS10, FT02 | First `fe-s2` task (N2): web type check green; `AUTO_START` label "Produksi dimulai otomatis dari pembayaran". `bun run --cwd apps/web test:logic src/test/purchase/tracking` (fails first): production form schema 1–999, empty allowed, days need a start; converter sends `production_days`, never `planned_finish_date`. `bun run --cwd apps/web typecheck` | T6 |
+| T13 | fe-s2 | FE | form, ui | `apps/web/src/features/purchase/tracking/components/tracking-production-dialog.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-items-table.tsx`, `apps/web/src/test/purchase/tracking/tracking-production-dialog.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-detail.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-real-date-picker.test.tsx` | `frontend-forms`, `frontend-design`, `frontend-ui`, `frontend-testing` | FS10, DS-F04, DS-O01, DS-O04, DS-M01 | `bun run --cwd apps/web test:ui src/test/purchase/tracking` (fails first): AC21 (estimate text 04/04/2027, no date input for it), AC22 field errors, auto-start note while `check_required`, badge `Cek Produksi` in the item table and gone after save (AC36 UI). `bun run --cwd apps/web typecheck` | T12 |
+| T14 | fe-s2 | FE | ui | `apps/web/src/features/purchase/po/components/po-list-table.tsx`, `apps/web/src/features/purchase/po/components/index.tsx`, `apps/web/src/features/purchase/po/components/po-detail.tsx`, `apps/web/src/features/purchase/po/components/payment/record-payment-dialog.tsx`, `apps/web/src/features/purchase/po/components/payment/payment-saved-banner.tsx`, `apps/web/src/test/purchase/po/components/po-list-table.test.tsx`, `apps/web/src/test/purchase/po/components/payment-saved-banner.test.tsx` | `frontend-ui`, `frontend-design`, `frontend-auth`, `frontend-testing` | FU04, DS-M01, DS-W02, DS-G03 | `bun run --cwd apps/web test:ui src/test/purchase/po/components` (fails first): `Estimasi Selesai` column only on tab `Terbuka`, date and "LT belum diisi" (AC16, AC17 UI); banner after a confirmed save for a holder of the three keys with link `/purchase/tracking/$poSlug`, none without tracking write (AC35), none for a `RECEIVED` PO (A20), `Tutup` hides it. Each S2 `ui.md` Elements row and permission matrix line checked against the components (L230). `bun run check:parity`; `bun run --cwd apps/web typecheck` | T13 |
+| T15 | fe-s2 | FE | self-review, hand-off | – | `frontend-security-review` | – | Affected tests and web type check green; evidence `docs/reviews/2026-12-11-termin-tracking-s2-fe-security.md`; ledger row `self-review FE`; CODE track review `APPROVED`; merged into `-s2`; next ARC. FE stops | T14 |
+| T16 | be-s3 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts` (`runCreateShipment`, `runUpdateShipment`), `apps/api/src/test/purchase/tracking/tracking.shipment-days.test.ts`, `apps/api/src/test/purchase/tracking/tracking.fixture.ts`, `apps/api/src/test/qc/incoming/incoming.direct.fixture.ts`, `apps/api/src/test/qc/incoming/incoming.arrival.test.ts` | `backend-endpoint`, `backend-testing` | D12, D13, H06, S10 | First `be-s3` task (N2): API type check green. `bun run --cwd apps/api test src/test/purchase/tracking/ src/test/qc/incoming/` (fails first): AC30 (2027-03-01 + 35 → 2027-04-05), AC31 (−1, 366 → 422), AC43 (days without ship date → 422), PATCH without `transit_days` keeps it, ship date change recomputes ETA, clearing ship date with stored days → 422 unless days cleared, legacy row keeps its ETA (BR27). `bun run --cwd apps/api typecheck` | T6 |
+| T17 | be-s3 | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking.route.ts`, `tracking.controller.ts`, `tracking.service.ts` (`listProductionItems`), `apps/api/src/modules/application/purchase/tracking/internal/production-items.sql.ts`, `apps/api/src/test/purchase/tracking/tracking.production-items.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, A04, S01, S05, D09, D10, H06 | `bun run --cwd apps/api test src/test/purchase/tracking/tracking.production-items.test.ts` (fails first): 401, 403 (no tracking read; no category read), AC25 per date via the shared function with a fixed today, AC26 (900 / 600 / −300), AC27, AC28, AC29 (2 PO, 3 items, 350 pcs and 2 L as −350 and −2, 2 suppliers), AB4 (local-only reader sees no import rows and totals exclude them), search by RM code, order `po_date` ASC, page 2 of 120 rows with take 50, static path before `/:poSlug` (N5). `bun run --cwd apps/api typecheck` | T16 |
+| T18 | be-s3 | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking.route.ts`, `tracking.controller.ts`, `tracking.service.ts` (`listDeliveries`), `apps/api/src/test/purchase/tracking/tracking.deliveries.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, A04, S01, S05, D09, H06 | `bun run --cwd apps/api test src/test/purchase/tracking/tracking.deliveries.test.ts` (fails first): 401, 403, AC33 (two rows with ETA, ATA, late days), AC44 (tab filter), status `LATE` and `late_days` with a fixed today, order per tab, search by reference, AB4. `bun run --cwd apps/api typecheck` | T17 |
+| T19 | be-s3 | BE | self-review | – | `backend-security-review` | – | Affected tests and API type check green; evidence `docs/reviews/2026-12-11-termin-tracking-s3-be-security.md`; ledger row `self-review BE` | T18 |
+| T20 | be-s3 | BE | hand-off | – | none (hand-off) | – | CODE track review `APPROVED`; `be-s3` merged into `-s3`; next ARC. BE stops | T19 |
+| T21 | fe-s3 | FE | form | `apps/web/src/features/purchase/tracking/tracking-form.schema.ts` (shipment part), `apps/web/src/features/purchase/tracking/components/tracking-shipment-form-body.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-shipment-card.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-shipment-summary.tsx`, `apps/web/src/test/purchase/tracking/tracking-shipment-sheet.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-form.test.ts` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FS10, FS12, DS-O01, DS-O04 | First `fe-s3` task (N2): web type check green. `bun run --cwd apps/web test:logic src/test/purchase/tracking`; `bun run --cwd apps/web test:ui src/test/purchase/tracking` (fail first): AC30 (ETA text 05/04/2027, no ETA date input), AC31 and AC43 field errors, legacy ETA shows "(data lama)", converter sends `transit_days`, never `eta_date`; shipment card shows `transit_days`. `bun run --cwd apps/web typecheck` | T6 |
+| T22 | fe-s3 | FE | api-client | `apps/web/src/features/purchase/tracking/tracking.service.ts`, `tracking.queries.ts`, `use.tracking.ts`, `tracking-search.ts`, `apps/web/src/test/purchase/tracking/tracking.service.test.ts`, `apps/web/src/test/purchase/tracking/use.tracking.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FQ01, FQ03, FT02 | `bun run --cwd apps/web test:logic src/test/purchase/tracking` (fails first): exact calls of the two list services (take 50), infinite query options with `nextListPage`, history list becomes infinite, search schemas for both routes, invalidation of the production list after a production save. `bun run --cwd apps/web typecheck` | T21 |
+| T23 | fe-s3 | FE | route, ui | `apps/web/src/app/(application)/purchase/tracking/index.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-list.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-production-list.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-production-totals.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-pager.tsx` (removed if unused), `apps/web/src/test/purchase/tracking/tracking-list.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-production-list.test.tsx` | `frontend-route`, `frontend-design`, `frontend-ui`, `frontend-testing` | FD04, FD05, DS-F02, DS-G01, DS-G02, DS-G03, DS-G06, L501 | `bun run --cwd apps/web test:ui src/test/purchase/tracking` (fails first): tabs `Produksi` / `Riwayat`, KPI tiles of AC29, row values of AC26, timeline labels and tones of AC25, badge of AC36, `Ubah Progres` opens the production dialog only with tracking write, empty and error texts, AC34 (sentinel loads page 2 without a click, mock). Loader never awaits (L501). `bun run --cwd apps/web typecheck` | T22 |
+| T24 | fe-s3 | FE | route, ui | `apps/web/src/app/(application)/purchase/delivery/index.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-delivery-list.tsx`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/purchase/tracking/tracking-delivery-list.test.tsx` | `frontend-route`, `frontend-design`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FD04, FD05, FN01, DS-F02, DS-G06, L501 | `bun run --cwd apps/web test:ui src/test/purchase/tracking` (fails first): AC33 and AC44 rows and tabs, status tones, late days, empty and error texts, menu entries `PO Tracking` and `PO Delivery` with the same gate (BR28). Each S3 `ui.md` Elements row and permission matrix line checked (L230). `bun run check:parity`; `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web build` (new route) | T23 |
+| T25 | fe-s3 | FE | self-review, hand-off | – | `frontend-security-review` | – | Affected tests and web type check green; evidence `docs/reviews/2026-12-11-termin-tracking-s3-fe-security.md`; ledger row `self-review FE`; CODE track review `APPROVED`; merged into `-s3`; next ARC. FE stops | T24 |
+| T26 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts` | `backend-endpoint` | H06, L246 | On `-s2` after T11 and T15 merged: removes `planned_finish_date` from the production request (strict: 422). `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green | T11, T15 |
+| T27 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, `docs/modules/purchase/tracking/`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/product-context.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | L528 | On `-s2`: S2 rows `implemented`; PRD row `qa`, `Next: QA`; vocabulary `Estimasi Selesai`, `Cek Produksi` in product-context (after approval, L528); Postman production body; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T26 |
+| T28 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit of S2; next QA. ARC stops | T27 |
+| T29 | docs | ARC | self-review | – | `module-documentation` | – | Ledger row `self-review ARC (records S2)`: every S2 doc status matches the code | T27 |
+| T30 | qa | QA | black box | `docs/qa/2026-12-11-termin-tracking-s2.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per clause of AC16–AC24, AC35, AC36, AC42 (L268); live browser QA on a Haiku runner after the user says yes; every row PASS | T28 |
+| T31 | qa | QA | white box | `docs/qa/2026-12-11-termin-tracking-s2.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR14–BR20, BR29, BR30 with `path:line` and its test; evidence files PASS; CODE branch review `APPROVED` | T28 |
+| T32 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA (S2)`; QA final review round `APPROVED` | T30, T31 |
+| T33 | qa | QA | hand-off | `docs/qa/2026-12-11-termin-tracking-s2.md` → Sign-off | none (hand-off) | – | Sign-off, `branch-finish`, PR S2 to `main`, end stop | T32 |
+| T40 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts` | `backend-endpoint` | H06, L246 | On `-s3` after T20 and T25 merged: removes `eta_date` from the shipment create and update requests (strict: 422). Shared gate; turbo typecheck api+web green | T20, T25 |
+| T41 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, `docs/modules/purchase/tracking/`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/product-context.md`, Postman collection | `module-documentation` | L528 | On `-s3`: S3 rows `implemented`; PRD; vocabulary `PO Delivery`; Postman shipment bodies and two list items; `postman:validate` | T40 |
+| T42 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit of S3; next QA. ARC stops | T41 |
+| T43 | docs | ARC | self-review | – | `module-documentation` | – | Ledger row `self-review ARC (records S3)` | T41 |
+| T44 | qa | QA | black box | `docs/qa/2026-12-11-termin-tracking-s3.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per clause of AC25–AC34, AC43, AC44; AB4 by a reader with one category; live Haiku QA; every row PASS | T42 |
+| T45 | qa | QA | white box | `docs/qa/2026-12-11-termin-tracking-s3.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR21–BR28 and AB4 (tracking part); evidence PASS; CODE branch review `APPROVED` | T42 |
+| T46 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA (S3)`; QA final review round `APPROVED` | T44, T45 |
+| T47 | qa | QA | hand-off | `docs/qa/2026-12-11-termin-tracking-s3.md` → Sign-off | none (hand-off) | – | Sign-off, `branch-finish`, PR S3 to `main` after S2 merged (N8), end stop | T46 |
+
+Notes (only decisions a skill template cannot show):
+
+- N1 The contract lock is additive for `apps/api` and `apps/web` (L212): it adds `production_days` and `transit_days`
+  to the requests as optional fields and keeps `planned_finish_date` and `eta_date` until T26 and T40 remove them
+  (L246). New response fields (`production_days`, `check_required`, `transit_days`, `estimated_completion_date`) are
+  optional in the lock; the `be` tasks fill them. New schemas: the two list queries and responses, the timeline function
+  (`tracking-timeline.ts`, `flow.md` → Timeline status), enums `PURCHASE_TRACKING_TIMELINE_STATUS`,
+  `PURCHASE_TRACKING_DELIVERY_TAB`, `PURCHASE_TRACKING_DELIVERY_STATUS`. `PURCHASE_TRACKING_CHANGE_OPERATION` gains
+  `AUTO_START` (`tracking.schema.ts:30`).
+- N2 Callers that the lock breaks (L115): `apps/web/src/features/purchase/tracking/tracking-change.ts:9` (`TITLES` is a
+  `Record` over every operation) → T12 on `fe-s2`; on `fe-s3` the same error is fixed by T21 with the same label, and
+  the S2 merge keeps one copy (N8). `apps/api/src/modules/application/purchase/tracking/tracking.shared.ts:478`
+  (`OPERATIONS_OF_TARGET`, no type error) → T7. The lock lists any other error in its hand-off.
+- N3 Auto-start reads (T8): one query for the PO items with their production rows, one grouped query for the BR16 averages
+  over the RM ids of the PO (`data.md` → Historical production days), then one write per changed row and one
+  `createMany` for the change rows. Lock order: the payment's PO row lock (`payment-term.service.ts:103`) is the only lock.
+- N4 Estimate (T9): after the page query of `list` (`po.service.ts:444`), one grouped query MIN(`lead_time`) by PO over
+  the page PO ids, joined on the PO supplier and the item `rm_id`, `lead_time >= 1` (`flow.md` → Estimated completion).
+- N5 Static list routes `GET /production-items` and `GET /deliveries` register before `GET /:poSlug`, as
+  `/destination-warehouses` (`tracking.route.ts:53`).
+- N6 Production list SQL (T17): one CTE, two tagged-template statements in `readSnapshot` (`flow.md` → PO Tracking list
+  query). Category scope comes from `readableCategories` (`tracking.service.ts:166-170`) before paging and totals.
+- N7 The shipped quantity is the existing confirmed-shipment sum (`loadFacts`, `tracking.service.ts:248-252`); the list
+  SQL computes the same value, and T17 tests both against one fixture.
+- N8 Branches: `-s3` forks from the contract SHA, not from `-s2`. Both slices change `tracking.service.ts`,
+  `tracking-form.schema.ts`, `tracking-change.ts`, and their tests in different functions. After the S2 PR merges, the
+  orchestrator merges `main` into `-s3` with `git merge --no-ff origin/main` (no custom subject) and dispatches any
+  conflict to the owning track; then the S3 CODE branch review and QA run on the merged head. Live QA of S3 runs on that head.
+- N9 Removed or replaced tests (L234): `tracking-production-dialog.test.tsx` cases for the `Estimasi Selesai` date input
+  (planned finish) move to the days cases in T13; `tracking-shipment-sheet.test.tsx` ETA date cases move to T21;
+  `tracking-list.test.tsx` paged cases (pager, page in URL) move to the infinite cases of T23. The rules they proved
+  (finish not before start, ETA visible, list paging) are covered by the coherence CHECK (T4), the computed estimate
+  text (T13, T21), and the sentinel case (T23).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC — Mikael (claude:sonnet) | `Purchase-Flow` / `feature/purchase-termin-tracking-s2` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/tracking-days.migration.test.ts`, `apps/api/src/test/migration/purchase-tracking.test.ts`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/purchase/po/`. Team mode: ARC keeps these after the lock | `apps/web/`, `apps/api/src/modules/`, other `apps/api/src/test/` paths |
+| be-s2 | BE — Mikael (claude:sonnet) | `Purchase-Flow-s2-be` / `feature/purchase-termin-tracking-s2-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/test/purchase/` | `apps/web/`, `packages/`, `apps/api/prisma/`, `apps/api/src/test/migration/` |
+| fe-s2 | FE — Mikael (claude:sonnet) | `Purchase-Flow-s2-fe` / `feature/purchase-termin-tracking-s2-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/features/purchase/tracking/`, `apps/web/src/test/purchase/po/`, `apps/web/src/test/purchase/tracking/` | `apps/api/`, `packages/` |
+| be-s3 | BE — Mikael (claude:sonnet) | `Purchase-Flow-s3-be` / `feature/purchase-termin-tracking-s3-be` | `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/test/purchase/tracking/`, `apps/api/src/test/qc/incoming/incoming.direct.fixture.ts`, `apps/api/src/test/qc/incoming/incoming.arrival.test.ts` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe-s3 | FE — Mikael (claude:sonnet) | `Purchase-Flow-s3-fe` / `feature/purchase-termin-tracking-s3-fe` | `apps/web/src/features/purchase/tracking/`, `apps/web/src/app/(application)/purchase/tracking/`, `apps/web/src/app/(application)/purchase/delivery/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/purchase/tracking/` | `apps/api/`, `packages/` |
+| docs | ARC — Mikael (orchestrator session) | `-s2` (T26–T29), `-s3` (T40–T43), after the tracks merge | `docs/modules/purchase/termin-tracking/`, `docs/modules/purchase/tracking/`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/product-context.md`, Postman collection, the plan's ledger | `apps/*/src/`, `packages/` (except T26 and T40) |
+| qa | QA — Mikael | `-s2` and `-s3`, after their records commit | `docs/qa/2026-12-11-termin-tracking-s2.md`, `docs/qa/2026-12-11-termin-tracking-s3.md`, their review records, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+Within one slice no two tracks share a file. Across slices, `be-s2` and `be-s3` both write `tracking.service.ts` and
+tracking tests, and `fe-s2` and `fe-s3` both write `tracking-form.schema.ts` and `tracking-change.ts`; N8 merges them. No
+permission key is added (`permission-scopes.ts` unchanged). §6.3 wiring: `sidebar.config.ts` and `routeTree.gen.ts`
+belong to `fe-s3` only.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: this session (claude:opus-5-5)
+- Doc author: claude:opus-5-5 (this session; SA and ARC = Mikael)
+- Doc reviewer: codex:gpt-6-luna, effort high (parallel slices)
+- Main executor (contract): ARC = Mikael (claude:sonnet)
+- Parallel executors: be-s2 = BE Mikael (claude:sonnet); fe-s2 = FE Mikael (claude:sonnet); be-s3 = BE Mikael (claude:sonnet); fe-s3 = FE Mikael (claude:sonnet)
+- Code reviewer: codex:gpt-6-luna, effort medium; parallel slices of at most 5 related files. Fallback: agy:gemini-4-neon-high
+- Review cap: 5 per stage
+- Finish: push + draft PR + CI check (one PR per slice)
+- GitHub tracking: yes
+- Team mode: team (`docs/team.md` at `origin/main`)
+- Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
+- QA report: `docs/qa/2026-12-11-termin-tracking-s2.md` (black box AC16–AC24, AC35, AC36, AC42; white box BR14–BR20, BR29, BR30) and `docs/qa/2026-12-11-termin-tracking-s3.md` (black box AC25–AC34, AC43, AC44; white box BR21–BR28; AB4 tracking part)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## GitHub
+
+Filled by `github-tracking` after the approval.
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | Mikael (claude:opus-5-5) | – → 1bc58bd0c | README `## Ready` S2–S4 hand-off | pass | every BR14–BR30 has an AC; negative ACs present; elements name sources |
