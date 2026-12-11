@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isActAsAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
 import { QueryPurchaseTrackingSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import type { ResponseNotificationDTO } from "@erp/shared/me/notification/notification.schema";
 import { useActionNotificationRead, useNotificationCount } from "../use.notification";
@@ -17,7 +18,7 @@ const BADGE_MAX = 99;
 /** Topbar bell for holders of `purchase:tracking:write` (UX only; the API is the authority, BR32). */
 export function NotificationBell() {
     const { has } = usePermissions();
-    if (!has("purchase:tracking:write")) return null;
+    if (!has(PERMISSIONS.purchase.trackingWrite)) return null;
     return <NotificationBellButton />;
 }
 
