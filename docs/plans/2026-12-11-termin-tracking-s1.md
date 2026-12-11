@@ -226,4 +226,6 @@ Filled by `github-tracking` after the approval.
 | fix | A1 fe percent (Q4) | claude:sonnet (FE Mikael, Orca ctx_9fa3a083372f) | `83364d87b` → `307108d3d` | web gate 4786, test:ui 840, greps | succeeded | |
 | review-CODE | A1 fe r4 | codex:gpt-6-luna medium (cli) | `307108d3d` | delta | APPROVED | `docs/reviews/2026-12-11-termin-tracking-code-a1-fe-r4.md` |
 | qa | T29 | claude:opus-5-5 (QA Mikael) | `ab47b7671` | BB29–BB34, WB14–WB19, live runs | PASS | `docs/qa/2026-12-11-termin-tracking-s1.md` |
+| verify | final 3 (web) | claude:opus-5-5 (QA Mikael) | `ab47b7671` | check:bun; check-parity --strict; web gate; web test:ui; web build; verify-greps --include-ui; check:security --base merge-base | all 0 | web logic 4786, ui 4031; parity 0 error 0 warn; `security-quality: PASS (115 changed files, 2 security scope(s))`; logs `/tmp/purchase-termin-tracking/final-verify3/`. Backend evidence: final 2 at `a3120fe67` (no apps/api or packages change after it) |
+| review-QA | final r2 | codex:gpt-6-luna medium (cli) | `484ec7c64` | QA final review delta | REVISE (1 medium, 1 low) → fixed `2947b6e4b` | `docs/reviews/2026-12-11-termin-tracking-qa-final-r2.md` |
 
