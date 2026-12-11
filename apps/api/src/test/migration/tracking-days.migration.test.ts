@@ -184,6 +184,10 @@ describe("Migration 20261211190000_tracking_days: production CHECKs (BR17)", () 
     expect(await sqlState(update(`planned_finish_date = '2027-01-31', production_days = 30`))).toBe(CHECK_VIOLATION);
   });
 
+  test("days set with a NULL finish date are refused", async () => {
+    expect(await sqlState(update(`planned_start_date = '2027-01-01', production_days = 30`))).toBe(CHECK_VIOLATION);
+  });
+
   test("days that agree with the dates are accepted, and null days stay accepted", async () => {
     expect(await sqlState(update(`planned_start_date = '2027-01-01', planned_finish_date = '2027-01-31', production_days = 30`))).toBeNull();
     expect(await sqlState(update(`production_days = NULL`))).toBeNull();
@@ -208,6 +212,10 @@ describe("Migration 20261211190000_tracking_days: shipment CHECKs (BR26)", () =>
 
   test("transit days without the ship date are refused", async () => {
     expect(await sqlState(update(`eta_date = '2027-01-11', transit_days = 10`))).toBe(CHECK_VIOLATION);
+  });
+
+  test("transit days set with a NULL ETA are refused", async () => {
+    expect(await sqlState(update(`shipped_on = '2027-01-01', transit_days = 10`))).toBe(CHECK_VIOLATION);
   });
 
   test("transit days that agree with the dates are accepted, including 0 and 365", async () => {

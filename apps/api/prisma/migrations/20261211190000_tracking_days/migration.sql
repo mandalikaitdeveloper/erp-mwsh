@@ -25,11 +25,11 @@ WHERE "shipped_on" IS NOT NULL
 -- CHECK constraints (BR17, BR19, BR26, BR27). Each accepts every backfilled row (L527).
 ALTER TABLE "purchase_tracking_productions" ADD CONSTRAINT "purchase_tracking_productions_days_range" CHECK ("production_days" IS NULL OR "production_days" BETWEEN 1 AND 999);
 
-ALTER TABLE "purchase_tracking_productions" ADD CONSTRAINT "purchase_tracking_productions_days_coherent" CHECK ("production_days" IS NULL OR ("planned_start_date" IS NOT NULL AND "planned_finish_date" = "planned_start_date" + "production_days"));
+ALTER TABLE "purchase_tracking_productions" ADD CONSTRAINT "purchase_tracking_productions_days_coherent" CHECK ("production_days" IS NULL OR ("planned_start_date" IS NOT NULL AND "planned_finish_date" IS NOT NULL AND "planned_finish_date" = "planned_start_date" + "production_days"));
 
 ALTER TABLE "purchase_tracking_shipments" ADD CONSTRAINT "purchase_tracking_shipments_transit_days_range" CHECK ("transit_days" IS NULL OR "transit_days" BETWEEN 0 AND 365);
 
-ALTER TABLE "purchase_tracking_shipments" ADD CONSTRAINT "purchase_tracking_shipments_transit_days_coherent" CHECK ("transit_days" IS NULL OR ("shipped_on" IS NOT NULL AND "eta_date" = "shipped_on" + "transit_days"));
+ALTER TABLE "purchase_tracking_shipments" ADD CONSTRAINT "purchase_tracking_shipments_transit_days_coherent" CHECK ("transit_days" IS NULL OR ("shipped_on" IS NOT NULL AND "eta_date" IS NOT NULL AND "eta_date" = "shipped_on" + "transit_days"));
 
 -- Replace the operation CHECK: AUTO_START is new (L525).
 ALTER TABLE "purchase_tracking_changes" DROP CONSTRAINT "purchase_tracking_changes_operation_valid";
