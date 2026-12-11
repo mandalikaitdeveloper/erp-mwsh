@@ -21,6 +21,7 @@ import {
 import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document/term-document.schema.js";
 import { ResponsePurchaseRejectFollowupSchema } from "./reject-followup/reject-followup.schema.js";
 import { PurchaseItemQuantitiesSchema } from "./item-quantities.schema.js";
+import { PurchaseItemRefSchema, PurchaseRatioTextSchema, PurchaseUnitRefSchema } from "./item-options.schema.js";
 export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
   .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
@@ -106,7 +107,10 @@ const PurchaseOrderPaymentTermsInputArraySchema = z
 
 const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
-  rm_slug: z.string().trim().min(1).max(255),
+  // S4-1 (BR18): the line names its item by id, and its unit by id: the item unit or a unit of its conversion (BR6).
+  // Quantities and prices of the line are in this unit.
+  item_id: z.guid("Item tidak valid"),
+  unit_id: z.number().int().positive(),
   ordered_qty: PurchaseQuantitySchema,
   manual_qty: PurchaseNonnegativeDecimalSchema,
   manual_reason: z.string({ error: "Catatan qty beda WO tidak boleh kosong" }).trim().min(1, "Catatan qty beda WO tidak boleh kosong").max(500, "Catatan qty beda WO maksimal 500 karakter").nullable().optional(),
@@ -185,17 +189,19 @@ export const RequestPurchaseOrderSchema = z.object({
     .array(PurchaseOrderItemInputSchema)
     .min(1)
     .max(100)
+    // BR7: one line per item and unit; one item in two units is two lines.
     .superRefine((items, ctx) => {
       const seen = new Set<string>();
       items.forEach((item, index) => {
-        if (seen.has(item.rm_slug)) {
+        const key = `${item.item_id}:${item.unit_id}`;
+        if (seen.has(key)) {
           ctx.addIssue({
             code: "custom",
-            path: [index, "rm_slug"],
-            message: "Raw Material tidak boleh duplikat dalam satu PO",
+            path: [index, "unit_id"],
+            message: "Item dengan satuan yang sama tidak boleh duplikat dalam satu PO",
           });
         }
-        seen.add(item.rm_slug);
+        seen.add(key);
       });
     })
     .optional(),
@@ -280,7 +286,8 @@ export const QueryPurchaseOrderFieldsSchema = z.object({
   scope: z.enum(["draft", "lifecycle", "open", "all"]).optional(),
   category: z.enum(PurchaseOrderCategory).optional(),
   supplier_slug: z.string().trim().min(1).max(255).optional(),
-  rm_slug: z.string().trim().min(1).max(255).optional(),
+  // S4-1 (BR18): the item filter; replaces rm_slug.
+  item_id: z.guid().optional(),
   po_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   po_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
@@ -367,6 +374,21 @@ const PurchaseOrderItemResponseSchema = z.object({
   ),
   qc: PurchaseOrderQCSummarySchema.optional(),
 }).strict();
+// S4-1: the item identity of one PO line (`ResponsePurchaseOrderSchema.item_lines`).
+export const PurchaseOrderItemLineSchema = z.object({
+  item: PurchaseItemRefSchema,
+  // The line unit (BR6): the unit of ordered_qty, cancelled_qty, manual_qty, unit_price, and line_total.
+  unit: PurchaseUnitRefSchema,
+  // The frozen line factor (BR8): the exact item-unit quantity of 1 line unit.
+  item_unit_ratio: PurchaseRatioTextSchema,
+  item_unit: PurchaseUnitRefSchema,
+  // ordered_qty in the item unit (ordered_qty × n ÷ d); whole for an FG item, at most 2 decimals for an RM item (BR15).
+  item_unit_qty: z.number().nonnegative(),
+  // True after the first shipment or receipt of the line: an amend cannot change the unit (BR24). UX only.
+  unit_locked: z.boolean(),
+}).strict();
+export type PurchaseOrderItemLineDTO = z.infer<typeof PurchaseOrderItemLineSchema>;
+
 export const PurchaseOrderChargeResponseSchema = z.object({
   slug: z.string(), label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
   percent_value: z.number().nullable(), amount: z.number(), amount_idr: z.number(),
@@ -630,6 +652,11 @@ export const ResponsePurchaseOrderSchema = z.object({
   // stored before the release do not carry it. The number prefix and its format; null when a FRAGRANCE
   // PO has no fragrance prefix on this deployment (BR8). UX only; the server builds the number.
   number_series: PurchaseOrderNumberSeriesSchema.nullable().optional(),
+  // S4-1 (BR6, BR8, BR18, BR24; ARC decision Q1), detail-only, additive: the item identity of each line, keyed by
+  // the PO line slug. It sits beside `items` because the line object of the frozen compat schemas is strict. The line
+  // `rm` object carries the item for those schemas: slug = item id, code = SKU, name = item name, uom = line unit name.
+  // Optional until the BE task fills it (L212); null on a list row.
+  item_lines: z.record(z.string(), PurchaseOrderItemLineSchema).nullable().optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema
@@ -641,7 +668,8 @@ export const QueryPurchaseOrderLineSchema = withListWindow(z.object({
   status: z.enum(["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"]),
   category: z.enum(PurchaseOrderCategory).optional(),
   supplier_slug: z.string().trim().min(1).max(255).optional(),
-  rm_slug: z.string().trim().min(1).max(255).optional(),
+  // S4-1 (BR18): the item filter; replaces rm_slug.
+  item_id: z.guid().optional(),
   po_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   po_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),

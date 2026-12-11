@@ -239,3 +239,34 @@ describe("po_number_change and idempotency_key (T4, T16: BR12, BR13, BR17, AC29,
       .toBe("Minimal satu perubahan wajib diisi");
   });
 });
+
+// S4-1 BR24, AC27: a line may change its unit while it has no shipment or receipt (the service checks that).
+// A unit change sends the quantity and the price in the new unit, so the line total keeps one meaning.
+describe("S4-1: amend line unit (BR6, BR24, AC27)", () => {
+  test("accepts a unit change with the quantity and the price in the new unit", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({
+      ...base, items: [{ item_slug: "poi-1", unit_id: 1, ordered_qty: 1_500, unit_price: 200 }],
+    }).success).toBe(true);
+  });
+
+  test("refuses a unit change without the quantity or the price", () => {
+    for (const line of [
+      { item_slug: "poi-1", unit_id: 1 },
+      { item_slug: "poi-1", unit_id: 1, ordered_qty: 1_500 },
+      { item_slug: "poi-1", unit_id: 1, unit_price: 200 },
+    ]) {
+      const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [line] });
+      expect(parsed.success).toBe(false);
+    }
+    const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-1", unit_id: 1, ordered_qty: 1_500 }] });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toContain("Qty dan harga wajib diisi saat satuan diganti");
+  });
+
+  test("refuses a unit_id that is not a positive whole number", () => {
+    for (const unit_id of [0, -1, 1.5, "1"]) {
+      expect(RequestPurchaseOrderAmendSchema.safeParse({
+        ...base, items: [{ item_slug: "poi-1", unit_id, ordered_qty: 1, unit_price: 1 }],
+      }).success).toBe(false);
+    }
+  });
+});

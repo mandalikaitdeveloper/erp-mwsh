@@ -11,7 +11,7 @@ const draft = {
   supplier_slug: "supplier-idr",
   destination_warehouse_slug: "gudang-rm",
   po_date: "2026-10-28",
-  items: [{ rm_slug: "rm-1", ordered_qty: 10, manual_qty: 10, manual_reason: "Stok", unit_price: 1_000, allocations: [] }],
+  items: [{ item_id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f", unit_id: 3, ordered_qty: 10, manual_qty: 10, manual_reason: "Stok", unit_price: 1_000, allocations: [] }],
 };
 
 const listItem = {
@@ -151,6 +151,48 @@ describe("wo-single-approval: compatibility with the main schemas (AC32)", () =>
   test("the frozen main schema still refuses an item-level field (the item schema is strict)", () => {
     const withItemField = { ...detail, items: [{ ...detail.items[0], wo_open_qty: 12 }] };
     expect(MainResponsePurchaseOrderSchema.safeParse(withItemField).success).toBe(false);
+  });
+
+  test("S4-1 (AC19, BR18): the frozen main schema parses a detail with an item line and its item_lines map", () => {
+    expect(MainResponsePurchaseOrderSchema.safeParse(itemDetail).success).toBe(true);
+    expect(ResponsePurchaseOrderSchema.safeParse(itemDetail).success).toBe(true);
+  });
+});
+
+// S4-1 (ARC decision Q1): the item identity of a line lives in the PO-level map `item_lines`, keyed by the PO line
+// slug, so the strict line object of the frozen schemas stays unchanged. The `rm` object carries the item (api.md).
+const ITEM_ID = "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f";
+const itemLine = {
+  item: { id: ITEM_ID, sku: "SHR-10", name: "Shrink 10", type: "RM" as const },
+  unit: { id: 2, name: "ROLL" },
+  item_unit_ratio: { n: "500", d: "1" },
+  item_unit: { id: 1, name: "PCS" },
+  item_unit_qty: 5_000,
+  unit_locked: false,
+};
+const itemDetail = {
+  ...detail,
+  items: [{ ...detail.items[0], rm: { slug: ITEM_ID, code: "SHR-10", name: "Shrink 10", uom: "ROLL", paired_fg: null } }],
+  item_lines: { "po-item-a": itemLine },
+};
+
+describe("S4-1: item_lines on the PO detail (AC19, BR6, BR8, BR18, BR24)", () => {
+  test("is optional: a detail or list row without it still parses", () => {
+    expect(ResponsePurchaseOrderSchema.safeParse(detail).success).toBe(true);
+    expect(ResponsePurchaseOrderSchema.safeParse({ ...listItem, ...newListFields, item_lines: null }).success).toBe(true);
+  });
+
+  test("parses the item, the line unit, the frozen ratio, the item unit, and the lock flag", () => {
+    const parsed = ResponsePurchaseOrderSchema.parse(itemDetail);
+    expect(parsed.item_lines?.["po-item-a"]).toEqual(itemLine);
+  });
+
+  test("refuses a broken entry", () => {
+    const withEntry = (entry: object) => ({ ...itemDetail, item_lines: { "po-item-a": { ...itemLine, ...entry } } });
+    expect(ResponsePurchaseOrderSchema.safeParse(withEntry({ item_unit_ratio: { n: "0", d: "1" } })).success).toBe(false);
+    expect(ResponsePurchaseOrderSchema.safeParse(withEntry({ item: { ...itemLine.item, type: "WIP" } })).success).toBe(false);
+    expect(ResponsePurchaseOrderSchema.safeParse(withEntry({ unit_locked: "no" })).success).toBe(false);
+    expect(ResponsePurchaseOrderSchema.safeParse(withEntry({ extra: 1 })).success).toBe(false);
   });
 });
 

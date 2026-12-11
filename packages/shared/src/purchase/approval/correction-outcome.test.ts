@@ -55,3 +55,31 @@ test("a 4-decimal current unit price is kept in the outcome value", () => {
   expect(resolveCorrectionOutcome({ target: { scope: "PO_ITEM", rm_slug: "rm-a", field: "unit_price" }, previous_value: 0.0040, suggested_value: 0.0035 }, rows))
     .toEqual({ outcome: "APPLIED", outcome_value: 0.0035 });
 });
+
+// S4-1 BR21 (ARC decision Q2): an item line is found by its PO line slug; two lines of one item stay apart (BR7).
+describe("S4-1: PO_ITEM target by po_item_slug", () => {
+  const itemRows: CorrectionRowsSnapshot = {
+    items: [
+      { po_item_slug: "poi-roll", ordered_qty: 3, unit_price: 100_000 },
+      { po_item_slug: "poi-pcs", ordered_qty: 500, unit_price: 240 },
+    ],
+    payment_terms: [],
+    charges: [],
+  };
+
+  test("reads the line with the same po_item_slug", () => {
+    expect(readCurrentCorrectionValue({ scope: "PO_ITEM", po_item_slug: "poi-pcs", field: "ordered_qty" }, itemRows))
+      .toEqual({ kind: "value", value: 500 });
+    expect(resolveCorrectionOutcome({ target: { scope: "PO_ITEM", po_item_slug: "poi-roll", field: "ordered_qty" }, previous_value: 2, suggested_value: 3 }, itemRows))
+      .toEqual({ outcome: "APPLIED", outcome_value: 3 });
+  });
+
+  test("a removed item line gives REMOVED", () => {
+    expect(resolveCorrectionOutcome({ target: { scope: "PO_ITEM", po_item_slug: "poi-gone", field: "unit_price" }, previous_value: 1, suggested_value: 2 }, itemRows))
+      .toEqual({ outcome: "REMOVED", outcome_value: null });
+  });
+
+  test("an rm_slug target never matches an item line", () => {
+    expect(readCurrentCorrectionValue({ scope: "PO_ITEM", rm_slug: "poi-pcs", field: "ordered_qty" }, itemRows)).toEqual({ kind: "removed" });
+  });
+});

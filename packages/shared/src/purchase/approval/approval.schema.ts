@@ -39,13 +39,19 @@ const CorrectionPercent = z.number().finite().min(0.01, "Persentase minimal 0.01
 const CorrectionSortOrder = z.number().int().min(0).max(19);
 const CorrectionNote = z.string().trim().min(1).max(500).nullable().optional();
 
+// The line: `rm_slug` names an old RM line; `po_item_slug` (the PO line slug) names an item line, which has no RM
+// anchor (S4-1 BR21, ARC decision Q2). One item may hold two lines in two units (BR7). Exactly one is sent.
 const ItemCorrection = z.object({
   scope: z.literal("PO_ITEM"),
-  rm_slug: z.string().trim().min(1).max(255),
+  rm_slug: z.string().trim().min(1).max(255).optional(),
+  po_item_slug: z.string().trim().min(1).max(255).optional(),
   field: z.enum(["ordered_qty", "unit_price"]),
   suggested_value: z.number(),
   reason: CorrectionNote,
 }).strict().superRefine((value, ctx) => {
+  if ((value.rm_slug === undefined) === (value.po_item_slug === undefined)) {
+    ctx.addIssue({ code: "custom", path: ["po_item_slug"], message: "Baris PO wajib dipilih" });
+  }
   const result = (value.field === "ordered_qty" ? CorrectionQuantity : UnitPriceSchema).safeParse(value.suggested_value);
   if (!result.success) ctx.addIssue({ code: "custom", path: ["suggested_value"], message: result.error.issues[0]?.message ?? "Nilai tidak valid" });
 });
@@ -68,8 +74,8 @@ const ChargeCorrection = z.object({
 export const PurchaseOrderCorrectionInputSchema = z.union([ItemCorrection, TermPercentCorrection, TermDueDateCorrection, ChargeCorrection]);
 export type PurchaseOrderCorrectionInputDTO = z.input<typeof PurchaseOrderCorrectionInputSchema>;
 
-export const correctionAnchorKey = (correction: { scope: string; field: string; rm_slug?: string; sort_order?: number }): string =>
-  `${correction.scope}:${correction.rm_slug ?? correction.sort_order ?? ""}:${correction.field}`;
+export const correctionAnchorKey = (correction: { scope: string; field: string; rm_slug?: string; po_item_slug?: string; sort_order?: number }): string =>
+  `${correction.scope}:${correction.rm_slug ?? correction.po_item_slug ?? correction.sort_order ?? ""}:${correction.field}`;
 
 export const RequestPurchaseOrderCorrectionSchema = z.object({
   expected_version: z.number().int().positive(),
@@ -115,6 +121,8 @@ export const ResponsePurchaseApprovalCorrectionSchema = z.object({
   // `field` is null for legacy rows (free text, no anchor); `is_legacy` marks them for read-only display.
   field: PurchaseApprovalCorrectionFieldEnumSchema.nullable(),
   anchor_rm_slug: z.string().nullable(),
+  // S4-1 (BR21), additive (L212): the PO line slug of a correction on an item line; anchor_rm_slug is null there.
+  anchor_po_item_slug: z.string().nullable().optional(),
   anchor_sort_order: z.number().int().nonnegative().nullable(),
   anchor_label: z.string().nullable(),
   previous_value: z.json().nullable(),

@@ -231,3 +231,44 @@ describe("wo-single-approval: submit and approve idempotency (BR13, T18 required
     expect(schema.safeParse({ expected_version: 2, idempotency_key: "not-a-uuid" }).success).toBe(false);
   });
 });
+
+// S4-1 BR21 (ARC decision Q2): an item line has no RM anchor; a PO_ITEM correction names it by the PO line slug.
+describe("S4-1: PO_ITEM correction on an item line (BR7, BR21)", () => {
+  const body = { expected_version: 2, reason: "Revisi", idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" };
+  const correct = (corrections: object[]) => RequestPurchaseOrderCorrectionSchema.safeParse({ ...body, corrections });
+
+  test("accepts po_item_slug as the line identity", () => {
+    expect(correct([{ scope: "PO_ITEM", po_item_slug: "poi-1", field: "ordered_qty", suggested_value: 3 }]).success).toBe(true);
+  });
+
+  test("needs exactly one of rm_slug and po_item_slug", () => {
+    const both = correct([{ scope: "PO_ITEM", rm_slug: "rm-1", po_item_slug: "poi-1", field: "ordered_qty", suggested_value: 3 }]);
+    const none = correct([{ scope: "PO_ITEM", field: "ordered_qty", suggested_value: 3 }]);
+    expect(both.success).toBe(false);
+    expect(none.success).toBe(false);
+    expect(none.error?.issues.map((issue) => issue.message)).toContain("Baris PO wajib dipilih");
+  });
+
+  test("refuses a second correction of the same line and field, and allows two units of one item", () => {
+    const same = correct([
+      { scope: "PO_ITEM", po_item_slug: "poi-1", field: "ordered_qty", suggested_value: 3 },
+      { scope: "PO_ITEM", po_item_slug: "poi-1", field: "ordered_qty", suggested_value: 4 },
+    ]);
+    expect(same.success).toBe(false);
+    expect(correct([
+      { scope: "PO_ITEM", po_item_slug: "poi-1", field: "ordered_qty", suggested_value: 3 },
+      { scope: "PO_ITEM", po_item_slug: "poi-2", field: "ordered_qty", suggested_value: 3 },
+    ]).success).toBe(true);
+  });
+
+  test("the correction response carries the optional anchor_po_item_slug", () => {
+    const row = {
+      id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_rm_slug: null, anchor_sort_order: null, anchor_label: "SHR-10",
+      previous_value: 1, suggested_value: 2, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false,
+      addressed_at: null, created_at: new Date(),
+    };
+    expect(ResponsePurchaseApprovalCorrectionSchema.parse({ ...row, anchor_po_item_slug: "poi-1" }).anchor_po_item_slug).toBe("poi-1");
+    expect(ResponsePurchaseApprovalCorrectionSchema.safeParse({ ...row, anchor_po_item_slug: null }).success).toBe(true);
+    expect(ResponsePurchaseApprovalCorrectionSchema.safeParse(row).success).toBe(true);
+  });
+});

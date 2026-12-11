@@ -16,11 +16,41 @@ import {
 } from "./candidates.schema.js";
 
 const KEY = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
+const ITEM_ID = "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f";
+
+// S4-1 (BR4, BR5, BR10, BR18, api.md): candidate paths take `:item_id`; rows add the optional item and item unit.
+describe("S4-1: item candidates", () => {
+  const itemFields = { item: { id: ITEM_ID, sku: "SHR-10", name: "Shrink 10", type: "RM" }, item_unit: { id: 1, name: "PCS" } };
+  const candidate = { rm_slug: ITEM_ID, rm_code: "SHR-10", rm_name: "Shrink 10", uom: "PCS", month: 1, year: 2027, approved_qty: 1_500 };
+
+  test("the path param is a UUID item_id", () => {
+    expect(ParamPurchaseRmCandidateSchema.safeParse({ item_id: "rm-a" }).success).toBe(false);
+    expect(ParamPurchaseRmCandidateSchema.safeParse({ rm_slug: "rm-a" }).success).toBe(false);
+  });
+
+  test("candidate, bucket, and supplier compare rows parse the optional item and item unit", () => {
+    expect(ResponsePurchaseRmCandidateSchema.parse({ ...candidate, ...itemFields })).toMatchObject(itemFields);
+    expect(ResponsePurchaseRmCandidateSchema.safeParse(candidate).success).toBe(true);
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({
+      ...candidate, ...itemFields, work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED",
+      work_order_quantity: 1_500, work_order_released: true, correction: null,
+      supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+      unit_price: 250, currency: "IDR", min_buy: null, locked_rate: null,
+    })).toMatchObject(itemFields);
+    expect(ResponsePurchaseRmSupplierCompareSchema.parse({
+      rm_slug: ITEM_ID, rm_code: "SHR-10", rm_name: "Shrink 10", uom: "PCS", suppliers: [], ...itemFields,
+    })).toMatchObject(itemFields);
+  });
+
+  test("refuses an item reference without a UUID id", () => {
+    expect(ResponsePurchaseRmCandidateSchema.safeParse({ ...candidate, item: { ...itemFields.item, id: "shr-10" } }).success).toBe(false);
+  });
+});
 
 describe("canonical purchase RM candidate contract", () => {
   test("candidate contract is available from one canonical module", () => {
     expect(QueryPurchaseRmCandidateSchema.parse({ month: "9", year: "2026" })).toEqual({ month: 9, year: 2026 });
-    expect(ParamPurchaseRmCandidateSchema.parse({ rm_slug: "rm-a" })).toEqual({ rm_slug: "rm-a" });
+    expect(ParamPurchaseRmCandidateSchema.parse({ item_id: ITEM_ID })).toEqual({ item_id: ITEM_ID });
     expect(ResponsePurchaseRmCandidateSchema.safeParse({
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
       month: 9, year: 2026, approved_qty: 10,

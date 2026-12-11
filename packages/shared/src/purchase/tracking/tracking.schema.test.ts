@@ -30,6 +30,7 @@ import {
   ResponsePurchaseTrackingDestinationWarehouseListSchema,
   type ResponsePurchaseTrackingDestinationWarehouseListDTO,
   ResponsePurchaseTrackingShipmentListSchema,
+  ResponsePurchaseTrackingShipmentItemSchema,
   ResponsePurchaseTrackingShipmentSchema,
 } from "./tracking.schema.js";
 import { PurchaseItemQuantitiesSchema } from "../po/item-quantities.schema.js";
@@ -750,5 +751,44 @@ describe("shipment arrival in one form: response additions (N2)", () => {
     expect(parsed.remark?.text).toBe("Menunggu dokumen");
     expect(ResponsePurchaseTrackingRowSchema.parse({ ...row, remark: null }).remark).toBeNull();
     expect(ResponsePurchaseTrackingDetailSchema.shape.remark.safeParse(remark).success).toBe(true);
+  });
+});
+
+// S4-1 (BR6, BR8, BR18, BR22, api.md): a tracking item and a shipment item of an item line add the optional item,
+// the line unit id, the frozen line ratio, the item unit, and the quantity in the item unit. `unit` stays the line unit name.
+describe("S4-1: item identity on tracking rows", () => {
+  const ITEM_ID = "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f";
+  const itemFields = {
+    item: { id: ITEM_ID, sku: "SHR-10", name: "Shrink 10", type: "RM" },
+    unit_id: 2,
+    item_unit_ratio: { n: "500", d: "1" },
+    item_unit: { id: 1, name: "PCS" },
+    item_unit_qty: 1_500,
+  };
+  const trackingItem = {
+    slug: "poi-1", rm: { slug: ITEM_ID, code: "SHR-10", name: "Shrink 10", uom: "ROLL" }, unit: "ROLL",
+    ordered_qty: 3, cancelled_qty: 0, net_ordered_qty: 3, shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null,
+    received_qty: 0, supplier_open_qty: 3, shippable_qty: 3, production: null,
+  };
+  const shipmentItem = { po_item_slug: "poi-1", rm_code: "SHR-10", rm_name: "Shrink 10", unit: "ROLL", quantity: 1 };
+
+  test("a tracking item parses the item fields and still parses without them", () => {
+    expect(ResponsePurchaseTrackingItemSchema.parse({ ...trackingItem, ...itemFields })).toMatchObject(itemFields);
+    expect(ResponsePurchaseTrackingItemSchema.safeParse(trackingItem).success).toBe(true);
+  });
+
+  test("a shipment item parses the item fields and still parses without them", () => {
+    const shipmentFields = { ...itemFields, item_unit_qty: 500 };
+    expect(ResponsePurchaseTrackingShipmentItemSchema.parse({ ...shipmentItem, ...shipmentFields })).toMatchObject(shipmentFields);
+    expect(ResponsePurchaseTrackingShipmentItemSchema.safeParse(shipmentItem).success).toBe(true);
+  });
+
+  test("refuses a broken ratio or item type", () => {
+    expect(ResponsePurchaseTrackingItemSchema.safeParse({ ...trackingItem, ...itemFields, item_unit_ratio: { n: "1", d: "0" } }).success).toBe(false);
+    expect(ResponsePurchaseTrackingItemSchema.safeParse({ ...trackingItem, ...itemFields, item: { ...itemFields.item, type: "X" } }).success).toBe(false);
+  });
+
+  test("names the BR22 error code QC_ITEM_FLOW_PENDING", () => {
+    expect(PURCHASE_TRACKING_ERROR_CODE.QC_ITEM_FLOW_PENDING).toBe("QC_ITEM_FLOW_PENDING");
   });
 });

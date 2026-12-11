@@ -36,18 +36,21 @@ const WO_SINGLE_APPROVAL_FIELDS = {
   completeness_missing: null, item_extras: null, amend_choice_changes: null,
 } as const;
 
+const manualLine = {
+  item_id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f",
+  unit_id: 3,
+  ordered_qty: 100,
+  manual_qty: 100,
+  manual_reason: "Penyesuaian kebutuhan",
+  unit_price: 45_000,
+  allocations: [],
+};
+
 const manualDraft = {
   supplier_slug: "supplier-idr",
   po_date: "2026-08-11",
   exchange_rate: 1,
-  items: [{
-    rm_slug: "alcohol-denatured-96p",
-    ordered_qty: 100,
-    manual_qty: 100,
-    manual_reason: "Penyesuaian kebutuhan",
-    unit_price: 45_000,
-    allocations: [],
-  }],
+  items: [manualLine],
 };
 
 describe("Purchase Order shared contract", () => {
@@ -162,7 +165,7 @@ describe("Purchase Order shared contract", () => {
     }).success).toBe(false);
   });
 
-  test("rejects a raw material duplicated across PO items", () => {
+  test("rejects an item and unit duplicated across PO items (BR7)", () => {
     const result = RequestPurchaseOrderSchema.safeParse({
       ...manualDraft,
       items: [
@@ -172,7 +175,37 @@ describe("Purchase Order shared contract", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.error?.issues[0]?.path).toEqual(["items", 1, "rm_slug"]);
+    expect(result.error?.issues[0]?.path).toEqual(["items", 1, "unit_id"]);
+    expect(result.error?.issues[0]?.message).toBe("Item dengan satuan yang sama tidak boleh duplikat dalam satu PO");
+  });
+
+  test("accepts one item in two units as two lines (BR7)", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [manualDraft.items[0], { ...manualDraft.items[0], unit_id: 4, ordered_qty: 3, manual_qty: 3 }],
+    }).success).toBe(true);
+  });
+
+  test("a draft line names its item by item_id and its unit by unit_id (BR6, BR18)", () => {
+    const { item_id: _itemId, ...withoutItem } = manualLine;
+    const { unit_id: _unitId, ...withoutUnit } = manualLine;
+    expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [withoutItem] }).success).toBe(false);
+    expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [withoutUnit] }).success).toBe(false);
+    expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...manualLine, item_id: "alcohol-96" }] }).success).toBe(false);
+    expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...manualLine, unit_id: 0 }] }).success).toBe(false);
+    expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...manualLine, unit_id: "3" }] }).success).toBe(false);
+  });
+
+  test("a draft line with only the old rm_slug is refused (BR18)", () => {
+    const { item_id: _itemId, unit_id: _unitId, ...rest } = manualLine;
+    expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...rest, rm_slug: "alcohol-denatured-96p" }] }).success).toBe(false);
+  });
+
+  test("the PO list filters by item_id, not rm_slug", () => {
+    const itemId = manualLine.item_id;
+    expect(QueryPurchaseOrderSchema.parse({ item_id: itemId }).item_id).toBe(itemId);
+    expect(QueryPurchaseOrderSchema.safeParse({ item_id: "rm-1" }).success).toBe(false);
+    expect("rm_slug" in QueryPurchaseOrderSchema.parse({ rm_slug: "rm-1" })).toBe(false);
   });
 
   test("rejects quantity precision above two decimals", () => {
@@ -586,7 +619,7 @@ describe("PurchaseOrderChargeInputSchema", () => {
 describe("PurchaseOrderPaymentTermInputSchema", () => {
   const base = {
     supplier_slug: "sup-1",
-    items: [{ rm_slug: "rm-1", ordered_qty: 10, manual_qty: 10, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+    items: [{ item_id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f", unit_id: 3, ordered_qty: 10, manual_qty: 10, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
   };
 
   test("requires a positive percent and absolute due date", () => {
@@ -917,9 +950,15 @@ describe("Purchase Order line contract", () => {
 
   test("accepts every PO list filter except scope", () => {
     expect(QueryPurchaseOrderLineSchema.parse({
-      status: "PARTIALLY_RECEIVED", search: "abc", category: "IMPORT", supplier_slug: "sup", rm_slug: "rm",
+      status: "PARTIALLY_RECEIVED", search: "abc", category: "IMPORT", supplier_slug: "sup",
+      item_id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f",
       po_month: "9", po_year: "2026", sort_by: "po_number", sort_order: "asc", payment_status: "UNPAID",
     })).toMatchObject({ status: "PARTIALLY_RECEIVED", po_month: 9, po_year: 2026, sort_by: "po_number" });
+  });
+
+  test("the line list refuses the old rm_slug filter (strict, BR18)", () => {
+    expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", rm_slug: "rm" }).success).toBe(false);
+    expect(QueryPurchaseOrderLineSchema.safeParse({ status: "ORDERED", item_id: "rm" }).success).toBe(false);
   });
 
   test("parses a valid line row into dates", () => {
@@ -1200,7 +1239,7 @@ const messagesAt = (result: { success: boolean; error?: { issues: { path: Proper
 
 describe("Catatan messages of the PO request reason fields (BR8, AC12)", () => {
   const line = RequestPurchaseOrderSchema.shape.items.unwrap().element;
-  const lineBase = { rm_slug: "rm-a", ordered_qty: 1, manual_qty: 0, unit_price: 1, allocations: [] };
+  const lineBase = { item_id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f", unit_id: 3, ordered_qty: 1, manual_qty: 0, unit_price: 1, allocations: [] };
   const long = "x".repeat(501);
 
   test.each([

@@ -453,6 +453,9 @@ model Unit {
 
   production_recipe_lines ProductionRecipeLine[]
 
+  // S4-1: line unit of item PO lines (docs/modules/purchase/po-qc-items/data.md).
+  purchase_order_items PurchaseOrderItem[]
+
   @@index([name])
   // Created by raw SQL in 20260914100000_add_unit_name_indexes; declared so migrate dev keeps it.
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "units_name_trgm_idx")
@@ -2091,11 +2094,23 @@ model PurchaseOrderDeletionAudit {
   @@map("purchase_order_deletion_audits")
 }
 
+// LEGACY: rm_id. ITEM (S4-1): item_id, item_type, the line unit unit_id, and the frozen line factor
+// item_unit_ratio_n / item_unit_ratio_d. CHECKs purchase_order_items_owner_check (num_nonnulls(rm_id, item_id) = 1),
+// purchase_order_items_item_pair_check ((item_id IS NULL) = (item_type IS NULL)), purchase_order_items_item_unit_check
+// (unit_id and both ratio columns set exactly on item rows), and purchase_order_items_item_unit_ratio_check (both ratio
+// columns NULL, or both > 0 and whole) are hand-written SQL in the migration (D13, ADR 0029).
 model PurchaseOrderItem {
   id                     String    @id @default(uuid())
   slug                   String    @unique @db.VarChar(255)
   po_id                  String
-  rm_id                  String    @db.VarChar(36)
+  rm_id                  String?   @db.VarChar(36)
+  item_id                String?   @db.VarChar(36)
+  item_type              ItemType?
+  // Line unit (BR6). Quantities and prices of the line are in this unit.
+  unit_id                Int?
+  // Line factor (BR8): exact item-unit quantity of 1 line unit as the reduced fraction n/d, frozen on the line.
+  item_unit_ratio_n      Decimal?  @db.Decimal
+  item_unit_ratio_d      Decimal?  @db.Decimal
   rm_code_snapshot       String?   @db.VarChar(50)
   rm_name_snapshot       String    @db.VarChar(255)
   rm_uom_snapshot        String?   @db.VarChar(100)
@@ -2117,22 +2132,32 @@ model PurchaseOrderItem {
   updated_at             DateTime  @updatedAt
 
   po          PurchaseOrder           @relation(fields: [po_id], references: [id], onDelete: Restrict)
-  rm          RawMaterial             @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  rm          RawMaterial?            @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item        Item?                   @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  unit        Unit?                   @relation(fields: [unit_id], references: [id], onDelete: Restrict)
   allocations POWorkOrderAllocation[]
   receipts    PurchaseReceiptItem[]
   changes     PurchaseOrderChange[]
 
-  qc_incoming_items            QCIncomingItem[]
+  qc_incoming_items            QCIncomingItem[] @relation("QCIncomingItemPOItemRM")
+  qc_incoming_items_by_item    QCIncomingItem[] @relation("QCIncomingItemPOItemItem")
   receipt_quantity_corrections PurchaseReceiptQuantityCorrection[]
   reject_followups             PurchaseRejectFollowup[]
   tracking_production          PurchaseTrackingProduction?
   tracking_shipment_items      PurchaseTrackingShipmentItem[]
 
   @@unique([po_id, rm_id])
+  // One line per item and unit per PO (BR7). Old rows have a NULL item_id and unit_id and never take part.
+  @@unique([po_id, item_id, unit_id])
   @@unique([id, po_id], name: "purchase_order_items_id_po_id_key")
   // Target of the QC Incoming item key: the PO item, its PO, and its RM stay together.
   @@unique([id, po_id, rm_id])
+  // Target of the QC Incoming item key on item rows: the PO item, its PO, and its item stay together.
+  @@unique([id, po_id, item_id])
   @@index([rm_id, po_id])
+  @@index([item_id, po_id])
+  @@index([unit_id])
   @@index([rm_code_snapshot(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_order_items_rm_code_snapshot_trgm_idx")
   @@index([rm_name_snapshot(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_order_items_rm_name_snapshot_trgm_idx")
   @@map("purchase_order_items")
@@ -3402,13 +3427,18 @@ model QCIncoming {
 }
 
 // allocated_qty is the active allocation of PO remaining quantity; receive consumes it, cancel releases it.
+// LEGACY: rm_id. ITEM (S4-1): item_id and item_type. CHECKs qc_incoming_items_owner_check (num_nonnulls(rm_id, item_id) = 1)
+// and qc_incoming_items_item_pair_check ((item_id IS NULL) = (item_type IS NULL)) are hand-written SQL in the migration
+// (D13, ADR 0029).
 model QCIncomingItem {
   id            String   @id @default(uuid()) @db.Uuid
   slug          String   @unique @db.VarChar(255)
   incoming_id   String   @db.Uuid
   po_id         String
   po_item_id    String
-  rm_id         String   @db.VarChar(36)
+  rm_id         String?  @db.VarChar(36)
+  item_id       String?  @db.VarChar(36)
+  item_type     ItemType?
   uom_snapshot  String?  @db.VarChar(100)
   sj_qty        Decimal  @db.Decimal(18, 2)
   allocated_qty Decimal  @default(0) @db.Decimal(18, 2)
@@ -3420,20 +3450,31 @@ model QCIncomingItem {
   updated_at    DateTime @updatedAt
 
   incoming QCIncoming        @relation(fields: [incoming_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incoming_items_incoming_po_id_fkey")
-  po_item  PurchaseOrderItem @relation(fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
-  lots     QCLot[]
+  po_item  PurchaseOrderItem? @relation("QCIncomingItemPOItemRM", fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
+  // Item rows: the incoming item carries the item of its PO line. MATCH SIMPLE: a NULL item_id skips it.
+  po_item_by_item PurchaseOrderItem? @relation("QCIncomingItemPOItemItem", fields: [po_item_id, po_id, item_id], references: [id, po_id, item_id], onDelete: Restrict, map: "qc_incoming_items_po_item_item_fkey")
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item     Item?              @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  lots          QCLot[] @relation("QCLotIncomingItemRM")
+  lots_by_item  QCLot[] @relation("QCLotIncomingItemItem")
   destination_warehouse Warehouse? @relation("QCIncomingItemDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
 
   @@unique([incoming_id, po_item_id])
   @@unique([id, incoming_id, po_item_id, rm_id])
+  // Target of the QC lot item key on item rows.
+  @@unique([id, incoming_id, po_item_id, item_id])
   @@index([po_item_id])
   @@index([po_id])
   @@index([destination_warehouse_id])
+  @@index([item_id])
   @@map("qc_incoming_items")
 }
 
 // QC custody balance of one lot. GOOD + HOLD + REJECT + permanent issue + outstanding loan + handed over = accepted.
 // accepted_qty is the supplier-received quantity of the lot after count corrections.
+// LEGACY: rm_id. ITEM (S4-1): item_id and item_type. CHECKs qc_lots_owner_check (num_nonnulls(rm_id, item_id) = 1)
+// and qc_lots_item_pair_check ((item_id IS NULL) = (item_type IS NULL)) are hand-written SQL in the migration
+// (D13, ADR 0029).
 model QCLot {
   id                       String    @id @default(uuid()) @db.Uuid
   slug                     String    @unique @db.VarChar(255)
@@ -3441,7 +3482,9 @@ model QCLot {
   incoming_id              String    @db.Uuid
   incoming_item_id         String    @db.Uuid
   po_item_id               String
-  rm_id                    String    @db.VarChar(36)
+  rm_id                    String?   @db.VarChar(36)
+  item_id                  String?   @db.VarChar(36)
+  item_type                ItemType?
   qc_warehouse_id          String    @db.VarChar(255)
   // History of the handover; null while the lot has no destination.
   destination_warehouse_id String?   @db.VarChar(255)
@@ -3463,7 +3506,11 @@ model QCLot {
   updated_at               DateTime  @updatedAt
 
   incoming      QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
-  incoming_item QCIncomingItem      @relation(fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
+  incoming_item QCIncomingItem?     @relation("QCLotIncomingItemRM", fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
+  // Item rows: the lot carries the item of its incoming item. MATCH SIMPLE: a NULL item_id skips it.
+  incoming_item_by_item QCIncomingItem? @relation("QCLotIncomingItemItem", fields: [incoming_item_id, incoming_id, po_item_id, item_id], references: [id, incoming_id, po_item_id, item_id], onDelete: Restrict, map: "qc_lots_incoming_item_item_fkey")
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
+  item          Item?               @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
   receipt_item  PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
 
   counts              QCCount[]
@@ -3482,6 +3529,8 @@ model QCLot {
   @@index([po_item_id])
   @@index([supplier_batch])
   @@index([qc_warehouse_id, rm_id])
+  @@index([qc_warehouse_id, item_id])
+  @@index([item_id])
   @@map("qc_lots")
 }
 
@@ -4312,6 +4361,10 @@ model Item {
   rm_need_overrides             RMNeedOverride[]
   rm_planning_visibilities      RMPlanningVisibility[]
   rm_forecast_params            RawMaterialForecastParam[]
+  // S4-1: PO lines and the QC chain keyed by item (docs/modules/purchase/po-qc-items/data.md).
+  purchase_order_items          PurchaseOrderItem[]
+  qc_incoming_items             QCIncomingItem[]
+  qc_lots                       QCLot[]
 
   @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])

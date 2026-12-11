@@ -15,6 +15,7 @@ import {
   StockReasonSchema,
   StockSlugSchema,
 } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { PurchaseItemRefSchema, PurchaseRatioTextSchema, PurchaseUnitRefSchema } from "../po/item-options.schema.js";
 
 // Purchase Order Tracking wire contract (docs/modules/purchase/tracking/api.md).
 // Base path /api/app/purchase/tracking. Requests use YYYY-MM-DD calendar dates; responses carry dates through zDate.
@@ -37,6 +38,8 @@ export const PURCHASE_TRACKING_ERROR_CODE = {
   IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
   PO_NOT_EDITABLE: "PO_NOT_EDITABLE",
   REASON_REQUIRED: "REASON_REQUIRED",
+  // S4-1 BR22: 409 for a shipment save with a file, a destination, or SJ data on a PO with item lines, until S4-2.
+  QC_ITEM_FLOW_PENDING: "QC_ITEM_FLOW_PENDING",
 } as const;
 export type PurchaseTrackingErrorCode = (typeof PURCHASE_TRACKING_ERROR_CODE)[keyof typeof PURCHASE_TRACKING_ERROR_CODE];
 
@@ -269,6 +272,16 @@ export const ResponsePurchaseTrackingProductionSchema = z.object({
 });
 export type ResponsePurchaseTrackingProductionDTO = z.infer<typeof ResponsePurchaseTrackingProductionSchema>;
 
+// S4-1 (BR6, BR8, BR9, BR18), additive (L212): the item identity of an item line. `unit` stays the line unit name and
+// `rm` carries the item (api.md); unit_id is the line unit id, item_unit_ratio the frozen line factor.
+const trackingItemLineFields = {
+  item: PurchaseItemRefSchema.optional(),
+  unit_id: z.number().int().positive().optional(),
+  item_unit_ratio: PurchaseRatioTextSchema.optional(),
+  item_unit: PurchaseUnitRefSchema.optional(),
+  item_unit_qty: z.number().nonnegative().optional(),
+};
+
 export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   po_item_slug: z.string(),
   rm_code: z.string().nullable(),
@@ -281,6 +294,8 @@ export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
   // Additive (single form): the destination of this item; null when the shipment destination applies.
   destination: z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema }).nullable().optional(),
+  // S4-1: `quantity` is in the line unit; item_unit_qty is that quantity in the item unit.
+  ...trackingItemLineFields,
 });
 export type ResponsePurchaseTrackingShipmentItemDTO = z.infer<typeof ResponsePurchaseTrackingShipmentItemSchema>;
 
@@ -449,6 +464,8 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
   // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
+  // S4-1: quantities are in the line unit; item_unit_qty is net_ordered_qty in the item unit.
+  ...trackingItemLineFields,
 });
 export type ResponsePurchaseTrackingItemDTO = z.infer<typeof ResponsePurchaseTrackingItemSchema>;
 
