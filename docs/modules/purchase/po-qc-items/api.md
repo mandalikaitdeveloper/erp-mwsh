@@ -12,7 +12,10 @@ writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `p
 | Item identity in responses | Additive object `item { id, sku, name, type }` and `unit { id, name }`, `item_unit_ratio { n, d }` (text, `RatioText`), `item_unit { id, name }` on every PO line, candidate row, tracking item, QC incoming item, and lot reference |
 | The old `rm` object | Stays for the frozen compat schemas (`compat-main`, `compat-pre-discount`): `rm.slug` = item id, `rm.code` = SKU, `rm.name` = item name, `rm.uom` = line unit name, `rm.paired_fg` = null. Marked deprecated in `@erp/shared`; removed in S12 |
 | Quantities | In the line unit (BR9). Responses add `item_unit_qty` where a screen shows "= n <item unit>" |
-| Errors | 422 for a refused item, unit, or fraction (BR1, BR6, BR15, BR12 sync); 409 for a locked unit (BR24), a missing QC flow (BR22), and `ITEM_HAS_PURCHASE` |
+| Errors | 422 for a refused item, unit, or fraction (BR1, BR6, BR15, BR12 sync); 409 `PO_LINE_UNIT_LOCKED` (BR24), 409 `QC_ITEM_FLOW_PENDING` (BR22), and 409 `ITEM_HAS_PURCHASE` |
+| Where the item fields live (ARC, at the lock) | PO detail: the line object stays as the frozen compat schemas expect; the optional PO-level map `item_lines` (line slug → `item`, `unit`, `item_unit_ratio`, `item_unit`, `item_unit_qty`, `unit_locked`) carries them, after the `item_extras` precedent. PO line list: no new field; `rm.code` = SKU, `rm.uom` = line unit. Candidate and tracking rows: optional fields on the row |
+| Approval correction of an item line (ARC, at the lock) | A PO_ITEM correction names its line by exactly one of `rm_slug` (old line) or `po_item_slug` (item line); the response adds `anchor_po_item_slug`; `anchor_rm_id` stays NULL (BR21). Accepted limit: the frozen approval schema refuses `anchor_po_item_slug`; only item-line rows carry it |
+| Amend with a unit change | A line that sends `unit_id` also sends `ordered_qty` and `unit_price` ("Qty dan harga wajib diisi saat satuan diganti") |
 
 ## New endpoint
 

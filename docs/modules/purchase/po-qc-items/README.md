@@ -306,6 +306,14 @@ BR13–BR16.
   frozen factor. Applied: BR16, AC17. Confirmed by the user at the start bundle (2026-12-11).
 - Q: Integration purchase order scope? → A: remove it from the scope registry. Applied: BR19, `api.md`.
 
+### Session 2026-12-11 (contract lock, ARC decisions, no question)
+
+- Decision (ARC): item fields on the PO detail go into the PO-level map `item_lines`; the line list adds no field;
+  the frozen compat schemas keep parsing (BR18). Applied: `api.md` → Contract rules.
+- Decision (ARC): a PO_ITEM approval correction of an item line is named by `po_item_slug` (BR7 allows two lines of
+  one item). Applied: `api.md`, BR21.
+- Decision (ARC): the BR24 error code is `PO_LINE_UNIT_LOCKED`. Applied: `api.md`.
+
 ## Ready
 
 Ready: 2026-12-11, user (SA: mikaeladityan.99@gmail.com). Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
