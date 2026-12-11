@@ -144,4 +144,7 @@ Filled by `github-tracking` after the approval.
 | fe | branch fix | Mikael (claude:sonnet), Orca ctx_b79327c.. | → 9f6360e36 | a11y unread text; test:ui notification + layout 87 pass | succeeded | c3 F1; merged 7dc4d79e5 |
 | review-CODE branch | r2 | codex:gpt-6-luna medium (cli, delta) | 7dc4d79e5 | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s4-code-branch-r2.md` |
 | qa | T17–T18 | Mikael (QA) + Haiku live runner | 7dc4d79e5 | BB1–BB24 from tests; live L1–L8 on `flamboyan_ptt2_s4_qa` | PASS | `docs/qa/2026-12-12-termin-tracking-s4.md`; Q1 rollout prerequisite (grant tracking keys) |
+| self-review BE | T9 | Mikael (claude:sonnet) | b936c7531 | backend-security-review checklist; evidence `docs/reviews/2026-12-11-termin-tracking-s4-be-security.md` Status PASS; me + payment suites 297 pass | pass | hand-off to ARC at the be merge ecc51419f |
+| self-review FE | T13 | Mikael (claude:sonnet) | e7f4c18a9 | frontend-security-review checklist; evidence `docs/reviews/2026-12-11-termin-tracking-s4-fe-security.md` Status PASS; full test:ui 4047 pass; web gate | pass | hand-off to ARC at the fe merges f3718d9d1, 0f91210de, 7dc4d79e5 |
+| self-review QA | T19 | Mikael (QA) | a4b3ffc9f | `docs/qa/README.md` checklist: a BB row per AC clause (AC37–AC41, AC45, AB4, AB6), a WB row per BR (BR31, BR32), evidence check, no credential | pass | QA final review round next |
 
