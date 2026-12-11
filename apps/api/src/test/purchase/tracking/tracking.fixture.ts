@@ -191,7 +191,14 @@ export const seedShipment = async (po: TrackingPoFixture, input: ShipmentSeed) =
 export const seedProduction = async (
     po: TrackingPoFixture,
     index: number,
-    input: { stage?: "WAITING" | "IN_PRODUCTION" | "READY_TO_SHIP"; blocker_note?: string | null; planned_finish_date?: Date | null } = {},
+    input: {
+        stage?: "WAITING" | "IN_PRODUCTION" | "READY_TO_SHIP";
+        blocker_note?: string | null;
+        planned_start_date?: Date | null;
+        planned_finish_date?: Date | null;
+        production_days?: number | null;
+        check_required?: boolean;
+    } = {},
 ) =>
     prisma.purchaseTrackingProduction.create({
         data: {
@@ -199,7 +206,10 @@ export const seedProduction = async (
             po_item_id: po.po_item_ids[index]!,
             stage: input.stage ?? "IN_PRODUCTION",
             blocker_note: input.blocker_note ?? null,
+            planned_start_date: input.planned_start_date ?? null,
             planned_finish_date: input.planned_finish_date ?? null,
+            production_days: input.production_days ?? null,
+            check_required: input.check_required ?? false,
             created_by: "seed@test.local",
             updated_by: "seed@test.local",
         },
