@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
 import { allocatePurchaseOrderPayments } from "@erp/shared/purchase/po/payment/payment-allocation";
-import { cancelPurchaseOrderPayment, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { cancelPurchaseOrderPayment, isPaymentTotalGuardError, recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -230,7 +230,7 @@ describe("recordPurchaseOrderPayment — idempotency (AB2, S11)", () => {
 
 describe("cancelPurchaseOrderPayment", () => {
     const cancel = async (paymentSlug: string, note = "Salah input", extra: { slug?: string; version?: number } = {}) =>
-        cancelPurchaseOrderPayment(extra.slug ?? po.slug, paymentSlug, { note, expected_version: extra.version ?? await currentVersion() }, system, ACTOR);
+        (await cancelPurchaseOrderPayment(extra.slug ?? po.slug, paymentSlug, { note, expected_version: extra.version ?? await currentVersion(), idempotency_key: randomUUID() }, system, ACTOR)).data;
     const slugOf = async (amount: string) => (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id, amount } })).slug;
 
     test("AC8: cancelling 600 reallocates 1.400 — term 1 paid 1.000, term 2 closes at 400, term 3 becomes 1.600; the row stays with its note", async () => {
@@ -273,7 +273,7 @@ describe("cancelPurchaseOrderPayment", () => {
         const slug = await slugOf("600");
         const other = await seedPaymentPo(`${PREFIX}-b`);
         try {
-            await expect(cancelPurchaseOrderPayment(other.slug, slug, { note: "x", expected_version: other.version }, system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+            await expect(cancelPurchaseOrderPayment(other.slug, slug, { note: "x", expected_version: other.version, idempotency_key: randomUUID() }, system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
             expect((await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { slug } })).status).toBe("ACTIVE");
         } finally {
             await cleanupPaymentFixtures(`${PREFIX}-b`);
@@ -300,7 +300,7 @@ describe("cancelPurchaseOrderPayment", () => {
         await pay("600");
         const slug = await slugOf("600");
         const other: RequestUser = { id: "po-payment-other", role: "staff", perms: ["purchase:po:import:pay"], is_system: false, email: "other@test.local" };
-        await expect(cancelPurchaseOrderPayment(po.slug, slug, { note: "x", expected_version: await currentVersion() }, other, "other@test.local")).rejects.toMatchObject({ statusCode: 403 });
+        await expect(cancelPurchaseOrderPayment(po.slug, slug, { note: "x", expected_version: await currentVersion(), idempotency_key: randomUUID() }, other, "other@test.local")).rejects.toMatchObject({ statusCode: 403 });
     });
 
     test.each(["DRAFT", "PENDING_APPROVAL", "CANCELLED"] as const)("a %s PO refuses a cancel with 422 and changes nothing", async (status) => {
@@ -406,7 +406,7 @@ describe("amend interaction (BR13, AC15)", () => {
         expect(result.data.payment_terms?.map((term) => term.amount)).toEqual([600, 1600, 800]);
         expect((await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } })).map((row) => row.planned_amount.toFixed(2))).toEqual(["600.00", "1600.00", "800.00"]);
         const slug = (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } })).slug;
-        await cancelPurchaseOrderPayment(po.slug, slug, { note: "Batal", expected_version: await currentVersion() }, system, ACTOR);
+        await cancelPurchaseOrderPayment(po.slug, slug, { note: "Batal", expected_version: await currentVersion(), idempotency_key: randomUUID() }, system, ACTOR);
         expect(view(await readTerms(po.id))).toEqual([["600.00", "0.00", "UNPAID"], ["1600.00", "0.00", "UNPAID"], ["800.00", "0.00", "UNPAID"]]);
     });
 
@@ -430,7 +430,7 @@ describe("the stored terms always equal the allocation of the active payments", 
         await pay("1300");
         await pay("250");
         const rows = await prisma.purchaseOrderPayment.findMany({ where: { po_id: po.id } });
-        await cancelPurchaseOrderPayment(po.slug, rows.find((row) => row.amount.toFixed(2) === "1300.00")!.slug, { note: "x", expected_version: await currentVersion() }, system, ACTOR);
+        await cancelPurchaseOrderPayment(po.slug, rows.find((row) => row.amount.toFixed(2) === "1300.00")!.slug, { note: "x", expected_version: await currentVersion(), idempotency_key: randomUUID() }, system, ACTOR);
         const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
         const active = await prisma.purchaseOrderPayment.findMany({ where: { po_id: po.id, status: "ACTIVE" } });
         const expected = allocatePurchaseOrderPayments({
@@ -439,5 +439,148 @@ describe("the stored terms always equal the allocation of the active payments", 
             exchange_rate: "1.000000",
         });
         expect(terms.map((term) => [term.amount.toFixed(2), term.paid_amount.toFixed(2)])).toEqual(expected.terms.map((term) => [term.amount, term.paid_amount]));
+    });
+});
+
+describe("recordPurchaseOrderPayment — payment date and recorded_payment (Amendment 1)", () => {
+    const recordOn = async (paidOn: Date) => recordPurchaseOrderPayment(po.slug, {
+        amount: "100", paid_on: paidOn, expected_version: await currentVersion(), idempotency_key: randomUUID(),
+    }, system, ACTOR);
+
+    test("AC1b: a payment dated before the PO date is 422 at paid_on and nothing is stored; the PO date itself is accepted", async () => {
+        po = await seedPaymentPo(PREFIX, { poDate: "2026-11-04" });
+        const before = await currentVersion();
+        await expect(recordOn(dayOf("2026-11-03"))).rejects.toMatchObject({
+            statusCode: 422,
+            details: [{ path: ["paid_on"], message: "Tanggal bayar tidak boleh sebelum tanggal PO" }],
+        });
+        expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(0);
+        expect(await currentVersion()).toBe(before);
+        await expect(recordOn(dayOf("2026-11-04"))).resolves.toBeDefined();
+        expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(1);
+    });
+
+    test("AC1: the answer names the new payment and the first term it touched (term 1 for 2.000)", async () => {
+        const detail = await pay("2000");
+        const stored = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } });
+        expect(detail.recorded_payment).toEqual({ slug: stored.slug, first_term_slug: po.terms[0]!.slug });
+    });
+
+    test("AC3: 600 on a fresh PO touches term 1", async () => {
+        const detail = await pay("600");
+        expect(detail.recorded_payment?.first_term_slug).toBe(po.terms[0]!.slug);
+    });
+
+    test("a later payment names the first term it paid into, not the first open term of the PO", async () => {
+        await pay("2000");
+        const detail = await pay("500");
+        expect(detail.recorded_payment?.first_term_slug).toBe(po.terms[2]!.slug);
+    });
+
+    test("a backdated payment names the first term it touched in date order", async () => {
+        await pay("1000", { paid_on: todayFixture() });
+        const detail = await pay("500", { paid_on: dayOf("2026-02-01") });
+        // The backdated 500 sorts first: it pays term 1 (500), and the older payment moves on.
+        expect(detail.recorded_payment?.first_term_slug).toBe(po.terms[0]!.slug);
+    });
+
+    test("a replay returns the same recorded_payment and writes nothing", async () => {
+        const key = randomUUID();
+        const body = { amount: "2000", paid_on: todayFixture(), expected_version: po.version, idempotency_key: key };
+        const first = await recordPurchaseOrderPayment(po.slug, body, system, ACTOR);
+        const replay = await recordPurchaseOrderPayment(po.slug, body, system, ACTOR);
+        expect(replay.replayed).toBe(true);
+        expect(replay.data.recorded_payment).toEqual(first.data.recorded_payment);
+        expect(first.data.recorded_payment?.first_term_slug).toBe(po.terms[0]!.slug);
+    });
+
+    test("paying the whole payable names term 1", async () => {
+        const detail = await pay("3000");
+        expect(detail.recorded_payment?.first_term_slug).toBe(po.terms[0]!.slug);
+    });
+});
+
+describe("cancelPurchaseOrderPayment — idempotency key (Amendment 1, AC8b)", () => {
+    const record600 = async () => {
+        await pay("600");
+        return (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } })).slug;
+    };
+    const cancelWith = async (paymentSlug: string, key: string, note = "Salah nominal", version?: number) =>
+        cancelPurchaseOrderPayment(po.slug, paymentSlug, { note, expected_version: version ?? await currentVersion(), idempotency_key: key }, system, ACTOR);
+
+    test("the cancel stores its key and the request hash on the cancelled row", async () => {
+        const slug = await record600();
+        const key = randomUUID();
+        await cancelWith(slug, key);
+        const row = await prisma.purchaseOrderPayment.findUniqueOrThrow({ where: { slug } });
+        expect(row.cancel_idempotency_key).toBe(key);
+        expect(row.cancel_request_hash).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    test("a repeat with the same key and payload is a replay: the current detail, one change row, no second write", async () => {
+        const slug = await record600();
+        const key = randomUUID();
+        const version = await currentVersion();
+        const first = await cancelWith(slug, key, "Salah nominal", version);
+        const replay = await cancelWith(slug, key, "Salah nominal", version);
+        expect(first.replayed).toBe(false);
+        expect(replay.replayed).toBe(true);
+        expect(replay.data.version).toBe(first.data.version);
+        expect(replay.data.payment_status).toBe("UNPAID");
+        expect(await currentVersion()).toBe(version + 1);
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_CANCELLED" } })).toBe(1);
+    });
+
+    test("a replay after a later change of the PO still returns the current detail", async () => {
+        const slug = await record600();
+        const key = randomUUID();
+        const version = await currentVersion();
+        await cancelWith(slug, key, "Salah nominal", version);
+        await pay("100");
+        const replay = await cancelWith(slug, key, "Salah nominal", version);
+        expect(replay.replayed).toBe(true);
+        expect(replay.data.version).toBe(await currentVersion());
+    });
+
+    test("the same key with another note is 409 IDEMPOTENCY_CONFLICT and writes nothing", async () => {
+        const slug = await record600();
+        const key = randomUUID();
+        const version = await currentVersion();
+        await cancelWith(slug, key, "Salah nominal", version);
+        await expect(cancelWith(slug, key, "Catatan lain", version)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_CANCELLED" } })).toBe(1);
+        expect((await prisma.purchaseOrderPayment.findUniqueOrThrow({ where: { slug } })).cancel_note).toBe("Salah nominal");
+    });
+
+    test("another key on a cancelled payment stays 409 PAYMENT_ALREADY_CANCELLED", async () => {
+        const slug = await record600();
+        await cancelWith(slug, randomUUID());
+        await expect(cancelWith(slug, randomUUID())).rejects.toMatchObject({ statusCode: 409, code: "PAYMENT_ALREADY_CANCELLED" });
+    });
+
+    test("a replay of the key of another payment is not a replay: the cancelled payment of the key is not this one", async () => {
+        const first = await record600();
+        await pay("700");
+        const second = (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id, amount: "700" } })).slug;
+        const key = randomUUID();
+        await cancelWith(first, key);
+        await expect(cancelWith(second, key, "Salah nominal", await currentVersion())).resolves.toMatchObject({ replayed: false });
+    });
+});
+
+describe("payment total guard error (BE-SEC-03)", () => {
+    test("the commit error of the database guard is recognised, so the service maps it to 409 and never a 500", async () => {
+        // Two direct writes in one transaction push the active total above the term total (3.000); the deferred trigger fails the commit.
+        const error = await prisma.$transaction(async (tx) => {
+            for (const amount of ["2000", "1500"]) {
+                await tx.purchaseOrderPayment.create({
+                    data: { slug: `pay-guard-${amount}`, po_id: po.id, amount, amount_idr: amount, paid_on: dayOf("2026-02-01"), source: "MANUAL", idempotency_key: randomUUID(), created_by: ACTOR },
+                });
+            }
+        }).then(() => null, (caught: unknown) => caught);
+        expect(error).not.toBeNull();
+        expect(isPaymentTotalGuardError(error)).toBe(true);
+        expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(0);
+        expect(isPaymentTotalGuardError(new Error("connection reset"))).toBe(false);
     });
 });

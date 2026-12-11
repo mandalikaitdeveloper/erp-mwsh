@@ -70,6 +70,7 @@ export type PaymentPoFixture = {
     terms: Array<{ id: string; slug: string; sort_order: number; due_date: Date }>;
 };
 
+const DEFAULT_PO_DATE = "2026-01-05";
 const DEFAULT_DUE_DATES = ["2026-11-01", "2026-12-01", "2027-01-01", "2027-02-01"] as const;
 export const dayOf = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 /** Today in Jakarta, as a calendar day (the day a payment is recorded). */
@@ -101,7 +102,7 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
  */
 export async function seedPaymentPo(
     prefix: string,
-    options: { amounts?: readonly number[]; rate?: string; source?: "LOCAL" | "IMPORT"; dueDates?: readonly string[] } = {},
+    options: { amounts?: readonly number[]; rate?: string; source?: "LOCAL" | "IMPORT"; dueDates?: readonly string[]; poDate?: string } = {},
 ): Promise<PaymentPoFixture> {
     await cleanupPaymentFixtures(prefix);
     const amounts = options.amounts ?? [1000, 1000, 1000];
@@ -111,8 +112,8 @@ export async function seedPaymentPo(
     await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${prefix}`, name: `RM ${prefix}`, is_others: false, updated_by: PAYMENT_FIXTURE_ACTOR } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: "IDR", raw_material_id: rmId, unit_price: total, is_preferred: true } });
     const warehouse = await prisma.warehouse.create({ data: { slug: `${prefix}-wh`, name: `${prefix} WH`, type: ["RAW_MATERIAL"], updated_by: PAYMENT_FIXTURE_ACTOR } });
-    const today = new Date();
-    const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11));
+    // A fixed past PO date: the payment date may not be before it (A12), and tests pay on today or on fixed past days.
+    const poDate = dayOf(options.poDate ?? DEFAULT_PO_DATE);
     const percent = (index: number): number => (index === amounts.length - 1 ? Number((100 - Number((100 / amounts.length).toFixed(2)) * (amounts.length - 1)).toFixed(2)) : Number((100 / amounts.length).toFixed(2)));
     const draft = await createDraft({
         supplier_slug: `${prefix}-supplier`, po_date: poDate,

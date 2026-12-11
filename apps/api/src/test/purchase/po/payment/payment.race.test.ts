@@ -87,7 +87,7 @@ describe("payment races (AB3, AB5)", () => {
         const firstSlug = (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } })).slug;
         // Both carry the version after payment 1: one wins the lock, the other is refused as stale. The state is one of two valid ones.
         const results = await withHeldLock(() => [
-            cancelPurchaseOrderPayment(po.slug, firstSlug, { note: "Salah", expected_version: first.version }, system, ACTOR),
+            cancelPurchaseOrderPayment(po.slug, firstSlug, { note: "Salah", expected_version: first.version, idempotency_key: randomUUID() }, system, ACTOR).then((value) => value.data),
             record("500", first.version),
         ], 2);
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
@@ -102,8 +102,21 @@ describe("payment races (AB3, AB5)", () => {
     test("AB5: a cancel and a payment that both read the final version run one after the other and both succeed", async () => {
         const first = await record("1000", po.version);
         const firstSlug = (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } })).slug;
-        const cancelled = await cancelPurchaseOrderPayment(po.slug, firstSlug, { note: "Salah", expected_version: first.version }, system, ACTOR);
-        await record("500", cancelled.version);
+        const cancelled = await cancelPurchaseOrderPayment(po.slug, firstSlug, { note: "Salah", expected_version: first.version, idempotency_key: randomUUID() }, system, ACTOR);
+        await record("500", cancelled.data.version);
         expect((await readTerms(po.id)).map((row) => [row.amount, row.paid, row.status])).toEqual([["500.00", "500.00", "PAID"], ["1500.00", "0.00", "UNPAID"], ["1000.00", "0.00", "UNPAID"]]);
+    });
+
+    test("AC8b: parallel cancels with one key and one payload write one cancel; the others replay it", async () => {
+        const first = await record("1000", po.version);
+        const firstSlug = (await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } })).slug;
+        const body = { note: "Salah", expected_version: first.version, idempotency_key: randomUUID() };
+        const results = await Promise.allSettled(Array.from({ length: 6 }, () => cancelPurchaseOrderPayment(po.slug, firstSlug, body, system, ACTOR)));
+        expect(results.every((result) => result.status === "fulfilled")).toBe(true);
+        const answers = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+        expect(answers.filter((answer) => !answer.replayed)).toHaveLength(1);
+        expect(new Set(answers.map((answer) => answer.data.version)).size).toBe(1);
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_CANCELLED" } })).toBe(1);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } })).version).toBe(first.version + 1);
     });
 });
