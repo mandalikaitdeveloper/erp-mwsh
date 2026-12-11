@@ -116,3 +116,8 @@ Filled by `github-tracking` after the approval.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | Mikael (claude:opus-5-5) | – → 1bc58bd0c | termin-tracking README `## Ready` S2–S4 hand-off | pass | BR31, BR32 have AC37–AC41, AC45; AB4, AB6; elements name sources |
+| review-DESIGN | r1 | codex:gpt-6-luna high (slices A, B, C) | 1bc58bd0c | Orca worker-start, review worktree | REVISE (A: no usable finding; B: 1 high, 2 medium accepted; C: 1 medium accepted) | `docs/reviews/2026-12-11-termin-tracking-s2s4-design-r1-{A,B,C}.md` |
+| review-DESIGN | r2 | codex:gpt-6-luna high (A full, B and C delta) | a498f51a3 | same | A REVISE (2 high, 1 medium accepted); B APPROVED; C APPROVED | `docs/reviews/2026-12-11-termin-tracking-s2s4-design-r2-{A,B,C}.md` |
+| review-DESIGN | r3 | codex:gpt-6-luna high (A delta) | d84aa520e | same | APPROVED (1 low, fixed in df2c66d62) | `docs/reviews/2026-12-11-termin-tracking-s2s4-design-r3-A.md` |
+| review-PLAN | r1 | codex:gpt-6-luna high (P2) | d84aa520e | same | APPROVED, 0 open | `docs/reviews/2026-12-11-termin-tracking-s2s4-plan-r1-P2.md` |
+| self-review ARC | – | Mikael (claude:opus-5-5) | df2c66d62 | plan checklist; `references/plan-checks.md` (L290 cleanup N2, L135 parity me/notification, L115 enum `NotificationType`, L525 enum not CHECK) | pass | this plan |
