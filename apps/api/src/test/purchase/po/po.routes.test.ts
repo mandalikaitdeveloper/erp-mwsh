@@ -6,6 +6,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import { completeDraftForGate } from "./po-gate.fixture.js";
+import { payTermFixture } from "./payment/payment.fixture.js";
 import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
@@ -90,6 +91,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
+        await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: RM_ID } });
@@ -1006,10 +1008,7 @@ describe("purchase PO boundary and domain errors", () => {
         });
         const term = po.payment_terms[0];
         if (!term) throw new Error("Expected a payment term fixture");
-        await prisma.purchaseOrderPaymentTerm.update({
-            where: { id: term.id },
-            data: { status: "PAID", paid_at: new Date("2026-09-24T10:00:00.000Z"), paid_by: ACTOR },
-        });
+        await payTermFixture(poSlug, term.slug, ACTOR, { paidAt: new Date("2026-09-24T10:00:00.000Z"), bumpVersion: false });
         return term;
     }
 

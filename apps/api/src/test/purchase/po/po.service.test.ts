@@ -9,6 +9,7 @@ import { cancelPurchaseOrder as cancelPurchaseOrderService, createDraft as creat
 import { deleteDraft as deleteDraftService } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
 import { submitPurchaseOrder as submitPurchaseOrderService, approvePurchaseOrder as approvePurchaseOrderService } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService, unpayPurchaseOrderPaymentTerm as unpayPurchaseOrderPaymentTermService } from "../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { markTermsPaidFixture, payTermFixture } from "./payment/payment.fixture.js";
 import { assertPurchaseOrderPermission, assertCancellationDistribution, derivePurchaseOrderSource, derivePurchaseOrderCategory, derivePurchaseOrderStatus, recalculatePaymentStatus } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../../../modules/application/purchase/internal/purchase-order.mapper.shared.js";
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
@@ -410,6 +411,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.stockMovement.deleteMany({ where: { entity_id: RM_ID } });
         await prisma.rMStock.deleteMany({ where: { rm_id: RM_ID } });
+        await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm_id: { in: [RM_ID, RM2_ID] } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: { in: [RM_ID, RM2_ID] } } });
@@ -478,10 +480,7 @@ describe("Purchase Order draft lifecycle", () => {
             notes: suffix,
         }, ACTOR);
         const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
-        await prisma.purchaseOrderPaymentTerm.updateMany({
-            where: { po_id: persisted.id },
-            data: { status: "PAID", paid_at: new Date(), paid_by: ACTOR },
-        });
+        await markTermsPaidFixture(persisted.id, ACTOR);
         return { ...created, id: persisted.id };
     };
 
@@ -2300,7 +2299,7 @@ describe("Purchase Order payment-term unpay", () => {
         }, ACTOR);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
         const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: po.id } });
-        await prisma.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: ACTOR } });
+        await markTermsPaidFixture(po.id, ACTOR);
         const beforeTerm = await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: term.id }, select: { status: true, paid_at: true, paid_by: true } });
         const beforePo = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { payment_status: true, status: true, version: true } });
 
@@ -2926,7 +2925,7 @@ describe("Purchase Order amend and cancel", () => {
         const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug } });
         const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: poRow.id } });
-        await prisma.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: ACTOR } });
+        await payTermFixture(ordered.slug, term.slug, ACTOR, { bumpVersion: false });
 
         await expect(amendPurchaseOrder(ordered.slug, {
             expected_version: ordered.version, reason: "Ubah termin terbayar", expected_delivery_date: "2026-09-20",

@@ -413,7 +413,10 @@ export const amendPurchaseOrder = async (
         }
         let nextPaymentStatus = po.payment_status;
         if (termsChanged && resolvedTerms) {
-            const keep = resolvedTerms.filter(isUnchangedTerm).map((term) => term.slug);
+            // BR13: a term with a payment pinned to it (legacy_term_id, FK Restrict) is never deleted; its amount and due
+            // date are locked, so only its display percent and its position can differ.
+            const pinnedSlugs = new Set(existingTerms.filter((term) => term.paid_amount.greaterThan(0)).map((term) => term.slug));
+            const keep = resolvedTerms.filter((term) => isUnchangedTerm(term) || pinnedSlugs.has(term.slug)).map((term) => term.slug);
             // A term that disappears must not take its documents with it: refuse until they are removed.
             const survivingSlugs = new Set(resolvedTerms.map((term) => term.slug));
             const removedSlugs = existingTerms.map((term) => term.slug).filter((termSlug) => !survivingSlugs.has(termSlug));
@@ -430,13 +433,30 @@ export const amendPurchaseOrder = async (
                 }
             }
             await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id, slug: { notIn: keep } } });
+            // A kept term that changed (percent or position) is updated in place. A position that moves is parked
+            // out of the way first, so the unique (po_id, sort_order) never collides with a new or moved term.
+            const keptChanged = resolvedTerms.filter((term) => keep.includes(term.slug) && !isUnchangedTerm(term));
+            const moved = keptChanged.filter((term) => existingBySlug.get(term.slug)?.sort_order !== term.sortOrder);
+            if (moved.length > 0) {
+                await tx.purchaseOrderPaymentTerm.updateMany({ where: { po_id: po.id, slug: { in: moved.map((term) => term.slug) } }, data: { sort_order: { increment: 1_000_000 } } });
+            }
             const create = resolvedTerms.filter((term) => !keep.includes(term.slug));
             if (create.length > 0) {
                 await tx.purchaseOrderPaymentTerm.createMany({ data: create.map((term) => ({
                     slug: term.slug, po_id: po.id, percent_of_total: term.percentOfTotal, due_date: term.dueDate,
                     amount: term.amount, amount_idr: term.amountIdr, status: term.status, paid_at: term.paidAt,
                     paid_by: term.paidBy, sort_order: term.sortOrder,
+                    planned_amount: term.amount, planned_amount_idr: term.amountIdr,
+                    paid_amount: term.status === "PAID" ? term.amount : 0, paid_amount_idr: term.status === "PAID" ? term.amountIdr : 0,
                 })) });
+            }
+            if (keptChanged.length > 0) {
+                await tx.$executeRaw(Prisma.sql`
+                    UPDATE purchase_order_payment_terms AS t
+                    SET percent_of_total = v.percent_of_total, sort_order = v.sort_order, updated_at = NOW() AT TIME ZONE 'UTC'
+                    FROM (VALUES ${Prisma.join(keptChanged.map((term) => Prisma.sql`(${term.slug}::text, ${term.percentOfTotal.toFixed(2)}::numeric, ${term.sortOrder}::integer)`))}) AS v(slug, percent_of_total, sort_order)
+                    WHERE t.po_id = ${po.id} AND t.slug = v.slug
+                `);
             }
             nextPaymentStatus = recalculatePaymentStatus(resolvedTerms.filter((term) => term.status === "PAID").length, resolvedTerms.length);
         }

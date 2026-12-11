@@ -905,6 +905,7 @@ export const createChargesAndPaymentTerms = async (
             data: terms.map((term) => ({
                 slug: makeSlug("pot"), po_id: poId, percent_of_total: term.percentOfTotal,
                 due_date: term.dueDate, amount: term.amount, amount_idr: term.amountIdr,
+                planned_amount: term.amount, planned_amount_idr: term.amountIdr,
                 sort_order: term.sortOrder,
             })),
         });

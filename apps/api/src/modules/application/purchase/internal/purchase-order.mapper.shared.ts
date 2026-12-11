@@ -495,6 +495,9 @@ const SUPPORTED_TIMELINE_TYPES = new Set([
     "PAYMENT_TERM_UNPAID",
     "PAYMENT_TERM_DOCUMENT_ADDED",
     "PAYMENT_TERM_DOCUMENT_REMOVED",
+    // Ledger rows (termin tracking S1): the payment history of the detail shows them, not the timeline.
+    "PAYMENT_RECORDED",
+    "PAYMENT_CANCELLED",
 ]);
 
 export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean =>
@@ -521,6 +524,9 @@ export function mapPurchaseOrderTimeline(
                 if (!row.reason?.trim()) throw new ValidationError("Timeline CORRECTION_REQUESTED wajib memiliki catatan");
                 return { type: "CORRECTION_REQUESTED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
+            case "PAYMENT_RECORDED":
+            case "PAYMENT_CANCELLED":
+                return null;
             case "ORDERED":
                 logger.warn("Skipping unsupported historical PurchaseOrderChange timeline type", { type: row.type, created_by: row.created_by, created_at: row.created_at });
                 return null;

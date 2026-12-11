@@ -6,6 +6,7 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
+import { markTermsPaidFixture } from "../payment/payment.fixture.js";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
@@ -358,7 +359,7 @@ describe("fragrance candidate scoped workflow", () => {
     });
     expect(financials.status).toBe(200);
     const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po: { slug: first.slug } } });
-    await prisma.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: actor } });
+    await markTermsPaidFixture(term.po_id, actor);
     const before = await prisma.purchaseOrder.findUniqueOrThrow({
       where: { slug: first.slug },
       include: { items: { include: { allocations: true } }, charges: true, payment_terms: true, changes: true },
@@ -382,7 +383,7 @@ describe("fragrance candidate scoped workflow", () => {
         currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date("2026-08-01"),
         total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1, created_by: actor, updated_by: actor,
         items: { create: { slug: `${prefix}cross-bucket-paid-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
-        payment_terms: { create: { slug: `${prefix}cross-bucket-paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actor, sort_order: 0 } },
+        payment_terms: { create: { slug: `${prefix}cross-bucket-paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actor, paid_amount: 1, paid_amount_idr: 1, sort_order: 0 } },
       },
     });
     const snapshot = () => prisma.purchaseOrder.findUniqueOrThrow({
