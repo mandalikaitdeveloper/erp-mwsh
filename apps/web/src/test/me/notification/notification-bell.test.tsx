@@ -129,6 +129,10 @@ describe("NotificationBell popover", () => {
         expect(screen.getAllByText(/Rp\s?600\.000/)).toHaveLength(2);
         const unread = screen.getAllByTestId("notification-unread-dot");
         expect(unread).toHaveLength(1);
+        // DS-A05: the unread state is text in the accessible name, not a label on a generic span.
+        expect(unread[0]?.getAttribute("aria-hidden")).toBe("true");
+        expect(screen.getAllByRole("button", { name: /Belum dibaca/ })).toHaveLength(1);
+        expect(screen.getAllByRole("button", { name: new RegExp(MESSAGE) })).toHaveLength(2);
     });
 
     it("AC38: a click marks read, navigates to the tracking detail, and closes the popover", () => {

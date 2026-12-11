@@ -77,12 +77,13 @@ export function NotificationList({ onSelect }: NotificationListProps) {
                                     {unread && (
                                         <span
                                             data-testid="notification-unread-dot"
-                                            aria-label="Belum dibaca"
+                                            aria-hidden="true"
                                             className="size-2 rounded-full bg-primary"
                                         />
                                     )}
                                 </span>
                                 <span className="flex min-w-0 flex-col gap-0.5">
+                                    {unread && <span className="sr-only">Belum dibaca</span>}
                                     <span className={cn("text-sm", unread ? "font-medium text-foreground" : "font-normal text-muted-foreground")}>
                                         {row.message}
                                     </span>
