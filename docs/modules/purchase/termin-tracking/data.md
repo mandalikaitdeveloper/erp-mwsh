@@ -153,8 +153,18 @@ One migration file, data-preserving, no row deleted or changed except the new co
    null and keep `eta_date` (AC32).
 4. Add the CHECK constraints above. Replace the operation CHECK.
 
-The migration test (`apps/api/src/test/migration/`) covers AC23, AC32, a row with a gap of 0 days (production null),
-a row with a negative ETA gap (transit null), and a row with only one date.
+Backfill policy per legacy shape (the new CHECKs accept every one, because they test only rows with days set):
+
+| Legacy row | `production_days` / `transit_days` after backfill | Dates |
+|---|---|---|
+| both dates, gap in range (1–999 / 0–365) | the gap | unchanged |
+| both dates, gap 0 (production only) | null | unchanged |
+| both dates, gap above the range (above 999 / above 365) | null | unchanged |
+| both dates, negative gap (shipments only; the production CHECK forbids it) | null | unchanged |
+| one date or none | null | unchanged |
+
+The migration test (`apps/api/src/test/migration/`) has one case per row of this table for each table (AC23, AC32), and
+checks that each row still passes every CHECK after step 4.
 
 Rollout check before deploy, on a production clone (L322): count production rows and shipments per backfill outcome
 (days set, null by range, null by a missing date). The development database has 0 rows of both (README → Codebase findings).

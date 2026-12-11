@@ -133,7 +133,10 @@ same transaction after this call (`notification/flow.md`).
 
 ## Slice S2 — Production save with days (planned)
 
-`runSetProduction` (`tracking.service.ts:521`) keeps its lock, revision, replay, and journal steps. Changes:
+`runSetProduction` (`tracking.service.ts:521`) keeps its lock, revision, replay, and journal steps. Its three
+body-driven parts change together (`tracking.service.ts:527-545`, `:559-575`): the normalized values, the request hash,
+and the no-change equality check cover `production_days` and the computed `planned_finish_date`, and no longer read a
+`planned_finish_date` from the body. Changes:
 
 - It stores `production_days` and writes `planned_finish_date = planned_start_date + production_days`. With
   `production_days` null it writes `planned_finish_date` null, except on a row from before the release whose stored
