@@ -231,4 +231,5 @@ Filled by `github-tracking` after the approval.
 | review-QA | final r3 | codex:gpt-6-luna medium (cli) | `3c2d7e618` | delta | APPROVED (0 open) | `docs/reviews/2026-12-11-termin-tracking-qa-final-r3.md` |
 | gate | branch-finish §1 (final) | claude:opus-5-5 (QA Mikael) | `3c2d7e618` | protected-branch 0; check:positions 88 commits 0 errors; commit-msg 88 ok; golden ok; lessons ok (after an L528 sentence split); postman:validate ok; `check:plan-gate` 1 (`270e800`, L528) | plan-gate FAIL, rest pass | user decision in the end stop |
 | hand-off | T24 | claude:opus-5-5 (QA Mikael) | finish commit | QA sign-off (`docs/qa/2026-12-11-termin-tracking-s1.md`), then push + draft PR (roster Finish) | done | readiness: Implementation complete (plan-gate open); every other gate green |
+| decision | plan-gate | user (Mikael) | `acf9fa3b8` | end stop (AskUserQuestion) | exception accepted | `270e800` changed `docs/product-context.md` (two vocabulary rows) before the approval; history kept; readiness Ready for PR; PR #905 marked ready for review (L528) |
 
