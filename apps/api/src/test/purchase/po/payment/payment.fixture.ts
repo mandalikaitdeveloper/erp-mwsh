@@ -1,4 +1,8 @@
+import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { approveAndClearChoices, submitCompleteDraft } from "../po-gate.fixture.js";
+import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import type { RequestUser } from "../../../../types/index.js";
 
 // Fixtures for terms that are already paid (termin tracking S1, N5). The term CHECK needs `paid_amount = amount` on a
 // PAID term, and the allocation replays the payment rows, so a paid term without a payment row would turn UNPAID at the
@@ -50,4 +54,94 @@ export async function markTermsPaidFixture(poId: string, actorEmail: string, pai
         where: { id: term.id },
         data: { status: "PAID", paid_at: paidAt, paid_by: actorEmail, paid_amount: term.amount, paid_amount_idr: term.amount_idr },
     })));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A full ORDERED PO whose terms hold chosen amounts, for the payment ledger tests. Everything is named by a prefix, so one
+// cleanup removes it.
+
+export const PAYMENT_FIXTURE_ACTOR = "po-payment@test.local";
+export const paymentFixtureSystem: RequestUser = { id: "po-payment-system", role: "superadmin", perms: [], is_system: true, email: PAYMENT_FIXTURE_ACTOR };
+
+export type PaymentPoFixture = {
+    slug: string;
+    id: string;
+    version: number;
+    terms: Array<{ id: string; slug: string; sort_order: number; due_date: Date }>;
+};
+
+const DEFAULT_DUE_DATES = ["2026-11-01", "2026-12-01", "2027-01-01", "2027-02-01"] as const;
+export const dayOf = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
+/** Today in Jakarta, as a calendar day (the day a payment is recorded). */
+export const todayFixture = (): Date => jakartaDay(new Date());
+
+export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
+    const supplier = await prisma.supplier.findFirst({ where: { slug: `${prefix}-supplier` }, select: { id: true } });
+    if (supplier) {
+        const where = { po: { supplier_id: supplier.id } };
+        await prisma.purchaseOrderPayment.deleteMany({ where });
+        await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
+        await prisma.purchaseOrderChange.deleteMany({ where });
+        await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: (await prisma.purchaseOrder.findMany({ where: { supplier_id: supplier.id }, select: { id: true } })).map((row) => row.id) } } });
+        await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplier.id } } } });
+        await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplier.id } } });
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplier.id } } } });
+        await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplier.id } } });
+        await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplier.id } });
+        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplier.id } });
+        await prisma.supplier.delete({ where: { id: supplier.id } });
+    }
+    await prisma.rawMaterial.deleteMany({ where: { id: `rm-${prefix}` } });
+    await prisma.warehouse.deleteMany({ where: { slug: `${prefix}-wh` } });
+}
+
+/**
+ * Seed one ORDERED PO. `amounts` are the term amounts (PO currency); the PO payable equals their sum. `rate` makes the PO a
+ * USD PO with that locked rate (term IDR = round2(amount × rate)). `source` picks the PO category: LOCAL or IMPORT.
+ */
+export async function seedPaymentPo(
+    prefix: string,
+    options: { amounts?: readonly number[]; rate?: string; source?: "LOCAL" | "IMPORT"; dueDates?: readonly string[] } = {},
+): Promise<PaymentPoFixture> {
+    await cleanupPaymentFixtures(prefix);
+    const amounts = options.amounts ?? [1000, 1000, 1000];
+    const total = amounts.reduce((sum, value) => sum + value, 0);
+    const rmId = `rm-${prefix}`;
+    const supplier = await prisma.supplier.create({ data: { code: prefix.toUpperCase().slice(0, 20), slug: `${prefix}-supplier`, name: `${prefix} supplier`, source: options.source ?? "LOCAL", currency: "IDR", updated_by: PAYMENT_FIXTURE_ACTOR } });
+    await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${prefix}`, name: `RM ${prefix}`, is_others: false, updated_by: PAYMENT_FIXTURE_ACTOR } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: "IDR", raw_material_id: rmId, unit_price: total, is_preferred: true } });
+    const warehouse = await prisma.warehouse.create({ data: { slug: `${prefix}-wh`, name: `${prefix} WH`, type: ["RAW_MATERIAL"], updated_by: PAYMENT_FIXTURE_ACTOR } });
+    const today = new Date();
+    const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11));
+    const percent = (index: number): number => (index === amounts.length - 1 ? Number((100 - Number((100 / amounts.length).toFixed(2)) * (amounts.length - 1)).toFixed(2)) : Number((100 / amounts.length).toFixed(2)));
+    const draft = await createDraft({
+        supplier_slug: `${prefix}-supplier`, po_date: poDate,
+        items: [{ rm_slug: rmId, ordered_qty: 1, manual_qty: 1, unit_price: total, allocations: [] }],
+        payment_terms: amounts.map((_, index) => ({ percent_of_total: percent(index), due_date: dayOf(options.dueDates?.[index] ?? DEFAULT_DUE_DATES[index] ?? "2027-06-01") })),
+    }, paymentFixtureSystem, undefined, PAYMENT_FIXTURE_ACTOR);
+    await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
+    const submitted = await submitCompleteDraft(draft.slug, { expected_version: draft.version }, paymentFixtureSystem, PAYMENT_FIXTURE_ACTOR);
+    await approveAndClearChoices(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, paymentFixtureSystem, `${PAYMENT_FIXTURE_ACTOR}.approver`);
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true, version: true } });
+    const rate = new Prisma.Decimal(options.rate ?? 1);
+    if (options.rate !== undefined) await prisma.purchaseOrder.update({ where: { id: po.id }, data: { currency: "USD", exchange_rate: rate } });
+    const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
+    // Rewrite the term amounts to the chosen values (the planned and the current amount start equal, nothing paid).
+    await prisma.$transaction(terms.map((term, index) => {
+        const amount = new Prisma.Decimal(amounts[index]!);
+        const idr = amount.mul(rate).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+        return prisma.purchaseOrderPaymentTerm.update({
+            where: { id: term.id },
+            data: { amount, amount_idr: idr, planned_amount: amount, planned_amount_idr: idr, percent_of_total: new Prisma.Decimal(percent(index)) },
+        });
+    }));
+    return { slug: draft.slug, id: po.id, version: po.version, terms: terms.map((term) => ({ id: term.id, slug: term.slug, sort_order: term.sort_order, due_date: term.due_date })) };
+}
+
+export type TermRow = { amount: string; paid: string; status: "PAID" | "UNPAID"; idr: string; paid_idr: string };
+
+/** The term table of a PO as plain strings, in `sort_order`. */
+export async function readTerms(poId: string): Promise<TermRow[]> {
+    const rows = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" } });
+    return rows.map((row) => ({ amount: row.amount.toFixed(2), paid: row.paid_amount.toFixed(2), status: row.status, idr: row.amount_idr.toFixed(2), paid_idr: row.paid_amount_idr.toFixed(2) }));
 }

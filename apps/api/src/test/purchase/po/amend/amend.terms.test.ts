@@ -8,11 +8,11 @@ let counter = 0;
 const newSlug = () => `pot-new-${++counter}`;
 const paid = (slug: string, amount: string, amountIdr: string, due: string, sortOrder: number): ExistingAmendTerm => ({
   slug, amount: d(amount), amount_idr: d(amountIdr), percent_of_total: d("0"), due_date: day(due),
-  status: "PAID", paid_at: day("2026-10-01"), paid_by: "fin@x.id", sort_order: sortOrder,
+  status: "PAID", paid_amount: d(amount), paid_at: day("2026-10-01"), paid_by: "fin@x.id", sort_order: sortOrder,
 });
 const unpaid = (slug: string, amount: string, due: string, sortOrder: number): ExistingAmendTerm => ({
   slug, amount: d(amount), amount_idr: d(amount), percent_of_total: d("0"), due_date: day(due),
-  status: "UNPAID", paid_at: null, paid_by: null, sort_order: sortOrder,
+  status: "UNPAID", paid_amount: d("0"), paid_at: null, paid_by: null, sort_order: sortOrder,
 });
 const run = (total: string, rate: string, existing: ExistingAmendTerm[], incoming: Array<{ slug?: string; amount: number; due_date: string }>) =>
   resolveAmendPaymentTerms({
