@@ -14,7 +14,10 @@ import {
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { pdfFile } from "../../qc/incoming/incoming.fixture.js";
+import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
+import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import { cleanupTracking, day, seedProduction, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.routes.test.ts
 // Covers AC7–AC8, AC15, AC17, AC20, AC34–AC35, AB4–AB5 and the 401, 403, 404, 409 and 422 paths of the eight routes (T9).
@@ -34,7 +37,8 @@ beforeAll(async () => {
     // PO read only: ordinary Purchase access without a tracking grant (AC15, AC16).
     tokens.poOnly = await token(CATEGORY_READ);
     tokens.reader = await token([P.trackingRead, ...CATEGORY_READ]);
-    tokens.writer = await token([P.trackingRead, P.trackingWrite, ...CATEGORY_READ]);
+    // The writer also holds the keys of a save with documents (BR36): the QC create key and the receive keys.
+    tokens.writer = await token([P.trackingRead, P.trackingWrite, ...CATEGORY_READ, ...SHIPPER.perms.filter((perm) => !perm.startsWith("purchase:tracking") && !CATEGORY_READ.includes(perm as (typeof CATEGORY_READ)[number]))]);
     tokens.localReader = await token([P.trackingRead, P.localRead]);
     tokens.localWriter = await token([P.trackingRead, P.trackingWrite, P.localRead]);
     tokens.noCategory = await token([P.trackingRead, P.trackingWrite]);
@@ -42,21 +46,26 @@ beforeAll(async () => {
 
 beforeEach(cleanupTracking);
 afterEach(cleanupTracking);
+afterEach(cleanupShipping);
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
 const get = (t: string, path: string) => app.request(`${BASE}${path}`, { headers: auth(t) });
 // The shipment save is multipart (shipment-arrival api.md): the payload goes in the `payload` part, without files here.
 const isShipmentSave = (method: string, path: string): boolean => (method === "POST" || method === "PATCH") && /\/shipments(\/[^/]+)?$/.test(path);
-const multipart = (payload: Record<string, unknown>): FormData => {
+const multipart = (payload: Record<string, unknown>, files: ArrivalFilesInput | null = null): FormData => {
     const data = new FormData();
     data.set("payload", JSON.stringify(payload));
+    for (const file of files?.sj_files ?? []) data.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
     return data;
 };
-const send = (t: string, method: string, path: string, payload: Record<string, unknown>) =>
-    isShipmentSave(method, path)
-        ? app.request(`${BASE}${path}`, { method, headers: auth(t), body: multipart(payload) })
-        : app.request(`${BASE}${path}`, { method, headers: json(t), body: JSON.stringify(payload) });
+// Since BR36 and BR37 a shipment save carries a document and a finished item: `routeShipmentSave` adds both (the production is
+// finished and one Surat Jalan file plus a destination are sent), so each case below reaches its own rule.
+const send = async (t: string, method: string, path: string, payload: Record<string, unknown>) => {
+    if (!isShipmentSave(method, path)) return app.request(`${BASE}${path}`, { method, headers: json(t), body: JSON.stringify(payload) });
+    const save = await routeShipmentSave(method, path, payload);
+    return app.request(`${BASE}${path}`, { method, headers: auth(t), body: multipart(save.payload, save.files) });
+};
 const key = (): string => crypto.randomUUID();
 const body = async <T>(response: Response): Promise<T> => (await response.json() as { data: T }).data;
 const errorBody = async (response: Response) => await response.json() as { success: boolean; code?: string; message?: string };
@@ -515,13 +524,15 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await send(tokens.writer, "PUT", productionPath, productionPayload)).status).toBe(200);
         const shipmentPayload = shipmentBody(active, 10, { reference: secrets[1] });
         const created = await body<{ slug: string }>(await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, shipmentPayload));
+        // BR36: the creation also creates the QC incoming, and the activity line names it.
+        const incomingNumber = (await prisma.qCIncoming.findFirstOrThrow({ where: { po: { slug: active.po_slug } }, select: { incoming_number: true } })).incoming_number;
         const correctionPayload = { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX", note: secrets[2] };
         const correctionPath = `/${completed.po_slug}/shipments/${done.slug}`;
         expect((await send(tokens.writer, "PATCH", correctionPath, correctionPayload)).status).toBe(200);
 
         expect(await events()).toEqual([
             { email: "staff@test.local", activity: "UPDATE", description: `Set tracking production of PO ${active.po_slug} item ${active.po_item_slugs[0]}: IN_PRODUCTION` },
-            { email: "staff@test.local", activity: "CREATE", description: `Created tracking shipment ${created.slug} for PO ${active.po_slug}` },
+            { email: "staff@test.local", activity: "CREATE", description: `Created tracking shipment ${created.slug} for PO ${active.po_slug}, created QC Incoming ${incomingNumber}` },
             { email: "staff@test.local", activity: "UPDATE", description: `Updated tracking shipment ${done.slug} for PO ${completed.po_slug}` },
         ]);
         for (const event of await events()) for (const secret of secrets) expect([secret, event.description.includes(secret)]).toEqual([secret, false]);
@@ -567,7 +578,8 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
             {}, { expected_revision: 0, eta_date: "2026-02-01" }, { eta_date: "2026-13-01" }, { transport_method: "" }, { items: [] },
             { eta_date: "2026-02-01", extra: true },
         ]) {
-            const response = await send(tokens.writer, "PATCH", path, { ...base, ...invalid });
+            // Sent as it is: the helper of `send` would add a destination and make an empty change a change.
+            const response = await app.request(`${BASE}${path}`, { method: "PATCH", headers: auth(tokens.writer), body: multipart({ ...base, ...invalid }) });
             expect([JSON.stringify(invalid), response.status]).toEqual([JSON.stringify(invalid), 422]);
         }
         expect((await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/${foreign.slug}`, { ...base, transit_days: 30 })).status).toBe(404);

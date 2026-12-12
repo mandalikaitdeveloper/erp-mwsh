@@ -178,7 +178,6 @@ export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string
     const { shipment } = await trackingService.updateShipment(poSlug, shipmentSlug, {
         idempotency_key: input.idempotency_key ?? crypto.randomUUID(),
         expected_revision: row.revision,
-        ...(row.shipped_on === null && { shipped_on: input.shipped_on ?? jakartaDate() }),
         destination_warehouse_slug: input.destination_warehouse_slug,
         ...(input.sj_number !== undefined && { sj_number: input.sj_number }),
         ...(input.sj_date !== undefined && { sj_date: input.sj_date }),

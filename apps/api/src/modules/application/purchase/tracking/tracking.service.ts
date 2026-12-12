@@ -807,7 +807,7 @@ const runSetProduction = async (
 type ResolvedItem = { id: string; slug: string };
 
 /** The PO Items of the request. An item outside the PO is a child outside the PO: 404 (AC12). */
-const resolveItems = async (tx: Prisma.TransactionClient, poId: string, slugs: readonly string[]): Promise<ResolvedItem[]> => {
+const resolveItems = async (tx: Prisma.TransactionClient | typeof prisma, poId: string, slugs: readonly string[]): Promise<ResolvedItem[]> => {
     if (slugs.length === 0) return [];
     const items = await tx.purchaseOrderItem.findMany({
         where: { po_id: poId, slug: { in: [...slugs] } },
@@ -908,13 +908,46 @@ const resolveTransit = (stored: TransitState, body: { shipped_on?: string | null
 };
 const NO_TRANSIT: TransitState = { shipped_on: null, eta_date: null, transit_days: null };
 
-/** BR3: a save that leaves a document needs the ship date and the destination. */
-const assertDocumentFields = (input: { shippedOn: Date | null; destination: string | undefined }): void => {
+/**
+ * BR36 (S3-C): every shipment save leaves at least one active document and a destination warehouse, so every shipment
+ * reaches QC Incoming. `documents` is the count of active documents the save leaves (kept + added). The ship date is no
+ * longer asked: the system sets it (BR35), and a legacy shipment without one keeps it empty.
+ */
+const NO_DOCUMENT_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
+const assertDocumentFields = (input: { documents: number; destination: string | undefined }): void => {
     const fields = [
-        ...(input.shippedOn === null ? [{ path: ["shipped_on"], message: "Tanggal kirim wajib diisi bila pengiriman memiliki dokumen" }] : []),
-        ...(input.destination === undefined ? [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib diisi bila pengiriman memiliki dokumen" }] : []),
+        ...(input.documents < 1 ? [{ path: ["documents"], message: NO_DOCUMENT_MESSAGE }] : []),
+        ...(input.destination === undefined ? [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib diisi" }] : []),
     ];
     if (fields.length > 0) throw fieldRefused(fields);
+};
+
+/**
+ * BR37 (S3-C): a shipment carries only PO items whose production is finished (`actual_finish_date` set). Only an item that
+ * is new in the shipment or whose quantity rises is checked (`previous`, by PO item slug, holds the stored quantities), so a
+ * shipment saved before this rule stays editable. Every offending row is listed in one 422, at `items.<i>.quantity`.
+ */
+const assertProductionFinished = async (
+    tx: Prisma.TransactionClient | typeof prisma,
+    input: {
+        items: readonly ResolvedItem[];
+        requested: ReadonlyArray<{ po_item_slug: string; quantity: number }>;
+        previous?: ReadonlyMap<string, Prisma.Decimal>;
+    },
+): Promise<void> => {
+    const idBySlug = new Map(input.items.map((item) => [item.slug, item.id]));
+    const checked = input.requested.flatMap((row, index) => {
+        const before = input.previous?.get(row.po_item_slug);
+        return before && !new Prisma.Decimal(row.quantity).greaterThan(before) ? [] : [{ index, id: idBySlug.get(row.po_item_slug) }];
+    });
+    if (checked.length === 0) return;
+    const finished = new Set((await tx.purchaseTrackingProduction.findMany({
+        where: { po_item_id: { in: checked.flatMap((row) => (row.id ? [row.id] : [])) }, actual_finish_date: { not: null } },
+        select: { po_item_id: true },
+    })).map((row) => row.po_item_id));
+    const details = checked.flatMap((row) =>
+        row.id && finished.has(row.id) ? [] : [{ code: "custom", path: ["items", row.index, "quantity"], message: "Produksi item ini belum selesai." }]);
+    if (details.length > 0) throw new ValidationError("Validasi gagal", details, 422);
 };
 
 /**
@@ -1071,7 +1104,9 @@ const runCreateShipment = async (
             const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true } });
             assertEditable(po, { allowCompleted: false, reason: note });
             resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedToday), transit_days: body.transit_days });
-            assertDocumentFields({ shippedOn: shippedToday, destination: body.destination_warehouse_slug });
+            assertDocumentFields({ documents: read.length, destination: body.destination_warehouse_slug });
+            // BR37 runs before any file is stored: a refused save uploads nothing. The transaction repeats it under the lock.
+            await assertProductionFinished(prisma, { items: await resolveItems(prisma, known.id, body.items.map((row) => row.po_item_slug)), requested: body.items });
         },
         command: ({ stored, incomingId }) => ({
             poSlug,
@@ -1084,9 +1119,10 @@ const runCreateShipment = async (
                 // New entries need an active PO; a completed PO only corrects existing entries.
                 assertEditable(po, { allowCompleted: false, reason: note });
                 const transit = resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedToday), transit_days: body.transit_days });
-                if (stored.length > 0) assertDocumentFields({ shippedOn: shippedToday, destination: body.destination_warehouse_slug });
-                else if (sjNumber !== null || body.sj_date) throw fieldRefused([{ path: [sjNumber !== null ? "sj_number" : "sj_date"], message: "Data SJ hanya dapat disimpan bersama dokumen" }]);
+                // BR36: every shipment leaves with a document and a destination. BR37: only finished items ship.
+                assertDocumentFields({ documents: stored.length, destination: body.destination_warehouse_slug });
                 const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
+                await assertProductionFinished(tx, { items, requested: body.items });
                 const requested = allocationMap(items, body.items);
                 await assertShippable(tx, { poId: po.id, items, requested: body.items, excludeShipmentId: null });
                 const header = await tx.purchaseTrackingShipment.create({
@@ -1108,7 +1144,7 @@ const runCreateShipment = async (
                     data: items.map((item) => ({ shipment_id: header.id, po_id: po.id, po_item_id: item.id, quantity: requested.get(item.id)! })),
                 });
                 // The shipment row is new and locked by this transaction; the incoming is created last (N3).
-                const sync = stored.length === 0 ? null : await syncShipmentIncoming(tx, {
+                const sync = await syncShipmentIncoming(tx, {
                     poId: po.id,
                     shipment: { id: header.id, slug: header.slug, reference },
                     items: body.items.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
@@ -1124,14 +1160,14 @@ const runCreateShipment = async (
                 const created = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: header.id }, select: { id: true, ...shipmentSelect } });
                 const allocations: ShipmentAllocation[] = created.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
                 return {
-                    result: saveResult(po, created, now, sync?.created ?? false),
+                    result: saveResult(po, created, now, sync.created),
                     change: {
                         target: "SHIPMENT",
                         target_id: created.id,
                         operation: "CREATE",
                         reason: note,
                         before: null,
-                        after: { ...shipmentSnapshot(created, allocations), ...(sync && { qc_incoming_slug: sync.incoming.slug }) },
+                        after: { ...shipmentSnapshot(created, allocations), qc_incoming_slug: sync.incoming.slug },
                     },
                 };
             },
@@ -1200,7 +1236,17 @@ const runUpdateShipment = async (
                 shippedChanged: !sameDay(shippedOn, existing.shipped_on), shippedBefore: existing.shipped_on,
                 etaChanged: !sameDay(etaDate, existing.eta_date), etaBefore: existing.eta_date,
             });
-            assertDocumentFields({ shippedOn, destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
+            // The files exist here: the save leaves the kept documents plus these (BR36).
+            assertDocumentFields({ documents: (incoming?.documents ?? 0) + read.length, destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
+            // BR37 before any file is stored: only an item that is new or raised is checked against its production.
+            if (body.items) {
+                const stored = await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: existing.id }, select: { quantity: true, po_item: { select: { slug: true } } } });
+                await assertProductionFinished(prisma, {
+                    items: await resolveItems(prisma, known.id, body.items.map((row) => row.po_item_slug)),
+                    requested: body.items,
+                    previous: new Map(stored.map((row) => [row.po_item.slug, row.quantity])),
+                });
+            }
         },
         command: ({ stored, incomingId }) => ({
             poSlug,
@@ -1267,17 +1313,21 @@ const runUpdateShipment = async (
                     throw alreadyReceived();
                 }
                 assertDateChangeNote(note, { shippedChanged, shippedBefore: existing.shipped_on, etaChanged, etaBefore: existing.eta_date });
-                // BR3: a shipment that keeps a document needs the ship date and the destination.
+                // BR36: a save leaves at least one active document and a destination. A received shipment is locked (BR6): its
+                // documents stay, and nothing more is asked of it.
                 const documentsAfter = (incoming?.documents ?? 0) + stored.length;
                 const destination = body.destination_warehouse_slug ?? incoming?.defaultDestination;
-                if (documentsAfter > 0) assertDocumentFields({ shippedOn, destination });
-                else if ((sjNumber ?? null) !== null || body.sj_date) {
-                    throw fieldRefused([{ path: [sjNumber ? "sj_number" : "sj_date"], message: "Data SJ hanya dapat disimpan bersama dokumen" }]);
-                }
+                if (!received) assertDocumentFields({ documents: documentsAfter, destination });
 
                 // BR31: only a raised quantity is checked; dates and a kept or lowered quantity always pass. The own incoming
                 // quantity is added back, because the coverage already counts it as active (T7 open point, AC8).
                 if (body.items) {
+                    // BR37: an item that is new or whose quantity rises needs a finished production; stored quantities pass.
+                    await assertProductionFinished(tx, {
+                        items: requestedItems ?? [],
+                        requested: body.items,
+                        previous: new Map(previousAllocations.map((row) => [row.po_item_slug, row.quantity])),
+                    });
                     await assertShippable(tx, {
                         poId: po.id,
                         items: requestedItems ?? [],

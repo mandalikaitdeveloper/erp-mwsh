@@ -417,7 +417,7 @@ Item PO
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Item row `Kirim` | shown when `actual_finish_date` is set and `shippable_qty` > 0 on a writable active PO | opens the shipment sheet with the item at `shippable_qty` | tracking write | AC58 |
+| Item row `Kirim` | shown when `actual_finish_date` is set and `shippable_qty` > 0 on a writable active PO, and the user holds the document keys (category `receive` + `qc:incoming:create`, `useTrackingDocumentAccess.canSend`) | opens the shipment sheet with the item at `shippable_qty` | tracking write | AC58 |
 | Sheet item table | finished items with `shippable_qty` > 0; an unfinished item is not listed | `POST …/shipments` | tracking write | AC56, AC58 |
 | Sheet `Dokumen` | required: at least one file; field error "Lampirkan minimal 1 dokumen untuk dikirim ke QC." before submit and from the 422 | `POST`/`PATCH …/shipments` | tracking write | AC54, AC55 |
 | Sheet `Gudang Tujuan` | required (BR36) | same | tracking write | AC54 |

@@ -5,7 +5,9 @@ import prisma from "../../../config/prisma.js";
 import { logger } from "../../../lib/logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.routes.limits.test.ts
 // Request-boundary evidence of the tracking writes: byte bound before JSON parsing, guard order before validation,
@@ -15,18 +17,20 @@ const P = PERMISSIONS.purchase;
 const CATEGORY_READ = [P.importRead, P.localRead, P.fragranceRead];
 const MAX_BODY_BYTES = 256 * 1024;
 
-const tokens = { writer: "", reader: "", writeNoRead: "" };
+const tokens = { writer: "", reader: "", writeNoRead: "", shipper: "" };
 const token = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "staff@test.local" });
 
 beforeAll(async () => {
     tokens.writer = await token([P.trackingRead, P.trackingWrite, ...CATEGORY_READ]);
     tokens.reader = await token([P.trackingRead, ...CATEGORY_READ]);
+    tokens.shipper = await token(SHIPPER.perms);
     // Category read and the write key, but no tracking read key.
     tokens.writeNoRead = await token([P.trackingWrite, ...CATEGORY_READ]);
 });
 
 beforeEach(cleanupTracking);
 afterEach(cleanupTracking);
+afterEach(cleanupShipping);
 
 const headers = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
 // The shipment save is multipart (shipment-arrival api.md). `multipartOf` serializes the form to bytes with its boundary header,
@@ -80,8 +84,10 @@ describe("byte bound before JSON parsing", () => {
         expect(bytes(body)).toBeLessThan(64 * 1024);
         const response = await writeRequest(tokens.writer, "POST", `/${po.po_slug}/shipments`, body);
 
-        // Past the byte limits and the shared schema: the unknown items are a service 404, not a 413 or 422.
-        expect(response.status).toBe(404);
+        // Past the byte limits and the shared schema, the save reaches the service: it answers 422 at `documents` (BR36, the
+        // body has no file), not a 413 or a schema 422.
+        expect(response.status).toBe(422);
+        expect((await response.json() as { details?: Array<{ path: unknown[] }> }).details).toEqual([expect.objectContaining({ path: ["documents"] }), expect.objectContaining({ path: ["destination_warehouse_slug"] })]);
     });
 
     test("a payload part above 64 KiB is refused with 422, also when the whole body is small", async () => {
@@ -171,7 +177,12 @@ describe("request log omits tracking mutation bodies (S03)", () => {
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
         const secret = "RAHASIA-LOG-9X";
         const acceptedPayload = { idempotency_key: key(), transport_method: "SEA", reference: secret, items: [{ po_item_slug: active.po_item_slugs[0], quantity: 1 }] };
-        const accepted = await writeRequest(tokens.writer, "POST", `/${active.po_slug}/shipments`, acceptedPayload);
+        // BR36 and BR37: an accepted save carries a document and a finished item.
+        const sent = await routeShipmentSave("POST", `/${active.po_slug}/shipments`, acceptedPayload);
+        const acceptedForm = new FormData();
+        acceptedForm.set("payload", JSON.stringify(sent.payload));
+        for (const file of sent.files?.sj_files ?? []) acceptedForm.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+        const accepted = await app.request(`${BASE}/${active.po_slug}/shipments`, { method: "POST", headers: { Authorization: `Bearer ${tokens.shipper}` }, body: acceptedForm });
         // Refused by validation (422), refused by the lifecycle (409 with a reason) and unauthenticated (401). Each
         // request declares its Content-Length, the condition under which the shared logger would re-read a small
         // refused body, so the omission (not a missing header) is what keeps the secret out of the log.
