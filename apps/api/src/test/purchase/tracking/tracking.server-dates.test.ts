@@ -11,6 +11,7 @@ import type {
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, day, seedProduction, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupShipping, createShipmentDoc, updateShipmentDoc } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.server-dates.test.ts
 // Covers AC50–AC53 and BR35 (termin-tracking S3 amendment B): the system sets the production start, the ATA, and the ship date.
@@ -31,6 +32,7 @@ beforeAll(async () => {
 });
 beforeEach(cleanupTracking);
 afterEach(cleanupTracking);
+afterEach(cleanupShipping);
 
 const key = (): string => crypto.randomUUID();
 const production = (over: Partial<RequestPurchaseTrackingProductionDTO> = {}): RequestPurchaseTrackingProductionDTO => ({
@@ -168,10 +170,10 @@ describe("Tandai Selesai and Batalkan Selesai (BR35: AC51, A21, A22)", () => {
 describe("shipment ship date (BR35: AC53)", () => {
     test("AC53: a shipment added on 2027-03-01 with 35 days has ship date 2027-03-01 and ETA 2027-04-05; editing the days later keeps the ship date", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
-        const { shipment } = await trackingService.createShipment(po.po_slug, createBody(po, { transit_days: 35 }), WRITER, at("2027-03-01"));
+        const { shipment } = await createShipmentDoc(po.po_slug, createBody(po, { transit_days: 35 }), WRITER, at("2027-03-01"));
         expect(shipment).toMatchObject({ shipped_on: day("2027-03-01"), eta_date: day("2027-04-05"), transit_days: 35, is_shipped: true });
 
-        const edited = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { transit_days: 10, note: "Rute lebih cepat" }), WRITER, at("2027-03-10"));
+        const edited = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { transit_days: 10, note: "Rute lebih cepat" }), WRITER, at("2027-03-10"));
 
         expect(edited.shipment).toMatchObject({ shipped_on: day("2027-03-01"), eta_date: day("2027-03-11"), transit_days: 10 });
     });
@@ -179,7 +181,7 @@ describe("shipment ship date (BR35: AC53)", () => {
     test("the ship date is the Jakarta day: 2027-03-01T17:30Z is 2027-03-02 in WIB", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const { shipment } = await trackingService.createShipment(po.po_slug, createBody(po, { transit_days: 35 }), WRITER, new Date("2027-03-01T17:30:00.000Z"));
+        const { shipment } = await createShipmentDoc(po.po_slug, createBody(po, { transit_days: 35 }), WRITER, new Date("2027-03-01T17:30:00.000Z"));
 
         expect(shipment).toMatchObject({ shipped_on: day("2027-03-02"), eta_date: day("2027-04-06") });
     });
@@ -187,7 +189,7 @@ describe("shipment ship date (BR35: AC53)", () => {
     test("a shipment without days is shipped today with an empty ETA", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const { shipment } = await trackingService.createShipment(po.po_slug, createBody(po), WRITER, at("2027-03-01"));
+        const { shipment } = await createShipmentDoc(po.po_slug, createBody(po), WRITER, at("2027-03-01"));
 
         expect(shipment).toMatchObject({ shipped_on: day("2027-03-01"), eta_date: null, transit_days: null });
     });
@@ -196,7 +198,7 @@ describe("shipment ship date (BR35: AC53)", () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const planned = await seedShipment(po, { items: [{ index: 0, qty: 10 }] });
 
-        await expect(trackingService.updateShipment(po.po_slug, planned.slug, update(1, { transit_days: 10 }), WRITER, at("2027-03-01")))
+        await expect(updateShipmentDoc(po.po_slug, planned.slug, update(1, { transit_days: 10 }), WRITER, at("2027-03-01")))
             .rejects.toMatchObject({ statusCode: 422, details: [expect.objectContaining({ path: ["transit_days"] })] });
     });
 });
