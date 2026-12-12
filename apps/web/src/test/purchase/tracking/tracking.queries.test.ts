@@ -111,6 +111,26 @@ describe("S3 infinite feeds (BR28, AC34)", () => {
         expect(productionMock.mock.calls.map((call) => (call[0] as { page: number }).page)).toEqual([1, 2, 3]);
     });
 
+    it("the delivery feed reads page 2 with take 50 and the same filters after page 1", async () => {
+        deliveriesMock.mockResolvedValueOnce(pageOf(1, 120)).mockResolvedValueOnce(pageOf(2, 120));
+        const qc = new QueryClient();
+        await qc.infiniteQuery({ ...trackingQueries.deliveryFeed(SCOPE, { tab: "all", search: "BL" }, () => SCOPE), pages: 2 });
+        expect(deliveriesMock.mock.calls).toEqual([
+            [{ tab: "all", search: "BL", page: 1, take: 50 }, expect.any(Function)],
+            [{ tab: "all", search: "BL", page: 2, take: 50 }, expect.any(Function)],
+        ]);
+    });
+
+    it("the history feed reads page 2 with take 50 and the same filters after page 1", async () => {
+        listMock.mockResolvedValueOnce(pageOf(1, 120)).mockResolvedValueOnce(pageOf(2, 120));
+        const qc = new QueryClient();
+        await qc.infiniteQuery({ ...trackingQueries.historyFeed(SCOPE, { tab: "history", status: "CANCELLED" }, () => SCOPE), pages: 2 });
+        expect(listMock.mock.calls).toEqual([
+            [{ tab: "history", status: "CANCELLED", page: 1, take: 50 }, expect.any(Function)],
+            [{ tab: "history", status: "CANCELLED", page: 2, take: 50 }, expect.any(Function)],
+        ]);
+    });
+
     it("the list window ends the feed (200 pages of 50)", () => {
         const options = trackingQueries.deliveryFeed(SCOPE, { tab: "in_transit" });
         expect(options.getNextPageParam({ items: [], total: 20_000, page: 200, take: 50 } as never, [], 200, [])).toBeUndefined();

@@ -110,6 +110,27 @@ describe("PO Delivery: query and tabs (AC44, BR25)", () => {
         expect(screen.getByRole("tab", { name: "Dalam Perjalanan" }).getAttribute("aria-selected")).toBe("false");
     });
 
+    test("AC44: Dalam Perjalanan lists the shipped shipment A only, Semua lists A and the arrived B", () => {
+        const a = delivery({ slug: "ship-a", reference: "BL-A", status: "IN_TRANSIT", arrived_on: null });
+        const b = delivery({ slug: "ship-b", reference: "BL-B", status: "ARRIVED", arrived_on: "2027-04-05T00:00:00.000Z" });
+        feedMock.mockImplementation((query) => ((query as { tab: string }).tab === "all" ? feedOf(parseList([a, b])) : feedOf(parseList([a]))));
+        try {
+            renderList({ tab: "in_transit" });
+            expect(screen.getAllByRole("row")).toHaveLength(2);
+            expect(cellsOfRow(1)[3]?.textContent).toBe("BL-A");
+            expect(cellsOfRow(1)[9]?.textContent).toBe("Dalam Perjalanan");
+            expect(screen.queryByText("BL-B")).toBeNull();
+            cleanup();
+            renderList({ tab: "all" });
+            expect(screen.getAllByRole("row")).toHaveLength(3);
+            expect([cellsOfRow(1)[3]?.textContent, cellsOfRow(1)[9]?.textContent]).toEqual(["BL-A", "Dalam Perjalanan"]);
+            expect([cellsOfRow(2)[3]?.textContent, cellsOfRow(2)[9]?.textContent]).toEqual(["BL-B", "Tiba"]);
+            expect(cellsOfRow(2)[7]?.textContent).toBe("05/04/2027");
+        } finally {
+            feedMock.mockImplementation(() => feed);
+        }
+    });
+
     test("picking a tab writes it to the URL and keeps the filters, with no page", () => {
         const onChange = renderList({ tab: "in_transit", category: "LOCAL", search: "BL" });
         fireEvent.mouseDown(screen.getByRole("tab", { name: "Semua" }), { button: 0 });
