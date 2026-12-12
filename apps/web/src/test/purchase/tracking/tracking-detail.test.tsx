@@ -677,6 +677,15 @@ describe("TrackingDetail items", () => {
         expect(screen.getByText(/Mulai 05 Mar 2027 · 30 hari · ETA 04 Apr 2027/)).toBeTruthy();
     });
 
+    test("BR18: the item shows the ETA and the ATA", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem({ production: { ...trackingItem().production, planned_start_date: "2027-03-05T00:00:00.000Z", planned_finish_date: "2027-04-04T00:00:00.000Z", production_days: 30, actual_start_date: "2027-03-06T00:00:00.000Z", actual_finish_date: "2027-04-09T00:00:00.000Z" } })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText(/ETA 04 Apr 2027/)).toBeTruthy();
+        expect(screen.getByText("Aktual: 06 Mar 2027 – 09 Apr 2027")).toBeTruthy();
+    });
+
     test("AC36: an auto-started item shows the badge Cek Produksi, and the badge is gone after the production save", async () => {
         realDialogMode.enabled = true;
         const checking = trackingItem({ production: { ...trackingItem().production, check_required: true } });
