@@ -1403,3 +1403,17 @@ describe("payment ledger contract (termin tracking S1)", () => {
     expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERM_PAID").success).toBe(true);
   });
 });
+
+describe("termin-tracking S2: estimated_completion_date on the PO list row (BR14)", () => {
+  const shape = ResponsePurchaseOrderSchema.shape.estimated_completion_date;
+
+  test("accepts a calendar date or null, and stays optional", () => {
+    expect(shape.safeParse("2027-03-31").success).toBe(true);
+    expect(shape.safeParse(null).success).toBe(true);
+    expect(shape.safeParse(undefined).success).toBe(true);
+  });
+
+  test("refuses a non-date text", () => {
+    expect(shape.safeParse("soon").success).toBe(false);
+  });
+});

@@ -443,6 +443,8 @@ export type PurchaseOrderListRowPayload = {
     no_additional_charges: boolean;
     vat_exempt: boolean;
     published_without_approval: boolean;
+    // BR14 (S2): only the PO list fills it; other callers leave it out.
+    estimated_completion_date?: Date | null;
 };
 
 export function mapPurchaseOrderListRow(
@@ -463,6 +465,7 @@ export function mapPurchaseOrderListRow(
         version: row.version,
         po_date: row.po_date,
         expected_delivery_date: toDate(row.expected_delivery_date),
+        estimated_completion_date: row.estimated_completion_date,
         notes: row.notes,
         total_amount: toMoneyNumber(row.total_amount),
         total_amount_idr: toMoneyNumber(row.total_amount_idr),

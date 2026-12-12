@@ -2215,6 +2215,12 @@ model PurchaseTrackingProduction {
   planned_finish_date DateTime?                       @db.Date
   actual_start_date   DateTime?                       @db.Date
   actual_finish_date  DateTime?                       @db.Date
+  // CHECK (production_days IS NULL OR production_days BETWEEN 1 AND 999) and CHECK (production_days IS NULL
+  // OR (planned_start_date IS NOT NULL AND planned_finish_date = planned_start_date + production_days))
+  // live in the migration SQL (BR17, BR19).
+  production_days     Int?
+  // True after the automatic start (BR15); false after the next production save by Purchasing (BR30).
+  check_required      Boolean                         @default(false)
   blocker_note        String?                         @db.VarChar(500)
   revision            Int                             @default(1)
   created_by          String                          @db.VarChar(100)
@@ -2244,6 +2250,9 @@ model PurchaseTrackingShipment {
   reference        String?   @db.VarChar(100)
   shipped_on       DateTime? @db.Date
   eta_date         DateTime? @db.Date
+  // CHECK (transit_days IS NULL OR transit_days BETWEEN 0 AND 365) and CHECK (transit_days IS NULL OR
+  // (shipped_on IS NOT NULL AND eta_date = shipped_on + transit_days)) live in the migration SQL (BR26, BR27).
+  transit_days     Int?
   arrived_on       DateTime? @db.Date
   // CHECK (note IS NULL OR btrim(note) <> '') lives in the migration SQL (BR12).
   note             String?   @db.VarChar(500)

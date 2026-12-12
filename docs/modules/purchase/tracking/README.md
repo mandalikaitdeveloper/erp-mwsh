@@ -234,3 +234,11 @@ QA scope: black box AC1–AC48, white box BR1–BR32 and abuse cases. Apply the 
 ## Ready
 
 Ready: 2026-11-18, user. Next: SA.
+
+## Change 2026-12-11 (termin-tracking S2, S3; planned)
+
+[termin-tracking](../termin-tracking/README.md) changes this module: the list `/purchase/tracking` gets the tabs `Produksi`
+(one row per outstanding PO item, BR23–BR24) and `Riwayat` (the per-PO history); a new list `/purchase/delivery` (BR25);
+production days and transit days replace the finish date and ETA inputs (BR17, BR26); the first payment starts production
+(BR15). The termin-tracking `ui.md`, `api.md`, `data.md`, and `flow.md` (sections S2 and S3) are the design. This module's
+rules BR22 (manual ETA) and BR29 (production dates) apply with days as the input.

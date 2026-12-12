@@ -1,11 +1,11 @@
 # Purchase — Payment by amount, Open PO estimate, PO Tracking and PO Delivery
 
-Status: S1 implemented ([plan](../../../plans/2026-12-11-termin-tracking-s1.md), branch `feature/purchase-termin-tracking`); S2–S4 Ready, design before their plan
+Status: S1 implemented ([plan](../../../plans/2026-12-11-termin-tracking-s1.md)); S2 implemented (branch `feature/purchase-termin-tracking-s2`); S3, S4 planned (own branches)
 
-Design (S1): [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
-Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/purchase/tracking/`, a new notification module; contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/po/`, `apps/web/src/features/purchase/tracking/`
+Design (S1–S3): [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md). Design (S4): [notification](../../notification/README.md).
+Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/purchase/tracking/`, a new notification module; contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/po/`, `apps/web/src/features/purchase/tracking/`; S4: `apps/api/src/modules/application/me/notification/`, `apps/api/src/lib/notification.ts`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/purchase/po`, `/api/app/purchase/tracking`
-Plans: [2026-12-11-termin-tracking-s1](../../../plans/2026-12-11-termin-tracking-s1.md) (S1)
+Plans: [2026-12-11-termin-tracking-s1](../../../plans/2026-12-11-termin-tracking-s1.md) (S1), [2026-12-11-termin-tracking-s2-s3](../../../plans/2026-12-11-termin-tracking-s2-s3.md) (S2, S3), [2026-12-11-termin-tracking-s4](../../../plans/2026-12-11-termin-tracking-s4.md) (S4)
 Changes: [tracking](../tracking/README.md) BR14, BR22, BR28, BR29; [shipment-arrival](../shipment-arrival/README.md) BR18; payment rules of `payment-term.service.ts`.
 
 ## Purpose
@@ -149,8 +149,8 @@ automatic start.
 | Purchasing / finance | Record a payment, record a full payment, cancel a payment with a note | `purchase:po:<category>:pay` (existing) | PO category | implemented |
 | Purchasing | Read PO Tracking and PO Delivery | `purchase:tracking:read` + PO category read (existing) | PO category | planned |
 | Purchasing | Enter production days, start, and actual finish; enter shipment transit days | `purchase:tracking:write` + PO category read (existing) | PO category | planned |
-| Purchasing | See the "Cek Produksi" banner, badge, and notification | `purchase:tracking:write` + PO category read | PO category | planned |
-| PO reader | See the estimated completion in tab `Terbuka` | `purchase:po:<category>:read` (existing) | PO category | planned |
+| Purchasing | See the "Cek Produksi" banner, badge, and notification | `purchase:tracking:write` + PO category read | PO category | banner and badge implemented (S2); notification on the S4 branch |
+| PO reader | See the estimated completion in tab `Terbuka` | `purchase:po:<category>:read` (existing) | PO category | implemented (S2) |
 
 No new permission key. A system position passes every permission check.
 
@@ -187,13 +187,13 @@ Out of scope:
 | BR11 | A payment is allowed on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`, by a holder of the category `pay` key. | `payment-term.service.ts:8-36` | route, service | implemented |
 | BR12 | At release, each `PAID` term becomes one active payment row with its amount, `paid_at`, and `paid_by`. Term amounts and PO payment status do not change. | `docs` production DB rule; finding (103 `PAID` terms in dev) | migration | implemented |
 | BR13 | The amend locks of a paid term (amount, due date, exchange rate, currency) apply to every term that has an allocated payment. | `amend.service.ts:183`, `:214`; ASSUMPTION A2 | service | implemented |
-| BR14 | The PO list tab `Terbuka` shows `Estimasi Selesai` per PO = PO date + the smallest lead time of its items. The lead time of an item is the "Lead (hari)" of the PO supplier on the RM (`SupplierMaterial.lead_time`). An item without a lead time of 1 day or more is ignored. With no such item the cell shows "LT belum diisi". | User Q2 (LT terkecil), answer "LT Global yang ada di rm saja" | service, UI | planned |
-| BR15 | The first active payment of a PO starts production for each PO item whose production stage is `WAITING` and has no actual start: stage `IN_PRODUCTION`, start date = payment date, production days from BR16. A PO item already in production keeps its values. | User point 5, Q "Otomatis, bisa dikoreksi" | service | planned |
-| BR16 | Production days of BR15 = the average of (actual finish − actual start) in days of finished production rows of the same supplier × RM, rounded half up to a whole day. Without such rows, production days stay empty. | User "Rata-rata LT aktual", fallback "Kosong, Purchasing isi" | service | planned |
-| BR17 | Purchasing enters production as a start date and a number of days (a whole number from 1 to 999). The screen shows the estimated finish = start date + days as read-only. The estimated finish has no date input. | User point 4; workbook `IMPORT26!L10` | contract, form | planned |
-| BR18 | Production ETA = the estimated finish of BR17. Production ATA = the actual finish date that Purchasing enters. | User Q "Usulan Excel"; workbook `IMPORT26!P9` | service, UI | planned |
-| BR19 | A production row saved before the release keeps its dates. Its days = planned finish − planned start when both exist; otherwise the days stay empty and the planned finish stays as stored. | Production DB rule; ASSUMPTION A3 | migration, service | planned |
-| BR20 | A cancel of the first payment does not undo the automatic production start. | ASSUMPTION A4 | service | planned |
+| BR14 | The PO list tab `Terbuka` shows `Estimasi Selesai` per PO = PO date + the smallest lead time of its items. The lead time of an item is the "Lead (hari)" of the PO supplier on the RM (`SupplierMaterial.lead_time`). An item without a lead time of 1 day or more is ignored. With no such item the cell shows "LT belum diisi". | User Q2 (LT terkecil), answer "LT Global yang ada di rm saja" | service, UI | implemented (S2) |
+| BR15 | The first active payment of a PO starts production for each PO item whose production stage is `WAITING` and has no actual start: stage `IN_PRODUCTION`, start date = payment date, production days from BR16. A PO item already in production keeps its values. | User point 5, Q "Otomatis, bisa dikoreksi" | service | implemented (S2) |
+| BR16 | Production days of BR15 = the average of (actual finish − actual start) in days of finished production rows of the same supplier × RM, rounded half up to a whole day. Without such rows, production days stay empty. | User "Rata-rata LT aktual", fallback "Kosong, Purchasing isi" | service | implemented (S2) |
+| BR17 | Purchasing enters production as a start date and a number of days (a whole number from 1 to 999). The screen shows the estimated finish = start date + days as read-only. The estimated finish has no date input. | User point 4; workbook `IMPORT26!L10` | contract, form | implemented (S2) |
+| BR18 | Production ETA = the estimated finish of BR17. Production ATA = the actual finish date that Purchasing enters. | User Q "Usulan Excel"; workbook `IMPORT26!P9` | service, UI | implemented (S2) |
+| BR19 | A production row saved before the release keeps its dates. Its days = planned finish − planned start when both exist; otherwise the days stay empty and the planned finish stays as stored. | Production DB rule; ASSUMPTION A3 | migration, service | implemented (S2) |
+| BR20 | A cancel of the first payment does not undo the automatic production start. | ASSUMPTION A4 | service | implemented (S2) |
 | BR21 | The production timeline status of a PO item: `Selesai` when an ATA exists; else `Terlambat` when today > ETA; else `Belum Mulai` when today < start; else `Hampir Selesai` when ETA − today ≤ 7; else `Perlu Follow Up` when today ≥ start + (ETA − start) / 2; else `Dalam Produksi`. Without ETA the status is empty. Days left = ETA − today. | Workbook `OUTSTANDING IMPORT!A8`; weak point (actual finish) | service | planned |
 | BR22 | Outstanding of a PO item = shipped quantity − net ordered quantity (ordered − cancelled). A negative value means not yet shipped. | Workbook `IMPORT26!AQ10`; tracking BR28 | service | planned |
 | BR23 | PO Tracking (Production) lists the PO items of active PO (`ORDERED`, `PARTIALLY_RECEIVED`) with outstanding < 0, sorted by PO date ascending. Columns: PO date, PO number, supplier, RM code, RM name, qty order, qty shipped, outstanding, production stage, timeline status, days left. | User "Usulan ini"; workbook `OUTSTANDING IMPORT!A8` | service, UI | planned |
@@ -202,9 +202,9 @@ Out of scope:
 | BR26 | Purchasing enters a shipment as a ship date and transit days (a whole number from 0 to 365). The screen shows ETA = ship date + transit days as read-only. Delivery ATA = the `Terima Fisik` date. | User point 4; workbook `IMPORT26!W10`; shipment-arrival BR16 | contract, form | planned |
 | BR27 | A shipment saved before the release keeps its ETA. Its transit days = ETA − ship date when both exist; otherwise empty. | Production DB rule; ASSUMPTION A3 | migration, service | planned |
 | BR28 | PO Tracking (Production) and PO Delivery are two menu entries. Both use infinite loading that loads the next page on scroll without a click. | User "infinite ... otomatis"; `use-load-more-sentinel.ts:35-47` | UI | planned |
-| BR29 | After a payment save, the PO detail shows a banner "Pembayaran tercatat. Cek PO Tracking produksi." with a link, to a holder of `purchase:tracking:write` and the PO category read. | User "1 dan 2" | UI | planned |
-| BR30 | A PO item that BR15 started shows the badge `Cek Produksi` in PO Tracking (Production) until a production save by Purchasing. | User "1 dan 2" | service, UI | planned |
-| BR31 | Each payment save creates one unread notification "Pembayaran tercatat, cek PO Tracking produksi" per active account that holds `purchase:tracking:write` and the PO category read, except the actor. The topbar bell shows the unread count; a click opens the PO Tracking detail and marks it read. | User "Bell minimal"; ASSUMPTION A5 | service, UI | planned |
+| BR29 | After a payment save, the PO detail shows a banner "Pembayaran tercatat. Cek PO Tracking produksi." with a link, to a holder of `purchase:tracking:write` and the PO category read. | User "1 dan 2" | UI | implemented (S2) |
+| BR30 | A PO item that BR15 started shows the badge `Cek Produksi` in PO Tracking (Production) until a production save by Purchasing. | User "1 dan 2" | service, UI | implemented (S2) |
+| BR31 | Each payment save creates one unread notification "Pembayaran tercatat, cek PO Tracking produksi" per active account whose role holds `purchase:tracking:write` and the PO category read (and `purchase:tracking:read`, A15), except the actor (A16). A system position alone does not make an account a recipient. The topbar bell shows the unread count; a click opens the PO Tracking detail and marks it read. | User "Bell minimal"; ASSUMPTION A5 | service, UI | planned |
 | BR32 | An account reads only its own notifications, and only for PO categories it can still read. | S05, S09 | service | planned |
 
 ## Acceptance criteria
@@ -244,8 +244,8 @@ Out of scope:
 | AC27 | BR23 | Given an active PO item with ordered 1.000 and shipped 1.000, when PO Tracking opens, then the item is not listed | `/purchase/tracking` | service test |
 | AC28 | BR22, BR23 | Given a cancelled PO with outstanding items, when PO Tracking opens, then none of its items are listed | `/purchase/tracking` | service test |
 | AC29 | BR24 | Given two outstanding items of PO X (−300 pcs, −2 L) and one of PO Y (−50 pcs) from two suppliers, when PO Tracking opens, then the totals are 2 PO, 3 items, 350 pcs and 2 L, 2 suppliers | `/purchase/tracking` | service test |
-| AC30 | BR26 | Given ship date 2027-03-01 and 35 transit days, when Purchasing saves the shipment, then ETA is 2027-04-05 and the form has no date input for ETA | `/purchase/delivery` | service test + FE UI test |
-| AC31 | BR26 | Given a shipment form, when Purchasing enters −1 or 366 transit days, then 422 | `/purchase/delivery` | route test |
+| AC30 | BR26 | Given ship date 2027-03-01 and 35 transit days, when Purchasing saves the shipment, then ETA is 2027-04-05 and the form has no date input for ETA | `/purchase/tracking/$poSlug` (shipment sheet) | service test + FE UI test |
+| AC31 | BR26 | Given a shipment form, when Purchasing enters −1 or 366 transit days, then 422 and the field shows the error | `/purchase/tracking/$poSlug` | route test + FE UI test |
 | AC32 | BR27 | Given a shipment before the release with ship date 2027-01-01 and ETA 2027-01-11, when the migration runs, then its transit days are 10 and its ETA does not change | - | migration test |
 | AC33 | BR25 | Given two shipments of one PO, when PO Delivery opens, then it shows two rows with their ETA, ATA, and late days | `/purchase/delivery` | service test + QA black box |
 | AC34 | BR28 | Given 120 outstanding items and page size 50, when the user scrolls to the end of the list, then the next 50 rows load without a click | `/purchase/tracking` | FE UI test + QA black box |
@@ -254,8 +254,14 @@ Out of scope:
 | AC37 | BR31 | Given accounts P1 and P2 with tracking write and import read, and P3 with tracking write and local read only, when P1 pays an import PO, then P2 gets one unread notification, P1 and P3 get none | topbar | service test |
 | AC38 | BR31 | Given P2 has one unread notification, when P2 clicks it, then the PO Tracking detail opens and the unread count becomes 0 | topbar | FE UI test + QA black box |
 | AC39 | BR32 | Given P2 lost the import read after the notification, when P2 opens the bell, then the notification is not shown | topbar | service test |
+| AC40 | BR31 | Given a payment request replayed with the same key, when it returns 201, then no new notification exists | - | service test |
+| AC41 | BR31, A16 | Given P1 acts as P2 and records a payment, when the save commits, then neither P1 nor P2 gets a notification | - | service test |
+| AC42 | BR15, A17 | Given a `RECEIVED` PO with no active payment, when Purchasing records a payment, then no production row is created or changed | - | service test |
+| AC43 | BR26 | Given a shipment form with transit days 35 and no ship date, when Purchasing saves, then 422 at `transit_days` and nothing is stored | `/purchase/tracking/$poSlug` | route test + FE UI test |
+| AC44 | BR25 | Given shipments A (shipped, no ATA) and B (arrived), when PO Delivery opens on tab `Dalam Perjalanan`, then only A is listed; tab `Semua` lists both | `/purchase/delivery` | service test + QA black box |
+| AC45 | BR32 | Given P1 acts as P2 and P2 has one unread notification, when P1 opens the bell and clicks the row, then the PO Tracking detail opens, no mark read request is sent, and P2's unread count stays 1; a direct `POST /:slug/read` in that session returns 403 | topbar | route test + FE UI test |
 
-QA scope: report needed: black box AC1–AC39 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR32, abuse cases AB1–AB6.
+QA scope: report needed: black box AC1–AC45 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR32, abuse cases AB1–AB6. One QA report per slice PR.
 
 ## Abuse cases
 
@@ -281,6 +287,14 @@ QA scope: report needed: black box AC1–AC39 (S1 adds AC1b, AC3b, AC8b, AC15b),
 | D13 | A deferred constraint trigger refuses a commit where the active payments of a PO exceed its term total; it takes the PO row lock (L321) | BR3 holds for direct SQL writes too (BE-SEC-03) |
 | S11 | A cancel carries an idempotency key, unique per payment, with a request hash | A lost answer can be resent safely (BE-SEC-04) |
 | H06 | Payment endpoints are new; the old `pay` and `unpay` routes, schemas, and service functions are removed in S1, in the same release as the ledger | One write path for payments; no window with a count-based writer |
+| D12–D14 (S2) | The automatic production start runs in the payment transaction under the PO row lock, through a function in `purchase/internal` | A payment and its production start commit together; the tracking feature service is not imported (A08, slices S1) |
+| D13, L527 (S2, S3) | `production_days` and `transit_days` have range and coherence CHECKs; the backfill sets a value only where both hold | Old rows stay valid; a direct SQL write cannot store a days value that disagrees with its dates |
+| L525 (S2) | The operation CHECK of `purchase_tracking_changes` gains `AUTO_START` in the contract migration | The CHECK list is not in `schema.prisma` |
+| H06 (S2, S3) | Production and shipment requests drop `planned_finish_date` and `eta_date` and add days; responses are additive | The server computes the dates; the web app is the only caller |
+| R013, D07 (S3) | The timeline status is one pure function in `@erp/shared` | One rule copy for the list and later readers |
+| D09 (S3) | The PO Tracking list and its totals use one CTE in one read snapshot; the delivery list counts items with `_count` | No N+1; totals agree with the rows |
+| S05 (S3) | Both lists scope by the readable PO categories before paging and totals | AB4 |
+| S01, S05, S09, D12, J01 (S4) | See [notification README](../../notification/README.md#sop-decisions) | Self-service read; fan-out in the payment transaction |
 
 ## Coverage
 
@@ -301,6 +315,25 @@ QA scope: report needed: black box AC1–AC39 (S1 adds AC1b, AC3b, AC8b, AC15b),
 | C13 | Completion signal | Clear | AC1–AC39 and AB1–AB6 as tests and QA black box |
 
 ## Clarifications
+
+### Session 2026-12-11 (design S2–S4)
+
+- Q: Run shape → A: as S1 (Orca pipeline, same roster, GitHub tracking ya). Three branches: `-s2` holds the design and the
+  S2+S3 contract lock, `-s3` forks from the contract lock, `-s4` forks from the design commit. One PR per slice to `main`.
+- Q: The per-PO list of `/purchase/tracking` → A: tabs `Produksi` (per PO item, BR23, default) and `Riwayat` (per PO,
+  existing history). The tab `Aktif` per PO leaves the screen; the API keeps `tab=active`.
+- Q: PO Delivery scope → A: tabs `Dalam Perjalanan` (shipped, no ATA; default, ETA ascending) and `Semua` (every shipment).
+- Q: Where Purchasing saves production → A: from the list row (`Ubah Progres`) and from the tracking detail.
+- Q: System-position accounts as recipients → A: no; only roles that hold the keys ("Hanya kunci eksplisit").
+- ASSUMPTION A14: a payment cancel does not remove or change its notifications.
+- ASSUMPTION A15: a recipient role also holds `purchase:tracking:read`; the link target needs it. The banner (BR29) uses
+  the same three keys.
+- ASSUMPTION A16: the actor exclusion covers the token account and, under act-as, the real actor.
+- ASSUMPTION A17: the automatic production start runs only for a PO in `ORDERED` or `PARTIALLY_RECEIVED`.
+- ASSUMPTION A18: a PO item with net ordered quantity 0 (fully cancelled) is not started.
+- ASSUMPTION A19: the automatic start sets both the production start (`planned_start_date`) and the actual start to the
+  payment date. Purchasing corrects them in the production dialog.
+- ASSUMPTION A20: the banner shows once per confirmed save in the page visit, only for an `ORDERED` or `PARTIALLY_RECEIVED` PO.
 
 ### Session 2026-12-11 (Amendment 1)
 
@@ -377,6 +410,10 @@ Self-review part A passed: every BR1–BR13 has an AC; rejecting rules have nega
 AC15); every `ui.md` element names its source in `api.md`. Open questions for ARC: none. Next: ARC (Mikael).
 S2–S4 stay Ready; SA writes their `ui.md` requirements before each slice plan.
 
+SA hand-off (S2–S4), 2026-12-11: `ui.md` sections S2 and S3 and `notification/ui.md` written. Self-review part A passed:
+every BR14–BR32 has an AC (AC16–AC44); rejecting rules have negative ACs (AC17, AC22, AC27, AC28, AC31, AC43); every
+`ui.md` element names its source in `api.md` or `notification/api.md`. Open questions for ARC: none. Next: ARC (Mikael).
+
 ## Open questions
 
-- None open. A1–A7 apply until the user changes them.
+- None open. A1–A20 apply until the user changes them; the start bundle of S2–S4 shows A14–A20.

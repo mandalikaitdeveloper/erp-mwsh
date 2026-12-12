@@ -15400,10 +15400,10 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Send planned_start_date and production_days (1–999); the server computes planned_finish_date (termin-tracking S2). Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"planned_finish_date\": \"2026-11-29\"\n}",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"planned_start_date\": \"2026-11-01\",\n  \"production_days\": 28\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -15453,10 +15453,10 @@
                         }
                       ]
                     },
-                    "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                    "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Send planned_start_date and production_days (1–999); the server computes planned_finish_date (termin-tracking S2). Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"planned_finish_date\": \"2026-11-29\"\n}",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"planned_start_date\": \"2026-11-01\",\n  \"production_days\": 28\n}",
                       "options": {
                         "raw": {
                           "language": "json"
