@@ -80,6 +80,9 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
     const supplier = await prisma.supplier.findFirst({ where: { slug: `${prefix}-supplier` }, select: { id: true } });
     if (supplier) {
         const where = { po: { supplier_id: supplier.id } };
+        // The first payment starts production (termin-tracking S2): its rows and change rows restrict the PO and item deletes.
+        await prisma.purchaseTrackingChange.deleteMany({ where });
+        await prisma.purchaseTrackingProduction.deleteMany({ where });
         await prisma.purchaseOrderPayment.deleteMany({ where });
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
         await prisma.purchaseOrderChange.deleteMany({ where });
