@@ -19,6 +19,15 @@ describe("describeTrackingChange", () => {
         expect(describeTrackingChange(parse({ target: "REMARK", operation: "UPDATE" })).title).toBe("Keterangan diubah");
     });
 
+    it("names the automatic production start of the first payment (BR15)", () => {
+        expect(describeTrackingChange(parse({ target: "PRODUCTION", operation: "AUTO_START" })).title).toBe("Produksi dimulai otomatis dari pembayaran");
+    });
+
+    it("labels production days in a change line", () => {
+        const result = describeTrackingChange(parse({ target: "PRODUCTION", operation: "UPDATE", before: { production_days: 20 }, after: { production_days: 31 } }));
+        expect(result.lines).toEqual(["Lama produksi (hari): 20 → 31"]);
+    });
+
     it("lists the new values of a first save", () => {
         const result = describeTrackingChange(parse({ before: null, after: { stage: "IN_PRODUCTION", blocker_note: null, actual_start_date: "2026-11-02" } }));
         expect(result.lines).toEqual(["Tahap: Diproduksi supplier", "Tanggal mulai aktual: 2 Nov 2026"]);

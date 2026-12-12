@@ -24,7 +24,16 @@ function ProductionCell({ item }: ProductionCellProps) {
             <span className="w-fit rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-info">
                 {TRACKING_STAGE_LABELS[production.stage]}
             </span>
-            <span className="text-muted-foreground">Rencana: {formatTrackingDate(production.planned_start_date)} – {formatTrackingDate(production.planned_finish_date)}</span>
+            {production.check_required === true && (
+                <span className="w-fit rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">
+                    Cek Produksi
+                </span>
+            )}
+            <span className="text-muted-foreground">
+                Mulai {formatTrackingDate(production.planned_start_date)}
+                {production.production_days != null && ` · ${production.production_days} hari`}
+                {` · ETA ${formatTrackingDate(production.planned_finish_date)}`}
+            </span>
             <span className="text-muted-foreground">Aktual: {formatTrackingDate(production.actual_start_date)} – {formatTrackingDate(production.actual_finish_date)}</span>
             {production.blocker_note && <span className="font-medium text-warning">Kendala: {production.blocker_note}</span>}
         </div>

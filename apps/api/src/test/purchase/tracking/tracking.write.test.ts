@@ -76,10 +76,10 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("AC41: a revised production date and a blocker note are recorded with the previous values in the journal", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        await trackingService.setProduction(po.po_slug, item, production({ planned_start_date: "2026-01-02", planned_finish_date: "2026-01-20" }), WRITER);
+        await trackingService.setProduction(po.po_slug, item, production({ planned_start_date: "2026-01-02", production_days: 18 }), WRITER);
 
         const result = await trackingService.setProduction(po.po_slug, item, production({
-            expected_revision: 1, planned_start_date: "2026-01-02", planned_finish_date: "2026-02-10", blocker_note: "Menunggu bahan baku",
+            expected_revision: 1, planned_start_date: "2026-01-02", production_days: 39, blocker_note: "Menunggu bahan baku",
         }), WRITER);
 
         expect(result.production).toMatchObject({
@@ -102,7 +102,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("BR21: saving production with no change keeps the revision and writes no change row", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const body = { planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Tunda" };
         const first = await trackingService.setProduction(po.po_slug, item, production(body), WRITER);
 
         const again = await trackingService.setProduction(po.po_slug, item, production({ ...body, expected_revision: 1, blocker_note: "  Tunda " }), WRITER);
@@ -118,7 +118,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("Q8: a no-op save reserves no idempotency key", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const body = { planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Tunda" };
         const first = await trackingService.setProduction(po.po_slug, item, production({ ...body, idempotency_key: key() }), WRITER);
         expect(first.production.revision).toBe(1);
 
@@ -149,7 +149,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("Q8: retrying a no-op key after another change answers STALE_VERSION and writes nothing", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const body = { planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Tunda" };
         await trackingService.setProduction(po.po_slug, item, production(body), WRITER);
 
         const noop = production({ ...body, expected_revision: 1 });
@@ -169,7 +169,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("PUT replaces the record: omitted optional fields become empty", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        await trackingService.setProduction(po.po_slug, item, production({ planned_finish_date: "2026-01-20", blocker_note: "Tunda" }), WRITER);
+        await trackingService.setProduction(po.po_slug, item, production({ planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Tunda" }), WRITER);
 
         const result = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, stage: "READY_TO_SHIP" }), WRITER);
 
@@ -221,6 +221,29 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         const raced = journal.find((row) => row.actor_id === winner.actor.id);
         expect(raced).toMatchObject({ operation: "SET", after: expect.objectContaining({ stage: winner.stage, revision: 2 }) });
         expect(journal.filter((row) => row.actor_id === losers[0]!.actor.id)).toHaveLength(0);
+    });
+
+    test("D12 and D14: two parallel first saves of one row (same actor, revision 0, other stages) give one 200, one STALE_VERSION, one SET row", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        const attempt = (stage: "IN_PRODUCTION" | "READY_TO_SHIP") =>
+            trackingService.setProduction(po.po_slug, item, production({ expected_revision: 0, stage, planned_start_date: "2026-01-02", production_days: 18 }), WRITER).then(
+                () => ({ ok: true as const, stage }),
+                (error: { statusCode?: number; code?: string }) => ({ ok: false as const, stage, status: error.statusCode, code: error.code }),
+            );
+
+        const outcomes = await Promise.all([attempt("IN_PRODUCTION"), attempt("READY_TO_SHIP")]);
+
+        const winners = outcomes.filter((outcome) => outcome.ok);
+        const losers = outcomes.filter((outcome) => !outcome.ok);
+        expect([winners.length, losers.length]).toEqual([1, 1]);
+        expect(losers[0]).toMatchObject({ status: 409, code: "STALE_VERSION" });
+        const rows = await prisma.purchaseTrackingProduction.findMany({ where: { po_id: po.po_id } });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ revision: 1, stage: winners[0]!.stage });
+        const journal = await changes(po.po_id);
+        expect(journal).toHaveLength(1);
+        expect(journal[0]).toMatchObject({ target: "PRODUCTION", operation: "SET", after: expect.objectContaining({ stage: winners[0]!.stage, revision: 1 }) });
     });
 
     test("a completed PO needs a reason; a cancelled or unissued PO rejects the write", async () => {
@@ -284,7 +307,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("AB1: replaying a command returns the first result and writes nothing twice", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = production({ stage: "IN_PRODUCTION", planned_finish_date: "2026-01-20" });
+        const body = production({ stage: "IN_PRODUCTION", planned_start_date: "2026-01-02", production_days: 18 });
 
         const first = await trackingService.setProduction(po.po_slug, item, body, WRITER);
         const replay = await trackingService.setProduction(po.po_slug, item, body, WRITER);
@@ -370,6 +393,130 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         // Dikirim (`shipped_qty`) is the one field of the coverage row that a shipment moves; the supplier coverage fields stay.
         const withoutShipped = (rows: Awaited<ReturnType<typeof loadSupplierCoverage>>) => rows.map(({ shipped_qty: _shipped, ...coverage }) => coverage);
         expect(withoutShipped(await loadSupplierCoverage(prisma, [po.po_id]))).toEqual(withoutShipped(before));
+    });
+});
+
+describe("production with days (S2): BR17, BR19, BR30", () => {
+    const stored = (poId: string) => prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: poId } });
+
+    test("AC21: start 2027-03-05 plus 30 days stores the finish 2027-04-04 and the days", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const result = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production({ planned_start_date: "2027-03-05", production_days: 30 }), WRITER);
+
+        expect(result.production).toMatchObject({ production_days: 30, planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), check_required: false });
+        expect(await stored(po.po_id)).toMatchObject({ production_days: 30, planned_finish_date: day("2027-04-04") });
+    });
+
+    test("BR17: the server computes the finish from the start and the days", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const result = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production({
+            planned_start_date: "2027-03-05", production_days: 30,
+        }), WRITER);
+
+        expect(result.production.planned_finish_date).toEqual(day("2027-04-04"));
+    });
+
+    test("BR17: without days the finish is empty", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const result = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production({ planned_start_date: "2027-03-05" }), WRITER);
+
+        expect(result.production).toMatchObject({ production_days: null, planned_finish_date: null });
+    });
+
+    test("AC22 and D13: the same key with other days answers 409 IDEMPOTENCY_CONFLICT; another save with the same days replays", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        const body = production({ planned_start_date: "2027-03-05", production_days: 30 });
+        const first = await trackingService.setProduction(po.po_slug, item, body, WRITER);
+
+        await expect(trackingService.setProduction(po.po_slug, item, { ...body, production_days: 31 }, WRITER)).rejects.toMatchObject(status(409, "IDEMPOTENCY_CONFLICT"));
+
+        expect(await trackingService.setProduction(po.po_slug, item, body, WRITER)).toEqual({ production: first.production, replayed: true });
+        expect(await changes(po.po_id)).toHaveLength(1);
+    });
+
+    test("the no-change check covers the days: other days is a change with a new revision", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        await trackingService.setProduction(po.po_slug, item, production({ planned_start_date: "2027-03-05", production_days: 30 }), WRITER);
+
+        const same = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, planned_start_date: "2027-03-05", production_days: 30 }), WRITER);
+        expect(same.production.revision).toBe(1);
+        expect(await changes(po.po_id)).toHaveLength(1);
+
+        const other = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, planned_start_date: "2027-03-05", production_days: 45 }), WRITER);
+        expect(other.production).toMatchObject({ revision: 2, production_days: 45, planned_finish_date: day("2027-04-19") });
+        expect(await changes(po.po_id)).toHaveLength(2);
+    });
+
+    test("BR19: a legacy row (days null, finish stored) keeps its finish when the request leaves its dates", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        await seedProduction(po, 0, { planned_start_date: day("2027-01-01"), planned_finish_date: day("2027-01-31"), production_days: null });
+
+        const result = await trackingService.setProduction(po.po_slug, item, production({
+            expected_revision: 1, planned_start_date: "2027-01-01", blocker_note: "Tunda",
+        }), WRITER);
+
+        expect(result.production).toMatchObject({ production_days: null, planned_start_date: day("2027-01-01"), planned_finish_date: day("2027-01-31"), revision: 2 });
+        // Changing the start drops the stored finish (the dates changed).
+        const moved = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 2, planned_start_date: "2027-01-05", blocker_note: "Tunda" }), WRITER);
+        expect(moved.production).toMatchObject({ production_days: null, planned_finish_date: null });
+    });
+
+    test("BR30: a save clears check_required", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), production_days: 30, check_required: true });
+
+        const result = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, planned_start_date: "2027-03-05", production_days: 30, blocker_note: "Tunda" }), WRITER);
+
+        expect(result.production.check_required).toBe(false);
+        expect((await stored(po.po_id)).check_required).toBe(false);
+    });
+
+    test("AC36 (service part): a save with no value change but check_required true writes one SET row and raises the revision", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), production_days: 30, check_required: true });
+
+        const result = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, planned_start_date: "2027-03-05", production_days: 30 }), WRITER);
+
+        expect(result.production).toMatchObject({ revision: 2, check_required: false });
+        const journal = await changes(po.po_id);
+        expect(journal).toHaveLength(1);
+        expect(journal[0]).toMatchObject({ target: "PRODUCTION", operation: "SET" });
+        // The next identical save is a plain no-op again.
+        const again = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 2, planned_start_date: "2027-03-05", production_days: 30 }), WRITER);
+        expect(again.production.revision).toBe(2);
+        expect(await changes(po.po_id)).toHaveLength(1);
+    });
+
+    test("detail returns production_days and check_required", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), production_days: 30, check_required: true });
+
+        const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
+
+        expect(detail.items[0]?.production).toMatchObject({ production_days: 30, check_required: true, planned_finish_date: day("2027-04-04") });
+    });
+
+    test("the journal reads an AUTO_START event of a production row", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const row = await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), production_days: 30, planned_finish_date: day("2027-04-04"), check_required: true });
+        await prisma.purchaseTrackingChange.create({
+            data: {
+                po_id: po.po_id, target: "PRODUCTION", target_id: row.id, operation: "AUTO_START", idempotency_key: key(), request_hash: "a".repeat(64),
+                actor_id: WRITER.id, created_by: WRITER.email, before: undefined, after: { stage: "IN_PRODUCTION" }, response: { stage: "IN_PRODUCTION" },
+            },
+        });
+
+        const history = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
+
+        expect(history.items.map((event) => event.operation)).toContain("AUTO_START");
     });
 });
 

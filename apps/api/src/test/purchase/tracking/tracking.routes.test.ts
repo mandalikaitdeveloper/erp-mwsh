@@ -289,10 +289,21 @@ describe("reads: AC20 envelope, scope and paging", () => {
 });
 
 describe("PUT /:poSlug/items/:poItemSlug/production", () => {
+    test("BR17: a body with planned_finish_date is 422 (strict) and stores nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const path = `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`;
+
+        const response = await send(tokens.writer, "PUT", path, productionBody({ planned_start_date: "2027-03-05", production_days: 30, planned_finish_date: "2027-12-31" }));
+
+        expect(response.status).toBe(422);
+        expect(await prisma.purchaseTrackingProduction.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(0);
+    });
+
     test("200 with the saved resource, 200 on an identical retry with one activity log, 409 for another body", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const path = `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`;
-        const payload = productionBody({ planned_finish_date: "2026-01-20", blocker_note: "Rahasia catatan kendala" });
+        const payload = productionBody({ planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Rahasia catatan kendala" });
 
         const first = await send(tokens.writer, "PUT", path, payload);
         expect(first.status).toBe(200);
@@ -322,11 +333,19 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
         expect(await errorBody(stale)).toMatchObject({ code: "STALE_VERSION" });
         for (const invalid of [
             { idempotency_key: undefined }, { idempotency_key: "not-a-uuid" }, { expected_revision: -1 }, { expected_revision: undefined },
-            { stage: "DONE" }, { planned_start_date: "2026-02-30" }, { planned_start_date: "2026-02-10", planned_finish_date: "2026-02-01" },
+            { stage: "DONE" }, { planned_start_date: "2026-02-30" }, { planned_start_date: "2026-02-10", production_days: -1 },
             { blocker_note: "" }, { unknown_field: 1 }, { reason: "x".repeat(501) },
+            // AC22: days 0 and 1000 are outside 1-999; days without a start date are refused at production_days.
+            { planned_start_date: "2027-03-05", production_days: 0 }, { planned_start_date: "2027-03-05", production_days: 1000 }, { production_days: 30 },
         ]) {
             const response = await send(tokens.writer, "PUT", path, { ...productionBody({ expected_revision: 1 }), ...invalid });
             expect([JSON.stringify(invalid), response.status]).toEqual([JSON.stringify(invalid), 422]);
+        }
+        // AC22: the 422 names the field production_days.
+        for (const days of [{ planned_start_date: "2027-03-05", production_days: 0 }, { planned_start_date: "2027-03-05", production_days: 1000 }, { production_days: 30 }]) {
+            const response = await send(tokens.writer, "PUT", path, { ...productionBody({ expected_revision: 1 }), ...days });
+            const body = await response.json() as { details?: Array<{ path: unknown[] }> };
+            expect([JSON.stringify(days), body.details?.map((detail) => detail.path)]).toEqual([JSON.stringify(days), [["production_days"]]]);
         }
         expect((await send(tokens.writer, "PUT", `/${po.po_slug}/items/${other.po_item_slugs[0]}/production`, productionBody())).status).toBe(404);
         expect((await send(tokens.writer, "PUT", `/${po.po_slug}/items/missing/production`, productionBody())).status).toBe(404);
@@ -491,7 +510,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
             orderBy: { id: "asc" },
         })).map((row) => ({ email: row.email, activity: row.activity, description: row.description }));
 
-        const productionPayload = productionBody({ blocker_note: secrets[0], planned_finish_date: secrets[3] });
+        const productionPayload = productionBody({ blocker_note: secrets[0], planned_start_date: secrets[3], production_days: 18 });
         const productionPath = `/${active.po_slug}/items/${active.po_item_slugs[0]}/production`;
         expect((await send(tokens.writer, "PUT", productionPath, productionPayload)).status).toBe(200);
         const shipmentPayload = shipmentBody(active, 10, { reference: secrets[1] });
