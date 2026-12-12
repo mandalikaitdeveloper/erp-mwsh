@@ -225,5 +225,13 @@ Filled by `github-tracking` after the approval.
 | contract | T48 | Mikael (claude:sonnet) | → 962c04db3 | RED 4 fail → 99 pass; shared gate 2449; parity; typecheck api+web | succeeded | - |
 | be-s3 | T49 | Mikael (claude:sonnet) | → ff3220c3f | RED 6 fail → tracking 352 pass; typecheck; conventions | succeeded | - |
 | fe-s3 | T50 | Mikael (claude:sonnet) | → 7c422125b | RED 19 fail → ui 452, logic 410; typecheck; verify-greps | succeeded | deviation: one sed -i, one heredoc |
-| docs | T51 | orchestrator (ARC) | this records commit | BR33, BR34 implemented; Postman list descriptions; `postman:validate` | pass | - |
+| docs | T51 | orchestrator (ARC) | 6ea592ed4 | BR33, BR34 implemented; Postman list descriptions; `postman:validate` | pass | - |
+| review-CODE branch S3 | r3 | codex:gpt-6-luna medium (cli, slices a1–a3) | 309dbbf3b | S2 merge resolutions, T48+T49, T50 | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r3-{a1,a2,a3}.md` |
+| verify | final S3 (branch-finish §2) | orchestrator | 309dbbf3b | check:bun, shared gate, api build, api gate, parity --strict, web gate, test:ui, web build, check:security PASS; api test first 8 fail (benchmark guard: worktree `.env` REDIS_DB 4 = a worker index) → `.env` index 14, api test 10091 pass; test:migration 602 pass | pass after the environment fix | `/tmp/purchase-termin-tracking-s2s4/verify-s3-final2/`, `/tmp/purchase-termin-tracking-s2s4/s3-apitest3.log`; lesson L534 |
+| qa | live S3 rerun | Haiku runner + orchestrator | 309dbbf3b | R1–R4 (days form, finish and arrival status, Ketepatan) | PASS | `docs/qa/2026-12-12-termin-tracking-s3.md` |
+| self-review BE | T19, T49 | Mikael (claude:sonnet) | ff3220c3f | backend-security-review checklist; evidence Status PASS; tracking 352 pass | pass | hand-off at the merges into `-s3` |
+| self-review FE | T25, T50 | Mikael (claude:sonnet) | 7c422125b | frontend-security-review checklist; evidence Status PASS; tracking ui 452, logic 410 | pass | hand-off at the merges into `-s3` |
+| self-review ARC | T43 | orchestrator (ARC) | 6ea592ed4 | every S3 doc status matches the merged code (BR21–BR28, BR33, BR34) | pass | - |
+| self-review QA | T46 | Mikael (QA) | d7992b292 | `docs/qa/README.md` checklist: BB per AC clause (AC25–AC34, AC43, AC44, AC46–AC48), WB per BR (BR21–BR28, BR33, BR34), no credential | pass | QA final review next |
+| lessons | close-out S3 | orchestrator | 17eee5d87 | `lessons.ts check` | pass | L534 (development REDIS_DB outside the worker indexes); repeats L002/L004/L006, L246 (T40 caller order) |
 
