@@ -288,3 +288,4 @@ Filled by `github-tracking` after the approval.
 | qa | T61 | orchestrator (QA) | this commit | live full flow R9–R11 (WO → QC Terima Fisik) | BB39–BB44, WB11 PASS; Q5–Q7 | `docs/qa/2026-12-12-termin-tracking-s3.md` |
 | review-QA final S3 | r4–r5 (S3-C) | codex:gpt-6-luna medium (cli) | 1aecc786b, 30a511c62 | saved diffs | r4 REVISE (F1–F3 medium, L268 rows per clause), r5 APPROVED | `docs/reviews/2026-12-12-termin-tracking-s3-qa-final-r{4,5}.md` |
 | merge | #919, #920 without ci-ok | user | - | - | - | User 2026-12-12: "Merge tanpa CI (keputusan Anda)"; CI never ran (draft PRs, billing). Local evidence: api 10119/0, web gate 4879 + test:ui 4177, CODE r7 + QA final r5 APPROVED. Order #919 → retarget #920 → #920 |
+| verify | after merge of main (S2 #919) | orchestrator | 3394dd06c | api test, api gate, web gate, web test:ui | api 10120/0, api gate 0, web gate 4879 + 11, ui 4179; BR18 S2 tests moved to BR35 (2f7664feb, 428e91f62) | pass |
