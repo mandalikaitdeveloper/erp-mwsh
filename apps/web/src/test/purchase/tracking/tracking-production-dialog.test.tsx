@@ -173,12 +173,15 @@ describe("saving", () => {
         });
     });
 
-    test("BR18: Selesai Aktual sends actual_finish_date", async () => {
-        renderDialog();
-        fireEvent.change(field("Selesai aktual (supplier)"), { target: { value: "2026-12-01" } });
-        save();
+    test("BR18: the ATA comes from Tandai Selesai (finished true), not from a date the user types (BR35)", async () => {
+        renderDialog({ item: item({ production: { ...trackingItem().production, actual_start_date: "2026-11-02T00:00:00.000Z", actual_finish_date: null } }) });
+        expect(screen.queryByLabelText(/Selesai aktual/i)).toBeNull();
+        expect(screen.getByRole("dialog").querySelector("input[type=date]")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai" }));
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
-        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { actual_finish_date: "2026-12-01" } });
+        const body = (mutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
+        expect(body).toMatchObject({ finished: true });
+        expect(body).not.toHaveProperty("actual_finish_date");
     });
 
     test("starts a first save at WAITING with revision 0 (AC21)", async () => {
