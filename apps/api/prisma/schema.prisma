@@ -260,6 +260,7 @@ model Account {
   user                User?
   refreshTokens       RefreshToken[]
   actAsGrantDivisions ActAsGrantDivision[]
+  notifications       Notification[]
 
   stock_opnames_as_pj        StockOpname[]         @relation("StockOpnamePj")
   stock_opnames_created      StockOpname[]         @relation("StockOpnameCreatedBy")
@@ -1896,6 +1897,7 @@ model PurchaseOrder {
   tracking_po_remark       PurchaseTrackingPoRemark?
   numbers                  PurchaseOrderNumber[]
   payments                 PurchaseOrderPayment[]
+  notifications            Notification[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -2123,8 +2125,9 @@ model PurchaseOrderPayment {
   cancel_idempotency_key String? @db.Uuid
   cancel_request_hash    String? @db.VarChar(64)
 
-  po          PurchaseOrder             @relation(fields: [po_id], references: [id], onDelete: Restrict)
-  legacy_term PurchaseOrderPaymentTerm? @relation(fields: [legacy_term_id], references: [id], onDelete: Restrict)
+  po            PurchaseOrder             @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  legacy_term   PurchaseOrderPaymentTerm? @relation(fields: [legacy_term_id], references: [id], onDelete: Restrict)
+  notifications Notification[]
 
   @@unique([po_id, created_by, idempotency_key])
   @@index([po_id, status, paid_on, created_at])
@@ -4047,4 +4050,33 @@ model StockOpnameDecision {
   @@index([stock_opname_id, decided_at])
   @@index([decided_by_id])
   @@map("stock_opname_decisions")
+}
+
+enum NotificationType {
+  PO_PAYMENT_RECORDED
+}
+
+// BR31 bell inbox. One row per account, payment, and type.
+// SQL only (migration): CHECK category IN ('FRAGRANCE', 'IMPORT', 'LOCAL') and the partial
+// unread index (account_id, category) WHERE read_at IS NULL (L525).
+model Notification {
+  id         String           @id @default(uuid())
+  slug       String           @unique @db.VarChar(255)
+  account_id String
+  type       NotificationType
+  po_id      String
+  payment_id String
+  category   String           @db.VarChar(20)
+  read_at    DateTime?
+  created_at DateTime         @default(now())
+
+  account Account              @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  po      PurchaseOrder        @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  payment PurchaseOrderPayment @relation(fields: [payment_id], references: [id], onDelete: Restrict)
+
+  @@unique([account_id, payment_id, type])
+  @@index([account_id, created_at(sort: Desc), id(sort: Desc)])
+  @@index([po_id])
+  @@index([payment_id])
+  @@map("notifications")
 }

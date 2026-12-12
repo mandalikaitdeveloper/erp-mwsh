@@ -4,6 +4,7 @@
 // A message holds a type and, for a login, the opaque account id. Never a token, an email, or other personal data.
 import type { QueryClient } from "@tanstack/react-query";
 import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
+import { NOTIFICATION_KEY } from "@/features/me/notification/notification.queries";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
 import { STOCK_OPNAME_KEY } from "@/features/warehouse/stock-opname/stock-opname.queries";
@@ -27,6 +28,8 @@ const channels = new WeakMap<object, BroadcastChannel>();
 export const removePersonalCaches = (qc: QueryClient): void => {
   qc.removeQueries({ queryKey: ["me"] });
   qc.removeQueries({ queryKey: ["me.address"] });
+  // BR32: the bell count and list belong to one account.
+  qc.removeQueries({ queryKey: [NOTIFICATION_KEY] });
   qc.removeQueries({ queryKey: [ACT_AS_KEY] });
   qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
   // F4: the warehouse lists and the menu badge count depend on the account's permissions and scope.

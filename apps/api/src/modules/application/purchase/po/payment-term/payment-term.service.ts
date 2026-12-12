@@ -5,7 +5,9 @@ import type { RequestUser } from "../../../../../types/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import { allocatePurchaseOrderPayments, type AllocationPaymentInput, type AllocationTermInput } from "@erp/shared/purchase/po/payment/payment-allocation";
-import { MUTABLE_ORDERED_PO_STATUSES, jakartaDay, makeSlug, stalePurchaseOrder, reallocatePurchaseOrderTerms, round2, assertPurchaseOrderPermission, supplierFromLockedPo, lockPurchaseOrder } from "../../internal/purchase-order.shared.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { notifyAccounts } from "../../../../../lib/notification.js";
+import { MUTABLE_ORDERED_PO_STATUSES, PURCHASE_ORDER_PERMISSIONS, derivePurchaseOrderCategory, jakartaDay, makeSlug, stalePurchaseOrder, reallocatePurchaseOrderTerms, round2, assertPurchaseOrderPermission, supplierFromLockedPo, lockPurchaseOrder } from "../../internal/purchase-order.shared.js";
 import { startProductionOnFirstPayment } from "../../internal/tracking-auto-start.shared.js";
 import { resolveDetail } from "../po.service.js";
 import { RequestPurchaseOrderPaymentCancelSchema, RequestPurchaseOrderPaymentCreateSchema } from "../po.schema.js";
@@ -167,6 +169,13 @@ export const recordPurchaseOrderPayment = async (
         if (payments.length === 0) {
             startedProduction = await startProductionOnFirstPayment(tx, { po, payment: { slug: payment.slug, paid_on: paidOn }, actor: { id: actor.id, email: actorEmail } });
         }
+        // BR31: one bell notification per eligible account, only for a new payment (a replay returned above). A16: not the actor, nor the act-as target.
+        const category = derivePurchaseOrderCategory(supplierFromLockedPo(po));
+        await notifyAccounts(tx, {
+            type: "PO_PAYMENT_RECORDED", po_id: po.id, payment_id: payment.id, category,
+            required_keys: [PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.trackingRead,PURCHASE_ORDER_PERMISSIONS[category].read],
+            excluded_account_ids: actor.act === undefined ? [actor.id] : [actor.id, actor.act.id],
+        });
     }, PAYMENT_TX).catch(rethrowMapped);
     const detail = await resolveDetail(slug, actor, false);
     return { data: recorded === undefined ? detail : { ...detail, recorded_payment: recorded }, replayed, started_production: startedProduction };

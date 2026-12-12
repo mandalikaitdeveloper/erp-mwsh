@@ -98,10 +98,10 @@ No permission key is added. §6.3 wiring: `me.route.ts` (be) and `topbar.tsx` (f
 - Team mode: team (`docs/team.md` at `origin/main`)
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-12-11-termin-tracking-s4.md` (black box AC37–AC41, AC45; white box BR31, BR32; AB4 notification part, AB6)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Contract SHA: `b3404062c`
+- Fork SHA (track worktrees start here): `b3404062c`
+- Base commit: `861dfa368`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): Redis 6384 (shared with the S2/S3 plan, own indexes). contract (`Purchase-Flow-s4`): `flamboyan_ptt2_s4` (clone), `_test`, index 6 / 7, API 3123. be (`Purchase-Flow-s4-be`): `flamboyan_ptt2_s4be` (clone), `_test`, index 8 / 9, API 3124. fe (`Purchase-Flow-s4-fe`): Vitest only, Vite 3132
 
 ## GitHub
 
@@ -122,3 +122,35 @@ Filled by `github-tracking` after the approval.
 | review-PLAN | r1 | codex:gpt-6-luna high (P2) | d84aa520e | same | APPROVED, 0 open | `docs/reviews/2026-12-11-termin-tracking-s2s4-plan-r1-P2.md` |
 | self-review ARC | – | Mikael (claude:opus-5-5) | df2c66d62 | plan checklist; `references/plan-checks.md` (L290 cleanup N2, L135 parity me/notification, L115 enum `NotificationType`, L525 enum not CHECK) | pass | this plan |
 | start bundle | – | user (Mikael) | bd9dfd568 | docs + plans + A14–A20 approved; mode 1; executors as the S1 roster | approved | user answer 2026-12-11 |
+| contract | T4 phase A | Mikael (claude:sonnet), Orca ctx_8babf117cb84 | 861dfa368 → (uncommitted) | schema edit; `prisma validate` | checkpoint | two extra FK indexes (po_id, payment_id) accepted; deviation: first edit by a Python script |
+| contract | T4 phase B | Mikael (claude:sonnet), Orca ctx_2f3874be6873 | 861dfa368 → b3404062c | `migrate diff` by the orchestrator (4 unintended DROPs removed); migrate deploy dev + test; test:migration 579 pass; shared test 11 pass; shared gate 2423 pass; check:parity 0 error; turbo typecheck api + web green | succeeded | migration `20261211190100_notifications` |
+| fe | T10–T13 | Mikael (claude:sonnet), Orca ctx_c721bca8c972 | b3404062c → e365c10c3 | test:logic 7 (RED then GREEN); test:ui 13 (RED then GREEN); web gate 4793 pass; check:parity 0 error (1 warn orphan until be merges); check:security PASS | checkpoint | security F1 medium (bell caches not removed on logout), F2 low (raw key) |
+| fe | security fix | Mikael (claude:sonnet), Orca ctx_c726d3b7c22d | e365c10c3 → c2b27cdfb | F1 bf396cb61, F2 78607fab0, evidence c2b27cdfb; test:logic 172, test:ui 13, web gate, check:security PASS | succeeded | `docs/reviews/2026-12-11-termin-tracking-s4-fe-security.md` (0 open) |
+| be | T7–T9 | Mikael (claude:sonnet), Orca ctx_d8c8686b3adb | b3404062c → 360193496 | fan-out 9 tests (RED 6 fail → 9 pass); routes 23 tests (RED 16 fail → 23 pass); purchase suites 496 pass; arch 74; api gate | checkpoint | BE-SEC-01 low accepted (token, api.md); BE-SEC-02 low → fix; BE-SEC-03 low accepted (Record over the category union fails tsc on drift); forbid-act-as BR8 list line accepted |
+| be | security fix | Mikael (claude:sonnet), Orca ctx_cb8a534fdb6b | 360193496 → bea996da5 | BE-SEC-02 chunked createMany (RED then GREEN); payment + me suites 296 pass; api gate; check:security PASS | succeeded | evidence updated (BE-SEC-01, -03 accepted with reasons) |
+| review-CODE fe | r1 | codex:gpt-6-luna medium (cli, slices w1, w2) | c2b27cdfb | `codex exec -s read-only` | REVISE (w1 1 low, w2 1 medium accepted) | `docs/reviews/2026-12-12-termin-tracking-s4-code-fe-r1-{w1,w2}.md` |
+| fe | CODE fix r1 | Mikael (claude:sonnet), Orca ctx_01616aa4d4a7 | c2b27cdfb → 34d61802f | test:logic 7, test:ui 15, typecheck | succeeded | `type: "all"` invalidation; AC38/AC45 badge tests |
+| review-CODE fe | r2 | codex:gpt-6-luna medium (cli, delta) | 34d61802f | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s4-code-fe-r2.md` |
+| merge | fe | orchestrator | 34d61802f → f3718d9d1 | `git merge --no-ff feature/purchase-termin-tracking-s4-fe` | clean | - |
+| review-CODE be | r1 | codex:gpt-6-luna medium (cli, slices b1, b2) | bea996da5 | `codex exec -s read-only` | b1 APPROVED; b2 REVISE (1 medium, 1 low accepted) | `docs/reviews/2026-12-12-termin-tracking-s4-code-be-r1-{b1,b2}.md` |
+| be | CODE fix r1 | Mikael (claude:sonnet), Orca ctx_4b03ff3fd267 | bea996da5 → b936c7531 | me + payment suites 297 pass; typecheck | succeeded | parallel mark read test; scoped reset |
+| review-CODE be | r2 | codex:gpt-6-luna medium (cli, delta) | b936c7531 | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s4-code-be-r2.md` |
+| merge | be | orchestrator | b936c7531 → ecc51419f | `git merge --no-ff feature/purchase-termin-tracking-s4-be` | clean | - |
+| docs | T14 | orchestrator (ARC) | ecc51419f → 698eaf751 | module docs and BR31, BR32, AB6 implemented; AB4 notification part; modules README; PRD `qa`, `Next: QA`; Postman `Me / Notifications` (3 items); `bun run --cwd apps/api postman:validate` | pass | - |
+| self-review ARC | T16 | orchestrator (ARC) | 698eaf751 | every S4 doc status matches the merged code; no `planned` left in `docs/modules/notification/` | pass | - |
+| verify | O7 baseline | orchestrator | ecc51419f | check:bun, shared gate, api build, api gate, api test (parallel suite), test:migration, parity --strict, web gate, web build, check:security PASS | test:ui FAIL 2 (topbar mock) → fixed e7f4c18a9, test:ui 4047 pass on 0f91210de | `/tmp/purchase-termin-tracking-s2s4/verify-s4-1/` |
+| review-CODE branch | r1 | codex:gpt-6-luna medium (cli, slices c1–c3) | 0f91210de | `codex exec -s read-only` | c1 BLOCKED (slice artifact, rejected) + F2 medium accepted; c2 F1 medium rejected with evidence; c3 F1 low accepted | `docs/reviews/2026-12-12-termin-tracking-s4-code-branch-r1-{c1,c2,c3}.md` |
+| contract | branch fix | Mikael (claude:sonnet), Orca ctx_202d329.. | → b12364d58 | index plan test; test:migration 582 pass | succeeded | c1 F2 |
+| fe | branch fix | Mikael (claude:sonnet), Orca ctx_b79327c.. | → 9f6360e36 | a11y unread text; test:ui notification + layout 87 pass | succeeded | c3 F1; merged 7dc4d79e5 |
+| review-CODE branch | r2 | codex:gpt-6-luna medium (cli, delta) | 7dc4d79e5 | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s4-code-branch-r2.md` |
+| qa | T17–T18 | Mikael (QA) + Haiku live runner | 7dc4d79e5 | BB1–BB24 from tests; live L1–L8 on `flamboyan_ptt2_s4_qa` | PASS | `docs/qa/2026-12-12-termin-tracking-s4.md`; Q1 rollout prerequisite (grant tracking keys) |
+| self-review BE | T9 | Mikael (claude:sonnet) | b936c7531 | backend-security-review checklist; evidence `docs/reviews/2026-12-11-termin-tracking-s4-be-security.md` Status PASS; me + payment suites 297 pass | pass | hand-off to ARC at the be merge ecc51419f |
+| self-review FE | T13 | Mikael (claude:sonnet) | e7f4c18a9 | frontend-security-review checklist; evidence `docs/reviews/2026-12-11-termin-tracking-s4-fe-security.md` Status PASS; full test:ui 4047 pass; web gate | pass | hand-off to ARC at the fe merges f3718d9d1, 0f91210de, 7dc4d79e5 |
+| self-review QA | T19 | Mikael (QA) | a4b3ffc9f | `docs/qa/README.md` checklist: a BB row per AC clause (AC37–AC41, AC45, AB4, AB6), a WB row per BR (BR31, BR32), evidence check, no credential | pass | QA final review round next |
+| lessons | close-out | orchestrator | e0c464ff7 | `lessons.ts check` | pass | L530 (contract worker psql on a test database, S2/S3 run), L531 (no development account holds the recipient keys). Repeats, no twin: L074 (topbar test after the bell hook, Q2), L002 (codex slices BLOCKED on long diffs; diffs now read in 150-line chunks). Fold due: 140 active lessons |
+| review-QA final | r1 | codex:gpt-6-luna medium (cli) | 2836d16b3 | `codex exec -s read-only` (first try BLOCKED: no diff in the sandbox; retried with saved diffs) | APPROVED (1 low fixed: SHAs instead of "this commit") | `docs/reviews/2026-12-12-termin-tracking-s4-qa-final-r1.md` |
+| verify | final (branch-finish §2) | orchestrator | 2228c44c9 | check:bun, shared gate, api build, api gate, api test (parallel), test:migration 582 pass, parity --strict, web gate, test:ui 4047 pass, web build, check:security PASS (83 files, 2 scopes) | pass | `/tmp/purchase-termin-tracking-s2s4/verify-s4-final/` |
+
+| merge | #918 without ci-ok | user | - | - | - | User 2026-12-12: "Merge tanpa CI (keputusan Anda)"; CI never ran (draft PR, billing). Merged after #919/#920: main merged into -s4, payment-term.service.ts conflict resolved (auto-start, then fan-out, N4), affected tests and typecheck rerun locally |
+| verify | after merge of main (S2 #919, S3 #920) | orchestrator | dd9b3a5af | api test, api gate, shared gate, test:migration, web gate, web test:ui | api 10157/0, migration 615/0, shared 2463/0, web gate 4886 + 11, ui 4195; payment-term.service.ts + payment.fixture.ts resolved from the preview merge (auto-start, then fan-out, N4); docs statuses set to implemented | pass |
+| gate | check:plan-gate | orchestrator | 1c81a2aa7 | `bun run check:plan-gate` | exit 1 on b340406: false positive — the approval commit 861dfa368 is its ancestor and reached main with #919; security PASS, parity 0/0, commit-msg 37 ok | accepted, merged |

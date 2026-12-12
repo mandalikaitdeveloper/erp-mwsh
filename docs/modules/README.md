@@ -15,7 +15,7 @@ them in full.
 | `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX and hidden Divisions, implemented) |
 | `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
 | `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/` |
-| `me/notification` | planned | Minimal topbar bell for one event: a payment recorded on a PO (termin-tracking S4) | [`notification/`](notification/README.md) |
+| `me/notification` | implemented | Minimal topbar bell for one event: a payment recorded on a PO (termin-tracking S4) | [`notification/`](notification/README.md) |
 | `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/`; new: [`activity-log/`](activity-log/README.md) (365-day retention, manual clean limit: implemented) |
 | `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) |
 | `sso` | implemented | ERP as OpenID Connect provider for satellite apps (DRP first) | [`sso/`](sso/README.md) |

@@ -20,6 +20,7 @@ async function cleanup() {
         await prisma.purchaseTrackingChange.deleteMany({ where });
         await prisma.purchaseTrackingProduction.deleteMany({ where });
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
+        await prisma.notification.deleteMany({ where });
         await prisma.purchaseOrderPayment.deleteMany({ where });
         await prisma.purchaseOrderChange.deleteMany({ where });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: state.supplierId } } } });

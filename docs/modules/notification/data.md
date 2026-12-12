@@ -22,7 +22,7 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `Notification` (`notifications`), new | One notification for one account (BR31) | `slug` unique; FK `account_id` → `accounts` `Cascade`; FK `po_id` → `purchase_orders` `Restrict`; FK `payment_id` → `purchase_order_payments` `Restrict`; `@@unique([account_id, payment_id, type])`; CHECK `category IN ('FRAGRANCE', 'IMPORT', 'LOCAL')` | `@@index([account_id, created_at(sort: Desc), id(sort: Desc)])` (list); partial index `(account_id, category) WHERE read_at IS NULL` in the migration SQL (count) | planned |
+| `Notification` (`notifications`), new | One notification for one account (BR31) | `slug` unique; FK `account_id` → `accounts` `Cascade`; FK `po_id` → `purchase_orders` `Restrict`; FK `payment_id` → `purchase_order_payments` `Restrict`; `@@unique([account_id, payment_id, type])`; CHECK `category IN ('FRAGRANCE', 'IMPORT', 'LOCAL')` | `@@index([account_id, created_at(sort: Desc), id(sort: Desc)])` (list); partial index `(account_id, category) WHERE read_at IS NULL` in the migration SQL (count) | implemented |
 
 Columns: `id`, `slug`, `account_id`, `type`, `po_id`, `payment_id`, `category` (VarChar 20), `read_at` (nullable),
 `created_at`. No `updated_at`: the only change is `read_at`.
@@ -35,7 +35,7 @@ by category without a join to `suppliers` (BR32). The fan-out also uses it to pi
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `NotificationType` (new) | `NotificationType` in `packages/shared/src/enums.ts` | `PO_PAYMENT_RECORDED` | planned |
+| `NotificationType` (new) | `NotificationType` in `packages/shared/src/enums.ts` | `PO_PAYMENT_RECORDED` | implemented |
 
 A Prisma enum, not a VarChar with a CHECK list: a new event adds an enum value in its own migration, and parity checks
 both lists (L525: a CHECK list is invisible in `schema.prisma`). `category` stays a VarChar with a CHECK because no

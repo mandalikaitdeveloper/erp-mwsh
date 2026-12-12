@@ -80,6 +80,8 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
     const supplier = await prisma.supplier.findFirst({ where: { slug: `${prefix}-supplier` }, select: { id: true } });
     if (supplier) {
         const where = { po: { supplier_id: supplier.id } };
+        // Notifications restrict their payment and PO: delete them first (L290).
+        await prisma.notification.deleteMany({ where });
         // The first payment starts production (termin-tracking S2): its rows and change rows restrict the PO and item deletes.
         await prisma.purchaseTrackingChange.deleteMany({ where });
         await prisma.purchaseTrackingProduction.deleteMany({ where });
@@ -97,6 +99,42 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
     }
     await prisma.rawMaterial.deleteMany({ where: { id: `rm-${prefix}` } });
     await prisma.warehouse.deleteMany({ where: { slug: `${prefix}-wh` } });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Bell recipients (BR31): accounts whose role holds chosen permission keys. Each gets its own division, because a Role is
+// unique per (division, position). Everything is named by the prefix, so one cleanup removes it.
+
+export type RecipientOptions = {
+    status?: "ACTIVE" | "SUSPENDED" | "PENDING";
+    /** Create the user row; `deleted` soft-deletes it. Without it the account has no user row. */
+    user?: "active" | "deleted";
+    /** Use the first system Position instead of a plain one. */
+    system?: boolean;
+};
+
+export async function seedRecipientAccount(prefix: string, name: string, permissions: readonly string[], options: RecipientOptions = {}): Promise<{ id: string; email: string }> {
+    const position = options.system === true
+        ? await prisma.position.findFirstOrThrow({ where: { is_system: true } })
+        : await prisma.position.findUniqueOrThrow({ where: { slug: "staff" } });
+    const division = await prisma.division.create({ data: { name: `${prefix} ${name}`, slug: `${prefix}-div-${name}` } });
+    const role = await prisma.role.create({ data: { slug: `${prefix}-role-${name}`, division_id: division.id, position_id: position.id, permissions: [...permissions] } });
+    const email = `${prefix}-${name}@test.local`;
+    const account = await prisma.account.create({
+        data: {
+            email, password: "dummy-not-used-in-token-tests", status: options.status ?? "ACTIVE", role_id: role.id,
+            ...(options.user === undefined ? {} : { user: { create: { first_name: name, ...(options.user === "deleted" ? { deleted_at: new Date() } : {}) } } }),
+        },
+        select: { id: true },
+    });
+    return { id: account.id, email };
+}
+
+export async function cleanupRecipientAccounts(prefix: string): Promise<void> {
+    // Accounts cascade to their notifications and users.
+    await prisma.account.deleteMany({ where: { email: { startsWith: `${prefix}-` } } });
+    await prisma.role.deleteMany({ where: { slug: { startsWith: `${prefix}-role-` } } });
+    await prisma.division.deleteMany({ where: { slug: { startsWith: `${prefix}-div-` } } });
 }
 
 /**
