@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrencyAmount } from "@/lib/utils/currency";
 import type { PurchaseOrderPaymentResponseDTO, PurchaseOrderPaymentTermResponseDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PaymentHistory } from "./payment/payment-history";
+import { PaymentSavedBanner } from "./payment/payment-saved-banner";
 import { POPaymentTermRow } from "./term-documents/po-payment-term-row";
 
 export type POPaymentTermsCardProps = {
@@ -18,19 +19,23 @@ export type POPaymentTermsCardProps = {
     onCancelPayment: (payment: PurchaseOrderPaymentResponseDTO) => void;
     onAddDocument: (term: PurchaseOrderPaymentTermResponseDTO) => void;
     correctedIndexes?: number[];
+    /** BR29: a payment was saved in this page visit. The banner shows under the card header. */
+    paymentSaved?: boolean;
+    onCloseSavedBanner?: () => void;
 };
 
-export function POPaymentTermsCard({ po, paymentActionsEnabled, documentActionsEnabled, paymentPermission, documentPermission, onRecordPayment, onCancelPayment, onAddDocument, correctedIndexes = [] }: POPaymentTermsCardProps) {
+export function POPaymentTermsCard({ po, paymentActionsEnabled, documentActionsEnabled, paymentPermission, documentPermission, onRecordPayment, onCancelPayment, onAddDocument, correctedIndexes = [], paymentSaved = false, onCloseSavedBanner }: POPaymentTermsCardProps) {
     const terms = po.payment_terms ?? [];
     const summary = po.payment_summary;
     const canRecord = paymentActionsEnabled && summary !== undefined && summary.remaining_amount > 0;
     const money = (amount: number): string => formatCurrencyAmount(amount, po.currency);
-    return <Card className="rounded-md border-border shadow-none">
+    return <Card role="region" aria-label="Termin Pembayaran" className="rounded-md border-border shadow-none">
         <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-sm font-black uppercase tracking-widest">Termin Pembayaran</CardTitle>
             {canRecord && <Can perm={paymentPermission}><Button type="button" size="sm" variant="outline" onClick={onRecordPayment}>Catat Pembayaran</Button></Can>}
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
+            {paymentSaved && <PaymentSavedBanner po={po} onClose={() => onCloseSavedBanner?.()} />}
             {summary !== undefined && <p className="text-xs tabular-nums text-muted-foreground">
                 Total Termin {money(summary.total_amount)} | Dibayar {money(summary.paid_amount)} | Sisa {money(summary.remaining_amount)}
             </p>}
