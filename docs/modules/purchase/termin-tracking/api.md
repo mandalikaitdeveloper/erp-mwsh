@@ -76,17 +76,17 @@ and "Pembayaran Purchase Order dibatalkan <po number>".
 
 Folder `Purchase / PO / Payments`: two new items. Remove the `pay` and `unpay` items.
 
-## Slice S2 (planned)
+## Slice S2 (implemented)
 
 ### Endpoints (S2)
 
 | Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/purchase/po` | PO list; each row gains `estimated_completion_date` (column `Estimasi Selesai`, tab `Terbuka`) | existing (category read) | 200 | existing | planned (additive) |
-| POST | `/api/app/purchase/po/:slug/payments` | Record a payment; the first active payment of an active PO also starts production (BR15, BR16) in the same transaction | existing | 201 | existing; no new error: the auto-start never refuses a payment | planned (behavior) |
-| GET | `/api/app/purchase/tracking/:poSlug` | Tracking detail; `production` gains `production_days`, `check_required` | existing | 200 | existing | planned (additive) |
-| PUT | `/api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` | Save production with start date and days (BR17) | existing | 200 | existing; 422 at `production_days` (not a whole number 1–999, or set without `planned_start_date`) | planned (change) |
-| GET | `/api/app/purchase/tracking/:poSlug/changes` | Change history; `operation` gains `AUTO_START` | existing | 200 | existing | planned (additive) |
+| GET | `/api/app/purchase/po` | PO list; each row gains `estimated_completion_date` (column `Estimasi Selesai`, tab `Terbuka`) | existing (category read) | 200 | existing | implemented (additive) |
+| POST | `/api/app/purchase/po/:slug/payments` | Record a payment; the first active payment of an active PO also starts production (BR15, BR16) in the same transaction | existing | 201 | existing; no new error: the auto-start never refuses a payment | implemented (behavior) |
+| GET | `/api/app/purchase/tracking/:poSlug` | Tracking detail; `production` gains `production_days`, `check_required` | existing | 200 | existing | implemented (additive) |
+| PUT | `/api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` | Save production with start date and days (BR17) | existing | 200 | existing; 422 at `production_days` (not a whole number 1–999, or set without `planned_start_date`) | implemented (change) |
+| GET | `/api/app/purchase/tracking/:poSlug/changes` | Change history; `operation` gains `AUTO_START` | existing | 200 | existing | implemented (additive) |
 
 ### Contract changes (S2, H06)
 

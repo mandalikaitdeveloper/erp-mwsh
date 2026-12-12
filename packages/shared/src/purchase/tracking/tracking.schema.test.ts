@@ -131,7 +131,7 @@ describe("production command", () => {
     const parsed = RequestPurchaseTrackingProductionSchema.parse({
       ...base,
       planned_start_date: "2026-11-01",
-      planned_finish_date: "2026-11-20",
+      production_days: 19,
       actual_start_date: "2026-11-02",
       blocker_note: "  Menunggu bahan  ",
       reason: " Koreksi ",
@@ -163,9 +163,9 @@ describe("production command", () => {
   test("rejects impossible calendar dates and finish before start", () => {
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, planned_start_date: "2026-02-30" }).success).toBe(false);
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, planned_start_date: "2026-11-01T00:00:00Z" }).success).toBe(false);
-    const planned = RequestPurchaseTrackingProductionSchema.safeParse({ ...base, planned_start_date: "2026-11-10", planned_finish_date: "2026-11-09" });
-    expect(planned.success).toBe(false);
-    expect(messages(planned)).toContain("Tanggal selesai tidak boleh sebelum tanggal mulai");
+    const actual = RequestPurchaseTrackingProductionSchema.safeParse({ ...base, actual_start_date: "2026-11-10", actual_finish_date: "2026-11-09" });
+    expect(actual.success).toBe(false);
+    expect(messages(actual)).toContain("Tanggal selesai tidak boleh sebelum tanggal mulai");
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, actual_start_date: "2026-11-10", actual_finish_date: "2026-11-09" }).success).toBe(false);
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, actual_start_date: "2026-11-10", actual_finish_date: "2026-11-10" }).success).toBe(true);
   });
@@ -455,7 +455,7 @@ describe("base request schemas (no refinement)", () => {
   });
 
   test("production: only the request schema rejects a finish date before the start date", () => {
-    const reversed = { ...production, planned_finish_date: "2026-10-31" };
+    const reversed = { ...production, actual_start_date: "2026-11-10", actual_finish_date: "2026-10-31" };
     expect(RequestPurchaseTrackingProductionBaseSchema.safeParse(reversed).success).toBe(true);
     const result = RequestPurchaseTrackingProductionSchema.safeParse(reversed);
     expect(result.success).toBe(false);
@@ -773,13 +773,21 @@ describe("termin-tracking S2 and S3 contract lock", () => {
     expect([...PURCHASE_TRACKING_DELIVERY_STATUS]).toEqual(["NOT_SHIPPED", "IN_TRANSIT", "LATE", "ARRIVED"]);
   });
 
-  test("production request: days 1-999 with a start date; planned_finish_date still accepted", () => {
+  test("T26: a production request with planned_finish_date is refused; the response keeps the field", () => {
+    const body = { ...production, planned_start_date: "2027-03-05", production_days: 30 };
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...body, planned_finish_date: "2027-04-04" }).success).toBe(false);
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...body, planned_finish_date: null }).success).toBe(false);
+    expect(RequestPurchaseTrackingProductionBaseSchema.safeParse({ ...body, planned_finish_date: "2027-04-04" }).success).toBe(false);
+    expect("planned_finish_date" in RequestPurchaseTrackingProductionBaseSchema.shape).toBe(false);
+    expect("planned_finish_date" in ResponsePurchaseTrackingProductionSchema.shape).toBe(true);
+  });
+
+  test("production request: days 1-999 with a start date", () => {
     const ok = { ...production, planned_start_date: "2027-03-05", production_days: 30 };
     expect(RequestPurchaseTrackingProductionSchema.safeParse(ok).success).toBe(true);
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...ok, production_days: 1 }).success).toBe(true);
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...ok, production_days: 999 }).success).toBe(true);
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...ok, production_days: null }).success).toBe(true);
-    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...production, planned_finish_date: "2027-04-04" }).success).toBe(true);
   });
 
   test("AC22: production days 0, 1000, a decimal, or a text are refused", () => {

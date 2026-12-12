@@ -151,7 +151,7 @@ payments).
 - PO not payable (draft, approval, cancelled): no `Catat Pembayaran` and no `Batalkan Pembayaran`.
 - Fully paid PO: no `Catat Pembayaran`; history rows keep `Batalkan Pembayaran`.
 
-## Slice S2 — Production start and Open PO estimate (planned)
+## Slice S2 — Production start and Open PO estimate (implemented)
 
 Feature code: `apps/web/src/features/purchase/po/` (list column, banner) and
 `apps/web/src/features/purchase/tracking/` (production dialog, badge). No new route.
