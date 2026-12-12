@@ -33,6 +33,7 @@ import {
 import { arrivalLockKey, withArrivalLock } from "../../qc/incoming/internal/incoming-arrival-lock.shared.js";
 import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { purchaseTrackingArrival } from "@erp/shared/purchase/tracking/tracking-arrival";
 import { purchaseTrackingTimeline } from "@erp/shared/purchase/tracking/tracking-timeline";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
@@ -365,6 +366,8 @@ export const listProductionItems = async (
                 ata: dayTextOf(row.prod_actual_finish_date),
                 today,
             });
+            // BR33: ATA − ETA of the production row; the dates are already in the row (no extra query).
+            const finish = purchaseTrackingArrival(dayTextOf(row.prod_planned_finish_date), dayTextOf(row.prod_actual_finish_date));
             return {
                 po: {
                     slug: row.po_slug,
@@ -397,6 +400,8 @@ export const listProductionItems = async (
                 },
                 timeline_status: timeline.status,
                 days_left: timeline.days_left,
+                finish_deviation_days: finish?.days ?? null,
+                finish_status: finish?.status ?? null,
                 can_edit_production: trackingCapabilities(row.po_status, actor).can_write,
             };
         });
@@ -474,7 +479,10 @@ export const listDeliveries = async (
         });
         const total = await db.purchaseTrackingShipment.count({ where });
         return {
-            items: rows.map((row): ResponsePurchaseTrackingDeliveryDTO => ({
+            items: rows.map((row): ResponsePurchaseTrackingDeliveryDTO => {
+                // BR34: ATA − ETA; a stored legacy ETA without transit days counts (no extra query).
+                const arrival = purchaseTrackingArrival(dayTextOf(row.eta_date), dayTextOf(row.arrived_on));
+                return {
                 slug: row.slug,
                 transport_method: row.transport_method,
                 reference: row.reference,
@@ -491,7 +499,10 @@ export const listDeliveries = async (
                 },
                 item_count: row._count.items,
                 ...deliveryFlags(row, today),
-            })),
+                arrival_deviation_days: arrival?.days ?? null,
+                arrival_status: arrival?.status ?? null,
+                };
+            }),
             total,
             page: query.page,
             take,

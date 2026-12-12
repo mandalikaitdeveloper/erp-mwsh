@@ -214,6 +214,45 @@ describe("timeline status (BR21: AC25)", () => {
     });
 });
 
+describe("finish status (BR33: AC46)", () => {
+    // ETA 2027-04-04 = start 2027-03-05 + 30 days.
+    const seedWithAta = async (actual_finish_date: Date | null, withEta = true) => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        await seedProduction(po, 0, {
+            planned_start_date: day("2027-03-05"),
+            ...(withEta && { planned_finish_date: day("2027-04-04"), production_days: 30 }),
+            actual_start_date: day("2027-03-05"),
+            actual_finish_date,
+        });
+        return po;
+    };
+    const finishOf = async (po: { po_slug: string }) => (await rowsOf()).find((row) => row.po.slug === po.po_slug)!;
+
+    test("AC46: ATA 2027-04-07 is LATE 3, 2027-04-01 is EARLY -3, 2027-04-04 is ON_TIME", async () => {
+        const late = await seedWithAta(day("2027-04-07"));
+        const early = await seedWithAta(day("2027-04-01"));
+        const onTime = await seedWithAta(day("2027-04-04"));
+
+        expect(await finishOf(late)).toMatchObject({ finish_deviation_days: 3, finish_status: "LATE" });
+        expect(await finishOf(early)).toMatchObject({ finish_deviation_days: -3, finish_status: "EARLY" });
+        expect(await finishOf(onTime)).toMatchObject({ finish_deviation_days: 0, finish_status: "ON_TIME" });
+    });
+
+    test("AC46: without an ETA, or without an ATA, there is no finish status", async () => {
+        const noEta = await seedWithAta(day("2027-04-07"), false);
+        const noAta = await seedWithAta(null);
+
+        expect(await finishOf(noEta)).toMatchObject({ finish_deviation_days: null, finish_status: null });
+        expect(await finishOf(noAta)).toMatchObject({ finish_deviation_days: null, finish_status: null });
+    });
+
+    test("a PO item without a production row has no finish status", async () => {
+        await seedTrackingPo({ quantities: [100] });
+
+        expect((await rowsOf())[0]).toMatchObject({ finish_deviation_days: null, finish_status: null });
+    });
+});
+
 describe("totals (BR24: AC29)", () => {
     test("AC29: 2 PO, 3 items, 350 pcs and 2 L, 2 suppliers", async () => {
         await seedTrackingPo({ quantities: [300, 2], units: ["pcs", "L"] });
