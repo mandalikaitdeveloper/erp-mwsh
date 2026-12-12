@@ -148,6 +148,17 @@ them in their first task, as S1 T4).
 | T56 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, Postman bodies | `module-documentation` | - | BR35 implemented; Postman production and shipment bodies; `postman:validate` | T54, T55 |
 | T57 | qa | QA | black box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows AC49–AC53; live rerun at desktop width; QA final round | T56 |
 
+## Amendment S3-C (2026-12-12, user: documents required, ship after production, per-item action)
+
+Adds BR36–BR38, AC54–AC58, A25, A26. No contract change (422 details only). BE and FE run in parallel from the docs commit.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T58 | be-s3 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/tracking/`, `apps/api/src/test/qc/incoming/` fixtures | `backend-endpoint`, `backend-testing` | D12, D13, S11 | `bun run --cwd apps/api test src/test/purchase/tracking/ src/test/qc/incoming/` (fails first): AC54 (422 without document, nothing stored; with document the incoming exists), AC55 (legacy edit), AC56 (unfinished item 422; finished only stored), AC57 (stored quantity passes, raise refused), destination required; existing shipment tests updated to finish production and attach a document (list each removed or changed test and the rule it proved, L234); api typecheck | – |
+| T59 | fe-s3 | FE | ui, form | `apps/web/src/features/purchase/tracking/` (detail header, item table, shipment sheet, form schema), `apps/web/src/test/purchase/tracking/` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FS10, DS-O03, DS-W01, L217, L268 | `bun run --cwd apps/web test:ui src/test/purchase/tracking`, `test:logic` (fail first): AC58 (Kirim only on finished items with shippable qty, no header action, sheet filled), AC54 field error before submit and from the 422, unfinished items not listed in the sheet (AC56); web typecheck | – |
+| T60 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, `docs/modules/purchase/shipment-arrival/README.md` (BR2, BR3 superseded note), `docs/modules/purchase/tracking/ui.md` (header action note), Postman descriptions | `module-documentation` | - | BR36–BR38 implemented; `postman:validate` | T58, T59 |
+| T61 | qa | QA | black box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows AC54–AC58; live full flow WO → QC Terima Fisik at desktop width; QA final round | T60 |
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |

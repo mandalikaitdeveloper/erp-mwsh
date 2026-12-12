@@ -193,6 +193,14 @@ A pure function in `@erp/shared` (`purchaseTrackingArrival(eta, ata)`): both dat
 date) and `eta_date` = ship date + `transit_days`; `runUpdateShipment` never changes `shipped_on`
 (a legacy row without one keeps it empty; then `transit_days` stays refused as before).
 
+## Amendment S3-C — shipment guards (BR36, BR37)
+
+`runCreateShipment` and `runUpdateShipment`, under their existing lock, before any write:
+1. BR36: count the active documents the save leaves (kept + added − removed). Zero → 422 `documents`. Destination warehouse empty → 422.
+2. BR37: load the production rows of the PO items in the request. For each item whose quantity is new or higher than stored, an empty
+   `actual_finish_date` (or no row) → 422 at that item. Stored quantities that do not rise pass.
+3. The QC incoming sync of shipment-arrival BR2 then always runs on save.
+
 ## Slice S3 — PO Tracking list query (BR22–BR24) (implemented)
 
 One read snapshot (`readSnapshot`, `tracking.service.ts:184`) runs two tagged-template SQL statements over one CTE:
