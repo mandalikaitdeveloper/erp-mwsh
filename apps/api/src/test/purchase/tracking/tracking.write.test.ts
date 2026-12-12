@@ -428,12 +428,14 @@ describe("production with days (S2): BR17, BR19, BR30", () => {
         expect(result.production.planned_finish_date).toEqual(day("2027-04-04"));
     });
 
-    test("BR18: the production ATA is the entered actual finish date", async () => {
+    test("BR18: the production ATA is the Jakarta day of Tandai Selesai (finished: true)", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        // The clock of this block stands at 2027-03-05: the first save sets the start and the ETA (BR35).
+        await trackingService.setProduction(po.po_slug, item, production({ production_days: 30 }), WRITER, new Date("2027-03-05T05:00:00.000Z"));
 
-        const result = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production({
-            planned_start_date: "2027-03-05", production_days: 30, actual_start_date: "2027-03-05", actual_finish_date: "2027-04-07",
-        }), WRITER);
+        // Tandai Selesai on 2027-04-07 (12:00 WIB) sets the ATA to that day; the ETA stays.
+        const result = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, production_days: 30, finished: true }), WRITER, new Date("2027-04-07T05:00:00.000Z"));
 
         const expected = { actual_finish_date: day("2027-04-07"), planned_finish_date: day("2027-04-04") };
         expect(result.production).toMatchObject(expected);
