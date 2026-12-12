@@ -14,10 +14,13 @@ import {
   PURCHASE_TRACKING_CHANGE_OPERATION,
   PURCHASE_TRACKING_DELIVERY_STATUS,
   PURCHASE_TRACKING_DELIVERY_TAB,
+  PURCHASE_TRACKING_ARRIVAL_STATUS,
   PURCHASE_TRACKING_TIMELINE_STATUS,
   QueryPurchaseTrackingChangeSchema,
   QueryPurchaseTrackingDeliverySchema,
   QueryPurchaseTrackingProductionItemSchema,
+  ResponsePurchaseTrackingDeliverySchema,
+  ResponsePurchaseTrackingProductionItemSchema,
   QueryPurchaseTrackingSchema,
   ResponsePurchaseTrackingDeliveryListSchema,
   ResponsePurchaseTrackingProductionItemListSchema,
@@ -909,5 +912,34 @@ describe("termin-tracking S2 and S3 contract lock", () => {
     expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse({ ...body, items: [{ ...row, late_days: null, eta_date: null, transit_days: null }] }).success).toBe(true);
     expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse({ ...body, items: [{ ...row, status: "WAITING" }] }).success).toBe(false);
     expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse({ ...body, items: [{ ...row, late_days: -1 }] }).success).toBe(false);
+  });
+});
+
+describe("S3 amendment: finish and arrival status fields (BR33, BR34, T48)", () => {
+  test("the enum lists the three statuses", () => {
+    expect([...PURCHASE_TRACKING_ARRIVAL_STATUS]).toEqual(["ON_TIME", "LATE", "EARLY"]);
+  });
+
+  test("a production item row takes finish_deviation_days and finish_status, both optional", () => {
+    const row = ResponsePurchaseTrackingProductionItemSchema.shape;
+    expect(row.finish_deviation_days.safeParse(-3).success).toBe(true);
+    expect(row.finish_deviation_days.safeParse(null).success).toBe(true);
+    expect(row.finish_deviation_days.safeParse(undefined).success).toBe(true);
+    expect(row.finish_deviation_days.safeParse(1.5).success).toBe(false);
+    expect(row.finish_status.safeParse("EARLY").success).toBe(true);
+    expect(row.finish_status.safeParse(null).success).toBe(true);
+    expect(row.finish_status.safeParse(undefined).success).toBe(true);
+    expect(row.finish_status.safeParse("DONE").success).toBe(false);
+  });
+
+  test("a delivery row takes arrival_deviation_days and arrival_status, both optional", () => {
+    const row = ResponsePurchaseTrackingDeliverySchema.shape;
+    expect(row.arrival_deviation_days.safeParse(3).success).toBe(true);
+    expect(row.arrival_deviation_days.safeParse(null).success).toBe(true);
+    expect(row.arrival_deviation_days.safeParse(undefined).success).toBe(true);
+    expect(row.arrival_deviation_days.safeParse(0.5).success).toBe(false);
+    expect(row.arrival_status.safeParse("LATE").success).toBe(true);
+    expect(row.arrival_status.safeParse(null).success).toBe(true);
+    expect(row.arrival_status.safeParse("ARRIVED").success).toBe(false);
   });
 });

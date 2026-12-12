@@ -31,6 +31,8 @@ export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT", "REMAR
 export const PURCHASE_TRACKING_CHANGE_OPERATION = ["SET", "CREATE", "UPDATE", "AUTO_START"] as const;
 // Timeline status of a PO item in production (termin-tracking BR21, S3); flow.md → Timeline status.
 export const PURCHASE_TRACKING_TIMELINE_STATUS = ["FINISHED", "OVERDUE", "NOT_STARTED", "NEAR_FINISH", "FOLLOW_UP", "IN_PRODUCTION"] as const;
+// Finish and arrival status (BR33, BR34, S3 amendment): ATA − ETA is 0 (ON_TIME), above 0 (LATE), below 0 (EARLY).
+export const PURCHASE_TRACKING_ARRIVAL_STATUS = ["ON_TIME", "LATE", "EARLY"] as const;
 // PO Delivery tab (BR25, S3): in_transit = shipped and not arrived; all = every shipment in scope.
 export const PURCHASE_TRACKING_DELIVERY_TAB = ["in_transit", "all"] as const;
 // Delivery status of one shipment (BR25, S3).
@@ -558,6 +560,9 @@ export const ResponsePurchaseTrackingProductionItemSchema = z.object({
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
   timeline_status: z.enum(PURCHASE_TRACKING_TIMELINE_STATUS).nullable(),
   days_left: z.number().int().nullable(),
+  // Additive (BR33): actual_finish_date − planned_finish_date; null without either date.
+  finish_deviation_days: z.number().int().nullable().optional(),
+  finish_status: z.enum(PURCHASE_TRACKING_ARRIVAL_STATUS).nullable().optional(),
   can_edit_production: z.boolean(),
 });
 export type ResponsePurchaseTrackingProductionItemDTO = z.infer<typeof ResponsePurchaseTrackingProductionItemSchema>;
@@ -602,6 +607,9 @@ export const ResponsePurchaseTrackingDeliverySchema = z.object({
   status: z.enum(PURCHASE_TRACKING_DELIVERY_STATUS),
   // Null without an ETA; 0 when on time (api.md → Response S3).
   late_days: z.number().int().nonnegative().nullable(),
+  // Additive (BR34): arrived_on − eta_date; null without either date.
+  arrival_deviation_days: z.number().int().nullable().optional(),
+  arrival_status: z.enum(PURCHASE_TRACKING_ARRIVAL_STATUS).nullable().optional(),
 });
 export type ResponsePurchaseTrackingDeliveryDTO = z.infer<typeof ResponsePurchaseTrackingDeliverySchema>;
 
