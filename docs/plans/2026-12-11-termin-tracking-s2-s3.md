@@ -249,3 +249,15 @@ Filled by `github-tracking` after the approval.
 | lessons | close-out S3 | orchestrator | 17eee5d87 | `lessons.ts check` | pass | L534 (development REDIS_DB outside the worker indexes); repeats L002/L004/L006, L246 (T40 caller order) |
 
 | review-QA final S3 | r1 | codex:gpt-6-luna medium (cli) | f34373a95 | saved diffs | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s3-qa-final-r1.md` |
+| user | S3-B request | user | - | screenshots 2026-12-12 | - | "kenapa masih menggunakan Calendar? … tanpa user input calendar"; answers: start = payment day, actual = one click, ship date = save day |
+| review-DESIGN+PLAN S3-B | r1–r3 | codex:gpt-6-luna high (cli) | a0177fdc7, 9bff10bbb, e6200cd35 | saved diffs | r1 REVISE (F1–F4 medium), r2 REVISE (F2, F3 plan text), r3 APPROVED | `/tmp/purchase-termin-tracking-s2s4/code/s3b-dp-r{1,2,3}` |
+| contract | T53 | claude:sonnet (orca) | 5e418b18c | `bun test src/purchase/tracking`, shared gate | RED 4 fail → GREEN 102; caller errors listed for BE/FE | succeeded |
+| be-s3 | T54 | claude:sonnet (orca) | 8ccebc59d | tracking, qc incoming, payment tests | 838 pass; no separate RED for the new test file (caller breakage was the red signal) | succeeded; deviation recorded, no lesson (L028 repeat) |
+| fe-s3 | T55 | claude:sonnet (orca) | 80333bc33 | test:ui 461, test:logic 413, typecheck | RED 25 ui / 39 logic → GREEN | succeeded |
+| review-CODE branch S3 | r4 | codex:gpt-6-luna medium (cli) | 7fef9ba97 | saved diffs b, f | b APPROVED (removed client-date tests obsolete under BR35, L234 check); f REVISE F1 medium | `docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r4-{b,f}.md` |
+| verify | S3-B baseline | orchestrator | 7fef9ba97 | api test, web test:ui purchase, turbo typecheck | api 10107/0, web 1320, tsc 0 | pass |
+| fe-s3 | S3-B fix F1 | claude:sonnet (orca) | 2142fbd11 | test:ui 463, test:logic 414, typecheck | RED 1+1 → GREEN | succeeded |
+| review-CODE branch S3 | r5 (delta f) | codex:gpt-6-luna medium (cli) | 7bd0c59b4 | saved diff | APPROVED | `docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r5-f.md` |
+| verify | S3-B final | orchestrator | 7bd0c59b4 | web gate, web test:ui (full) | gate 4873 + 11, ui 4161, exit 0; api unchanged since 7fef9ba97 | pass |
+| docs | T56 | orchestrator | 6f342246e | `postman:validate` | BR35 implemented; Postman bodies without client dates | pass |
+| qa | T57 | orchestrator (QA) | this commit | live desktop R5–R8 | BB31–BB38, WB10 PASS | `docs/qa/2026-12-12-termin-tracking-s3.md` |

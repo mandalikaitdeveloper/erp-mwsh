@@ -2,7 +2,7 @@
 
 Date: 2026-12-12 · Branch: `feature/purchase-termin-tracking-s3` · Plan: [2026-12-11-termin-tracking-s2-s3](../plans/2026-12-11-termin-tracking-s2-s3.md)
 Modules: [purchase/termin-tracking](../modules/purchase/termin-tracking/README.md), [purchase/tracking](../modules/purchase/tracking/README.md)
-Head commit: `309dbbf3b` (final code: S3, the merge of S2, and Amendment S3-A; later commits add records only) · Team mode: team · QA holder: Mikael
+Head commit: `7bd0c59b4` (final code: S3, the merge of S2, Amendments S3-A and S3-B; later commits add records only) · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: Mikael (QA), 2026-12-12
 
 ## Environment
@@ -55,6 +55,14 @@ One case per AC clause (L268). Every automated case below ran green on the branc
 | BB28 | AC47 | main | Shipment ETA 2027-04-05; ATA 04-03, 04-08, 04-05 | EARLY −2, LATE 3, ON_TIME | As expected | PASS | `S/.../tracking-arrival.test.ts` → "AC47: …"; `T/purchase/tracking/tracking.deliveries.test.ts` → "AC47: shipment ETA 2027-04-05 against the arrival date" |
 | BB29 | AC47 | screen | PO Delivery tab `Semua`; shipment card | Column `Ketepatan` with the label; card label | As expected | PASS | `W/purchase/tracking/tracking-delivery-list.test.tsx`, `W/purchase/tracking/tracking-shipments-section.test.tsx` (one case per outcome; "AC47: a shipment without an ATA shows -"); live R3, R4 |
 | BB30 | AC48 | boundary | Legacy shipment: ETA 2027-01-11, no transit days, ATA 2027-01-10 | "Lebih cepat 1 hari" | As expected | PASS | `S/.../tracking-arrival.test.ts`, `T/.../tracking.deliveries.test.ts` → "AC48: a legacy ETA without transit days still counts"; `W/.../tracking-delivery-list.test.tsx` → "AC48: a legacy shipment (ETA, no transit days) arrived one day earlier shows Lebih cepat 1 hari" |
+| BB31 | AC49 | screen | Item auto-started 2027-03-05; open the production dialog; type 30 days | `Mulai Produksi` 05/03/2027 as text, no date input; `Estimasi Selesai` 04/04/2027 | As expected | PASS | `W/purchase/tracking/tracking-production-dialog.test.tsx` → "AC49: an item auto-started by a payment on 2027-03-05 …"; live R5 |
+| BB32 | AC50 | main | Item without a start; save 30 days on 2027-03-10 | Start and actual start 2027-03-10, ETA 2027-04-09 | As expected | PASS | `T/purchase/tracking/tracking.server-dates.test.ts` → "AC50: the first save with 30 days on 2027-03-10 …"; `W/.../tracking-production-dialog.test.tsx` → "AC50: …" |
+| BB33 | AC51 | main | ETA 2027-04-04; `Tandai Selesai` on 2027-04-07 | ATA 2027-04-07, stage `Siap kirim`, `Terlambat 3 hari` | As expected | PASS | `T/.../tracking.server-dates.test.ts` → "AC51: finished true on 2027-04-07 …"; `W/.../tracking-production-dialog.test.tsx` → "AC51: Tandai Selesai sends finished true …"; live R6 |
+| BB34 | AC51 | main | `Batalkan Selesai` | ATA cleared, stage `Diproduksi supplier` (A21) | As expected | PASS | `T/.../tracking.server-dates.test.ts` (Batalkan Selesai describe); `W/.../tracking-production-dialog.test.tsx` → "AC51 (A21): Batalkan Selesai …"; live R7 |
+| BB35 | AC52 | negative | Production body with `planned_start_date`, `actual_start_date`, `actual_finish_date`; shipment body with `shipped_on` | 422, nothing stored | As expected | PASS | `T/.../tracking.server-dates.test.ts` → "removed date fields answer 422 (BR35: AC52)" |
+| BB36 | AC53 | main | Add a shipment on 2027-03-01 with 35 days; edit the days later | Ship date 2027-03-01, ETA 2027-04-05; the edit keeps the ship date | As expected | PASS | `T/.../tracking.server-dates.test.ts` → "AC53: …"; `W/.../tracking-shipment-sheet.test.tsx` → "AC53: the ship date is today as text …"; live R8 |
+| BB37 | AC53 | boundary | Save at 2027-03-01T17:30Z (2027-03-02 WIB) | Ship date and ETA by the Jakarta day | As expected | PASS | `T/.../tracking.server-dates.test.ts` (UTC vs Jakarta cases) |
+| BB38 | BR35 | negative | Saved legacy shipment without a ship date | No `Lama Pengiriman` input; text "Pengiriman lama tanpa tanggal kirim …"; no `transit_days` sent | As expected | PASS | `W/.../tracking-shipment-sheet.test.tsx`, `W/.../tracking-form.test.ts` (`shipmentTransitDaysAvailable`); `T/.../tracking.shipment-days.test.ts` → "days on a legacy shipment without a ship date answer 422 …" |
 
 ## Live browser QA (2026-12-12)
 
@@ -76,6 +84,10 @@ Rerun after the S2 merge and Amendment S3-A (head `309dbbf3b`; the QA clone got 
 | R2 | Start 01/11/2026, 30 days (estimate 01/12/2026), actual finish 04/12/2026; save | List row "Selesai · Terlambat 3 hari" | As expected | PASS |
 | R3 | Tracking detail | Production cell "ETA 01 Des 2026 … Terlambat 3 hari"; shipment card ETA 06 Des 2026, ATA 04 Des 2026, "Lebih cepat 2 hari", `Tiba` | As expected | PASS |
 | R4 | PO Delivery tab `Semua`, then `Dalam Perjalanan` | Column `Ketepatan` "Lebih cepat 2 hari", status `Tiba`; the arrived shipment is not in transit | As expected ("Tidak ada pengiriman dalam perjalanan.") | PASS |
+| R5 | Amendment S3-B, desktop 1440, PO-202611-0004 item SHR-10 auto-started 12/12/2026; open `Ubah progres`; type 30 | `Mulai Produksi` 12/12/2026 as text; `Estimasi Selesai` 11/01/2027; no calendar in the dialog | As expected | PASS |
+| R6 | Save 30 days, then `Tandai Selesai` | Row `SIAP KIRIM`, "Aktual: 12 Des 2026 – 12 Des 2026", "Lebih cepat 30 hari" | As expected | PASS |
+| R7 | `Batalkan Selesai` | Row `DIPRODUKSI SUPPLIER`, actual finish "—" | As expected | PASS |
+| R8 | `Tambah Pengiriman`, type 35 | `Tanggal Kirim` "Hari ini (12/12/2026)" as text; ETA 16/01/2027; no calendar | As expected | PASS |
 
 ## White box
 
@@ -90,6 +102,7 @@ Rerun after the S2 merge and Amendment S3-A (head `309dbbf3b`; the QA clone got 
 | WB7 | ui.md | `tracking-detail.tsx` back link; `parseTrackingDetailSearch` | origin validated (only `delivery`), no open redirect | BB23 | PASS | |
 | WB8 | BR33, BR34 | `packages/shared/src/purchase/tracking/tracking-arrival.ts` (`purchaseTrackingArrival`); `tracking.service.ts` (`listProductionItems`, `listDeliveries` fill `finish_*`, `arrival_*`); web labels in `tracking.labels.ts`, list cells, item table, shipment card | ATA − ETA; 0 / > 0 / < 0; null without either date; legacy ETA counts; `late_days` unchanged | BB25–BB30 | PASS | Amendment S3-A |
 | WB9 | N8 merge | merge `8d6b84824` (conflict resolutions; `tracking.service.ts` row now carries `production_days`, `check_required`) | both slices' behavior kept | CODE branch r3 a1; api 465, web 1091 after the merge | PASS | |
+| WB10 | BR35 | `tracking.service.ts` (`runSetProduction`, `runCreateShipment`, `runUpdateShipment`); shared production and shipment requests; `tracking-form.schema.ts` (`shipmentTransitDaysAvailable`), production dialog, shipment sheet | server start, `finished` true/false/absent with stage, ship date before the document checks, Jakarta day, `finished` in the request hash | BB31–BB38 | PASS | CODE r4 b APPROVED, r4 f F1 fixed (r5) |
 
 ## Security review
 
