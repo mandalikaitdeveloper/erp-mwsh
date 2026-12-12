@@ -336,6 +336,9 @@ QA scope: report needed: black box AC1–AC58 (S1 adds AC1b, AC3b, AC8b, AC15b),
 
 ### Session 2026-12-12 (S3 amendment C: documents required, ship after production)
 
+- Q (after live QA): who fills `Nomor SJ` and `Tanggal SJ`? → A: "bisa diisi purchase atau QC saja": Purchasing in the shipment sheet or
+  QC at `Terima Fisik` (shipment-arrival BR1 and arrival-sj-document unchanged).
+
 - Found in the full-flow dry run: a shipment saved without a document did not reach QC, and the screen did not say so.
 - Q: Shipment without documents → A: "Wajib dokumen saat simpan" (BR36).
 - Q: Where is the shipment action → A: "Per item, sebelah edit produksi" (BR38).

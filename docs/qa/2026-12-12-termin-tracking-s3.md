@@ -149,8 +149,8 @@ Track fe: round 2 APPROVED. Whole branch: round 2b APPROVED at `e12d0b886`; roun
 | Q5 | info (rollout prerequisite) | live R10 | BR36 needs the document keys (PO category `receive` + `qc:incoming:create`) for every shipment save; Purchasing roles without them see no `Kirim` | user (RBAC administrator) | rollout note |
 | Q6 | low (pre-existing, out of scope) | live R11 | After `Terima Fisik` the item progress shows "Diterima 5.000" while the lot is still "Belum dihitung"; behavior of shipment-arrival, not of this slice | - | reported to the user |
 | Q7 | info (environment) | dry run | The preview `.env` S3 key is refused by the provider; the preview used a local MinIO bucket, so no file reached the shared bucket | orchestrator | environment only |
-| Q8 | low (pre-existing, out of scope) | live R14 | The toast link `Lihat draft` after `Tambah ke PO` opens the PO list, not the draft; this slice does not touch the candidates screen | - | reported to the user |
-| Q9 | info (design question) | live R18 | The shipment sheet keeps the optional `Nomor SJ` and `Tanggal SJ` (a calendar) of shipment-arrival BR1; `Terima Fisik` asks them again when empty. Not part of BR35 (tracking dates); the user decides whether SJ data belongs only to QC | user | open question |
+| Q8 | none (not reproduced) | live R14 | Reported by the live run: the toast link `Lihat draft` opened the PO list. Recheck 2026-12-12: the link `href` is `/purchase/po/<draft slug>` and a click opens the draft (`DRAFT PO-CDB5AC12-276`). The toast closes after 4 s, so a late click misses the link; that is the likely cause of the report | - | closed, no change |
+| Q9 | info (decided) | live R18 | `Nomor SJ` and `Tanggal SJ` stay optional in the shipment sheet; `Terima Fisik` asks them when empty. User 2026-12-12: "bisa diisi purchase atau QC saja" — either Purchasing or QC fills them; current behavior kept | user | closed, no change |
 | Q10 | info | live R20 | The PO Tracking lists did not show the new PO on page 1 without a search (list order); the search found it | - | no change |
 
 ## Sign-off
