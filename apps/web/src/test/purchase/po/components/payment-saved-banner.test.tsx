@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { PERMISSIONS } from "@/shared/permissions";
 import { render, signInWith } from "../../tracking/render-with-store";
@@ -12,6 +12,7 @@ vi.mock("@tanstack/react-router", () => ({
     ),
 }));
 
+import { POPaymentTermsCard } from "@/features/purchase/po/components/po-payment-terms-card";
 import { PaymentSavedBanner } from "@/features/purchase/po/components/payment/payment-saved-banner";
 
 const READ = "purchase:po:local:read";
@@ -48,6 +49,17 @@ describe("PaymentSavedBanner (BR29, AC35)", () => {
     test("A20: no banner for a RECEIVED PO, because the payment starts no production", () => {
         renderBanner(ALL, "RECEIVED");
         expect(screen.queryByText(/Pembayaran tercatat/)).toBeNull();
+    });
+
+    test("QA Q3: the terms card shows the banner inside its region only when the page asks for it", () => {
+        const po = order();
+        const props = { po, paymentActionsEnabled: true, documentActionsEnabled: true, paymentPermission: PERMISSIONS.purchase.trackingWrite, documentPermission: PERMISSIONS.purchase.trackingWrite, onRecordPayment: vi.fn(), onCancelPayment: vi.fn(), onAddDocument: vi.fn() };
+        const store = signInWith(ALL);
+        const view = render(<POPaymentTermsCard {...props} />, { store });
+        expect(screen.queryByText(/Pembayaran tercatat/)).toBeNull();
+        view.rerender(<POPaymentTermsCard {...props} paymentSaved onCloseSavedBanner={vi.fn()} />);
+        const region = screen.getByRole("region", { name: "Termin Pembayaran" });
+        expect(within(region).getByText("Pembayaran tercatat. Cek PO Tracking produksi.")).toBeTruthy();
     });
 
     test("Tutup calls onClose", () => {

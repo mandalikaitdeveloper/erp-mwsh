@@ -21,7 +21,6 @@ import { AmendDrawer } from "./actions/amend-drawer";
 import { CancelDialog } from "./actions/cancel-dialog";
 import { RecordPaymentDialog } from "./payment/record-payment-dialog";
 import { CancelPaymentDialog } from "./payment/cancel-payment-dialog";
-import { PaymentSavedBanner } from "./payment/payment-saved-banner";
 import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-dialog";
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoDraftRequirements } from "./po-draft-requirements";
@@ -208,8 +207,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         </Alert>
       )}
 
-      {paymentSaved && <PaymentSavedBanner po={po} onClose={() => setPaymentSaved(false)} />}
-
       <PoDraftRequirements po={po} canEdit={canEdit} />
 
       <PurchaseOrderDetailSummary po={po} />
@@ -281,6 +278,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
          onCancelPayment={setCancelPaymentTarget}
          onAddDocument={setDocumentTarget}
          correctedIndexes={corrected.termIndexes}
+         paymentSaved={paymentSaved}
+         onCloseSavedBanner={() => setPaymentSaved(false)}
        />
 
       </PoDetailSection>

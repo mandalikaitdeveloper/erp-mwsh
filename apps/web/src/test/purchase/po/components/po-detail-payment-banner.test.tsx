@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
@@ -80,8 +80,13 @@ describe("PO detail banner after a confirmed payment (BR29, AC35)", () => {
         const po = renderPage();
         expect(screen.queryByText(BANNER)).toBeNull();
         await recordPayment();
-        expect(await screen.findByText(BANNER)).toBeTruthy();
-        const link = screen.getByRole("link", { name: "Buka PO Tracking" });
+        const banner = await screen.findByText(BANNER);
+        // QA Q3: the banner sits in the card the user is working in, above the summary line.
+        const card = screen.getByRole("region", { name: "Termin Pembayaran" });
+        expect(within(card).getByText(BANNER)).toBeTruthy();
+        const summary = within(card).getByText(/Total Termin/);
+        expect(banner.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const link = within(card).getByRole("link", { name: "Buka PO Tracking" });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
         expect(JSON.parse(link.getAttribute("data-params") ?? "{}")).toEqual({ poSlug: po.slug });
         fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
