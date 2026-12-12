@@ -1592,6 +1592,25 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
         expect(screen.queryByRole("button", { name: /Pilih file/ })).toBeNull();
     });
 
+    test("S3-C review, BR36: an unreceived shipment without the document keys cannot be saved: Simpan is disabled and the text says why", () => {
+        qcGrant = false;
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        expect(screen.getByText("Anda tidak memiliki akses untuk mengirim dokumen ke QC.")).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("S3-C review, BR36: a saved unreceived shipment without the document keys has Simpan disabled too", () => {
+        qcGrant = false;
+        setShipment();
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("S3-C review: with the document keys Simpan is enabled", () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
     test("with the QC keys the sheet shows the four groups in order and no Tandai Tiba", () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
@@ -1704,6 +1723,15 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
         expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, reference: "BL-2" } });
+    });
+
+    test("S3-C review: a received shipment still saves a reference without the document keys (BR6)", async () => {
+        qcGrant = false;
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false);
+        fill("Referensi", "BL-2");
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
     });
 
     test("a note alone is a valid save after the receive", async () => {
