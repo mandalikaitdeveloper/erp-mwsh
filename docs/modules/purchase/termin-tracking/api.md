@@ -110,7 +110,7 @@ Folder `Purchase / PO / Payments`: two new items. Remove the `pay` and `unpay` i
 | `production.check_required` | `purchase_tracking_productions.check_required` (new) |
 | `production.planned_finish_date` | stored; written as `planned_start_date + production_days` when both exist (BR17, `data.md` → S2) |
 
-## Slice S3 (planned)
+## Slice S3 (implemented)
 
 ### Endpoints (S3)
 
@@ -118,11 +118,11 @@ Both list routes are static paths registered before `/:poSlug` (as `/destination
 
 | Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/purchase/tracking/production-items` | PO Tracking tab `Produksi`: outstanding PO items with timeline and totals (BR21–BR24) | `requirePerm(trackingRead)`; category read scope in the service | 200 | 400 query; 401; 403 (no tracking read, or no PO category read) | planned (new) |
-| GET | `/api/app/purchase/tracking/deliveries` | PO Delivery: one row per shipment (BR25) | same | 200 | 400; 401; 403 | planned (new) |
+| GET | `/api/app/purchase/tracking/production-items` | PO Tracking tab `Produksi`: outstanding PO items with timeline and totals (BR21–BR24) | `requirePerm(trackingRead)`; category read scope in the service | 200 | 400 query; 401; 403 (no tracking read, or no PO category read) | implemented (new) |
+| GET | `/api/app/purchase/tracking/deliveries` | PO Delivery: one row per shipment (BR25) | same | 200 | 400; 401; 403 | implemented (new) |
 | GET | `/api/app/purchase/tracking` | PO Tracking tab `Riwayat` (existing, `tab=history`). `tab=active` stays in the API; the web stops calling it | existing | 200 | existing | unchanged |
-| POST | `/api/app/purchase/tracking/:poSlug/shipments` | Create a shipment with `transit_days` (BR26) | existing | 201 | existing; 422 at `transit_days` (not a whole number 0–365, or set without `shipped_on`) | planned (change) |
-| PATCH | `/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug` | Update a shipment with `transit_days` | existing | 200 | same as POST | planned (change) |
+| POST | `/api/app/purchase/tracking/:poSlug/shipments` | Create a shipment with `transit_days` (BR26) | existing | 201 | existing; 422 at `transit_days` (not a whole number 0–365, or set without `shipped_on`) | implemented (change) |
+| PATCH | `/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug` | Update a shipment with `transit_days` | existing | 200 | same as POST | implemented (change) |
 
 ### Query (S3)
 

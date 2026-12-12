@@ -250,7 +250,7 @@ The change history card shows the auto-start row as "Produksi dimulai otomatis d
 | See the `Cek Produksi` badge (tracking read + category read) | allow | deny |
 | Save production with days (tracking write + tracking read + category read) | allow | deny |
 
-## Slice S3 — PO Tracking (Production) and PO Delivery (planned)
+## Slice S3 — PO Tracking (Production) and PO Delivery (implemented)
 
 Feature code: `apps/web/src/features/purchase/tracking/` (both lists; delivery is a tracking read). Routes:
 `apps/web/src/app/(application)/purchase/tracking/index.tsx` (changed) and
@@ -280,9 +280,9 @@ user came from; a direct entry returns to tab `Produksi` for an active PO and `R
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/tracking` | PO Tracking: tab `Produksi` (per PO item, BR23) and tab `Riwayat` (per PO, existing history) | `purchase:tracking:read` + any PO category read | `Ubah Progres` (tracking write) | planned (change) |
-| `/purchase/delivery` | PO Delivery: one row per shipment, tabs `Dalam Perjalanan` and `Semua` | `purchase:tracking:read` + any PO category read | none (open the tracking detail) | planned (new) |
-| `/purchase/tracking/$poSlug` | PO tracking detail (existing); shipment sheet with transit days | same | existing | planned (change) |
+| `/purchase/tracking` | PO Tracking: tab `Produksi` (per PO item, BR23) and tab `Riwayat` (per PO, existing history) | `purchase:tracking:read` + any PO category read | `Ubah Progres` (tracking write) | implemented (change) |
+| `/purchase/delivery` | PO Delivery: one row per shipment, tabs `Dalam Perjalanan` and `Semua` | `purchase:tracking:read` + any PO category read | none (open the tracking detail) | implemented (new) |
+| `/purchase/tracking/$poSlug` | PO tracking detail (existing); shipment sheet with transit days | same | existing | implemented (change) |
 
 ### PO Tracking → tab `Produksi`
 
