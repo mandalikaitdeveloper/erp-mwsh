@@ -1,6 +1,6 @@
 # Purchase — Payment by amount, Open PO estimate, PO Tracking and PO Delivery
 
-Status: S1 implemented ([plan](../../../plans/2026-12-11-termin-tracking-s1.md)); S3 implemented (branch `feature/purchase-termin-tracking-s3`); S2, S4 on their own branches
+Status: S1 implemented ([plan](../../../plans/2026-12-11-termin-tracking-s1.md)); S2 implemented (branch `feature/purchase-termin-tracking-s2`); S3 implemented (branch `feature/purchase-termin-tracking-s3`, stacked on S2); S4 on its own branch
 
 Design (S1–S3): [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md). Design (S4): [notification](../../notification/README.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-term/`, `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/purchase/tracking/`, a new notification module; contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/po/`, `apps/web/src/features/purchase/tracking/`; S4: `apps/api/src/modules/application/me/notification/`, `apps/api/src/lib/notification.ts`, `apps/web/src/features/me/notification/`
@@ -149,8 +149,8 @@ automatic start.
 | Purchasing / finance | Record a payment, record a full payment, cancel a payment with a note | `purchase:po:<category>:pay` (existing) | PO category | implemented |
 | Purchasing | Read PO Tracking and PO Delivery | `purchase:tracking:read` + PO category read (existing) | PO category | implemented (S3) |
 | Purchasing | Enter production days, start, and actual finish; enter shipment transit days | `purchase:tracking:write` + PO category read (existing) | PO category | implemented (production days S2, transit days S3) |
-| Purchasing | See the "Cek Produksi" banner, badge, and notification | `purchase:tracking:write` + PO category read | PO category | planned |
-| PO reader | See the estimated completion in tab `Terbuka` | `purchase:po:<category>:read` (existing) | PO category | planned |
+| Purchasing | See the "Cek Produksi" banner, badge, and notification | `purchase:tracking:write` + PO category read | PO category | banner and badge implemented (S2); notification on the S4 branch |
+| PO reader | See the estimated completion in tab `Terbuka` | `purchase:po:<category>:read` (existing) | PO category | implemented (S2) |
 
 No new permission key. A system position passes every permission check.
 
@@ -187,13 +187,13 @@ Out of scope:
 | BR11 | A payment is allowed on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`, by a holder of the category `pay` key. | `payment-term.service.ts:8-36` | route, service | implemented |
 | BR12 | At release, each `PAID` term becomes one active payment row with its amount, `paid_at`, and `paid_by`. Term amounts and PO payment status do not change. | `docs` production DB rule; finding (103 `PAID` terms in dev) | migration | implemented |
 | BR13 | The amend locks of a paid term (amount, due date, exchange rate, currency) apply to every term that has an allocated payment. | `amend.service.ts:183`, `:214`; ASSUMPTION A2 | service | implemented |
-| BR14 | The PO list tab `Terbuka` shows `Estimasi Selesai` per PO = PO date + the smallest lead time of its items. The lead time of an item is the "Lead (hari)" of the PO supplier on the RM (`SupplierMaterial.lead_time`). An item without a lead time of 1 day or more is ignored. With no such item the cell shows "LT belum diisi". | User Q2 (LT terkecil), answer "LT Global yang ada di rm saja" | service, UI | planned |
-| BR15 | The first active payment of a PO starts production for each PO item whose production stage is `WAITING` and has no actual start: stage `IN_PRODUCTION`, start date = payment date, production days from BR16. A PO item already in production keeps its values. | User point 5, Q "Otomatis, bisa dikoreksi" | service | planned |
-| BR16 | Production days of BR15 = the average of (actual finish − actual start) in days of finished production rows of the same supplier × RM, rounded half up to a whole day. Without such rows, production days stay empty. | User "Rata-rata LT aktual", fallback "Kosong, Purchasing isi" | service | planned |
-| BR17 | Purchasing enters production as a start date and a number of days (a whole number from 1 to 999). The screen shows the estimated finish = start date + days as read-only. The estimated finish has no date input. | User point 4; workbook `IMPORT26!L10` | contract, form | planned |
-| BR18 | Production ETA = the estimated finish of BR17. Production ATA = the actual finish date that Purchasing enters. | User Q "Usulan Excel"; workbook `IMPORT26!P9` | service, UI | planned |
-| BR19 | A production row saved before the release keeps its dates. Its days = planned finish − planned start when both exist; otherwise the days stay empty and the planned finish stays as stored. | Production DB rule; ASSUMPTION A3 | migration, service | planned |
-| BR20 | A cancel of the first payment does not undo the automatic production start. | ASSUMPTION A4 | service | planned |
+| BR14 | The PO list tab `Terbuka` shows `Estimasi Selesai` per PO = PO date + the smallest lead time of its items. The lead time of an item is the "Lead (hari)" of the PO supplier on the RM (`SupplierMaterial.lead_time`). An item without a lead time of 1 day or more is ignored. With no such item the cell shows "LT belum diisi". | User Q2 (LT terkecil), answer "LT Global yang ada di rm saja" | service, UI | implemented (S2) |
+| BR15 | The first active payment of a PO starts production for each PO item whose production stage is `WAITING` and has no actual start: stage `IN_PRODUCTION`, start date = payment date, production days from BR16. A PO item already in production keeps its values. | User point 5, Q "Otomatis, bisa dikoreksi" | service | implemented (S2) |
+| BR16 | Production days of BR15 = the average of (actual finish − actual start) in days of finished production rows of the same supplier × RM, rounded half up to a whole day. Without such rows, production days stay empty. | User "Rata-rata LT aktual", fallback "Kosong, Purchasing isi" | service | implemented (S2) |
+| BR17 | Purchasing enters production as a start date and a number of days (a whole number from 1 to 999). The screen shows the estimated finish = start date + days as read-only. The estimated finish has no date input. | User point 4; workbook `IMPORT26!L10` | contract, form | implemented (S2) |
+| BR18 | Production ETA = the estimated finish of BR17. Production ATA = the actual finish date that Purchasing enters. | User Q "Usulan Excel"; workbook `IMPORT26!P9` | service, UI | implemented (S2) |
+| BR19 | A production row saved before the release keeps its dates. Its days = planned finish − planned start when both exist; otherwise the days stay empty and the planned finish stays as stored. | Production DB rule; ASSUMPTION A3 | migration, service | implemented (S2) |
+| BR20 | A cancel of the first payment does not undo the automatic production start. | ASSUMPTION A4 | service | implemented (S2) |
 | BR21 | The production timeline status of a PO item: `Selesai` when an ATA exists; else `Terlambat` when today > ETA; else `Belum Mulai` when today < start; else `Hampir Selesai` when ETA − today ≤ 7; else `Perlu Follow Up` when today ≥ start + (ETA − start) / 2; else `Dalam Produksi`. Without ETA the status is empty. Days left = ETA − today. | Workbook `OUTSTANDING IMPORT!A8`; weak point (actual finish) | service | implemented (S3) |
 | BR22 | Outstanding of a PO item = shipped quantity − net ordered quantity (ordered − cancelled). A negative value means not yet shipped. | Workbook `IMPORT26!AQ10`; tracking BR28 | service | implemented (S3) |
 | BR23 | PO Tracking (Production) lists the PO items of active PO (`ORDERED`, `PARTIALLY_RECEIVED`) with outstanding < 0, sorted by PO date ascending. Columns: PO date, PO number, supplier, RM code, RM name, qty order, qty shipped, outstanding, production stage, timeline status, days left. | User "Usulan ini"; workbook `OUTSTANDING IMPORT!A8` | service, UI | implemented (S3) |
@@ -202,10 +202,12 @@ Out of scope:
 | BR26 | Purchasing enters a shipment as a ship date and transit days (a whole number from 0 to 365). The screen shows ETA = ship date + transit days as read-only. Delivery ATA = the `Terima Fisik` date. | User point 4; workbook `IMPORT26!W10`; shipment-arrival BR16 | contract, form | implemented (S3) |
 | BR27 | A shipment saved before the release keeps its ETA. Its transit days = ETA − ship date when both exist; otherwise empty. | Production DB rule; ASSUMPTION A3 | migration, service | implemented (S3) |
 | BR28 | PO Tracking (Production) and PO Delivery are two menu entries. Both use infinite loading that loads the next page on scroll without a click. | User "infinite ... otomatis"; `use-load-more-sentinel.ts:35-47` | UI | implemented (S3) |
-| BR29 | After a payment save, the PO detail shows a banner "Pembayaran tercatat. Cek PO Tracking produksi." with a link, to a holder of `purchase:tracking:write` and the PO category read. | User "1 dan 2" | UI | planned |
-| BR30 | A PO item that BR15 started shows the badge `Cek Produksi` in PO Tracking (Production) until a production save by Purchasing. | User "1 dan 2" | service, UI | planned |
+| BR29 | After a payment save, the PO detail shows a banner "Pembayaran tercatat. Cek PO Tracking produksi." with a link, to a holder of `purchase:tracking:write` and the PO category read. | User "1 dan 2" | UI | implemented (S2) |
+| BR30 | A PO item that BR15 started shows the badge `Cek Produksi` in PO Tracking (Production) until a production save by Purchasing. | User "1 dan 2" | service, UI | implemented (S2) |
 | BR31 | Each payment save creates one unread notification "Pembayaran tercatat, cek PO Tracking produksi" per active account whose role holds `purchase:tracking:write` and the PO category read (and `purchase:tracking:read`, A15), except the actor (A16). A system position alone does not make an account a recipient. The topbar bell shows the unread count; a click opens the PO Tracking detail and marks it read. | User "Bell minimal"; ASSUMPTION A5 | service, UI | planned |
 | BR32 | An account reads only its own notifications, and only for PO categories it can still read. | S05, S09 | service | planned |
+| BR33 | Production finish status: when a production row has an ETA (`planned_finish_date`) and an ATA (`actual_finish_date`), the deviation is ATA − ETA in days. 0 → `Tepat waktu`; above 0 → `Terlambat N hari`; below 0 → `Lebih cepat N hari`. Without the ETA or the ATA there is no finish status. | User 2026-12-12 ("tracking bisa mengerti apakah terlambat atau lebih cepat"); workbook `IMPORT26!Q`, `LOCAL26!Q` | shared function, service, UI | planned (S3 amendment) |
+| BR34 | Shipment arrival status: the same rule with the shipment ETA (`eta_date`) and ATA (`arrived_on`, the `Terima Fisik` date). A shipped shipment without ATA keeps `Dalam Perjalanan` or `Terlambat N hari` (BR25). A stored legacy ETA without transit days counts as the ETA. | User 2026-12-12; workbook `IMPORT26!Y`, `AG`, `AO`, `LOCAL26!Y`, `AG`, `AO` | shared function, service, UI | planned (S3 amendment) |
 
 ## Acceptance criteria
 
@@ -260,8 +262,11 @@ Out of scope:
 | AC43 | BR26 | Given a shipment form with transit days 35 and no ship date, when Purchasing saves, then 422 at `transit_days` and nothing is stored | `/purchase/tracking/$poSlug` | route test + FE UI test |
 | AC44 | BR25 | Given shipments A (shipped, no ATA) and B (arrived), when PO Delivery opens on tab `Dalam Perjalanan`, then only A is listed; tab `Semua` lists both | `/purchase/delivery` | service test + QA black box |
 | AC45 | BR32 | Given P1 acts as P2 and P2 has one unread notification, when P1 opens the bell and clicks the row, then the PO Tracking detail opens, no mark read request is sent, and P2's unread count stays 1; a direct `POST /:slug/read` in that session returns 403 | topbar | route test + FE UI test |
+| AC46 | BR33 | Given a production ETA 2027-04-04, when Purchasing enters the ATA 2027-04-07, then the item shows `Terlambat 3 hari`; with ATA 2027-04-01 `Lebih cepat 3 hari`; with ATA 2027-04-04 `Tepat waktu`; without ETA no finish status | `/purchase/tracking`, `/purchase/tracking/$poSlug` | shared test + service test + FE UI test + QA black box |
+| AC47 | BR34 | Given a shipment with ETA 2027-04-05, when it arrives on 2027-04-03, then PO Delivery tab `Semua` and the shipment card show `Lebih cepat 2 hari`; arrival on 2027-04-08 shows `Terlambat 3 hari`; arrival on 2027-04-05 shows `Tepat waktu` | `/purchase/delivery`, `/purchase/tracking/$poSlug` | service test + FE UI test + QA black box |
+| AC48 | BR34 | Given a shipment saved before the release with a stored ETA 2027-01-11, no transit days, and an ATA 2027-01-10, when PO Delivery opens, then it shows `Lebih cepat 1 hari` | `/purchase/delivery` | service test + FE UI test |
 
-QA scope: report needed: black box AC1–AC45 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR32, abuse cases AB1–AB6. One QA report per slice PR.
+QA scope: report needed: black box AC1–AC48 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR34, abuse cases AB1–AB6. One QA report per slice PR.
 
 ## Abuse cases
 
@@ -315,6 +320,18 @@ QA scope: report needed: black box AC1–AC45 (S1 adds AC1b, AC3b, AC8b, AC15b),
 | C13 | Completion signal | Clear | AC1–AC39 and AB1–AB6 as tests and QA black box |
 
 ## Clarifications
+
+### Session 2026-12-12 (S3 amendment: finish and arrival status)
+
+- Q: After the ATA, what does tracking show → A: "Tepat waktu / Terlambat N hari / Lebih cepat N hari"; the user asked to check the
+  workbook first. Workbook (2026-12-12, counts only): production `Q` = (ATA − start) against the production days; shipping `Y`, `AG`,
+  `AO` = (ATA − ship date) against the transit days; labels `ON TRACK`, `DELAYED +n DAYS`, `EARLY -n DAYS`. Shipping status is in use
+  (`IMPORT26!Y`: 210 EARLY, 114 DELAYED, 26 ON TRACK; `LOCAL26!Y`: 111 ON TRACK, 36 EARLY, 7 DELAYED). Production `Q` mostly holds raw
+  actual days instead of a status (62 cells in `IMPORT26`, 124 in `LOCAL26`, one status): a weak point that ERP fixes by computing it.
+  Both formulas equal ATA − ETA, because ETA = start + days (BR17, BR26).
+- Q: Where → A: every screen: PO Tracking tab `Produksi`, PO Delivery, and the PO Tracking detail (BR33, BR34).
+- Q: Which slice → A: S3, before its PR. S3 is stacked on S2 (it merged `feature/purchase-termin-tracking-s2` on 2026-12-12), so the
+  production days of S2 are in the S3 PR until S2 merges.
 
 ### Session 2026-12-11 (design S2–S4)
 

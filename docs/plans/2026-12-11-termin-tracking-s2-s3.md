@@ -122,6 +122,19 @@ Notes (only decisions a skill template cannot show):
   (finish not before start, ETA visible, list paging) are covered by the coherence CHECK (T4), the computed estimate
   text (T13, T21), and the sentinel case (T23).
 
+## Amendment S3-A (2026-12-12, user: late or early after the ATA, "Semua", "Ke S3 sekarang", discovery from the workbook)
+
+Adds BR33, BR34, AC46–AC48 (README → Clarifications "S3 amendment"). S3 is stacked on S2 (merge 8d6b84824). Same roster and positions.
+The CODE review runs on the delta of these tasks; QA reruns the affected cases with the Haiku live runner.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T48 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking-arrival.ts`, `tracking-arrival.test.ts`, `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts` | `backend-endpoint`, `backend-testing` | R013, H06, L212 | `cd packages/shared && bun test src/purchase/tracking` (fails first): AC46 dates (2027-04-04 vs 04-07, 04-01, 04-04 → LATE 3, EARLY −3, ON_TIME 0), AC47 (04-05 vs 04-03, 04-08, 04-05), null without either date; enum `PURCHASE_TRACKING_ARRIVAL_STATUS`; optional row fields `finish_deviation_days`, `finish_status` (production items) and `arrival_deviation_days`, `arrival_status` (deliveries). `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green | T47 |
+| T49 | be-s3 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts` (`listProductionItems`, `listDeliveries`), `apps/api/src/test/purchase/tracking/tracking.production-items.test.ts`, `tracking.deliveries.test.ts` | `backend-endpoint`, `backend-testing` | D09, H06 | `bun run --cwd apps/api test src/test/purchase/tracking/` (fails first): AC46 on the production list (three ATAs and no ETA), AC47 on the delivery list (three ATAs), AC48 (legacy ETA without days, ATA one day earlier → EARLY −1); no extra query. `bun run --cwd apps/api typecheck` | T48 |
+| T50 | fe-s3 | FE | ui | `apps/web/src/features/purchase/tracking/` (labels, production list cell, delivery column `Ketepatan`, item table cell, shipment card), `apps/web/src/test/purchase/tracking/` | `frontend-ui`, `frontend-design`, `frontend-testing` | DS-W02, DS-G03, FU04, L217 | `bun run --cwd apps/web test:ui src/test/purchase/tracking` (fails first), one case per outcome (L268): AC46 in the production list and the item table — "Selesai · Terlambat 3 hari" (warning), "Selesai · Lebih cepat 3 hari" (success), "Selesai · Tepat waktu" (success), and no finish status without ETA or ATA; AC47 in PO Delivery tab Semua and the shipment card — "Terlambat 3 hari", "Lebih cepat 2 hari", "Tepat waktu", and "-" without ATA; AC48 — a legacy row (ETA, no transit days, ATA one day earlier) shows "Lebih cepat 1 hari"; column header `Ketepatan`; in transit past the ETA "Terlambat N hari". `bun run --cwd apps/web typecheck` | T48 |
+| T51 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, Postman list descriptions | `module-documentation` | - | BR33, BR34 rows `implemented (S3)`; `postman:validate` | T49, T50 |
+| T52 | qa | QA | black box, white box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows per clause of AC46–AC48; WB rows BR33, BR34; live Haiku rerun of the production finish and a shipment arrival; QA final review round | T51 |
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -155,10 +168,10 @@ belong to `fe-s3` only.
 - Team mode: team (`docs/team.md` at `origin/main`)
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-12-11-termin-tracking-s2.md` (black box AC16–AC24, AC35, AC36, AC42; white box BR14–BR20, BR29, BR30) and `docs/qa/2026-12-11-termin-tracking-s3.md` (black box AC25–AC34, AC43, AC44; white box BR21–BR28; AB4 tracking part)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Contract SHA: `a511567f5` (40fe7e077 + CHECK fix)
+- Fork SHA (track worktrees start here): `a511567f5`; branch `feature/purchase-termin-tracking-s3` created at it
+- Base commit: `861dfa368`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): Redis `redis-server --port 6384` (no persistence). contract (`Purchase-Flow`): dev `flamboyan_ptt2_contract` (clone of `flamboyan`), test `flamboyan_ptt2_contract_test`, Redis 6384 index 0 / 1, API 3120. be-s2 (`Purchase-Flow-s2-be`): `flamboyan_ptt2_s2be` (clone), `_test`, index 2 / 3, API 3121. be-s3 (`Purchase-Flow-s3-be`): `flamboyan_ptt2_s3be` (clone), `_test`, index 4 / 5, API 3122. fe-s2 (`Purchase-Flow-s2-fe`), fe-s3 (`Purchase-Flow-s3-fe`): Vitest only, Vite 3130 / 3131. Parallel suite (`bun run --cwd apps/api test`): test Redis 6380 with its run lock, one runner at a time, at integration only
 
 ## GitHub
 
@@ -180,3 +193,23 @@ Filled by `github-tracking` after the approval.
 | review-PLAN | r2 | codex:gpt-6-luna high (P1 delta) | df2c66d62 | same | APPROVED, 0 open | `docs/reviews/2026-12-11-termin-tracking-s2s4-plan-r2-P1.md` |
 | self-review ARC | – | Mikael (claude:opus-5-5) | df2c66d62 | plan checklist; `references/plan-checks.md` (L115 operation enum callers N2, L212 additive lock N1, L246 removals T26/T40, L230 last fe tasks, L290 n/a) | pass | this plan |
 | start bundle | – | user (Mikael) | bd9dfd568 | docs + plans + A14–A20 approved; mode 1; executors as the S1 roster | approved | user answer 2026-12-11 |
+| contract | T4 phase A | Mikael (claude:sonnet), Orca ctx_e003f2112fe5 | 861dfa368 → (uncommitted) | schema edit; `prisma validate` | checkpoint | migration name `tracking_days` |
+| contract | T4 phase B | Mikael (claude:sonnet), Orca ctx_677ed17fade0 | 861dfa368 → 40fe7e077 | `migrate diff` by the orchestrator (4 unintended DROPs removed by the worker); migrate deploy dev + test; test:migration 600 pass; shared bun test 439 pass; shared gate 2439 pass; check:parity 0 error; turbo typecheck api pass, web 3 expected TS2741 (N2) | succeeded | deviation: shared schema edited before its tests (no RED run recorded) |
+| contract | T4 fix | Mikael (claude:sonnet), Orca ctx_e0294f6b245a | 40fe7e077 → a511567f5 | coherence CHECKs refuse days without the computed date (worker note b, accepted); RED 2 fail then test:migration 602 pass | succeeded | deviation: the worker used psql on `flamboyan_ptt2_contract_test` (forbidden); the orchestrator dropped and recreated that database and redeployed |
+| fan-out | O5 | orchestrator | a511567f5 | worktrees s2-be, s2-fe, s3-be, s3-fe; env per track; migrate deploy; API build | launched | Orca ctx_ec5faf65fe43 (be-s2), ctx_62c33bf678b6 (fe-s2), ctx_980c0b0144c9 (be-s3), ctx_dab47ace9690 (fe-s3) |
+| be-s2 | T7–T10 | Mikael (claude:sonnet), Orca ctx_ec5faf65fe43 | a511567f5 → b1802a0ea | tracking 290, payment 115, list-estimate 6 (RED then GREEN each); api gate | checkpoint | 5 low; BE-SEC-01 fixed 52c8d91d1 |
+| be-s2 | security continuation | same chain | → 3fdbb5b74 | BE-SEC-05 fixed e288e515a; -02, -03, -04 accepted with reasons; check:security PASS | succeeded | `docs/reviews/2026-12-11-termin-tracking-s2-be-security.md` |
+| fe-s2 | T12–T15 | Mikael (claude:sonnet), Orca ctx_62c33bf678b6 | a511567f5 → 523eef515 | logic 345, ui 365/652, web gate, parity, check:security PASS | checkpoint | F1 low rejected for the frontend (flow.md) |
+| review-CODE fe-s2 | r1, r2 | codex:gpt-6-luna medium (cli) | 523eef515, 0d6aa49b4 | t2 retried once (wrong path typed by the reviewer) | r1 REVISE (1 medium, 2 low accepted; 1 low rejected) → r2 APPROVED | `docs/reviews/2026-12-12-termin-tracking-s2-code-fe-r1-t{1,2,3}.md`, `…-r2.md` |
+| review-CODE be-s2 | r1, r2 | codex:gpt-6-luna medium (cli) | 3fdbb5b74, d92b184d7 | p2, p3 retried (diff read in 150-line chunks, L002) | r1 REVISE (2 medium, 1 low) → r2 APPROVED | `docs/reviews/2026-12-12-termin-tracking-s2-code-be-r1-p{1,2,3}.md`, `…-r2.md` |
+| contract | T26 | Mikael (claude:sonnet) | → 258503cc3 | after BE pre-clean b3f32fc1e; post-T26 callers 2ae41f8f3 (BE), 14c67d6a5 (FE) | succeeded | first try stopped on callers (L246 order) |
+| docs | T27 | orchestrator (ARC) | → eb1c5b08c | module docs S2 implemented; flow.md candidate rule (no actual finish); product-context vocabulary; PRD; Postman production body; `postman:validate` | pass | L528 (vocabulary after approval) |
+| verify | O7 baseline | orchestrator | 230199830 | full verify: all green except test:ui 1 timeout in `qc/sampling-standard-edit.test.tsx` (file alone 70/70, L201 host load) | pass with flake note | `/tmp/purchase-termin-tracking-s2s4/verify-s2-1/` |
+| review-CODE branch S2 | r1–r4 | codex:gpt-6-luna medium (cli) | 230199830 → cc438ae35 | k2, k3, k5 accepted (tests 94c5a4385, 1b38bd63a); r3 Q3/Q4 test gap (po-infinite-lists.card.test.tsx); r4 first try BLOCKED unread (L004), narrow delta spec | r4 APPROVED | `docs/reviews/2026-12-12-termin-tracking-s2-code-branch-r{1,2,3,4}*.md` |
+| qa | live | Haiku runner + orchestrator | 230199830 → 9e39bf38e | L1–L6; Q3 banner out of view (medium) fixed 588f16260; Q4 card estimate (low) fixed a69bfeb3e | PASS after fixes | `docs/qa/2026-12-12-termin-tracking-s2.md`; lessons L532, L533 |
+| self-review BE | T10 | Mikael (claude:sonnet) | 94c5a4385 | backend-security-review checklist; evidence Status PASS; payment + tracking 411 pass | pass | hand-off at the merges into `-s2` |
+| self-review FE | T15 | Mikael (claude:sonnet) | cc438ae35 | frontend-security-review checklist; evidence Status PASS; po/components 659 pass | pass | hand-off at the merges into `-s2` |
+| self-review ARC | T29 | orchestrator (ARC) | eb1c5b08c | every S2 doc status matches the merged code | pass | - |
+| verify | final S2 (branch-finish §2) | orchestrator | cc438ae35 | check:bun, shared gate, api build, api gate, api test (parallel), test:migration 602 pass, parity --strict, web gate, test:ui 4063 pass, web build, check:security PASS (104 files, 2 scopes) | pass | `/tmp/purchase-termin-tracking-s2s4/verify-s2-final/` |
+| self-review QA | T32 | Mikael (QA) | a94b7c057 | `docs/qa/README.md` checklist: a BB row per AC clause (AC16–AC24, AC35, AC36, AC42), a WB row per BR (BR14–BR20, BR29, BR30), evidence check, no credential | pass | QA final review next |
+

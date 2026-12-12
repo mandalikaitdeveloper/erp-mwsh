@@ -35,8 +35,8 @@ vi.mock("@/features/purchase/tracking/use.tracking", async (importOriginal) => (
     useTrackingDeliveryFeed: (query: unknown) => feedMock(query),
 }));
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children, to, params }: { children: ReactNode; to?: string; params?: { poSlug?: string } }) => (
-        <a href="#" data-to={to} data-slug={params?.poSlug}>{children}</a>
+    Link: ({ children, to, params, search }: { children: ReactNode; to?: string; params?: { poSlug?: string }; search?: unknown }) => (
+        <a href="#" data-to={to} data-slug={params?.poSlug} data-search={JSON.stringify(search)}>{children}</a>
     ),
     getRouteApi: () => ({
         useSearch: () => router.search,
@@ -203,6 +203,17 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
         const link = screen.getByRole("link", { name: "PO-202611-0001" });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
         expect(link.getAttribute("data-slug")).toBe("po-a");
+    });
+
+    test("the PO number link carries the origin PO Delivery with its tab, category and search (S3 branch r1)", () => {
+        renderList({ tab: "all", category: "LOCAL", search: "BL" });
+        const link = screen.getByRole("link", { name: "PO-202611-0001" });
+        expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual({ from: "delivery", deliveryTab: "all", category: "LOCAL", search: "BL" });
+    });
+
+    test("the link of a list without filters carries the default tab only", () => {
+        renderList({ tab: "in_transit" });
+        expect(JSON.parse(screen.getByRole("link", { name: "PO-202611-0001" }).getAttribute("data-search") ?? "null")).toEqual({ from: "delivery", deliveryTab: "in_transit" });
     });
 
     test("shows - for transit days and the ship date that are empty, and ETA belum diisi without an ETA", () => {

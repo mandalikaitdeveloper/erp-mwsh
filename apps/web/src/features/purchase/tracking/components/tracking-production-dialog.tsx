@@ -9,10 +9,12 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingItemDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -22,8 +24,10 @@ import { useFormTrackingProduction } from "../use.tracking";
 import { Can } from "@/components/auth/can";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { applyTrackingApiError } from "../tracking-form-errors";
-import { formatTrackingDate } from "../tracking-format";
+import { formatDayText, formatTrackingDate } from "../tracking-format";
 import {
+    dateInputValue,
+    productionEstimatedFinish,
     productionFieldForApiPath,
     productionFormDefaults,
     productionFormSchema,
@@ -35,11 +39,14 @@ import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-
 
 // Wording of the supplier's production (receipt flow BR14, ui.md → Produksi Supplier dialog).
 const DATE_FIELDS = [
-    ["planned_start_date", "Rencana mulai (supplier)"],
-    ["planned_finish_date", "Rencana selesai (supplier)"],
+    ["planned_start_date", "Mulai Produksi"],
+    ["planned_finish_date", "Estimasi Selesai"],
     ["actual_start_date", "Mulai aktual (supplier)"],
     ["actual_finish_date", "Selesai aktual (supplier)"],
 ] as const;
+// The read-only view labels the same fields as the form (the form shows the estimate as text, not as a date input).
+
+type ProductionDateField = "planned_start_date" | "actual_start_date" | "actual_finish_date";
 
 export type TrackingProductionDialogProps = {
     open: boolean;
@@ -94,6 +101,23 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
         resolver: zodResolver(productionFormSchema({ requireReason: correction })),
         defaultValues: productionFormDefaults(base.production),
     });
+
+    const [plannedStart, productionDays] = form.watch(["planned_start_date", "production_days"]);
+    // BR30: the first payment started this item on its own. Purchasing checks the values and saves once.
+    const autoStarted = base.production?.check_required === true;
+
+    const renderDate = (name: ProductionDateField, label: string) => (
+        <DatePickerForm
+            control={form.control}
+            name={name}
+            label={label}
+            clearable
+            disabled={locked}
+            error={form.formState.errors[name]}
+            // The picker empties a field to undefined; the form holds an empty string.
+            onClear={() => form.setValue(name, "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
+        />
+    );
 
     const send = (values: ProductionFormValues) => {
         if (!writable || locked || stale) {
@@ -188,6 +212,13 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                     </div>
                 ) : (
                     <>
+                        {autoStarted && (
+                            <Alert role="status">
+                                <AlertDescription>
+                                    Dimulai otomatis dari pembayaran {formatDayText(dateInputValue(base.production?.actual_start_date ?? null) || null)}. Periksa lalu simpan.
+                                </AlertDescription>
+                            </Alert>
+                        )}
                         {stale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
 
                         <Form methods={form} onSubmit={submit} noValidate className="space-y-4">
@@ -208,19 +239,23 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                                         </FormItem>
                                     )}
                                 />
-                                {DATE_FIELDS.map(([name, label]) => (
-                                    <DatePickerForm
-                                        key={name}
-                                        control={form.control}
-                                        name={name}
-                                        label={label}
-                                        clearable
-                                        disabled={locked}
-                                        error={form.formState.errors[name]}
-                                        // The picker empties a field to undefined; the form holds an empty string.
-                                        onClear={() => form.setValue(name, "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
-                                    />
-                                ))}
+                                {renderDate("planned_start_date", "Mulai Produksi")}
+                                <InputForm
+                                    control={form.control}
+                                    name="production_days"
+                                    label="Lama Produksi (hari)"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    disabled={locked}
+                                    error={form.formState.errors.production_days}
+                                />
+                                {/* BR17: the estimated finish is start + days. It is text, never a date input. */}
+                                <div className="space-y-1.5">
+                                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Estimasi Selesai</p>
+                                    <p className="text-sm tabular-nums">{formatDayText(productionEstimatedFinish(plannedStart, productionDays))}</p>
+                                </div>
+                                {renderDate("actual_start_date", "Mulai aktual (supplier)")}
+                                {renderDate("actual_finish_date", "Selesai aktual (supplier)")}
                                 <TextareaForm
                                     control={form.control}
                                     name="blocker_note"

@@ -1,0 +1,101 @@
+# QA: termin-tracking S3 — PO Tracking per item and PO Delivery
+
+Date: 2026-12-12 · Branch: `feature/purchase-termin-tracking-s3` · Plan: [2026-12-11-termin-tracking-s2-s3](../plans/2026-12-11-termin-tracking-s2-s3.md)
+Modules: [purchase/termin-tracking](../modules/purchase/termin-tracking/README.md), [purchase/tracking](../modules/purchase/tracking/README.md)
+Head commit: `e12d0b886` (final code; later commits add records only) · Team mode: team · QA holder: Mikael
+Result: PASS · Sign-off: Mikael (QA), 2026-12-12
+
+## Environment
+
+- Automated black box: API route and service tests through `app.request` on real PostgreSQL and Redis
+  (`flamboyan_ptt2_s3be_test`, Redis 6384 and the parallel test Redis 6380), `@erp/shared` contract tests, and jsdom UI tests (Vitest).
+  `T/` = `apps/api/src/test/`, `S/` = `packages/shared/src/`, `W/` = `apps/web/src/test/`.
+- Live browser QA: web `http://localhost:3126` and API `:3125` from the slice worktree; database `flamboyan_ptt2_s3_qa` (a clone of the
+  development database plus the S2/S3 contract migration; 201 outstanding import PO items, no shipment). In that clone only, the role
+  "Staff Purchase EXIM" got `purchase:tracking:write` and `purchase:tracking:read` (no development account holds them, L531), and two
+  accounts got a QA-only password that lives outside the repo. Redis 6384 index 12. Orca embedded browser at the user's pane width.
+  Runner: Haiku subagent; the orchestrator checked the screenshots and re-ran L2 and the denial screens itself. No credential is in this report.
+- Never the production database.
+- This branch forks from the contract lock, not from S2: the production dialog with days (S2) is not on this branch until it merges
+  `main` after the S2 PR (plan N8).
+
+## Black box
+
+One case per AC clause (L268). Every automated case below ran green on the branch verify.
+
+| ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|---|
+| BB1 | AC25 | main | Start 2027-03-01, 30 days, no ATA; dates 03-10, 03-16, 03-24, 04-01 | `IN_PRODUCTION`, `FOLLOW_UP`, `NEAR_FINISH`, `OVERDUE` with −1 | As expected | PASS | `S/purchase/tracking/tracking-timeline.test.ts` → "AC25: start 2027-03-01, 30 days, no ATA, every date of the example" |
+| BB2 | AC25 | main | ATA 2027-03-29 | `FINISHED`, no days left | As expected | PASS | same file → "AC25: with ATA 2027-03-29 the status is FINISHED with no days left"; `T/purchase/tracking/tracking.production-items.test.ts` → "AC25: with an actual finish date the status is FINISHED and days left is empty" |
+| BB3 | AC25 | boundary | Half point, ETA day, before start, without ETA or start, month boundary | As BR21 | As expected | PASS | `S/.../tracking-timeline.test.ts` (8 boundary cases) |
+| BB4 | AC25 | screen | Row of the list | Days left, negative when late | As expected | PASS | `W/purchase/tracking/tracking-production-list.test.tsx` → "shows the days left, negative when late (AC25: -1 on 2027-04-01)" |
+| BB5 | AC26 | main | Ordered 1000, cancelled 100, shipped 600 | 900 / 600 / −300; equal to the detail | As expected | PASS | `T/.../tracking.production-items.test.ts` → "AC26: ordered 1000, cancelled 100, shipped 600 lists 900 / 600 / -300", "N7: …"; `W/.../tracking-production-list.test.tsx` → "AC26: the row shows qty order 900, qty shipped 600, and outstanding -300 with the unit"; live L1 |
+| BB6 | AC27 | negative | Item shipped in full; excess | Not listed | As expected | PASS | `T/.../tracking.production-items.test.ts` → "AC27: an item shipped in full is not listed, and one with an excess is not listed" |
+| BB7 | AC28 | negative | Cancelled, received, unissued PO | None listed; partly received listed | As expected | PASS | same file → "AC28: a cancelled, received, or unissued PO lists none of its items; a partly received PO does" |
+| BB8 | BR23 | main | Order and search | PO date ascending; search by RM code, RM name, PO number | As expected | PASS | same file → "the rows are ordered by PO date ascending, then by item", "search matches …"; live L1, L3 |
+| BB9 | AC29 | main | Two outstanding items of PO X and one of PO Y | 2 PO, 3 items, 350 pcs and 2 L, 2 suppliers | As expected | PASS | `T/.../tracking.production-items.test.ts` → "AC29: 2 PO, 3 items, 350 pcs and 2 L, 2 suppliers", "the totals cover every filtered row, not only the page"; `W/.../tracking-production-list.test.tsx` → "AC29: …"; live L1, L3 (totals follow the search) |
+| BB10 | AC30 | main | Ship date + 35 days | ETA = ship date + 35; no ETA date input | As expected | PASS | `T/purchase/tracking/tracking.shipment-days.test.ts` → "AC30: ship date 2027-03-01 and 35 days gives ETA 2027-04-05"; `W/purchase/tracking/tracking-shipment-sheet.test.tsx`; live L4 (12/12/2026 + 35 = 16/01/2027) |
+| BB11 | AC31 | negative | −1 and 366 days | 422 at `transit_days`; field message; nothing stored | As expected | PASS | `T/.../tracking.shipment-days.test.ts` → "AC31: -1 and 366 days answer 422 at transit_days and add no shipment row"; `W/purchase/tracking/tracking-form.test.ts`; live L4 ("Isi bilangan bulat 0 sampai 365.") |
+| BB12 | AC32 | main | Migration: ship 2027-01-01, ETA 2027-01-11 | 10 days; ETA unchanged | As expected | PASS | `T/migration/tracking-days.migration.test.ts` → "AC32: …" |
+| BB13 | BR26, BR27 | boundary | PATCH matrix; legacy ETA | As flow.md → Shipment save | As expected | PASS | `T/.../tracking.shipment-days.test.ts` → the eleven "update (BR26 matrix, BR27)" cases |
+| BB14 | T40 | negative | Create or update with `eta_date` | 422; no shipment, journal, or activity row | As expected | PASS | `T/.../tracking.shipment-days.test.ts` → "a create or update body with eta_date answers 422 and stores nothing (T40)"; `S/purchase/tracking/tracking.schema.test.ts` (T40 case) |
+| BB15 | AC33 | main | Two shipments of one PO | Two rows with ETA, ATA, transit days, late days | As expected | PASS | `T/purchase/tracking/tracking.deliveries.test.ts` → "AC33: …"; `W/purchase/tracking/tracking-delivery-list.test.tsx` → the two "AC33: …" cases; live L5 |
+| BB16 | AC34 | main | 120+ rows, page size 50, scroll to the end | Next page loads without a click | As expected | PASS | `W/.../tracking-production-list.test.tsx` → "AC34: the sentinel loads the next page without a click, and there is no pager"; live L2 (orchestrator: 50 → 100 → 150 of 277 by scrolling the table) |
+| BB17 | AC43 | negative | 35 days without a ship date | 422 at `transit_days`; nothing stored | As expected | PASS | `T/.../tracking.shipment-days.test.ts` → "AC43: …" and its update case |
+| BB18 | AC44 | main | Shipment A in transit, B arrived | `Dalam Perjalanan` lists A; `Semua` lists A and B | As expected | PASS | `T/.../tracking.deliveries.test.ts` → "AC44: …"; `W/.../tracking-delivery-list.test.tsx` → "AC44: Dalam Perjalanan lists the shipped shipment A only, Semua lists A and the arrived B"; live L5 |
+| BB19 | BR25 | main | Late status; order per tab; search incl. wildcard | `LATE` with late days; ETA ascending / newest first; literal wildcard | As expected | PASS | `T/.../tracking.deliveries.test.ts` (status, order, search cases) |
+| BB20 | AB4 | abuse | Local-only reader | No import rows; totals exclude them; category filter outside scope is empty | As expected | PASS | `T/.../tracking.production-items.test.ts` → the two "AB4: …" cases; `T/.../tracking.deliveries.test.ts` → "AB4: …" |
+| BB21 | BR28 | permission | No tracking read; no token | 403 / 401; menu hidden | As expected | PASS | both list test files → "401 and 403"; `W/purchase/tracking/tracking-menu.test.ts`; live L7 |
+| BB22 | BR28 | main | Menu and tabs | `PO Tracking` and `PO Delivery`; tabs `Produksi`/`Riwayat` and `Dalam Perjalanan`/`Semua` | As expected | PASS | `W/purchase/tracking/tracking-menu.test.ts`; `W/purchase/tracking/tracking-list.test.tsx`; live L1, L5, L6 |
+| BB23 | ui.md | main | Back from a detail opened in PO Delivery | Returns to `/purchase/delivery` with the tab | As expected | PASS | `W/.../tracking-delivery-list.test.tsx` → "the PO number link carries the origin PO Delivery …"; live L5 (`/purchase/delivery?tab=all`) |
+| BB24 | ui.md | state | Loading, error, empty | Skeleton; error with `Coba lagi`; empty texts | As expected | PASS | `W/.../tracking-delivery-list.test.tsx` → "PO Delivery: states (DS-G06)"; `W/.../tracking-list.test.tsx` |
+
+## Live browser QA (2026-12-12)
+
+| ID | Steps | Expected | Actual | Result |
+|---|---|---|---|---|
+| L1 | Writer opens `PO Tracking` | Menu has `PO Tracking` and `PO Delivery`; tabs; four KPI tiles; columns; PO date ascending | KPI: 48 PO, 277 items, 7.826.403 Pcs · 39 ROLL, 17 suppliers; dates ascending | PASS |
+| L2 | Scroll to the end of the list | Next page loads without a click | Runner scrolled the page, not the table, and saw 50 of 277 with `Muat lagi`. Orchestrator scrolled the table container: 100, then 150 of 277 loaded without a click | PASS (orchestrator recheck) |
+| L3 | Search PO-202611-0014; `Ubah Progres` | 3 rows; KPI follow; production dialog opens | As expected. The dialog shows the dates form of `main`, because the days form is S2 (branch note above) | PASS (S3 part) |
+| L4 | `Tambah Pengiriman` with 35 days; then 366 | No ETA input; ETA 16/01/2027; 366 → "Isi bilangan bulat 0 sampai 365."; save | As expected; the card shows 35 hari and ETA 16 Jan 2027 | PASS |
+| L5 | `PO Delivery` | Tab `Dalam Perjalanan` lists the shipment (35 hari, ETA, ATA -, `Dalam Perjalanan`); `Semua` too; back from the detail returns to PO Delivery | As expected (`/purchase/delivery?tab=all`) | PASS |
+| L6 | Tab `Riwayat` | Per-PO history list | 39 rows of completed PO | PASS |
+| L7 | Account without tracking read | No menu entries; `/purchase/delivery` denied | As expected | PASS |
+
+## White box
+
+| ID | BR / AB | Code location | Path or branch | Test that proves it | Result | Note |
+|---|---|---|---|---|---|---|
+| WB1 | BR21 | `packages/shared/src/purchase/tracking/tracking-timeline.ts` | steps 1–7 of flow.md | BB1–BB4 | PASS | pure function, today passed in |
+| WB2 | BR22–BR24 | `apps/api/src/modules/application/purchase/tracking/internal/production-items.shared.ts`, `tracking.service.ts` (`listProductionItems`) | one CTE, page + totals in one snapshot; scope before totals; active status bound from `PURCHASE_TRACKING_ACTIVE_STATUS` | BB5–BB9, BB20 | PASS | BE-SEC-02, -04 |
+| WB3 | BR25 | `tracking.service.ts` (`listDeliveries`) | tabs, order, status, late days, search escape | BB15, BB18, BB19 | PASS | BE-SEC-01 accepted (volume) |
+| WB4 | BR26, BR27, T40 | `tracking.service.ts` (`resolveTransit`, `runCreateShipment`, `runUpdateShipment`); shared shipment requests | PATCH matrix; legacy ETA; `eta_date` refused | BB10–BB14, BB17 | PASS | |
+| WB5 | BR28 | `apps/web/src/features/purchase/tracking/components/tracking-production-list.tsx`, `tracking-delivery-list.tsx`, `tracking-history-list.tsx`; `sidebar.config.ts`; `scripts/parity/allowlist.ts` | infinite feeds; held-PO filter; menu gate; documented FE-only route | BB16, BB21, BB22 | PASS | |
+| WB6 | AB4 | `readableCategories` (`tracking.service.ts:166-170`) in both lists | category scope before paging and totals | BB20 | PASS | |
+| WB7 | ui.md | `tracking-detail.tsx` back link; `parseTrackingDetailSearch` | origin validated (only `delivery`), no open redirect | BB23 | PASS | |
+
+## Security review
+
+| Track | Evidence file | High/medium open | Result |
+|---|---|---|---|
+| be | `docs/reviews/2026-12-11-termin-tracking-s3-be-security.md` | 0 (BE-SEC-04 fixed; -01, -02, -03 low, risk accepted) | PASS |
+| fe | `docs/reviews/2026-12-11-termin-tracking-s3-fe-security.md` | 0 (F1–F3 fixed) | PASS |
+
+CODE review (another model family): `codex:gpt-6-luna` medium. Track be: round 1 APPROVED (q2 F1 rejected with evidence).
+Track fe: round 2 APPROVED. Whole branch: round 2b APPROVED at `e12d0b886` (`docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r2b-{be,fe}.md`).
+
+## Findings
+
+| ID | Severity | Found in | Description | Owner position | Status |
+|---|---|---|---|---|---|
+| Q1 | info (rollout prerequisite) | live QA setup | PO Tracking and PO Delivery need `purchase:tracking:read`; no active development account holds the tracking keys (L531) | user (RBAC administrator) | rollout note in the PR |
+| Q2 | low (pre-existing) | live L7 | The denial screen of a tracking route shows the breadcrumb "ERP ERP"; the existing `/purchase/tracking` shows the same on `main`, so it is not from this slice | - | reported to the user; not changed here |
+| Q3 | info | live L4 | In dev mode the TanStack Devtools button covers `Simpan` of the shipment sheet at the narrow pane width; the production build has no Devtools | - | no change |
+
+## Sign-off
+
+- [x] Every BB and WB row is PASS.
+- [x] No high or medium finding is open.
+- [x] No password, token, cookie, or reset link appears in the evidence.
+
+QA sign-off: Mikael (QA), 2026-12-12.

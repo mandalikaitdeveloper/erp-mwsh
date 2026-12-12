@@ -53,6 +53,19 @@ describe("POST /:slug/payments", () => {
         expect(await paymentCount()).toBe(0);
     });
 
+    test("BE-SEC-05: the activity line names the started production rows of the first payment only, and a replay logs nothing", async () => {
+        const first = await createBody({ amount: "100" });
+        expect((await postPayment(payToken, first)).status).toBe(201);
+        expect((await postPayment(payToken, await createBody({ amount: "100" }))).status).toBe(201);
+        expect((await postPayment(payToken, first)).status).toBe(201);
+
+        const rows = await prisma.loggingActivity.findMany({ where: { email: { startsWith: "ptt-" } }, orderBy: { created_at: "asc" }, select: { description: true } });
+        const descriptions = rows.map((row) => row.description);
+        expect(descriptions).toHaveLength(2);
+        expect(descriptions.filter((text) => text.includes("(produksi dimulai: 1 item)"))).toHaveLength(1);
+        expect(descriptions.filter((text) => text.includes("produksi dimulai"))).toHaveLength(1);
+    });
+
     test("201 returns the PO detail with the payment, updates the terms, and writes one activity row", async () => {
         const res = await postPayment(payToken, await createBody({ amount: "1500", note: "Transfer" }));
         expect(res.status).toBe(201);

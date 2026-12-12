@@ -112,6 +112,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   };
   const [cancelOpen, setCancelOpen] = useState(false);
   const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
+  // BR29: page state of this visit. A reload or a new visit does not show the banner.
+  const [paymentSaved, setPaymentSaved] = useState(false);
   const [cancelPaymentTarget, setCancelPaymentTarget] = useState<PurchaseOrderPaymentResponseDTO | null>(null);
   const [documentTarget, setDocumentTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
@@ -276,6 +278,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
          onCancelPayment={setCancelPaymentTarget}
          onAddDocument={setDocumentTarget}
          correctedIndexes={corrected.termIndexes}
+         paymentSaved={paymentSaved}
+         onCloseSavedBanner={() => setPaymentSaved(false)}
        />
 
       </PoDetailSection>
@@ -309,7 +313,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       />
       {activeEditor === "amend" && <AmendDrawer open onOpenChange={(open) => open ? setEditor("amend") : closeEditor("amend")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
       <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
-      <RecordPaymentDialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen} po={po} onRefreshResult={onRefreshResult} />
+      <RecordPaymentDialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen} po={po} onRefreshResult={onRefreshResult} onRecorded={() => setPaymentSaved(true)} />
       {cancelPaymentTarget && <CancelPaymentDialog open onOpenChange={(open) => { if (!open) setCancelPaymentTarget(null); }} po={po} payment={cancelPaymentTarget} onRefreshResult={onRefreshResult} />}
       {documentTarget && <TermDocumentUploadDialog open onOpenChange={(open) => { if (!open) setDocumentTarget(null); }} poSlug={po.slug} term={documentTarget} index={(po.payment_terms ?? []).findIndex((row) => row.slug === documentTarget.slug)} />}
       {reversalTarget && (

@@ -76,17 +76,17 @@ and "Pembayaran Purchase Order dibatalkan <po number>".
 
 Folder `Purchase / PO / Payments`: two new items. Remove the `pay` and `unpay` items.
 
-## Slice S2 (planned)
+## Slice S2 (implemented)
 
 ### Endpoints (S2)
 
 | Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/purchase/po` | PO list; each row gains `estimated_completion_date` (column `Estimasi Selesai`, tab `Terbuka`) | existing (category read) | 200 | existing | planned (additive) |
-| POST | `/api/app/purchase/po/:slug/payments` | Record a payment; the first active payment of an active PO also starts production (BR15, BR16) in the same transaction | existing | 201 | existing; no new error: the auto-start never refuses a payment | planned (behavior) |
-| GET | `/api/app/purchase/tracking/:poSlug` | Tracking detail; `production` gains `production_days`, `check_required` | existing | 200 | existing | planned (additive) |
-| PUT | `/api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` | Save production with start date and days (BR17) | existing | 200 | existing; 422 at `production_days` (not a whole number 1–999, or set without `planned_start_date`) | planned (change) |
-| GET | `/api/app/purchase/tracking/:poSlug/changes` | Change history; `operation` gains `AUTO_START` | existing | 200 | existing | planned (additive) |
+| GET | `/api/app/purchase/po` | PO list; each row gains `estimated_completion_date` (column `Estimasi Selesai`, tab `Terbuka`) | existing (category read) | 200 | existing | implemented (additive) |
+| POST | `/api/app/purchase/po/:slug/payments` | Record a payment; the first active payment of an active PO also starts production (BR15, BR16) in the same transaction | existing | 201 | existing; no new error: the auto-start never refuses a payment | implemented (behavior) |
+| GET | `/api/app/purchase/tracking/:poSlug` | Tracking detail; `production` gains `production_days`, `check_required` | existing | 200 | existing | implemented (additive) |
+| PUT | `/api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` | Save production with start date and days (BR17) | existing | 200 | existing; 422 at `production_days` (not a whole number 1–999, or set without `planned_start_date`) | implemented (change) |
+| GET | `/api/app/purchase/tracking/:poSlug/changes` | Change history; `operation` gains `AUTO_START` | existing | 200 | existing | implemented (additive) |
 
 ### Contract changes (S2, H06)
 
@@ -151,6 +151,7 @@ A category filter outside the actor's scope gives an empty list and zero totals 
 | `items[].production` | the production row (S2 response shape) or null |
 | `items[].timeline_status` | `FINISHED`, `OVERDUE`, `NOT_STARTED`, `NEAR_FINISH`, `FOLLOW_UP`, `IN_PRODUCTION`, or null (BR21, `flow.md` → Timeline status) |
 | `items[].days_left` | `planned_finish_date − today` (Asia/Jakarta, `jakartaDay`) in days; null without ETA or with an ATA |
+| `items[].finish_deviation_days`, `items[].finish_status` | ATA − ETA of the production row in days, and `ON_TIME`, `LATE`, `EARLY` (BR33, shared function); both null without ETA or ATA |
 | `items[].can_edit_production` | tracking write held and the PO is `ORDERED` or `PARTIALLY_RECEIVED` |
 | `summary.po_count`, `item_count`, `supplier_count` | distinct counts over all filtered rows (BR24) |
 | `summary.outstanding_by_unit[]` | `{ unit, qty }`: the absolute value of Σ `outstanding_qty` per unit over all filtered rows, a positive decimal (AC29: 350 pcs, 2 L). Row `outstanding_qty` stays negative (BR22) |
@@ -167,6 +168,7 @@ only (AC28).
 | `items[].po` | `slug`, `po_number`, `category`, `status`, `supplier { slug, name }` |
 | `items[].item_count` | number of shipment items |
 | `items[].status` | `NOT_SHIPPED` (no `shipped_on`), `IN_TRANSIT`, `LATE` (shipped, no ATA, today > ETA), `ARRIVED` (`arrived_on` set) |
+| `items[].arrival_deviation_days`, `items[].arrival_status` | ATA − ETA of the shipment in days, and `ON_TIME`, `LATE`, `EARLY` (BR34, shared function); both null without ATA or ETA. `late_days` keeps its meaning for compatibility |
 | `items[].late_days` | with ATA: `arrived_on − eta_date` when above 0; without ATA: `today − eta_date` when above 0; else 0; null without ETA |
 
 Tab `in_transit`: `shipped_on` set and `arrived_on` null; order `eta_date` ASC NULLS LAST, then `id`. Tab `all`: every
@@ -176,6 +178,8 @@ shipment of a PO in scope; order `created_at` DESC, then `id` DESC.
 
 - New query and response schemas for both lists in `packages/shared/src/purchase/tracking/`. New enums
   `PURCHASE_TRACKING_TIMELINE_STATUS`, `PURCHASE_TRACKING_DELIVERY_TAB`, `PURCHASE_TRACKING_DELIVERY_STATUS`.
+- S3 amendment (BR33, BR34): enum `PURCHASE_TRACKING_ARRIVAL_STATUS` (`ON_TIME`, `LATE`, `EARLY`), the pure function
+  `purchaseTrackingArrival(eta, ata)` in `packages/shared/src/purchase/tracking/`, and the optional row fields above (additive, H06).
 - Shipment create and update requests (`tracking.schema.ts:192-234`): add `transit_days` (integer 0–365 or null);
   remove `eta_date` (the server computes it, BR26). The only caller is the web shipment sheet. A body that still sends
   `eta_date` gets 422.

@@ -203,6 +203,7 @@ export const seedProduction = async (
         actual_finish_date?: Date | null;
         /** Set only with a start date and finish = start + days: the coherence CHECK refuses any other row (BR17). */
         production_days?: number | null;
+        check_required?: boolean;
     } = {},
 ) =>
     prisma.purchaseTrackingProduction.create({
@@ -216,6 +217,7 @@ export const seedProduction = async (
             actual_start_date: input.actual_start_date ?? null,
             actual_finish_date: input.actual_finish_date ?? null,
             production_days: input.production_days ?? null,
+            check_required: input.check_required ?? false,
             created_by: "seed@test.local",
             updated_by: "seed@test.local",
         },
