@@ -186,7 +186,7 @@ type ShipmentSchemaOptions = {
 
 export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCount = 0 }: ShipmentSchemaOptions) =>
     // The ETA is not a form field: the server computes it from the ship date and the transit days (BR26).
-    RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true, eta_date: true })
+    RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true })
         .extend({
             transport_choice: z.enum(TRANSPORT_CHOICES),
             other_transport_method: z.string().trim().max(30, "Maksimal 30 karakter"),
