@@ -185,10 +185,12 @@ A pure function in `@erp/shared` (`purchaseTrackingArrival(eta, ata)`): both dat
    `actual_start_date` takes the start when it is empty.
 2. `planned_finish_date` = start + days (BR17); null without days.
 3. `finished: true` with an empty ATA: `actual_finish_date` = today; the stage becomes `READY_TO_SHIP` when it is earlier (A22).
-   `finished: false`: `actual_finish_date` = null (A21). Absent: unchanged. Today before the start answers 422 (a legacy future start).
+   `finished: false`: `actual_finish_date` = null and the stage back to `IN_PRODUCTION` (A21). Absent: unchanged. "Today" is always
+   `jakartaDay(now)`; the service takes `now` from the caller so tests freeze it. Today before the start answers 422 (a legacy future start).
 4. The normalized values, the request hash, and the equality check include `finished`.
 
-`runCreateShipment` sets `shipped_on` = today and `eta_date` = today + `transit_days`; `runUpdateShipment` never changes `shipped_on`
+`runCreateShipment` sets `shipped_on` = `jakartaDay(now)` before the document and quantity checks (a shipment with documents needs a ship
+date) and `eta_date` = ship date + `transit_days`; `runUpdateShipment` never changes `shipped_on`
 (a legacy row without one keeps it empty; then `transit_days` stays refused as before).
 
 ## Slice S3 — PO Tracking list query (BR22–BR24) (implemented)

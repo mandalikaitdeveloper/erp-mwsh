@@ -303,7 +303,7 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
     test("200 with the saved resource, 200 on an identical retry with one activity log, 409 for another body", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const path = `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`;
-        const payload = productionBody({ planned_start_date: "2026-01-02", production_days: 18, blocker_note: "Rahasia catatan kendala" });
+        const payload = productionBody({ production_days: 18, blocker_note: "Rahasia catatan kendala" });
 
         const first = await send(tokens.writer, "PUT", path, payload);
         expect(first.status).toBe(200);
@@ -335,14 +335,14 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
             { idempotency_key: undefined }, { idempotency_key: "not-a-uuid" }, { expected_revision: -1 }, { expected_revision: undefined },
             { stage: "DONE" }, { planned_start_date: "2026-02-30" }, { planned_start_date: "2026-02-10", production_days: -1 },
             { blocker_note: "" }, { unknown_field: 1 }, { reason: "x".repeat(501) },
-            // AC22: days 0 and 1000 are outside 1-999; days without a start date are refused at production_days.
-            { planned_start_date: "2027-03-05", production_days: 0 }, { planned_start_date: "2027-03-05", production_days: 1000 }, { production_days: 30 },
+            // AC22: days 0 and 1000 are outside 1-999. A date field is refused since BR35 (the system sets the dates).
+            { production_days: 0 }, { production_days: 1000 }, { planned_start_date: "2027-03-05", production_days: 30 },
         ]) {
             const response = await send(tokens.writer, "PUT", path, { ...productionBody({ expected_revision: 1 }), ...invalid });
             expect([JSON.stringify(invalid), response.status]).toEqual([JSON.stringify(invalid), 422]);
         }
         // AC22: the 422 names the field production_days.
-        for (const days of [{ planned_start_date: "2027-03-05", production_days: 0 }, { planned_start_date: "2027-03-05", production_days: 1000 }, { production_days: 30 }]) {
+        for (const days of [{ production_days: 0 }, { production_days: 1000 }]) {
             const response = await send(tokens.writer, "PUT", path, { ...productionBody({ expected_revision: 1 }), ...days });
             const body = await response.json() as { details?: Array<{ path: unknown[] }> };
             expect([JSON.stringify(days), body.details?.map((detail) => detail.path)]).toEqual([JSON.stringify(days), [["production_days"]]]);
@@ -376,7 +376,7 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
 describe("POST /:poSlug/shipments", () => {
     test("AC3: 201 once, 200 on an identical retry with one activity log, 409 for another body", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
-        const payload = shipmentBody(po, 600, { shipped_on: "2026-01-02", transit_days: 18, reference: "RAHASIA-REF-1" });
+        const payload = shipmentBody(po, 600, { transit_days: 18, reference: "RAHASIA-REF-1" });
 
         const first = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(first.status).toBe(201);
@@ -425,14 +425,14 @@ describe("POST /:poSlug/shipments", () => {
         expect(await errorBody(afterCancel)).toMatchObject({ code: "PO_NOT_EDITABLE" });
         expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { items: [{ po_item_slug: other.po_item_slugs[0], quantity: 5 }] }))).status).toBe(404);
         // BR31 replaces the BR16 reason: a quantity above the shippable quantity is refused with or without a reason.
-        const noReason = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02" }));
+        const noReason = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025));
         expect(noReason.status).toBe(422);
         expect(await errorBody(noReason)).toMatchObject({
             code: "VALIDATION_ERROR",
             details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })],
         });
-        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02", note: "Bonus supplier" }))).status).toBe(422);
-        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1000, { shipped_on: "2026-01-02" }))).status).toBe(201);
+        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { note: "Bonus supplier" }))).status).toBe(422);
+        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1000))).status).toBe(201);
         expect((await send(tokens.writer, "POST", "/missing-po/shipments", shipmentBody(po, 5))).status).toBe(404);
     });
 
@@ -458,7 +458,7 @@ describe("POST /:poSlug/shipments", () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
         for (const arrived_on of ["2026-01-09", null]) {
-            const response = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { shipped_on: "2026-01-02", arrived_on }));
+            const response = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { arrived_on }));
             expect([String(arrived_on), response.status]).toEqual([String(arrived_on), 422]);
             expect(await errorBody(response)).toMatchObject({ code: "VALIDATION_ERROR" });
         }
@@ -510,7 +510,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
             orderBy: { id: "asc" },
         })).map((row) => ({ email: row.email, activity: row.activity, description: row.description }));
 
-        const productionPayload = productionBody({ blocker_note: secrets[0], planned_start_date: secrets[3], production_days: 18 });
+        const productionPayload = productionBody({ blocker_note: secrets[0], production_days: 18 });
         const productionPath = `/${active.po_slug}/items/${active.po_item_slugs[0]}/production`;
         expect((await send(tokens.writer, "PUT", productionPath, productionPayload)).status).toBe(200);
         const shipmentPayload = shipmentBody(active, 10, { reference: secrets[1] });
@@ -581,7 +581,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
         const before = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
 
-        const created = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { shipped_on: "2026-01-02", reason: "Catatan" }));
+        const created = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { reason: "Catatan" }));
         expect(created.status).toBe(422);
         expect(await errorBody(created)).toMatchObject({ code: "VALIDATION_ERROR" });
         const updated = await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, transit_days: 30, reason: "Catatan" });
@@ -613,7 +613,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 10 }] });
         const path = `/${po.po_slug}/shipments/${shipment.slug}`;
 
-        for (const change of [{ items: [{ po_item_slug: po.po_item_slugs[0], quantity: 5 }] }, { shipped_on: "2026-01-03" }, { shipped_on: null }]) {
+        for (const change of [{ items: [{ po_item_slug: po.po_item_slugs[0], quantity: 5 }] }, { transit_days: 40 }]) {
             const response = await send(tokens.writer, "PATCH", path, { idempotency_key: key(), expected_revision: 1, ...change });
             expect([JSON.stringify(change), response.status]).toEqual([JSON.stringify(change), 409]);
             expect(await errorBody(response)).toMatchObject({ code: "SHIPMENT_ALREADY_RECEIVED" });

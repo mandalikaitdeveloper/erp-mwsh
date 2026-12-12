@@ -3,12 +3,12 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { ResponsePurchaseTrackingShipmentSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.shipment-days.test.ts
-// Covers AC30, AC31, AC43 and BR26, BR27 (termin-tracking S3): the server computes ETA = ship date + transit days.
+// Covers AC30, AC31, AC43 and BR26, BR27 through the routes. Since BR35 the server sets the ship date (the day of the
+// creation); the date rules of a created shipment are in tracking.server-dates.test.ts (AC53).
 const BASE = "/api/app/purchase/tracking";
 const P = PERMISSIONS.purchase;
 
@@ -40,64 +40,55 @@ const createBody = (po: TrackingPoFixture, over: Record<string, unknown> = {}) =
 const patchBody = (revision: number, over: Record<string, unknown> = {}) => ({ idempotency_key: key(), expected_revision: revision, ...over });
 const stored = (po: TrackingPoFixture) => prisma.purchaseTrackingShipment.findMany({ where: { po_id: po.po_id }, orderBy: { created_at: "asc" } });
 const text = (value: Date | null | undefined) => value?.toISOString().slice(0, 10) ?? null;
+const DAY_MS = 86_400_000;
 
-/** A shipment with ship date 2027-03-01 and 35 days, created through the route. */
+/** A shipment of ship date 2027-03-01 with 35 days (ETA 2027-04-05), seeded in the database. */
 const seedWithDays = async () => {
     const po = await seedTrackingPo({ quantities: [100] });
-    const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { shipped_on: "2027-03-01", transit_days: 35 }));
-    expect(response.status).toBe(201);
-    const shipment = ResponsePurchaseTrackingShipmentSchema.parse((await response.json() as { data: unknown }).data);
+    const shipment = await seedShipment(po, { shipped_on: day("2027-03-01"), eta_date: day("2027-04-05"), transit_days: 35, items: [{ index: 0, qty: 60 }] });
     return { po, shipment };
 };
 
 describe("create (AC30, AC31, AC43)", () => {
-    test("AC30: ship date 2027-03-01 and 35 days gives ETA 2027-04-05", async () => {
-        const { po, shipment } = await seedWithDays();
-
-        expect(shipment).toMatchObject({ transit_days: 35 });
-        expect(text(shipment.eta_date)).toBe("2027-04-05");
-        const [row] = await stored(po);
-        expect([row!.transit_days, text(row!.shipped_on), text(row!.eta_date)]).toEqual([35, "2027-03-01", "2027-04-05"]);
-        const journal = await prisma.purchaseTrackingChange.findFirstOrThrow({ where: { po_id: po.po_id, target: "SHIPMENT" } });
-        expect(journal.after).toMatchObject({ transit_days: 35, eta_date: "2027-04-05" });
-    });
-
-    test("a create or update body with eta_date answers 422 and stores nothing (T40)", async () => {
+    test("AC30: the ETA is the ship date of the day plus 35 days, and the journal keeps both", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const shipment = await seedShipment(po, { shipped_on: day("2027-01-01"), eta_date: day("2027-01-11"), items: [{ index: 0, qty: 10 }] });
-        const counts = async () => [
-            await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } }),
-            await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } }),
-            await prisma.loggingActivity.count(),
-        ];
-        const before = await counts();
+        const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { transit_days: 35 }));
 
-        const created = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { shipped_on: "2027-03-01", eta_date: "2027-09-09" }));
-        const updated = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { eta_date: "2027-09-09", note: "Ubah" }));
-
-        expect([created.status, updated.status]).toEqual([422, 422]);
-        // No shipment row, no change journal row, and no activity row: the refused requests wrote nothing.
-        expect(await counts()).toEqual(before);
+        expect(response.status).toBe(201);
         const [row] = await stored(po);
-        expect([row!.revision, text(row!.eta_date)]).toEqual([1, "2027-01-11"]);
+        expect(row!.transit_days).toBe(35);
+        expect(row!.shipped_on).not.toBeNull();
+        expect(row!.eta_date!.getTime() - row!.shipped_on!.getTime()).toBe(35 * DAY_MS);
+        const journal = await prisma.purchaseTrackingChange.findFirstOrThrow({ where: { po_id: po.po_id, target: "SHIPMENT" } });
+        expect(journal.after).toMatchObject({ transit_days: 35, eta_date: text(row!.eta_date) });
+    });
+
+    test("a body with eta_date answers 422 and stores nothing (T40)", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const created = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { eta_date: "2027-09-09" }));
+
+        expect(created.status).toBe(422);
+        expect(await stored(po)).toHaveLength(0);
+        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 
     test("zero days is valid: ETA equals the ship date", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { shipped_on: "2027-03-01", transit_days: 0 }));
+        const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { transit_days: 0 }));
 
         expect(response.status).toBe(201);
         const [row] = await stored(po);
-        expect([row!.transit_days, text(row!.eta_date)]).toEqual([0, "2027-03-01"]);
+        expect([row!.transit_days, text(row!.eta_date)]).toEqual([0, text(row!.shipped_on)]);
     });
 
     test("AC31: -1 and 366 days answer 422 at transit_days and add no shipment row", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
         for (const days of [-1, 366]) {
-            const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { shipped_on: "2027-03-01", transit_days: days }));
+            const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { transit_days: days }));
             expect([days, response.status]).toEqual([days, 422]);
             expect((await failure(response)).details).toEqual([expect.objectContaining({ path: ["transit_days"] })]);
         }
@@ -105,20 +96,9 @@ describe("create (AC30, AC31, AC43)", () => {
         expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 
-    test("AC43: 35 days without a ship date answers 422 at transit_days and stores nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
-
-        const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { transit_days: 35 }));
-
-        expect(response.status).toBe(422);
-        expect((await failure(response)).details).toEqual([expect.objectContaining({ path: ["transit_days"] })]);
-        expect(await stored(po)).toHaveLength(0);
-        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(0);
-    });
-
     test("the replay hash covers transit_days: the same key with other days answers 409", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
-        const base = createBody(po, { shipped_on: "2027-03-01", transit_days: 35 });
+        const base = createBody(po, { transit_days: 35 });
 
         expect((await save("POST", `/${po.po_slug}/shipments`, base)).status).toBe(201);
         expect((await save("POST", `/${po.po_slug}/shipments`, base)).status).toBe(200);
@@ -134,70 +114,45 @@ describe("update (BR26 matrix, BR27)", () => {
     test("a PATCH without transit_days keeps the days and the ETA", async () => {
         const { po, shipment } = await seedWithDays();
 
-        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(shipment.revision, { reference: "BL-1" }));
+        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { reference: "BL-1" }));
 
         expect(response.status).toBe(200);
         const [row] = await stored(po);
-        expect([row!.reference, row!.transit_days, text(row!.eta_date)]).toEqual(["BL-1", 35, "2027-04-05"]);
+        expect([row!.reference, row!.transit_days, text(row!.shipped_on), text(row!.eta_date)]).toEqual(["BL-1", 35, "2027-03-01", "2027-04-05"]);
     });
 
-    test("a changed ship date recomputes the ETA with the stored days", async () => {
+    test("changed days recompute the ETA from the stored ship date, which never changes", async () => {
         const { po, shipment } = await seedWithDays();
 
-        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchBody(shipment.revision, { shipped_on: "2027-03-10", note: "Kapal mundur" }));
+        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { transit_days: 10, note: "Rute lebih cepat" }));
 
         expect(response.status).toBe(200);
         const [row] = await stored(po);
-        expect([row!.transit_days, text(row!.shipped_on), text(row!.eta_date)]).toEqual([35, "2027-03-10", "2027-04-14"]);
+        expect([row!.transit_days, text(row!.shipped_on), text(row!.eta_date)]).toEqual([10, "2027-03-01", "2027-03-11"]);
     });
 
-    test("changed days recompute the ETA", async () => {
+    test("a body with shipped_on or eta_date answers 422 and changes nothing", async () => {
         const { po, shipment } = await seedWithDays();
 
-        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchBody(shipment.revision, { transit_days: 10, note: "Rute lebih cepat" }));
-
-        expect(response.status).toBe(200);
+        for (const field of [{ shipped_on: "2027-03-10" }, { shipped_on: null }, { eta_date: "2027-09-09" }]) {
+            const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { ...field, note: "Ubah" }));
+            expect([JSON.stringify(field), response.status]).toEqual([JSON.stringify(field), 422]);
+        }
         const [row] = await stored(po);
-        expect([row!.transit_days, text(row!.eta_date)]).toEqual([10, "2027-03-11"]);
+        expect([row!.revision, text(row!.shipped_on), text(row!.eta_date)]).toEqual([1, "2027-03-01", "2027-04-05"]);
     });
 
-    test("clearing the ship date with stored days answers 422 at transit_days and changes nothing", async () => {
+    test("transit_days null empties the ETA and keeps the ship date", async () => {
         const { po, shipment } = await seedWithDays();
 
-        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchBody(shipment.revision, { shipped_on: null, note: "Batal kirim" }));
-
-        expect(response.status).toBe(422);
-        expect((await failure(response)).details).toEqual([expect.objectContaining({ path: ["transit_days"], message: "Isi Tanggal Kirim terlebih dahulu." })]);
-        const [row] = await stored(po);
-        expect([row!.revision, row!.transit_days, text(row!.shipped_on), text(row!.eta_date)]).toEqual([1, 35, "2027-03-01", "2027-04-05"]);
-    });
-
-    test("clearing the ship date and the days together empties the ETA", async () => {
-        const { po, shipment } = await seedWithDays();
-
-        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchBody(shipment.revision, { shipped_on: null, transit_days: null, note: "Batal kirim" }));
-
-        expect(response.status).toBe(200);
-        const [row] = await stored(po);
-        expect([row!.transit_days, row!.shipped_on, row!.eta_date]).toEqual([null, null, null]);
-    });
-
-    test("transit_days null with a ship date empties the ETA", async () => {
-        const { po, shipment } = await seedWithDays();
-
-        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchBody(shipment.revision, { transit_days: null, note: "Hari transit dihapus" }));
+        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { transit_days: null, note: "Hari transit dihapus" }));
 
         expect(response.status).toBe(200);
         const [row] = await stored(po);
         expect([row!.transit_days, text(row!.shipped_on), row!.eta_date]).toEqual([null, "2027-03-01", null]);
     });
 
-    test("days without a stored or sent ship date answer 422 at transit_days (AC43 on update)", async () => {
+    test("days on a legacy shipment without a ship date answer 422 at transit_days", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 10 }] });
 
@@ -213,12 +168,11 @@ describe("update (BR26 matrix, BR27)", () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await seedShipment(po, { shipped_on: day("2027-01-01"), eta_date: day("2027-01-11"), items: [{ index: 0, qty: 10 }] });
 
-        const reference = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { reference: "BL-9" }));
-        const moved = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(2, { shipped_on: "2027-01-03", note: "Tanggal kirim bergeser" }));
+        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { reference: "BL-9" }));
 
-        expect([reference.status, moved.status]).toEqual([200, 200]);
+        expect(response.status).toBe(200);
         const [row] = await stored(po);
-        expect([row!.transit_days, text(row!.shipped_on), text(row!.eta_date)]).toEqual([null, "2027-01-03", "2027-01-11"]);
+        expect([row!.transit_days, text(row!.shipped_on), text(row!.eta_date)]).toEqual([null, "2027-01-01", "2027-01-11"]);
     });
 
     test("BR27: a legacy row takes days and gets the computed ETA", async () => {
@@ -235,7 +189,7 @@ describe("update (BR26 matrix, BR27)", () => {
     test("a changed ETA that was set before still needs a note (BR12)", async () => {
         const { po, shipment } = await seedWithDays();
 
-        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(shipment.revision, { transit_days: 10 }));
+        const response = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { transit_days: 10 }));
 
         expect(response.status).toBe(422);
         expect((await failure(response)).details).toEqual([expect.objectContaining({ path: ["note"] })]);

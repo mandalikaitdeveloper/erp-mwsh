@@ -267,7 +267,7 @@ Out of scope:
 | AC48 | BR34 | Given a shipment saved before the release with a stored ETA 2027-01-11, no transit days, and an ATA 2027-01-10, when PO Delivery opens, then it shows `Lebih cepat 1 hari` | `/purchase/delivery` | service test + FE UI test |
 | AC49 | BR35 | Given an item auto-started by a payment on 2027-03-05, when Purchasing opens the production dialog, then `Mulai Produksi` shows 05/03/2027 as text with no date input, and typing 30 days shows `Estimasi Selesai` 04/04/2027 | `/purchase/tracking/$poSlug`, `/purchase/tracking` | FE UI test + QA black box |
 | AC50 | BR35 | Given an item without a production start, when Purchasing saves 30 days on 2027-03-10, then the start and the actual start are 2027-03-10 and the ETA is 2027-04-09 | - | service test |
-| AC51 | BR35 | Given an item in production with ETA 2027-04-04, when Purchasing presses `Tandai Selesai` on 2027-04-07, then the ATA is 2027-04-07, the stage is `Siap kirim`, and the status shows `Terlambat 3 hari`; `Batalkan Selesai` clears the ATA | `/purchase/tracking/$poSlug` | service test + FE UI test + QA black box |
+| AC51 | BR35 | Given an item in production with ETA 2027-04-04, when Purchasing presses `Tandai Selesai` on 2027-04-07, then the ATA is 2027-04-07, the stage is `Siap kirim`, and the status shows `Terlambat 3 hari`; `Batalkan Selesai` clears the ATA and sets the stage back to `Diproduksi supplier` (dates are the Asia/Jakarta action day; tests freeze the clock) | `/purchase/tracking/$poSlug` | service test + FE UI test + QA black box |
 | AC52 | BR35 | Given a production or shipment request with a start, actual, or ship date in the body, then 422 and nothing is stored | - | route test |
 | AC53 | BR35 | Given Purchasing adds a shipment on 2027-03-01 with 35 days, then the ship date is 2027-03-01, the ETA 2027-04-05, and the sheet has no date input; editing the days later keeps the ship date | `/purchase/tracking/$poSlug` | service test + FE UI test + QA black box |
 
@@ -332,7 +332,9 @@ QA scope: report needed: black box AC1–AC53 (S1 adds AC1b, AC3b, AC8b, AC15b),
 - Q: Production actual → A: "langsung saja Lama produksi, lalu untuk aktual … tinggal klik kalau oh ini sudah selesai": one action
   `Tandai Selesai` sets ATA = today.
 - Q: Shipment ship date → A: automatic, the day the shipment is saved ("Otomatis hari ini saat simpan").
-- ASSUMPTION A21: `Batalkan Selesai` clears a wrong `Tandai Selesai`; on a completed PO it needs the correction reason like any correction.
+- ASSUMPTION A21: `Batalkan Selesai` clears a wrong `Tandai Selesai` and sets the stage back to `Diproduksi supplier` (IN_PRODUCTION); on a
+  completed PO it needs the correction reason like any correction.
+- Every "today" of BR35 is the Asia/Jakarta day of the action; tests freeze the clock so the AC dates hold (DESIGN review S3-B F3, F4).
 - ASSUMPTION A22: `Tandai Selesai` sets the stage `Siap kirim` (READY_TO_SHIP) when the stage is earlier.
 - ASSUMPTION A23: an item without a payment start gets the start on the first save that sets the days (today).
 - ASSUMPTION A24: every new shipment is shipped on its save day; a planned shipment without a ship date is no longer created. Rows saved
