@@ -175,7 +175,7 @@ describe("tracking.service writes", () => {
 
     test("updateShipment PATCHes multipart with the given payload and no file part when none is chosen", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
-        const payload = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01", note: "Mundur" };
+        const payload = { idempotency_key: KEY, expected_revision: 1, transit_days: 19, note: "Mundur" };
         const result = await trackingService.updateShipment("po-a", "ship-a", { payload, sj_files: [], packing_list_files: [] });
         const [path, init] = calls()[0] as [string, { method: string; formData: FormData }];
         expect(calls()).toHaveLength(1);
@@ -204,7 +204,7 @@ describe("tracking.service writes", () => {
         const guard = () => true;
         apiFetchMock.mockResolvedValueOnce(shipment()).mockResolvedValueOnce(shipment({ revision: 2 }));
         const createPayload = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "item-a", quantity: 40 }] };
-        const updatePayload = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
+        const updatePayload = { idempotency_key: KEY, expected_revision: 1, transit_days: 19 };
         await trackingService.createShipment("po-a", { payload: createPayload, sj_files: [], packing_list_files: [] }, guard);
         await trackingService.updateShipment("po-a", "ship-a", { payload: updatePayload, sj_files: [], packing_list_files: [] }, guard);
         expect(calls()).toEqual([
@@ -246,7 +246,7 @@ describe("tracking.service writes", () => {
     test("a cleared ETA is serialized as null in the payload part at the service boundary", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
         await trackingService.updateShipment("po-a", "ship-a", {
-            payload: { idempotency_key: KEY, expected_revision: 1, eta_date: null },
+            payload: { idempotency_key: KEY, expected_revision: 1, transit_days: null },
             sj_files: [],
             packing_list_files: [],
         });
@@ -255,7 +255,7 @@ describe("tracking.service writes", () => {
         expect(path).toBe("/purchase/tracking/po-a/shipments/ship-a");
         expect(Object.keys(init).sort()).toEqual(["formData", "method", "throwOnUnknownOutcome"]);
         expect(init.method).toBe("PATCH");
-        expect(JSON.parse(String(init.formData.get("payload")))).toEqual({ idempotency_key: KEY, expected_revision: 1, eta_date: null });
+        expect(JSON.parse(String(init.formData.get("payload")))).toEqual({ idempotency_key: KEY, expected_revision: 1, transit_days: null });
     });
 
     test("a cleared production date is serialized as null in the request body at the service boundary", async () => {
