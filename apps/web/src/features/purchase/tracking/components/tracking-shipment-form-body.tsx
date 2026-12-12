@@ -24,6 +24,7 @@ import {
     changesExistingDate,
     shipmentEtaView,
     shipmentShipDay,
+    shipmentTransitDaysAvailable,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
@@ -327,16 +328,23 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                                     {isNew ? `Hari ini (${formatTrackingDay(shipDay)})` : shipDay === "" ? "—" : formatTrackingDay(shipDay)}
                                 </p>
                             </div>
-                            <InputForm
-                                control={form.control}
-                                name="transit_days"
-                                label="Lama Pengiriman (hari)"
-                                inputMode="numeric"
-                                maxLength={3}
-                                disabled={received}
-                                aria-invalid={form.formState.errors.transit_days ? true : undefined}
-                                error={form.formState.errors.transit_days}
-                            />
+                            {shipmentTransitDaysAvailable(base.shipment) ? (
+                                <InputForm
+                                    control={form.control}
+                                    name="transit_days"
+                                    label="Lama Pengiriman (hari)"
+                                    inputMode="numeric"
+                                    maxLength={3}
+                                    disabled={received}
+                                    aria-invalid={form.formState.errors.transit_days ? true : undefined}
+                                    error={form.formState.errors.transit_days}
+                                />
+                            ) : (
+                                <div className="space-y-1.5">
+                                    <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">Lama Pengiriman (hari)</span>
+                                    <p className="text-sm text-muted-foreground">Pengiriman lama tanpa tanggal kirim: lama pengiriman tidak dapat diisi.</p>
+                                </div>
+                            )}
                             <div className="space-y-1.5">
                                 <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">ETA</span>
                                 <p data-testid="shipment-eta" className="flex h-9 items-center text-sm tabular-nums">

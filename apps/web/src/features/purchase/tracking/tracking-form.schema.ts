@@ -173,6 +173,14 @@ export function shipmentShipDay(saved: ResponsePurchaseTrackingShipmentDTO | nul
 }
 
 /**
+ * A saved shipment without a ship date (old data) can never get transit days: the server refuses them (BR35). The form
+ * hides the input and the update request never sends the days for it.
+ */
+export function shipmentTransitDaysAvailable(saved: ResponsePurchaseTrackingShipmentDTO | null): boolean {
+    return saved === null || shipmentShipDay(saved) !== "";
+}
+
+/**
  * The ETA the form shows (read-only): the ship date plus the typed days. A shipment saved before the release has no
  * transit days: while the days stay empty, its stored ETA shows as old data (BR27).
  */
@@ -434,7 +442,7 @@ export function shipmentFormToUpdateRequest(
     // saved shipment without days (old data) that the user leaves alone sends nothing.
     const transitDays = parseTransitDays(values.transit_days);
     const savedDays = saved.transit_days ?? null;
-    if (transitDays !== savedDays && (transitDays !== null || savedDays !== null)) changes.transit_days = transitDays;
+    if (shipmentTransitDaysAvailable(saved) && transitDays !== savedDays && (transitDays !== null || savedDays !== null)) changes.transit_days = transitDays;
     const sjNumber = trimmed(values.sj_number);
     if (sjNumber !== (saved.sj_number ?? null)) changes.sj_number = sjNumber;
     const destination = values.destination_warehouse_slug.trim();
