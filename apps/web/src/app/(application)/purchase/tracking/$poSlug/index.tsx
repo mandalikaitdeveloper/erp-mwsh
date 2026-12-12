@@ -4,7 +4,7 @@ import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tr
 import { TRACKING_REVALIDATE, isTrackingWithheld, loadTrackingRoute, trackingPoSubject, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { useTrackingListSearch } from "@/features/purchase/tracking/use.tracking";
-import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
+import { parseTrackingDetailSearch } from "@/features/purchase/tracking/tracking-search";
 
 function TrackingDetailPage() {
     const { poSlug } = Route.useParams();
@@ -14,8 +14,8 @@ function TrackingDetailPage() {
 }
 
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/")({
-    // The list search of the visit travels with the PO, so "Kembali ke daftar" restores tab, filters and page.
-    validateSearch: parseTrackingSearch,
+    // The list search of the visit travels with the PO, so "Kembali ke daftar" restores tab and filters.
+    validateSearch: parseTrackingDetailSearch,
     loader: async ({ context, params }) => {
         const scope = trackingAuthScopeFromStore(context.store);
         if (scope === "") return;

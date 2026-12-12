@@ -116,6 +116,15 @@ describe("shipment card steps and ATA (AC2, AC21)", () => {
         expect(screen.getByText("Catatan: Kapal ditunda supplier")).toBeTruthy();
     });
 
+    test("shows the transit days beside the ETA, and a dash when they are empty (BR26)", () => {
+        shipmentsData = { items: [OPEN, parse({ slug: "old", reference: "S-OLD", transit_days: null })], total: 2, page: 1, take: 10 };
+        view(WITH_QC);
+        expect(within(screen.getByRole("article", { name: "Pengiriman SJ-OASE-0001" })).getByText("13 hari")).toBeTruthy();
+        const legacy = within(screen.getByRole("article", { name: "Pengiriman S-OLD" }));
+        expect(legacy.getByText("Lama Kirim")).toBeTruthy();
+        expect(legacy.queryByText(/hari$/)).toBeNull();
+    });
+
     test("uses semantic tones for shipment status, overdue and a missing ETA", () => {
         shipmentsData = {
             items: [parse({ slug: "overdue", reference: "S-4", is_shipped: true, overdue_days: 4, missing_eta: true }), parse({ slug: "ns", reference: "S-5", is_shipped: false, shipped_on: null })],

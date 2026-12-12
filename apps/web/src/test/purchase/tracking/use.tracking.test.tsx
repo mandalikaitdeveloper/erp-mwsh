@@ -20,8 +20,12 @@ const setProductionMock = vi.fn();
 const createShipmentMock = vi.fn();
 const updateShipmentMock = vi.fn();
 const setRemarkMock = vi.fn();
+const productionItemsMock = vi.fn();
+const deliveriesMock = vi.fn();
 
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
+    productionItems: (...args: unknown[]) => productionItemsMock(...args),
+    deliveries: (...args: unknown[]) => deliveriesMock(...args),
     list: (...args: unknown[]) => listMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     shipments: (...args: unknown[]) => shipmentsMock(...args),
@@ -43,8 +47,10 @@ import {
     useFormTrackingShipment,
     useRefreshTracking,
     useTrackingChanges,
+    useTrackingDeliveryFeed,
     useTrackingDetail,
-    useTrackingList,
+    useTrackingHistoryFeed,
+    useTrackingProductionFeed,
     useTrackingShipment,
     useTrackingShipments,
 } from "@/features/purchase/tracking/use.tracking";
@@ -67,6 +73,25 @@ function wrapper({ children }: { children: ReactNode }) {
 
 const ACTIVE = { tab: "active" as const, page: 1, take: 25 };
 const page = (slug: string) => ({ items: [{ slug }], total: 1, page: 1, take: 25, query: ACTIVE });
+
+// The paged worklist is the history feed since S3 (the held-PO rule moved onto the three feeds). The tests below keep their
+// "page 1" and "page 2" as two feed queries of one page each: each old page is the feed with its own search text, and
+// `tab: "history"` is the feed filtered by a status.
+type WorklistPage = { tab?: string; page?: number; take?: number };
+const feedQueryOf = (query: WorklistPage) => ({
+    tab: "history" as const,
+    search: `PO-${query.page ?? 1}`,
+    ...(query.tab === "history" ? { status: "CANCELLED" as const } : {}),
+});
+const listFeed = (scope: string, query: WorklistPage, current?: () => string) => trackingQueries.historyFeed(scope, feedQueryOf(query), current);
+const listKey = (scope: string, query: WorklistPage) => purchaseTrackingKeys.historyFeed(scope, feedQueryOf(query));
+/** The first page of the feed, as the worklist hook used to return it (rows without the held POs, the server total). */
+function useWorklist(query: WorklistPage) {
+    const result = useTrackingHistoryFeed(feedQueryOf(query));
+    return { ...result, data: result.data?.pages[0] };
+}
+const slugsOf = (key: readonly unknown[]) =>
+    queryClient.getQueryData<{ pages: { items: { slug: string }[] }[] }>(key)?.pages.flatMap((entry) => entry.items.map((row) => row.slug));
 const KEY_PATTERN = /^[0-9a-f-]{36}$/;
 // A shipment write sends `{ payload, sj_files, packing_list_files }`; the other writes send the body itself.
 const keysOf = (mock: ReturnType<typeof vi.fn>, index: number) =>
@@ -79,7 +104,7 @@ beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     store = createStore();
     store.set(currentUserAtom, user("a"));
-    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock, setRemarkMock]) mock.mockReset();
+    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock, setRemarkMock, productionItemsMock, deliveriesMock]) mock.mockReset();
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
@@ -91,12 +116,12 @@ afterEach(() => {
 });
 
 describe("tracking read hooks", () => {
-    test("useTrackingList sends the exact query once", async () => {
+    test("the history feed sends the exact query once", async () => {
         listMock.mockResolvedValueOnce(page("po-a"));
-        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const { result } = renderHook(() => useWorklist(ACTIVE), { wrapper });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         // Every read carries the identity guard of its key (a late 401 cannot refresh or end another identity's session).
-        expect(listMock.mock.calls).toEqual([[ACTIVE, expect.any(Function)]]);
+        expect(listMock.mock.calls).toEqual([[{ tab: "history", search: "PO-1", page: 1, take: 50 }, expect.any(Function)]]);
     });
 
     test("detail, shipments and changes read by PO slug", async () => {
@@ -123,7 +148,7 @@ describe("tracking read hooks", () => {
 
     test("runs no query without a session", () => {
         store.set(currentUserAtom, null);
-        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const { result } = renderHook(() => useWorklist(ACTIVE), { wrapper });
         expect(result.current.fetchStatus).toBe("idle");
         expect(listMock).not.toHaveBeenCalled();
     });
@@ -165,7 +190,7 @@ describe("the worklist rows of a PO with uncertain access", () => {
         listMock.mockResolvedValue(rows("po-a", "po-b"));
         detailMock.mockResolvedValue({ slug: "po-a" });
         shipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
-        const list = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const list = renderHook(() => useWorklist(ACTIVE), { wrapper });
         const ship = renderHook(() => useTrackingShipment("po-a", "ship-a"), { wrapper });
         await waitFor(() => expect(list.result.current.data?.items.map((row) => row.slug)).toEqual(["po-a", "po-b"]));
         await waitFor(() => expect(ship.result.current.isSuccess).toBe(true));
@@ -197,14 +222,14 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         const pageB: QueryPurchaseTrackingDTO = { ...ACTIVE, page: 2 };
         const rows = (page: number, ...slugs: string[]) => ({ items: slugs.map((slug) => ({ slug })), total: 40, page, take: 25, query: page === 1 ? pageA : pageB });
         listMock.mockResolvedValueOnce(rows(1, "po-x"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageA, current), retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageA, current), retry: false });
         listMock.mockResolvedValueOnce(rows(2, "po-y"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageB, current), retry: false });
 
         // A is accepted (its answer lists po-a) and its commit waits.
         let release: () => void = () => undefined;
         const gate = new Promise<void>((resolve) => { release = resolve; });
-        const optionsA = trackingQueries.list(scope, pageA, current);
+        const optionsA = listFeed(scope, pageA, current);
         const gatedA = {
             ...optionsA,
             queryFn: async (context: QueryFunctionContext) => {
@@ -214,24 +239,24 @@ describe("the worklist observer after a stale commit (exact order)", () => {
             },
         };
         listMock.mockResolvedValueOnce(rows(1, "po-a"));
-        const refetchA = queryClient.query({ ...gatedA, staleTime: 0, retry: false });
+        const refetchA = queryClient.infiniteQuery({ ...gatedA, staleTime: 0, retry: false });
         await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
 
         // The PO is denied (ambiguous shipment 404), then B succeeds first.
         shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
         await queryClient.query({ ...trackingQueries.shipment(scope, "po-a", "ship-x", current), retry: false }).catch(() => undefined);
         listMock.mockResolvedValueOnce(rows(2, "po-z"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), staleTime: 0, retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageB, current), staleTime: 0, retry: false });
 
         // A commits its old row after both.
         release();
         await refetchA.catch(() => undefined);
-        expect(queryClient.getQueryData<{ items: { slug: string }[] }>(purchaseTrackingKeys.list(scope, pageA))?.items.map((row) => row.slug)).toEqual(["po-a"]);
+        expect(slugsOf(listKey(scope, pageA))).toEqual(["po-a"]);
 
         // The observer of A mounts and revalidates; the answer is held back so the pending state can be checked.
         let failRevalidation: (error: unknown) => void = () => undefined;
         listMock.mockImplementation(() => new Promise<never>((_resolve, reject) => { failRevalidation = reject; }));
-        const { result } = renderHook(() => useTrackingList(pageA), { wrapper });
+        const { result } = renderHook(() => useWorklist(pageA), { wrapper });
         await waitFor(() => expect(listMock).toHaveBeenCalledTimes(5));
         // While the revalidation is pending the old row is already hidden.
         expect(result.current.isError).toBe(false);
@@ -252,9 +277,9 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         const pageB: QueryPurchaseTrackingDTO = { ...ACTIVE, page: 2 };
         const rows = (page: number, ...slugs: string[]) => ({ items: slugs.map((slug) => ({ slug })), total: 40, page, take: 25, query: page === 1 ? pageA : pageB });
         listMock.mockResolvedValueOnce(rows(1, "po-x"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageA, current), retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageA, current), retry: false });
         listMock.mockResolvedValueOnce(rows(2, "po-y"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageB, current), retry: false });
 
         // The denial arrives in the commit of A's answer: the cache write of A is pending (the query function has returned), and
         // the denial moves the epoch, holds the PO and invalidates the active pages, which starts the replacement fetch of A.
@@ -262,10 +287,10 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         // builds its options from `trackingQueries.list`; the spy adds the commit hook and an immediate revalidation, and
         // returns the data unchanged.
         let armed = true;
-        const realList = trackingQueries.list;
-        const listSpy = vi.spyOn(trackingQueries, "list").mockImplementation((...args) => {
-            const options = realList(...args);
-            if (args[1].page !== 1) return options;
+        const realFeed = trackingQueries.historyFeed;
+        const listSpy = vi.spyOn(trackingQueries, "historyFeed").mockImplementation((...args) => {
+            const options = realFeed(...args);
+            if (args[1].search !== "PO-1") return options;
             return {
                 ...options,
                 ...TRACKING_REVALIDATE,
@@ -276,7 +301,7 @@ describe("the worklist observer after a stale commit (exact order)", () => {
                         const key = trackingDeniedKey(scope, trackingListSubject);
                         const list = queryClient.getQueryData<{ denied: boolean; suspect: boolean; epoch: number; held?: string[] }>(key) ?? { denied: false, suspect: false, epoch: 0 };
                         queryClient.setQueryData(key, { ...list, epoch: list.epoch + 1, held: ["po-a"] });
-                        void queryClient.invalidateQueries({ queryKey: [...purchaseTrackingKeys.all, scope, "list"], refetchType: "active" });
+                        void queryClient.invalidateQueries({ queryKey: [...purchaseTrackingKeys.all, scope, "history-feed"], refetchType: "active" });
                     }
                     return data;
                 },
@@ -286,19 +311,19 @@ describe("the worklist observer after a stale commit (exact order)", () => {
             let failReplacement: (error: unknown) => void = () => undefined;
             listMock.mockResolvedValueOnce(rows(1, "po-a"));
             listMock.mockImplementationOnce(() => new Promise<never>((_resolve, reject) => { failReplacement = reject; }));
-            const { result } = renderHook(() => useTrackingList(pageA), { wrapper });
+            const { result } = renderHook(() => useWorklist(pageA), { wrapper });
             await waitFor(() => expect(listMock).toHaveBeenCalledTimes(4));
             await waitFor(() => expect(queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held).toEqual(["po-a"]));
 
             // The stale answer of A was committed after the denial: it carries po-a and must not count as fresh.
-            const keyA = purchaseTrackingKeys.list(scope, pageA);
-            expect(queryClient.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+            const keyA = listKey(scope, pageA);
+            expect(slugsOf(keyA)).toEqual(["po-a"]);
             expect(queryClient.getQueryState(keyA)?.isInvalidated).toBe(true);
             expect(result.current.data?.items.map((row) => row.slug) ?? []).not.toContain("po-a");
 
             // B succeeds: nothing is released over A's stale row, and the screen still hides it while the replacement is pending.
             listMock.mockResolvedValueOnce(rows(2, "po-z"));
-            await queryClient.query({ ...realList(scope, pageB, current), staleTime: 0, retry: false });
+            await queryClient.infiniteQuery({ ...realFeed(scope, feedQueryOf(pageB), current), staleTime: 0, retry: false });
             expect(queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held).toEqual(["po-a"]);
             expect(listMock).toHaveBeenCalledTimes(5);
             expect(result.current.isError).toBe(false);
@@ -326,14 +351,14 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         const rows = (page: number, ...slugs: string[]) => ({ items: slugs.map((slug) => ({ slug })), total: 40, page, take: 25, query: page === 1 ? pageA : pageB });
         const heldNow = () => queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held;
         listMock.mockResolvedValueOnce(rows(1, "po-x"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageA, current), retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageA, current), retry: false });
         listMock.mockResolvedValueOnce(rows(2, "po-a", "po-y"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageB, current), retry: false });
 
         // A is accepted before the denial (its answer lacks po-a) and its commit waits.
         let release: () => void = () => undefined;
         const gate = new Promise<void>((resolve) => { release = resolve; });
-        const optionsA = trackingQueries.list(scope, pageA, current);
+        const optionsA = listFeed(scope, pageA, current);
         const gatedA = {
             ...optionsA,
             queryFn: async (context: QueryFunctionContext) => {
@@ -343,7 +368,7 @@ describe("the worklist observer after a stale commit (exact order)", () => {
             },
         };
         listMock.mockResolvedValueOnce(rows(1, "po-x"));
-        const refetchA = queryClient.query({ ...gatedA, staleTime: 0, retry: false });
+        const refetchA = queryClient.infiniteQuery({ ...gatedA, staleTime: 0, retry: false });
         await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
 
         // The PO is denied (ambiguous shipment 404) and held while the older A is pending.
@@ -355,14 +380,14 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         // revalidation is held back so that the answer can be given later.
         let answerB: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise((resolve) => { answerB = resolve; }));
-        const { result } = renderHook(() => useTrackingList(pageB), { wrapper });
+        const { result } = renderHook(() => useWorklist(pageB), { wrapper });
         await waitFor(() => expect(listMock).toHaveBeenCalledTimes(4));
         expect(result.current.data?.items.map((row) => row.slug)).toEqual(["po-y"]);
         expect(result.current.uncertain).toBe(true);
 
         // B answers with po-a (authorized): the older A still blocks the release, so the row stays hidden.
         await act(async () => { answerB(rows(2, "po-a", "po-y")); });
-        await waitFor(() => expect(queryClient.getQueryState(purchaseTrackingKeys.list(scope, pageB))?.isInvalidated).toBe(false));
+        await waitFor(() => expect(queryClient.getQueryState(listKey(scope, pageB))?.isInvalidated).toBe(false));
         expect(heldNow()).toEqual(["po-a"]);
         expect(result.current.data?.items.map((row) => row.slug)).toEqual(["po-y"]);
 
@@ -376,7 +401,7 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         // A revalidation of A fails with this exact 503: the row stays visible and the error is not swallowed.
         const unavailable = new ApiClientError(503, "x");
         listMock.mockRejectedValueOnce(unavailable);
-        await expect(queryClient.query({ ...trackingQueries.list(scope, pageA, current), staleTime: 0, retry: false })).rejects.toBe(unavailable);
+        await expect(queryClient.infiniteQuery({ ...listFeed(scope, pageA, current), staleTime: 0, retry: false })).rejects.toBe(unavailable);
         expect(heldNow()).toEqual([]);
         expect(result.current.data?.items.map((row) => row.slug)).toEqual(["po-a", "po-y"]);
         expect(listMock).toHaveBeenCalledTimes(5);
@@ -390,9 +415,9 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         const rows = (page: number, ...slugs: string[]) => ({ items: slugs.map((slug) => ({ slug })), total: 40, page, take: 25, query: page === 1 ? pageA : pageB });
         const heldNow = () => queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held;
         listMock.mockResolvedValueOnce(rows(1, "po-x"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageA, current), retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageA, current), retry: false });
         listMock.mockResolvedValueOnce(rows(2, "po-y"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageB, current), retry: false });
 
         // Two POs are held (the cached pages do not list them).
         const key = trackingDeniedKey(scope, trackingListSubject);
@@ -401,12 +426,12 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         // A fresh fetch of A (started after the decision, so it carries the current epoch) is pending and then fails.
         let failA: (error: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise<never>((_resolve, reject) => { failA = reject; }));
-        const failing = queryClient.query({ ...trackingQueries.list(scope, pageA, current), staleTime: 0, retry: false }).catch(() => undefined);
+        const failing = queryClient.infiniteQuery({ ...listFeed(scope, pageA, current), staleTime: 0, retry: false }).catch(() => undefined);
         await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
 
         // B answers with po-b, authorized: it is released although A's fetch is still pending, and po-a stays held.
         listMock.mockResolvedValueOnce(rows(2, "po-b"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), staleTime: 0, retry: false });
+        await queryClient.infiniteQuery({ ...listFeed(scope, pageB, current), staleTime: 0, retry: false });
         expect(heldNow()).toEqual([]);
         failA(new ApiClientError(503, "x"));
         await failing;
@@ -445,7 +470,7 @@ describe("an ambiguous shipment 404", () => {
 describe("account and act-as isolation (AC7, AC20)", () => {
     test("another account never reads the rows cached for the first account", async () => {
         listMock.mockResolvedValueOnce(page("po-of-a"));
-        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const { result } = renderHook(() => useWorklist(ACTIVE), { wrapper });
         await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-a"));
 
         listMock.mockResolvedValueOnce(page("po-of-b"));
@@ -468,7 +493,7 @@ describe("account and act-as isolation (AC7, AC20)", () => {
     test("a result that finishes after the identity changed is not shown to the new identity", async () => {
         let resolveOld: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
-        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const { result } = renderHook(() => useWorklist(ACTIVE), { wrapper });
         await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
 
         listMock.mockResolvedValueOnce(page("po-of-b"));
@@ -481,14 +506,14 @@ describe("account and act-as isolation (AC7, AC20)", () => {
 
     const SESSION = { id: "s1" } as never;
 
-    const listKeyOf = (scope: string) => purchaseTrackingKeys.list(scope, ACTIVE);
+    const listKeyOf = (scope: string) => listKey(scope, ACTIVE);
 
     test("beginning act-as from a populated scope hides the own rows at once, while the acted-as refetch is pending, and the new key owns the visible rows", async () => {
         listMock.mockResolvedValueOnce(page("po-of-own"));
-        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const { result } = renderHook(() => useWorklist(ACTIVE), { wrapper });
         await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-own"));
         const ownScope = trackingAuthScopeFromStore(store);
-        expect(queryClient.getQueryData(listKeyOf(ownScope))).toMatchObject({ items: [{ slug: "po-of-own" }] });
+        expect(queryClient.getQueryData(listKeyOf(ownScope))).toMatchObject({ pages: [{ items: [{ slug: "po-of-own" }] }] });
 
         let resolveTarget: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveTarget = resolve; }));
@@ -505,14 +530,14 @@ describe("account and act-as isolation (AC7, AC20)", () => {
 
         await act(async () => { resolveTarget(page("po-of-target")); });
         await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-target"));
-        expect(queryClient.getQueryData(listKeyOf(targetScope))).toMatchObject({ items: [{ slug: "po-of-target" }] });
+        expect(queryClient.getQueryData(listKeyOf(targetScope))).toMatchObject({ pages: [{ items: [{ slug: "po-of-target" }] }] });
     });
 
     test("ending act-as from a populated scope hides the acted-as rows at once, while the own refetch is pending, and the own key owns the visible rows", async () => {
         store.set(beginActAsAtom, { user: user("target"), token: "act-as-token", session: SESSION });
         const targetScope = trackingAuthScopeFromStore(store);
         listMock.mockResolvedValueOnce(page("po-of-target"));
-        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const { result } = renderHook(() => useWorklist(ACTIVE), { wrapper });
         await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-target"));
 
         let resolveOwn: (value: unknown) => void = () => undefined;
@@ -528,13 +553,13 @@ describe("account and act-as isolation (AC7, AC20)", () => {
 
         await act(async () => { resolveOwn(page("po-of-own")); });
         await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-own"));
-        expect(queryClient.getQueryData(listKeyOf(ownScope))).toMatchObject({ items: [{ slug: "po-of-own" }] });
+        expect(queryClient.getQueryData(listKeyOf(ownScope))).toMatchObject({ pages: [{ items: [{ slug: "po-of-own" }] }] });
     });
 
     test("a response of the previous identity that arrives late is not shown and is not cached under the new key", async () => {
         let resolveOwn: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveOwn = resolve; }));
-        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const { result } = renderHook(() => useWorklist(ACTIVE), { wrapper });
         await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
         listMock.mockResolvedValueOnce(page("po-of-target"));
         act(() => { store.set(beginActAsAtom, { user: user("target"), token: "act-as-token", session: SESSION }); });
@@ -545,7 +570,7 @@ describe("account and act-as isolation (AC7, AC20)", () => {
 
     test("a changed list filter or PO shows no rows of the previous request", async () => {
         listMock.mockResolvedValueOnce(page("active-po"));
-        const { result, rerender } = renderHook(({ query }) => useTrackingList(query), { wrapper, initialProps: { query: ACTIVE as QueryPurchaseTrackingDTO } });
+        const { result, rerender } = renderHook(({ query }) => useWorklist(query), { wrapper, initialProps: { query: ACTIVE as QueryPurchaseTrackingDTO } });
         await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("active-po"));
         listMock.mockImplementationOnce(() => new Promise(() => undefined));
         rerender({ query: { ...ACTIVE, tab: "history" as const } });
@@ -574,13 +599,13 @@ describe("re-entry after an external PO change (AC9, AC39)", () => {
 
     test("route entry revalidates the list inside the stale window", async () => {
         listMock.mockResolvedValueOnce(page("po-old"));
-        await queryClient.query({ ...trackingQueries.list(scopeNow(), ACTIVE), ...TRACKING_REVALIDATE });
-        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        await queryClient.infiniteQuery({ ...listFeed(scopeNow(), ACTIVE), ...TRACKING_REVALIDATE });
+        const { result } = renderHook(() => useWorklist(ACTIVE), { wrapper });
         expect(listMock).toHaveBeenCalledTimes(1);
         expect(result.current.data?.items[0]?.slug).toBe("po-old");
 
         listMock.mockResolvedValueOnce(page("po-returned-to-active"));
-        await act(async () => { await queryClient.query({ ...trackingQueries.list(scopeNow(), ACTIVE), ...TRACKING_REVALIDATE }); });
+        await act(async () => { await queryClient.infiniteQuery({ ...listFeed(scopeNow(), ACTIVE), ...TRACKING_REVALIDATE }); });
         await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-returned-to-active"));
         expect(listMock).toHaveBeenCalledTimes(2);
     });
@@ -594,8 +619,110 @@ describe("re-entry after an external PO change (AC9, AC39)", () => {
     });
 });
 
+describe("the three feeds hide the rows of a PO with uncertain access (F1)", () => {
+    type FeedRow = { slug?: string; po?: { slug: string }; po_item_slug?: string };
+    const cases = [
+        ["production", () => useTrackingProductionFeed({}), productionItemsMock, (slug: string): FeedRow => ({ po: { slug }, po_item_slug: `${slug}-item` })],
+        ["delivery", () => useTrackingDeliveryFeed({ tab: "all" }), deliveriesMock, (slug: string): FeedRow => ({ slug: `ship-${slug}`, po: { slug } })],
+        ["history", () => useTrackingHistoryFeed({ tab: "history" }), listMock, (slug: string): FeedRow => ({ slug })],
+    ] as const;
+
+    test.each(cases)("%s feed: the PO row is hidden while access is uncertain (the server total stays), and shown after a fresh authorized read", async (_name, hook, mock, rowOf) => {
+        const answer = { items: [rowOf("po-a"), rowOf("po-b")], total: 2, page: 1, take: 50 };
+        mock.mockResolvedValue(answer);
+        detailMock.mockResolvedValue({ slug: "po-a" });
+        shipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
+        // The three hooks return the same shape; the union of their page types is only noise for the test.
+        const feed = renderHook(hook as unknown as () => ReturnType<typeof useTrackingHistoryFeed>, { wrapper });
+        const ship = renderHook(() => useTrackingShipment("po-a", "ship-a"), { wrapper });
+        const poSlugs = () => (feed.result.current.data?.pages ?? []).flatMap((entry) => (entry.items as FeedRow[]).map((row) => row.po?.slug ?? row.slug));
+        await waitFor(() => expect(poSlugs()).toEqual(["po-a", "po-b"]));
+        await waitFor(() => expect(ship.result.current.isSuccess).toBe(true));
+
+        // The shipment answers 404 (ambiguous) and the revalidating feed read is still pending.
+        let resolveFeed: (value: unknown) => void = () => undefined;
+        mock.mockImplementationOnce(() => new Promise<never>((resolve) => { resolveFeed = (value) => resolve(value as never); }));
+        shipmentMock.mockRejectedValue(new ApiClientError(404, "x"));
+        await act(async () => { await ship.result.current.refetch(); });
+        await waitFor(() => expect(poSlugs()).toEqual(["po-b"]));
+        expect(feed.result.current.data?.pages[0]?.total).toBe(2);
+        expect(feed.result.current.uncertain).toBe(true);
+
+        // A feed read that started after the evidence confirms what the server shows.
+        await act(async () => { resolveFeed(answer); });
+        await waitFor(() => expect(poSlugs()).toEqual(["po-a", "po-b"]));
+        expect(feed.result.current.uncertain).toBe(false);
+    });
+
+    test("a terminal error of a feed hides every cached page, like the worklist did", async () => {
+        productionItemsMock.mockResolvedValueOnce({ items: [{ po: { slug: "po-a" }, po_item_slug: "i" }], total: 1, page: 1, take: 50 });
+        const feed = renderHook(() => useTrackingProductionFeed({}), { wrapper });
+        await waitFor(() => expect(feed.result.current.data?.pages).toHaveLength(1));
+        productionItemsMock.mockRejectedValueOnce(new ApiClientError(403, "x"));
+        await act(async () => { await feed.result.current.refetch(); });
+        await waitFor(() => expect(feed.result.current.isError).toBe(true));
+        expect(feed.result.current.data).toBeUndefined();
+    });
+});
+
+describe("S3 feed hooks (BR28, AC34)", () => {
+    const feedPage = (page: number, total: number) => ({ items: [{ po_item_slug: `item-${page}` }], total, page, take: 50 });
+
+    test("useTrackingProductionFeed reads page 1 with take 50, then page 2 on fetchNextPage (the sentinel), and no page 3 at the end", async () => {
+        productionItemsMock.mockResolvedValueOnce(feedPage(1, 120)).mockResolvedValueOnce(feedPage(2, 120));
+        const { result } = renderHook(() => useTrackingProductionFeed({ category: "LOCAL" }), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(productionItemsMock.mock.calls).toEqual([[{ category: "LOCAL", page: 1, take: 50 }, expect.any(Function)]]);
+        expect(result.current.hasNextPage).toBe(true);
+        // Query tracks the props a component reads: reading `data` first makes the second page re-render the hook.
+        expect(result.current.data?.pages).toHaveLength(1);
+        await act(async () => { await result.current.fetchNextPage(); });
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+        expect(productionItemsMock.mock.calls.map((call) => (call[0] as { page: number }).page)).toEqual([1, 2]);
+        expect(result.current.hasNextPage).toBe(true);
+    });
+
+    test("useTrackingProductionFeed has no next page when the first page holds every row", async () => {
+        productionItemsMock.mockResolvedValueOnce(feedPage(1, 30));
+        const { result } = renderHook(() => useTrackingProductionFeed({}), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.hasNextPage).toBe(false);
+    });
+
+    test("useTrackingDeliveryFeed sends the tab, and useTrackingHistoryFeed reads the history tab (infinite since S3)", async () => {
+        deliveriesMock.mockResolvedValueOnce(feedPage(1, 1));
+        listMock.mockResolvedValueOnce(feedPage(1, 1));
+        const delivery = renderHook(() => useTrackingDeliveryFeed({ tab: "all", search: "BL" }), { wrapper });
+        const history = renderHook(() => useTrackingHistoryFeed({ tab: "history", status: "CANCELLED" }), { wrapper });
+        await waitFor(() => expect(delivery.result.current.isSuccess && history.result.current.isSuccess).toBe(true));
+        expect(deliveriesMock.mock.calls).toEqual([[{ tab: "all", search: "BL", page: 1, take: 50 }, expect.any(Function)]]);
+        expect(listMock.mock.calls).toEqual([[{ tab: "history", status: "CANCELLED", page: 1, take: 50 }, expect.any(Function)]]);
+    });
+
+    test("a feed is read again for another identity: the account scope is part of the key", async () => {
+        productionItemsMock.mockResolvedValue(feedPage(1, 1));
+        const { result } = renderHook(() => useTrackingProductionFeed({}), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        const scopeA = trackingAuthScopeFromStore(store);
+        act(() => { store.set(currentUserAtom, user("b")); });
+        await waitFor(() => expect(productionItemsMock).toHaveBeenCalledTimes(2));
+        expect(trackingAuthScopeFromStore(store)).not.toBe(scopeA);
+        expect(queryClient.getQueryCache().findAll({ queryKey: ["purchase-tracking", scopeA, "production-items"] })).toHaveLength(1);
+    });
+
+    test("a production save invalidates the production feed, which loads again (AC36)", async () => {
+        productionItemsMock.mockResolvedValue(feedPage(1, 1));
+        setProductionMock.mockResolvedValueOnce({ revision: 1 });
+        const feed = renderHook(() => useTrackingProductionFeed({}), { wrapper });
+        await waitFor(() => expect(feed.result.current.isSuccess).toBe(true));
+        const save = renderHook(() => useFormTrackingProduction(), { wrapper });
+        await act(() => save.result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body: { expected_revision: 0, stage: "WAITING" as const } }));
+        await waitFor(() => expect(productionItemsMock).toHaveBeenCalledTimes(2));
+    });
+});
+
 describe("useFormTrackingProduction", () => {
-    const body = { expected_revision: 0, stage: "WAITING" as const };
+    const body ={ expected_revision: 0, stage: "WAITING" as const };
     const vars = { poSlug: "po-a", poItemSlug: "item-a", body };
 
     test("sends a lazily created key and invalidates all tracking queries on success", async () => {
@@ -780,7 +907,7 @@ describe("useFormTrackingShipment", () => {
 
     test("reads shipment refresh targets at commit time and invalidates other tracking queries without refetching them", async () => {
         listMock.mockResolvedValue(page("po-a"));
-        const list = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const list = renderHook(() => useWorklist(ACTIVE), { wrapper });
         const shipmentHook = renderHook(() => useShipmentHook("ship-a"), { wrapper });
         await waitFor(() => expect(list.result.current.isSuccess).toBe(true));
         await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
@@ -796,7 +923,7 @@ describe("useFormTrackingShipment", () => {
         expect(changesMock).toHaveBeenCalledTimes(2);
         expect(shipmentsMock).toHaveBeenCalledTimes(4);
         expect(listMock).toHaveBeenCalledTimes(1);
-        expect(queryClient.getQueryState(purchaseTrackingKeys.list(trackingAuthScopeFromStore(store), ACTIVE))?.isInvalidated).toBe(true);
+        expect(queryClient.getQueryState(listKey(trackingAuthScopeFromStore(store), ACTIVE))?.isInvalidated).toBe(true);
     });
 
     test("a confirmed edit reports fresh when the sheet closes (its shipment read unmounts) while the refresh runs", async () => {

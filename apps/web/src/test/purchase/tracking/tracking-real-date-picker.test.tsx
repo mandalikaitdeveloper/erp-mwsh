@@ -85,14 +85,15 @@ describe("real DatePickerForm", () => {
         expect(productionMutate.mock.calls[0]?.[0]).toMatchObject({ body: { actual_start_date: null } });
     });
 
-    test("clearing the ETA of a shipment sends null", async () => {
+    test("clearing the ship date and the transit days of a shipment sends null for both", async () => {
         render(<TrackingShipmentSheet open onOpenChange={() => {}} poSlug="po-a" shipmentSlug="ship-a" />, { store });
-        const eta = screen.getByText("ETA").closest("div") as HTMLElement;
-        fireEvent.click(within(eta).getByRole("button", { name: "Hapus tanggal" }));
-        // BR12: clearing an existing ETA is a change of it, so the note is required.
-        fireEvent.change(screen.getByLabelText(/Catatan/), { target: { value: "ETA belum pasti" } });
+        const shipped = screen.getByText("Tanggal Kirim").closest("div") as HTMLElement;
+        fireEvent.click(within(shipped).getByRole("button", { name: "Hapus tanggal" }));
+        fireEvent.change(screen.getByLabelText("Lama Pengiriman (hari)"), { target: { value: "" } });
+        // BR12: clearing an existing ship date and ETA is a change of them, so the note is required.
+        fireEvent.change(screen.getByLabelText(/Catatan/), { target: { value: "Jadwal belum pasti" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
-        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { eta_date: null, note: "ETA belum pasti" } });
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { shipped_on: null, transit_days: null, note: "Jadwal belum pasti" } });
     });
 });
