@@ -2,7 +2,7 @@
 
 Date: 2026-12-12 · Branch: `feature/purchase-termin-tracking-s3` · Plan: [2026-12-11-termin-tracking-s2-s3](../plans/2026-12-11-termin-tracking-s2-s3.md)
 Modules: [purchase/termin-tracking](../modules/purchase/termin-tracking/README.md), [purchase/tracking](../modules/purchase/tracking/README.md)
-Head commit: `e12d0b886` (final code; later commits add records only) · Team mode: team · QA holder: Mikael
+Head commit: `309dbbf3b` (final code: S3, the merge of S2, and Amendment S3-A; later commits add records only) · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: Mikael (QA), 2026-12-12
 
 ## Environment
@@ -16,8 +16,8 @@ Result: PASS · Sign-off: Mikael (QA), 2026-12-12
   accounts got a QA-only password that lives outside the repo. Redis 6384 index 12. Orca embedded browser at the user's pane width.
   Runner: Haiku subagent; the orchestrator checked the screenshots and re-ran L2 and the denial screens itself. No credential is in this report.
 - Never the production database.
-- This branch forks from the contract lock, not from S2: the production dialog with days (S2) is not on this branch until it merges
-  `main` after the S2 PR (plan N8).
+- Since 2026-12-12 this branch is stacked on S2 (merge `8d6b84824`, after the user saw the old dates dialog in this QA environment):
+  the production days of S2 are part of this branch and of the S3 PR until S2 merges.
 
 ## Black box
 
@@ -49,6 +49,12 @@ One case per AC clause (L268). Every automated case below ran green on the branc
 | BB22 | BR28 | main | Menu and tabs | `PO Tracking` and `PO Delivery`; tabs `Produksi`/`Riwayat` and `Dalam Perjalanan`/`Semua` | As expected | PASS | `W/purchase/tracking/tracking-menu.test.ts`; `W/purchase/tracking/tracking-list.test.tsx`; live L1, L5, L6 |
 | BB23 | ui.md | main | Back from a detail opened in PO Delivery | Returns to `/purchase/delivery` with the tab | As expected | PASS | `W/.../tracking-delivery-list.test.tsx` → "the PO number link carries the origin PO Delivery …"; live L5 (`/purchase/delivery?tab=all`) |
 | BB24 | ui.md | state | Loading, error, empty | Skeleton; error with `Coba lagi`; empty texts | As expected | PASS | `W/.../tracking-delivery-list.test.tsx` → "PO Delivery: states (DS-G06)"; `W/.../tracking-list.test.tsx` |
+| BB25 | AC46 | main | Production ETA 2027-04-04; ATA 04-07, 04-01, 04-04 | LATE 3, EARLY −3, ON_TIME | As expected | PASS | `S/purchase/tracking/tracking-arrival.test.ts` → "AC46: ATA 2027-04-07 is LATE 3, 2027-04-01 is EARLY -3, 2027-04-04 is ON_TIME"; `T/purchase/tracking/tracking.production-items.test.ts` → "AC46: production ETA 2027-04-04 against the ATA" |
+| BB26 | AC46 | screen | Finished rows in the list and the item table | "Selesai · Terlambat 3 hari" (warning), "Selesai · Lebih cepat 3 hari", "Selesai · Tepat waktu" (success) | As expected | PASS | `W/purchase/tracking/tracking-production-list.test.tsx`, `W/purchase/tracking/tracking-items-table.test.tsx` (one case per outcome); live R2, R3 |
+| BB27 | AC46 | negative | No ETA or no ATA | No finish status; only "Selesai" | As expected | PASS | `S/.../tracking-arrival.test.ts`; `T/.../tracking.production-items.test.ts` → "AC46: without an ETA, or without an ATA, there is no finish status"; `W/...` → "AC46: a finished row without a finish status (no ETA or no ATA) shows only Selesai" |
+| BB28 | AC47 | main | Shipment ETA 2027-04-05; ATA 04-03, 04-08, 04-05 | EARLY −2, LATE 3, ON_TIME | As expected | PASS | `S/.../tracking-arrival.test.ts` → "AC47: …"; `T/purchase/tracking/tracking.deliveries.test.ts` → "AC47: shipment ETA 2027-04-05 against the arrival date" |
+| BB29 | AC47 | screen | PO Delivery tab `Semua`; shipment card | Column `Ketepatan` with the label; card label | As expected | PASS | `W/purchase/tracking/tracking-delivery-list.test.tsx`, `W/purchase/tracking/tracking-shipments-section.test.tsx` (one case per outcome; "AC47: a shipment without an ATA shows -"); live R3, R4 |
+| BB30 | AC48 | boundary | Legacy shipment: ETA 2027-01-11, no transit days, ATA 2027-01-10 | "Lebih cepat 1 hari" | As expected | PASS | `S/.../tracking-arrival.test.ts`, `T/.../tracking.deliveries.test.ts` → "AC48: a legacy ETA without transit days still counts"; `W/.../tracking-delivery-list.test.tsx` → "AC48: a legacy shipment (ETA, no transit days) arrived one day earlier shows Lebih cepat 1 hari" |
 
 ## Live browser QA (2026-12-12)
 
@@ -61,6 +67,15 @@ One case per AC clause (L268). Every automated case below ran green on the branc
 | L5 | `PO Delivery` | Tab `Dalam Perjalanan` lists the shipment (35 hari, ETA, ATA -, `Dalam Perjalanan`); `Semua` too; back from the detail returns to PO Delivery | As expected (`/purchase/delivery?tab=all`) | PASS |
 | L6 | Tab `Riwayat` | Per-PO history list | 39 rows of completed PO | PASS |
 | L7 | Account without tracking read | No menu entries; `/purchase/delivery` denied | As expected | PASS |
+Rerun after the S2 merge and Amendment S3-A (head `309dbbf3b`; the QA clone got one arrived shipment for PO-202611-0014: shipped
+01/11/2026, 35 days, ETA 06/12/2026, ATA 04/12/2026, set by SQL in the clone only):
+
+| ID | Steps | Expected | Actual | Result |
+|---|---|---|---|---|
+| R1 | `Ubah Progres` on PO-202611-0014 | Days form of S2: `Mulai Produksi`, `Lama Produksi (hari)`, read-only `Estimasi Selesai` (no date picker) | As expected (the actual dates keep the module wording "(supplier)") | PASS |
+| R2 | Start 01/11/2026, 30 days (estimate 01/12/2026), actual finish 04/12/2026; save | List row "Selesai · Terlambat 3 hari" | As expected | PASS |
+| R3 | Tracking detail | Production cell "ETA 01 Des 2026 … Terlambat 3 hari"; shipment card ETA 06 Des 2026, ATA 04 Des 2026, "Lebih cepat 2 hari", `Tiba` | As expected | PASS |
+| R4 | PO Delivery tab `Semua`, then `Dalam Perjalanan` | Column `Ketepatan` "Lebih cepat 2 hari", status `Tiba`; the arrived shipment is not in transit | As expected ("Tidak ada pengiriman dalam perjalanan.") | PASS |
 
 ## White box
 
@@ -73,6 +88,8 @@ One case per AC clause (L268). Every automated case below ran green on the branc
 | WB5 | BR28 | `apps/web/src/features/purchase/tracking/components/tracking-production-list.tsx`, `tracking-delivery-list.tsx`, `tracking-history-list.tsx`; `sidebar.config.ts`; `scripts/parity/allowlist.ts` | infinite feeds; held-PO filter; menu gate; documented FE-only route | BB16, BB21, BB22 | PASS | |
 | WB6 | AB4 | `readableCategories` (`tracking.service.ts:166-170`) in both lists | category scope before paging and totals | BB20 | PASS | |
 | WB7 | ui.md | `tracking-detail.tsx` back link; `parseTrackingDetailSearch` | origin validated (only `delivery`), no open redirect | BB23 | PASS | |
+| WB8 | BR33, BR34 | `packages/shared/src/purchase/tracking/tracking-arrival.ts` (`purchaseTrackingArrival`); `tracking.service.ts` (`listProductionItems`, `listDeliveries` fill `finish_*`, `arrival_*`); web labels in `tracking.labels.ts`, list cells, item table, shipment card | ATA − ETA; 0 / > 0 / < 0; null without either date; legacy ETA counts; `late_days` unchanged | BB25–BB30 | PASS | Amendment S3-A |
+| WB9 | N8 merge | merge `8d6b84824` (conflict resolutions; `tracking.service.ts` row now carries `production_days`, `check_required`) | both slices' behavior kept | CODE branch r3 a1; api 465, web 1091 after the merge | PASS | |
 
 ## Security review
 
@@ -82,7 +99,7 @@ One case per AC clause (L268). Every automated case below ran green on the branc
 | fe | `docs/reviews/2026-12-11-termin-tracking-s3-fe-security.md` | 0 (F1–F3 fixed) | PASS |
 
 CODE review (another model family): `codex:gpt-6-luna` medium. Track be: round 1 APPROVED (q2 F1 rejected with evidence).
-Track fe: round 2 APPROVED. Whole branch: round 2b APPROVED at `e12d0b886` (`docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r2b-{be,fe}.md`).
+Track fe: round 2 APPROVED. Whole branch: round 2b APPROVED at `e12d0b886`; round 3 (S2 merge and Amendment S3-A) APPROVED at `309dbbf3b` (`docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r3-{a1,a2,a3}.md`). Amendment DESIGN+PLAN: r2 APPROVED.
 
 ## Findings
 
@@ -90,6 +107,7 @@ Track fe: round 2 APPROVED. Whole branch: round 2b APPROVED at `e12d0b886` (`doc
 |---|---|---|---|---|---|
 | Q1 | info (rollout prerequisite) | live QA setup | PO Tracking and PO Delivery need `purchase:tracking:read`; no active development account holds the tracking keys (L531) | user (RBAC administrator) | rollout note in the PR |
 | Q2 | low (pre-existing) | live L7 | The denial screen of a tracking route shows the breadcrumb "ERP ERP"; the existing `/purchase/tracking` shows the same on `main`, so it is not from this slice | - | reported to the user; not changed here |
+| Q4 | low (environment) | final verify | 8 API benchmark tests failed: the worktree `.env` used `REDIS_DB=4`, equal to a parallel worker index; moved to 14, the suite passed 10091/10091 (L534) | orchestrator | fixed (environment only) |
 | Q3 | info | live L4 | In dev mode the TanStack Devtools button covers `Simpan` of the shipment sheet at the narrow pane width; the production build has no Devtools | - | no change |
 
 ## Sign-off
