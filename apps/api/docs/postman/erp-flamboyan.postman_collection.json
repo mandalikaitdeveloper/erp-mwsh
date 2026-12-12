@@ -15179,7 +15179,7 @@
                     }
                   ]
                 },
-                "description": "PO Tracking tab Produksi (termin-tracking S3, BR21–BR24): outstanding PO items of active PO with timeline status, days left, and summary totals. Requires purchase:tracking:read and a PO category read grant. Optional category and search (PO number, RM code, RM name)."
+                "description": "PO Tracking tab Produksi (termin-tracking S3, BR21–BR24): outstanding PO items of active PO with timeline status, days left, finish status after the ATA (finish_deviation_days, finish_status: ATA − ETA, BR33), and summary totals. Requires purchase:tracking:read and a PO category read grant. Optional category and search (PO number, RM code, RM name)."
               }
             },
             {
@@ -15220,7 +15220,7 @@
                     }
                   ]
                 },
-                "description": "PO Delivery (termin-tracking S3, BR25): one row per shipment; tab in_transit (shipped, no ATA) or all. Requires purchase:tracking:read and a PO category read grant. Optional category and search (PO number or reference)."
+                "description": "PO Delivery (termin-tracking S3, BR25): one row per shipment with arrival status after the ATA (arrival_deviation_days, arrival_status: ATA − ETA, BR34); tab in_transit (shipped, no ATA) or all. Requires purchase:tracking:read and a PO category read grant. Optional category and search (PO number or reference)."
               }
             },
             {

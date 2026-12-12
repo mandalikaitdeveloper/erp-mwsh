@@ -171,7 +171,7 @@ Input: `planned_start_date` (start), `planned_finish_date` (ETA), `actual_finish
 `days_left` = ETA − today in whole days for steps 3–7 (negative when late). The half point uses decimal days: start
 2027-03-01, ETA 2027-03-31 gives 2027-03-16 (AC25). Without a start, steps 4 and 6 do not apply.
 
-## Slice S3 amendment — Finish and arrival status (BR33, BR34)
+## Slice S3 amendment — Finish and arrival status (BR33, BR34) (implemented)
 
 A pure function in `@erp/shared` (`purchaseTrackingArrival(eta, ata)`): both dates set → `days` = ATA − ETA in calendar days, and
 `status` = `ON_TIME` (0), `LATE` (> 0), or `EARLY` (< 0); otherwise null. The production list calls it with `planned_finish_date` and
