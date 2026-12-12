@@ -87,7 +87,7 @@ export function productionEstimatedFinish(start: string, days: string): string |
 }
 
 export const productionFormSchema = ({ requireReason }: { requireReason: boolean }) =>
-    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true, planned_finish_date: true })
+    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true })
         .extend({
             planned_start_date: FormDateSchema,
             production_days: z.string().trim(),
