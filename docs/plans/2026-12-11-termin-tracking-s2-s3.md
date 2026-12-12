@@ -261,3 +261,4 @@ Filled by `github-tracking` after the approval.
 | verify | S3-B final | orchestrator | 7bd0c59b4 | web gate, web test:ui (full) | gate 4873 + 11, ui 4161, exit 0; api unchanged since 7fef9ba97 | pass |
 | docs | T56 | orchestrator | 6f342246e | `postman:validate` | BR35 implemented; Postman bodies without client dates | pass |
 | qa | T57 | orchestrator (QA) | this commit | live desktop R5–R8 | BB31–BB38, WB10 PASS | `docs/qa/2026-12-12-termin-tracking-s3.md` |
+| review-QA final S3 | r3 (S3-B) | codex:gpt-6-luna medium (cli) | ab70cde87 | saved diff | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s3-qa-final-r3.md` |
