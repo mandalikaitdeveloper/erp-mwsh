@@ -15260,6 +15260,84 @@
               ]
             },
             {
+              "name": "List production items",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/production-items?page=1&take=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    "production-items"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "PO Tracking tab Produksi (termin-tracking S3, BR21–BR24): outstanding PO items of active PO with timeline status, days left, finish status after the ATA (finish_deviation_days, finish_status: ATA − ETA, BR33), and summary totals. Requires purchase:tracking:read and a PO category read grant. Optional category and search (PO number, RM code, RM name)."
+              }
+            },
+            {
+              "name": "List deliveries",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/deliveries?tab=in_transit&page=1&take=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    "deliveries"
+                  ],
+                  "query": [
+                    {
+                      "key": "tab",
+                      "value": "in_transit"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "PO Delivery (termin-tracking S3, BR25): one row per shipment with arrival status after the ATA (arrival_deviation_days, arrival_status: ATA − ETA, BR34); tab in_transit (shipped, no ATA) or all. Requires purchase:tracking:read and a PO category read grant. Optional category and search (PO number or reference)."
+              }
+            },
+            {
               "name": "Get tracking PO",
               "request": {
                 "method": "GET",
@@ -15514,10 +15592,10 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Send production_days (1–999); the server sets the start (payment day or save day) and computes planned_finish_date; finished=true marks the actual finish today, false clears it (termin-tracking S2, S3-B). Client dates are refused (422). Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"planned_finish_date\": \"2026-11-29\"\n}",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"production_days\": 28\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -15567,10 +15645,10 @@
                         }
                       ]
                     },
-                    "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                    "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Send production_days (1–999); the server sets the start (payment day or save day) and computes planned_finish_date; finished=true marks the actual finish today, false clears it (termin-tracking S2, S3-B). Client dates are refused (422). Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"planned_finish_date\": \"2026-11-29\"\n}",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"production_days\": 28\n}",
                       "options": {
                         "raw": {
                           "language": "json"
@@ -15622,14 +15700,14 @@
                     }
                   ]
                 },
-                "description": "Creates a shipment for an active PO. Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422.",
+                "description": "Creates a shipment for an active PO. Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422. Send transit_days (0–365); the server sets shipped_on to today (Asia/Jakarta) on create, keeps it on update, and computes eta_date (termin-tracking S3, S3-B). A body with eta_date or shipped_on is 422. Every save needs at least one document and a destination warehouse (422 at documents / destination_warehouse_slug), and only production-finished items (422 at items.<i>.quantity) (S3-C).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "payload",
                       "type": "text",
-                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-001\",\n  \"shipped_on\": \"{{qc_today}}\",\n  \"eta_date\": \"2026-12-20\",\n  \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [{ \"po_item_slug\": \"{{tracking_po_item_slug}}\", \"quantity\": 1.25 }]\n}"
+                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-001\",\n  \"transit_days\": 21,\n  \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [{ \"po_item_slug\": \"{{tracking_po_item_slug}}\", \"quantity\": 1.25 }]\n}"
                     },
                     {
                       "key": "sj_files",
@@ -15797,14 +15875,14 @@
                     }
                   ]
                 },
-                "description": "Changes a shipment (send only changed fields and the current revision; an items array replaces the item set). Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422.",
+                "description": "Changes a shipment (send only changed fields and the current revision; an items array replaces the item set). Multipart (shipment-arrival api.md): part payload (JSON, at most 64 KiB) plus 0-5 files in sj_files (Surat Jalan) and packing_list_files (Packing List), 50 MB each, 100 MB in total. Requires purchase:tracking:read, purchase:tracking:write, and the PO category read grant. A save that adds files, a destination, or SJ data, or that edits a shipment with a QC incoming, also needs qc:incoming:create and the PO category receive grant; a request that can carry files without them answers 403 before the body is read. The first save that leaves the shipment with at least one Surat Jalan or Packing List file creates its QC incoming (AWAITING_RECEIPT, DIRECT) in the same transaction; such a save needs shipped_on and destination_warehouse_slug (BR2, BR3). Until Terima Fisik an edit syncs the incoming (items, quantities, destinations, SJ data, version +1); after it, items, quantities, dates, destination, SJ data, and files answer 409 SHIPMENT_ALREADY_RECEIVED (BR5, BR6). note (1-500) is required when an existing shipped_on or eta_date changes and on a completed PO (BR12). Replay: same idempotency_key with the same payload and file hashes returns the first response (200); another payload answers 409. Response adds qc_incoming { slug, incoming_number, status, version } and incoming_created. A PO Item quantity above its shippable quantity answers 422 at items.<n>.quantity (BR13, tracking BR31). Errors: 400, 401, 403, 404, 409, 413, 422. Send transit_days (0–365); the server sets shipped_on to today (Asia/Jakarta) on create, keeps it on update, and computes eta_date (termin-tracking S3, S3-B). A body with eta_date or shipped_on is 422. Every save needs at least one document and a destination warehouse (422 at documents / destination_warehouse_slug), and only production-finished items (422 at items.<i>.quantity) (S3-C).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "payload",
                       "type": "text",
-                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"eta_date\": \"2026-12-27\",\n  \"note\": \"Kapal ditunda supplier\"\n}"
+                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"transit_days\": 28,\n  \"note\": \"Kapal ditunda supplier\"\n}"
                     },
                     {
                       "key": "sj_files",

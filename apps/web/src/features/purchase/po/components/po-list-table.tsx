@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/table/data";
 import type { LoadMoreState } from "@/components/ui/table/load-more-status";
-import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatCalendarDate, formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -15,6 +15,11 @@ import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 type Row = ResponsePurchaseOrderDTO;
+
+function EstimatedCompletion({ date }: { date: Date | null }) {
+    if (date === null) return <span className="text-xs text-muted-foreground">LT belum diisi</span>;
+    return <span className="text-[9px] font-semibold text-foreground tabular-nums">{formatCalendarDate(date)}</span>;
+}
 
 export function PurchaseOrderListTable({
     rows,
@@ -25,6 +30,7 @@ export function PurchaseOrderListTable({
     onPageSizeChange,
     loadMore,
     renderToolbar,
+    showEstimate = false,
 }: {
     rows: Row[];
     total: number;
@@ -34,6 +40,8 @@ export function PurchaseOrderListTable({
     onPageSizeChange: (size: number) => void;
     loadMore?: LoadMoreState;
     renderToolbar?: (settings: ReactNode) => ReactNode;
+    /** Tab `Terbuka` only (BR14): adds the column `Estimasi Selesai` after `Tanggal PO`. */
+    showEstimate?: boolean;
 }) {
     const { hasAll } = usePermissions();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
@@ -71,6 +79,11 @@ export function PurchaseOrderListTable({
                 </span>
             ),
         },
+        ...(showEstimate ? [{
+            id: "estimated_completion_date",
+            header: "Estimasi Selesai",
+            cell: ({ row }: { row: { original: Row } }) => <EstimatedCompletion date={row.original.estimated_completion_date ?? null} />,
+        } satisfies ColumnDef<Row>] : []),
         {
             id: "status",
             header: "Status",
@@ -156,7 +169,7 @@ export function PurchaseOrderListTable({
                 </div> : null
             ),
         },
-    ], [hasAll]);
+    ], [hasAll, showEstimate]);
 
     return (
         <DataTable

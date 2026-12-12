@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { formatQuantity } from "@/lib/utils";
-import { formatTrackingDate } from "../tracking-format";
-import { TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES } from "../tracking.labels";
+import { arrivalOfDates, formatTrackingDate, formatTransitDays } from "../tracking-format";
+import { TRACKING_ARRIVAL_TONE, TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 const STEP_TONE = {
@@ -50,6 +50,8 @@ export type TrackingShipmentCardProps = {
 /** One shipment: its dates (ETA, ATA), items, the status steps, the note, the QC document, and Ubah or Lihat. */
 export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOpenShipment }: TrackingShipmentCardProps) {
     const name = shipment.reference ?? shipment.transport_method;
+    // BR34: ATA − ETA of the shipment (a stored legacy ETA counts), from the detail dates.
+    const arrival = arrivalOfDates(shipment.eta_date, shipment.arrived_on);
     return (
         <article aria-label={`Pengiriman ${name}`} className="flex flex-col gap-3 rounded-md border border-border p-4">
             <header className="flex flex-wrap items-start justify-between gap-3">
@@ -59,10 +61,12 @@ export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOp
                 </div>
                 <ShipmentStatus shipment={shipment} />
             </header>
-            <dl className="grid grid-cols-3 gap-2 text-xs">
+            <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
                 <div><dt className="text-muted-foreground">Tanggal Kirim</dt><dd className="tabular-nums">{formatTrackingDate(shipment.shipped_on)}</dd></div>
+                <div><dt className="text-muted-foreground">Lama Kirim</dt><dd className="tabular-nums">{formatTransitDays(shipment.transit_days)}</dd></div>
                 <div><dt className="text-muted-foreground">ETA</dt><dd className="tabular-nums">{formatTrackingDate(shipment.eta_date)}</dd></div>
                 <div><dt className="text-muted-foreground">ATA</dt><dd className="tabular-nums">{formatTrackingDate(shipment.arrived_on)}</dd></div>
+                <div><dt className="text-muted-foreground">Ketepatan</dt><dd>{arrival === null ? "-" : <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[arrival.status]]}`}>{trackingArrivalLabel(arrival.status, arrival.days)}</span>}</dd></div>
             </dl>
             <ul className="flex flex-col gap-0.5 text-xs">
                 {shipment.items.map((entry) => <li key={entry.po_item_slug}>{entry.rm_name} × {formatQuantity(entry.quantity)}{entry.unit ? ` ${entry.unit}` : ""}</li>)}

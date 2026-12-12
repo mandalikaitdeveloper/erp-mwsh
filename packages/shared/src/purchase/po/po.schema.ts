@@ -598,6 +598,9 @@ export const ResponsePurchaseOrderSchema = z.object({
   version: z.number().int().positive(),
   po_date: zDate,
   expected_delivery_date: zDate.nullable(),
+  // Additive (termin-tracking BR14, S2): PO date + the smallest lead time of the items; null without a lead time.
+  // Only the tab `Terbuka` of the list fills it.
+  estimated_completion_date: zDate.nullable().optional(),
   notes: z.string().nullable(),
   total_amount: z.number().nonnegative(),
   total_amount_idr: z.number().nonnegative(),

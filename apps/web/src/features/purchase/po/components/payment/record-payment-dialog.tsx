@@ -32,14 +32,20 @@ const formatRemaining = (value: number): string => value.toLocaleString("id-ID",
 const toInputText = (value: number): string => value.toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 /** `Catat Pembayaran`: one amount, the server allocates it over the terms. The body mounts per open: one attempt, one key (AB2). */
-type BodyProps = { onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; onRefreshResult?: (fresh: boolean) => void };
+type BodyProps = {
+    onOpenChange: (open: boolean) => void;
+    po: ResponsePurchaseOrderDTO;
+    onRefreshResult?: (fresh: boolean) => void;
+    /** Runs once after the server confirmed the payment (BR29: the page shows the PO Tracking banner). */
+    onRecorded?: () => void;
+};
 type Props = BodyProps & { open: boolean };
 
-export function RecordPaymentDialog({ open, onOpenChange, po, onRefreshResult }: Props) {
-    return open ? <RecordPaymentDialogBody onOpenChange={onOpenChange} po={po} onRefreshResult={onRefreshResult} /> : null;
+export function RecordPaymentDialog({ open, onOpenChange, po, onRefreshResult, onRecorded }: Props) {
+    return open ? <RecordPaymentDialogBody onOpenChange={onOpenChange} po={po} onRefreshResult={onRefreshResult} onRecorded={onRecorded} /> : null;
 }
 
-function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProps) {
+function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded }: BodyProps) {
     const outcome = useFormPurchaseOrderPayment(po.slug, onRefreshResult);
     const { upload } = useActionPurchaseOrderTermDocument();
     const notify = useSetAtom(notificationAtom);
@@ -87,6 +93,7 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult }: BodyProp
     };
     const afterSave = (response: ResponsePurchaseOrderDTO) => {
         notify({ title: "Purchase Order", message: "Pembayaran dicatat" });
+        onRecorded?.();
         // The server names the term that received the payment (F3); a response without it leaves nothing to upload to.
         const termSlug = response.recorded_payment?.first_term_slug ?? null;
         setSavedTerm(termSlug);

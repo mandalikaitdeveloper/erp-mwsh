@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
+import { CircleAlert, Info, RefreshCw } from "lucide-react";
 import type {
-    QueryPurchaseTrackingDTO,
     ResponsePurchaseTrackingDetailDTO,
     ResponsePurchaseTrackingItemDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
-import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,8 +22,9 @@ import { useTrackingAuthScope } from "../tracking-scope";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useTrackingDetail, useTrackingShipments, type TrackingShipmentAttemptSlot, type TrackingShipmentCommand, type TrackingShipmentCommandAttempt, type TrackingShipmentTarget, trackingShipmentIdentity } from "../use.tracking";
 import type { TrackingChangeLabels } from "../tracking-change";
-import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
+import { useTrackingDocumentAccess, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
+import type { TrackingDeliverySearch, TrackingListSearch } from "../tracking-search";
 import { TrackingChangesSection } from "./tracking-changes-section";
 import { TrackingItemsTable } from "./tracking-items-table";
 import { TrackingTotalsTiles } from "./tracking-totals-tiles";
@@ -42,17 +41,30 @@ const pendingShipmentNoticeTitle = (attempt: TrackingShipmentCommandAttempt): st
         ? "Penyimpanan pengiriman ditolak. Buka form untuk melihat alasannya."
         : "Status penyimpanan pengiriman belum pasti.";
 
-type BackToListProps = { listSearch: QueryPurchaseTrackingDTO };
+type BackToListProps = {
+    listSearch: TrackingListSearch;
+    /** The PO Delivery search when the detail was opened from PO Delivery: the back button returns there. */
+    deliveryOrigin: TrackingDeliverySearch | null;
+    status: ResponsePurchaseTrackingDetailDTO["status"];
+};
 
-/** "Kembali ke daftar": the list with the tab, filters and page that were validated when this PO was opened. */
-function BackToList({ listSearch }: BackToListProps) {
-    return <Link to="/purchase/tracking" search={listSearch}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
+const ACTIVE_PO_STATUSES: readonly ResponsePurchaseTrackingDetailDTO["status"][] = ["ORDERED", "PARTIALLY_RECEIVED"];
+
+/**
+ * "Kembali ke daftar": the list with the tab and filters that were validated when this PO was opened. A direct entry
+ * (no tab in the URL) returns to the tab `Produksi` for an active PO and to `Riwayat` otherwise (ui.md → Screen flow S3).
+ */
+function BackToList({ listSearch, deliveryOrigin, status }: BackToListProps) {
+    if (deliveryOrigin !== null) return <Link to="/purchase/delivery" search={deliveryOrigin}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
+    const search: TrackingListSearch = listSearch.tab === undefined ? { ...listSearch, tab: ACTIVE_PO_STATUSES.includes(status) ? "production" : "history" } : listSearch;
+    return <Link to="/purchase/tracking" search={search}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
 }
 
 type DetailBodyProps = {
     poSlug: string;
     detail: ResponsePurchaseTrackingDetailDTO;
-    listSearch: QueryPurchaseTrackingDTO;
+    listSearch: TrackingListSearch;
+    deliveryOrigin: TrackingDeliverySearch | null;
     /** Refetches the detail. Rejects when the refetch fails. */
     reload: () => Promise<ResponsePurchaseTrackingDetailDTO>;
     /** A temporary failure of the last refetch: the cached detail stays, with a retry. */
@@ -73,13 +85,17 @@ type DetailBodyProps = {
     onRetrySavedRefresh: () => void;
 };
 
-function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry, retrying, shipmentEditor, onShipmentEditorChange, onShipmentEditorClose, slot, pendingShipment, onShipmentRefreshResult, savedRefreshFailed, savedRefreshRetrying, onRetrySavedRefresh }: DetailBodyProps) {
+function TrackingDetailBody({ poSlug, detail, listSearch, deliveryOrigin, reload, refreshFailed, onRetry, retrying, shipmentEditor, onShipmentEditorChange, onShipmentEditorClose, slot, pendingShipment, onShipmentRefreshResult, savedRefreshFailed, savedRefreshRetrying, onRetrySavedRefresh }: DetailBodyProps) {
     // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
     const [remarkOpen, setRemarkOpen] = useState(false);
     const writable = useTrackingWriteAccess(detail.capabilities);
+    // BR36: a shipment is saved with a document, so `Kirim` needs the document keys too. Without them the sheet could never save.
+    const { canSend } = useTrackingDocumentAccess(detail.category);
     const mode = detail.capabilities.mode;
     const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => setEditing({ item, opener }), []);
+    // BR38: `Kirim` opens a new shipment sheet for one item. A stable callback keeps the table columns, and the button, in place.
+    const openShipment = useCallback((item: ResponsePurchaseTrackingItemDTO) => onShipmentEditorChange({ itemSlug: item.slug }), [onShipmentEditorChange]);
     // Names for the item and shipment slugs of the journal. The shipment list page 1 shares its cache with the section.
     const firstShipments = useTrackingShipments(poSlug, { page: 1, take: 10 });
     const shipmentRows = firstShipments.data?.items;
@@ -106,14 +122,13 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
             {pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(pendingShipment)} actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
 
             <ObjectPageHeader
-                backLink={<BackToList listSearch={listSearch} />}
+                backLink={<BackToList listSearch={listSearch} deliveryOrigin={deliveryOrigin} status={detail.status} />}
                 title={detail.po_number ?? detail.slug}
                 titleProps={{ tabIndex: -1, "data-tracking-focus-fallback": true }}
                 titleClassName="outline-none"
                 statuses={<><PurchaseOrderStatusBadge status={detail.status} /><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /></>}
                 subtitle={<><span className="font-bold text-foreground">{detail.supplier.name}</span><span> · </span><span>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</span><span> · </span><span>{formatTrackingDate(detail.po_date)}</span></>}
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
-                actions={mode === "EDIT" && writable && pendingShipment === null && detail.items.some((item) => item.shippable_qty > 0) ? <Can perm={TRACKING_WRITE}><Button onClick={() => onShipmentEditorChange({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
                 sections={[{ id: "tracking-items", label: "Item PO" }, { id: "tracking-remark", label: "Keterangan" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
                 navigationLabel="Bagian PO Tracking"
             />
@@ -140,7 +155,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
             <TrackingTotalsTiles items={detail.items} />
 
             <ObjectPageSection id="tracking-items" label="Item PO">
-                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
+                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} onShip={pendingShipment === null && canSend ? openShipment : undefined} />
             </ObjectPageSection>
 
             <ObjectPageSection id="tracking-remark" label="Keterangan"><TrackingRemarkSection remark={detail.remark ?? null} canEdit={writable} onEdit={() => setRemarkOpen(true)} /></ObjectPageSection>
@@ -161,14 +176,14 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 />
             )}
             {remarkOpen && <TrackingRemarkDialog open onOpenChange={setRemarkOpen} poSlug={poSlug} remark={detail.remark ?? null} capabilities={detail.capabilities} onReload={async () => (await reload()).remark ?? null} />}
-            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open slot={slot} otherAttemptPending={pendingShipment !== null && !attemptOpen} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorClose(shipmentEditor); }} />}
+            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} prefillItemSlug={shipmentEditor.itemSlug} open slot={slot} otherAttemptPending={pendingShipment !== null && !attemptOpen} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorClose(shipmentEditor); }} />}
         </div>
     );
 }
 
-export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO };
+export type TrackingDetailProps = { poSlug: string; listSearch: TrackingListSearch; deliveryOrigin?: TrackingDeliverySearch | null };
 
-export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
+export function TrackingDetail({ poSlug, listSearch, deliveryOrigin = null }: TrackingDetailProps) {
     usePageTitle("PO Tracking");
     const query = useTrackingDetail(poSlug);
     const scope = useTrackingAuthScope();
@@ -229,7 +244,11 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
                         <p className="text-sm font-bold">{terminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"}</p>
                         <div className="flex gap-2">
                             {!terminal && <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => { void query.refetch({ cancelRefetch: false }); }}><RefreshCw className="size-4" />Coba lagi</Button>}
-                            <Button asChild variant="outline" size="sm"><Link to="/purchase/tracking" search={listSearch}>Kembali ke daftar</Link></Button>
+                            <Button asChild variant="outline" size="sm">
+                                {deliveryOrigin !== null
+                                    ? <Link to="/purchase/delivery" search={deliveryOrigin}>Kembali ke daftar</Link>
+                                    : <Link to="/purchase/tracking" search={listSearch}>Kembali ke daftar</Link>}
+                            </Button>
                         </div>
                     </div>
                 </div>
@@ -249,6 +268,7 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
             poSlug={poSlug}
             detail={query.data}
             listSearch={listSearch}
+            deliveryOrigin={deliveryOrigin}
             reload={reload}
             refreshFailed={query.isError}
             onRetry={() => { void query.refetch({ cancelRefetch: false }); }}

@@ -174,6 +174,9 @@ export const MAX_DOCUMENT_TOTAL = new Prisma.Decimal("90000000000000.00");
 
 export const MS_PER_DAY = 86_400_000;
 
+/** The calendar day `days` after `start` (both UTC-midnight DATE values). One rule for the production save and the auto-start (BR17). */
+export const addDays = (start: Date, days: number): Date => new Date(start.getTime() + days * MS_PER_DAY);
+
 export const supplierFromLockedPo = (po: LockedPurchaseOrderRow): PurchaseOrderSupplierCategory => ({
     source: po.supplier_source,
     is_fragrance: po.supplier_is_fragrance,

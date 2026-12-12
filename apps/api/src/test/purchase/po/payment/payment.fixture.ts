@@ -82,6 +82,9 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
         const where = { po: { supplier_id: supplier.id } };
         // Notifications restrict their payment and PO: delete them first (L290).
         await prisma.notification.deleteMany({ where });
+        // The first payment starts production (termin-tracking S2): its rows and change rows restrict the PO and item deletes.
+        await prisma.purchaseTrackingChange.deleteMany({ where });
+        await prisma.purchaseTrackingProduction.deleteMany({ where });
         await prisma.purchaseOrderPayment.deleteMany({ where });
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
         await prisma.purchaseOrderChange.deleteMany({ where });

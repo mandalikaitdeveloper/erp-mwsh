@@ -9,10 +9,11 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingItemDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -22,24 +23,28 @@ import { useFormTrackingProduction } from "../use.tracking";
 import { Can } from "@/components/auth/can";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { applyTrackingApiError } from "../tracking-form-errors";
-import { formatTrackingDate } from "../tracking-format";
+import { arrivalOfDates, formatDayText, formatTrackingDate } from "../tracking-format";
 import {
+    dateInputValue,
+    productionEstimatedFinish,
     productionFieldForApiPath,
     productionFormDefaults,
     productionFormSchema,
     productionFormToRequest,
+    productionStartDay,
     type ProductionFormValues,
 } from "../tracking-form.schema";
-import { TRACKING_STAGE_LABELS } from "../tracking.labels";
+import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
 
 // Wording of the supplier's production (receipt flow BR14, ui.md → Produksi Supplier dialog).
 const DATE_FIELDS = [
-    ["planned_start_date", "Rencana mulai (supplier)"],
-    ["planned_finish_date", "Rencana selesai (supplier)"],
+    ["planned_start_date", "Mulai Produksi"],
+    ["planned_finish_date", "Estimasi Selesai"],
     ["actual_start_date", "Mulai aktual (supplier)"],
     ["actual_finish_date", "Selesai aktual (supplier)"],
 ] as const;
+// The read-only view labels the same fields as the form (the form shows the estimate as text, not as a date input).
 
 export type TrackingProductionDialogProps = {
     open: boolean;
@@ -95,13 +100,24 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
         defaultValues: productionFormDefaults(base.production),
     });
 
-    const send = (values: ProductionFormValues) => {
+    const productionDays = form.watch("production_days");
+    // BR30: the first payment started this item on its own. Purchasing checks the values and saves once.
+    const autoStarted = base.production?.check_required === true;
+    // BR35: the system sets the start. A saved start shows as text; before it exists the first save sets it to today.
+    const savedStart = base.production?.planned_start_date ?? null;
+    const savedFinish = base.production?.actual_finish_date ?? null;
+    const finishStatus = arrivalOfDates(base.production?.planned_finish_date, savedFinish);
+    // `Tandai Selesai` needs a started production that is not finished yet; `Batalkan Selesai` needs a finish to clear.
+    const canMarkFinished = savedStart !== null && savedFinish === null;
+    const canUndoFinished = savedFinish !== null;
+
+    const send = (values: ProductionFormValues, finished?: boolean) => {
         if (!writable || locked || stale) {
             submitting.current = false;
             return;
         }
         save.mutate(
-            { poSlug, poItemSlug: base.slug, body: productionFormToRequest(values, base.production?.revision ?? 0) },
+            { poSlug, poItemSlug: base.slug, body: productionFormToRequest(values, base.production?.revision ?? 0, finished) },
             {
                 onSettled: () => { submitting.current = false; },
                 onSuccess: () => {
@@ -120,11 +136,19 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
     };
 
     // The guard is a ref, set before the asynchronous validation: two quick submits in one render cannot both pass.
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
+    const run = (finished: boolean | undefined, event?: FormEvent) => {
         if (submitting.current || locked || stale || !writable) return;
         submitting.current = true;
-        void form.handleSubmit(send, () => { submitting.current = false; })(event);
+        void form.handleSubmit((values) => send(values, finished), () => { submitting.current = false; })(event);
+    };
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        run(undefined, event);
+    };
+    // BR35: one action sets or clears the actual finish. The stage follows: Siap kirim on finish, back to Diproduksi supplier on undo.
+    const setFinished = (finished: boolean) => {
+        form.setValue("stage", finished ? "READY_TO_SHIP" : "IN_PRODUCTION");
+        run(finished);
     };
 
     // Explicit reload: the fresh record replaces the base and the form only when the refetch succeeds. A failure keeps
@@ -188,6 +212,13 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                     </div>
                 ) : (
                     <>
+                        {autoStarted && (
+                            <Alert role="status">
+                                <AlertDescription>
+                                    Dimulai otomatis dari pembayaran {formatDayText(dateInputValue(base.production?.actual_start_date ?? null) || null)}. Periksa lalu simpan.
+                                </AlertDescription>
+                            </Alert>
+                        )}
                         {stale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
 
                         <Form methods={form} onSubmit={submit} noValidate className="space-y-4">
@@ -208,19 +239,39 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                                         </FormItem>
                                     )}
                                 />
-                                {DATE_FIELDS.map(([name, label]) => (
-                                    <DatePickerForm
-                                        key={name}
-                                        control={form.control}
-                                        name={name}
-                                        label={label}
-                                        clearable
-                                        disabled={locked}
-                                        error={form.formState.errors[name]}
-                                        // The picker empties a field to undefined; the form holds an empty string.
-                                        onClear={() => form.setValue(name, "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
-                                    />
-                                ))}
+                                {/* BR35: the start is set by the system: text, never a date input. */}
+                                <div className="space-y-1.5">
+                                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Mulai Produksi</p>
+                                    <p className="text-sm tabular-nums">{savedStart === null ? "Mulai saat disimpan" : formatDayText(dateInputValue(savedStart))}</p>
+                                </div>
+                                <InputForm
+                                    control={form.control}
+                                    name="production_days"
+                                    label="Lama Produksi (hari)"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    disabled={locked}
+                                    error={form.formState.errors.production_days}
+                                />
+                                {/* BR17: the estimated finish is start + days. It is text, never a date input. */}
+                                <div className="space-y-1.5">
+                                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Estimasi Selesai</p>
+                                    <p className="text-sm tabular-nums">{formatDayText(productionEstimatedFinish(productionStartDay(base.production), productionDays))}</p>
+                                </div>
+                                {/* BR33, BR35: the actual finish is text with its status and one action, never a date input. */}
+                                <div className="space-y-1.5">
+                                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Selesai Aktual</p>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <p className="text-sm tabular-nums">{savedFinish === null ? "—" : formatDayText(dateInputValue(savedFinish))}</p>
+                                        {finishStatus !== null && (
+                                            <span className={`inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[finishStatus.status]]}`}>
+                                                {trackingArrivalLabel(finishStatus.status, finishStatus.days)}
+                                            </span>
+                                        )}
+                                        {canMarkFinished && <Button type="button" variant="outline" size="sm" disabled={locked || reloading || stale} onClick={() => setFinished(true)}>Tandai Selesai</Button>}
+                                        {canUndoFinished && <Button type="button" variant="outline" size="sm" disabled={locked || reloading || stale} onClick={() => setFinished(false)}>Batalkan Selesai</Button>}
+                                    </div>
+                                </div>
                                 <TextareaForm
                                     control={form.control}
                                     name="blocker_note"

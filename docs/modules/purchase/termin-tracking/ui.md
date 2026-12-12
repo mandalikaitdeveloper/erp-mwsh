@@ -151,7 +151,7 @@ payments).
 - PO not payable (draft, approval, cancelled): no `Catat Pembayaran` and no `Batalkan Pembayaran`.
 - Fully paid PO: no `Catat Pembayaran`; history rows keep `Batalkan Pembayaran`.
 
-## Slice S2 — Production start and Open PO estimate (planned)
+## Slice S2 — Production start and Open PO estimate (implemented)
 
 Feature code: `apps/web/src/features/purchase/po/` (list column, banner) and
 `apps/web/src/features/purchase/tracking/` (production dialog, badge). No new route.
@@ -177,12 +177,13 @@ Floorplan: list report (existing). The document view of the tab `Terbuka` gains 
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| `Estimasi Selesai` | `estimated_completion_date` (`dd/MM/yyyy`); "LT belum diisi" (muted) when it is null | `GET /api/app/purchase/po?scope=open` (existing list, additive field) | `purchase:po:<category>:read` | AC16, AC17 |
+| `Estimasi Selesai` | `estimated_completion_date` (`dd/MM/yyyy`); "LT belum diisi" (muted) when it is null. The narrow-screen card of the same tab shows the same value (live QA S2 Q4) | `GET /api/app/purchase/po?scope=open` (existing list, additive field) | `purchase:po:<category>:read` | AC16, AC17 |
 
 ### PO detail → banner after a payment save (BR29)
 
-Floorplan: object page (existing). The banner is a page status message (DS-M01 → `Alert`, variant `default`).
-It shows in the slot of the pending-approval `Alert` (`po-detail.tsx:199-206`).
+Floorplan: object page (existing). The banner is a section status message (DS-M01 → `Alert`, variant `default`).
+It shows inside the card `Termin Pembayaran`, under the card header and above the summary line, where the user saved the payment
+(live QA S2 Q3: the page-top slot was out of view after the save).
 
 ```wireframe
 ┌ Alert ─────────────────────────────────────────────────────────────┐
@@ -250,7 +251,7 @@ The change history card shows the auto-start row as "Produksi dimulai otomatis d
 | See the `Cek Produksi` badge (tracking read + category read) | allow | deny |
 | Save production with days (tracking write + tracking read + category read) | allow | deny |
 
-## Slice S3 — PO Tracking (Production) and PO Delivery (planned)
+## Slice S3 — PO Tracking (Production) and PO Delivery (implemented)
 
 Feature code: `apps/web/src/features/purchase/tracking/` (both lists; delivery is a tracking read). Routes:
 `apps/web/src/app/(application)/purchase/tracking/index.tsx` (changed) and
@@ -280,9 +281,9 @@ user came from; a direct entry returns to tab `Produksi` for an active PO and `R
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/tracking` | PO Tracking: tab `Produksi` (per PO item, BR23) and tab `Riwayat` (per PO, existing history) | `purchase:tracking:read` + any PO category read | `Ubah Progres` (tracking write) | planned (change) |
-| `/purchase/delivery` | PO Delivery: one row per shipment, tabs `Dalam Perjalanan` and `Semua` | `purchase:tracking:read` + any PO category read | none (open the tracking detail) | planned (new) |
-| `/purchase/tracking/$poSlug` | PO tracking detail (existing); shipment sheet with transit days | same | existing | planned (change) |
+| `/purchase/tracking` | PO Tracking: tab `Produksi` (per PO item, BR23) and tab `Riwayat` (per PO, existing history) | `purchase:tracking:read` + any PO category read | `Ubah Progres` (tracking write) | implemented (change) |
+| `/purchase/delivery` | PO Delivery: one row per shipment, tabs `Dalam Perjalanan` and `Semua` | `purchase:tracking:read` + any PO category read | none (open the tracking detail) | implemented (new) |
+| `/purchase/tracking/$poSlug` | PO tracking detail (existing); shipment sheet with transit days | same | existing | implemented (change) |
 
 ### PO Tracking → tab `Produksi`
 
@@ -311,7 +312,7 @@ PO-0012 | 01/03/2027 | Supplier A | RM-01 | Bahan A | 900 pcs | 600 pcs | -300 p
 | `Kode RM`, `Nama RM` | `rm.code`, `rm.name` | - | same | AC26 |
 | `Qty Order`, `Qty Dikirim`, `Outstanding` | `net_ordered_qty`, `shipped_qty`, `outstanding_qty` (negative) with `unit`; right-aligned | - | same | AC26, AC27 |
 | `Tahap` | `production.stage` label; badge `Cek Produksi` (warning) while `production.check_required` | - | same | AC36 |
-| `Status Timeline` | `timeline_status` label: `Selesai` (success), `Terlambat` (warning), `Belum Mulai` (neutral), `Hampir Selesai` (warning), `Perlu Follow Up` (info), `Dalam Produksi` (info); "-" when null | - | same | AC25 |
+| `Status Timeline` | `timeline_status` label: `Selesai` (success), `Terlambat` (warning), `Belum Mulai` (neutral), `Hampir Selesai` (warning), `Perlu Follow Up` (info), `Dalam Produksi` (info); "-" when null. A finished item adds `finish_status`: "Selesai · Tepat waktu" (success), "Selesai · Terlambat N hari" (warning), "Selesai · Lebih cepat N hari" (success) | - | same | AC25, AC46 |
 | `Sisa Hari` | `days_left` (negative when late); "-" when null | - | same | AC25 |
 | `Ubah Progres` (row button) | opens the production dialog of S2 with the row `production` and `po_item.slug`; shown when `can_edit_production` | `PUT /:poSlug/items/:poItemSlug/production` | tracking write + tracking read + category read | AC36 |
 
@@ -334,7 +335,7 @@ PO Delivery
 [Dalam Perjalanan] [Semua]
 [Cari nomor PO / referensi] [Kategori] [Reset]
 Pengiriman | 12 hasil
-Nomor PO | Supplier | Metode | Referensi | Tanggal Kirim | Lama Kirim | ETA | ATA | Terlambat | Status
+Nomor PO | Supplier | Metode | Referensi | Tanggal Kirim | Lama Kirim | ETA | ATA | Ketepatan | Status
 PO-0012 | Supplier A | Laut (SEA) | BL-778 | 01/03/2027 | 35 hari | 05/04/2027 | - | 2 hari | Terlambat
 ```
 
@@ -345,7 +346,7 @@ PO-0012 | Supplier A | Laut (SEA) | BL-778 | 01/03/2027 | 35 hari | 05/04/2027 |
 | `Nomor PO` (first column, bold) | `po.po_number`; opens `/purchase/tracking/$poSlug` | `GET /:poSlug` (existing) | same | AC33 |
 | `Supplier`, `Metode`, `Referensi` | `po.supplier.name`, `transport_method` label, `reference` | - | same | AC33 |
 | `Tanggal Kirim`, `Lama Kirim`, `ETA`, `ATA` | `shipped_on`, `transit_days` ("<n> hari"; "-" when null), `eta_date` ("ETA belum diisi" when null), `arrived_on` | - | same | AC30, AC33 |
-| `Terlambat` | `late_days` ("<n> hari"; "-" when null or 0) | - | same | AC33 |
+| `Ketepatan` | arrived: `arrival_status` with `arrival_deviation_days` → "Tepat waktu" (success), "Terlambat N hari" (warning), "Lebih cepat N hari" (success); shipped without ATA and past the ETA: "Terlambat N hari" from `late_days` (warning); else "-" | - | same | AC33, AC47, AC48 |
 | `Status` | `status` label: `Belum Dikirim` (neutral), `Dalam Perjalanan` (info), `Terlambat` (warning), `Tiba` (success) | - | same | AC33 |
 
 Empty text: "Tidak ada pengiriman dalam perjalanan." (tab `Dalam Perjalanan`), "Belum ada pengiriman." (tab `Semua`),
@@ -363,6 +364,65 @@ The existing sheet replaces the `ETA` date input with `Lama Pengiriman (hari)` a
 | `Simpan` | create and update send `transit_days`, never `eta_date` | `POST /:poSlug/shipments`, `PATCH /:poSlug/shipments/:shipmentSlug` (changed) | tracking write + tracking read + category read | AC30, AC31 |
 
 Error text at `transit_days`: "Isi bilangan bulat 0 sampai 365." and "Isi Tanggal Kirim terlebih dahulu.".
+
+### PO tracking detail → finish and arrival status (BR33, BR34)
+
+The `Produksi` cell of the item table adds the finish status after the ATA ("Selesai Aktual <date> · Terlambat 3 hari"). The shipment
+card adds the arrival status next to the ATA. Both use the shared function on the detail data (`planned_finish_date` with
+`actual_finish_date`; `eta_date` with `arrived_on`); the detail response does not change.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Production finish status | ATA − ETA of the production row; labels as BR33 | - | tracking read + category read | AC46 |
+| Shipment arrival status | ATA − ETA of the shipment; labels as BR34 | - | tracking read + category read | AC47 |
+
+### Amendment S3-B — production and shipment without a calendar (BR35)
+
+Supersedes the date inputs of the production dialog (S2) and the shipment sheet (S3) above.
+
+```wireframe
+Progres Produksi Supplier — <RM name> @title
+Dimulai otomatis dari pembayaran 05/03/2027. Periksa lalu simpan. @alert
+Tahap Produksi [ Diproduksi supplier v ] @field
+Mulai Produksi  05/03/2027 (dari pembayaran) @readonly
+Lama Produksi (hari) [ 30 ] @field
+Estimasi Selesai  04/04/2027 @readonly
+Selesai Aktual  —        [Tandai Selesai] @action
+Catatan Kendala [ ............ ] @field
+[Batal] [Simpan] @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| `Mulai Produksi` | `planned_start_date` as text; "Mulai saat disimpan" when empty | - | tracking write | AC49, AC50 |
+| `Lama Produksi (hari)` | sends `production_days` (1–999) | `PUT …/production` | tracking write | AC49 |
+| `Estimasi Selesai` | start (or today when empty) + days, text | - | tracking write | AC49 |
+| `Tandai Selesai` | shown while `actual_finish_date` is empty and the item is started; sends `finished: true` | `PUT …/production` | tracking write | AC51 |
+| `Selesai Aktual` + `Batalkan Selesai` | `actual_finish_date` as text with the BR33 status; `Batalkan Selesai` sends `finished: false` | `PUT …/production` | tracking write | AC51 |
+| Shipment `Tanggal Kirim` | create: "Hari ini (<date>)" as text; edit: the stored `shipped_on` as text | - | tracking write | AC53 |
+| Shipment `Lama Pengiriman (hari)` | sends `transit_days` (0–365); ETA text = ship date + days | `POST`/`PATCH …/shipments` | tracking write | AC53 |
+
+The production dialog has no `Mulai Aktual` field: the actual start equals the start.
+
+### Amendment S3-C — per-item shipment and required documents (BR36–BR38)
+
+Supersedes the header action `Tambah Pengiriman` of `docs/modules/purchase/tracking/ui.md`.
+
+```wireframe
+Item PO
+| Item | Dipesan | Dikirim | Produksi Supplier                          | @table
+| A10M | 5000    | 0       | SIAP KIRIM · Selesai · Tepat waktu [✎][Kirim] |
+| B20  | 300     | 0       | DIPRODUKSI SUPPLIER · ETA 11 Jan 2027 [✎]      |
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Item row `Kirim` | shown when `actual_finish_date` is set and `shippable_qty` > 0 on a writable active PO, and the user holds the document keys (category `receive` + `qc:incoming:create`, `useTrackingDocumentAccess.canSend`) | opens the shipment sheet with the item at `shippable_qty` | tracking write | AC58 |
+| Sheet item table | finished items with `shippable_qty` > 0; an unfinished item is not listed | `POST …/shipments` | tracking write | AC56, AC58 |
+| Sheet `Dokumen` | required: at least one file; field error "Lampirkan minimal 1 dokumen untuk dikirim ke QC." before submit and from the 422 | `POST`/`PATCH …/shipments` | tracking write | AC54, AC55 |
+| Sheet `Gudang Tujuan` | required (BR36) | same | tracking write | AC54 |
+
+The header keeps no `Tambah Pengiriman`. The `Pengiriman` tab keeps `Ubah` and `Lihat` on saved shipments.
 
 ### Menu (S3)
 

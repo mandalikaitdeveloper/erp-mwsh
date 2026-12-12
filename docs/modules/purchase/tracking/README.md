@@ -235,7 +235,7 @@ QA scope: black box AC1–AC48, white box BR1–BR32 and abuse cases. Apply the 
 
 Ready: 2026-11-18, user. Next: SA.
 
-## Change 2026-12-11 (termin-tracking S2, S3; planned)
+## Change 2026-12-11 (termin-tracking S2, S3; S3 implemented)
 
 [termin-tracking](../termin-tracking/README.md) changes this module: the list `/purchase/tracking` gets the tabs `Produksi`
 (one row per outstanding PO item, BR23–BR24) and `Riwayat` (the per-PO history); a new list `/purchase/delivery` (BR25);

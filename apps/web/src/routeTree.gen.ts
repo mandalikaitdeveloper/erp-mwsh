@@ -51,6 +51,7 @@ import { Route as applicationOutletSalesIndexRouteImport } from './app/(applicat
 import { Route as applicationOutletSalesSafetyStockRouteImport } from './app/(application)/outlet/sales/safety-stock'
 import { Route as applicationOutletSalesUploadRouteImport } from './app/(application)/outlet/sales/upload'
 import { Route as applicationOutletStockIndexRouteImport } from './app/(application)/outlet/stock/index'
+import { Route as applicationPurchaseDeliveryIndexRouteImport } from './app/(application)/purchase/delivery/index'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
 import { Route as applicationPurchaseTrackingIndexRouteImport } from './app/(application)/purchase/tracking/index'
@@ -345,6 +346,12 @@ const applicationOutletStockIndexRoute =
   applicationOutletStockIndexRouteImport.update({
     id: '/outlet/stock/',
     path: '/outlet/stock/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchaseDeliveryIndexRoute =
+  applicationPurchaseDeliveryIndexRouteImport.update({
+    id: '/purchase/delivery/',
+    path: '/purchase/delivery/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchaseDraftIndexRoute =
@@ -714,6 +721,7 @@ export interface FileRoutesByFullPath {
   '/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/outlet/stock/': typeof applicationOutletStockIndexRoute
+  '/purchase/delivery/': typeof applicationPurchaseDeliveryIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
@@ -809,6 +817,7 @@ export interface FileRoutesByTo {
   '/outlet/bardat': typeof applicationOutletBardatIndexRoute
   '/outlet/sales': typeof applicationOutletSalesIndexRoute
   '/outlet/stock': typeof applicationOutletStockIndexRoute
+  '/purchase/delivery': typeof applicationPurchaseDeliveryIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po': typeof applicationPurchasePoIndexRoute
   '/purchase/tracking': typeof applicationPurchaseTrackingIndexRoute
@@ -908,6 +917,7 @@ export interface FileRoutesById {
   '/(application)/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/(application)/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/(application)/outlet/stock/': typeof applicationOutletStockIndexRoute
+  '/(application)/purchase/delivery/': typeof applicationPurchaseDeliveryIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/(application)/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
@@ -1007,6 +1017,7 @@ export interface FileRouteTypes {
     | '/outlet/bardat/'
     | '/outlet/sales/'
     | '/outlet/stock/'
+    | '/purchase/delivery/'
     | '/purchase/draft/'
     | '/purchase/po/'
     | '/purchase/tracking/'
@@ -1102,6 +1113,7 @@ export interface FileRouteTypes {
     | '/outlet/bardat'
     | '/outlet/sales'
     | '/outlet/stock'
+    | '/purchase/delivery'
     | '/purchase/draft'
     | '/purchase/po'
     | '/purchase/tracking'
@@ -1200,6 +1212,7 @@ export interface FileRouteTypes {
     | '/(application)/outlet/bardat/'
     | '/(application)/outlet/sales/'
     | '/(application)/outlet/stock/'
+    | '/(application)/purchase/delivery/'
     | '/(application)/purchase/draft/'
     | '/(application)/purchase/po/'
     | '/(application)/purchase/tracking/'
@@ -1554,6 +1567,13 @@ declare module '@tanstack/react-router' {
       path: '/outlet/stock'
       fullPath: '/outlet/stock/'
       preLoaderRoute: typeof applicationOutletStockIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/delivery/': {
+      id: '/(application)/purchase/delivery/'
+      path: '/purchase/delivery'
+      fullPath: '/purchase/delivery/'
+      preLoaderRoute: typeof applicationPurchaseDeliveryIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/draft/': {
@@ -2014,6 +2034,7 @@ interface applicationRouteRouteChildren {
   applicationOutletBardatIndexRoute: typeof applicationOutletBardatIndexRoute
   applicationOutletSalesIndexRoute: typeof applicationOutletSalesIndexRoute
   applicationOutletStockIndexRoute: typeof applicationOutletStockIndexRoute
+  applicationPurchaseDeliveryIndexRoute: typeof applicationPurchaseDeliveryIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
   applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
   applicationQcHandoverIndexRoute: typeof applicationQcHandoverIndexRoute
@@ -2113,6 +2134,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletBardatIndexRoute: applicationOutletBardatIndexRoute,
   applicationOutletSalesIndexRoute: applicationOutletSalesIndexRoute,
   applicationOutletStockIndexRoute: applicationOutletStockIndexRoute,
+  applicationPurchaseDeliveryIndexRoute: applicationPurchaseDeliveryIndexRoute,
   applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
   applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
   applicationQcHandoverIndexRoute: applicationQcHandoverIndexRoute,

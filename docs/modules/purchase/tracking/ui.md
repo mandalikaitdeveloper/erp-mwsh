@@ -47,7 +47,7 @@ Empty text depends on the state: `Belum ada PO aktif`, `Belum ada riwayat PO`, `
 
 ## PO tracking detail
 
-Object page at `/purchase/tracking/$poSlug`. The header identifies the PO and carries one primary action, `Tambah Pengiriman`, for a writable active PO. Use the same layout for active, completed and cancelled POs. An authorized writer can correct existing tracking on completed POs from the relevant row. Display `Riwayat tracking belum tersedia` for old POs with no tracking data. Show the live PO and receipt fields in that case.
+Object page at `/purchase/tracking/$poSlug`. The header identifies the PO. (Termin-tracking BR38 replaced the header action `Tambah Pengiriman` with the per-item `Kirim`; see `../termin-tracking/ui.md` Amendment S3-C.) Before that amendment the header carried one primary action, `Tambah Pengiriman`, for a writable active PO. Use the same layout for active, completed and cancelled POs. An authorized writer can correct existing tracking on completed POs from the relevant row. Display `Riwayat tracking belum tersedia` for old POs with no tracking data. Show the live PO and receipt fields in that case.
 
 ```wireframe
 ← Kembali ke Daftar

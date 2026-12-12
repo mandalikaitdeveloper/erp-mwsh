@@ -8,6 +8,7 @@ import { allocatePurchaseOrderPayments, type AllocationPaymentInput, type Alloca
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { notifyAccounts } from "../../../../../lib/notification.js";
 import { MUTABLE_ORDERED_PO_STATUSES, PURCHASE_ORDER_PERMISSIONS, derivePurchaseOrderCategory, jakartaDay, makeSlug, stalePurchaseOrder, reallocatePurchaseOrderTerms, round2, assertPurchaseOrderPermission, supplierFromLockedPo, lockPurchaseOrder } from "../../internal/purchase-order.shared.js";
+import { startProductionOnFirstPayment } from "../../internal/tracking-auto-start.shared.js";
 import { resolveDetail } from "../po.service.js";
 import { RequestPurchaseOrderPaymentCancelSchema, RequestPurchaseOrderPaymentCreateSchema } from "../po.schema.js";
 import type { z } from "zod";
@@ -98,8 +99,9 @@ export const recordPurchaseOrderPayment = async (
     body: RecordPaymentInput,
     actor: RequestUser,
     actorEmail: string,
-): Promise<{ data: ResponsePurchaseOrderDTO; replayed: boolean }> => {
+): Promise<{ data: ResponsePurchaseOrderDTO; replayed: boolean; started_production: number }> => {
     let replayed = false;
+    let startedProduction = 0;
     let recorded: { slug: string; first_term_slug: string | null } | undefined;
     await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
@@ -163,6 +165,10 @@ export const recordPurchaseOrderPayment = async (
                 },
             },
         });
+        // BR15: the first active payment of the PO starts production (a replay returned above; a cancel never calls this).
+        if (payments.length === 0) {
+            startedProduction = await startProductionOnFirstPayment(tx, { po, payment: { slug: payment.slug, paid_on: paidOn }, actor: { id: actor.id, email: actorEmail } });
+        }
         // BR31: one bell notification per eligible account, only for a new payment (a replay returned above). A16: not the actor, nor the act-as target.
         const category = derivePurchaseOrderCategory(supplierFromLockedPo(po));
         await notifyAccounts(tx, {
@@ -172,7 +178,7 @@ export const recordPurchaseOrderPayment = async (
         });
     }, PAYMENT_TX).catch(rethrowMapped);
     const detail = await resolveDetail(slug, actor, false);
-    return { data: recorded === undefined ? detail : { ...detail, recorded_payment: recorded }, replayed };
+    return { data: recorded === undefined ? detail : { ...detail, recorded_payment: recorded }, replayed, started_production: startedProduction };
 };
 
 /**

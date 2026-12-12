@@ -492,3 +492,6 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L529 | 2026-12-11 | process | Stop a dev server with `lsof -t -sTCP:LISTEN -i :<port>`, and check each PID's command before kill. | kill, lsof, port, dev server, Orca Helper, LISTEN, L219 | active |
 | L530 | 2026-12-11 | process | When a fix needs a RED run against old migration SQL, the orchestrator prepares that database; workers never run psql. | psql, migration, RED, worker, contract, test-database, reset | active |
 | L531 | 2026-12-11 | process | Before a design targets holders of a permission key, count the active accounts holding it in the development data. | permission, recipient, notification, rollout, rbac, discovery, holders | active |
+| L532 | 2026-12-12 | frontend | Place a status message about a save inside the section the user saved from, not at the page top. | banner, alert, DS-M01, scroll, section, save, in-view | active |
+| L533 | 2026-12-12 | frontend | When a list gains a column, add the value to its narrow-screen card view too, and test both. | list, column, card, mobile, narrow, responsive, DataTable | active |
+| L534 | 2026-12-12 | tooling | Give a worktree's development REDIS_DB an index above the parallel test worker indexes, even on another Redis port. | REDIS_DB, parallel, worker, benchmark, guard, worktree, env | active |
