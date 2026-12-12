@@ -235,3 +235,4 @@ Filled by `github-tracking` after the approval.
 | self-review QA | T46 | Mikael (QA) | d7992b292 | `docs/qa/README.md` checklist: BB per AC clause (AC25–AC34, AC43, AC44, AC46–AC48), WB per BR (BR21–BR28, BR33, BR34), no credential | pass | QA final review next |
 | lessons | close-out S3 | orchestrator | 17eee5d87 | `lessons.ts check` | pass | L534 (development REDIS_DB outside the worker indexes); repeats L002/L004/L006, L246 (T40 caller order) |
 
+| review-QA final S3 | r1 | codex:gpt-6-luna medium (cli) | f34373a95 | saved diffs | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s3-qa-final-r1.md` |
