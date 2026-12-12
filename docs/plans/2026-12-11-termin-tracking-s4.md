@@ -151,3 +151,4 @@ Filled by `github-tracking` after the approval.
 | review-QA final | r1 | codex:gpt-6-luna medium (cli) | 2836d16b3 | `codex exec -s read-only` (first try BLOCKED: no diff in the sandbox; retried with saved diffs) | APPROVED (1 low fixed: SHAs instead of "this commit") | `docs/reviews/2026-12-12-termin-tracking-s4-qa-final-r1.md` |
 | verify | final (branch-finish §2) | orchestrator | 2228c44c9 | check:bun, shared gate, api build, api gate, api test (parallel), test:migration 582 pass, parity --strict, web gate, test:ui 4047 pass, web build, check:security PASS (83 files, 2 scopes) | pass | `/tmp/purchase-termin-tracking-s2s4/verify-s4-final/` |
 
+| merge | #918 without ci-ok | user | - | - | - | User 2026-12-12: "Merge tanpa CI (keputusan Anda)"; CI never ran (draft PR, billing). Merged after #919/#920: main merged into -s4, payment-term.service.ts conflict resolved (auto-start, then fan-out, N4), affected tests and typecheck rerun locally |
