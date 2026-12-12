@@ -213,10 +213,12 @@ const fill = (label: string | RegExp, value: string) => {
     }
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
 };
-// BR12: a changed existing ETA needs a note, so every ETA change of these tests carries one.
+// BR12: changed transit days move an existing ETA and need a note, so every change of these tests carries one.
+// The fixture ships on 2026-11-12 with 13 days (ETA 2026-11-25); 19 days give 2026-12-01.
 const NOTE = "Jadwal supplier berubah";
-const changeEta = (value = "2026-12-01") => {
-    fill("ETA", value);
+const DAYS = "Lama Pengiriman (hari)";
+const changeEta = (value = "19") => {
+    fill(DAYS, value);
     fill(/Catatan/, NOTE);
 };
 const input = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
@@ -234,7 +236,7 @@ type HeldAttempt = Pick<TrackingShipmentCommandAttempt, "key" | "payload" | "ide
 
 function makePendingShipmentAttempt(): HeldAttempt {
     return {
-        payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } } },
+        payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, transit_days: 19 } } },
         key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
         identity: "test-identity",
         target: { shipmentSlug: "ship-a" },
@@ -576,6 +578,99 @@ describe("API errors", () => {
     });
 });
 
+describe("transit days and the computed ETA (BR26, AC30, AC31, AC43, AC32)", () => {
+    const etaText = () => screen.getByTestId("shipment-eta").textContent;
+
+    test("AC30: ETA is text 05/04/2027 for ship date 2027-03-01 and 35 days, and there is no ETA date input", () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill("Tanggal Kirim", "2027-03-01");
+        fill(DAYS, "35");
+        expect(etaText()).toBe("05/04/2027");
+        expect(screen.queryByLabelText("ETA")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Hapus ETA" })).toBeNull();
+    });
+
+    test("AC30: a new shipment sends transit_days and never eta_date", async () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill("Tanggal Kirim", "2027-03-01");
+        fill(DAYS, "35");
+        fill("Kuantitas Bahan A", "20");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        const body = (createMutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
+        expect(body).toMatchObject({ shipped_on: "2027-03-01", transit_days: 35 });
+        expect(body).not.toHaveProperty("eta_date");
+    });
+
+    test("the ETA shows a dash while the days or the ship date are empty", () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        expect(etaText()).toBe("—");
+        fill(DAYS, "35");
+        expect(etaText()).toBe("—");
+    });
+
+    test("AC31: -1 and 366 days are refused with the field message and nothing is sent", async () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill("Tanggal Kirim", "2027-03-01");
+        fill("Kuantitas Bahan A", "20");
+        for (const days of ["-1", "366"]) {
+            fill(DAYS, days);
+            save();
+            expect(await screen.findByText("Isi bilangan bulat 0 sampai 365.")).toBeTruthy();
+            expect(input(DAYS).getAttribute("aria-invalid")).toBe("true");
+        }
+        expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("AC43: days without a ship date show the message at Lama Pengiriman and send nothing", async () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill(DAYS, "35");
+        fill("Kuantitas Bahan A", "20");
+        save();
+        expect(await screen.findByText("Isi Tanggal Kirim terlebih dahulu.")).toBeTruthy();
+        expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("AC43: a server 422 at transit_days shows on the field", async () => {
+        const message = "Hari transit butuh tanggal kirim";
+        createMutate.mockImplementationOnce((_variables, options) => {
+            options.onError?.(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR", details: [{ path: ["transit_days"], message }] }));
+        });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill("Tanggal Kirim", "2027-03-01");
+        fill(DAYS, "35");
+        fill("Kuantitas Bahan A", "20");
+        save();
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(input(DAYS).getAttribute("aria-invalid")).toBe("true");
+    });
+
+    test("AC32: a shipment saved before the release shows its stored ETA with (data lama) and saves untouched as no change", async () => {
+        setShipment({ transit_days: null, shipped_on: "2027-01-01T00:00:00.000Z", eta_date: "2027-01-11T00:00:00.000Z" });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(input(DAYS).value).toBe("");
+        expect(etaText()).toBe("11/01/2027 (data lama)");
+        save();
+        expect(await screen.findByText("Minimal satu data pengiriman harus diubah")).toBeTruthy();
+        expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    test("typing days over a legacy shipment replaces the old data label with the computed ETA", () => {
+        setShipment({ transit_days: null, shipped_on: "2027-01-01T00:00:00.000Z", eta_date: "2027-01-11T00:00:00.000Z" });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        fill(DAYS, "20");
+        expect(etaText()).toBe("21/01/2027");
+    });
+
+    test("a read-only sheet shows the transit days and the ETA as text", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
+        setShipment();
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.getByText("Lama Pengiriman")).toBeTruthy();
+        expect(screen.getByText("13 hari")).toBeTruthy();
+    });
+});
+
 describe("server shipment quantity validation (AC48)", () => {
     test("maps a 422 item quantity issue to that row and keeps submit server-authoritative", async () => {
         const message = "Kuantitas melebihi sisa yang dapat dikirim (0)";
@@ -658,12 +753,12 @@ describe("existing shipment", () => {
         changeEta();
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
-        expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01", note: NOTE } });
+        expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, transit_days: 19, note: NOTE } });
     });
 
     test("AC15: a changed ETA without a note is refused with a field error on Catatan and sends nothing", async () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        fill("ETA", "2026-12-27");
+        fill(DAYS, "45");
         save();
         expect(await screen.findByText("Catatan wajib diisi jika Tanggal Kirim atau ETA diubah")).toBeTruthy();
         expect(updateMutate).not.toHaveBeenCalled();
@@ -672,17 +767,17 @@ describe("existing shipment", () => {
     test("AC15: the note is marked required as soon as an existing date changes", () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("Catatan").parentElement?.textContent).not.toContain("*");
-        fill("ETA", "2026-12-27");
+        fill(DAYS, "45");
         expect(screen.getByText("Catatan").parentElement?.textContent).toContain("*");
     });
 
     test("AC16: a changed ETA with the note Kapal ditunda supplier is sent with that note", async () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        fill("ETA", "2026-12-27");
+        fill(DAYS, "45");
         fill(/Catatan/, "Kapal ditunda supplier");
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
-        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { eta_date: "2026-12-27", note: "Kapal ditunda supplier" } });
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { transit_days: 45, note: "Kapal ditunda supplier" } });
     });
 
     test("AC7: a changed quantity is sent as the new quantity and needs no note", async () => {
@@ -699,7 +794,7 @@ describe("existing shipment", () => {
         changeEta();
         save();
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
-        expect(input("ETA").matches(":disabled")).toBe(true);
+        expect(input(DAYS).matches(":disabled")).toBe(true);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(2));
@@ -715,7 +810,7 @@ describe("existing shipment", () => {
         await screen.findByText("Status penyimpanan belum pasti");
         fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
         expect(await screen.findByText("Data terbaru gagal dimuat. Coba lagi.")).toBeTruthy();
-        expect(input("ETA").matches(":disabled")).toBe(true);
+        expect(input(DAYS).matches(":disabled")).toBe(true);
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
         expect(updateMutate).toHaveBeenCalledTimes(1);
     });
@@ -782,7 +877,7 @@ describe("stale save and explicit reload", () => {
 
     test("keeps the input and blocks Simpan until the user reloads", async () => {
         await staleSave();
-        expect(input("ETA").value).toBe("2026-12-01");
+        expect(input(DAYS).value).toBe("19");
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
@@ -791,9 +886,9 @@ describe("stale save and explicit reload", () => {
         changeEta();
         save();
         await screen.findByText(STALE_TEXT);
-        setShipment({ revision: 5, eta_date: "2026-12-30T00:00:00.000Z" });
+        setShipment({ revision: 5, eta_date: "2026-12-30T00:00:00.000Z", transit_days: 48 });
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        expect(input("ETA").value).toBe("2026-12-01");
+        expect(input(DAYS).value).toBe("19");
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
     });
@@ -802,14 +897,14 @@ describe("stale save and explicit reload", () => {
         detailRefetch.mockResolvedValueOnce({ data: parseDetail() });
         // The refetch also updates the live record that the page receives, as the query does.
         shipmentRefetch.mockImplementationOnce(async () => {
-            setShipment({ revision: 4, eta_date: "2026-12-15T00:00:00.000Z" });
-            return { data: parseShipment({ revision: 4, eta_date: "2026-12-15T00:00:00.000Z" }) };
+            setShipment({ revision: 4, eta_date: "2026-12-15T00:00:00.000Z", transit_days: 33 });
+            return { data: parseShipment({ revision: 4, eta_date: "2026-12-15T00:00:00.000Z", transit_days: 33 }) };
         });
         const { propagate } = await staleSave();
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
         await waitFor(() => expect(shipmentRefetch).toHaveBeenCalledTimes(1));
         propagate();
-        await waitFor(() => expect(input("ETA").value).toBe("2026-12-15"));
+        await waitFor(() => expect(input(DAYS).value).toBe("33"));
         expect(detailRefetch.mock.calls).toEqual([[{ throwOnError: true }]]);
         expect(shipmentRefetch.mock.calls).toEqual([[{ throwOnError: true }]]);
         expect(screen.queryByText(STALE_TEXT)).toBeNull();
@@ -827,7 +922,7 @@ describe("stale save and explicit reload", () => {
         const { propagate } = await staleSave();
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
         expect(await screen.findByText(/Data terbaru gagal dimuat/)).toBeTruthy();
-        expect(input("ETA").value).toBe("2026-12-01");
+        expect(input(DAYS).value).toBe("19");
         expect(screen.queryByText("Detail PO gagal dimuat")).toBeNull();
         expect((screen.getByRole("button", { name: "Muat ulang" }) as HTMLButtonElement).disabled).toBe(false);
 
@@ -849,7 +944,7 @@ describe("stale save and explicit reload", () => {
         shipmentState = { ...query(parseShipment(), shipmentRefetch), isError: true, error: new ApiClientError(500, "Gagal") };
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.queryByText("Detail PO gagal dimuat")).toBeNull();
-        expect(input("ETA").value).toBe("2026-12-01");
+        expect(input(DAYS).value).toBe("19");
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
     });
 
@@ -861,7 +956,7 @@ describe("stale save and explicit reload", () => {
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
-        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 1, eta_date: "2026-12-01" } });
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 1, transit_days: 19 } });
     });
 
     test("a newer live revision is a conflict: notice, blocked Simpan and kept draft", async () => {
@@ -888,12 +983,12 @@ describe("stale save and explicit reload", () => {
         shipmentRefetch.mockResolvedValue({ data: parseShipment() });
         await staleSave();
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
-        await waitFor(() => expect(input("ETA").matches(":disabled")).toBe(true));
+        await waitFor(() => expect(input(DAYS).matches(":disabled")).toBe(true));
         expect((screen.getByRole("combobox") as HTMLButtonElement).disabled).toBe(true);
         expect(input("Kuantitas Bahan A").matches(":disabled")).toBe(true);
         rejectReload(new ApiClientError(500, "Gagal"));
-        await waitFor(() => expect(input("ETA").matches(":disabled")).toBe(false));
-        expect(input("ETA").value).toBe("2026-12-01");
+        await waitFor(() => expect(input(DAYS).matches(":disabled")).toBe(false));
+        expect(input(DAYS).value).toBe("19");
     });
 });
 
@@ -1055,14 +1150,14 @@ describe("form controls", () => {
         expect(screen.getByRole("button", { name: "Simpan" }).className).toContain("bg-success");
     });
 
-    test("a cleared ETA is sent as null so the saved date is removed", async () => {
+    test("cleared transit days are sent as null so the saved ETA is removed", async () => {
         setShipment();
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        fireEvent.click(screen.getByRole("button", { name: "Hapus ETA" }));
+        fill(DAYS, "");
         fill(/Catatan/, NOTE);
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
-        expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: null, note: NOTE } });
+        expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, transit_days: null, note: NOTE } });
     });
 
     test("requires a reason by marking it and blocking the save without relying on native validation", async () => {
@@ -1133,7 +1228,7 @@ describe("read-only summary shows the latest records (BR28)", () => {
         expect(items().getByRole("columnheader", { name: "Sisa Kirim" })).toBeTruthy();
         expect(items().getByText("60")).toBeTruthy();
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: 12.5 })] });
-        setShipment({ eta_date: "2026-12-30T00:00:00.000Z", items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 45 }] });
+        setShipment({ eta_date: "2026-12-30T00:00:00.000Z", transit_days: 48, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 45 }] });
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("30 Des 2026")).toBeTruthy();
         expect(items().getByText("45")).toBeTruthy();
@@ -1206,7 +1301,7 @@ describe("uncertain shipment outcome presentation", () => {
 
     test("hides the stale notice and reload while the save outcome is uncertain", () => {
         const view = renderUncertainShipment(new ApiOutcomeUnknownError("network", new TypeError("offline")));
-        setShipment({ revision: 5, eta_date: "2026-12-30T00:00:00.000Z" });
+        setShipment({ revision: 5, eta_date: "2026-12-30T00:00:00.000Z", transit_days: 48 });
         view.rerender(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={makePendingShipmentAttempt()} />);
         expect(screen.queryByText(STALE_TEXT)).toBeNull();
         expect(screen.queryByRole("button", { name: "Muat ulang" })).toBeNull();
@@ -1240,8 +1335,8 @@ describe("uncertain shipment outcome presentation", () => {
         expect(await screen.findByText(STALE_TEXT)).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
         // The form is unlocked and keeps the draft; Simpan stays off until the data is reloaded.
-        expect(input("ETA").closest("fieldset")?.disabled).toBe(false);
-        expect(input("ETA").value).toBe("2026-12-01");
+        expect(input(DAYS).closest("fieldset")?.disabled).toBe(false);
+        expect(input(DAYS).value).toBe("19");
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
@@ -1287,7 +1382,7 @@ describe("uncertain shipment outcome presentation", () => {
         setShipment();
         render(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={makePendingShipmentAttempt()} />);
         // The restored payload (ETA 2026-12-01) differs from the saved shipment (ETA 2026-11-25).
-        expect(input("ETA").value).toBe("2026-12-01");
+        expect(input(DAYS).value).toBe("19");
 
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
 
@@ -1441,7 +1536,7 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         expect(screen.getByText("Sudah diterima QC. Hanya Metode, Referensi, dan Catatan yang dapat diubah.")).toBeTruthy();
         expect(input("Kuantitas Bahan A").disabled).toBe(true);
         expect(input("Tanggal Kirim").disabled).toBe(true);
-        expect(input("ETA").disabled).toBe(true);
+        expect(input(DAYS).disabled).toBe(true);
         expect(input("Nomor SJ").disabled).toBe(true);
         expect(screen.getByRole<HTMLButtonElement>("button", { name: /Pilih file/ }).disabled).toBe(true);
         expect(screen.queryByRole("button", { name: /Hapus dokumen/ })).toBeNull();

@@ -7,9 +7,9 @@ import { TRACKING_STAGE_LABELS } from "./tracking.labels";
 const EMPTY = "—";
 
 const TITLES: Record<ResponsePurchaseTrackingChangeDTO["target"], Record<ResponsePurchaseTrackingChangeDTO["operation"], string>> = {
-    PRODUCTION: { SET: "Progres produksi diatur", CREATE: "Progres produksi dibuat", UPDATE: "Progres produksi diubah" },
-    SHIPMENT: { SET: "Pengiriman diatur", CREATE: "Pengiriman dibuat", UPDATE: "Pengiriman diubah" },
-    REMARK: { SET: "Keterangan diubah", CREATE: "Keterangan dibuat", UPDATE: "Keterangan diubah" },
+    PRODUCTION: { SET: "Progres produksi diatur", CREATE: "Progres produksi dibuat", UPDATE: "Progres produksi diubah", AUTO_START: "Produksi dimulai otomatis dari pembayaran" },
+    SHIPMENT: { SET: "Pengiriman diatur", CREATE: "Pengiriman dibuat", UPDATE: "Pengiriman diubah", AUTO_START: "Produksi dimulai otomatis dari pembayaran" },
+    REMARK: { SET: "Keterangan diubah", CREATE: "Keterangan dibuat", UPDATE: "Keterangan diubah", AUTO_START: "Produksi dimulai otomatis dari pembayaran" },
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -23,6 +23,7 @@ const FIELD_LABELS: Record<string, string> = {
     reference: "Referensi",
     shipped_on: "Tanggal kirim",
     eta_date: "ETA",
+    transit_days: "Lama pengiriman (hari)",
     arrived_on: "Tanggal tiba",
     items: "Item",
     qc_incoming_slug: "Dokumen QC",

@@ -245,9 +245,8 @@ export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
   transport_method: PurchaseTrackingTransportMethodSchema,
   reference: ReferenceSchema.nullable().optional(),
   shipped_on: StockBusinessDateSchema.nullable().optional(),
-  eta_date: StockBusinessDateSchema.nullable().optional(),
   // Additive (BR26, S3): whole days 0-365. The server computes the ETA = ship date + days.
-  // eta_date stays until the contract cleanup task removes it (plan T40).
+  // The request has no eta_date: the strict object refuses it (plan T40).
   transit_days: TransitDaysSchema.nullable().optional(),
   items: ShipmentItemsSchema,
   // Additive (single form, BR1, BR3, BR12): the service requires shipped_on and the destination once a document exists.
@@ -274,11 +273,10 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
     transport_method: PurchaseTrackingTransportMethodSchema.optional(),
     reference: ReferenceSchema.nullable().optional(),
     shipped_on: StockBusinessDateSchema.nullable().optional(),
-    eta_date: StockBusinessDateSchema.nullable().optional(),
     // Additive (BR26, S3): the service checks the days against the stored ship date.
     transit_days: TransitDaysSchema.nullable().optional(),
     items: ShipmentItemsSchema.optional(),
-    // Additive (single form, BR12): required by the service when a save changes an existing ship date or ETA.
+    // Additive (single form, BR12): required by the service when a save changes an existing ship date or transit days.
     note: ShipmentNoteSchema.optional(),
     sj_number: ShipmentSjNumberSchema.nullable().optional(),
     sj_date: StockBusinessDateSchema.nullable().optional(),
@@ -286,7 +284,7 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
   })
   .superRefine((value, ctx) => {
     const changed = [
-      value.transport_method, value.reference, value.shipped_on, value.eta_date, value.transit_days, value.items,
+      value.transport_method, value.reference, value.shipped_on, value.transit_days, value.items,
       value.note, value.sj_number, value.sj_date, value.destination_warehouse_slug,
     ].some((field) => field !== undefined);
     if (!changed) ctx.addIssue({ code: "custom", message: "Minimal satu data pengiriman harus diubah" });

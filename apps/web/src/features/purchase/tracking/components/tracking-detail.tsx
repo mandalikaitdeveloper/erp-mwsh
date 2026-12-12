@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
 import type {
-    QueryPurchaseTrackingDTO,
     ResponsePurchaseTrackingDetailDTO,
     ResponsePurchaseTrackingItemDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -26,6 +25,7 @@ import { useTrackingDetail, useTrackingShipments, type TrackingShipmentAttemptSl
 import type { TrackingChangeLabels } from "../tracking-change";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
+import type { TrackingListSearch } from "../tracking-search";
 import { TrackingChangesSection } from "./tracking-changes-section";
 import { TrackingItemsTable } from "./tracking-items-table";
 import { TrackingTotalsTiles } from "./tracking-totals-tiles";
@@ -42,17 +42,23 @@ const pendingShipmentNoticeTitle = (attempt: TrackingShipmentCommandAttempt): st
         ? "Penyimpanan pengiriman ditolak. Buka form untuk melihat alasannya."
         : "Status penyimpanan pengiriman belum pasti.";
 
-type BackToListProps = { listSearch: QueryPurchaseTrackingDTO };
+type BackToListProps = { listSearch: TrackingListSearch; status: ResponsePurchaseTrackingDetailDTO["status"] };
 
-/** "Kembali ke daftar": the list with the tab, filters and page that were validated when this PO was opened. */
-function BackToList({ listSearch }: BackToListProps) {
-    return <Link to="/purchase/tracking" search={listSearch}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
+const ACTIVE_PO_STATUSES: readonly ResponsePurchaseTrackingDetailDTO["status"][] = ["ORDERED", "PARTIALLY_RECEIVED"];
+
+/**
+ * "Kembali ke daftar": the list with the tab and filters that were validated when this PO was opened. A direct entry
+ * (no tab in the URL) returns to the tab `Produksi` for an active PO and to `Riwayat` otherwise (ui.md → Screen flow S3).
+ */
+function BackToList({ listSearch, status }: BackToListProps) {
+    const search: TrackingListSearch = listSearch.tab === undefined ? { ...listSearch, tab: ACTIVE_PO_STATUSES.includes(status) ? "production" : "history" } : listSearch;
+    return <Link to="/purchase/tracking" search={search}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
 }
 
 type DetailBodyProps = {
     poSlug: string;
     detail: ResponsePurchaseTrackingDetailDTO;
-    listSearch: QueryPurchaseTrackingDTO;
+    listSearch: TrackingListSearch;
     /** Refetches the detail. Rejects when the refetch fails. */
     reload: () => Promise<ResponsePurchaseTrackingDetailDTO>;
     /** A temporary failure of the last refetch: the cached detail stays, with a retry. */
@@ -106,7 +112,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
             {pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(pendingShipment)} actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
 
             <ObjectPageHeader
-                backLink={<BackToList listSearch={listSearch} />}
+                backLink={<BackToList listSearch={listSearch} status={detail.status} />}
                 title={detail.po_number ?? detail.slug}
                 titleProps={{ tabIndex: -1, "data-tracking-focus-fallback": true }}
                 titleClassName="outline-none"
@@ -166,7 +172,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
     );
 }
 
-export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO };
+export type TrackingDetailProps = { poSlug: string; listSearch: TrackingListSearch };
 
 export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
     usePageTitle("PO Tracking");

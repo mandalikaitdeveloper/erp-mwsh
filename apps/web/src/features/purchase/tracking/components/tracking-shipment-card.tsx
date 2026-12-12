@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { formatQuantity } from "@/lib/utils";
-import { formatTrackingDate } from "../tracking-format";
+import { formatTrackingDate, formatTransitDays } from "../tracking-format";
 import { TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES } from "../tracking.labels";
 
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
@@ -59,8 +59,9 @@ export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOp
                 </div>
                 <ShipmentStatus shipment={shipment} />
             </header>
-            <dl className="grid grid-cols-3 gap-2 text-xs">
+            <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                 <div><dt className="text-muted-foreground">Tanggal Kirim</dt><dd className="tabular-nums">{formatTrackingDate(shipment.shipped_on)}</dd></div>
+                <div><dt className="text-muted-foreground">Lama Kirim</dt><dd className="tabular-nums">{formatTransitDays(shipment.transit_days)}</dd></div>
                 <div><dt className="text-muted-foreground">ETA</dt><dd className="tabular-nums">{formatTrackingDate(shipment.eta_date)}</dd></div>
                 <div><dt className="text-muted-foreground">ATA</dt><dd className="tabular-nums">{formatTrackingDate(shipment.arrived_on)}</dd></div>
             </dl>

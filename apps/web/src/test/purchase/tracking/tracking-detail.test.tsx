@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, beforeAll, afterEach } from "vitest";
-import { act, screen, fireEvent, waitFor, within, render as baseRender } from "@testing-library/react";
+import { act, cleanup, screen, fireEvent, waitFor, within, render as baseRender } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, QueryObserver, onlineManager, skipToken } from "@tanstack/react-query";
 import { Provider } from "jotai";
 import type { ReactElement, ReactNode } from "react";
@@ -81,7 +81,7 @@ vi.mock("@tanstack/react-router", () => ({
         <a href="#" data-to={to} data-params={JSON.stringify(params)} data-search={JSON.stringify(search)} aria-label={rest["aria-label"] as string | undefined}>{children}</a>
     ),
 }));
-const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
+const LIST_SEARCH = { tab: "history", category: "LOCAL" } as const;
 const reloadSpy = vi.fn();
 const shipmentSheetProps = vi.hoisted(() => ({
     open: false,
@@ -261,6 +261,15 @@ describe("TrackingDetail header and actions", () => {
         const link = screen.getByRole("link", { name: "Kembali ke Daftar" });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking");
         expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
+    });
+
+    test("a direct entry without a tab goes back to Produksi for an active PO and to Riwayat for a finished one (ui.md S3)", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={{}} />);
+        expect(JSON.parse(screen.getByRole("link", { name: "Kembali ke Daftar" }).getAttribute("data-search") ?? "null")).toEqual({ tab: "production" });
+        cleanup();
+        detailState = ok(parseDetail({ status: "RECEIVED" }));
+        render(<TrackingDetail poSlug="po-a" listSearch={{ category: "LOCAL" }} />);
+        expect(JSON.parse(screen.getByRole("link", { name: "Kembali ke Daftar" }).getAttribute("data-search") ?? "null")).toEqual({ category: "LOCAL", tab: "history" });
     });
 
     test("keeps each section name on one card heading", () => {
