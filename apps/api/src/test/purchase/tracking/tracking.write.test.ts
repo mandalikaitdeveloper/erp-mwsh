@@ -418,6 +418,19 @@ describe("production with days (S2): BR17, BR19, BR30", () => {
         expect(result.production.planned_finish_date).toEqual(day("2027-04-04"));
     });
 
+    test("BR18: the production ATA is the entered actual finish date", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const result = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production({
+            planned_start_date: "2027-03-05", production_days: 30, actual_start_date: "2027-03-05", actual_finish_date: "2027-04-07",
+        }), WRITER);
+
+        const expected = { actual_finish_date: day("2027-04-07"), planned_finish_date: day("2027-04-04") };
+        expect(result.production).toMatchObject(expected);
+        const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
+        expect(detail.items[0]?.production).toMatchObject(expected);
+    });
+
     test("BR17: without days the finish is empty", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
