@@ -122,6 +122,19 @@ Notes (only decisions a skill template cannot show):
   (finish not before start, ETA visible, list paging) are covered by the coherence CHECK (T4), the computed estimate
   text (T13, T21), and the sentinel case (T23).
 
+## Amendment S3-A (2026-12-12, user: late or early after the ATA, "Semua", "Ke S3 sekarang", discovery from the workbook)
+
+Adds BR33, BR34, AC46–AC48 (README → Clarifications "S3 amendment"). S3 is stacked on S2 (merge 8d6b84824). Same roster and positions.
+The CODE review runs on the delta of these tasks; QA reruns the affected cases with the Haiku live runner.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T48 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking-arrival.ts`, `tracking-arrival.test.ts`, `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts` | `backend-endpoint`, `backend-testing` | R013, H06, L212 | `cd packages/shared && bun test src/purchase/tracking` (fails first): AC46 dates (2027-04-04 vs 04-07, 04-01, 04-04 → LATE 3, EARLY −3, ON_TIME 0), AC47 (04-05 vs 04-03, 04-08, 04-05), null without either date; enum `PURCHASE_TRACKING_ARRIVAL_STATUS`; optional row fields `finish_deviation_days`, `finish_status` (production items) and `arrival_deviation_days`, `arrival_status` (deliveries). `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green | T47 |
+| T49 | be-s3 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts` (`listProductionItems`, `listDeliveries`), `apps/api/src/test/purchase/tracking/tracking.production-items.test.ts`, `tracking.deliveries.test.ts` | `backend-endpoint`, `backend-testing` | D09, H06 | `bun run --cwd apps/api test src/test/purchase/tracking/` (fails first): AC46 on the production list (three ATAs and no ETA), AC47 on the delivery list (three ATAs), AC48 (legacy ETA without days, ATA one day earlier → EARLY −1); no extra query. `bun run --cwd apps/api typecheck` | T48 |
+| T50 | fe-s3 | FE | ui | `apps/web/src/features/purchase/tracking/` (labels, production list cell, delivery column `Ketepatan`, item table cell, shipment card), `apps/web/src/test/purchase/tracking/` | `frontend-ui`, `frontend-design`, `frontend-testing` | DS-W02, DS-G03, FU04, L217 | `bun run --cwd apps/web test:ui src/test/purchase/tracking` (fails first): AC46 label and tone in the list and the item table; AC47 in PO Delivery tab Semua and the shipment card; column header `Ketepatan`; in transit past the ETA "Terlambat N hari". `bun run --cwd apps/web typecheck` | T48 |
+| T51 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, Postman list descriptions | `module-documentation` | - | BR33, BR34 rows `implemented (S3)`; `postman:validate` | T49, T50 |
+| T52 | qa | QA | black box, white box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows per clause of AC46–AC48; WB rows BR33, BR34; live Haiku rerun of the production finish and a shipment arrival; QA final review round | T51 |
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |

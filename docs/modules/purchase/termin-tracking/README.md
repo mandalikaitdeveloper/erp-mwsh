@@ -206,6 +206,8 @@ Out of scope:
 | BR30 | A PO item that BR15 started shows the badge `Cek Produksi` in PO Tracking (Production) until a production save by Purchasing. | User "1 dan 2" | service, UI | implemented (S2) |
 | BR31 | Each payment save creates one unread notification "Pembayaran tercatat, cek PO Tracking produksi" per active account whose role holds `purchase:tracking:write` and the PO category read (and `purchase:tracking:read`, A15), except the actor (A16). A system position alone does not make an account a recipient. The topbar bell shows the unread count; a click opens the PO Tracking detail and marks it read. | User "Bell minimal"; ASSUMPTION A5 | service, UI | planned |
 | BR32 | An account reads only its own notifications, and only for PO categories it can still read. | S05, S09 | service | planned |
+| BR33 | Production finish status: when a production row has an ETA (`planned_finish_date`) and an ATA (`actual_finish_date`), the deviation is ATA − ETA in days. 0 → `Tepat waktu`; above 0 → `Terlambat N hari`; below 0 → `Lebih cepat N hari`. Without the ETA or the ATA there is no finish status. | User 2026-12-12 ("tracking bisa mengerti apakah terlambat atau lebih cepat"); workbook `IMPORT26!Q`, `LOCAL26!Q` | shared function, service, UI | planned (S3 amendment) |
+| BR34 | Shipment arrival status: the same rule with the shipment ETA (`eta_date`) and ATA (`arrived_on`, the `Terima Fisik` date). A shipped shipment without ATA keeps `Dalam Perjalanan` or `Terlambat N hari` (BR25). A stored legacy ETA without transit days counts as the ETA. | User 2026-12-12; workbook `IMPORT26!Y`, `AG`, `AO`, `LOCAL26!Y`, `AG`, `AO` | shared function, service, UI | planned (S3 amendment) |
 
 ## Acceptance criteria
 
@@ -260,8 +262,11 @@ Out of scope:
 | AC43 | BR26 | Given a shipment form with transit days 35 and no ship date, when Purchasing saves, then 422 at `transit_days` and nothing is stored | `/purchase/tracking/$poSlug` | route test + FE UI test |
 | AC44 | BR25 | Given shipments A (shipped, no ATA) and B (arrived), when PO Delivery opens on tab `Dalam Perjalanan`, then only A is listed; tab `Semua` lists both | `/purchase/delivery` | service test + QA black box |
 | AC45 | BR32 | Given P1 acts as P2 and P2 has one unread notification, when P1 opens the bell and clicks the row, then the PO Tracking detail opens, no mark read request is sent, and P2's unread count stays 1; a direct `POST /:slug/read` in that session returns 403 | topbar | route test + FE UI test |
+| AC46 | BR33 | Given a production ETA 2027-04-04, when Purchasing enters the ATA 2027-04-07, then the item shows `Terlambat 3 hari`; with ATA 2027-04-01 `Lebih cepat 3 hari`; with ATA 2027-04-04 `Tepat waktu`; without ETA no finish status | `/purchase/tracking`, `/purchase/tracking/$poSlug` | shared test + service test + FE UI test + QA black box |
+| AC47 | BR34 | Given a shipment with ETA 2027-04-05, when it arrives on 2027-04-03, then PO Delivery tab `Semua` and the shipment card show `Lebih cepat 2 hari`; arrival on 2027-04-08 shows `Terlambat 3 hari`; arrival on 2027-04-05 shows `Tepat waktu` | `/purchase/delivery`, `/purchase/tracking/$poSlug` | service test + FE UI test + QA black box |
+| AC48 | BR34 | Given a shipment saved before the release with a stored ETA 2027-01-11, no transit days, and an ATA 2027-01-10, when PO Delivery opens, then it shows `Lebih cepat 1 hari` | `/purchase/delivery` | service test |
 
-QA scope: report needed: black box AC1–AC45 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR32, abuse cases AB1–AB6. One QA report per slice PR.
+QA scope: report needed: black box AC1–AC48 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR32, abuse cases AB1–AB6. One QA report per slice PR.
 
 ## Abuse cases
 
@@ -315,6 +320,18 @@ QA scope: report needed: black box AC1–AC45 (S1 adds AC1b, AC3b, AC8b, AC15b),
 | C13 | Completion signal | Clear | AC1–AC39 and AB1–AB6 as tests and QA black box |
 
 ## Clarifications
+
+### Session 2026-12-12 (S3 amendment: finish and arrival status)
+
+- Q: After the ATA, what does tracking show → A: "Tepat waktu / Terlambat N hari / Lebih cepat N hari"; the user asked to check the
+  workbook first. Workbook (2026-12-12, counts only): production `Q` = (ATA − start) against the production days; shipping `Y`, `AG`,
+  `AO` = (ATA − ship date) against the transit days; labels `ON TRACK`, `DELAYED +n DAYS`, `EARLY -n DAYS`. Shipping status is in use
+  (`IMPORT26!Y`: 210 EARLY, 114 DELAYED, 26 ON TRACK; `LOCAL26!Y`: 111 ON TRACK, 36 EARLY, 7 DELAYED). Production `Q` mostly holds raw
+  actual days instead of a status (62 cells in `IMPORT26`, 124 in `LOCAL26`, one status): a weak point that ERP fixes by computing it.
+  Both formulas equal ATA − ETA, because ETA = start + days (BR17, BR26).
+- Q: Where → A: every screen: PO Tracking tab `Produksi`, PO Delivery, and the PO Tracking detail (BR33, BR34).
+- Q: Which slice → A: S3, before its PR. S3 is stacked on S2 (it merged `feature/purchase-termin-tracking-s2` on 2026-12-12), so the
+  production days of S2 are in the S3 PR until S2 merges.
 
 ### Session 2026-12-11 (design S2–S4)
 

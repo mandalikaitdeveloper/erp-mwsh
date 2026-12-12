@@ -312,7 +312,7 @@ PO-0012 | 01/03/2027 | Supplier A | RM-01 | Bahan A | 900 pcs | 600 pcs | -300 p
 | `Kode RM`, `Nama RM` | `rm.code`, `rm.name` | - | same | AC26 |
 | `Qty Order`, `Qty Dikirim`, `Outstanding` | `net_ordered_qty`, `shipped_qty`, `outstanding_qty` (negative) with `unit`; right-aligned | - | same | AC26, AC27 |
 | `Tahap` | `production.stage` label; badge `Cek Produksi` (warning) while `production.check_required` | - | same | AC36 |
-| `Status Timeline` | `timeline_status` label: `Selesai` (success), `Terlambat` (warning), `Belum Mulai` (neutral), `Hampir Selesai` (warning), `Perlu Follow Up` (info), `Dalam Produksi` (info); "-" when null | - | same | AC25 |
+| `Status Timeline` | `timeline_status` label: `Selesai` (success), `Terlambat` (warning), `Belum Mulai` (neutral), `Hampir Selesai` (warning), `Perlu Follow Up` (info), `Dalam Produksi` (info); "-" when null. A finished item adds `finish_status`: "Selesai · Tepat waktu" (success), "Selesai · Terlambat N hari" (warning), "Selesai · Lebih cepat N hari" (success) | - | same | AC25, AC46 |
 | `Sisa Hari` | `days_left` (negative when late); "-" when null | - | same | AC25 |
 | `Ubah Progres` (row button) | opens the production dialog of S2 with the row `production` and `po_item.slug`; shown when `can_edit_production` | `PUT /:poSlug/items/:poItemSlug/production` | tracking write + tracking read + category read | AC36 |
 
@@ -335,7 +335,7 @@ PO Delivery
 [Dalam Perjalanan] [Semua]
 [Cari nomor PO / referensi] [Kategori] [Reset]
 Pengiriman | 12 hasil
-Nomor PO | Supplier | Metode | Referensi | Tanggal Kirim | Lama Kirim | ETA | ATA | Terlambat | Status
+Nomor PO | Supplier | Metode | Referensi | Tanggal Kirim | Lama Kirim | ETA | ATA | Ketepatan | Status
 PO-0012 | Supplier A | Laut (SEA) | BL-778 | 01/03/2027 | 35 hari | 05/04/2027 | - | 2 hari | Terlambat
 ```
 
@@ -346,7 +346,7 @@ PO-0012 | Supplier A | Laut (SEA) | BL-778 | 01/03/2027 | 35 hari | 05/04/2027 |
 | `Nomor PO` (first column, bold) | `po.po_number`; opens `/purchase/tracking/$poSlug` | `GET /:poSlug` (existing) | same | AC33 |
 | `Supplier`, `Metode`, `Referensi` | `po.supplier.name`, `transport_method` label, `reference` | - | same | AC33 |
 | `Tanggal Kirim`, `Lama Kirim`, `ETA`, `ATA` | `shipped_on`, `transit_days` ("<n> hari"; "-" when null), `eta_date` ("ETA belum diisi" when null), `arrived_on` | - | same | AC30, AC33 |
-| `Terlambat` | `late_days` ("<n> hari"; "-" when null or 0) | - | same | AC33 |
+| `Ketepatan` | arrived: `arrival_status` with `arrival_deviation_days` → "Tepat waktu" (success), "Terlambat N hari" (warning), "Lebih cepat N hari" (success); shipped without ATA and past the ETA: "Terlambat N hari" from `late_days` (warning); else "-" | - | same | AC33, AC47, AC48 |
 | `Status` | `status` label: `Belum Dikirim` (neutral), `Dalam Perjalanan` (info), `Terlambat` (warning), `Tiba` (success) | - | same | AC33 |
 
 Empty text: "Tidak ada pengiriman dalam perjalanan." (tab `Dalam Perjalanan`), "Belum ada pengiriman." (tab `Semua`),
@@ -364,6 +364,17 @@ The existing sheet replaces the `ETA` date input with `Lama Pengiriman (hari)` a
 | `Simpan` | create and update send `transit_days`, never `eta_date` | `POST /:poSlug/shipments`, `PATCH /:poSlug/shipments/:shipmentSlug` (changed) | tracking write + tracking read + category read | AC30, AC31 |
 
 Error text at `transit_days`: "Isi bilangan bulat 0 sampai 365." and "Isi Tanggal Kirim terlebih dahulu.".
+
+### PO tracking detail → finish and arrival status (BR33, BR34)
+
+The `Produksi` cell of the item table adds the finish status after the ATA ("Selesai Aktual <date> · Terlambat 3 hari"). The shipment
+card adds the arrival status next to the ATA. Both use the shared function on the detail data (`planned_finish_date` with
+`actual_finish_date`; `eta_date` with `arrived_on`); the detail response does not change.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Production finish status | ATA − ETA of the production row; labels as BR33 | - | tracking read + category read | AC46 |
+| Shipment arrival status | ATA − ETA of the shipment; labels as BR34 | - | tracking read + category read | AC47 |
 
 ### Menu (S3)
 
