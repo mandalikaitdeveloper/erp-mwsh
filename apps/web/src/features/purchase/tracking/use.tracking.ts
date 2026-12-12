@@ -242,7 +242,7 @@ type TrackingShipmentUpdateCommand = { kind: "update"; variables: TrackingShipme
 /** Every write of a shipment shares the one attempt slot of the PO. */
 export type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand;
 /** The shipment a command belongs to: no slug for a new shipment, the slug of the edited shipment otherwise. */
-export type TrackingShipmentTarget = { shipmentSlug?: string };
+export type TrackingShipmentTarget = { shipmentSlug?: string; /** BR38: the item `Kirim` opened a new shipment for. */ itemSlug?: string };
 export type TrackingShipmentCommandAttempt = CommandSlotAttempt<TrackingShipmentCommand, string, TrackingShipmentTarget>;
 export type TrackingShipmentAttemptSlot = CommandAttemptSlot<TrackingShipmentCommand, string, TrackingShipmentTarget>;
 export const TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES = ["PO_NOT_EDITABLE"] as const;

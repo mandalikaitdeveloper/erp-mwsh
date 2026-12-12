@@ -7,6 +7,8 @@ import {
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import {
+    canShipItem,
+    shipmentSheetItems,
     productionFormDefaults,
     productionFormSchema,
     productionFieldForApiPath,
@@ -51,11 +53,19 @@ const shipmentValues = (overrides: Partial<ShipmentFormValues> = {}): ShipmentFo
     items: [{ po_item_slug: "item-a", quantity: "" }],
     sj_number: "",
     sj_date: "",
-    destination_warehouse_slug: "",
+    // BR36: every save holds a document and a destination warehouse.
+    destination_warehouse_slug: "gudang-rm",
     item_destinations: {},
-    documents: [],
+    documents: [document("base")],
     note: "",
     ...overrides,
+});
+
+/** BR36: a form that is valid on the document and destination rules. */
+const holdsDocument = <T extends { destination_warehouse_slug: string }>(values: T): T & { documents: ShipmentFormValues["documents"] } => ({
+    ...values,
+    documents: [document("held")],
+    destination_warehouse_slug: values.destination_warehouse_slug || "gudang-rm",
 });
 
 const pdf = (name = "pl.pdf") => new File(["x"], name, { type: "application/pdf" });
@@ -310,10 +320,16 @@ describe("shipment form validation", () => {
 
 describe("shipment form documents rule (BR1, BR3)", () => {
     const schema = shipmentFormSchema({ requireNote: false });
-    const base = shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "5" }] });
+    const base = shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "5" }], documents: [], destination_warehouse_slug: "" });
 
-    it("keeps the ship date and destination optional without a document (AC1)", () => {
-        expect(schema.safeParse(base).success).toBe(true);
+    it("AC54, BR36: a save without a document is refused at documents, with the message of ui.md", () => {
+        const result = schema.safeParse({ ...base, destination_warehouse_slug: "gudang-rm" });
+        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["documents"], message: "Lampirkan minimal 1 dokumen untuk dikirim ke QC." })]);
+    });
+
+    it("BR36: the destination warehouse is required with or without a document", () => {
+        const result = schema.safeParse(base);
+        expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["documents", "destination_warehouse_slug"]);
     });
 
     it("needs no ship date for a document: the system sets it when the shipment is created (BR35)", () => {
@@ -322,11 +338,52 @@ describe("shipment form documents rule (BR1, BR3)", () => {
 
     it("refuses a new document without a destination warehouse", () => {
         const result = schema.safeParse({ ...base, documents: [document("a")] });
-        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib dipilih jika ada dokumen" })]);
+        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib dipilih" })]);
+    });
+
+    it("AC55: a saved shipment without a stored document needs one at its next edit; a stored document counts", () => {
+        expect(schema.safeParse({ ...base, destination_warehouse_slug: "gudang-rm" }).success).toBe(false);
+        const withStored = shipmentFormSchema({ requireNote: false, storedDocumentCount: 1 });
+        expect(withStored.safeParse({ ...base, destination_warehouse_slug: "gudang-rm" }).success).toBe(true);
     });
 
     it("accepts a document with the ship date and the destination (AC2)", () => {
         expect(schema.safeParse({ ...base, destination_warehouse_slug: "gudang-rm", documents: [document("a")] }).success).toBe(true);
+    });
+
+    it("addendum: after Terima Fisik BR36 no longer applies: a received legacy shipment without a document saves", () => {
+        const received = shipmentFormSchema({ requireNote: false, received: true });
+        expect(received.safeParse(base).success).toBe(true);
+    });
+
+    it("AC56, BR37: only finished items with shippable quantity open a shipment; stored items stay listed", () => {
+        const finished = item({ slug: "item-f", production: production({ actual_finish_date: "2026-12-01T00:00:00.000Z" }), shippable_qty: 5000 });
+        const unfinished = item({ slug: "item-a", production: production({ actual_finish_date: null }), shippable_qty: 100 });
+        const noProduction = item({ slug: "item-c", production: null, shippable_qty: 100 });
+        const none = item({ slug: "item-d", production: production({ actual_finish_date: "2026-12-01T00:00:00.000Z" }), shippable_qty: 0 });
+        expect(canShipItem(finished)).toBe(true);
+        expect(canShipItem(unfinished)).toBe(false);
+        expect(canShipItem(noProduction)).toBe(false);
+        expect(canShipItem(none)).toBe(false);
+        expect(shipmentSheetItems([finished, unfinished, noProduction, none], null).map((entry) => entry.slug)).toEqual(["item-f"]);
+        // BR37: the default saved shipment holds item-a: its stored quantity stays listed although production is not finished.
+        expect(shipmentSheetItems([finished, unfinished, noProduction], savedShipment()).map((entry) => entry.slug)).toEqual(["item-f", "item-a"]);
+    });
+
+    it("AC58, BR38: Kirim opens a new shipment with that item at its shippable quantity and the others empty", () => {
+        const finished = item({ production: production({ actual_finish_date: "2026-12-01T00:00:00.000Z" }), shippable_qty: 5000 });
+        const other = item({ slug: "item-b", production: null, shippable_qty: 100 });
+        expect(shipmentFormDefaults(null, [finished, other], finished.slug).items).toEqual([
+            { po_item_slug: finished.slug, quantity: "5000" },
+            { po_item_slug: "item-b", quantity: "" },
+        ]);
+        expect(shipmentFormDefaults(null, [finished, other], "item-b").items.map((entry) => entry.quantity)).toEqual(["", ""]);
+        expect(shipmentFormDefaults(null, [finished, other]).items.map((entry) => entry.quantity)).toEqual(["", ""]);
+    });
+
+    it("the 422 paths of the destination and the documents map to their fields", () => {
+        expect(shipmentFieldForApiPath(["documents"], [], [])).toBe("documents");
+        expect(shipmentFieldForApiPath(["destination_warehouse_slug"], [], [])).toBe("destination_warehouse_slug");
     });
 
     it("counts a stored document: the destination stays required", () => {
@@ -346,9 +403,9 @@ describe("shipment form documents rule (BR1, BR3)", () => {
     });
 
     it("checks the SJ number and the SJ date against the shared fields", () => {
-        const result = schema.safeParse({ ...base, sj_number: "x".repeat(101), sj_date: "2026-02-31" });
+        const result = schema.safeParse({ ...holdsDocument(base), sj_number: "x".repeat(101), sj_date: "2026-02-31" });
         expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(["sj_number", "sj_date"]);
-        expect(schema.safeParse({ ...base, sj_number: " SJ-01 ", sj_date: "2026-12-12" }).success).toBe(true);
+        expect(schema.safeParse({ ...holdsDocument(base), sj_number: " SJ-01 ", sj_date: "2026-12-12" }).success).toBe(true);
     });
 
     it("splits the documents into the two multipart parts by kind, in order", () => {
@@ -361,7 +418,7 @@ describe("shipment form documents rule (BR1, BR3)", () => {
 
 describe("shipment note rule (BR12)", () => {
     const original = savedShipment({ shipped_on: "2026-12-12T00:00:00.000Z", eta_date: "2026-12-20T00:00:00.000Z", transit_days: 8 });
-    const same = shipmentFormDefaults(original, [item()]);
+    const same = holdsDocument(shipmentFormDefaults(original, [item()]));
     const schemaFor = (saved: typeof original | null) => shipmentFormSchema({ requireNote: false, saved });
 
     it("refuses changed transit days without a note, with a field error on note (AC15)", () => {
@@ -379,7 +436,7 @@ describe("shipment note rule (BR12)", () => {
 
     it("needs no note when the date was empty before, when nothing changed, or for a new shipment", () => {
         const noEta = savedShipment({ eta_date: null, transit_days: null, shipped_on: "2026-12-12T00:00:00.000Z" });
-        const values = shipmentFormDefaults(noEta, [item()]);
+        const values = holdsDocument(shipmentFormDefaults(noEta, [item()]));
         expect(schemaFor(noEta).safeParse({ ...values, transit_days: "15" }).success).toBe(true);
         expect(schemaFor(original).safeParse(same).success).toBe(true);
         expect(schemaFor(null).safeParse({ ...same, transit_days: "15" }).success).toBe(true);
@@ -388,8 +445,8 @@ describe("shipment note rule (BR12)", () => {
 
 describe("shipment transit days (BR26, AC30, AC31, AC43)", () => {
     const schema = shipmentFormSchema({ requireNote: false });
-    const base = shipmentFormDefaults(null, [item()]);
-    const filled = { ...base, items: [{ po_item_slug: "item-a", quantity: "5" }] };
+    const base = holdsDocument(shipmentFormDefaults(null, [item()]));
+    const filled ={ ...base, items: [{ po_item_slug: "item-a", quantity: "5" }] };
     const issueOf = (values: ShipmentFormValues) => schema.safeParse(values).error?.issues.map((entry) => ({ path: entry.path, message: entry.message }));
 
     it("refuses -1, 366, a decimal, and text with the field message of ui.md", () => {
@@ -450,6 +507,7 @@ describe("shipment create request", () => {
     it("sends filled fields and quantities only, and leaves an unknown ETA out (AC33, AC42)", () => {
         const body = shipmentFormToCreateRequest(
             shipmentValues({
+                destination_warehouse_slug: "",
                 reference: " BL-9 ",
                 items: [{ po_item_slug: "item-a", quantity: "2,5" }, { po_item_slug: "item-b", quantity: "" }],
             }),
@@ -490,7 +548,7 @@ describe("shipment create request", () => {
     });
 
     it("keeps a ready-stock shipment without production data (AC22), with no ship date in the body (BR35)", () => {
-        const body = shipmentFormToCreateRequest(shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "10" }] }));
+        const body = shipmentFormToCreateRequest(shipmentValues({ destination_warehouse_slug: "", items: [{ po_item_slug: "item-a", quantity: "10" }] }));
         expect(body).toEqual({ transport_method: "Laut (SEA)", items: [{ po_item_slug: "item-a", quantity: 10 }] });
     });
 
