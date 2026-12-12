@@ -14,6 +14,7 @@ import {
     productionEstimatedFinish,
     productionStartDay,
     shipmentShipDay,
+    shipmentTransitDaysAvailable,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
@@ -514,6 +515,17 @@ describe("shipment update request", () => {
         const body = shipmentFormToUpdateRequest({ ...same, transit_days: "19", shipped_on: "2026-11-14" } as ShipmentFormValues, original);
         expect(body).toEqual({ expected_revision: 1, transit_days: 19 });
         expect(body).not.toHaveProperty("shipped_on");
+    });
+
+    it("S3-B review: a saved shipment without a ship date never sends transit_days, whatever the form holds", () => {
+        const legacy = savedShipment({ shipped_on: null, eta_date: null, transit_days: null });
+        expect(shipmentTransitDaysAvailable(legacy)).toBe(false);
+        expect(shipmentTransitDaysAvailable(original)).toBe(true);
+        expect(shipmentTransitDaysAvailable(null)).toBe(true);
+        const values = { ...shipmentFormDefaults(legacy, [item()]), transit_days: "19", reference: "BL-7" };
+        const body = shipmentFormToUpdateRequest(values, legacy);
+        expect(body).toEqual({ expected_revision: 1, reference: "BL-7" });
+        expect(body).not.toHaveProperty("transit_days");
     });
 
     it("sends a null to clear the days", () => {

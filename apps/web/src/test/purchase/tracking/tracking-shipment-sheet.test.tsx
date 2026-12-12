@@ -613,6 +613,26 @@ describe("transit days and the computed ETA (BR26, AC30, AC31, AC43, AC32)", () 
         for (const removed of ["shipped_on", "eta_date"]) expect(body).not.toHaveProperty(removed);
     });
 
+    test("S3-B review: a saved shipment without a ship date has no Lama Pengiriman input, shows the old-data text, and sends no transit_days", async () => {
+        setShipment({ shipped_on: null, eta_date: null, transit_days: null });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.queryByLabelText(DAYS)).toBeNull();
+        expect(screen.getByText("Pengiriman lama tanpa tanggal kirim: lama pengiriman tidak dapat diisi.")).toBeTruthy();
+        fill("Referensi", "BL-7");
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        const body = (updateMutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
+        expect(body).toMatchObject({ reference: "BL-7" });
+        expect(body).not.toHaveProperty("transit_days");
+    });
+
+    test("S3-B review: a normal saved shipment keeps the Lama Pengiriman input and not the old-data text", () => {
+        setShipment();
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.getByLabelText(DAYS)).toBeTruthy();
+        expect(screen.queryByText(/Pengiriman lama tanpa tanggal kirim/)).toBeNull();
+    });
+
     test("AC53: editing the days later keeps the ship date: the ETA counts from the stored date, and the update sends the days only", async () => {
         freezeAt("2027-06-01T03:00:00.000Z");
         setShipment({ shipped_on: "2027-03-01T00:00:00.000Z", eta_date: "2027-04-05T00:00:00.000Z", transit_days: 35 });
