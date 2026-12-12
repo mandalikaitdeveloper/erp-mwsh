@@ -151,7 +151,7 @@ payments).
 - PO not payable (draft, approval, cancelled): no `Catat Pembayaran` and no `Batalkan Pembayaran`.
 - Fully paid PO: no `Catat Pembayaran`; history rows keep `Batalkan Pembayaran`.
 
-## Slice S2 — Production start and Open PO estimate (planned)
+## Slice S2 — Production start and Open PO estimate (implemented)
 
 Feature code: `apps/web/src/features/purchase/po/` (list column, banner) and
 `apps/web/src/features/purchase/tracking/` (production dialog, badge). No new route.
@@ -177,12 +177,13 @@ Floorplan: list report (existing). The document view of the tab `Terbuka` gains 
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| `Estimasi Selesai` | `estimated_completion_date` (`dd/MM/yyyy`); "LT belum diisi" (muted) when it is null | `GET /api/app/purchase/po?scope=open` (existing list, additive field) | `purchase:po:<category>:read` | AC16, AC17 |
+| `Estimasi Selesai` | `estimated_completion_date` (`dd/MM/yyyy`); "LT belum diisi" (muted) when it is null. The narrow-screen card of the same tab shows the same value (live QA S2 Q4) | `GET /api/app/purchase/po?scope=open` (existing list, additive field) | `purchase:po:<category>:read` | AC16, AC17 |
 
 ### PO detail → banner after a payment save (BR29)
 
-Floorplan: object page (existing). The banner is a page status message (DS-M01 → `Alert`, variant `default`).
-It shows in the slot of the pending-approval `Alert` (`po-detail.tsx:199-206`).
+Floorplan: object page (existing). The banner is a section status message (DS-M01 → `Alert`, variant `default`).
+It shows inside the card `Termin Pembayaran`, under the card header and above the summary line, where the user saved the payment
+(live QA S2 Q3: the page-top slot was out of view after the save).
 
 ```wireframe
 ┌ Alert ─────────────────────────────────────────────────────────────┐

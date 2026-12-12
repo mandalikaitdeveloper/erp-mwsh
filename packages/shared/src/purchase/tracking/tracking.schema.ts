@@ -193,9 +193,8 @@ export const RequestPurchaseTrackingProductionBaseSchema = z.strictObject({
   expected_revision: PurchaseTrackingProductionRevisionSchema,
   stage: PurchaseTrackingProductionStageEnumSchema,
   planned_start_date: StockBusinessDateSchema.nullable().optional(),
-  planned_finish_date: StockBusinessDateSchema.nullable().optional(),
-  // Additive (BR17, S2): whole days 1-999. The server computes the finish = start + days.
-  // planned_finish_date stays until the contract cleanup task removes it (plan T26).
+  // BR17 (S2): whole days 1-999. The server computes the finish = start + days, so the request has no
+  // planned_finish_date; the strict object refuses it (422). The response keeps planned_finish_date.
   production_days: ProductionDaysSchema.nullable().optional(),
   actual_start_date: StockBusinessDateSchema.nullable().optional(),
   actual_finish_date: StockBusinessDateSchema.nullable().optional(),
@@ -207,7 +206,6 @@ export type RequestPurchaseTrackingProductionBaseDTO = z.input<typeof RequestPur
 export const RequestPurchaseTrackingProductionSchema = RequestPurchaseTrackingProductionBaseSchema
   .superRefine((value, ctx) => {
     const message = "Tanggal selesai tidak boleh sebelum tanggal mulai";
-    addFinishBeforeStartIssue(value.planned_start_date, value.planned_finish_date, "planned_finish_date", message, ctx);
     addFinishBeforeStartIssue(value.actual_start_date, value.actual_finish_date, "actual_finish_date", message, ctx);
     if (value.production_days != null && !value.planned_start_date) {
       ctx.addIssue({ code: "custom", path: ["production_days"], message: "Hari produksi butuh tanggal mulai" });

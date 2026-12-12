@@ -11,6 +11,7 @@ import {
     productionFormSchema,
     productionFieldForApiPath,
     productionFormToRequest,
+    productionEstimatedFinish,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
@@ -24,6 +25,7 @@ import {
     type ProductionFormValues,
     type ShipmentFormValues,
 } from "@/features/purchase/tracking/tracking-form.schema";
+import { formatDayText } from "@/features/purchase/tracking/tracking-format";
 import { production, shipment, trackingItem } from "./fixtures";
 
 const item = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingItemSchema.parse(trackingItem(overrides));
@@ -32,7 +34,7 @@ const savedShipment = (overrides: Record<string, unknown> = {}) => ResponsePurch
 const productionValues = (overrides: Partial<ProductionFormValues> = {}): ProductionFormValues => ({
     stage: "IN_PRODUCTION",
     planned_start_date: "",
-    planned_finish_date: "",
+    production_days: "",
     actual_start_date: "",
     actual_finish_date: "",
     blocker_note: "",
@@ -70,7 +72,7 @@ describe("production form", () => {
         expect(productionFormDefaults(saved)).toEqual({
             stage: "IN_PRODUCTION",
             planned_start_date: "2026-11-01",
-            planned_finish_date: "2026-11-20",
+            production_days: "",
             actual_start_date: "2026-11-02",
             actual_finish_date: "",
             blocker_note: "Menunggu bahan",
@@ -86,11 +88,11 @@ describe("production form", () => {
     });
 
     it("converts empty dates and note to null so a saved value can be cleared", () => {
-        expect(productionFormToRequest(productionValues({ planned_finish_date: "2026-12-01", blocker_note: "  Tunda  " }), 2)).toEqual({
+        expect(productionFormToRequest(productionValues({ blocker_note: "  Tunda  " }), 2)).toEqual({
             expected_revision: 2,
             stage: "IN_PRODUCTION",
             planned_start_date: null,
-            planned_finish_date: "2026-12-01",
+            production_days: null,
             actual_start_date: null,
             actual_finish_date: null,
             blocker_note: "Tunda",
@@ -126,6 +128,54 @@ describe("production form", () => {
 
     it("limits the blocker note to 500 characters", () => {
         expect(productionFormSchema({ requireReason: false }).safeParse(productionValues({ blocker_note: "x".repeat(501) })).success).toBe(false);
+    });
+
+    describe("production days (BR17, AC21, AC22)", () => {
+        const days = (value: string, start = "2027-03-05") =>
+            productionFormSchema({ requireReason: false }).safeParse(productionValues({ planned_start_date: start, production_days: value }));
+
+        it("accepts an empty value and the whole numbers 1 to 999", () => {
+            for (const value of ["", "1", "31", "999"]) expect(days(value).success).toBe(true);
+        });
+
+        it.each(["0", "1000", "1.5", "-3", "abc", "1e2"])("refuses %s with the field message", (value) => {
+            const result = days(value);
+            expect(result.success).toBe(false);
+            expect(result.error?.issues[0]).toMatchObject({ path: ["production_days"], message: "Isi bilangan bulat 1 sampai 999." });
+        });
+
+        it("needs a start date when days are filled", () => {
+            const result = days("30", "");
+            expect(result.success).toBe(false);
+            expect(result.error?.issues[0]).toMatchObject({ path: ["production_days"], message: "Isi Mulai Produksi terlebih dahulu." });
+        });
+
+        it("fills the days from the saved production", () => {
+            const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ production_days: 31 }));
+            expect(productionFormDefaults(saved).production_days).toBe("31");
+        });
+
+        it("sends production_days as a number and never planned_finish_date", () => {
+            const body = productionFormToRequest(productionValues({ planned_start_date: "2027-03-05", production_days: "30" }), 1);
+            expect(body).toMatchObject({ planned_start_date: "2027-03-05", production_days: 30 });
+            expect(body).not.toHaveProperty("planned_finish_date");
+        });
+
+        it("computes the estimated finish as start + days, and null when one is missing or invalid", () => {
+            expect(productionEstimatedFinish("2027-03-05", "30")).toBe("2027-04-04");
+            expect(productionEstimatedFinish("2027-03-05", "")).toBeNull();
+            expect(productionEstimatedFinish("", "30")).toBeNull();
+            expect(productionEstimatedFinish("2027-03-05", "0")).toBeNull();
+        });
+
+        it("formatDayText shows dd/MM/yyyy for a real calendar day and a dash otherwise", () => {
+            expect(formatDayText("2027-04-04")).toBe("04/04/2027");
+            for (const bad of ["2027-99-99", "2027-02-31", "", "abc", null]) expect(formatDayText(bad)).toBe("—");
+        });
+
+        it("maps a 422 at production_days to its field", () => {
+            expect(productionFieldForApiPath(["production_days"])).toBe("production_days");
+        });
     });
 });
 
@@ -643,7 +693,8 @@ describe("API error path mapping", () => {
     });
 
     it("maps production errors to their fields and the rest to null", () => {
-        expect(productionFieldForApiPath(["planned_finish_date"])).toBe("planned_finish_date");
+        expect(productionFieldForApiPath(["planned_start_date"])).toBe("planned_start_date");
+        expect(productionFieldForApiPath(["planned_finish_date"])).toBeNull();
         expect(productionFieldForApiPath("blocker_note")).toBe("blocker_note");
         expect(productionFieldForApiPath(["reason"])).toBe("reason");
         expect(productionFieldForApiPath(["expected_revision"])).toBeNull();

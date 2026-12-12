@@ -17,7 +17,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { ALLOCATION_GATE, assertWorkOrderUnits, lockUnitsOfWorkOrderIds, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { purchaseOrderNumberSeries } from "../internal/purchase-order-number.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
@@ -441,6 +441,22 @@ function buildPurchaseOrderListWhere(
         ...(query.payment_status === undefined ? {} : { payment_status: query.payment_status }),
     };
 }
+/**
+ * BR14: the smallest `SupplierMaterial.lead_time` per PO of the page. One grouped query over the page PO ids, joined on the
+ * PO supplier and the item RM; a lead time below 1 day is ignored (D09, N4).
+ */
+const loadSmallestLeadTimeByPo = async (poIds: readonly string[]): Promise<Map<string, number>> => {
+    if (poIds.length === 0) return new Map();
+    const rows = await prisma.$queryRaw<Array<{ po_id: string; lead_time: number }>>(Prisma.sql`
+        SELECT item.po_id AS po_id, MIN(material.lead_time)::int AS lead_time
+        FROM purchase_order_items item
+        JOIN purchase_orders po ON po.id = item.po_id
+        JOIN supplier_materials material ON material.supplier_id = po.supplier_id AND material.raw_material_id = item.rm_id
+        WHERE item.po_id IN (${Prisma.join(poIds)}) AND material.lead_time >= 1
+        GROUP BY item.po_id
+    `);
+    return new Map(rows.map((row) => [row.po_id, row.lead_time]));
+};
 export const list = async (
     query: QueryPurchaseOrderDTO,
     actor: RequestUser,
@@ -558,6 +574,7 @@ export const list = async (
     }
     const sumOf = (list: readonly SupplierCoverageRow[], pick: (row: SupplierCoverageRow) => Prisma.Decimal) =>
         list.reduce((sum, row) => sum.plus(pick(row)), new Prisma.Decimal(0));
+    const leadTimeByPoId = await loadSmallestLeadTimeByPo(rows.map((row) => row.id));
 
     const items = rows.map((row) => {
         const coverage = coverageByPoId.get(row.id) ?? [];
@@ -608,6 +625,8 @@ export const list = async (
             vat_exempt: row.vat_exempt,
             // The latest approval is the one that ordered the PO when it is APPROVED.
             published_without_approval: publishedWithoutApproval(row.approvals),
+            // BR14: PO date + the smallest supplier lead time of the items; null without a lead time of 1 day or more.
+            estimated_completion_date: leadTimeByPoId.has(row.id) ? addDays(row.po_date, leadTimeByPoId.get(row.id)!) : null,
         });
     });
 

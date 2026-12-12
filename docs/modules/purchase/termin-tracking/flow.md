@@ -91,7 +91,7 @@ No change in behavior: tracking (`tracking.shared.ts:265`), the PO list filter
 `amount`, which keep their meaning. The web invalidation after a payment reuses
 `invalidatePurchaseAndForecast` (`use.po.ts:573`).
 
-## Slice S2 — Automatic production start (planned)
+## Slice S2 — Automatic production start (implemented)
 
 ```mermaid
 sequenceDiagram
@@ -115,7 +115,8 @@ Rules of `startProductionOnFirstPayment(tx, …)` (new, `apps/api/src/modules/ap
 2. Only a PO with status `ORDERED` or `PARTIALLY_RECEIVED` starts (ASSUMPTION A17). A payment on a `RECEIVED` PO starts
    nothing: tracking refuses a first record on a completed PO (`tracking.service.ts:552-554`).
 3. Candidate items: PO items with net ordered quantity above 0 (ASSUMPTION A18) whose production row is missing, or has
-   stage `WAITING` and `actual_start_date` null (BR15). Other rows keep their values (AC19).
+   stage `WAITING`, `actual_start_date` null, and `actual_finish_date` null (BR15; the last clause was added in the build:
+   a row with only an actual finish would break `actual_dates_coherent` and roll the payment back). Other rows keep their values (AC19).
 4. Per candidate: stage `IN_PRODUCTION`, `planned_start_date` = `actual_start_date` = `paid_on` (ASSUMPTION A19),
    `production_days` from BR16 (`data.md` → Historical production days), `planned_finish_date` = start + days or null,
    `check_required` = true. A missing row is created with revision 1; an existing row gets revision + 1. `created_by`
@@ -124,14 +125,15 @@ Rules of `startProductionOnFirstPayment(tx, …)` (new, `apps/api/src/modules/ap
    = the production row, `idempotency_key` = a new UUID, `request_hash` = SHA-256 of `AUTO_START`, the payment slug,
    and the PO item id, `actor_id` and `created_by` = the payment actor, `reason` null, `before` (null for a new row),
    `after`, `response` = `after`. The tracking replay never reads these keys: no tracking command sends them.
-6. The function never throws a business error. A database error rolls back the payment too (one transaction).
+6. The function never throws a business error. A database error rolls back the payment too (one transaction). The activity line of the payment names the number of
+   started rows ("produksi dimulai: N item", BE-SEC-05).
 7. A payment cancel does not call it and changes no production row (BR20, AC24).
 
 The payment service imports the function from `purchase/internal` (a shared folder of the purchase module), not from
 the tracking feature service (rule S1 of `slices.arch.test.ts`, A08). Slice S4 adds its notification fan-out to the
 same transaction after this call (`notification/flow.md`).
 
-## Slice S2 — Production save with days (planned)
+## Slice S2 — Production save with days (implemented)
 
 `runSetProduction` (`tracking.service.ts:521`) keeps its lock, revision, replay, and journal steps. Its three
 body-driven parts change together (`tracking.service.ts:527-545`, `:559-575`): the normalized values, the request hash,

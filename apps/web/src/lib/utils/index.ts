@@ -16,6 +16,12 @@ export function ParseDate(data: Date | string) {
     }).format(new Date(data));
 }
 
+/** A business date is a UTC calendar day: shows it as `dd/MM/yyyy` without a time zone shift. An invalid date shows a dash. */
+export function formatCalendarDate(date: Date): string {
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleDateString("id-ID", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
 export function formatWib(data: Date | string) {
     return `${ParseDate(data)} WIB`;
 }
