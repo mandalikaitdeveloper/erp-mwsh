@@ -168,7 +168,13 @@ describe("search", () => {
         const a = await seedShipment(first, { reference: "BL-ALPHA-9", shipped_on: day("2027-03-01"), items: [{ index: 0, qty: 1 }] });
         const b = await seedShipment(second, { reference: "AWB-BETA-1", shipped_on: day("2027-03-01"), items: [{ index: 0, qty: 1 }] });
 
+        const third = await seedTrackingPo({ quantities: [100] });
+        const lower = await seedShipment(third, { reference: "awb-gamma-2", shipped_on: day("2027-03-01"), items: [{ index: 0, qty: 1 }] });
+
         expect((await itemsOf({ search: "alpha-9" })).map((row) => row.slug)).toEqual([a.slug]);
+        expect((await itemsOf({ search: "ALPHA-9" })).map((row) => row.slug)).toEqual([a.slug]);
+        expect((await itemsOf({ search: "AWB-GAMMA" })).map((row) => row.slug)).toEqual([lower.slug]);
+        expect((await itemsOf({ search: "awb-gamma" })).map((row) => row.slug)).toEqual([lower.slug]);
         expect((await itemsOf({ search: second.po_number.toLowerCase() })).map((row) => row.slug)).toEqual([b.slug]);
         expect(await itemsOf({ search: "%" })).toHaveLength(0);
         expect(await itemsOf({ search: "tidak-ada" })).toHaveLength(0);
