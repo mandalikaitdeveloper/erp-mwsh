@@ -6,6 +6,7 @@ import * as trackingService from "../../../modules/application/purchase/tracking
 import { arriveShipmentOf, cleanupCoverage, countLot, lockWaiters, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { syncShipmentIncoming } from "../../../modules/application/qc/incoming/internal/incoming-arrival.shared.js";
 import { TRACKING_WRITER, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupShipping, createShipmentDoc, updateShipmentDoc } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.shippable.test.ts
 // Tracking BR31, BR32 and AC44–AC47: a shipment quantity may not exceed the shippable quantity of its PO Item.
@@ -14,14 +15,15 @@ const MESSAGE = (qty: number): string => `Kuantitas melebihi sisa yang dapat dik
 
 beforeEach(cleanupCoverage);
 afterEach(cleanupCoverage);
+afterEach(cleanupShipping);
 
 const create = (po: TrackingPoFixture, qty: number, over: Record<string, unknown> = {}) =>
-    trackingService.createShipment(po.po_slug, {
+    createShipmentDoc(po.po_slug, {
         idempotency_key: crypto.randomUUID(), transport_method: "SEA", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: qty }], ...over,
     }, WRITER);
 
 const patch = (po: TrackingPoFixture, shipmentSlug: string, revision: number, over: Record<string, unknown>) =>
-    trackingService.updateShipment(po.po_slug, shipmentSlug, { idempotency_key: crypto.randomUUID(), expected_revision: revision, ...over }, WRITER);
+    updateShipmentDoc(po.po_slug, shipmentSlug, { idempotency_key: crypto.randomUUID(), expected_revision: revision, ...over }, WRITER);
 
 const shippableOf = async (po: TrackingPoFixture): Promise<number | undefined> => (await trackingService.detail(po.po_slug, WRITER)).items[0]?.shippable_qty;
 const shipmentCount = (po: TrackingPoFixture): Promise<number> => prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } });
@@ -92,7 +94,7 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
   test("every offending row is listed in the details", async () => {
     const po = await seedTrackingPo({ quantities: [100, 50, 80] });
 
-    await expect(trackingService.createShipment(po.po_slug, {
+    await expect(createShipmentDoc(po.po_slug, {
       idempotency_key: crypto.randomUUID(),
       transport_method: "SEA",
       items: [
@@ -156,11 +158,13 @@ describe("AC47: an old excess shipment stays editable", () => {
   test("an ETA change and a lower quantity are saved", async () => {
     const { po, shipment } = await seedExcess();
 
-    const eta = await patch(po, shipment.slug, 1, { transit_days: 23, note: "Jadwal berubah" });
-    const lowered = await patch(po, shipment.slug, 2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 150 }] });
+    // BR36: the first save of this legacy shipment attaches its document, and the incoming must fit the room of 100,
+    // so the same save lowers the quantity from 200 to 100.
+    const eta = await patch(po, shipment.slug, 1, { transit_days: 23, note: "Jadwal berubah", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 100 }] });
+    const lowered = await patch(po, shipment.slug, 2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 80 }] });
 
     expect(eta.shipment.revision).toBe(2);
-    expect(lowered.shipment.items[0]?.quantity).toBe(150);
+    expect(lowered.shipment.items[0]?.quantity).toBe(80);
   });
 
   test("a raised quantity is refused at items.0.quantity and the old quantity stays", async () => {

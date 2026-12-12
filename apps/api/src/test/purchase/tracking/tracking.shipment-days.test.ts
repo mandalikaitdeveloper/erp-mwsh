@@ -4,7 +4,9 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.shipment-days.test.ts
 // Covers AC30, AC31, AC43 and BR26, BR27 through the routes. Since BR35 the server sets the ship date (the day of the
@@ -16,17 +18,21 @@ const tokens = { writer: "" };
 beforeAll(async () => {
     tokens.writer = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff", is_system: false, email: "staff@test.local",
-        perms: [P.trackingRead, P.trackingWrite, P.importRead, P.localRead, P.fragranceRead],
+        perms: SHIPPER.perms,
     });
 });
 beforeEach(cleanupTracking);
 afterEach(cleanupTracking);
+afterEach(cleanupShipping);
 
 const key = (): string => crypto.randomUUID();
-// The shipment save is multipart: the JSON goes in the `payload` part.
-const save = (method: "POST" | "PATCH", path: string, payload: Record<string, unknown>) => {
+// The shipment save is multipart: the JSON goes in the `payload` part. Since BR36 and BR37 the helper finishes the production and
+// adds one document and a destination, so each case reaches the days rule it is about.
+const save = async (method: "POST" | "PATCH", path: string, payload: Record<string, unknown>) => {
+    const sent = await routeShipmentSave(method, path, payload);
     const data = new FormData();
-    data.set("payload", JSON.stringify(payload));
+    data.set("payload", JSON.stringify(sent.payload));
+    for (const file of sent.files?.sj_files ?? []) data.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
     return app.request(`${BASE}${path}`, { method, headers: { Authorization: `Bearer ${tokens.writer}` }, body: data });
 };
 const failure = async (response: Response) =>
