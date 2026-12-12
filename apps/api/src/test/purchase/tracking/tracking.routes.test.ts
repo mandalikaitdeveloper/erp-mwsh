@@ -289,6 +289,17 @@ describe("reads: AC20 envelope, scope and paging", () => {
 });
 
 describe("PUT /:poSlug/items/:poItemSlug/production", () => {
+    test("BR17: a body with planned_finish_date is 422 (strict) and stores nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const path = `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`;
+
+        const response = await send(tokens.writer, "PUT", path, productionBody({ planned_start_date: "2027-03-05", production_days: 30, planned_finish_date: "2027-12-31" }));
+
+        expect(response.status).toBe(422);
+        expect(await prisma.purchaseTrackingProduction.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(0);
+    });
+
     test("200 with the saved resource, 200 on an identical retry with one activity log, 409 for another body", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const path = `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`;

@@ -385,11 +385,11 @@ describe("production with days (S2): BR17, BR19, BR30", () => {
         expect(await stored(po.po_id)).toMatchObject({ production_days: 30, planned_finish_date: day("2027-04-04") });
     });
 
-    test("BR17: a planned_finish_date in the body is ignored; the server computes the finish", async () => {
+    test("BR17: the server computes the finish from the start and the days", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
         const result = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production({
-            planned_start_date: "2027-03-05", production_days: 30, planned_finish_date: "2027-12-31",
+            planned_start_date: "2027-03-05", production_days: 30,
         }), WRITER);
 
         expect(result.production.planned_finish_date).toEqual(day("2027-04-04"));
