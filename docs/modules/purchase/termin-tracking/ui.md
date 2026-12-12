@@ -404,6 +404,26 @@ Catatan Kendala [ ............ ] @field
 
 The production dialog has no `Mulai Aktual` field: the actual start equals the start.
 
+### Amendment S3-C — per-item shipment and required documents (BR36–BR38)
+
+Supersedes the header action `Tambah Pengiriman` of `docs/modules/purchase/tracking/ui.md`.
+
+```wireframe
+Item PO
+| Item | Dipesan | Dikirim | Produksi Supplier                          | @table
+| A10M | 5000    | 0       | SIAP KIRIM · Selesai · Tepat waktu [✎][Kirim] |
+| B20  | 300     | 0       | DIPRODUKSI SUPPLIER · ETA 11 Jan 2027 [✎]      |
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Item row `Kirim` | shown when `actual_finish_date` is set and `shippable_qty` > 0 on a writable active PO | opens the shipment sheet with the item at `shippable_qty` | tracking write | AC58 |
+| Sheet item table | finished items with `shippable_qty` > 0; an unfinished item is not listed | `POST …/shipments` | tracking write | AC56, AC58 |
+| Sheet `Dokumen` | required: at least one file; field error "Lampirkan minimal 1 dokumen untuk dikirim ke QC." before submit and from the 422 | `POST`/`PATCH …/shipments` | tracking write | AC54, AC55 |
+| Sheet `Gudang Tujuan` | required (BR36) | same | tracking write | AC54 |
+
+The header keeps no `Tambah Pengiriman`. The `Pengiriman` tab keeps `Ubah` and `Lihat` on saved shipments.
+
 ### Menu (S3)
 
 The Purchase menu has two entries with the same gate (`sidebar.config.ts:353-360`): `PO Tracking` →
