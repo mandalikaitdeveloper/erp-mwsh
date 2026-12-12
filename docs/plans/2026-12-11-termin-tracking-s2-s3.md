@@ -273,3 +273,14 @@ Filled by `github-tracking` after the approval.
 | docs | T56 | orchestrator | 6f342246e | `postman:validate` | BR35 implemented; Postman bodies without client dates | pass |
 | qa | T57 | orchestrator (QA) | this commit | live desktop R5–R8 | BB31–BB38, WB10 PASS | `docs/qa/2026-12-12-termin-tracking-s3.md` |
 | review-QA final S3 | r3 (S3-B) | codex:gpt-6-luna medium (cli) | ab70cde87 | saved diff | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s3-qa-final-r3.md` |
+| user | S3-C request | user | - | full-flow dry run 2026-12-12 | - | "kalau memang harus ada Dokumen ya kena validate dong"; Kirim beside the production edit; ship only after Siap kirim |
+| review-DESIGN+PLAN S3-C | r1–r2 | codex:gpt-6-luna high (cli) | 0d9bb681b, 507668a4d | saved diffs | r1 REVISE (F1, F2 medium, F3 low), r2 APPROVED | `/tmp/purchase-termin-tracking-s2s4/code/s3c-dp-r{1,2}` |
+| be-s3 | T58 | claude:sonnet (orca) | 7f3b64d18 | tracking, qc incoming, payment tests | RED 90 fail (old tests on the new guards) → GREEN 850; new BR36/BR37 tests no separate RED | succeeded; L028 repeat, no lesson |
+| fe-s3 | T59 | claude:sonnet (orca) | a1ba3250f | test:ui 474, test:logic 420, gate 4879 | RED 37 ui / 7 logic → GREEN | succeeded; one sed -i on a test file disclosed (reviewed r6) |
+| review-CODE branch S3 | r6 | codex:gpt-6-luna medium (cli) | f7e4ff35a | saved diffs b, f | b APPROVED; f REVISE F1 medium (Kirim without document keys) | `docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r6-{b,f}.md` |
+| verify | S3-C baseline | orchestrator | f7e4ff35a | api test, web test:ui, turbo typecheck | api 10119/0, web 4172, tsc 0 | pass |
+| fe-s3 | S3-C fix F1 | claude:sonnet (orca) | 34f86b704 | test:ui 479, test:logic 420, typecheck | RED 3 → GREEN | succeeded |
+| review-CODE branch S3 | r7 (delta f) | codex:gpt-6-luna medium (cli) | 67e970c31 | saved diff | APPROVED | `docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r7-f.md` |
+| verify | S3-C final | orchestrator | 67e970c31 | web gate, web test:ui (full) | gate 4879 + 11, ui 4177, exit 0; api unchanged since f7e4ff35a | pass |
+| docs | T60 | orchestrator | a5c6a67a9 | `postman:validate` | BR36–BR38 implemented; shipment-arrival BR2/BR3 superseded note; tracking ui note | pass |
+| qa | T61 | orchestrator (QA) | this commit | live full flow R9–R11 (WO → QC Terima Fisik) | BB39–BB44, WB11 PASS; Q5–Q7 | `docs/qa/2026-12-12-termin-tracking-s3.md` |
