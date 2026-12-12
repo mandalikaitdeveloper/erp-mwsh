@@ -490,3 +490,5 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L527 | 2026-12-11 | backend | Before a new CHECK on an existing table, prove it accepts every value the old CHECK allowed. | CHECK, migration, backfill, zero amount, existing rows, contract lock, production data | active |
 | L528 | 2026-12-11 | process | Write new vocabulary rows into the module docs during design; copy them to product-context after the plan approval. | plan gate, planning paths, product-context, vocabulary, feature-design, C12, check:plan-gate | active |
 | L529 | 2026-12-11 | process | Stop a dev server with `lsof -t -sTCP:LISTEN -i :<port>`, and check each PID's command before kill. | kill, lsof, port, dev server, Orca Helper, LISTEN, L219 | active |
+| L532 | 2026-12-12 | frontend | Place a status message about a save inside the section the user saved from, not at the page top. | banner, alert, DS-M01, scroll, section, save, in-view | active |
+| L533 | 2026-12-12 | frontend | When a list gains a column, add the value to its narrow-screen card view too, and test both. | list, column, card, mobile, narrow, responsive, DataTable | active |
