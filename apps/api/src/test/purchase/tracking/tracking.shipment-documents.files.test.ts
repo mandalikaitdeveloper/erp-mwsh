@@ -188,13 +188,30 @@ describe("the save stores the files with the incoming (AC1, AC5, AB2, BR2)", () 
         const warehouse = await createWarehouse("STANDARD");
 
         const { shipment: created } = await trackingService.createShipment(po.po_slug, {
-            idempotency_key: key(), transport_method: "SEA", shipped_on: "2026-11-10", destination_warehouse_slug: warehouse,
+            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse,
             items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 60 }],
         }, SAVER, undefined, twoFiles());
 
         expect(created.incoming_created).toBe(true);
         expect(await prisma.qCAttachment.count()).toBe(2);
         expect(await arrivedOn((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: created.slug } })).id)).toBeNull();
+    });
+
+    test("BR35: a create with files takes the ship date from now (Jakarta day) before the document check, and the incoming syncs", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const warehouse = await createWarehouse("STANDARD");
+
+        // 2027-03-01T17:30Z is 2027-03-02 in WIB.
+        const { shipment: created } = await trackingService.createShipment(po.po_slug, {
+            idempotency_key: key(), transport_method: "SEA", transit_days: 10, destination_warehouse_slug: warehouse,
+            items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 60 }],
+        }, SAVER, new Date("2027-03-01T17:30:00.000Z"), twoFiles());
+
+        expect(created).toMatchObject({ incoming_created: true, shipped_on: day("2027-03-02"), eta_date: day("2027-03-12") });
+        const [incoming] = await incomingsOf(po);
+        expect(incoming).toMatchObject({ status: "AWAITING_RECEIPT" });
+        expect(incoming!.items).toHaveLength(1);
+        expect(await prisma.qCAttachment.count()).toBe(2);
     });
 });
 
@@ -321,7 +338,7 @@ describe("a refused save never reaches storage (SF1, L232)", () => {
         const { po, shipment, warehouse } = await setup();
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
         const create = {
-            idempotency_key: key(), transport_method: "SEA", shipped_on: "2026-11-10", destination_warehouse_slug: warehouse, sj_number: "SJ-X", sj_date: "2026-11-10",
+            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, sj_number: "SJ-X", sj_date: "2026-11-10",
             items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 10 }],
         };
 
@@ -335,25 +352,13 @@ describe("a refused save never reaches storage (SF1, L232)", () => {
         const { po, shipment, warehouse } = await setup();
         const noDestination = { idempotency_key: key(), expected_revision: 1, sj_number: "SJ-F", sj_date: "2026-12-10" };
         const noShipDate = await seedShipment(po, { reference: "SJ-SUP-02", items: [{ index: 0, qty: 10 }] });
-        const create = {
-            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 10 }],
-        };
 
         await expect(save(po, shipment.slug, noDestination as unknown as SaveBody, oneFile())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["destination_warehouse_slug"] }] });
         await expect(save(po, noShipDate.slug, saveBody(warehouse, { expected_revision: noShipDate.revision }), oneFile())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["shipped_on"] }] });
-        await expect(trackingService.createShipment(po.po_slug, create, SAVER, undefined, oneFile())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["shipped_on"] }] });
 
         await expectNoStore(po);
     });
 
-    test("a changed ship date without a note is refused at the note before any object is stored (BR12)", async () => {
-        const { po, shipment, warehouse } = await setup();
-
-        await expect(save(po, shipment.slug, saveBody(warehouse, { shipped_on: "2026-11-12" }) as SaveBody, oneFile()))
-            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["note"] }] });
-
-        await expectNoStore(po);
-    });
 });
 
 describe("a failure after the store deletes every stored object (BR2, T07)", () => {
@@ -837,7 +842,7 @@ describe("the multipart route (AC17, S06, S22, RW-SF1, RW-N2)", () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const warehouse = await createWarehouse("STANDARD");
         const payload = {
-            idempotency_key: key(), transport_method: "SEA", shipped_on: "2026-11-10", destination_warehouse_slug: warehouse, sj_number: "SJ-RT-1", sj_date: "2026-11-10",
+            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, sj_number: "SJ-RT-1", sj_date: "2026-11-10",
             items: [{ po_item_slug: po.po_item_slugs[0], quantity: 60 }],
         };
         const files = (): ArrivalFilesInput => ({ sj_files: [pdfFile("sj.pdf", "a")], packing_list_files: [pdfFile("packing.pdf", "b")] });

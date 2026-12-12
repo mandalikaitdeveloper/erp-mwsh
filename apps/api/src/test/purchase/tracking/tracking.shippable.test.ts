@@ -84,7 +84,7 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
   test("the over-shipment reason no longer allows an excess", async () => {
     const po = await seedCountPo(1000);
 
-    await expect(create(po, 1025, { shipped_on: "2026-01-02", note: "Bonus supplier" })).rejects.toMatchObject(refusal("items.0.quantity", 1000));
+    await expect(create(po, 1025, { note: "Bonus supplier" })).rejects.toMatchObject(refusal("items.0.quantity", 1000));
 
     expect(await shipmentCount(po)).toBe(0);
   });
@@ -142,7 +142,7 @@ describe("AC46: planned shipments that have not arrived count against the room",
     const po = await seedCountPo(100);
     await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 70 }] });
 
-    await expect(create(po, 31, { shipped_on: "2026-01-03" })).rejects.toMatchObject(refusal("items.0.quantity", 30));
+    await expect(create(po, 31)).rejects.toMatchObject(refusal("items.0.quantity", 30));
   });
 });
 

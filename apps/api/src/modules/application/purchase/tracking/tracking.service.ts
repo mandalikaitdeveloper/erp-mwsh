@@ -713,25 +713,20 @@ const runSetProduction = async (
     poItemSlug: string,
     body: RequestPurchaseTrackingProductionDTO,
     actor: Actor,
+    now: Date = new Date(),
 ): Promise<ProductionResult> => {
     const reason = body.reason?.trim() || undefined;
-    const data = {
-        stage: body.stage,
-        planned_start_date: dayOrNull(body.planned_start_date),
-        production_days: body.production_days ?? null,
-        actual_start_date: dayOrNull(body.actual_start_date),
-        actual_finish_date: dayOrNull(body.actual_finish_date),
-        blocker_note: body.blocker_note?.trim() || null,
-    };
+    const today = jakartaDay(now);
+    const days = body.production_days ?? null;
+    const blockerNote = body.blocker_note?.trim() || null;
     const outcome = await executeCommand<ResponsePurchaseTrackingProductionDTO>({
         poSlug,
         actor,
         idempotencyKey: body.idempotency_key,
         hash: hashRequest({
             action: "PRODUCTION_SET", po_slug: poSlug, po_item_slug: poItemSlug, expected_revision: body.expected_revision,
-            stage: body.stage, planned_start_date: body.planned_start_date ?? null, production_days: data.production_days,
-            actual_start_date: body.actual_start_date ?? null, actual_finish_date: body.actual_finish_date ?? null,
-            blocker_note: data.blocker_note, reason: reason ?? null,
+            stage: body.stage, production_days: days, finished: body.finished ?? null,
+            blocker_note: blockerNote, reason: reason ?? null,
         }),
         parse: (stored) => ResponsePurchaseTrackingProductionSchema.parse(stored),
         run: async (tx, po, identity) => {
@@ -745,13 +740,31 @@ const runSetProduction = async (
                 if (!reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             }
             if (body.expected_revision !== (existing?.revision ?? 0)) throw staleRevision();
-            // BR17: the server owns the finish. BR19: a row from before the release (days null) keeps its stored finish
-            // while the request leaves its start date.
-            const keepsLegacyFinish =
-                existing !== null && data.production_days === null && existing.production_days === null && sameDay(existing.planned_start_date, data.planned_start_date);
-            const planned_finish_date = data.planned_start_date && data.production_days !== null
-                ? addDays(data.planned_start_date, data.production_days)
+            // BR35: the system sets the start, the actual start, and the ATA. The start is set once: a stored start stays,
+            // an empty one becomes today when the days are set (the first save, when no payment started the row).
+            const planned_start_date = existing?.planned_start_date ?? (days !== null ? today : null);
+            const actual_start_date = existing?.actual_start_date ?? planned_start_date;
+            // BR17: the server owns the finish. BR19: a row from before the release (days null) keeps its stored finish.
+            const keepsLegacyFinish = existing !== null && days === null && existing.production_days === null;
+            const planned_finish_date = planned_start_date && days !== null
+                ? addDays(planned_start_date, days)
                 : keepsLegacyFinish ? existing.planned_finish_date : null;
+            // Tandai Selesai (A22): ATA = today and the stage READY_TO_SHIP, kept when the ATA is already set.
+            // Batalkan Selesai (A21): the ATA is cleared and the stage returns to IN_PRODUCTION. Absent: unchanged.
+            let actual_finish_date = existing?.actual_finish_date ?? null;
+            let stage = body.stage;
+            if (body.finished === true && actual_finish_date === null) {
+                const floor = actual_start_date ?? planned_start_date;
+                if (floor !== null && today < floor) {
+                    throw fieldRefused([{ path: ["finished"], message: "Tanggal mulai produksi belum tiba" }]);
+                }
+                actual_finish_date = today;
+                stage = "READY_TO_SHIP";
+            } else if (body.finished === false) {
+                actual_finish_date = null;
+                stage = "IN_PRODUCTION";
+            }
+            const data = { stage, production_days: days, planned_start_date, actual_start_date, actual_finish_date, blocker_note: blockerNote };
             if (
                 existing &&
                 !existing.check_required &&
@@ -1043,8 +1056,10 @@ const runCreateShipment = async (
     const sjNumber = trimmedOrNull(body.sj_number) ?? null;
     const { known, read } = await prepareShipmentFiles(poSlug, null, body, actor, files);
     const direct = touchesIncoming(body, read.length);
+    // BR35: the ship date is the day the shipment is created (Asia/Jakarta). A document needs a ship date: a create always has one.
+    const shippedToday = jakartaDay(now);
     const hash = hashRequest({
-        action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
+        action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference,
         transit_days: body.transit_days ?? null, items: canonicalItems(body.items), note: note ?? null,
         sj_number: sjNumber, sj_date: body.sj_date ?? null, destination_warehouse_slug: body.destination_warehouse_slug ?? null,
         destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
@@ -1055,8 +1070,8 @@ const runCreateShipment = async (
         precheck: async () => {
             const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: known.id }, select: { status: true } });
             assertEditable(po, { allowCompleted: false, reason: note });
-            resolveTransit(NO_TRANSIT, body);
-            assertDocumentFields({ shippedOn: dayOrNull(body.shipped_on), destination: body.destination_warehouse_slug });
+            resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedToday), transit_days: body.transit_days });
+            assertDocumentFields({ shippedOn: shippedToday, destination: body.destination_warehouse_slug });
         },
         command: ({ stored, incomingId }) => ({
             poSlug,
@@ -1068,8 +1083,8 @@ const runCreateShipment = async (
             run: async (tx, po, identity) => {
                 // New entries need an active PO; a completed PO only corrects existing entries.
                 assertEditable(po, { allowCompleted: false, reason: note });
-                const transit = resolveTransit(NO_TRANSIT, body);
-                if (stored.length > 0) assertDocumentFields({ shippedOn: dayOrNull(body.shipped_on), destination: body.destination_warehouse_slug });
+                const transit = resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedToday), transit_days: body.transit_days });
+                if (stored.length > 0) assertDocumentFields({ shippedOn: shippedToday, destination: body.destination_warehouse_slug });
                 else if (sjNumber !== null || body.sj_date) throw fieldRefused([{ path: [sjNumber !== null ? "sj_number" : "sj_date"], message: "Data SJ hanya dapat disimpan bersama dokumen" }]);
                 const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
                 const requested = allocationMap(items, body.items);
@@ -1159,7 +1174,6 @@ const runUpdateShipment = async (
     const hash = hashRequest({
         action: "SHIPMENT_UPDATE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
         transport_method: transport ?? null, reference: reference ?? null, reference_set: reference !== undefined,
-        shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
         transit_days: body.transit_days ?? null, transit_days_set: body.transit_days !== undefined,
         items: canonicalItems(body.items), note: note ?? null,
         sj_number: sjNumber ?? null, sj_number_set: sjNumber !== undefined, sj_date: body.sj_date ?? null, sj_date_set: body.sj_date !== undefined,
@@ -1416,7 +1430,8 @@ export const setProduction = (
     poItemSlug: string,
     body: RequestPurchaseTrackingProductionDTO,
     actor: Actor,
-): Promise<ProductionResult> => runSetProduction(poSlug, poItemSlug, body, actor);
+    now?: Date,
+): Promise<ProductionResult> => runSetProduction(poSlug, poItemSlug, body, actor, now);
 
 export const createShipment = (
     poSlug: string,
