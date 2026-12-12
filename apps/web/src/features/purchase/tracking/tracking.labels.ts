@@ -1,5 +1,6 @@
 import type { PurchaseTrackingProductionStageDTO } from "@erp/shared/enums";
 import type {
+    PURCHASE_TRACKING_ARRIVAL_STATUS,
     PURCHASE_TRACKING_DELIVERY_STATUS,
     PURCHASE_TRACKING_FOLLOW_UP,
     PURCHASE_TRACKING_TIMELINE_STATUS,
@@ -92,3 +93,18 @@ export const TRACKING_DELIVERY_STATUS: Record<(typeof PURCHASE_TRACKING_DELIVERY
     LATE: { label: "Terlambat", tone: "warning" },
     ARRIVED: { label: "Tiba", tone: "success" },
 };
+
+export type TrackingArrivalStatus = (typeof PURCHASE_TRACKING_ARRIVAL_STATUS)[number];
+
+/** Tone of a finish or arrival status (BR33, BR34): late is a warning, on time and early are good news. */
+export const TRACKING_ARRIVAL_TONE: Record<TrackingArrivalStatus, TrackingTone> = {
+    ON_TIME: "success",
+    LATE: "warning",
+    EARLY: "success",
+};
+
+/** "Tepat waktu", "Terlambat N hari", "Lebih cepat N hari". `days` is ATA − ETA: only its size counts. */
+export function trackingArrivalLabel(status: TrackingArrivalStatus, days: number): string {
+    if (status === "ON_TIME") return "Tepat waktu";
+    return `${status === "LATE" ? "Terlambat" : "Lebih cepat"} ${Math.abs(days)} hari`;
+}

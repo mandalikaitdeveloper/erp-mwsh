@@ -167,7 +167,7 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
 
     test("shows the columns of ui.md, the PO number first", () => {
         renderList();
-        expect(headers()).toEqual(["Nomor PO", "Supplier", "Metode", "Referensi", "Tanggal Kirim", "Lama Kirim", "ETA", "ATA", "Terlambat", "Status"]);
+        expect(headers()).toEqual(["Nomor PO", "Supplier", "Metode", "Referensi", "Tanggal Kirim", "Lama Kirim", "ETA", "ATA", "Ketepatan", "Status"]);
     });
 
     test("AC33: shows a row with ship date, transit days, ETA, no ATA, and the status", () => {
@@ -188,14 +188,49 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
     test("AC33: two shipments of one PO show as two rows with their ETA, ATA, and late days", () => {
         feed = feedOf(parseList([
             delivery({ slug: "ship-a", status: "LATE", late_days: 2 }),
-            delivery({ slug: "ship-b", reference: "BL-779", arrived_on: "2027-04-08T00:00:00.000Z", status: "ARRIVED", late_days: 3 }),
+            delivery({ slug: "ship-b", reference: "BL-779", arrived_on: "2027-04-08T00:00:00.000Z", status: "ARRIVED", late_days: 3, arrival_status: "LATE", arrival_deviation_days: 3 }),
         ]));
         renderList({ tab: "all" });
         expect(screen.getAllByRole("link", { name: "PO-202611-0001" })).toHaveLength(2);
-        expect(cellsOfRow(1)[8]?.textContent).toBe("2 hari");
+        expect(cellsOfRow(1)[8]?.textContent).toBe("Terlambat 2 hari");
         expect(cellsOfRow(2)[6]?.textContent).toBe("05/04/2027");
         expect(cellsOfRow(2)[7]?.textContent).toBe("08/04/2027");
-        expect(cellsOfRow(2)[8]?.textContent).toBe("3 hari");
+        expect(cellsOfRow(2)[8]?.textContent).toBe("Terlambat 3 hari");
+    });
+
+    // AC47, AC48 (BR34): one case per outcome of the column Ketepatan, text and tone.
+    test.each([
+        ["AC47 arrival 2027-04-03 for ETA 04-05", { arrived_on: "2027-04-03T00:00:00.000Z", arrival_status: "EARLY", arrival_deviation_days: -2 }, "Lebih cepat 2 hari", "bg-success/10"],
+        ["AC47 arrival 2027-04-08 for ETA 04-05", { arrived_on: "2027-04-08T00:00:00.000Z", arrival_status: "LATE", arrival_deviation_days: 3 }, "Terlambat 3 hari", "bg-warning/10"],
+        ["AC47 arrival 2027-04-05 for ETA 04-05", { arrived_on: "2027-04-05T00:00:00.000Z", arrival_status: "ON_TIME", arrival_deviation_days: 0 }, "Tepat waktu", "bg-success/10"],
+        [
+            "AC48 a legacy row (ETA, no transit days) arrived one day earlier",
+            { transit_days: null, shipped_on: "2027-01-01T00:00:00.000Z", eta_date: "2027-01-11T00:00:00.000Z", arrived_on: "2027-01-10T00:00:00.000Z", arrival_status: "EARLY", arrival_deviation_days: -1 },
+            "Lebih cepat 1 hari",
+            "bg-success/10",
+        ],
+    ])("%s shows %s", (_name, overrides, text, tone) => {
+        feed = feedOf(parseList([delivery({ status: "ARRIVED", late_days: 0, ...overrides })]));
+        renderList({ tab: "all" });
+        const pill = within(cellsOfRow(1)[8] as HTMLElement).getByText(text);
+        expect(pill.className).toContain(tone);
+    });
+
+    test("a shipment in transit past its ETA shows Terlambat N hari from late_days, in the warning tone", () => {
+        feed = feedOf(parseList([delivery({ status: "LATE", late_days: 4, arrived_on: null })]));
+        renderList();
+        const pill = within(cellsOfRow(1)[8] as HTMLElement).getByText("Terlambat 4 hari");
+        expect(pill.className).toContain("bg-warning/10");
+    });
+
+    test("shows - without an ATA and within the ETA, and for an arrived row without an arrival status", () => {
+        feed = feedOf(parseList([
+            delivery({ slug: "a", status: "IN_TRANSIT", late_days: 0, arrived_on: null }),
+            delivery({ slug: "b", status: "ARRIVED", arrived_on: "2027-04-05T00:00:00.000Z", eta_date: null, late_days: null, arrival_status: null, arrival_deviation_days: null }),
+        ]));
+        renderList({ tab: "all" });
+        expect(cellsOfRow(1)[8]?.textContent).toBe("-");
+        expect(cellsOfRow(2)[8]?.textContent).toBe("-");
     });
 
     test("the PO number is the detail link", () => {
