@@ -263,6 +263,18 @@ describe("TrackingDetail header and actions", () => {
         expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
     });
 
+    test("a detail opened from PO Delivery goes back to /purchase/delivery with its tab and filters (S3 branch r1)", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={{}} deliveryOrigin={{ tab: "all", category: "LOCAL", search: "BL" }} />);
+        const link = screen.getByRole("link", { name: "Kembali ke Daftar" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/delivery");
+        expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual({ tab: "all", category: "LOCAL", search: "BL" });
+    });
+
+    test("without the origin the back link stays on PO Tracking", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} deliveryOrigin={null} />);
+        expect(screen.getByRole("link", { name: "Kembali ke Daftar" }).getAttribute("data-to")).toBe("/purchase/tracking");
+    });
+
     test("a direct entry without a tab goes back to Produksi for an active PO and to Riwayat for a finished one (ui.md S3)", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={{}} />);
         expect(JSON.parse(screen.getByRole("link", { name: "Kembali ke Daftar" }).getAttribute("data-search") ?? "null")).toEqual({ tab: "production" });

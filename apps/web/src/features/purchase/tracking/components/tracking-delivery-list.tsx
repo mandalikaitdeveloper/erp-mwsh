@@ -14,7 +14,7 @@ import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels
 import { formatNumber } from "@/lib/utils";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingNumericDate, formatTransitDays } from "../tracking-format";
-import { trackingDeliveryQuery } from "../tracking-search";
+import { trackingDeliveryQuery, trackingDetailSearchFromDelivery, type TrackingDeliverySearch } from "../tracking-search";
 import { TRACKING_DELIVERY_STATUS, TRACKING_DELIVERY_TAB_LABELS, TRACKING_MISSING_ETA_LABEL, TRACKING_STATUS_PILL_CLASSES } from "../tracking.labels";
 import { useTrackingDeliveryFeed, useTrackingDeliveryTableState } from "../use.tracking";
 import { TrackingDataTable } from "./tracking-data-table";
@@ -27,12 +27,13 @@ const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 tex
 const dateCell = (date: Date | null): string => (date === null ? EMPTY_CELL : formatTrackingNumericDate(date));
 const lateCell = (days: number | null): string => (days === null || days === 0 ? EMPTY_CELL : formatTransitDays(days));
 
-const columns: ColumnDef<ResponsePurchaseTrackingDeliveryDTO>[] = [
+// The PO number opens the tracking detail with the origin (this list, its tab and filters): the back button returns here.
+const columnsFor = (origin: TrackingDeliverySearch): ColumnDef<ResponsePurchaseTrackingDeliveryDTO>[] => [
     {
         id: "po_number",
         header: "Nomor PO",
         cell: ({ row }) => (
-            <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/tracking/$poSlug" params={{ poSlug: row.original.po.slug }}>
+            <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/tracking/$poSlug" params={{ poSlug: row.original.po.slug }} search={trackingDetailSearchFromDelivery(origin)}>
                 {row.original.po.po_number ?? row.original.po.slug}
             </Link>
         ),
@@ -71,6 +72,7 @@ export function TrackingDeliveryList() {
     const rows = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data]);
     const total = feed.data?.pages[0]?.total ?? 0;
     const terminal = feed.isError && isTerminalTrackingError(feed.error);
+    const columns = useMemo(() => columnsFor(search), [search]);
     const filtered = Boolean(search.search || search.category || table.search);
     const emptyText = filtered ? "Tidak ada pengiriman yang cocok dengan filter." : search.tab === "in_transit" ? "Tidak ada pengiriman dalam perjalanan." : "Belum ada pengiriman.";
 
