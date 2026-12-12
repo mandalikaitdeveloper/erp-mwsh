@@ -264,9 +264,9 @@ Out of scope:
 | AC45 | BR32 | Given P1 acts as P2 and P2 has one unread notification, when P1 opens the bell and clicks the row, then the PO Tracking detail opens, no mark read request is sent, and P2's unread count stays 1; a direct `POST /:slug/read` in that session returns 403 | topbar | route test + FE UI test |
 | AC46 | BR33 | Given a production ETA 2027-04-04, when Purchasing enters the ATA 2027-04-07, then the item shows `Terlambat 3 hari`; with ATA 2027-04-01 `Lebih cepat 3 hari`; with ATA 2027-04-04 `Tepat waktu`; without ETA no finish status | `/purchase/tracking`, `/purchase/tracking/$poSlug` | shared test + service test + FE UI test + QA black box |
 | AC47 | BR34 | Given a shipment with ETA 2027-04-05, when it arrives on 2027-04-03, then PO Delivery tab `Semua` and the shipment card show `Lebih cepat 2 hari`; arrival on 2027-04-08 shows `Terlambat 3 hari`; arrival on 2027-04-05 shows `Tepat waktu` | `/purchase/delivery`, `/purchase/tracking/$poSlug` | service test + FE UI test + QA black box |
-| AC48 | BR34 | Given a shipment saved before the release with a stored ETA 2027-01-11, no transit days, and an ATA 2027-01-10, when PO Delivery opens, then it shows `Lebih cepat 1 hari` | `/purchase/delivery` | service test |
+| AC48 | BR34 | Given a shipment saved before the release with a stored ETA 2027-01-11, no transit days, and an ATA 2027-01-10, when PO Delivery opens, then it shows `Lebih cepat 1 hari` | `/purchase/delivery` | service test + FE UI test |
 
-QA scope: report needed: black box AC1–AC48 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR32, abuse cases AB1–AB6. One QA report per slice PR.
+QA scope: report needed: black box AC1–AC48 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR34, abuse cases AB1–AB6. One QA report per slice PR.
 
 ## Abuse cases
 
