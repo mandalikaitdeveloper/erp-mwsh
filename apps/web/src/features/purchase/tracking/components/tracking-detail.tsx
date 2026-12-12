@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
+import { CircleAlert, Info, RefreshCw } from "lucide-react";
 import type {
     ResponsePurchaseTrackingDetailDTO,
     ResponsePurchaseTrackingItemDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
-import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,7 +22,7 @@ import { useTrackingAuthScope } from "../tracking-scope";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useTrackingDetail, useTrackingShipments, type TrackingShipmentAttemptSlot, type TrackingShipmentCommand, type TrackingShipmentCommandAttempt, type TrackingShipmentTarget, trackingShipmentIdentity } from "../use.tracking";
 import type { TrackingChangeLabels } from "../tracking-change";
-import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
+import { useTrackingDocumentAccess, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
 import type { TrackingDeliverySearch, TrackingListSearch } from "../tracking-search";
 import { TrackingChangesSection } from "./tracking-changes-section";
@@ -91,8 +90,12 @@ function TrackingDetailBody({ poSlug, detail, listSearch, deliveryOrigin, reload
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
     const [remarkOpen, setRemarkOpen] = useState(false);
     const writable = useTrackingWriteAccess(detail.capabilities);
+    // BR36: a shipment is saved with a document, so `Kirim` needs the document keys too. Without them the sheet could never save.
+    const { canSend } = useTrackingDocumentAccess(detail.category);
     const mode = detail.capabilities.mode;
     const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => setEditing({ item, opener }), []);
+    // BR38: `Kirim` opens a new shipment sheet for one item. A stable callback keeps the table columns, and the button, in place.
+    const openShipment = useCallback((item: ResponsePurchaseTrackingItemDTO) => onShipmentEditorChange({ itemSlug: item.slug }), [onShipmentEditorChange]);
     // Names for the item and shipment slugs of the journal. The shipment list page 1 shares its cache with the section.
     const firstShipments = useTrackingShipments(poSlug, { page: 1, take: 10 });
     const shipmentRows = firstShipments.data?.items;
@@ -126,7 +129,6 @@ function TrackingDetailBody({ poSlug, detail, listSearch, deliveryOrigin, reload
                 statuses={<><PurchaseOrderStatusBadge status={detail.status} /><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /></>}
                 subtitle={<><span className="font-bold text-foreground">{detail.supplier.name}</span><span> · </span><span>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</span><span> · </span><span>{formatTrackingDate(detail.po_date)}</span></>}
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
-                actions={mode === "EDIT" && writable && pendingShipment === null && detail.items.some((item) => item.shippable_qty > 0) ? <Can perm={TRACKING_WRITE}><Button onClick={() => onShipmentEditorChange({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
                 sections={[{ id: "tracking-items", label: "Item PO" }, { id: "tracking-remark", label: "Keterangan" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
                 navigationLabel="Bagian PO Tracking"
             />
@@ -153,7 +155,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, deliveryOrigin, reload
             <TrackingTotalsTiles items={detail.items} />
 
             <ObjectPageSection id="tracking-items" label="Item PO">
-                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
+                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} onShip={pendingShipment === null && canSend ? openShipment : undefined} />
             </ObjectPageSection>
 
             <ObjectPageSection id="tracking-remark" label="Keterangan"><TrackingRemarkSection remark={detail.remark ?? null} canEdit={writable} onEdit={() => setRemarkOpen(true)} /></ObjectPageSection>
@@ -174,7 +176,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, deliveryOrigin, reload
                 />
             )}
             {remarkOpen && <TrackingRemarkDialog open onOpenChange={setRemarkOpen} poSlug={poSlug} remark={detail.remark ?? null} capabilities={detail.capabilities} onReload={async () => (await reload()).remark ?? null} />}
-            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open slot={slot} otherAttemptPending={pendingShipment !== null && !attemptOpen} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorClose(shipmentEditor); }} />}
+            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} prefillItemSlug={shipmentEditor.itemSlug} open slot={slot} otherAttemptPending={pendingShipment !== null && !attemptOpen} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorClose(shipmentEditor); }} />}
         </div>
     );
 }

@@ -24,6 +24,7 @@ import {
     changesExistingDate,
     shipmentEtaView,
     shipmentShipDay,
+    shipmentSheetItems,
     shipmentTransitDaysAvailable,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
@@ -51,6 +52,8 @@ export type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: Resp
 export type TrackingShipmentFormBodyProps = {
     poSlug: string;
     shipmentSlug?: string;
+    /** BR38: the item `Kirim` was pressed on. A new shipment opens with this item filled at its shippable quantity. */
+    prefillItemSlug?: string;
     /** The attempt slot of the page: the sheet reads its pending command from it and never owns one. */
     slot: TrackingShipmentAttemptSlot;
     /** Another shipment of this PO holds the pending save: this one is shown read-only and cannot be saved. */
@@ -71,7 +74,7 @@ export type TrackingShipmentFormBodyProps = {
     onOpenChange: (open: boolean) => void;
 };
 
-export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAttemptPending, onRefreshResult, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: TrackingShipmentFormBodyProps) {
+export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug, slot, otherAttemptPending, onRefreshResult, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: TrackingShipmentFormBodyProps) {
     const { create, update } = useFormTrackingShipment({ poSlug, shipmentSlug, slot, onRefreshResult });
     const submitting = useRef(false);
     // Set when the user chose to leave: after a successful save, or through the discard confirmation.
@@ -98,6 +101,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     const received = liveShipment !== null && (liveShipment.is_received ?? liveShipment.arrived_on !== null);
     const correction = mode === "CORRECTION";
     const { canSend } = useTrackingDocumentAccess(detail.category);
+    // BR36: an unreceived shipment is saved with a document. Without the document keys it can never save; the group says why.
+    const noDocumentAccess = !canSend && !received;
     const warehouses = useDestinationWarehouseOptions({ enabled: open && canSend && writable });
     const saving = create.isSaving || update.isSaving;
     const outcome = isNew ? create : update;
@@ -121,7 +126,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
 
     const storedDocumentCount = base.shipment?.documents?.length ?? 0;
     const resolver: Resolver<ShipmentFormValues> = async (values, context, options) => {
-        const result = await zodResolver(shipmentFormSchema({ requireNote: correction, saved: base.shipment, storedDocumentCount }))(values, context, options);
+        const result = await zodResolver(shipmentFormSchema({ requireNote: correction, saved: base.shipment, storedDocumentCount, received }))(values, context, options);
         const transportError = result.errors.transport_method;
         if (transportError) {
             if (values.transport_choice === "OTHER") result.errors.other_transport_method = transportError;
@@ -132,7 +137,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     };
     // A restored sheet shows the pending payload. The saved shipment stays the base of the dirty check, so a form that
     // unlocks after a rejected resend still asks before it drops what the user entered.
-    const baseValues = shipmentFormDefaults(base.shipment, base.detail.items);
+    const baseValues = shipmentFormDefaults(base.shipment, base.detail.items, prefillItemSlug);
     // The restored form holds the body and the chosen files of the pending attempt (a resend sends the same files).
     const [restoredValues] = useState(() => {
         const command = restoredAttempt?.payload;
@@ -280,7 +285,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
         try {
             const fresh = await onReload();
             setBase(fresh);
-            form.reset(shipmentFormDefaults(fresh.shipment, fresh.detail.items));
+            form.reset(shipmentFormDefaults(fresh.shipment, fresh.detail.items, prefillItemSlug));
             setStale(false);
         } catch {
             setReloadError(TRACKING_RELOAD_FAILED_MESSAGE);
@@ -359,7 +364,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                             <h2 className="text-sm font-bold text-foreground">Item PO</h2>
                             <TrackingShipmentItems
                                 control={form.control}
-                                items={base.detail.items}
+                                items={shipmentSheetItems(base.detail.items, base.shipment)}
                                 liveItems={detail.items}
                                 savedShipment={base.shipment}
                                 rowSlugs={watched.items.map((entry) => entry.po_item_slug)}
@@ -392,7 +397,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                     ) : (
                         <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end">
                             <Button type="button" variant="outline" disabled={saving} onClick={() => requestOpenChange(false)}>Batal</Button>
-                            <Can perm={TRACKING_WRITE}><Button type="submit" variant="success" disabled={saving || reloading || isStale}>{saving ? "Menyimpan..." : "Simpan"}</Button></Can>
+                            <Can perm={TRACKING_WRITE}><Button type="submit" variant="success" disabled={saving || reloading || isStale || noDocumentAccess}>{saving ? "Menyimpan..." : "Simpan"}</Button></Can>
                         </SheetFooter>
                     )}
                 </Form>
