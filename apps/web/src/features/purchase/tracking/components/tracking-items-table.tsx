@@ -5,8 +5,8 @@ import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO
 import { Can } from "@/components/auth/can";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { TRACKING_WRITE } from "../tracking-access";
-import { formatTrackingDate, formatTrackingQuantity } from "../tracking-format";
-import { TRACKING_STAGE_LABELS } from "../tracking.labels";
+import { arrivalOfDates, formatTrackingDate, formatTrackingQuantity } from "../tracking-format";
+import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingIconButton } from "./tracking-icon-button";
 import { TrackingProgressBar } from "./tracking-progress-bar";
@@ -14,11 +14,15 @@ import { TrackingProgressBar } from "./tracking-progress-bar";
 // Quantity columns align to the right, header and cells.
 const NUMERIC = { headerClassName: "text-right", getCellClassName: () => "text-right tabular-nums" } as const;
 
-type ProductionCellProps = { item: ResponsePurchaseTrackingItemDTO };
+const PILL = "w-fit rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest";
+
+type ProductionCellProps ={ item: ResponsePurchaseTrackingItemDTO };
 
 function ProductionCell({ item }: ProductionCellProps) {
     const production = item.production;
     if (production === null) return <span className="text-xs text-muted-foreground">Belum ada progres</span>;
+    // BR33: ATA − ETA of the production row, from the detail dates. No status without the ETA or the ATA.
+    const finish = arrivalOfDates(production.planned_finish_date, production.actual_finish_date);
     return (
         <div className="flex flex-col gap-0.5 text-xs">
             <span className="w-fit rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-info">
@@ -35,6 +39,9 @@ function ProductionCell({ item }: ProductionCellProps) {
                 {` · ETA ${formatTrackingDate(production.planned_finish_date)}`}
             </span>
             <span className="text-muted-foreground">Aktual: {formatTrackingDate(production.actual_start_date)} – {formatTrackingDate(production.actual_finish_date)}</span>
+            {finish !== null && (
+                <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[finish.status]]}`}>{trackingArrivalLabel(finish.status, finish.days)}</span>
+            )}
             {production.blocker_note && <span className="font-medium text-warning">Kendala: {production.blocker_note}</span>}
         </div>
     );

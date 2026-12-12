@@ -15,7 +15,7 @@ import { formatNumber } from "@/lib/utils";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingNumericDate, formatTransitDays } from "../tracking-format";
 import { trackingDeliveryQuery, trackingDetailSearchFromDelivery, type TrackingDeliverySearch } from "../tracking-search";
-import { TRACKING_DELIVERY_STATUS, TRACKING_DELIVERY_TAB_LABELS, TRACKING_MISSING_ETA_LABEL, TRACKING_STATUS_PILL_CLASSES } from "../tracking.labels";
+import { TRACKING_ARRIVAL_TONE, TRACKING_DELIVERY_STATUS, TRACKING_DELIVERY_TAB_LABELS, TRACKING_MISSING_ETA_LABEL, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { useTrackingDeliveryFeed, useTrackingDeliveryTableState } from "../use.tracking";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingFeedState } from "./tracking-feed-state";
@@ -25,7 +25,18 @@ const EMPTY_CELL = "-";
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 
 const dateCell = (date: Date | null): string => (date === null ? EMPTY_CELL : formatTrackingNumericDate(date));
-const lateCell = (days: number | null): string => (days === null || days === 0 ? EMPTY_CELL : formatTransitDays(days));
+/**
+ * Column `Ketepatan` (BR25, BR34): an arrived shipment shows its arrival status; a shipment in transit past its ETA shows
+ * "Terlambat N hari" from `late_days`; anything else shows "-".
+ */
+function PunctualityCell({ row }: { row: ResponsePurchaseTrackingDeliveryDTO }) {
+    if (row.arrived_on !== null) {
+        if (row.arrival_status == null) return <span className="text-sm">{EMPTY_CELL}</span>;
+        return <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[row.arrival_status]]}`}>{trackingArrivalLabel(row.arrival_status, row.arrival_deviation_days ?? 0)}</span>;
+    }
+    if (row.late_days != null && row.late_days > 0) return <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.warning}`}>{trackingArrivalLabel("LATE", row.late_days)}</span>;
+    return <span className="text-sm">{EMPTY_CELL}</span>;
+}
 
 // The PO number opens the tracking detail with the origin (this list, its tab and filters): the back button returns here.
 const columnsFor = (origin: TrackingDeliverySearch): ColumnDef<ResponsePurchaseTrackingDeliveryDTO>[] => [
@@ -49,7 +60,7 @@ const columnsFor = (origin: TrackingDeliverySearch): ColumnDef<ResponsePurchaseT
         cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.eta_date === null ? TRACKING_MISSING_ETA_LABEL : formatTrackingNumericDate(row.original.eta_date)}</span>,
     },
     { id: "ata", header: "ATA", cell: ({ row }) => <span className="text-sm tabular-nums">{dateCell(row.original.arrived_on)}</span> },
-    { id: "late_days", header: "Terlambat", meta: { getCellClassName: () => "text-right tabular-nums", headerClassName: "text-right" }, cell: ({ row }) => <span className="text-sm">{lateCell(row.original.late_days)}</span> },
+    { id: "punctuality", header: "Ketepatan", cell: ({ row }) => <PunctualityCell row={row.original} /> },
     {
         id: "status",
         header: "Status",

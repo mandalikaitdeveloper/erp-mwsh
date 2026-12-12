@@ -135,6 +135,19 @@ The CODE review runs on the delta of these tasks; QA reruns the affected cases w
 | T51 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, Postman list descriptions | `module-documentation` | - | BR33, BR34 rows `implemented (S3)`; `postman:validate` | T49, T50 |
 | T52 | qa | QA | black box, white box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows per clause of AC46–AC48; WB rows BR33, BR34; live Haiku rerun of the production finish and a shipment arrival; QA final review round | T51 |
 
+## Amendment S3-B (2026-12-12, user: no calendar; actual = one click; ship date = save day)
+
+Adds BR35, AC49–AC53, A21–A24. Same roster. Contract first (the request removals break the listed callers on purpose; BE and FE fix
+them in their first task, as S1 T4).
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T53 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts` | `backend-endpoint`, `backend-testing` | H06, S10 | `cd packages/shared && bun test src/purchase/tracking` (fails first): production request has `finished` and refuses start and actual dates; shipment requests refuse `shipped_on` (AC52). Shared gate; turbo typecheck lists the caller errors for BE and FE | T52 |
+| T54 | be-s3 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/tracking/`, `apps/api/src/test/qc/incoming/` fixtures, `apps/api/src/test/purchase/po/payment/payment.auto-start.test.ts` | `backend-endpoint`, `backend-testing` | D12, D13, S11 | `bun run --cwd apps/api test src/test/purchase/tracking/ src/test/qc/incoming/ src/test/purchase/po/payment/` (fails first): AC50, AC51 (finish, undo, stage), AC52 (422 for each removed field), AC53 (ship date = today, kept on edit), replay with `finished`; api typecheck | T53 |
+| T55 | fe-s3 | FE | form, ui | `apps/web/src/features/purchase/tracking/` (production dialog, shipment sheet, form schemas), `apps/web/src/test/purchase/tracking/` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FS10, DS-O03, DS-W01, L217, L268 | `bun run --cwd apps/web test:ui src/test/purchase/tracking`, `test:logic` (fail first): AC49 (start text, no date input), AC51 (`Tandai Selesai`, `Batalkan Selesai`, status), AC53 (ship date text, no date input), requests never send the removed fields; web typecheck | T53 |
+| T56 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, Postman bodies | `module-documentation` | - | BR35 implemented; Postman production and shipment bodies; `postman:validate` | T54, T55 |
+| T57 | qa | QA | black box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows AC49–AC53; live rerun at desktop width; QA final round | T56 |
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -212,4 +225,27 @@ Filled by `github-tracking` after the approval.
 | self-review ARC | T29 | orchestrator (ARC) | eb1c5b08c | every S2 doc status matches the merged code | pass | - |
 | verify | final S2 (branch-finish §2) | orchestrator | cc438ae35 | check:bun, shared gate, api build, api gate, api test (parallel), test:migration 602 pass, parity --strict, web gate, test:ui 4063 pass, web build, check:security PASS (104 files, 2 scopes) | pass | `/tmp/purchase-termin-tracking-s2s4/verify-s2-final/` |
 | self-review QA | T32 | Mikael (QA) | a94b7c057 | `docs/qa/README.md` checklist: a BB row per AC clause (AC16–AC24, AC35, AC36, AC42), a WB row per BR (BR14–BR20, BR29, BR30), evidence check, no credential | pass | QA final review next |
+| be-s3 | T16–T19 | Mikael (claude:sonnet), Orca ctx_980c0b0144c9 | a511567f5 → bcbb1bbe0 | shipment-days 16, production-items 25, deliveries 13 (RED then GREEN); tracking + qc 685 pass; conventions, arch, typecheck:heap | checkpoint | 4 low; BE-SEC-04 fixed 157808795, others accepted; deviation: python/sed edits |
+| fe-s3 | T21–T25 | Mikael (claude:sonnet), Orca ctx_dab47ace9690 | a511567f5 → 41cab6d9a | logic 385, ui 411, web gate 4842, build, check:security PASS | checkpoint | F1–F3 low fixed (9a1883bcb, 47ae6bfa1, 828926a28); parity allowlist `(application)/purchase/delivery` (b2d25136b, precedent purchase/draft); deviation: python/sed/heredoc edits |
+| review-CODE be-s3 | r1 | codex:gpt-6-luna medium (cli) | b3f26828c | q1/q3 retried twice (truncated diffs, whole large files), q2 F1 rejected (tests in q4) | APPROVED | `docs/reviews/2026-12-12-termin-tracking-s3-code-be-r1-q{1,2,3,4}.md` |
+| review-CODE fe-s3 | r1, r2 | codex:gpt-6-luna medium (cli) | 10f39d5cb, 55077c7a9 | u2b F1 low, u5 F1 medium accepted | r2 APPROVED | `docs/reviews/2026-12-12-termin-tracking-s3-code-fe-r1-u*.md`, `…-r2.md` |
+| contract | T40 | Mikael (claude:sonnet), Orca ctx_3bffb53ca5a6 | → b495e8ff5 | shared gate; callers reported (api 15 TS2353, web 2) | succeeded | post-T40 fixes facf9fa5b (BE), FE omit fix |
+| docs | T41 | orchestrator (ARC) | → ce4da87eb | S3 docs implemented; product-context `PO Delivery`; PRD; Postman shipment bodies + two list items; `postman:validate` | pass | L528 |
+| review-CODE branch S3 | r1, r2, r2b | codex:gpt-6-luna medium (cli) | ea7e8cac3 → e12d0b886 | m3 F1/F3/F4 + m5 F1 accepted (151988929, 0bfa5fc1b), m3 F2 rejected (flow.md scope); r2 BLOCKED twice unread (L004), narrow delta spec | r2b APPROVED | `docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r*.md` |
+| qa | live S3 | Haiku runner + orchestrator | e12d0b886 | L1–L7; L2 rechecked by the orchestrator (table container scroll loads 100, 150 of 277); breadcrumb "ERP ERP" on denial pre-existing | PASS | `docs/qa/2026-12-12-termin-tracking-s3.md` |
+| merge | S2 into S3 (N8, user screenshot of the old dialog) | orchestrator + worker ctx_4e41ae35a7b7 | → 8d6b84824 | docs conflicts by ARC; 4 code conflicts by the worker; typecheck api+web, api 465, web logic 410, ui 1091 | clean | S3 stacked on S2; PR base `feature/purchase-termin-tracking-s2` |
+| amendment S3-A | discovery + design + plan | orchestrator (SA, ARC) | 2d63bc0de, 415bad129 | workbook formulas and counts (Clarifications); DESIGN+PLAN r1 REVISE (2 medium, 1 low fixed), r2 APPROVED | approved | `docs/reviews/2026-12-12-termin-tracking-s3-amend-design-plan-r{1,2}.md` |
+| contract | T48 | Mikael (claude:sonnet) | → 962c04db3 | RED 4 fail → 99 pass; shared gate 2449; parity; typecheck api+web | succeeded | - |
+| be-s3 | T49 | Mikael (claude:sonnet) | → ff3220c3f | RED 6 fail → tracking 352 pass; typecheck; conventions | succeeded | - |
+| fe-s3 | T50 | Mikael (claude:sonnet) | → 7c422125b | RED 19 fail → ui 452, logic 410; typecheck; verify-greps | succeeded | deviation: one sed -i, one heredoc |
+| docs | T51 | orchestrator (ARC) | 6ea592ed4 | BR33, BR34 implemented; Postman list descriptions; `postman:validate` | pass | - |
+| review-CODE branch S3 | r3 | codex:gpt-6-luna medium (cli, slices a1–a3) | 309dbbf3b | S2 merge resolutions, T48+T49, T50 | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r3-{a1,a2,a3}.md` |
+| verify | final S3 (branch-finish §2) | orchestrator | 309dbbf3b | check:bun, shared gate, api build, api gate, parity --strict, web gate, test:ui, web build, check:security PASS; api test first 8 fail (benchmark guard: worktree `.env` REDIS_DB 4 = a worker index) → `.env` index 14, api test 10091 pass; test:migration 602 pass | pass after the environment fix | `/tmp/purchase-termin-tracking-s2s4/verify-s3-final2/`, `/tmp/purchase-termin-tracking-s2s4/s3-apitest3.log`; lesson L534 |
+| qa | live S3 rerun | Haiku runner + orchestrator | 309dbbf3b | R1–R4 (days form, finish and arrival status, Ketepatan) | PASS | `docs/qa/2026-12-12-termin-tracking-s3.md` |
+| self-review BE | T19, T49 | Mikael (claude:sonnet) | ff3220c3f | backend-security-review checklist; evidence Status PASS; tracking 352 pass | pass | hand-off at the merges into `-s3` |
+| self-review FE | T25, T50 | Mikael (claude:sonnet) | 7c422125b | frontend-security-review checklist; evidence Status PASS; tracking ui 452, logic 410 | pass | hand-off at the merges into `-s3` |
+| self-review ARC | T43 | orchestrator (ARC) | 6ea592ed4 | every S3 doc status matches the merged code (BR21–BR28, BR33, BR34) | pass | - |
+| self-review QA | T46 | Mikael (QA) | d7992b292 | `docs/qa/README.md` checklist: BB per AC clause (AC25–AC34, AC43, AC44, AC46–AC48), WB per BR (BR21–BR28, BR33, BR34), no credential | pass | QA final review next |
+| lessons | close-out S3 | orchestrator | 17eee5d87 | `lessons.ts check` | pass | L534 (development REDIS_DB outside the worker indexes); repeats L002/L004/L006, L246 (T40 caller order) |
 
+| review-QA final S3 | r1 | codex:gpt-6-luna medium (cli) | f34373a95 | saved diffs | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s3-qa-final-r1.md` |
