@@ -223,6 +223,29 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         expect(journal.filter((row) => row.actor_id === losers[0]!.actor.id)).toHaveLength(0);
     });
 
+    test("D12 and D14: two parallel first saves of one row (same actor, revision 0, other stages) give one 200, one STALE_VERSION, one SET row", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        const attempt = (stage: "IN_PRODUCTION" | "READY_TO_SHIP") =>
+            trackingService.setProduction(po.po_slug, item, production({ expected_revision: 0, stage, planned_start_date: "2026-01-02", production_days: 18 }), WRITER).then(
+                () => ({ ok: true as const, stage }),
+                (error: { statusCode?: number; code?: string }) => ({ ok: false as const, stage, status: error.statusCode, code: error.code }),
+            );
+
+        const outcomes = await Promise.all([attempt("IN_PRODUCTION"), attempt("READY_TO_SHIP")]);
+
+        const winners = outcomes.filter((outcome) => outcome.ok);
+        const losers = outcomes.filter((outcome) => !outcome.ok);
+        expect([winners.length, losers.length]).toEqual([1, 1]);
+        expect(losers[0]).toMatchObject({ status: 409, code: "STALE_VERSION" });
+        const rows = await prisma.purchaseTrackingProduction.findMany({ where: { po_id: po.po_id } });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ revision: 1, stage: winners[0]!.stage });
+        const journal = await changes(po.po_id);
+        expect(journal).toHaveLength(1);
+        expect(journal[0]).toMatchObject({ target: "PRODUCTION", operation: "SET", after: expect.objectContaining({ stage: winners[0]!.stage, revision: 1 }) });
+    });
+
     test("a completed PO needs a reason; a cancelled or unissued PO rejects the write", async () => {
         const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
         const cancelled = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
