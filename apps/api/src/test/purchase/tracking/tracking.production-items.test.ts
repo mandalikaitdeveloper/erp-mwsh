@@ -86,6 +86,9 @@ describe("rows (BR22, BR23: AC26, AC27, AC28)", () => {
             timeline_status: null,
             days_left: null,
         });
+        // The list values equal the tracking detail values of the same fixture (N7).
+        const detail = (await trackingService.detail(po.po_slug, TRACKING_READER, NOW)).items[0]!;
+        expect([row!.net_ordered_qty, row!.shipped_qty, row!.outstanding_qty]).toEqual([detail.net_ordered_qty, detail.shipped_qty!, detail.shipped_qty! - detail.net_ordered_qty]);
     });
 
     test("N7: the shipped quantity equals the shipped quantity of the tracking detail", async () => {
