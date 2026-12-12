@@ -199,4 +199,6 @@ Filled by `github-tracking` after the approval.
 | self-review ARC | T29 | orchestrator (ARC) | eb1c5b08c | every S2 doc status matches the merged code | pass | - |
 | verify | final S2 (branch-finish §2) | orchestrator | cc438ae35 | check:bun, shared gate, api build, api gate, api test (parallel), test:migration 602 pass, parity --strict, web gate, test:ui 4063 pass, web build, check:security PASS (104 files, 2 scopes) | pass | `/tmp/purchase-termin-tracking-s2s4/verify-s2-final/` |
 | self-review QA | T32 | Mikael (QA) | a94b7c057 | `docs/qa/README.md` checklist: a BB row per AC clause (AC16–AC24, AC35, AC36, AC42), a WB row per BR (BR14–BR20, BR29, BR30), evidence check, no credential | pass | QA final review next |
+| review-QA final S2 | r1–r3 | codex:gpt-6-luna medium (cli) | a94b7c057 → 03f868537 | saved diffs; r1 F1 BR18 WB row; r2 F1 BR18 ATA tests (05ab272c1, FE test); affected suites after the tests: api tracking 293, web tracking ui 367, typecheck api+web exit 0 | r3 APPROVED | `docs/reviews/2026-12-12-termin-tracking-s2-qa-final-r{1,2,3}.md` |
+| lessons | close-out S2 | orchestrator | d3f142c77 | `lessons.ts check` | pass | L532 (message after a save in view), L533 (column also on the card); repeats L002/L004/L006 (BLOCKED delta reviews fixed by narrow specs), L201 (test:ui timeout under host load), L074; L530 and L531 are on the S4 branch |
 
