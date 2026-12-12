@@ -135,6 +135,19 @@ The CODE review runs on the delta of these tasks; QA reruns the affected cases w
 | T51 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, Postman list descriptions | `module-documentation` | - | BR33, BR34 rows `implemented (S3)`; `postman:validate` | T49, T50 |
 | T52 | qa | QA | black box, white box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows per clause of AC46–AC48; WB rows BR33, BR34; live Haiku rerun of the production finish and a shipment arrival; QA final review round | T51 |
 
+## Amendment S3-B (2026-12-12, user: no calendar; actual = one click; ship date = save day)
+
+Adds BR35, AC49–AC53, A21–A24. Same roster. Contract first (the request removals break the listed callers on purpose; BE and FE fix
+them in their first task, as S1 T4).
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T53 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts` | `backend-endpoint`, `backend-testing` | H06, S10 | `cd packages/shared && bun test src/purchase/tracking` (fails first): production request has `finished` and refuses start and actual dates; shipment requests refuse `shipped_on` (AC52). Shared gate; turbo typecheck lists the caller errors for BE and FE | T52 |
+| T54 | be-s3 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/tracking/`, `apps/api/src/test/qc/incoming/` fixtures, `apps/api/src/test/purchase/po/payment/payment.auto-start.test.ts` | `backend-endpoint`, `backend-testing` | D12, D13, S11 | `bun run --cwd apps/api test src/test/purchase/tracking/ src/test/qc/incoming/ src/test/purchase/po/payment/` (fails first): AC50, AC51 (finish, undo, stage), AC52 (422 for each removed field), AC53 (ship date = today, kept on edit), replay with `finished`; api typecheck | T53 |
+| T55 | fe-s3 | FE | form, ui | `apps/web/src/features/purchase/tracking/` (production dialog, shipment sheet, form schemas), `apps/web/src/test/purchase/tracking/` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FS10, DS-O03, DS-W01, L217, L268 | `bun run --cwd apps/web test:ui src/test/purchase/tracking`, `test:logic` (fail first): AC49 (start text, no date input), AC51 (`Tandai Selesai`, `Batalkan Selesai`, status), AC53 (ship date text, no date input), requests never send the removed fields; web typecheck | T53 |
+| T56 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, Postman bodies | `module-documentation` | - | BR35 implemented; Postman production and shipment bodies; `postman:validate` | T54, T55 |
+| T57 | qa | QA | black box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows AC49–AC53; live rerun at desktop width; QA final round | T56 |
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |

@@ -376,6 +376,34 @@ card adds the arrival status next to the ATA. Both use the shared function on th
 | Production finish status | ATA − ETA of the production row; labels as BR33 | - | tracking read + category read | AC46 |
 | Shipment arrival status | ATA − ETA of the shipment; labels as BR34 | - | tracking read + category read | AC47 |
 
+### Amendment S3-B — production and shipment without a calendar (BR35)
+
+Supersedes the date inputs of the production dialog (S2) and the shipment sheet (S3) above.
+
+```wireframe
+Progres Produksi Supplier — <RM name> @title
+Dimulai otomatis dari pembayaran 05/03/2027. Periksa lalu simpan. @alert
+Tahap Produksi [ Diproduksi supplier v ] @field
+Mulai Produksi  05/03/2027 (dari pembayaran) @readonly
+Lama Produksi (hari) [ 30 ] @field
+Estimasi Selesai  04/04/2027 @readonly
+Selesai Aktual  —        [Tandai Selesai] @action
+Catatan Kendala [ ............ ] @field
+[Batal] [Simpan] @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| `Mulai Produksi` | `planned_start_date` as text; "Mulai saat disimpan" when empty | - | tracking write | AC49, AC50 |
+| `Lama Produksi (hari)` | sends `production_days` (1–999) | `PUT …/production` | tracking write | AC49 |
+| `Estimasi Selesai` | start (or today when empty) + days, text | - | tracking write | AC49 |
+| `Tandai Selesai` | shown while `actual_finish_date` is empty and the item is started; sends `finished: true` | `PUT …/production` | tracking write | AC51 |
+| `Selesai Aktual` + `Batalkan Selesai` | `actual_finish_date` as text with the BR33 status; `Batalkan Selesai` sends `finished: false` | `PUT …/production` | tracking write | AC51 |
+| Shipment `Tanggal Kirim` | create: "Hari ini (<date>)" as text; edit: the stored `shipped_on` as text | - | tracking write | AC53 |
+| Shipment `Lama Pengiriman (hari)` | sends `transit_days` (0–365); ETA text = ship date + days | `POST`/`PATCH …/shipments` | tracking write | AC53 |
+
+The production dialog has no `Mulai Aktual` field: the actual start equals the start.
+
 ### Menu (S3)
 
 The Purchase menu has two entries with the same gate (`sidebar.config.ts:353-360`): `PO Tracking` →
