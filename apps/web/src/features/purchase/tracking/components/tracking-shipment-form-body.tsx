@@ -101,6 +101,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
     const received = liveShipment !== null && (liveShipment.is_received ?? liveShipment.arrived_on !== null);
     const correction = mode === "CORRECTION";
     const { canSend } = useTrackingDocumentAccess(detail.category);
+    // BR36: an unreceived shipment is saved with a document. Without the document keys it can never save; the group says why.
+    const noDocumentAccess = !canSend && !received;
     const warehouses = useDestinationWarehouseOptions({ enabled: open && canSend && writable });
     const saving = create.isSaving || update.isSaving;
     const outcome = isNew ? create : update;
@@ -395,7 +397,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                     ) : (
                         <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end">
                             <Button type="button" variant="outline" disabled={saving} onClick={() => requestOpenChange(false)}>Batal</Button>
-                            <Can perm={TRACKING_WRITE}><Button type="submit" variant="success" disabled={saving || reloading || isStale}>{saving ? "Menyimpan..." : "Simpan"}</Button></Can>
+                            <Can perm={TRACKING_WRITE}><Button type="submit" variant="success" disabled={saving || reloading || isStale || noDocumentAccess}>{saving ? "Menyimpan..." : "Simpan"}</Button></Can>
                         </SheetFooter>
                     )}
                 </Form>

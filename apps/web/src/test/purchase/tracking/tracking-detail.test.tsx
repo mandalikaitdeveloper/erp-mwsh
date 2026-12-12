@@ -155,12 +155,12 @@ let writeGrant = true;
 // The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
 // capability is writable in both cases, so only the right permission key opens the controls.
 const render = (ui: ReactElement) => {
-    const store = signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    const store = signInWith(writeGrant ? QC_WRITER_PERMISSIONS : READER_PERMISSIONS);
     return renderWithStore(ui, { store });
 };
 
 function renderWithStore(ui: ReactElement, options: { store?: ReturnType<typeof signInWith>; queryClient?: QueryClient } = {}) {
-    const store = options.store ?? signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    const store = options.store ?? signInWith(writeGrant ? QC_WRITER_PERMISSIONS : READER_PERMISSIONS);
     const queryClient = options.queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const Wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>;
     return { ...baseRender(ui, { wrapper: Wrapper }), queryClient };
@@ -278,6 +278,15 @@ describe("TrackingDetail header and actions", () => {
         expect(screen.getByRole("button", { name: "Kirim Bahan A" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Kirim Bahan B" })).toBeNull();
         expect(screen.getByRole("button", { name: "Ubah progres Bahan B" })).toBeTruthy();
+    });
+
+    test("S3-C review, BR36: Kirim needs the document keys: a tracking writer without them sees no Kirim, with them sees it", () => {
+        const withoutKeys = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store: signInWith(WRITER_PERMISSIONS) });
+        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
+        withoutKeys.unmount();
+        renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store: signInWith(QC_WRITER_PERMISSIONS) });
+        expect(screen.getByRole("button", { name: "Kirim Bahan A" })).toBeTruthy();
     });
 
     test("AC48: a finished item without shippable quantity shows no Kirim", () => {
@@ -408,7 +417,7 @@ describe("AC39: PO Tracking object page header", () => {
 describe("pending shipment outcome", () => {
     test("AC6, AC21: keeps an uncertain attempt through a terminal read, restores it through Periksa Akses, and Kirim Ulang resends it with one success toast", async () => {
         realSheetMode.enabled = true;
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
         fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
@@ -451,7 +460,7 @@ describe("pending shipment outcome", () => {
 
     test("H1: while a save is pending another shipment opens read-only and cannot save, and the pending attempt stays restorable", async () => {
         realSheetMode.enabled = true;
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
         fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
@@ -497,7 +506,7 @@ describe("pending shipment outcome", () => {
 
     test("shows Buka Form even when no new shipment can be added", async () => {
         realSheetMode.enabled = true;
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
         fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         const attempt = makeCreateAttempt(store);
@@ -568,7 +577,7 @@ describe("shipment save hand-off between the page and the real sheet", () => {
         realSheetMode.enabled = true;
         checkDataMock.mockResolvedValue(false);
         detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "Gagal") };
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
         fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
@@ -638,7 +647,7 @@ describe("AC13: Muat Ulang of the saved-but-stale notice", () => {
     });
 
     test("a fresh retry of every active PO read clears the notice, also with a disabled empty shipment entry cached", async () => {
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         await seedPoReads(store);
         const section = await showSavedStaleNotice(store);
         expect(section.getByText(SAVED_STALE_TEXT)).toBeTruthy();
@@ -651,7 +660,7 @@ describe("AC13: Muat Ulang of the saved-but-stale notice", () => {
     });
 
     test("a failed retry keeps the notice and re-enables the action", async () => {
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         await seedPoReads(store);
         const section = await showSavedStaleNotice(store);
         const before = counts();
@@ -665,7 +674,7 @@ describe("AC13: Muat Ulang of the saved-but-stale notice", () => {
     });
 
     test("a retry that stays paused offline keeps the notice", async () => {
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         await seedPoReads(store);
         const section = await showSavedStaleNotice(store);
         const before = counts();

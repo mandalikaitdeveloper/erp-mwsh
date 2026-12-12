@@ -22,7 +22,7 @@ import { useTrackingAuthScope } from "../tracking-scope";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useTrackingDetail, useTrackingShipments, type TrackingShipmentAttemptSlot, type TrackingShipmentCommand, type TrackingShipmentCommandAttempt, type TrackingShipmentTarget, trackingShipmentIdentity } from "../use.tracking";
 import type { TrackingChangeLabels } from "../tracking-change";
-import { useTrackingWriteAccess } from "../tracking-access";
+import { useTrackingDocumentAccess, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
 import type { TrackingDeliverySearch, TrackingListSearch } from "../tracking-search";
 import { TrackingChangesSection } from "./tracking-changes-section";
@@ -90,6 +90,8 @@ function TrackingDetailBody({ poSlug, detail, listSearch, deliveryOrigin, reload
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
     const [remarkOpen, setRemarkOpen] = useState(false);
     const writable = useTrackingWriteAccess(detail.capabilities);
+    // BR36: a shipment is saved with a document, so `Kirim` needs the document keys too. Without them the sheet could never save.
+    const { canSend } = useTrackingDocumentAccess(detail.category);
     const mode = detail.capabilities.mode;
     const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => setEditing({ item, opener }), []);
     // BR38: `Kirim` opens a new shipment sheet for one item. A stable callback keeps the table columns, and the button, in place.
@@ -153,7 +155,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, deliveryOrigin, reload
             <TrackingTotalsTiles items={detail.items} />
 
             <ObjectPageSection id="tracking-items" label="Item PO">
-                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} onShip={pendingShipment === null ? openShipment : undefined} />
+                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} onShip={pendingShipment === null && canSend ? openShipment : undefined} />
             </ObjectPageSection>
 
             <ObjectPageSection id="tracking-remark" label="Keterangan"><TrackingRemarkSection remark={detail.remark ?? null} canEdit={writable} onEdit={() => setRemarkOpen(true)} /></ObjectPageSection>
