@@ -9,7 +9,6 @@ import {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { Form } from "@/components/ui/form/main";
@@ -24,6 +23,8 @@ import { applyTrackingApiError } from "../tracking-form-errors";
 import {
     changesExistingDate,
     shipmentEtaView,
+    shipmentShipDay,
+    shipmentTransitDaysAvailable,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
@@ -44,7 +45,6 @@ import { TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice, track
 import { TrackingShipmentCloseDialog } from "./tracking-shipment-close-dialog";
 
 export const RECEIVED_NOTE = "Sudah diterima QC. Hanya Metode, Referensi, dan Catatan yang dapat diubah.";
-const SHIPPED_ON_DESCRIPTION = "Isi saat supplier mengonfirmasi barang dikirim. Wajib diisi jika ada dokumen. Kosong = belum dikirim.";
 
 export type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePurchaseTrackingShipmentDTO | null };
 
@@ -154,6 +154,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     const noteRequired = correction || changesExistingDate(watched, base.shipment);
     // BR26: the ETA is read-only text, computed from the ship date and the transit days.
     const etaView = shipmentEtaView(watched, base.shipment);
+    const shipDay = shipmentShipDay(base.shipment);
 
     const requestOpenChange = (nextOpen: boolean) => {
         if (nextOpen) { onOpenChange(true); return; }
@@ -320,27 +321,30 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                             <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
                             {watched.transport_choice === "OTHER" && <InputForm control={form.control} name="other_transport_method" label="Metode lainnya" required disabled={locked} maxLength={30} error={form.formState.errors.other_transport_method} />}
                             <InputForm control={form.control} name="reference" label="Referensi" maxLength={100} error={form.formState.errors.reference} />
-                            <DatePickerForm
-                                control={form.control}
-                                name="shipped_on"
-                                label="Tanggal Kirim"
-                                clearable
-                                disabled={received}
-                                error={form.formState.errors.shipped_on}
-                                description={SHIPPED_ON_DESCRIPTION}
-                                // The picker empties a field to undefined; the form holds an empty string.
-                                onClear={() => form.setValue("shipped_on", "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
-                            />
-                            <InputForm
-                                control={form.control}
-                                name="transit_days"
-                                label="Lama Pengiriman (hari)"
-                                inputMode="numeric"
-                                maxLength={3}
-                                disabled={received}
-                                aria-invalid={form.formState.errors.transit_days ? true : undefined}
-                                error={form.formState.errors.transit_days}
-                            />
+                            {/* BR35: the ship date is the day the shipment is created. It is text and never changes. */}
+                            <div className="space-y-1.5">
+                                <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">Tanggal Kirim</span>
+                                <p data-testid="shipment-ship-date" className="flex h-9 items-center text-sm tabular-nums">
+                                    {isNew ? `Hari ini (${formatTrackingDay(shipDay)})` : shipDay === "" ? "—" : formatTrackingDay(shipDay)}
+                                </p>
+                            </div>
+                            {shipmentTransitDaysAvailable(base.shipment) ? (
+                                <InputForm
+                                    control={form.control}
+                                    name="transit_days"
+                                    label="Lama Pengiriman (hari)"
+                                    inputMode="numeric"
+                                    maxLength={3}
+                                    disabled={received}
+                                    aria-invalid={form.formState.errors.transit_days ? true : undefined}
+                                    error={form.formState.errors.transit_days}
+                                />
+                            ) : (
+                                <div className="space-y-1.5">
+                                    <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">Lama Pengiriman (hari)</span>
+                                    <p className="text-sm text-muted-foreground">Pengiriman lama tanpa tanggal kirim: lama pengiriman tidak dapat diisi.</p>
+                                </div>
+                            )}
                             <div className="space-y-1.5">
                                 <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">ETA</span>
                                 <p data-testid="shipment-eta" className="flex h-9 items-center text-sm tabular-nums">
@@ -374,7 +378,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                             label="Catatan"
                             required={noteRequired}
                             maxLength={500}
-                            placeholder="Wajib diisi jika Tanggal Kirim atau ETA diubah"
+                            placeholder="Wajib diisi jika ETA diubah"
                             error={form.formState.errors.note}
                         />
                     </fieldset>

@@ -12,6 +12,9 @@ import {
     productionFieldForApiPath,
     productionFormToRequest,
     productionEstimatedFinish,
+    productionStartDay,
+    shipmentShipDay,
+    shipmentTransitDaysAvailable,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
@@ -33,10 +36,7 @@ const savedShipment = (overrides: Record<string, unknown> = {}) => ResponsePurch
 
 const productionValues = (overrides: Partial<ProductionFormValues> = {}): ProductionFormValues => ({
     stage: "IN_PRODUCTION",
-    planned_start_date: "",
     production_days: "",
-    actual_start_date: "",
-    actual_finish_date: "",
     blocker_note: "",
     reason: "",
     ...overrides,
@@ -47,7 +47,6 @@ const shipmentValues = (overrides: Partial<ShipmentFormValues> = {}): ShipmentFo
     transport_choice: "SEA",
     other_transport_method: "",
     reference: "",
-    shipped_on: "",
     transit_days: "",
     items: [{ po_item_slug: "item-a", quantity: "" }],
     sj_number: "",
@@ -67,14 +66,11 @@ describe("production form", () => {
         expect(productionFormDefaults(null)).toEqual(productionValues({ stage: "WAITING" }));
     });
 
-    it("fills the form from the saved production as date inputs (AC41)", () => {
+    it("fills the form from the saved production, without a date (AC41, BR35)", () => {
         const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ blocker_note: "Menunggu bahan" }));
         expect(productionFormDefaults(saved)).toEqual({
             stage: "IN_PRODUCTION",
-            planned_start_date: "2026-11-01",
             production_days: "",
-            actual_start_date: "2026-11-02",
-            actual_finish_date: "",
             blocker_note: "Menunggu bahan",
             reason: "",
         });
@@ -87,14 +83,11 @@ describe("production form", () => {
         expect(productionFormSchema({ requireReason: false }).safeParse(productionValues({ stage: "DONE" as never })).success).toBe(false);
     });
 
-    it("converts empty dates and note to null so a saved value can be cleared", () => {
+    it("converts empty days and note to null so a saved value can be cleared", () => {
         expect(productionFormToRequest(productionValues({ blocker_note: "  Tunda  " }), 2)).toEqual({
             expected_revision: 2,
             stage: "IN_PRODUCTION",
-            planned_start_date: null,
             production_days: null,
-            actual_start_date: null,
-            actual_finish_date: null,
             blocker_note: "Tunda",
         });
     });
@@ -116,14 +109,25 @@ describe("production form", () => {
         expect(productionFormSchema({ requireReason: false }).safeParse(productionValues()).success).toBe(true);
     });
 
-    it("rejects an invalid date and a finish date before its start date", () => {
-        const bad = productionFormSchema({ requireReason: false }).safeParse(
-            productionValues({ planned_start_date: "2026-02-31", actual_start_date: "2026-11-10", actual_finish_date: "2026-11-01" }),
-        );
-        expect(bad.success).toBe(false);
-        const paths = bad.error?.issues.map((issue) => issue.path.join(".")) ?? [];
-        expect(paths).toContain("planned_start_date");
-        expect(paths).toContain("actual_finish_date");
+    it("AC49, BR35: the form holds no date, and the request never sends one (strict wire schema: 422)", () => {
+        const values = productionValues({ production_days: "30" });
+        expect(Object.keys(values).filter((key) => key.endsWith("_date"))).toEqual([]);
+        const body = productionFormToRequest(values, 2);
+        for (const removed of ["planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date"]) expect(body).not.toHaveProperty(removed);
+        expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...body, idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(true);
+    });
+
+    it("AC51: finished goes on the wire only for Tandai Selesai (true) and Batalkan Selesai (false)", () => {
+        expect(productionFormToRequest(productionValues(), 2, true)).toMatchObject({ finished: true });
+        expect(productionFormToRequest(productionValues(), 2, false)).toMatchObject({ finished: false });
+        expect(productionFormToRequest(productionValues(), 2)).not.toHaveProperty("finished");
+    });
+
+    it("the start of the dialog is the stored start, or today while the system has not set one", () => {
+        const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ planned_start_date: "2027-03-05T00:00:00.000Z" }));
+        expect(productionStartDay(saved, "2027-03-10")).toBe("2027-03-05");
+        expect(productionStartDay(null, "2027-03-10")).toBe("2027-03-10");
+        expect(productionEstimatedFinish(productionStartDay(null, "2027-03-10"), "30")).toBe("2027-04-09");
     });
 
     it("limits the blocker note to 500 characters", () => {
@@ -131,8 +135,7 @@ describe("production form", () => {
     });
 
     describe("production days (BR17, AC21, AC22)", () => {
-        const days = (value: string, start = "2027-03-05") =>
-            productionFormSchema({ requireReason: false }).safeParse(productionValues({ planned_start_date: start, production_days: value }));
+        const days = (value: string) => productionFormSchema({ requireReason: false }).safeParse(productionValues({ production_days: value }));
 
         it("accepts an empty value and the whole numbers 1 to 999", () => {
             for (const value of ["", "1", "31", "999"]) expect(days(value).success).toBe(true);
@@ -144,10 +147,8 @@ describe("production form", () => {
             expect(result.error?.issues[0]).toMatchObject({ path: ["production_days"], message: "Isi bilangan bulat 1 sampai 999." });
         });
 
-        it("needs a start date when days are filled", () => {
-            const result = days("30", "");
-            expect(result.success).toBe(false);
-            expect(result.error?.issues[0]).toMatchObject({ path: ["production_days"], message: "Isi Mulai Produksi terlebih dahulu." });
+        it("needs no start date from the user: the system sets it (BR35)", () => {
+            expect(days("30").success).toBe(true);
         });
 
         it("fills the days from the saved production", () => {
@@ -156,9 +157,10 @@ describe("production form", () => {
         });
 
         it("sends production_days as a number and never planned_finish_date", () => {
-            const body = productionFormToRequest(productionValues({ planned_start_date: "2027-03-05", production_days: "30" }), 1);
-            expect(body).toMatchObject({ planned_start_date: "2027-03-05", production_days: 30 });
+            const body = productionFormToRequest(productionValues({ production_days: "30" }), 1);
+            expect(body).toMatchObject({ production_days: 30 });
             expect(body).not.toHaveProperty("planned_finish_date");
+            expect(body).not.toHaveProperty("planned_start_date");
         });
 
         it("computes the estimated finish as start + days, and null when one is missing or invalid", () => {
@@ -191,7 +193,8 @@ describe("shipment form defaults", () => {
     it("fills a saved shipment and keeps the transit days empty when the carrier gave none (AC33)", () => {
         const saved = savedShipment({ eta_date: null, transit_days: null, missing_eta: true });
         const values = shipmentFormDefaults(saved, [item(), item({ slug: "item-b" })]);
-        expect(values).toMatchObject({ transport_method: "SEA", reference: "BL-001", shipped_on: "2026-11-12", transit_days: "" });
+        expect(values).toMatchObject({ transport_method: "SEA", reference: "BL-001", transit_days: "" });
+        expect(values).not.toHaveProperty("shipped_on");
         expect(values).not.toHaveProperty("eta_date");
         expect(values).not.toHaveProperty("arrived_on");
         expect(values).toMatchObject({ note: "", sj_number: "", sj_date: "", destination_warehouse_slug: "", item_destinations: {}, documents: [] });
@@ -313,29 +316,27 @@ describe("shipment form documents rule (BR1, BR3)", () => {
         expect(schema.safeParse(base).success).toBe(true);
     });
 
-    it("refuses a new document without Tanggal Kirim, with a field error on shipped_on (AC3)", () => {
-        const result = schema.safeParse({ ...base, destination_warehouse_slug: "gudang-rm", documents: [document("a")] });
-        expect(result.success).toBe(false);
-        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["shipped_on"], message: "Tanggal Kirim wajib diisi jika ada dokumen" })]);
+    it("needs no ship date for a document: the system sets it when the shipment is created (BR35)", () => {
+        expect(schema.safeParse({ ...base, destination_warehouse_slug: "gudang-rm", documents: [document("a")] }).success).toBe(true);
     });
 
     it("refuses a new document without a destination warehouse", () => {
-        const result = schema.safeParse({ ...base, shipped_on: "2026-12-12", documents: [document("a")] });
+        const result = schema.safeParse({ ...base, documents: [document("a")] });
         expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib dipilih jika ada dokumen" })]);
     });
 
     it("accepts a document with the ship date and the destination (AC2)", () => {
-        expect(schema.safeParse({ ...base, shipped_on: "2026-12-12", destination_warehouse_slug: "gudang-rm", documents: [document("a")] }).success).toBe(true);
+        expect(schema.safeParse({ ...base, destination_warehouse_slug: "gudang-rm", documents: [document("a")] }).success).toBe(true);
     });
 
-    it("counts a stored document: the date and the destination stay required", () => {
+    it("counts a stored document: the destination stays required", () => {
         const withStored = shipmentFormSchema({ requireNote: false, storedDocumentCount: 1 });
         const result = withStored.safeParse(base);
-        expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["shipped_on", "destination_warehouse_slug"]);
+        expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["destination_warehouse_slug"]);
     });
 
     it("holds at most 5 documents, stored and new together", () => {
-        const values = { ...base, shipped_on: "2026-12-12", destination_warehouse_slug: "gudang-rm" };
+        const values = { ...base, destination_warehouse_slug: "gudang-rm" };
         const five = Array.from({ length: 5 }, (_unused, index) => document(`d${index}`));
         expect(schema.safeParse({ ...values, documents: five }).success).toBe(true);
         expect(schema.safeParse({ ...values, documents: [...five, document("d5")] }).error?.issues[0]).toMatchObject({ path: ["documents"] });
@@ -372,9 +373,8 @@ describe("shipment note rule (BR12)", () => {
         expect(schemaFor(original).safeParse({ ...same, transit_days: "15", note: "Kapal ditunda supplier" }).success).toBe(true);
     });
 
-    it("requires the note for a changed or cleared ship date", () => {
-        expect(schemaFor(original).safeParse({ ...same, shipped_on: "2026-12-13" }).error?.issues[0]).toMatchObject({ path: ["note"] });
-        expect(schemaFor(original).safeParse({ ...same, shipped_on: "", transit_days: "" }).error?.issues[0]).toMatchObject({ path: ["note"] });
+    it("requires the note for cleared transit days (the ETA goes away)", () => {
+        expect(schemaFor(original).safeParse({ ...same, transit_days: "" }).error?.issues[0]).toMatchObject({ path: ["note"] });
     });
 
     it("needs no note when the date was empty before, when nothing changed, or for a new shipment", () => {
@@ -389,7 +389,7 @@ describe("shipment note rule (BR12)", () => {
 describe("shipment transit days (BR26, AC30, AC31, AC43)", () => {
     const schema = shipmentFormSchema({ requireNote: false });
     const base = shipmentFormDefaults(null, [item()]);
-    const filled = { ...base, items: [{ po_item_slug: "item-a", quantity: "5" }], shipped_on: "2026-03-01" };
+    const filled = { ...base, items: [{ po_item_slug: "item-a", quantity: "5" }] };
     const issueOf = (values: ShipmentFormValues) => schema.safeParse(values).error?.issues.map((entry) => ({ path: entry.path, message: entry.message }));
 
     it("refuses -1, 366, a decimal, and text with the field message of ui.md", () => {
@@ -402,8 +402,17 @@ describe("shipment transit days (BR26, AC30, AC31, AC43)", () => {
         for (const days of ["0", "365", "35", ""]) expect(schema.safeParse({ ...filled, transit_days: days }).success).toBe(true);
     });
 
-    it("refuses days without a ship date at transit_days", () => {
-        expect(issueOf({ ...filled, shipped_on: "", transit_days: "35" })).toEqual([{ path: ["transit_days"], message: "Isi Tanggal Kirim terlebih dahulu." }]);
+    it("AC53: the ship date is the day of the creation, and the stored date of a saved shipment (BR35)", () => {
+        expect(shipmentShipDay(null, "2027-03-01")).toBe("2027-03-01");
+        expect(shipmentShipDay(savedShipment({ shipped_on: "2027-02-20T00:00:00.000Z" }), "2027-03-01")).toBe("2027-02-20");
+        expect(shipmentShipDay(savedShipment({ shipped_on: null }), "2027-03-01")).toBe("");
+    });
+
+    it("AC53: a new shipment of 35 days created on 2027-03-01 shows the ETA 2027-04-05; a saved one keeps its ship date", () => {
+        expect(shipmentEtaView({ transit_days: "35" }, null, "2027-03-01")).toEqual({ date: "2027-04-05", legacy: false });
+        const saved = savedShipment({ shipped_on: "2027-03-01T00:00:00.000Z", eta_date: "2027-04-05T00:00:00.000Z", transit_days: 35 });
+        // Editing the days later counts from the stored ship date, not from today.
+        expect(shipmentEtaView({ transit_days: "40" }, saved, "2027-06-01")).toEqual({ date: "2027-04-10", legacy: false });
     });
 
     it("computes the ETA as ship date + days and never sends eta_date (AC30)", () => {
@@ -412,9 +421,13 @@ describe("shipment transit days (BR26, AC30, AC31, AC43)", () => {
         expect(shipmentEtaDate("2027-03-01", "")).toBe("");
         expect(shipmentEtaDate("", "35")).toBe("");
         expect(shipmentEtaDate("2027-03-01", "366")).toBe("");
-        const body = shipmentFormToCreateRequest({ ...filled, shipped_on: "2027-03-01", transit_days: "35" });
-        expect(body).toMatchObject({ shipped_on: "2027-03-01", transit_days: 35 });
+        const body = shipmentFormToCreateRequest({ ...filled, transit_days: "35" });
+        expect(body).toMatchObject({ transit_days: 35 });
+        // AC52, BR35: no date in the body: the strict wire schema refuses shipped_on and eta_date.
         expect(body).not.toHaveProperty("eta_date");
+        expect(body).not.toHaveProperty("shipped_on");
+        expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...body, idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(true);
+        expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...body, shipped_on: "2027-03-01", idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(false);
     });
 
     it("sends transit_days 0, and leaves an empty value out", () => {
@@ -428,7 +441,6 @@ describe("shipment transit days (BR26, AC30, AC31, AC43)", () => {
         expect(values.transit_days).toBe("");
         expect(shipmentEtaView(values, legacy)).toEqual({ date: "2027-01-11", legacy: true });
         expect(shipmentEtaView({ ...values, transit_days: "10" }, legacy)).toEqual({ date: "2027-01-11", legacy: false });
-        expect(shipmentEtaView({ ...values, shipped_on: "2027-01-02" }, legacy)).toEqual({ date: "", legacy: false });
         // A legacy shipment that is saved untouched sends nothing for the ETA.
         expect(shipmentFormToUpdateRequest(values, legacy)).toBeNull();
     });
@@ -439,14 +451,12 @@ describe("shipment create request", () => {
         const body = shipmentFormToCreateRequest(
             shipmentValues({
                 reference: " BL-9 ",
-                shipped_on: "2026-11-12",
                 items: [{ po_item_slug: "item-a", quantity: "2,5" }, { po_item_slug: "item-b", quantity: "" }],
             }),
         );
         expect(body).toEqual({
             transport_method: "Laut (SEA)",
             reference: "BL-9",
-            shipped_on: "2026-11-12",
             items: [{ po_item_slug: "item-a", quantity: 2.5 }],
         });
         expect(body).not.toHaveProperty("eta_date");
@@ -458,7 +468,6 @@ describe("shipment create request", () => {
     it("sends the note, the SJ data, the destination, and a different item destination (AC2)", () => {
         const body = shipmentFormToCreateRequest(
             shipmentValues({
-                shipped_on: "2026-12-12",
                 note: " Kapal ditunda ",
                 sj_number: " SJ-01 ",
                 sj_date: "2026-12-12",
@@ -469,7 +478,6 @@ describe("shipment create request", () => {
         );
         expect(body).toEqual({
             transport_method: "Laut (SEA)",
-            shipped_on: "2026-12-12",
             note: "Kapal ditunda",
             sj_number: "SJ-01",
             sj_date: "2026-12-12",
@@ -481,9 +489,9 @@ describe("shipment create request", () => {
         });
     });
 
-    it("keeps a ready-stock shipment without production data (AC22)", () => {
-        const body = shipmentFormToCreateRequest(shipmentValues({ shipped_on: "2026-11-12", items: [{ po_item_slug: "item-a", quantity: "10" }] }));
-        expect(body.shipped_on).toBe("2026-11-12");
+    it("keeps a ready-stock shipment without production data (AC22), with no ship date in the body (BR35)", () => {
+        const body = shipmentFormToCreateRequest(shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "10" }] }));
+        expect(body).toEqual({ transport_method: "Laut (SEA)", items: [{ po_item_slug: "item-a", quantity: 10 }] });
     });
 
     it("never sends the old over-shipment reason", () => {
@@ -503,14 +511,25 @@ describe("shipment update request", () => {
         expect(shipmentFormToUpdateRequest({ ...same, transit_days: "19" }, original)).toEqual({ expected_revision: 1, transit_days: 19 });
     });
 
-    it("sends the days with a changed ship date, so the server computes the ETA again", () => {
-        expect(shipmentFormToUpdateRequest({ ...same, shipped_on: "2026-11-14" }, original)).toEqual({ expected_revision: 1, shipped_on: "2026-11-14", transit_days: 13 });
+    it("AC53: never sends a ship date on an update: it does not change after the save (BR35)", () => {
+        const body = shipmentFormToUpdateRequest({ ...same, transit_days: "19", shipped_on: "2026-11-14" } as ShipmentFormValues, original);
+        expect(body).toEqual({ expected_revision: 1, transit_days: 19 });
+        expect(body).not.toHaveProperty("shipped_on");
     });
 
-    it("sends a null to clear the days and the ship date together", () => {
-        expect(shipmentFormToUpdateRequest({ ...same, shipped_on: "", transit_days: "" }, original)).toEqual({
-            expected_revision: 1, shipped_on: null, transit_days: null,
-        });
+    it("S3-B review: a saved shipment without a ship date never sends transit_days, whatever the form holds", () => {
+        const legacy = savedShipment({ shipped_on: null, eta_date: null, transit_days: null });
+        expect(shipmentTransitDaysAvailable(legacy)).toBe(false);
+        expect(shipmentTransitDaysAvailable(original)).toBe(true);
+        expect(shipmentTransitDaysAvailable(null)).toBe(true);
+        const values = { ...shipmentFormDefaults(legacy, [item()]), transit_days: "19", reference: "BL-7" };
+        const body = shipmentFormToUpdateRequest(values, legacy);
+        expect(body).toEqual({ expected_revision: 1, reference: "BL-7" });
+        expect(body).not.toHaveProperty("transit_days");
+    });
+
+    it("sends a null to clear the days", () => {
+        expect(shipmentFormToUpdateRequest({ ...same, transit_days: "" }, original)).toEqual({ expected_revision: 1, transit_days: null });
     });
 
     it("keeps a saved transport code unchanged when another field changes", () => {
@@ -601,14 +620,13 @@ describe("shipment form restored from a pending attempt", () => {
         const values = shipmentFormWithAttempt(shipmentFormDefaults(null, items), {
             transport_method: "Udara (AIR)",
             reference: "AWB-999",
-            shipped_on: "2026-11-01",
             transit_days: 30,
             items: [{ po_item_slug: "item-b", quantity: 10 }],
         });
-        expect(values).toMatchObject({ transport_choice: "AIR", other_transport_method: "", reference: "AWB-999", transit_days: "30", shipped_on: "2026-11-01" });
+        expect(values).toMatchObject({ transport_choice: "AIR", other_transport_method: "", reference: "AWB-999", transit_days: "30" });
         expect(values.items).toEqual([{ po_item_slug: "item-a", quantity: "" }, { po_item_slug: "item-b", quantity: "10" }]);
         expect(shipmentFormToCreateRequest(values)).toEqual({
-            transport_method: "Udara (AIR)", reference: "AWB-999", shipped_on: "2026-11-01", transit_days: 30, items: [{ po_item_slug: "item-b", quantity: 10 }],
+            transport_method: "Udara (AIR)", reference: "AWB-999", transit_days: 30, items: [{ po_item_slug: "item-b", quantity: 10 }],
         });
     });
 
@@ -631,7 +649,6 @@ describe("shipment form restored from a pending attempt", () => {
             shipmentFormDefaults(null, items),
             {
                 transport_method: "Laut (SEA)",
-                shipped_on: "2026-12-12",
                 sj_number: "SJ-01",
                 sj_date: "2026-12-12",
                 destination_warehouse_slug: "gudang-rm",
@@ -669,7 +686,7 @@ describe("API error path mapping", () => {
 
     it("maps a whole-list error and known fields to visible controls", () => {
         expect(shipmentFieldForApiPath(["items"], submitted, rows)).toBe("items");
-        for (const field of ["reference", "shipped_on", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug"] as const) {
+        for (const field of ["reference", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug"] as const) {
             expect(shipmentFieldForApiPath([field], submitted, rows)).toBe(field);
         }
         expect(shipmentFieldForApiPath(["transport_method"], submitted, rows, "SEA")).toBe("transport_choice");
@@ -693,8 +710,9 @@ describe("API error path mapping", () => {
     });
 
     it("maps production errors to their fields and the rest to null", () => {
-        expect(productionFieldForApiPath(["planned_start_date"])).toBe("planned_start_date");
-        expect(productionFieldForApiPath(["planned_finish_date"])).toBeNull();
+        expect(productionFieldForApiPath(["production_days"])).toBe("production_days");
+        // BR35: a removed date has no control, so its 422 shows as a form message.
+        for (const removed of ["planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date"]) expect(productionFieldForApiPath([removed])).toBeNull();
         expect(productionFieldForApiPath("blocker_note")).toBe("blocker_note");
         expect(productionFieldForApiPath(["reason"])).toBe("reason");
         expect(productionFieldForApiPath(["expected_revision"])).toBeNull();

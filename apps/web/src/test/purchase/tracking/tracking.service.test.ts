@@ -258,11 +258,15 @@ describe("tracking.service writes", () => {
         expect(JSON.parse(String(init.formData.get("payload")))).toEqual({ idempotency_key: KEY, expected_revision: 1, transit_days: null });
     });
 
-    test("a cleared production date is serialized as null in the request body at the service boundary", async () => {
-        apiFetchMock.mockResolvedValueOnce(production({ revision: 3 }));
-        await trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const, actual_start_date: null });
-        const init = calls()[0]?.[1] as { json: unknown };
-        expect(JSON.parse(JSON.stringify(init.json))).toMatchObject({ actual_start_date: null });
+    test("Tandai Selesai and Batalkan Selesai travel as finished true and false in the request body (BR35)", async () => {
+        apiFetchMock.mockResolvedValue(production({ revision: 3 }));
+        await trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const, finished: true });
+        await trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 3, stage: "IN_PRODUCTION" as const, finished: false });
+        const bodies = calls().map((call) => JSON.parse(JSON.stringify((call[1] as { json: unknown }).json)));
+        expect(bodies).toEqual([
+            { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP", finished: true },
+            { idempotency_key: KEY, expected_revision: 3, stage: "IN_PRODUCTION", finished: false },
+        ]);
     });
 
     test("reads pass the identity guard to apiFetch as isCurrent and add nothing when no guard is given", async () => {

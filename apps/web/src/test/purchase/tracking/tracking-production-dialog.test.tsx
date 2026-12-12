@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ResponsePurchaseTrackingItemSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
 import { trackingItem } from "./fixtures";
@@ -85,14 +85,24 @@ describe("production days and estimated finish (BR17, AC21, AC22)", () => {
         expect(screen.getByText("Estimasi Selesai").nextElementSibling?.textContent).toBe("02/12/2026");
     });
 
-    test("AC21: saves production_days with the start date and never planned_finish_date", async () => {
+    test("AC21, BR35: saves production_days and never a start, a finish, or an actual date", async () => {
         renderDialog();
         fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "30" } });
         save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
         const body = (mutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
-        expect(body).toMatchObject({ planned_start_date: "2026-11-01", production_days: 30 });
-        expect(body).not.toHaveProperty("planned_finish_date");
+        expect(body).toMatchObject({ production_days: 30 });
+        for (const removed of ["planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date", "finished"]) expect(body).not.toHaveProperty(removed);
+    });
+
+    test("AC49: an item auto-started by a payment on 2027-03-05 shows Mulai Produksi as text, with no date input, and 30 days give 04/04/2027", () => {
+        renderDialog({ item: item({ production: { ...trackingItem().production, planned_start_date: "2027-03-05T00:00:00.000Z", actual_start_date: "2027-03-05T00:00:00.000Z", check_required: true } }) });
+        expect(screen.getByText("Mulai Produksi").nextElementSibling?.textContent).toBe("05/03/2027");
+        expect(screen.queryByLabelText(/Mulai Produksi/)).toBeNull();
+        expect(screen.queryByLabelText(/Mulai aktual/i)).toBeNull();
+        expect(screen.getByRole("dialog").querySelector("input[type=date]")).toBeNull();
+        fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "30" } });
+        expect(screen.getByText("Estimasi Selesai").nextElementSibling?.textContent).toBe("04/04/2027");
     });
 
     test.each(["0", "1000", "2.5"])("AC22: %s days show the field error and do not save", async (value) => {
@@ -103,12 +113,21 @@ describe("production days and estimated finish (BR17, AC21, AC22)", () => {
         expect(mutate).not.toHaveBeenCalled();
     });
 
-    test("days without a start date ask for Mulai Produksi first", async () => {
-        renderDialog({ item: item({ production: null }) });
-        fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "10" } });
-        save();
-        expect(await screen.findByText("Isi Mulai Produksi terlebih dahulu.")).toBeTruthy();
-        expect(mutate).not.toHaveBeenCalled();
+    test("AC50: an item without a start shows 'Mulai saat disimpan', the estimate counts from today (Asia/Jakarta), and days save without any date", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        // 2027-03-09T17:30Z is 2027-03-10 in Jakarta (UTC+7): the Jakarta day, not the UTC day, counts.
+        vi.setSystemTime(new Date("2027-03-09T17:30:00.000Z"));
+        try {
+            renderDialog({ item: item({ production: null }) });
+            expect(screen.getByText("Mulai Produksi").nextElementSibling?.textContent).toBe("Mulai saat disimpan");
+            fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "30" } });
+            expect(screen.getByText("Estimasi Selesai").nextElementSibling?.textContent).toBe("09/04/2027");
+            save();
+            await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+            expect((mutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body).toMatchObject({ production_days: 30 });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     test("an empty days field is allowed and sends null", async () => {
@@ -137,7 +156,7 @@ describe("auto-start note (BR30, AC36)", () => {
 describe("saving", () => {
     test("fills the saved production and sends the base revision (AC18, AC41)", async () => {
         renderDialog();
-        expect(field("Mulai Produksi").value).toBe("2026-11-01");
+        expect(screen.getByText("Mulai Produksi").nextElementSibling?.textContent).toBe("01/11/2026");
         fireEvent.change(field("Catatan kendala supplier"), { target: { value: " Menunggu bahan " } });
         fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "34" } });
         save();
@@ -148,10 +167,7 @@ describe("saving", () => {
             body: {
                 expected_revision: 2,
                 stage: "IN_PRODUCTION",
-                planned_start_date: "2026-11-01",
                 production_days: 34,
-                actual_start_date: "2026-11-02",
-                actual_finish_date: null,
                 blocker_note: "Menunggu bahan",
             },
         });
@@ -164,12 +180,87 @@ describe("saving", () => {
         expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 0, stage: "WAITING" } });
     });
 
-    test("shows a field error for a finish date before its start and does not save", async () => {
-        renderDialog();
-        fireEvent.change(field("Selesai aktual (supplier)"), { target: { value: "2026-10-01" } });
-        save();
-        expect(await screen.findByText("Tanggal selesai tidak boleh sebelum tanggal mulai")).toBeTruthy();
-        expect(mutate).not.toHaveBeenCalled();
+    describe("Tandai Selesai and Batalkan Selesai (BR33, BR35, AC51)", () => {
+        // ETA 2027-04-04 and a started production; the finish is one action, never a date input.
+        const started = (actualFinish: string | null) =>
+            item({
+                production: {
+                    ...trackingItem().production,
+                    planned_start_date: "2027-03-05T00:00:00.000Z",
+                    planned_finish_date: "2027-04-04T00:00:00.000Z",
+                    production_days: 30,
+                    actual_finish_date: actualFinish,
+                    stage: actualFinish === null ? "IN_PRODUCTION" : "READY_TO_SHIP",
+                },
+            });
+
+        test("an unfinished, started item shows Selesai Aktual as a dash, with the button Tandai Selesai and no date input", () => {
+            renderDialog({ item: started(null) });
+            expect(screen.getByText("Selesai Aktual").nextElementSibling?.textContent).toContain("—");
+            expect(screen.getByRole("button", { name: "Tandai Selesai" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Batalkan Selesai" })).toBeNull();
+            expect(screen.queryByLabelText(/Selesai aktual/i)).toBeNull();
+            expect(screen.getByRole("dialog").querySelector("input[type=date]")).toBeNull();
+        });
+
+        test("AC51: Tandai Selesai sends finished true and the stage Siap kirim in one request", async () => {
+            renderDialog({ item: started(null) });
+            fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai" }));
+            await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+            const body = (mutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
+            expect(body).toMatchObject({ finished: true, stage: "READY_TO_SHIP", expected_revision: 2 });
+            for (const removed of ["actual_finish_date", "actual_start_date", "planned_start_date"]) expect(body).not.toHaveProperty(removed);
+        });
+
+        test.each([
+            ["2027-04-07", "07/04/2027", "Terlambat 3 hari", "bg-warning/10"],
+            ["2027-04-01", "01/04/2027", "Lebih cepat 3 hari", "bg-success/10"],
+            ["2027-04-04", "04/04/2027", "Tepat waktu", "bg-success/10"],
+        ])("AC51: a finish on %s shows the date as text with its status %s", (ata, text, status, tone) => {
+            renderDialog({ item: started(`${ata}T00:00:00.000Z`) });
+            const cell = screen.getByText("Selesai Aktual").nextElementSibling as HTMLElement;
+            expect(cell.textContent).toContain(text);
+            expect(within(cell).getByText(status).className).toContain(tone);
+            expect(screen.getByRole("button", { name: "Batalkan Selesai" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Tandai Selesai" })).toBeNull();
+        });
+
+        test("AC51 (A21): Batalkan Selesai sends finished false and sets the stage back to Diproduksi supplier", async () => {
+            renderDialog({ item: started("2027-04-07T00:00:00.000Z") });
+            expect(screen.getByRole("combobox", { name: "Tahap produksi supplier" }).textContent).toContain("Siap kirim");
+            fireEvent.click(screen.getByRole("button", { name: "Batalkan Selesai" }));
+            await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+            expect((mutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body).toMatchObject({ finished: false, stage: "IN_PRODUCTION" });
+            expect(screen.getByRole("combobox", { name: "Tahap produksi supplier" }).textContent).toContain("Diproduksi supplier");
+        });
+
+        test("an item without a start offers no Tandai Selesai: the start is set by the first save", () => {
+            renderDialog({ item: item({ production: null }) });
+            expect(screen.queryByRole("button", { name: "Tandai Selesai" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Batalkan Selesai" })).toBeNull();
+        });
+
+        test("the buttons are locked while a save is pending and absent for a reader", () => {
+            pending = true;
+            renderDialog({ item: started(null) });
+            expect((screen.getByRole("button", { name: "Tandai Selesai" }) as HTMLButtonElement).disabled).toBe(true);
+            cleanup();
+            pending = false;
+            writeGrant = false;
+            renderDialog({ item: started(null) });
+            expect(screen.queryByRole("button", { name: "Tandai Selesai" })).toBeNull();
+        });
+
+        test("a second click while the first request runs sends nothing more", async () => {
+            mutate.mockImplementation(() => undefined);
+            renderDialog({ item: started(null) });
+            const button = screen.getByRole("button", { name: "Tandai Selesai" });
+            fireEvent.click(button);
+            fireEvent.click(button);
+            await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+            await quietWindow(30); // negative proof: the guard holds until the request settles
+            expect(mutate).toHaveBeenCalledTimes(1);
+        });
     });
 
     test("requires a reason on a completed PO (AC29)", async () => {
@@ -361,12 +452,12 @@ describe("form layout and controls", () => {
         expect(screen.getByText("Catatan kendala supplier").parentElement?.textContent).not.toContain("*");
     });
 
-    test("a cleared date is sent as null so the saved value is removed", async () => {
-        renderDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Mulai Produksi" }));
+    test("cleared days are sent as null so the saved value is removed", async () => {
+        renderDialog({ item: item({ production: { ...trackingItem().production, production_days: 30 } }) });
+        fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "" } });
         save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
-        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { planned_start_date: null, production_days: null } });
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { production_days: null } });
     });
 
     test("the Simpan button uses the success variant", () => {

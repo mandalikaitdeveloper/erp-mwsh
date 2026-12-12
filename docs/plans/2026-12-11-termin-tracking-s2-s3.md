@@ -143,10 +143,21 @@ them in their first task, as S1 T4).
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
 | T53 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts` | `backend-endpoint`, `backend-testing` | H06, S10 | `cd packages/shared && bun test src/purchase/tracking` (fails first): production request has `finished` and refuses start and actual dates; shipment requests refuse `shipped_on` (AC52). Shared gate; turbo typecheck lists the caller errors for BE and FE | T52 |
-| T54 | be-s3 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/tracking/`, `apps/api/src/test/qc/incoming/` fixtures, `apps/api/src/test/purchase/po/payment/payment.auto-start.test.ts` | `backend-endpoint`, `backend-testing` | D12, D13, S11 | `bun run --cwd apps/api test src/test/purchase/tracking/ src/test/qc/incoming/ src/test/purchase/po/payment/` (fails first): AC50, AC51 (finish, undo, stage), AC52 (422 for each removed field), AC53 (ship date = today, kept on edit), replay with `finished`; api typecheck | T53 |
+| T54 | be-s3 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/tracking/`, `apps/api/src/test/qc/incoming/` fixtures, `apps/api/src/test/purchase/po/payment/payment.auto-start.test.ts` | `backend-endpoint`, `backend-testing` | D12, D13, S11 | `bun run --cwd apps/api test src/test/purchase/tracking/ src/test/qc/incoming/ src/test/purchase/po/payment/` (fails first): AC50, AC51 (finish, undo, stage), AC52 (422 for each removed field), AC53 (ship date = today, kept on edit), replay with `finished`, `Batalkan Selesai` sets IN_PRODUCTION, a create WITH documents (server ship date before the document checks) and its QC incoming sync, a frozen instant where the UTC and the Jakarta day differ (ship date and ETA by the Jakarta day); api typecheck | T53 |
 | T55 | fe-s3 | FE | form, ui | `apps/web/src/features/purchase/tracking/` (production dialog, shipment sheet, form schemas), `apps/web/src/test/purchase/tracking/` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FS10, DS-O03, DS-W01, L217, L268 | `bun run --cwd apps/web test:ui src/test/purchase/tracking`, `test:logic` (fail first): AC49 (start text, no date input), AC51 (`Tandai Selesai`, `Batalkan Selesai`, status), AC53 (ship date text, no date input), requests never send the removed fields; web typecheck | T53 |
 | T56 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, Postman bodies | `module-documentation` | - | BR35 implemented; Postman production and shipment bodies; `postman:validate` | T54, T55 |
 | T57 | qa | QA | black box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows AC49–AC53; live rerun at desktop width; QA final round | T56 |
+
+## Amendment S3-C (2026-12-12, user: documents required, ship after production, per-item action)
+
+Adds BR36–BR38, AC54–AC58, A25, A26. No contract change (422 details only). BE and FE run in parallel from the docs commit.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T58 | be-s3 | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/tracking/`, `apps/api/src/test/qc/incoming/` fixtures | `backend-endpoint`, `backend-testing` | D12, D13, S11 | `bun run --cwd apps/api test src/test/purchase/tracking/ src/test/qc/incoming/` (fails first): AC54 (422 without document, nothing stored; with document the incoming exists), AC55 (legacy edit), AC56 (unfinished item 422; finished only stored), AC57 (stored quantity passes, raise refused), destination required; existing shipment tests updated to finish production and attach a document (list each removed or changed test and the rule it proved, L234); api typecheck | – |
+| T59 | fe-s3 | FE | ui, form | `apps/web/src/features/purchase/tracking/` (detail header, item table, shipment sheet, form schema), `apps/web/src/test/purchase/tracking/` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FS10, DS-O03, DS-W01, L217, L268 | `bun run --cwd apps/web test:ui src/test/purchase/tracking`, `test:logic` (fail first): AC58 (Kirim only on finished items with shippable qty, no header action, sheet filled), AC54 field error before submit and from the 422, unfinished items not listed in the sheet (AC56); web typecheck | – |
+| T60 | docs | ARC | docs | `docs/modules/purchase/termin-tracking/`, `docs/modules/purchase/shipment-arrival/README.md` (BR2, BR3 superseded note), `docs/modules/purchase/tracking/ui.md` (header action note), Postman descriptions | `module-documentation` | - | BR36–BR38 implemented; `postman:validate` | T58, T59 |
+| T61 | qa | QA | black box | `docs/qa/2026-12-12-termin-tracking-s3.md` | `frontend-testing`, `backend-testing` | - | BB rows AC54–AC58; live full flow WO → QC Terima Fisik at desktop width; QA final round | T60 |
 
 ## Ownership
 
@@ -249,3 +260,16 @@ Filled by `github-tracking` after the approval.
 | lessons | close-out S3 | orchestrator | 17eee5d87 | `lessons.ts check` | pass | L534 (development REDIS_DB outside the worker indexes); repeats L002/L004/L006, L246 (T40 caller order) |
 
 | review-QA final S3 | r1 | codex:gpt-6-luna medium (cli) | f34373a95 | saved diffs | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s3-qa-final-r1.md` |
+| user | S3-B request | user | - | screenshots 2026-12-12 | - | "kenapa masih menggunakan Calendar? … tanpa user input calendar"; answers: start = payment day, actual = one click, ship date = save day |
+| review-DESIGN+PLAN S3-B | r1–r3 | codex:gpt-6-luna high (cli) | a0177fdc7, 9bff10bbb, e6200cd35 | saved diffs | r1 REVISE (F1–F4 medium), r2 REVISE (F2, F3 plan text), r3 APPROVED | `/tmp/purchase-termin-tracking-s2s4/code/s3b-dp-r{1,2,3}` |
+| contract | T53 | claude:sonnet (orca) | 5e418b18c | `bun test src/purchase/tracking`, shared gate | RED 4 fail → GREEN 102; caller errors listed for BE/FE | succeeded |
+| be-s3 | T54 | claude:sonnet (orca) | 8ccebc59d | tracking, qc incoming, payment tests | 838 pass; no separate RED for the new test file (caller breakage was the red signal) | succeeded; deviation recorded, no lesson (L028 repeat) |
+| fe-s3 | T55 | claude:sonnet (orca) | 80333bc33 | test:ui 461, test:logic 413, typecheck | RED 25 ui / 39 logic → GREEN | succeeded |
+| review-CODE branch S3 | r4 | codex:gpt-6-luna medium (cli) | 7fef9ba97 | saved diffs b, f | b APPROVED (removed client-date tests obsolete under BR35, L234 check); f REVISE F1 medium | `docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r4-{b,f}.md` |
+| verify | S3-B baseline | orchestrator | 7fef9ba97 | api test, web test:ui purchase, turbo typecheck | api 10107/0, web 1320, tsc 0 | pass |
+| fe-s3 | S3-B fix F1 | claude:sonnet (orca) | 2142fbd11 | test:ui 463, test:logic 414, typecheck | RED 1+1 → GREEN | succeeded |
+| review-CODE branch S3 | r5 (delta f) | codex:gpt-6-luna medium (cli) | 7bd0c59b4 | saved diff | APPROVED | `docs/reviews/2026-12-12-termin-tracking-s3-code-branch-r5-f.md` |
+| verify | S3-B final | orchestrator | 7bd0c59b4 | web gate, web test:ui (full) | gate 4873 + 11, ui 4161, exit 0; api unchanged since 7fef9ba97 | pass |
+| docs | T56 | orchestrator | 6f342246e | `postman:validate` | BR35 implemented; Postman bodies without client dates | pass |
+| qa | T57 | orchestrator (QA) | this commit | live desktop R5–R8 | BB31–BB38, WB10 PASS | `docs/qa/2026-12-12-termin-tracking-s3.md` |
+| review-QA final S3 | r3 (S3-B) | codex:gpt-6-luna medium (cli) | ab70cde87 | saved diff | APPROVED, 0 open | `docs/reviews/2026-12-12-termin-tracking-s3-qa-final-r3.md` |

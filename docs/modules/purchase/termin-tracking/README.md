@@ -208,7 +208,10 @@ Out of scope:
 | BR32 | An account reads only its own notifications, and only for PO categories it can still read. | S05, S09 | service | planned |
 | BR33 | Production finish status: when a production row has an ETA (`planned_finish_date`) and an ATA (`actual_finish_date`), the deviation is ATA − ETA in days. 0 → `Tepat waktu`; above 0 → `Terlambat N hari`; below 0 → `Lebih cepat N hari`. Without the ETA or the ATA there is no finish status. | User 2026-12-12 ("tracking bisa mengerti apakah terlambat atau lebih cepat"); workbook `IMPORT26!Q`, `LOCAL26!Q` | shared function, service, UI | implemented (S3) |
 | BR34 | Shipment arrival status: the same rule with the shipment ETA (`eta_date`) and ATA (`arrived_on`, the `Terima Fisik` date). A shipped shipment without ATA keeps `Dalam Perjalanan` or `Terlambat N hari` (BR25). A stored legacy ETA without transit days counts as the ETA. | User 2026-12-12; workbook `IMPORT26!Y`, `AG`, `AO`, `LOCAL26!Y`, `AG`, `AO` | shared function, service, UI | implemented (S3) |
-| BR35 | Production and shipment inputs have no calendar (Amendment S3-B; replaces the date inputs of BR17, BR18, BR26). Production: the start is set by the system: the payment date of BR15, or the day of the first save that sets the days when no payment started it; `Mulai Aktual` = the start. Purchasing types only `Lama Produksi (hari)`. The actual finish is one action, `Tandai Selesai`: ATA = today (Asia/Jakarta) and the stage becomes `Siap kirim`; `Batalkan Selesai` clears it. Shipment: the ship date is the day the shipment is created; Purchasing types only `Lama Pengiriman (hari)`; the ship date of a saved shipment does not change. | User 2026-12-12 ("tinggal tulis estimasi berapa hari … tanpa user input calendar"; "aktual … tinggal klik kalau sudah selesai") | contract, service, form | planned (S3 amendment B) |
+| BR35 | Production and shipment inputs have no calendar (Amendment S3-B; replaces the date inputs of BR17, BR18, BR26). Production: the start is set by the system: the payment date of BR15, or the day of the first save that sets the days when no payment started it; `Mulai Aktual` = the start. Purchasing types only `Lama Produksi (hari)`. The actual finish is one action, `Tandai Selesai`: ATA = today (Asia/Jakarta) and the stage becomes `Siap kirim`; `Batalkan Selesai` clears it. Shipment: the ship date is the day the shipment is created; Purchasing types only `Lama Pengiriman (hari)`; the ship date of a saved shipment does not change. | User 2026-12-12 ("tinggal tulis estimasi berapa hari … tanpa user input calendar"; "aktual … tinggal klik kalau sudah selesai") | contract, service, form | implemented (S3) |
+| BR36 | Every shipment save (create and update) leaves the shipment with at least one active document and a destination warehouse, so every shipment reaches QC Incoming (supersedes shipment-arrival BR2 and BR3 "a shipment without documents"). A save without a document answers 422 at `documents`; nothing is stored. A saved legacy shipment without a document must get one at its next edit. | User 2026-12-12 ("kalau memang harus ada Dokumen ya kena validate dong") | service, form | planned (S3 amendment C) |
+| BR37 | A shipment carries only PO items whose supplier production is finished (`actual_finish_date` set, BR35 `Tandai Selesai`). A create, or an update that adds an item or raises its quantity, for an unfinished item answers 422 at that item; quantities stored before stay valid. | User 2026-12-12 ("Produksi selesai yaudah bisa lanjut pengiriman"; answer "Ya, hanya setelah Siap kirim") | service, form | planned (S3 amendment C) |
+| BR38 | The shipment entry is per item: the action `Kirim` sits beside `Ubah progres` in the item table, only for a finished item with shippable quantity left and the tracking write key; it opens the shipment sheet with that item and its remaining quantity filled. The header action `Tambah Pengiriman` is removed. | User 2026-12-12 ("buttonnya taruh di sebelah edit produksi"; answer "Per item, sebelah edit produksi") | UI | planned (S3 amendment C) |
 ## Acceptance criteria
 
 | ID | Rule | Given / when / then | Screen | Covered by |
@@ -267,11 +270,16 @@ Out of scope:
 | AC48 | BR34 | Given a shipment saved before the release with a stored ETA 2027-01-11, no transit days, and an ATA 2027-01-10, when PO Delivery opens, then it shows `Lebih cepat 1 hari` | `/purchase/delivery` | service test + FE UI test |
 | AC49 | BR35 | Given an item auto-started by a payment on 2027-03-05, when Purchasing opens the production dialog, then `Mulai Produksi` shows 05/03/2027 as text with no date input, and typing 30 days shows `Estimasi Selesai` 04/04/2027 | `/purchase/tracking/$poSlug`, `/purchase/tracking` | FE UI test + QA black box |
 | AC50 | BR35 | Given an item without a production start, when Purchasing saves 30 days on 2027-03-10, then the start and the actual start are 2027-03-10 and the ETA is 2027-04-09 | - | service test |
-| AC51 | BR35 | Given an item in production with ETA 2027-04-04, when Purchasing presses `Tandai Selesai` on 2027-04-07, then the ATA is 2027-04-07, the stage is `Siap kirim`, and the status shows `Terlambat 3 hari`; `Batalkan Selesai` clears the ATA | `/purchase/tracking/$poSlug` | service test + FE UI test + QA black box |
+| AC51 | BR35 | Given an item in production with ETA 2027-04-04, when Purchasing presses `Tandai Selesai` on 2027-04-07, then the ATA is 2027-04-07, the stage is `Siap kirim`, and the status shows `Terlambat 3 hari`; `Batalkan Selesai` clears the ATA and sets the stage back to `Diproduksi supplier` (dates are the Asia/Jakarta action day; tests freeze the clock) | `/purchase/tracking/$poSlug` | service test + FE UI test + QA black box |
 | AC52 | BR35 | Given a production or shipment request with a start, actual, or ship date in the body, then 422 and nothing is stored | - | route test |
 | AC53 | BR35 | Given Purchasing adds a shipment on 2027-03-01 with 35 days, then the ship date is 2027-03-01, the ETA 2027-04-05, and the sheet has no date input; editing the days later keeps the ship date | `/purchase/tracking/$poSlug` | service test + FE UI test + QA black box |
+| AC54 | BR36 | Given a finished item, when Purchasing saves a new shipment without a document, then 422 at `documents` with "Lampirkan minimal 1 dokumen untuk dikirim ke QC." and no shipment or incoming is stored; with one document and a destination, the shipment and its QC incoming (`AWAITING_RECEIPT`) are stored | `/purchase/tracking/$poSlug` | service test + route test + FE UI test + QA black box |
+| AC55 | BR36 | Given a saved legacy shipment without a document, when Purchasing saves an edit without attaching one, then 422 at `documents`; after attaching one, the save stores it and creates the QC incoming | - | service test |
+| AC56 | BR37 | Given item A finished and item B in production, when Purchasing creates a shipment with B, then 422 at B's quantity with "Produksi item ini belum selesai." and nothing is stored; a shipment with only A is stored | - | service test + route test |
+| AC57 | BR37 | Given a shipment that holds 100 of item B stored before this rule and B is not finished, when Purchasing edits its note only, then the save is stored; raising B to 120 answers 422 | - | service test |
+| AC58 | BR38 | Given item A finished with 5000 shippable and item B in production, when Purchasing views the item table, then A shows `Kirim` beside `Ubah progres`, B shows no `Kirim`, the header has no `Tambah Pengiriman`, and `Kirim` on A opens the sheet with A at 5000 | `/purchase/tracking/$poSlug` | FE UI test + QA black box |
 
-QA scope: report needed: black box AC1–AC53 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR35, abuse cases AB1–AB6. One QA report per slice PR.
+QA scope: report needed: black box AC1–AC58 (S1 adds AC1b, AC3b, AC8b, AC15b), white box BR1–BR38, abuse cases AB1–AB6. One QA report per slice PR.
 
 ## Abuse cases
 
@@ -326,13 +334,25 @@ QA scope: report needed: black box AC1–AC53 (S1 adds AC1b, AC3b, AC8b, AC15b),
 
 ## Clarifications
 
+### Session 2026-12-12 (S3 amendment C: documents required, ship after production)
+
+- Found in the full-flow dry run: a shipment saved without a document did not reach QC, and the screen did not say so.
+- Q: Shipment without documents → A: "Wajib dokumen saat simpan" (BR36).
+- Q: Where is the shipment action → A: "Per item, sebelah edit produksi" (BR38).
+- Q: Ship before production finishes → A: "Ya, hanya setelah Siap kirim" (BR37).
+- ASSUMPTION A25: BR37 checks the production row of the item; an item without a production row counts as unfinished.
+- ASSUMPTION A26: the sheet opened by `Kirim` still lists every finished item with shippable quantity, so several finished items can
+  ship together; only the clicked item is filled.
+
 ### Session 2026-12-12 (S3 amendment B: no calendar)
 
 - Q: Production start → A: automatic from the first payment, read-only ("Otomatis = tanggal bayar pertama").
 - Q: Production actual → A: "langsung saja Lama produksi, lalu untuk aktual … tinggal klik kalau oh ini sudah selesai": one action
   `Tandai Selesai` sets ATA = today.
 - Q: Shipment ship date → A: automatic, the day the shipment is saved ("Otomatis hari ini saat simpan").
-- ASSUMPTION A21: `Batalkan Selesai` clears a wrong `Tandai Selesai`; on a completed PO it needs the correction reason like any correction.
+- ASSUMPTION A21: `Batalkan Selesai` clears a wrong `Tandai Selesai` and sets the stage back to `Diproduksi supplier` (IN_PRODUCTION); on a
+  completed PO it needs the correction reason like any correction.
+- Every "today" of BR35 is the Asia/Jakarta day of the action; tests freeze the clock so the AC dates hold (DESIGN review S3-B F3, F4).
 - ASSUMPTION A22: `Tandai Selesai` sets the stage `Siap kirim` (READY_TO_SHIP) when the stage is earlier.
 - ASSUMPTION A23: an item without a payment start gets the start on the first save that sets the days (today).
 - ASSUMPTION A24: every new shipment is shipped on its save day; a planned shipment without a ship date is no longer created. Rows saved
