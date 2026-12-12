@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { CURRENCY_SYMBOL, formatCalendarDate, formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -10,7 +10,8 @@ import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabil
 import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
-export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) {
+/** `showEstimate`: tab `Terbuka` only (BR14). */
+export function PurchaseOrderListCard({ po, showEstimate = false }: { po: ResponsePurchaseOrderDTO; showEstimate?: boolean }) {
     const { hasAll } = usePermissions();
     const canRead = hasAll(purchaseCapabilityPermissions(po.category, "read"));
     return (
@@ -49,6 +50,12 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
             <p className="mt-1 text-[9px] text-muted-foreground font-semibold">
                 {new Date(po.po_date).toLocaleDateString("id-ID")} · {po.item_count} item
             </p>
+            {showEstimate && (
+                <p className="mt-1 text-[9px] font-semibold text-muted-foreground">
+                    <span>Estimasi Selesai</span>{" "}
+                    {po.estimated_completion_date == null ? "LT belum diisi" : formatCalendarDate(po.estimated_completion_date)}
+                </p>
+            )}
             {canRead && <div className="mt-2"><PurchaseOrderItemsDialog po={po} /></div>}
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-md border border-border bg-muted/40 p-2">
