@@ -145,6 +145,30 @@ const selection = z.custom<QCFileSelection>(
 );
 const documentSchema = z.object({ selection, kind: z.enum(ARRIVAL_DOCUMENT_KINDS) });
 export const SHIPMENT_NOTE_REQUIRED_MESSAGE = "Catatan wajib diisi jika ETA diubah";
+/** BR36: every shipment save leaves at least one active document, so the shipment reaches QC Incoming. */
+export const SHIPMENT_DOCUMENT_REQUIRED_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
+export const SHIPMENT_DESTINATION_REQUIRED_MESSAGE = "Gudang tujuan wajib dipilih";
+
+/** BR37: a shipment carries only items whose supplier production is finished. */
+export function isShipmentItemFinished(item: ResponsePurchaseTrackingItemDTO): boolean {
+    return item.production?.actual_finish_date != null;
+}
+
+/** BR38: the item can start a shipment: production finished and quantity left to ship. */
+export function canShipItem(item: ResponsePurchaseTrackingItemDTO): boolean {
+    return isShipmentItemFinished(item) && item.shippable_qty > 0;
+}
+
+/**
+ * The items the shipment sheet lists (BR37): finished items with shippable quantity, plus the items a saved shipment already
+ * holds, whose stored quantity stays valid.
+ */
+export function shipmentSheetItems(
+    items: readonly ResponsePurchaseTrackingItemDTO[],
+    saved: ResponsePurchaseTrackingShipmentDTO | null,
+): ResponsePurchaseTrackingItemDTO[] {
+    return items.filter((item) => canShipItem(item) || (saved?.items.some((entry) => entry.po_item_slug === item.slug) ?? false));
+}
 export const TRANSIT_DAYS_MESSAGE = "Isi bilangan bulat 0 sampai 365.";
 const TRANSIT_DAYS_MAX = 365;
 const DAY_IN_MS = 86_400_000;
@@ -209,9 +233,11 @@ type ShipmentSchemaOptions = {
     saved?: ResponsePurchaseTrackingShipmentDTO | null;
     /** Active documents already stored: they count for the 5-document limit and for the BR3 rule. */
     storedDocumentCount?: number;
+    /** After Terima Fisik the documents and the destination lock (shipment-arrival BR6): BR36 no longer applies. */
+    received?: boolean;
 };
 
-export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCount = 0 }: ShipmentSchemaOptions) =>
+export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCount = 0, received = false }: ShipmentSchemaOptions) =>
     // The ETA is not a form field: the server computes it from the ship date and the transit days (BR26).
     RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true })
         .extend({
@@ -275,8 +301,10 @@ export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCo
             // BR3: a shipment that holds a document (stored or new) needs a destination. The ship date is always set (BR35).
             const documentCount = value.documents.length + storedDocumentCount;
             if (documentCount > QC_ARRIVAL_MAX_FILES) ctx.addIssue({ code: "custom", path: ["documents"], message: MAX_FILES_MESSAGE });
-            if (documentCount > 0 && value.destination_warehouse_slug === "") {
-                ctx.addIssue({ code: "custom", path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib dipilih jika ada dokumen" });
+            // BR36: every save leaves at least one document and a destination warehouse.
+            if (!received && documentCount === 0) ctx.addIssue({ code: "custom", path: ["documents"], message: SHIPMENT_DOCUMENT_REQUIRED_MESSAGE });
+            if (!received && value.destination_warehouse_slug === "") {
+                ctx.addIssue({ code: "custom", path: ["destination_warehouse_slug"], message: SHIPMENT_DESTINATION_REQUIRED_MESSAGE });
             }
             // BR12: a changed existing ship date or ETA needs a note. A completed PO needs one for every change.
             if (value.note === "") {
@@ -296,6 +324,8 @@ function matchingTransportOption(method: string) {
 export function shipmentFormDefaults(
     saved: ResponsePurchaseTrackingShipmentDTO | null,
     items: readonly ResponsePurchaseTrackingItemDTO[],
+    /** BR38: the item `Kirim` was pressed on. A new shipment opens with that item at its shippable quantity. */
+    prefillItemSlug?: string,
 ): ShipmentFormValues {
     const savedMethod = saved?.transport_method ?? "";
     const matchedMethod = matchingTransportOption(savedMethod);
@@ -307,6 +337,9 @@ export function shipmentFormDefaults(
         transit_days: saved?.transit_days == null ? "" : String(saved.transit_days),
         items: items.map((item) => {
             const allocated = saved?.items.find((entry) => entry.po_item_slug === item.slug);
+            if (allocated === undefined && saved === null && item.slug === prefillItemSlug && canShipItem(item)) {
+                return { po_item_slug: item.slug, quantity: String(item.shippable_qty) };
+            }
             return { po_item_slug: item.slug, quantity: allocated === undefined ? "" : String(allocated.quantity) };
         }),
         sj_number: saved?.sj_number ?? "",
@@ -477,7 +510,7 @@ function pathParts(path: ApiPath): Array<string | number> {
 }
 
 const SHIPMENT_FIELDS: readonly string[] = [
-    "transport_method", "reference", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug",
+    "transport_method", "reference", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug", "documents",
 ];
 const PRODUCTION_FIELDS: readonly string[] = [
     "stage", "production_days", "finished", "blocker_note", "reason",

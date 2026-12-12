@@ -9,6 +9,8 @@ const IGNORE_REFRESH_RESULT = () => {};
 export type TrackingShipmentSheetProps = {
     poSlug: string;
     shipmentSlug?: string;
+    /** BR38: the item `Kirim` was pressed on (a new shipment only). */
+    prefillItemSlug?: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     /** The attempt slot of the page. A sheet that stands alone keeps a slot of its own. */
@@ -66,6 +68,7 @@ export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {
             key={`${poSlug}:${shipmentSlug ?? "new"}`}
             poSlug={poSlug}
             shipmentSlug={shipmentSlug}
+            prefillItemSlug={props.prefillItemSlug}
             slot={slot}
             otherAttemptPending={props.otherAttemptPending ?? false}
             onRefreshResult={onRefreshResult}
