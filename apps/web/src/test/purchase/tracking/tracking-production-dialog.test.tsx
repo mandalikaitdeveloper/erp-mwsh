@@ -173,6 +173,14 @@ describe("saving", () => {
         });
     });
 
+    test("BR18: Selesai Aktual sends actual_finish_date", async () => {
+        renderDialog();
+        fireEvent.change(field("Selesai aktual (supplier)"), { target: { value: "2026-12-01" } });
+        save();
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { actual_finish_date: "2026-12-01" } });
+    });
+
     test("starts a first save at WAITING with revision 0 (AC21)", async () => {
         renderDialog({ item: item({ production: null }) });
         save();
