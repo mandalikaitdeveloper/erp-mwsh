@@ -206,6 +206,27 @@ describe("first payment starts production (BR15, BR16)", () => {
         expect(await autoStarts()).toHaveLength(1);
     });
 
+    test("BR15 (first ACTIVE payment): after a cancel, a new payment keeps the started rows and starts a still-waiting item", async () => {
+        await addItem(RM_B);
+        const { data } = await pay("100");
+        const payment = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } });
+        await cancelPurchaseOrderPayment(po.slug, payment.slug, { note: "salah input", expected_version: data.version, idempotency_key: randomUUID() }, system, ACTOR);
+        const startedBefore = await productions();
+        const itemC = await addItem(RM_C);
+        await prisma.purchaseTrackingProduction.create({ data: { po_id: po.id, po_item_id: itemC.id, stage: "WAITING", created_by: "seed@test.local", updated_by: "seed@test.local" } });
+
+        await pay("100", { paid_on: "2026-03-10" });
+
+        const rows = await productions();
+        expect(rows.filter((row) => row.po_item.rm_id !== RM_C)).toEqual(startedBefore);
+        const c = await productionOf(RM_C);
+        expect(c).toMatchObject({ stage: "IN_PRODUCTION", revision: 2, check_required: true });
+        expect(c?.actual_start_date?.getTime()).toBe(ms("2026-03-10"));
+        const changes = await autoStarts();
+        expect(changes).toHaveLength(3);
+        expect(changes.filter((row) => row.target_id !== c?.id)).toHaveLength(2);
+    });
+
     test("AC42 and A17: a RECEIVED PO starts nothing", async () => {
         await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "RECEIVED" } });
 
