@@ -152,7 +152,7 @@ MIN(`supplier_materials.lead_time`) per PO, joined on the PO supplier and the it
 `estimated_completion_date = po_date + min_lead_time` days (calendar date). No row → null → "LT belum diisi". The
 staging back-merge reads `ItemSupplier.lead_time` instead (README → Codebase findings).
 
-## Slice S3 — Timeline status (BR21)
+## Slice S3 — Timeline status (BR21) (implemented)
 
 A pure function in `@erp/shared` (`packages/shared/src/purchase/tracking/`), so the list and any later reader agree.
 Input: `planned_start_date` (start), `planned_finish_date` (ETA), `actual_finish_date` (ATA), today (Asia/Jakarta,
@@ -169,7 +169,7 @@ Input: `planned_start_date` (start), `planned_finish_date` (ETA), `actual_finish
 `days_left` = ETA − today in whole days for steps 3–7 (negative when late). The half point uses decimal days: start
 2027-03-01, ETA 2027-03-31 gives 2027-03-16 (AC25). Without a start, steps 4 and 6 do not apply.
 
-## Slice S3 — PO Tracking list query (BR22–BR24)
+## Slice S3 — PO Tracking list query (BR22–BR24) (implemented)
 
 One read snapshot (`readSnapshot`, `tracking.service.ts:184`) runs two tagged-template SQL statements over one CTE:
 
@@ -184,13 +184,13 @@ One read snapshot (`readSnapshot`, `tracking.service.ts:184`) runs two tagged-te
 Raw SQL uses `Prisma.sql` tagged templates only (rules: no `$queryRawUnsafe`). The page and the totals share the
 snapshot, so a total never disagrees with the rows of the same response.
 
-## Slice S3 — Delivery list query (BR25)
+## Slice S3 — Delivery list query (BR25) (implemented)
 
 Prisma `findMany` on `purchase_tracking_shipments` with the PO scope (`supplierCategoryWhere`, status not `DRAFT` or
 pending approval, as the tracking detail), the tab filter, the search, and `_count` of items. `count` in the same
 snapshot. `status` and `late_days` are computed in the service with today (Asia/Jakarta).
 
-## Slice S3 — Shipment save with transit days (BR26)
+## Slice S3 — Shipment save with transit days (BR26) (implemented)
 
 `runCreateShipment` and `runUpdateShipment` keep their lock, BR31 quantity check, replay, and journal steps. Changes:
 

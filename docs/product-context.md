@@ -72,6 +72,7 @@ middleware, dan test yang relevan tersedia.
 | Kepala QC | Nama peran untuk pemegang key `qc:sampling-standard:read`, `qc:sampling-standard:write`, dan `qc:sampling-standard:publish`: membuat, mengubah, dan menghapus draft; menerbitkan versi; menjadikan default; mengarsipkan dan memulihkan. Kepala QC biasanya juga memegang `qc:incoming:sampling-choose`. Bukan role bawaan; role table-driven, dan deployment bisa memberi tiap key terpisah. |
 | Pembayaran (PO) | Satu transfer ke supplier untuk satu PO, dengan nominal dan tanggal bayar. Pembayaran dialokasikan ke termin terbuka paling awal; kelebihan melunasi termin berikutnya, kekurangan pindah ke termin berikutnya. Pembayaran tidak diubah; salah catat dibatalkan dengan catatan (`docs/modules/purchase/termin-tracking/`). |
 | Bayar Lunas | Tombol di dialog `Catat Pembayaran` yang mengisi nominal dengan sisa pembayaran PO; simpan menutup semua termin terbuka. |
+| PO Delivery | Daftar pengiriman PO, satu baris per pengiriman (tab `Dalam Perjalanan` dan `Semua`); ETA = tanggal kirim + lama pengiriman (hari) (`docs/modules/purchase/termin-tracking/`). |
 
 ## Domain Boundaries And Source Of Truth
 
