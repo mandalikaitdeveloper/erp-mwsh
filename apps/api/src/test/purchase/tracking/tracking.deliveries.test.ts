@@ -141,6 +141,48 @@ describe("rows (BR25: AC33)", () => {
     });
 });
 
+describe("arrival status (BR34: AC47, AC48)", () => {
+    test("AC47: ETA 2027-04-05 with ATA 2027-04-03 is EARLY -2, 2027-04-08 is LATE 3, 2027-04-05 is ON_TIME", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const arrive = (arrived_on: string) => seedShipment(po, {
+            shipped_on: day("2027-03-01"), eta_date: day("2027-04-05"), transit_days: 35, arrived_on: day(arrived_on), items: [{ index: 0, qty: 1 }],
+        });
+        const early = await arrive("2027-04-03");
+        const late = await arrive("2027-04-08");
+        const onTime = await arrive("2027-04-05");
+
+        const all = await itemsOf({ tab: "all" });
+        const of = (slug: string) => all.find((row) => row.slug === slug)!;
+
+        expect(of(early.slug)).toMatchObject({ arrival_deviation_days: -2, arrival_status: "EARLY" });
+        expect(of(late.slug)).toMatchObject({ arrival_deviation_days: 3, arrival_status: "LATE" });
+        expect(of(onTime.slug)).toMatchObject({ arrival_deviation_days: 0, arrival_status: "ON_TIME" });
+    });
+
+    test("AC48: a legacy ETA without transit days counts: ETA 2027-01-11 and ATA 2027-01-10 is EARLY -1", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const legacy = await seedShipment(po, {
+            shipped_on: day("2027-01-01"), eta_date: day("2027-01-11"), arrived_on: day("2027-01-10"), items: [{ index: 0, qty: 1 }],
+        });
+
+        const [row] = await itemsOf({ tab: "all" });
+
+        expect(row).toMatchObject({ slug: legacy.slug, transit_days: null, arrival_deviation_days: -1, arrival_status: "EARLY" });
+    });
+
+    test("without an ATA or without an ETA there is no arrival status", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const onTheWay = await seedShipment(po, { shipped_on: day("2027-03-30"), eta_date: day("2027-04-10"), items: [{ index: 0, qty: 1 }] });
+        const noEta = await seedShipment(po, { shipped_on: day("2027-03-01"), arrived_on: day("2027-03-18"), items: [{ index: 0, qty: 1 }] });
+
+        const all = await itemsOf({ tab: "all" });
+        const of = (slug: string) => all.find((row) => row.slug === slug)!;
+
+        expect(of(onTheWay.slug)).toMatchObject({ arrival_deviation_days: null, arrival_status: null });
+        expect(of(noEta.slug)).toMatchObject({ arrival_deviation_days: null, arrival_status: null });
+    });
+});
+
 describe("order", () => {
     test("tab in_transit orders by ETA ascending with an empty ETA last", async () => {
         const po = await seedTrackingPo({ quantities: [100] });

@@ -171,12 +171,25 @@ Input: `planned_start_date` (start), `planned_finish_date` (ETA), `actual_finish
 `days_left` = ETA − today in whole days for steps 3–7 (negative when late). The half point uses decimal days: start
 2027-03-01, ETA 2027-03-31 gives 2027-03-16 (AC25). Without a start, steps 4 and 6 do not apply.
 
-## Slice S3 amendment — Finish and arrival status (BR33, BR34)
+## Slice S3 amendment — Finish and arrival status (BR33, BR34) (implemented)
 
 A pure function in `@erp/shared` (`purchaseTrackingArrival(eta, ata)`): both dates set → `days` = ATA − ETA in calendar days, and
 `status` = `ON_TIME` (0), `LATE` (> 0), or `EARLY` (< 0); otherwise null. The production list calls it with `planned_finish_date` and
 `actual_finish_date`; the delivery list with `eta_date` and `arrived_on`; the web detail with the same pairs. The workbook formulas
 (ATA − start against the days) give the same number, because ETA = start + days. A stored legacy ETA counts as the ETA (AC48).
+
+## Amendment S3-B — server-set dates (BR35)
+
+`runSetProduction`, under its existing lock and revision:
+1. Start: keep a stored `planned_start_date`; when it is empty and `production_days` is set, set it to today (Asia/Jakarta, `jakartaDay`).
+   `actual_start_date` takes the start when it is empty.
+2. `planned_finish_date` = start + days (BR17); null without days.
+3. `finished: true` with an empty ATA: `actual_finish_date` = today; the stage becomes `READY_TO_SHIP` when it is earlier (A22).
+   `finished: false`: `actual_finish_date` = null (A21). Absent: unchanged. Today before the start answers 422 (a legacy future start).
+4. The normalized values, the request hash, and the equality check include `finished`.
+
+`runCreateShipment` sets `shipped_on` = today and `eta_date` = today + `transit_days`; `runUpdateShipment` never changes `shipped_on`
+(a legacy row without one keeps it empty; then `transit_days` stays refused as before).
 
 ## Slice S3 — PO Tracking list query (BR22–BR24) (implemented)
 

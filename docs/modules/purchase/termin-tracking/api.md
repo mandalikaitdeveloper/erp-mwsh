@@ -200,3 +200,13 @@ shipment of a PO in scope; order `created_at` DESC, then `id` DESC.
 
 No new write endpoint. The auto-start writes inside the payment request; its record is the tracking change row
 (`AUTO_START`), and the payment keeps its own activity line.
+
+## Amendment S3-B (BR35)
+
+- Production `PUT …/production` request: keeps `idempotency_key`, `expected_revision`, `stage`, `production_days`, `blocker_note`,
+  `reason`; adds optional `finished` (boolean: `true` sets ATA = today, `false` clears it, absent keeps it); removes
+  `planned_start_date`, `actual_start_date`, `actual_finish_date` (strict: 422). The response is unchanged.
+- Shipment `POST …/shipments` and `PATCH …/shipments/:shipmentSlug` requests: remove `shipped_on` (strict: 422); the server sets it to
+  today on create and never changes it on update. The response is unchanged.
+- Callers: the web production dialog and shipment sheet; API tests and fixtures that send these fields; QC incoming test fixtures; Postman.
+
