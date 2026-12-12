@@ -102,7 +102,7 @@ describe("401 and 403 on every route", () => {
             ["GET", `/${po.po_slug}/changes`, undefined],
             ["PUT", `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, productionBody()],
             ["POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5)],
-            ["PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-03-01" }],
+            ["PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, transit_days: 58 }],
         ];
 
         for (const t of [tokens.poOnly, tokens.none]) {
@@ -120,7 +120,7 @@ describe("401 and 403 on every route", () => {
 
         expect((await send(tokens.reader, "PUT", `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, productionBody())).status).toBe(403);
         expect((await send(tokens.reader, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5))).status).toBe(403);
-        expect((await send(tokens.reader, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-03-01" })).status).toBe(403);
+        expect((await send(tokens.reader, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, transit_days: 58 })).status).toBe(403);
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);
         expect(await prisma.purchaseTrackingChange.count()).toBe(0);
     });
@@ -202,7 +202,7 @@ describe("reads: AC20 envelope, scope and paging", () => {
         const filtered = await body<{ items: unknown[]; total: number }>(await get(tokens.localReader, "?category=IMPORT"));
         expect(filtered).toMatchObject({ items: [], total: 0 });
         expect((await send(tokens.localWriter, "POST", `/${importPo.po_slug}/shipments`, shipmentBody(importPo, 5))).status).toBe(404);
-        expect((await send(tokens.localWriter, "PATCH", `/${importPo.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-03-01" })).status).toBe(404);
+        expect((await send(tokens.localWriter, "PATCH", `/${importPo.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, transit_days: 58 })).status).toBe(404);
         expect((await send(tokens.localWriter, "PUT", `/${importPo.po_slug}/items/${importPo.po_item_slugs[0]}/production`, productionBody())).status).toBe(404);
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: importPo.po_id } })).toBe(1);
     });
@@ -516,7 +516,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 2, reference: "BL-Y" })).status).toBe(422);
         expect((await send(tokens.writer, "PUT", productionPath, { ...productionPayload, stage: "READY_TO_SHIP" })).status).toBe(409);
         expect((await send(tokens.writer, "POST", `/${completed.po_slug}/shipments`, shipmentBody(completed, 1))).status).toBe(409);
-        expect((await send(tokens.writer, "PATCH", `/${active.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01" })).status).toBe(404);
+        expect((await send(tokens.writer, "PATCH", `/${active.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, transit_days: 30 })).status).toBe(404);
         expect((await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, { transport_method: "SEA" })).status).toBe(422);
         expect(await events()).toHaveLength(3);
     });
@@ -531,7 +531,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect(noReason.status).toBe(422);
         expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai" });
         expect((await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, reference: "BL-FIX", note: "Salah input" })).status).toBe(200);
-        const blocked = await send(tokens.writer, "PATCH", `/${cancelled.po_slug}/shipments/${stopped.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", note: "x" });
+        const blocked = await send(tokens.writer, "PATCH", `/${cancelled.po_slug}/shipments/${stopped.slug}`, { idempotency_key: key(), expected_revision: 1, transit_days: 30, note: "x" });
         expect(blocked.status).toBe(409);
         expect(await errorBody(blocked)).toMatchObject({ code: "PO_NOT_EDITABLE" });
     });
@@ -551,9 +551,9 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
             const response = await send(tokens.writer, "PATCH", path, { ...base, ...invalid });
             expect([JSON.stringify(invalid), response.status]).toEqual([JSON.stringify(invalid), 422]);
         }
-        expect((await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/${foreign.slug}`, { ...base, eta_date: "2026-02-01" })).status).toBe(404);
-        expect((await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/missing`, { ...base, eta_date: "2026-02-01" })).status).toBe(404);
-        expect((await send(tokens.writer, "PATCH", path, { ...base, eta_date: "2026-02-01", items: [{ po_item_slug: other.po_item_slugs[0], quantity: 1 }] })).status).toBe(404);
+        expect((await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/${foreign.slug}`, { ...base, transit_days: 30 })).status).toBe(404);
+        expect((await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/missing`, { ...base, transit_days: 30 })).status).toBe(404);
+        expect((await send(tokens.writer, "PATCH", path, { ...base, transit_days: 30, items: [{ po_item_slug: other.po_item_slugs[0], quantity: 1 }] })).status).toBe(404);
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);
     });
 
@@ -565,7 +565,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const created = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { shipped_on: "2026-01-02", reason: "Catatan" }));
         expect(created.status).toBe(422);
         expect(await errorBody(created)).toMatchObject({ code: "VALIDATION_ERROR" });
-        const updated = await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", reason: "Catatan" });
+        const updated = await send(tokens.writer, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, transit_days: 30, reason: "Catatan" });
         expect(updated.status).toBe(422);
         expect(await errorBody(updated)).toMatchObject({ code: "VALIDATION_ERROR" });
 
@@ -580,7 +580,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const before = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
 
         for (const arrived_on of ["2026-01-09", "2026-01-01", null]) {
-            const response = await send(tokens.writer, "PATCH", path, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", arrived_on });
+            const response = await send(tokens.writer, "PATCH", path, { idempotency_key: key(), expected_revision: 1, transit_days: 30, arrived_on });
             expect([String(arrived_on), response.status]).toEqual([String(arrived_on), 422]);
             expect(await errorBody(response)).toMatchObject({ code: "VALIDATION_ERROR" });
         }
@@ -612,7 +612,7 @@ describe("unsupported media type on the mutation routes", () => {
         const targets = [
             ["PUT", `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, productionBody()],
             ["POST", `/${po.po_slug}/shipments`, shipmentBody(po, 10)],
-            ["PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01" }],
+            ["PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, transit_days: 30 }],
         ] as const;
 
         for (const [method, path, payload] of targets) {

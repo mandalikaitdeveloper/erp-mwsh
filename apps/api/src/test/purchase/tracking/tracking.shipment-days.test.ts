@@ -62,14 +62,19 @@ describe("create (AC30, AC31, AC43)", () => {
         expect(journal.after).toMatchObject({ transit_days: 35, eta_date: "2027-04-05" });
     });
 
-    test("a sent eta_date is ignored: without days the ETA stays empty", async () => {
+    test("a create or update body with eta_date answers 422 and stores nothing (T40)", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const response = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { shipped_on: "2027-03-01", eta_date: "2027-09-09" }));
+        const created = await save("POST", `/${po.po_slug}/shipments`, createBody(po, { shipped_on: "2027-03-01", eta_date: "2027-09-09" }));
 
-        expect(response.status).toBe(201);
+        expect(created.status).toBe(422);
+        expect(await stored(po)).toHaveLength(0);
+        const shipment = await seedShipment(po, { shipped_on: day("2027-01-01"), eta_date: day("2027-01-11"), items: [{ index: 0, qty: 10 }] });
+        const updated = await save("PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchBody(1, { eta_date: "2027-09-09", note: "Ubah" }));
+        expect(updated.status).toBe(422);
         const [row] = await stored(po);
-        expect([row!.transit_days, row!.eta_date]).toEqual([null, null]);
+        expect([row!.revision, text(row!.eta_date)]).toEqual([1, "2027-01-11"]);
+        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 
     test("zero days is valid: ETA equals the ship date", async () => {
