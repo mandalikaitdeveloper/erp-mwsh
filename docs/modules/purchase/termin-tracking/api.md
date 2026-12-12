@@ -213,5 +213,5 @@ No new write endpoint. The auto-start writes inside the payment request; its rec
 ## Amendment S3-C (BR36, BR37)
 
 - `POST …/shipments` and `PATCH …/shipments/:shipmentSlug`: no field change. New 422 details: `documents` ("Lampirkan minimal 1 dokumen
-  untuk dikirim ke QC."), `destination_warehouse_id` (required), and `items.<i>.quantity` ("Produksi item ini belum selesai.").
+  untuk dikirim ke QC."), `destination_warehouse_slug` (required, the existing field of `assertDocumentFields`), and `items.<i>.quantity` ("Produksi item ini belum selesai.").
 
