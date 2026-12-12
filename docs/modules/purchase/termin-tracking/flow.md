@@ -154,7 +154,7 @@ MIN(`supplier_materials.lead_time`) per PO, joined on the PO supplier and the it
 `estimated_completion_date = po_date + min_lead_time` days (calendar date). No row → null → "LT belum diisi". The
 staging back-merge reads `ItemSupplier.lead_time` instead (README → Codebase findings).
 
-## Slice S3 — Timeline status (BR21)
+## Slice S3 — Timeline status (BR21) (implemented)
 
 A pure function in `@erp/shared` (`packages/shared/src/purchase/tracking/`), so the list and any later reader agree.
 Input: `planned_start_date` (start), `planned_finish_date` (ETA), `actual_finish_date` (ATA), today (Asia/Jakarta,
@@ -171,7 +171,38 @@ Input: `planned_start_date` (start), `planned_finish_date` (ETA), `actual_finish
 `days_left` = ETA − today in whole days for steps 3–7 (negative when late). The half point uses decimal days: start
 2027-03-01, ETA 2027-03-31 gives 2027-03-16 (AC25). Without a start, steps 4 and 6 do not apply.
 
-## Slice S3 — PO Tracking list query (BR22–BR24)
+## Slice S3 amendment — Finish and arrival status (BR33, BR34) (implemented)
+
+A pure function in `@erp/shared` (`purchaseTrackingArrival(eta, ata)`): both dates set → `days` = ATA − ETA in calendar days, and
+`status` = `ON_TIME` (0), `LATE` (> 0), or `EARLY` (< 0); otherwise null. The production list calls it with `planned_finish_date` and
+`actual_finish_date`; the delivery list with `eta_date` and `arrived_on`; the web detail with the same pairs. The workbook formulas
+(ATA − start against the days) give the same number, because ETA = start + days. A stored legacy ETA counts as the ETA (AC48).
+
+## Amendment S3-B — server-set dates (BR35)
+
+`runSetProduction`, under its existing lock and revision:
+1. Start: keep a stored `planned_start_date`; when it is empty and `production_days` is set, set it to today (Asia/Jakarta, `jakartaDay`).
+   `actual_start_date` takes the start when it is empty.
+2. `planned_finish_date` = start + days (BR17); null without days.
+3. `finished: true` with an empty ATA: `actual_finish_date` = today; the stage becomes `READY_TO_SHIP` when it is earlier (A22).
+   `finished: false`: `actual_finish_date` = null and the stage back to `IN_PRODUCTION` (A21). Absent: unchanged. "Today" is always
+   `jakartaDay(now)`; the service takes `now` from the caller so tests freeze it. Today before the start answers 422 (a legacy future start).
+4. The normalized values, the request hash, and the equality check include `finished`.
+
+`runCreateShipment` sets `shipped_on` = `jakartaDay(now)` before the document and quantity checks (a shipment with documents needs a ship
+date) and `eta_date` = ship date + `transit_days`; `runUpdateShipment` never changes `shipped_on`
+(a legacy row without one keeps it empty; then `transit_days` stays refused as before).
+
+## Amendment S3-C — shipment guards (BR36, BR37)
+
+`runCreateShipment` and `runUpdateShipment`, under their existing lock, before any write:
+1. BR36 (skipped after `Terima Fisik`, BR6): count the active documents the save leaves (kept + added − removed). Zero → 422
+   `documents`. Destination empty → 422 `destination_warehouse_slug`. Both guards run before any file upload (A27).
+2. BR37: load the production rows of the PO items in the request. For each item whose quantity is new or higher than stored, an empty
+   `actual_finish_date` (or no row) → 422 at that item. Stored quantities that do not rise pass.
+3. The QC incoming sync of shipment-arrival BR2 then always runs on save.
+
+## Slice S3 — PO Tracking list query (BR22–BR24) (implemented)
 
 One read snapshot (`readSnapshot`, `tracking.service.ts:184`) runs two tagged-template SQL statements over one CTE:
 
@@ -186,13 +217,13 @@ One read snapshot (`readSnapshot`, `tracking.service.ts:184`) runs two tagged-te
 Raw SQL uses `Prisma.sql` tagged templates only (rules: no `$queryRawUnsafe`). The page and the totals share the
 snapshot, so a total never disagrees with the rows of the same response.
 
-## Slice S3 — Delivery list query (BR25)
+## Slice S3 — Delivery list query (BR25) (implemented)
 
 Prisma `findMany` on `purchase_tracking_shipments` with the PO scope (`supplierCategoryWhere`, status not `DRAFT` or
 pending approval, as the tracking detail), the tab filter, the search, and `_count` of items. `count` in the same
 snapshot. `status` and `late_days` are computed in the service with today (Asia/Jakarta).
 
-## Slice S3 — Shipment save with transit days (BR26)
+## Slice S3 — Shipment save with transit days (BR26) (implemented)
 
 `runCreateShipment` and `runUpdateShipment` keep their lock, BR31 quantity check, replay, and journal steps. Changes:
 

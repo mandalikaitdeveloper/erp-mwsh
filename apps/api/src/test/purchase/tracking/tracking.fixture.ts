@@ -157,6 +157,8 @@ export type ShipmentSeed = {
     reference?: string | null;
     shipped_on?: Date | null;
     eta_date?: Date | null;
+    /** Keep it null unless `eta_date` = `shipped_on` + days: the coherence CHECK refuses any other row (BR26). */
+    transit_days?: number | null;
     arrived_on?: Date | null;
     created_at?: Date;
     items: Array<{ index: number; qty: number }>;
@@ -171,6 +173,7 @@ export const seedShipment = async (po: TrackingPoFixture, input: ShipmentSeed) =
             reference: input.reference ?? null,
             shipped_on: input.shipped_on ?? null,
             eta_date: input.eta_date ?? null,
+            transit_days: input.transit_days ?? null,
             arrived_on: input.arrived_on ?? null,
             ...(input.created_at && { created_at: input.created_at }),
             created_by: "seed@test.local",
@@ -196,6 +199,9 @@ export const seedProduction = async (
         blocker_note?: string | null;
         planned_start_date?: Date | null;
         planned_finish_date?: Date | null;
+        actual_start_date?: Date | null;
+        actual_finish_date?: Date | null;
+        /** Set only with a start date and finish = start + days: the coherence CHECK refuses any other row (BR17). */
         production_days?: number | null;
         check_required?: boolean;
     } = {},
@@ -208,6 +214,8 @@ export const seedProduction = async (
             blocker_note: input.blocker_note ?? null,
             planned_start_date: input.planned_start_date ?? null,
             planned_finish_date: input.planned_finish_date ?? null,
+            actual_start_date: input.actual_start_date ?? null,
+            actual_finish_date: input.actual_finish_date ?? null,
             production_days: input.production_days ?? null,
             check_required: input.check_required ?? false,
             created_by: "seed@test.local",

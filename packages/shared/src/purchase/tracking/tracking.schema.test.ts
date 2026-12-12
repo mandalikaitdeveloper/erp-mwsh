@@ -14,10 +14,13 @@ import {
   PURCHASE_TRACKING_CHANGE_OPERATION,
   PURCHASE_TRACKING_DELIVERY_STATUS,
   PURCHASE_TRACKING_DELIVERY_TAB,
+  PURCHASE_TRACKING_ARRIVAL_STATUS,
   PURCHASE_TRACKING_TIMELINE_STATUS,
   QueryPurchaseTrackingChangeSchema,
   QueryPurchaseTrackingDeliverySchema,
   QueryPurchaseTrackingProductionItemSchema,
+  ResponsePurchaseTrackingDeliverySchema,
+  ResponsePurchaseTrackingProductionItemSchema,
   QueryPurchaseTrackingSchema,
   ResponsePurchaseTrackingDeliveryListSchema,
   ResponsePurchaseTrackingProductionItemListSchema,
@@ -130,9 +133,8 @@ describe("production command", () => {
   test("accepts the initial revision marker and a full body", () => {
     const parsed = RequestPurchaseTrackingProductionSchema.parse({
       ...base,
-      planned_start_date: "2026-11-01",
       production_days: 19,
-      actual_start_date: "2026-11-02",
+      finished: false,
       blocker_note: "  Menunggu bahan  ",
       reason: " Koreksi ",
     });
@@ -160,14 +162,9 @@ describe("production command", () => {
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, po_id: "x" }).success).toBe(false);
   });
 
-  test("rejects impossible calendar dates and finish before start", () => {
-    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, planned_start_date: "2026-02-30" }).success).toBe(false);
-    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, planned_start_date: "2026-11-01T00:00:00Z" }).success).toBe(false);
-    const actual = RequestPurchaseTrackingProductionSchema.safeParse({ ...base, actual_start_date: "2026-11-10", actual_finish_date: "2026-11-09" });
-    expect(actual.success).toBe(false);
-    expect(messages(actual)).toContain("Tanggal selesai tidak boleh sebelum tanggal mulai");
-    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, actual_start_date: "2026-11-10", actual_finish_date: "2026-11-09" }).success).toBe(false);
-    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, actual_start_date: "2026-11-10", actual_finish_date: "2026-11-10" }).success).toBe(true);
+  test("refuses client dates; the system sets them (BR35)", () => {
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, planned_start_date: "2026-11-01" }).success).toBe(false);
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, actual_finish_date: "2026-11-09" }).success).toBe(false);
   });
 
   test("bounds the blocker note and the reason", () => {
@@ -193,8 +190,7 @@ describe("shipment create command", () => {
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({
       ...base,
       reference: " BL-001 ",
-      shipped_on: "2026-11-05",
-      eta_date: "2026-11-20",
+      transit_days: 15,
     }).success).toBe(true);
   });
 
@@ -246,7 +242,7 @@ describe("shipment create command", () => {
   });
 
   test("rejects impossible dates", () => {
-    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, eta_date: "2026-13-01" }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, shipped_on: "2026-13-01" }).success).toBe(false);
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, shipped_on: "10/11/2026" }).success).toBe(false);
   });
 
@@ -263,9 +259,9 @@ describe("shipment update command", () => {
   const base = { idempotency_key: KEY, expected_revision: 2 };
 
   test("requires a revision of at least 1 and at least one change", () => {
-    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, eta_date: "2026-11-30" }).success).toBe(true);
-    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, expected_revision: 0, eta_date: "2026-11-30" }).success).toBe(false);
-    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ idempotency_key: KEY, eta_date: "2026-11-30" }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, transit_days: 10 }).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, expected_revision: 0, transit_days: 10 }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ idempotency_key: KEY, transit_days: 10 }).success).toBe(false);
     const empty = RequestPurchaseTrackingShipmentUpdateSchema.safeParse(base);
     expect(empty.success).toBe(false);
     expect(messages(empty)).toContain("Minimal satu data pengiriman harus diubah");
@@ -273,15 +269,15 @@ describe("shipment update command", () => {
   });
 
   test("clears optional dates and reference with null", () => {
-    const parsed = RequestPurchaseTrackingShipmentUpdateSchema.parse({ ...base, eta_date: null, reference: null });
-    expect(parsed.eta_date).toBeNull();
+    const parsed = RequestPurchaseTrackingShipmentUpdateSchema.parse({ ...base, transit_days: null, reference: null });
+    expect(parsed.transit_days).toBeNull();
     expect(parsed.reference).toBeNull();
     expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, transport_method: null }).success).toBe(false);
   });
 
   test("refuses arrived_on: only the arrival command sets it", () => {
     for (const arrived_on of ["2026-11-21", null]) {
-      expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, eta_date: "2026-11-30", arrived_on }).success).toBe(false);
+      expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, transit_days: 10, arrived_on }).success).toBe(false);
       expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, arrived_on }).success).toBe(false);
     }
   });
@@ -432,16 +428,16 @@ describe("responses", () => {
 });
 
 describe("base request schemas (no refinement)", () => {
-  const production = { idempotency_key: KEY, expected_revision: 0, stage: "IN_PRODUCTION", planned_start_date: "2026-11-01" };
+  const production = { idempotency_key: KEY, expected_revision: 0, stage: "IN_PRODUCTION" };
   const shipment = { idempotency_key: KEY, transport_method: "darat", items: [{ po_item_slug: "item-1", quantity: 1 }] };
 
-  test("production: base and request schema agree on every case that does not depend on the refinement", () => {
+  test("production: base and request schema agree on every case", () => {
     const cases: unknown[] = [
       production,
       { ...production, stage: "SHIPPED" },
       { ...production, expected_revision: -1 },
       { ...production, idempotency_key: "x" },
-      { ...production, planned_start_date: "2026-02-30" },
+      { ...production, planned_start_date: "2026-11-01" },
       { ...production, po_id: "x" },
       { stage: "WAITING", expected_revision: 0 },
     ];
@@ -454,21 +450,14 @@ describe("base request schemas (no refinement)", () => {
     expect(RequestPurchaseTrackingProductionBaseSchema.safeParse({ ...production, stage: "SHIPPED" }).success).toBe(false);
   });
 
-  test("production: only the request schema rejects a finish date before the start date", () => {
-    const reversed = { ...production, actual_start_date: "2026-11-10", actual_finish_date: "2026-10-31" };
-    expect(RequestPurchaseTrackingProductionBaseSchema.safeParse(reversed).success).toBe(true);
-    const result = RequestPurchaseTrackingProductionSchema.safeParse(reversed);
-    expect(result.success).toBe(false);
-    expect(messages(result)).toEqual(["Tanggal selesai tidak boleh sebelum tanggal mulai"]);
-  });
 
-  test("shipment create: base and request schema agree on every case that does not depend on the refinement", () => {
+  test("shipment create: base and request schema agree on every case", () => {
     const cases: unknown[] = [
       shipment,
       { ...shipment, transport_method: "   " },
       { ...shipment, items: [] },
       { ...shipment, items: [shipment.items[0], shipment.items[0]] },
-      { ...shipment, shipped_on: "2026-02-30" },
+      { ...shipment, shipped_on: "2026-11-01" },
       { ...shipment, extra: 1 },
       { transport_method: "darat", items: shipment.items },
     ];
@@ -482,7 +471,7 @@ describe("base request schemas (no refinement)", () => {
   });
 
   test("shipment create: the base and the request schema both refuse an arrival date", () => {
-    const withArrival = { ...shipment, shipped_on: "2026-11-10", arrived_on: "2026-11-11" };
+    const withArrival = { ...shipment, arrived_on: "2026-11-11" };
     expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse(withArrival).success).toBe(false);
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse(withArrival).success).toBe(false);
   });
@@ -645,7 +634,7 @@ describe("shipment arrival in one form: request additions (N2)", () => {
 
   test("create and update refuse the removed reason field; note replaces it", () => {
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, reason: "Kelebihan kirim" }).success).toBe(false);
-    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, eta_date: "2026-12-20", reason: "Revisi" }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, transit_days: 10, reason: "Revisi" }).success).toBe(false);
   });
 });
 
@@ -774,7 +763,7 @@ describe("termin-tracking S2 and S3 contract lock", () => {
   });
 
   test("T26: a production request with planned_finish_date is refused; the response keeps the field", () => {
-    const body = { ...production, planned_start_date: "2027-03-05", production_days: 30 };
+    const body = { ...production, production_days: 30 };
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...body, planned_finish_date: "2027-04-04" }).success).toBe(false);
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...body, planned_finish_date: null }).success).toBe(false);
     expect(RequestPurchaseTrackingProductionBaseSchema.safeParse({ ...body, planned_finish_date: "2027-04-04" }).success).toBe(false);
@@ -782,8 +771,8 @@ describe("termin-tracking S2 and S3 contract lock", () => {
     expect("planned_finish_date" in ResponsePurchaseTrackingProductionSchema.shape).toBe(true);
   });
 
-  test("production request: days 1-999 with a start date", () => {
-    const ok = { ...production, planned_start_date: "2027-03-05", production_days: 30 };
+  test("production request: days 1-999", () => {
+    const ok = { ...production, production_days: 30 };
     expect(RequestPurchaseTrackingProductionSchema.safeParse(ok).success).toBe(true);
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...ok, production_days: 1 }).success).toBe(true);
     expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...ok, production_days: 999 }).success).toBe(true);
@@ -791,26 +780,21 @@ describe("termin-tracking S2 and S3 contract lock", () => {
   });
 
   test("AC22: production days 0, 1000, a decimal, or a text are refused", () => {
-    const base = { ...production, planned_start_date: "2027-03-05" };
+    const base = { ...production };
     for (const production_days of [0, 1000, 1.5, "30"]) {
       expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, production_days }).success).toBe(false);
     }
     expect(messages(RequestPurchaseTrackingProductionSchema.safeParse({ ...base, production_days: 0 }))).toContain("Hari produksi minimal 1");
   });
 
-  test("production days without a start date is refused at production_days", () => {
-    const result = RequestPurchaseTrackingProductionSchema.safeParse({ ...production, production_days: 30 });
-    expect(result.success).toBe(false);
-    expect(result.success ? [] : result.error.issues.map((issue) => issue.path.join("."))).toContain("production_days");
-  });
 
   test("the production base schema takes production_days without a refinement", () => {
     expect(RequestPurchaseTrackingProductionBaseSchema.safeParse({ ...production, production_days: 30 }).success).toBe(true);
     expect(() => RequestPurchaseTrackingProductionBaseSchema.omit({ reason: true })).not.toThrow();
   });
 
-  test("AC30, AC31, AC43: shipment create takes transit days 0-365 with a ship date", () => {
-    const ok = { ...shipment, shipped_on: "2027-03-01", transit_days: 35 };
+  test("AC30, AC31, AC43: shipment create takes transit days 0-365", () => {
+    const ok = { ...shipment, transit_days: 35 };
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse(ok).success).toBe(true);
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...ok, transit_days: 0 }).success).toBe(true);
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...ok, transit_days: 365 }).success).toBe(true);
@@ -818,10 +802,14 @@ describe("termin-tracking S2 and S3 contract lock", () => {
     for (const transit_days of [-1, 366, 1.5]) {
       expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...ok, transit_days }).success).toBe(false);
     }
-    const noShipDate = RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, transit_days: 35 });
-    expect(noShipDate.success).toBe(false);
-    expect(noShipDate.success ? [] : noShipDate.error.issues.map((issue) => issue.path.join("."))).toContain("transit_days");
-    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, eta_date: "2027-04-05" }).success).toBe(true);
+  });
+
+  test("T40: create and update refuse eta_date (strict, 422)", () => {
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, eta_date: "2027-04-05" }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, eta_date: null }).success).toBe(false);
+    const update = { idempotency_key: KEY, expected_revision: 1, transit_days: 10 };
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, eta_date: "2027-04-05" }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, eta_date: null }).success).toBe(false);
   });
 
   test("shipment create base schema stays extendable and takes transit_days", () => {
@@ -902,5 +890,76 @@ describe("termin-tracking S2 and S3 contract lock", () => {
     expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse({ ...body, items: [{ ...row, late_days: null, eta_date: null, transit_days: null }] }).success).toBe(true);
     expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse({ ...body, items: [{ ...row, status: "WAITING" }] }).success).toBe(false);
     expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse({ ...body, items: [{ ...row, late_days: -1 }] }).success).toBe(false);
+  });
+});
+
+describe("S3 amendment: finish and arrival status fields (BR33, BR34, T48)", () => {
+  test("the enum lists the three statuses", () => {
+    expect([...PURCHASE_TRACKING_ARRIVAL_STATUS]).toEqual(["ON_TIME", "LATE", "EARLY"]);
+  });
+
+  test("a production item row takes finish_deviation_days and finish_status, both optional", () => {
+    const row = ResponsePurchaseTrackingProductionItemSchema.shape;
+    expect(row.finish_deviation_days.safeParse(-3).success).toBe(true);
+    expect(row.finish_deviation_days.safeParse(null).success).toBe(true);
+    expect(row.finish_deviation_days.safeParse(undefined).success).toBe(true);
+    expect(row.finish_deviation_days.safeParse(1.5).success).toBe(false);
+    expect(row.finish_status.safeParse("EARLY").success).toBe(true);
+    expect(row.finish_status.safeParse(null).success).toBe(true);
+    expect(row.finish_status.safeParse(undefined).success).toBe(true);
+    expect(row.finish_status.safeParse("DONE").success).toBe(false);
+  });
+
+  test("a delivery row takes arrival_deviation_days and arrival_status, both optional", () => {
+    const row = ResponsePurchaseTrackingDeliverySchema.shape;
+    expect(row.arrival_deviation_days.safeParse(3).success).toBe(true);
+    expect(row.arrival_deviation_days.safeParse(null).success).toBe(true);
+    expect(row.arrival_deviation_days.safeParse(undefined).success).toBe(true);
+    expect(row.arrival_deviation_days.safeParse(0.5).success).toBe(false);
+    expect(row.arrival_status.safeParse("LATE").success).toBe(true);
+    expect(row.arrival_status.safeParse(null).success).toBe(true);
+    expect(row.arrival_status.safeParse("ARRIVED").success).toBe(false);
+  });
+});
+
+describe("S3 amendment B: requests without client dates (BR35, AC52, T53)", () => {
+  const production = { idempotency_key: KEY, expected_revision: 0, stage: "IN_PRODUCTION" as const };
+  const shipment = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-1", quantity: 1 }] };
+
+  test("the production request takes finished and production_days", () => {
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...production, finished: true }).success).toBe(true);
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...production, finished: false }).success).toBe(true);
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...production, finished: "yes" }).success).toBe(false);
+    expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...production, production_days: 30 }).success).toBe(true);
+    expect(RequestPurchaseTrackingProductionBaseSchema.safeParse({ ...production, finished: true }).success).toBe(true);
+  });
+
+  test("AC52: the production request refuses the start and actual dates", () => {
+    for (const field of ["planned_start_date", "actual_start_date", "actual_finish_date"]) {
+      for (const value of ["2027-03-05", null]) {
+        expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...production, [field]: value }).success).toBe(false);
+        expect(RequestPurchaseTrackingProductionBaseSchema.safeParse({ ...production, [field]: value }).success).toBe(false);
+      }
+    }
+  });
+
+  test("AC52: the shipment requests refuse shipped_on", () => {
+    const update = { idempotency_key: KEY, expected_revision: 1, transit_days: 10 };
+    for (const value of ["2027-03-01", null]) {
+      expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, shipped_on: value }).success).toBe(false);
+      expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse({ ...shipment, shipped_on: value }).success).toBe(false);
+      expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, shipped_on: value }).success).toBe(false);
+    }
+  });
+
+  test("AC53: shipment create takes transit_days without a ship date", () => {
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...shipment, transit_days: 35 }).success).toBe(true);
+  });
+
+  test("the response schemas keep the date fields", () => {
+    for (const key of ["planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date"]) {
+      expect(key in ResponsePurchaseTrackingProductionSchema.shape).toBe(true);
+    }
+    expect("shipped_on" in ResponsePurchaseTrackingShipmentSchema.shape).toBe(true);
   });
 });

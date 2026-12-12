@@ -31,6 +31,8 @@ export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT", "REMAR
 export const PURCHASE_TRACKING_CHANGE_OPERATION = ["SET", "CREATE", "UPDATE", "AUTO_START"] as const;
 // Timeline status of a PO item in production (termin-tracking BR21, S3); flow.md → Timeline status.
 export const PURCHASE_TRACKING_TIMELINE_STATUS = ["FINISHED", "OVERDUE", "NOT_STARTED", "NEAR_FINISH", "FOLLOW_UP", "IN_PRODUCTION"] as const;
+// Finish and arrival status (BR33, BR34, S3 amendment): ATA − ETA is 0 (ON_TIME), above 0 (LATE), below 0 (EARLY).
+export const PURCHASE_TRACKING_ARRIVAL_STATUS = ["ON_TIME", "LATE", "EARLY"] as const;
 // PO Delivery tab (BR25, S3): in_transit = shipped and not arrived; all = every shipment in scope.
 export const PURCHASE_TRACKING_DELIVERY_TAB = ["in_transit", "all"] as const;
 // Delivery status of one shipment (BR25, S3).
@@ -176,41 +178,26 @@ export const QueryPurchaseTrackingChangeSchema = withListWindow(z.strictObject({
 export type QueryPurchaseTrackingChangeDTO = z.infer<typeof QueryPurchaseTrackingChangeSchema>;
 
 // ─── Requests ────────────────────────────────────────────────────────────────
-const addFinishBeforeStartIssue = (
-  start: string | null | undefined,
-  finish: string | null | undefined,
-  path: string,
-  message: string,
-  ctx: z.RefinementCtx,
-): void => {
-  if (start && finish && finish < start) ctx.addIssue({ code: "custom", path: [path], message });
-};
-
 // PUT /:poSlug/items/:poItemSlug/production. Send expected_revision 0 for the first save.
 // The base schema has no refinement, so a form can `.omit()` and `.extend()` it (Zod 4 refuses both on a refined schema).
 export const RequestPurchaseTrackingProductionBaseSchema = z.strictObject({
   idempotency_key: PurchaseTrackingCommandKeySchema,
   expected_revision: PurchaseTrackingProductionRevisionSchema,
   stage: PurchaseTrackingProductionStageEnumSchema,
-  planned_start_date: StockBusinessDateSchema.nullable().optional(),
-  // BR17 (S2): whole days 1-999. The server computes the finish = start + days, so the request has no
-  // planned_finish_date; the strict object refuses it (422). The response keeps planned_finish_date.
+  // BR17 (S2): whole days 1-999. The server computes the finish = start + days.
+  // Amendment S3-B (BR35): the request has no start or finish date. The system sets the start, and
+  // `finished` is the one action that sets or clears the ATA. The strict object refuses every date (422).
+  // The response keeps all date fields.
   production_days: ProductionDaysSchema.nullable().optional(),
-  actual_start_date: StockBusinessDateSchema.nullable().optional(),
-  actual_finish_date: StockBusinessDateSchema.nullable().optional(),
+  // true = Tandai Selesai (ATA = today, Asia/Jakarta); false = Batalkan Selesai (clears the ATA).
+  finished: z.boolean().optional(),
   blocker_note: BlockerNoteSchema.nullable().optional(),
   // Required by the service on a completed PO; the schema only bounds it.
   reason: StockReasonSchema.optional(),
 });
 export type RequestPurchaseTrackingProductionBaseDTO = z.input<typeof RequestPurchaseTrackingProductionBaseSchema>;
-export const RequestPurchaseTrackingProductionSchema = RequestPurchaseTrackingProductionBaseSchema
-  .superRefine((value, ctx) => {
-    const message = "Tanggal selesai tidak boleh sebelum tanggal mulai";
-    addFinishBeforeStartIssue(value.actual_start_date, value.actual_finish_date, "actual_finish_date", message, ctx);
-    if (value.production_days != null && !value.planned_start_date) {
-      ctx.addIssue({ code: "custom", path: ["production_days"], message: "Hari produksi butuh tanggal mulai" });
-    }
-  });
+// Kept as its own name for callers; the request has no cross-field rule since BR35.
+export const RequestPurchaseTrackingProductionSchema = RequestPurchaseTrackingProductionBaseSchema;
 export type RequestPurchaseTrackingProductionDTO = z.input<typeof RequestPurchaseTrackingProductionSchema>;
 
 export const PurchaseTrackingShipmentItemInputSchema = z.strictObject({
@@ -235,17 +222,15 @@ const ShipmentItemsSchema = z
     });
   });
 
-// POST /:poSlug/shipments. A shipped_on date marks the shipment as shipped.
+// POST /:poSlug/shipments. The server sets the ship date to the day of creation (BR35); the strict object refuses shipped_on.
 // There is no arrived_on: only the receive command sets it, and the strict object refuses it.
-// The request schema adds one rule to the base (transit_days needs shipped_on); the web form extends the base.
+// The request schema equals the base; the web form extends the base.
 export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
   idempotency_key: PurchaseTrackingCommandKeySchema,
   transport_method: PurchaseTrackingTransportMethodSchema,
   reference: ReferenceSchema.nullable().optional(),
-  shipped_on: StockBusinessDateSchema.nullable().optional(),
-  eta_date: StockBusinessDateSchema.nullable().optional(),
   // Additive (BR26, S3): whole days 0-365. The server computes the ETA = ship date + days.
-  // eta_date stays until the contract cleanup task removes it (plan T40).
+  // The request has no eta_date: the strict object refuses it (plan T40).
   transit_days: TransitDaysSchema.nullable().optional(),
   items: ShipmentItemsSchema,
   // Additive (single form, BR1, BR3, BR12): the service requires shipped_on and the destination once a document exists.
@@ -255,11 +240,7 @@ export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
   destination_warehouse_slug: StockSlugSchema.optional(),
 });
 export type RequestPurchaseTrackingShipmentCreateBaseDTO = z.input<typeof RequestPurchaseTrackingShipmentCreateBaseSchema>;
-export const RequestPurchaseTrackingShipmentCreateSchema = RequestPurchaseTrackingShipmentCreateBaseSchema.superRefine((value, ctx) => {
-  if (value.transit_days != null && !value.shipped_on) {
-    ctx.addIssue({ code: "custom", path: ["transit_days"], message: "Hari transit butuh tanggal kirim" });
-  }
-});
+export const RequestPurchaseTrackingShipmentCreateSchema = RequestPurchaseTrackingShipmentCreateBaseSchema;
 export type RequestPurchaseTrackingShipmentCreateDTO = z.input<typeof RequestPurchaseTrackingShipmentCreateSchema>;
 
 // PATCH /:poSlug/shipments/:shipmentSlug. Send only changed fields. A null clears an optional field.
@@ -271,12 +252,10 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
     expected_revision: PurchaseTrackingRevisionSchema,
     transport_method: PurchaseTrackingTransportMethodSchema.optional(),
     reference: ReferenceSchema.nullable().optional(),
-    shipped_on: StockBusinessDateSchema.nullable().optional(),
-    eta_date: StockBusinessDateSchema.nullable().optional(),
-    // Additive (BR26, S3): the service checks the days against the stored ship date.
+    // Additive (BR26, S3): the service checks the days against the stored ship date. The ship date never changes (BR35).
     transit_days: TransitDaysSchema.nullable().optional(),
     items: ShipmentItemsSchema.optional(),
-    // Additive (single form, BR12): required by the service when a save changes an existing ship date or ETA.
+    // Additive (single form, BR12): required by the service when a save changes an existing ship date or transit days.
     note: ShipmentNoteSchema.optional(),
     sj_number: ShipmentSjNumberSchema.nullable().optional(),
     sj_date: StockBusinessDateSchema.nullable().optional(),
@@ -284,7 +263,7 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
   })
   .superRefine((value, ctx) => {
     const changed = [
-      value.transport_method, value.reference, value.shipped_on, value.eta_date, value.transit_days, value.items,
+      value.transport_method, value.reference, value.transit_days, value.items,
       value.note, value.sj_number, value.sj_date, value.destination_warehouse_slug,
     ].some((field) => field !== undefined);
     if (!changed) ctx.addIssue({ code: "custom", message: "Minimal satu data pengiriman harus diubah" });
@@ -560,6 +539,9 @@ export const ResponsePurchaseTrackingProductionItemSchema = z.object({
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
   timeline_status: z.enum(PURCHASE_TRACKING_TIMELINE_STATUS).nullable(),
   days_left: z.number().int().nullable(),
+  // Additive (BR33): actual_finish_date − planned_finish_date; null without either date.
+  finish_deviation_days: z.number().int().nullable().optional(),
+  finish_status: z.enum(PURCHASE_TRACKING_ARRIVAL_STATUS).nullable().optional(),
   can_edit_production: z.boolean(),
 });
 export type ResponsePurchaseTrackingProductionItemDTO = z.infer<typeof ResponsePurchaseTrackingProductionItemSchema>;
@@ -604,6 +586,9 @@ export const ResponsePurchaseTrackingDeliverySchema = z.object({
   status: z.enum(PURCHASE_TRACKING_DELIVERY_STATUS),
   // Null without an ETA; 0 when on time (api.md → Response S3).
   late_days: z.number().int().nonnegative().nullable(),
+  // Additive (BR34): arrived_on − eta_date; null without either date.
+  arrival_deviation_days: z.number().int().nullable().optional(),
+  arrival_status: z.enum(PURCHASE_TRACKING_ARRIVAL_STATUS).nullable().optional(),
 });
 export type ResponsePurchaseTrackingDeliveryDTO = z.infer<typeof ResponsePurchaseTrackingDeliverySchema>;
 

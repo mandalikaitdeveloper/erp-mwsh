@@ -308,7 +308,7 @@ export type ShipmentAllocation = { po_item_slug: string; quantity: Prisma.Decima
 
 /** Journal snapshot of a shipment with its allocation set (D11: a correction keeps the previous set). */
 export const shipmentSnapshot = (
-    row: Pick<TrackingShipmentRow, "slug" | "transport_method" | "reference" | "shipped_on" | "eta_date" | "arrived_on" | "revision">,
+    row: Pick<TrackingShipmentRow, "slug" | "transport_method" | "reference" | "shipped_on" | "eta_date" | "transit_days" | "arrived_on" | "revision">,
     allocations: readonly ShipmentAllocation[],
 ): Record<string, string | number | null | Array<{ po_item_slug: string; quantity: number }>> => ({
     // The shipment slug names the changed record in the read DTOs; older snapshots do not carry it.
@@ -317,6 +317,7 @@ export const shipmentSnapshot = (
     reference: row.reference,
     shipped_on: dayText(row.shipped_on),
     eta_date: dayText(row.eta_date),
+    transit_days: row.transit_days,
     arrived_on: dayText(row.arrived_on),
     revision: row.revision,
     items: allocations.map((allocation) => ({ po_item_slug: allocation.po_item_slug, quantity: toQty(allocation.quantity) })),
@@ -346,6 +347,7 @@ export type TrackingShipmentRow = {
     reference: string | null;
     shipped_on: Date | null;
     eta_date: Date | null;
+    transit_days: number | null;
     arrived_on: Date | null;
     revision: number;
     created_by: string;
@@ -406,6 +408,7 @@ export const toShipment = (
     reference: row.reference,
     shipped_on: row.shipped_on,
     eta_date: row.eta_date,
+    transit_days: row.transit_days,
     arrived_on: row.arrived_on,
     is_shipped: row.shipped_on !== null,
     ...shipmentFlags(row, poStatus, now),

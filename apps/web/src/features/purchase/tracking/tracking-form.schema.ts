@@ -15,6 +15,7 @@ import {
 import { QC_ARRIVAL_MAX_FILES } from "@erp/shared/qc/incoming/incoming.schema";
 import { ARRIVAL_DOCUMENT_KINDS, MAX_FILES_MESSAGE, type ArrivalDocument } from "@/features/qc/incoming/incoming-forms";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
+import { todayInJakarta } from "@/features/purchase/po/payment-form.schema";
 import { TRACKING_TRANSPORT_OPTIONS } from "./tracking.labels";
 
 // Form values are strings: a date input holds "YYYY-MM-DD" or "", a quantity input holds text. The wire schemas of
@@ -67,7 +68,6 @@ function parseQuantity(text: string): number | null {
 /* ─── Production ────────────────────────────────────────────────────────── */
 
 export const PRODUCTION_DAYS_MESSAGE = "Isi bilangan bulat 1 sampai 999.";
-export const PRODUCTION_DAYS_NEEDS_START_MESSAGE = "Isi Mulai Produksi terlebih dahulu.";
 
 /** Whole days as typed text, or null when the text is empty or not a whole number from 1 to 999 (the wire bounds). */
 function parseProductionDays(text: string): number | null {
@@ -75,6 +75,11 @@ function parseProductionDays(text: string): number | null {
     if (!/^\d+$/.test(trimmedText)) return null;
     const parsed = production.production_days.safeParse(Number(trimmedText));
     return parsed.success ? (parsed.data ?? null) : null;
+}
+
+/** The start of the production the dialog shows: the stored start, or today (Asia/Jakarta) while the system has not set one. */
+export function productionStartDay(saved: ResponsePurchaseTrackingProductionDTO | null, today: string = todayInJakarta()): string {
+    return saved?.planned_start_date ? dateInputValue(saved.planned_start_date) : today;
 }
 
 /** BR17: the estimated finish is start + days. Returns "YYYY-MM-DD", or null when the start or the days are missing or invalid. */
@@ -86,28 +91,21 @@ export function productionEstimatedFinish(start: string, days: string): string |
     return finish.toISOString().slice(0, 10);
 }
 
+/**
+ * BR35: the form holds no date. The system sets the start and the actual start; `Tandai Selesai` and `Batalkan Selesai`
+ * send `finished` (not a form value: it is the action of a button).
+ */
 export const productionFormSchema = ({ requireReason }: { requireReason: boolean }) =>
-    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true })
+    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true, finished: true })
         .extend({
-            planned_start_date: FormDateSchema,
             production_days: z.string().trim(),
-            actual_start_date: FormDateSchema,
-            actual_finish_date: FormDateSchema,
             blocker_note: optionalTextFrom(production.blocker_note),
             reason: FormReasonSchema,
         })
         .strip()
         .superRefine((value, ctx) => {
-            const message = "Tanggal selesai tidak boleh sebelum tanggal mulai";
-            if (value.production_days !== "") {
-                if (parseProductionDays(value.production_days) === null) {
-                    ctx.addIssue({ code: "custom", path: ["production_days"], message: PRODUCTION_DAYS_MESSAGE });
-                } else if (value.planned_start_date === "") {
-                    ctx.addIssue({ code: "custom", path: ["production_days"], message: PRODUCTION_DAYS_NEEDS_START_MESSAGE });
-                }
-            }
-            if (value.actual_start_date && value.actual_finish_date && value.actual_finish_date < value.actual_start_date) {
-                ctx.addIssue({ code: "custom", path: ["actual_finish_date"], message });
+            if (value.production_days !== "" && parseProductionDays(value.production_days) === null) {
+                ctx.addIssue({ code: "custom", path: ["production_days"], message: PRODUCTION_DAYS_MESSAGE });
             }
             if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Catatan koreksi wajib diisi" });
         });
@@ -116,27 +114,25 @@ export type ProductionFormValues = z.input<ReturnType<typeof productionFormSchem
 export function productionFormDefaults(saved: ResponsePurchaseTrackingProductionDTO | null): ProductionFormValues {
     return {
         stage: saved?.stage ?? "WAITING",
-        planned_start_date: dateInputValue(saved?.planned_start_date ?? null),
         production_days: saved?.production_days == null ? "" : String(saved.production_days),
-        actual_start_date: dateInputValue(saved?.actual_start_date ?? null),
-        actual_finish_date: dateInputValue(saved?.actual_finish_date ?? null),
         blocker_note: saved?.blocker_note ?? "",
         reason: "",
     };
 }
 
-/** Empty dates and note become null, so a saved value can be cleared. `expectedRevision` is 0 for the first save. */
-export function productionFormToRequest(values: ProductionFormValues, expectedRevision: number): WithoutKey<RequestPurchaseTrackingProductionDTO> {
+/**
+ * A cleared note becomes null, so a saved value can be cleared. `expectedRevision` is 0 for the first save. `finished` is
+ * `true` for `Tandai Selesai`, `false` for `Batalkan Selesai`, and left out for a plain save.
+ */
+export function productionFormToRequest(values: ProductionFormValues, expectedRevision: number, finished?: boolean): WithoutKey<RequestPurchaseTrackingProductionDTO> {
     const reason = trimmed(values.reason);
     return {
         expected_revision: expectedRevision,
         stage: values.stage,
-        planned_start_date: orNull(values.planned_start_date),
-        // BR17: the server computes the finish from the start and the days; the form never sends planned_finish_date.
+        // BR17: the server computes the finish from the start and the days; the form sends no date at all (BR35).
         production_days: parseProductionDays(values.production_days),
-        actual_start_date: orNull(values.actual_start_date),
-        actual_finish_date: orNull(values.actual_finish_date),
         blocker_note: trimmed(values.blocker_note),
+        ...(finished === undefined ? {} : { finished }),
         ...(reason === null ? {} : { reason }),
     };
 }
@@ -148,18 +144,86 @@ const selection = z.custom<QCFileSelection>(
     "File tidak valid",
 );
 const documentSchema = z.object({ selection, kind: z.enum(ARRIVAL_DOCUMENT_KINDS) });
-export const SHIPMENT_NOTE_REQUIRED_MESSAGE = "Catatan wajib diisi jika Tanggal Kirim atau ETA diubah";
+export const SHIPMENT_NOTE_REQUIRED_MESSAGE = "Catatan wajib diisi jika ETA diubah";
+/** BR36: every shipment save leaves at least one active document, so the shipment reaches QC Incoming. */
+export const SHIPMENT_DOCUMENT_REQUIRED_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
+export const SHIPMENT_DESTINATION_REQUIRED_MESSAGE = "Gudang tujuan wajib dipilih";
 
-/** BR12: the form changes or clears a ship date or an ETA that the saved shipment already holds. */
-export function changesExistingDate(
-    values: { shipped_on: string; eta_date: string },
+/** BR37: a shipment carries only items whose supplier production is finished. */
+export function isShipmentItemFinished(item: ResponsePurchaseTrackingItemDTO): boolean {
+    return item.production?.actual_finish_date != null;
+}
+
+/** BR38: the item can start a shipment: production finished and quantity left to ship. */
+export function canShipItem(item: ResponsePurchaseTrackingItemDTO): boolean {
+    return isShipmentItemFinished(item) && item.shippable_qty > 0;
+}
+
+/**
+ * The items the shipment sheet lists (BR37): finished items with shippable quantity, plus the items a saved shipment already
+ * holds, whose stored quantity stays valid.
+ */
+export function shipmentSheetItems(
+    items: readonly ResponsePurchaseTrackingItemDTO[],
     saved: ResponsePurchaseTrackingShipmentDTO | null,
-): boolean {
+): ResponsePurchaseTrackingItemDTO[] {
+    return items.filter((item) => canShipItem(item) || (saved?.items.some((entry) => entry.po_item_slug === item.slug) ?? false));
+}
+export const TRANSIT_DAYS_MESSAGE = "Isi bilangan bulat 0 sampai 365.";
+const TRANSIT_DAYS_MAX = 365;
+const DAY_IN_MS = 86_400_000;
+
+/** Parses the transit days input: a whole number from 0 to 365. Returns null for an empty value or any other text. */
+export function parseTransitDays(text: string): number | null {
+    const value = text.trim();
+    if (!/^\d{1,3}$/.test(value)) return null;
+    const days = Number(value);
+    return days <= TRANSIT_DAYS_MAX ? days : null;
+}
+
+/** ETA = ship date + transit days (BR26), as "YYYY-MM-DD". Empty when the date is empty or the days are not valid. */
+export function shipmentEtaDate(shippedOn: string, transitDays: string): string {
+    const days = parseTransitDays(transitDays);
+    if (days === null || !StockBusinessDateSchema.safeParse(shippedOn).success) return "";
+    return new Date(Date.parse(`${shippedOn}T00:00:00Z`) + days * DAY_IN_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * The ship date of the form (BR35): the day the shipment is created, so today (Asia/Jakarta) for a new shipment, and the
+ * stored date of a saved one. It never changes after the save. "" when a saved shipment has no ship date.
+ */
+export function shipmentShipDay(saved: ResponsePurchaseTrackingShipmentDTO | null, today: string = todayInJakarta()): string {
+    return saved === null ? today : dateInputValue(saved.shipped_on);
+}
+
+/**
+ * A saved shipment without a ship date (old data) can never get transit days: the server refuses them (BR35). The form
+ * hides the input and the update request never sends the days for it.
+ */
+export function shipmentTransitDaysAvailable(saved: ResponsePurchaseTrackingShipmentDTO | null): boolean {
+    return saved === null || shipmentShipDay(saved) !== "";
+}
+
+/**
+ * The ETA the form shows (read-only): the ship date plus the typed days. A shipment saved before the release has no
+ * transit days: while the days stay empty, its stored ETA shows as old data (BR27).
+ */
+export function shipmentEtaView(
+    values: { transit_days: string },
+    saved: ResponsePurchaseTrackingShipmentDTO | null,
+    today: string = todayInJakarta(),
+): { date: string; legacy: boolean } {
+    const computed = shipmentEtaDate(shipmentShipDay(saved, today), values.transit_days);
+    if (computed !== "") return { date: computed, legacy: false };
+    const legacy = saved !== null && saved.transit_days == null && saved.eta_date !== null && values.transit_days.trim() === "";
+    return legacy ? { date: dateInputValue(saved.eta_date), legacy: true } : { date: "", legacy: false };
+}
+
+/** BR12: the form changes or clears an ETA that the saved shipment already holds (the ship date never changes, BR35). */
+export function changesExistingDate(values: { transit_days: string }, saved: ResponsePurchaseTrackingShipmentDTO | null): boolean {
     if (saved === null) return false;
-    return (["shipped_on", "eta_date"] as const).some((field) => {
-        const before = dateInputValue(saved[field]);
-        return before !== "" && values[field] !== before;
-    });
+    const etaBefore = dateInputValue(saved.eta_date);
+    return etaBefore !== "" && shipmentEtaView(values, saved).date !== etaBefore;
 }
 
 type ShipmentSchemaOptions = {
@@ -169,16 +233,18 @@ type ShipmentSchemaOptions = {
     saved?: ResponsePurchaseTrackingShipmentDTO | null;
     /** Active documents already stored: they count for the 5-document limit and for the BR3 rule. */
     storedDocumentCount?: number;
+    /** After Terima Fisik the documents and the destination lock (shipment-arrival BR6): BR36 no longer applies. */
+    received?: boolean;
 };
 
-export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCount = 0 }: ShipmentSchemaOptions) =>
+export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCount = 0, received = false }: ShipmentSchemaOptions) =>
+    // The ETA is not a form field: the server computes it from the ship date and the transit days (BR26).
     RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true })
         .extend({
             transport_choice: z.enum(TRANSPORT_CHOICES),
             other_transport_method: z.string().trim().max(30, "Maksimal 30 karakter"),
             reference: optionalTextFrom(shipment.reference),
-            shipped_on: FormDateSchema,
-            eta_date: FormDateSchema,
+            transit_days: z.string().trim(),
             items: z.array(z.object({ po_item_slug: z.string(), quantity: z.string() })),
             sj_number: optionalTextFrom(shipment.sj_number),
             sj_date: FormDateSchema,
@@ -192,6 +258,10 @@ export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCo
         .superRefine((value, ctx) => {
             if (value.transport_choice === "OTHER" && value.other_transport_method === "") {
                 ctx.addIssue({ code: "custom", path: ["other_transport_method"], message: "Isi metode pengiriman" });
+            }
+            // BR26: transit days are a whole number from 0 to 365. The ship date is set by the system (BR35).
+            if (value.transit_days !== "" && parseTransitDays(value.transit_days) === null) {
+                ctx.addIssue({ code: "custom", path: ["transit_days"], message: TRANSIT_DAYS_MESSAGE });
             }
             // Rows with a quantity text, and the allocations of those whose quantity is valid.
             const populated: number[] = [];
@@ -228,14 +298,13 @@ export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCo
                     });
                 }
             }
-            // BR1, BR3: a shipment that holds a document (stored or new) needs the ship date and a destination.
+            // BR3: a shipment that holds a document (stored or new) needs a destination. The ship date is always set (BR35).
             const documentCount = value.documents.length + storedDocumentCount;
             if (documentCount > QC_ARRIVAL_MAX_FILES) ctx.addIssue({ code: "custom", path: ["documents"], message: MAX_FILES_MESSAGE });
-            if (documentCount > 0 && value.shipped_on === "") {
-                ctx.addIssue({ code: "custom", path: ["shipped_on"], message: "Tanggal Kirim wajib diisi jika ada dokumen" });
-            }
-            if (documentCount > 0 && value.destination_warehouse_slug === "") {
-                ctx.addIssue({ code: "custom", path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib dipilih jika ada dokumen" });
+            // BR36: every save leaves at least one document and a destination warehouse.
+            if (!received && documentCount === 0) ctx.addIssue({ code: "custom", path: ["documents"], message: SHIPMENT_DOCUMENT_REQUIRED_MESSAGE });
+            if (!received && value.destination_warehouse_slug === "") {
+                ctx.addIssue({ code: "custom", path: ["destination_warehouse_slug"], message: SHIPMENT_DESTINATION_REQUIRED_MESSAGE });
             }
             // BR12: a changed existing ship date or ETA needs a note. A completed PO needs one for every change.
             if (value.note === "") {
@@ -255,6 +324,8 @@ function matchingTransportOption(method: string) {
 export function shipmentFormDefaults(
     saved: ResponsePurchaseTrackingShipmentDTO | null,
     items: readonly ResponsePurchaseTrackingItemDTO[],
+    /** BR38: the item `Kirim` was pressed on. A new shipment opens with that item at its shippable quantity. */
+    prefillItemSlug?: string,
 ): ShipmentFormValues {
     const savedMethod = saved?.transport_method ?? "";
     const matchedMethod = matchingTransportOption(savedMethod);
@@ -263,10 +334,12 @@ export function shipmentFormDefaults(
         transport_choice: matchedMethod?.value ?? (savedMethod ? "OTHER" : "SEA"),
         other_transport_method: matchedMethod ? "" : savedMethod,
         reference: saved?.reference ?? "",
-        shipped_on: dateInputValue(saved?.shipped_on ?? null),
-        eta_date: dateInputValue(saved?.eta_date ?? null),
+        transit_days: saved?.transit_days == null ? "" : String(saved.transit_days),
         items: items.map((item) => {
             const allocated = saved?.items.find((entry) => entry.po_item_slug === item.slug);
+            if (allocated === undefined && saved === null && item.slug === prefillItemSlug && canShipItem(item)) {
+                return { po_item_slug: item.slug, quantity: String(item.shippable_qty) };
+            }
             return { po_item_slug: item.slug, quantity: allocated === undefined ? "" : String(allocated.quantity) };
         }),
         sj_number: saved?.sj_number ?? "",
@@ -299,8 +372,7 @@ export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: Atte
         values.other_transport_method = option ? "" : body.transport_method;
     }
     if (body.reference !== undefined) values.reference = body.reference ?? "";
-    if (body.shipped_on !== undefined) values.shipped_on = body.shipped_on ?? "";
-    if (body.eta_date !== undefined) values.eta_date = body.eta_date ?? "";
+    if (body.transit_days !== undefined) values.transit_days = body.transit_days === null ? "" : String(body.transit_days);
     if (body.sj_number !== undefined) values.sj_number = body.sj_number ?? "";
     if (body.sj_date !== undefined) values.sj_date = body.sj_date ?? "";
     if (body.destination_warehouse_slug !== undefined) values.destination_warehouse_slug = body.destination_warehouse_slug;
@@ -343,17 +415,20 @@ function filledAllocations(values: ShipmentFormValues): ItemAllocation[] {
     });
 }
 
-/** Sends the filled fields only. An unknown ETA stays out of the request. The arrival date (ATA) comes only from `Terima Fisik`. */
+/**
+ * Sends the filled fields only. The ETA never goes on the wire: the server computes it from `transit_days` (BR26).
+ * The arrival date (ATA) comes only from `Terima Fisik`.
+ */
 export function shipmentFormToCreateRequest(values: ShipmentFormValues): WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> {
     const reference = trimmed(values.reference);
+    const transitDays = parseTransitDays(values.transit_days);
     const note = trimmed(values.note);
     const sjNumber = trimmed(values.sj_number);
     const destination = trimmed(values.destination_warehouse_slug);
     return {
         transport_method: transportMethodValue(values),
         ...(reference === null ? {} : { reference }),
-        ...(values.shipped_on === "" ? {} : { shipped_on: values.shipped_on }),
-        ...(values.eta_date === "" ? {} : { eta_date: values.eta_date }),
+        ...(transitDays === null ? {} : { transit_days: transitDays }),
         ...(sjNumber === null ? {} : { sj_number: sjNumber }),
         ...(values.sj_date === "" ? {} : { sj_date: values.sj_date }),
         ...(destination === null ? {} : { destination_warehouse_slug: destination }),
@@ -394,15 +469,13 @@ export function shipmentFormToUpdateRequest(
     if (transport !== saved.transport_method) changes.transport_method = transport;
     const reference = trimmed(values.reference);
     if (reference !== saved.reference) changes.reference = reference;
-    const dates = [
-        ["shipped_on", saved.shipped_on],
-        ["eta_date", saved.eta_date],
-        ["sj_date", saved.sj_date ?? null],
-    ] as const;
-    for (const [field, savedDate] of dates) {
-        const next = orNull(values[field]);
-        if (next !== orNull(dateInputValue(savedDate))) changes[field] = next;
-    }
+    const sjDate = orNull(values.sj_date);
+    if (sjDate !== orNull(dateInputValue(saved.sj_date ?? null))) changes.sj_date = sjDate;
+    // BR26, BR35: only the days change; the server computes the ETA from the stored ship date, which never changes. A
+    // saved shipment without days (old data) that the user leaves alone sends nothing.
+    const transitDays = parseTransitDays(values.transit_days);
+    const savedDays = saved.transit_days ?? null;
+    if (shipmentTransitDaysAvailable(saved) && transitDays !== savedDays && (transitDays !== null || savedDays !== null)) changes.transit_days = transitDays;
     const sjNumber = trimmed(values.sj_number);
     if (sjNumber !== (saved.sj_number ?? null)) changes.sj_number = sjNumber;
     const destination = values.destination_warehouse_slug.trim();
@@ -437,10 +510,10 @@ function pathParts(path: ApiPath): Array<string | number> {
 }
 
 const SHIPMENT_FIELDS: readonly string[] = [
-    "transport_method", "reference", "shipped_on", "eta_date", "note", "sj_number", "sj_date", "destination_warehouse_slug",
+    "transport_method", "reference", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug", "documents",
 ];
 const PRODUCTION_FIELDS: readonly string[] = [
-    "stage", "planned_start_date", "production_days", "actual_start_date", "actual_finish_date", "blocker_note", "reason",
+    "stage", "production_days", "finished", "blocker_note", "reason",
 ];
 
 /**

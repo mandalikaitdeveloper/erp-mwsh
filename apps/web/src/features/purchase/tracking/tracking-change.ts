@@ -27,6 +27,7 @@ const FIELD_LABELS: Record<string, string> = {
     reference: "Referensi",
     shipped_on: "Tanggal kirim",
     eta_date: "ETA",
+    transit_days: "Lama pengiriman (hari)",
     arrived_on: "Tanggal tiba",
     items: "Item",
     qc_incoming_slug: "Dokumen QC",

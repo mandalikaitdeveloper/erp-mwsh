@@ -17,7 +17,11 @@ import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming
 import { arrivalLockKey } from "../../../modules/application/qc/incoming/internal/incoming-arrival-lock.shared.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { fakeS3Storage, pdfFile } from "../../qc/incoming/incoming.fixture.js";
-import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupTracking, day, seedShipment, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
+import { seedFinishedPo } from "./tracking.shipping.fixture.js";
+
+// BR37: only a finished item ships, so every PO of this file has its production finished.
+const seedTrackingPo = seedFinishedPo;
 
 // bun test --serial src/test/purchase/tracking/tracking.shipment-documents.files.test.ts
 // The file rules that the removed Tandai Tiba tests proved (T11, plan N4, L234), now through the shipment save
@@ -188,13 +192,30 @@ describe("the save stores the files with the incoming (AC1, AC5, AB2, BR2)", () 
         const warehouse = await createWarehouse("STANDARD");
 
         const { shipment: created } = await trackingService.createShipment(po.po_slug, {
-            idempotency_key: key(), transport_method: "SEA", shipped_on: "2026-11-10", destination_warehouse_slug: warehouse,
+            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse,
             items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 60 }],
         }, SAVER, undefined, twoFiles());
 
         expect(created.incoming_created).toBe(true);
         expect(await prisma.qCAttachment.count()).toBe(2);
         expect(await arrivedOn((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: created.slug } })).id)).toBeNull();
+    });
+
+    test("BR35: a create with files takes the ship date from now (Jakarta day) before the document check, and the incoming syncs", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const warehouse = await createWarehouse("STANDARD");
+
+        // 2027-03-01T17:30Z is 2027-03-02 in WIB.
+        const { shipment: created } = await trackingService.createShipment(po.po_slug, {
+            idempotency_key: key(), transport_method: "SEA", transit_days: 10, destination_warehouse_slug: warehouse,
+            items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 60 }],
+        }, SAVER, new Date("2027-03-01T17:30:00.000Z"), twoFiles());
+
+        expect(created).toMatchObject({ incoming_created: true, shipped_on: day("2027-03-02"), eta_date: day("2027-03-12") });
+        const [incoming] = await incomingsOf(po);
+        expect(incoming).toMatchObject({ status: "AWAITING_RECEIPT" });
+        expect(incoming!.items).toHaveLength(1);
+        expect(await prisma.qCAttachment.count()).toBe(2);
     });
 });
 
@@ -256,11 +277,12 @@ describe("the files are checked before any object is stored (BR9, AC4, AC15)", (
         expect(putSpy).toHaveBeenCalledTimes(5);
     });
 
-    test("SJ data without a file is refused at its field and nothing is stored (BR1)", async () => {
+    test("SJ data without a file is refused at documents and nothing is stored (BR1, BR36)", async () => {
         const { po, shipment, warehouse } = await setup();
 
+        // BR36 supersedes the BR1 refusal at the SJ field: a save without any document is refused at `documents`.
         await expect(save(po, shipment.slug, saveBody(warehouse), { sj_files: [] }))
-            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["sj_number"] }] });
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["documents"] }] });
 
         await expectUntouched(po, shipment.id);
     });
@@ -321,7 +343,7 @@ describe("a refused save never reaches storage (SF1, L232)", () => {
         const { po, shipment, warehouse } = await setup();
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
         const create = {
-            idempotency_key: key(), transport_method: "SEA", shipped_on: "2026-11-10", destination_warehouse_slug: warehouse, sj_number: "SJ-X", sj_date: "2026-11-10",
+            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, sj_number: "SJ-X", sj_date: "2026-11-10",
             items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 10 }],
         };
 
@@ -331,29 +353,18 @@ describe("a refused save never reaches storage (SF1, L232)", () => {
         await expectNoStore(po);
     });
 
-    test("a document without a destination or a ship date is refused at its field before any object is stored (BR3)", async () => {
+    test("a document without a destination is refused at its field before any object is stored (BR3, BR36)", async () => {
         const { po, shipment, warehouse } = await setup();
         const noDestination = { idempotency_key: key(), expected_revision: 1, sj_number: "SJ-F", sj_date: "2026-12-10" };
+        // BR35: the ship date is set by the system, so a legacy shipment without one still takes its document (BR3 no longer asks it).
         const noShipDate = await seedShipment(po, { reference: "SJ-SUP-02", items: [{ index: 0, qty: 10 }] });
-        const create = {
-            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 10 }],
-        };
 
         await expect(save(po, shipment.slug, noDestination as unknown as SaveBody, oneFile())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["destination_warehouse_slug"] }] });
-        await expect(save(po, noShipDate.slug, saveBody(warehouse, { expected_revision: noShipDate.revision }), oneFile())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["shipped_on"] }] });
-        await expect(trackingService.createShipment(po.po_slug, create, SAVER, undefined, oneFile())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["shipped_on"] }] });
-
         await expectNoStore(po);
+
+        expect((await save(po, noShipDate.slug, saveBody(warehouse, { expected_revision: noShipDate.revision }), oneFile())).shipment.incoming_created).toBe(true);
     });
 
-    test("a changed ship date without a note is refused at the note before any object is stored (BR12)", async () => {
-        const { po, shipment, warehouse } = await setup();
-
-        await expect(save(po, shipment.slug, saveBody(warehouse, { shipped_on: "2026-11-12" }) as SaveBody, oneFile()))
-            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["note"] }] });
-
-        await expectNoStore(po);
-    });
 });
 
 describe("a failure after the store deletes every stored object (BR2, T07)", () => {
@@ -788,7 +799,8 @@ describe("the multipart route (AC17, S06, S22, RW-SF1, RW-N2)", () => {
         const allowed = await rawPatch(tokens.noQcCreate, po, shipment.slug, small());
         const unknownLength = await rawPatch(tokens.noQcCreate, po, shipment.slug, form(saveBody(await createWarehouse("STANDARD"), { expected_revision: 2 }), { sj_files: [bigPdf("besar.pdf", 30 * MB)] }), false);
 
-        expect(allowed.status).toBe(200);
+        // The small body passes the guard and reaches the service, which asks for a document (BR36, 422); it is no longer a 200.
+        expect(allowed.status).toBe(422);
         expect(unknownLength.status).toBe(403);
         expect(putSpy).not.toHaveBeenCalled();
     });
@@ -820,9 +832,11 @@ describe("the multipart route (AC17, S06, S22, RW-SF1, RW-N2)", () => {
     });
 
     test("a save that changes nothing answers 200 and writes no activity log row; a change writes one (BE-SEC-03)", async () => {
-        const { po, shipment } = await setup();
-        const same = () => form({ idempotency_key: key(), expected_revision: 1, reference: "SJ-SUP-01" }, { sj_files: [] });
-        const changed = () => form({ idempotency_key: key(), expected_revision: 1, reference: "SJ-SUP-02" }, { sj_files: [] });
+        const { po, shipment, warehouse } = await setup();
+        // BR36: the legacy shipment gets its document first (revision 2); the service writes no activity row.
+        await save(po, shipment.slug, saveBody(warehouse), oneFile());
+        const same = () => form({ idempotency_key: key(), expected_revision: 2, reference: "SJ-SUP-01" }, { sj_files: [] });
+        const changed = () => form({ idempotency_key: key(), expected_revision: 2, reference: "SJ-SUP-02" }, { sj_files: [] });
 
         const noop = await patch(tokens.saver, po, shipment.slug, same());
         expect(noop.status).toBe(200);
@@ -837,7 +851,7 @@ describe("the multipart route (AC17, S06, S22, RW-SF1, RW-N2)", () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const warehouse = await createWarehouse("STANDARD");
         const payload = {
-            idempotency_key: key(), transport_method: "SEA", shipped_on: "2026-11-10", destination_warehouse_slug: warehouse, sj_number: "SJ-RT-1", sj_date: "2026-11-10",
+            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, sj_number: "SJ-RT-1", sj_date: "2026-11-10",
             items: [{ po_item_slug: po.po_item_slugs[0], quantity: 60 }],
         };
         const files = (): ArrivalFilesInput => ({ sj_files: [pdfFile("sj.pdf", "a")], packing_list_files: [pdfFile("packing.pdf", "b")] });

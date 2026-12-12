@@ -15,8 +15,11 @@ import {
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { beginActAsAtom } from "@/features/auth/auth.store";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { detail, shipment } from "./fixtures";
+import { detail, production, shipment, trackingItem } from "./fixtures";
+import { PERMISSIONS } from "@/shared/permissions";
 import { WRITER_PERMISSIONS, signInWith, testUser } from "./render-with-store";
+
+const QC_WRITER_PERMISSIONS = [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreate, PERMISSIONS.purchase.importReceive];
 
 const detailMock = vi.fn();
 const shipmentsMock = vi.fn();
@@ -41,14 +44,20 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     Link: ({ children, to }: { children: ReactNode; to?: string }) => <a href="#" data-to={to}>{children}</a>,
 }));
 vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
+vi.mock("@/features/qc/incoming/use.incoming", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/qc/incoming/use.incoming")>()),
+    ...(await import("./incoming-hooks.stub")),
+}));
 
 import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 
-const LIST_SEARCH = { tab: "active", page: 1, take: 25 } as const;
+const LIST_SEARCH = { tab: "production" } as const;
 const PENDING_ALERT = "Status penyimpanan pengiriman belum pasti.";
-const parsedDetail = (slug = "po-a") => ResponsePurchaseTrackingDetailSchema.parse(detail({ slug }));
+// BR37, BR38: Kirim shows on a finished item with shippable quantity.
+const finishedItem = () => trackingItem({ production: production({ actual_finish_date: "2026-11-10T00:00:00.000Z" }) });
+const parsedDetail = (slug = "po-a") => ResponsePurchaseTrackingDetailSchema.parse(detail({ slug, items: [finishedItem()] }));
 const emptyShipments = () => ResponsePurchaseTrackingShipmentListSchema.parse({ items: [], total: 0, page: 1, take: 10 });
 const emptyChanges = () => ResponsePurchaseTrackingChangeListSchema.parse({ items: [], total: 0, page: 1, take: 25 });
 const SAVED = { slug: "ship-new" };
@@ -74,7 +83,8 @@ beforeEach(() => {
     detailMock.mockImplementation(async (slug: string) => parsedDetail(slug));
     shipmentsMock.mockImplementation(async () => emptyShipments());
     changesMock.mockImplementation(async () => emptyChanges());
-    store = signInWith(WRITER_PERMISSIONS);
+    // BR36: a shipment is saved with a document, so the account holds the QC create keys.
+    store = signInWith(QC_WRITER_PERMISSIONS);
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 afterEach(() => vi.restoreAllMocks());
@@ -91,13 +101,27 @@ const detailKey = (poSlug = "po-a") => purchaseTrackingKeys.detail(trackingAuthS
 const refetchDetail = (poSlug = "po-a") => act(async () => { await queryClient.refetchQueries({ queryKey: detailKey(poSlug), exact: true }).catch(() => undefined); });
 const keyOf = (call: number) => (createShipmentMock.mock.calls[call]?.[1] as { payload: { idempotency_key: string } }).payload.idempotency_key;
 
+/** BR36: a new shipment is saved with a document and a destination warehouse. */
+function attachDocumentAndDestination() {
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(["x"], "sj.pdf", { type: "application/pdf" })] } });
+    fireEvent.click(screen.getByRole("combobox", { name: /Gudang tujuan/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Gudang RM A" }));
+}
+
+/** BR36: a saved shipment holds a document and a destination, so an edit of these tests needs neither again. */
+const savedShipmentWithDocument = () => shipment({
+    documents: [{ slug: "att-1", file_name: "sj-0123.pdf", document_type: "SURAT_JALAN", size: 2048, url: "https://files.test/sj-0123.pdf" }],
+    destination: { slug: "gudang-rm-a", name: "Gudang RM A" },
+});
+
 /** Opens the sheet, fills one quantity and saves: the create request stays in flight until the test settles it. */
 async function startSave(post: Deferred) {
     createShipmentMock.mockImplementationOnce(() => post.promise);
     await screen.findByRole("heading", { level: 1 });
-    fireEvent.click(await screen.findByRole("button", { name: "Tambah Pengiriman" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kirim Bahan A" }));
     await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
     fireEvent.change(screen.getByLabelText("Kuantitas Bahan A"), { target: { value: "5" } });
+    attachDocumentAndDestination();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(1));
 }
@@ -131,7 +155,7 @@ describe("H3: a send that is still running is held by the page", () => {
 
         await terminalReadAndBack();
 
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
         expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes(PENDING_ALERT))).toBe(true);
         expect(createShipmentMock).toHaveBeenCalledTimes(1);
 
@@ -149,7 +173,7 @@ describe("H3: a send that is still running is held by the page", () => {
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
         expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman disimpan." }]]);
         expect(store.get(errorAtom).message).toBe("");
-        await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole("button", { name: "Kirim Bahan A" })).toBeTruthy());
         expect(screen.queryByText(PENDING_ALERT)).toBeNull();
     });
 
@@ -159,11 +183,11 @@ describe("H3: a send that is still running is held by the page", () => {
         renderDetail();
         await startSave(post);
         await terminalReadAndBack();
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
 
         await act(async () => { post.resolve(SAVED); await post.promise; });
 
-        await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole("button", { name: "Kirim Bahan A" })).toBeTruthy());
         expect(screen.queryByText(PENDING_ALERT)).toBeNull();
         expect(createShipmentMock).toHaveBeenCalledTimes(1);
         expect(toastSpy.mock.calls).toEqual([[{ title: "PO Tracking", message: "Pengiriman disimpan." }]]);
@@ -188,7 +212,7 @@ describe("H3: a send that is still running is held by the page", () => {
         await act(async () => { post.resolve(SAVED); await post.promise; });
 
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
-        await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole("button", { name: "Kirim Bahan A" })).toBeTruthy());
     });
 
     test("a resend that is running cannot be discarded, also from a sheet that was reopened", async () => {
@@ -311,7 +335,7 @@ describe("H3: a send that is still running is held by the page", () => {
 
     test("R5-M4: a shipment read that fails with 404 while the detail is fine: the confirmed rejection is shown with a close action, and the page is free after it", async () => {
         shipmentsMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentListSchema.parse({ items: [shipment()], total: 1, page: 1, take: 10 }));
-        shipmentMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentSchema.parse(shipment()));
+        shipmentMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentSchema.parse(savedShipmentWithDocument()));
         const post = deferred();
         renderDetail();
         updateShipmentMock.mockImplementationOnce(() => post.promise);
@@ -336,7 +360,7 @@ describe("H3: a send that is still running is held by the page", () => {
         await waitFor(() => expect(screen.queryByText("Pengiriman tidak ditemukan atau akses dicabut")).toBeNull());
         expect(screen.queryByText(GENERIC_REJECTED_ALERT)).toBeNull();
         expect(screen.queryByText(PENDING_ALERT)).toBeNull();
-        expect(await screen.findByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy();
+        expect(await screen.findByRole("button", { name: "Kirim Bahan A" })).toBeTruthy();
         expect(updateShipmentMock).toHaveBeenCalledTimes(1);
     });
 
@@ -383,14 +407,14 @@ describe("H3: a send that is still running is held by the page", () => {
         await act(async () => { post.reject(VALIDATION_422()); await post.promise.catch(() => undefined); });
 
         // The page keeps the lock: no add action, and the failure is shown by the sheet that opens next.
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
         fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
         const sheet = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
         expect(await within(sheet).findByText("Kuantitas melebihi sisa")).toBeTruthy();
         expect((within(sheet).getByLabelText("Kuantitas Bahan A") as HTMLInputElement).value).toBe("5");
         fireEvent.click(within(sheet).getByRole("button", { name: "Batal" }));
         fireEvent.click(await screen.findByRole("button", { name: "Buang perubahan" }));
-        await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole("button", { name: "Kirim Bahan A" })).toBeTruthy());
         expect(createShipmentMock).toHaveBeenCalledTimes(1);
     });
 });
@@ -405,9 +429,10 @@ describe("R3: one command slot per PO page, compare-and-set by key", () => {
         view.rerender(page("po-b"));
         const postB = deferred();
         createShipmentMock.mockImplementationOnce(() => postB.promise);
-        fireEvent.click(await screen.findByRole("button", { name: "Tambah Pengiriman" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Bahan A" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
         fireEvent.change(screen.getByLabelText("Kuantitas Bahan A"), { target: { value: "7" } });
+        attachDocumentAndDestination();
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(2));
         const keyB = keyOf(1);
@@ -417,7 +442,7 @@ describe("R3: one command slot per PO page, compare-and-set by key", () => {
         await act(async () => { postA.resolve(SAVED); await postA.promise; });
         await terminalReadAndBack("po-b");
 
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
         expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes(PENDING_ALERT))).toBe(true);
         expect(createShipmentMock).toHaveBeenCalledTimes(2);
 
@@ -438,7 +463,7 @@ describe("R3: one command slot per PO page, compare-and-set by key", () => {
 
         // The session changes while A runs: the page drops A and its sheet. The new session starts its own save B.
         act(() => store.set(beginActAsAtom, {
-            user: testUser(WRITER_PERMISSIONS, { id: "target" }),
+            user: testUser(QC_WRITER_PERMISSIONS, { id: "target" }),
             token: "act-as-token",
             session: {
                 target: { id: "123e4567-e89b-12d3-a456-426614174000", email: "target@test.local", name: "Target" },
@@ -449,9 +474,10 @@ describe("R3: one command slot per PO page, compare-and-set by key", () => {
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
         const postB = deferred();
         createShipmentMock.mockImplementationOnce(() => postB.promise);
-        fireEvent.click(await screen.findByRole("button", { name: "Tambah Pengiriman" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Bahan A" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
         fireEvent.change(screen.getByLabelText("Kuantitas Bahan A"), { target: { value: "7" } });
+        attachDocumentAndDestination();
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(2));
 
@@ -459,7 +485,7 @@ describe("R3: one command slot per PO page, compare-and-set by key", () => {
         await act(async () => { postA.reject(new ApiOutcomeUnknownError("identity", new Error("session changed"))); await postA.promise.catch(() => undefined); });
         await terminalReadAndBack();
 
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
         expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes(PENDING_ALERT))).toBe(true);
         expect(createShipmentMock).toHaveBeenCalledTimes(2);
     });
@@ -515,7 +541,7 @@ describe("R3: a resend result reaches the sheet that is mounted now", () => {
 
     test("REASON_REQUIRED of a running update resend unlocks the reopened edit with the draft and the message (R3-M1)", async () => {
         shipmentsMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentListSchema.parse({ items: [shipment()], total: 1, page: 1, take: 10 }));
-        shipmentMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentSchema.parse(shipment()));
+        shipmentMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentSchema.parse(savedShipmentWithDocument()));
         const post = deferred();
         renderDetail();
         updateShipmentMock.mockImplementationOnce(() => post.promise);

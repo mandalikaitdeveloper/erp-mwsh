@@ -168,7 +168,7 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
                         placeholder="Pilih gudang tujuan"
                         isLoading={warehouses.isLoading}
                         error={warehouses.isError ? { message: WAREHOUSE_OPTIONS_ERROR } : form.formState.errors.destination_warehouse_slug}
-                        description={warehouses.emptyMessage ?? "Wajib diisi jika ada dokumen."}
+                        description={warehouses.emptyMessage ?? "Wajib diisi."}
                     />
                     {warehouses.isError && (
                         <Button type="button" variant="outline" size="sm" className="-mt-2 self-start" onClick={warehouses.retry}>

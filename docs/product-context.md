@@ -74,6 +74,7 @@ middleware, dan test yang relevan tersedia.
 | Bayar Lunas | Tombol di dialog `Catat Pembayaran` yang mengisi nominal dengan sisa pembayaran PO; simpan menutup semua termin terbuka. |
 | Estimasi Selesai (PO) | Tanggal PO + lead time terkecil ("Lead (hari)" supplier di RM) dari item PO; tampil di tab `Terbuka` daftar PO. "LT belum diisi" bila tidak ada lead time 1 hari atau lebih (`docs/modules/purchase/termin-tracking/`). |
 | Cek Produksi | Badge di PO Tracking untuk item yang produksinya dimulai otomatis oleh pembayaran pertama; hilang setelah Purchasing menyimpan progres produksi. |
+| PO Delivery | Daftar pengiriman PO, satu baris per pengiriman (tab `Dalam Perjalanan` dan `Semua`); ETA = tanggal kirim + lama pengiriman (hari) (`docs/modules/purchase/termin-tracking/`). |
 
 ## Domain Boundaries And Source Of Truth
 
