@@ -2,8 +2,8 @@
 
 Date: 2026-12-12 · Branch: `feature/purchase-termin-tracking-s2` · Plan: [2026-12-11-termin-tracking-s2-s3](../plans/2026-12-11-termin-tracking-s2-s3.md)
 Modules: [purchase/termin-tracking](../modules/purchase/termin-tracking/README.md), [purchase/tracking](../modules/purchase/tracking/README.md)
-Head commit: `9e39bf38e` (final code; later commits add records only) · Team mode: team · QA holder: Mikael
-Result: PENDING (live QA) · Sign-off: pending
+Head commit: `cc438ae35` (final code; later commits add records only) · Team mode: team · QA holder: Mikael
+Result: PASS · Sign-off: Mikael (QA), 2026-12-12
 
 ## Environment
 
@@ -39,7 +39,7 @@ One case per AC clause (L268). Every automated case below ran green on the branc
 | BB14 | AC23 | main | Migration: planned 2027-01-01 to 2027-01-31 | 30 days; dates unchanged | As expected | PASS | `T/migration/tracking-days.migration.test.ts` → "AC23: planned 2027-01-01 to 2027-01-31 gives 30 days and keeps both dates", "every backfilled row still passes every CHECK on a no-op update" |
 | BB15 | BR19 | boundary | Legacy row (days null, finish stored) saved without date change | Finish kept | As expected | PASS | `T/.../tracking.write.test.ts` → "BR19: a legacy row (days null, finish stored) keeps its finish when the request leaves its dates" |
 | BB16 | AC24 | negative | Cancel the first payment | Production rows keep their values | As expected | PASS | `T/.../payment.auto-start.test.ts` → "AC24 and BR20: cancelling the first payment keeps the production rows" |
-| BB17 | AC35 | main (screen) | Holder of the three keys records a payment | Banner with link to the PO Tracking detail | As expected | PASS | `W/purchase/po/components/po-detail-payment-banner.test.tsx`; `W/.../payment-saved-banner.test.tsx` → "AC35: a holder of the three keys sees the text and a link to the PO Tracking detail of the PO"; live L2, L3 |
+| BB17 | AC35 | main (screen) | Holder of the three keys records a payment | Banner with link to the PO Tracking detail, inside the card `Termin Pembayaran` (Q3) | As expected | PASS | `W/purchase/po/components/po-detail-payment-banner.test.tsx`; `W/.../payment-saved-banner.test.tsx` → "AC35: a holder of the three keys sees the text and a link to the PO Tracking detail of the PO"; live L2, L3 |
 | BB18 | AC35 | permission | User without tracking write | No banner | As expected | PASS | `W/.../po-detail-payment-banner.test.tsx` (no tracking write case); live L6 |
 | BB19 | A20 | negative | `RECEIVED` PO | No banner | As expected | PASS | `W/.../payment-saved-banner.test.tsx` → "A20: no banner for a RECEIVED PO, because the payment starts no production" |
 | BB20 | AC36 | main | Auto-started item | Badge `Cek Produksi`; note in the dialog | As expected | PASS | `W/purchase/tracking/tracking-detail.test.tsx` → "AC36: an auto-started item shows the badge Cek Produksi, and the badge is gone after the production save"; `W/.../tracking-production-dialog.test.tsx` → "shows the note with the payment date while check_required is true"; live L3, L4 |
@@ -85,10 +85,10 @@ screenshots and re-ran L2 and L1 (narrow) itself after the Q3 and Q4 fixes. Scre
 | be | `docs/reviews/2026-12-11-termin-tracking-s2-be-security.md` | 0 (BE-SEC-01, -05 fixed; -02, -03, -04 low, risk accepted) | PASS |
 | fe | `docs/reviews/2026-12-11-termin-tracking-s2-fe-security.md` | 0 (F1 low rejected for the frontend with evidence) | PASS |
 
-`bun run check:security -- --base <merge-base> --head HEAD`: `security-quality: PASS (93 changed files, 2 security scope(s))` on the O7 baseline (`230199830`).
+`bun run check:security -- --base <merge-base> --head HEAD`: `security-quality: PASS (93 changed files, 2 security scope(s))` on the final verify (`cc438ae35`, 104 changed files).
 
 CODE review (another model family): `codex:gpt-6-luna` medium. Track fe: round 2 APPROVED (`docs/reviews/2026-12-12-termin-tracking-s2-code-fe-r2.md`).
-Track be: round 2 APPROVED (`docs/reviews/2026-12-12-termin-tracking-s2-code-be-r2.md`). Whole branch: see `docs/reviews/2026-12-12-termin-tracking-s2-code-branch-r*.md`.
+Track be: round 2 APPROVED (`docs/reviews/2026-12-12-termin-tracking-s2-code-be-r2.md`). Whole branch: round 4 APPROVED at `cc438ae35` (`docs/reviews/2026-12-12-termin-tracking-s2-code-branch-r4.md`).
 
 ## Findings
 
@@ -101,8 +101,8 @@ Track be: round 2 APPROVED (`docs/reviews/2026-12-12-termin-tracking-s2-code-be-
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS.
-- [ ] No high or medium finding is open.
-- [ ] No password, token, cookie, or reset link appears in the evidence.
+- [x] Every BB and WB row is PASS.
+- [x] No high or medium finding is open (Q3 fixed; Q1 is a rollout prerequisite).
+- [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending.
+QA sign-off: Mikael (QA), 2026-12-12.
