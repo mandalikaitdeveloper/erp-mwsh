@@ -101,6 +101,16 @@ Rerun after the S2 merge and Amendment S3-A (head `309dbbf3b`; the QA clone got 
 | R9 | Amendment S3-C, desktop 1440, production build, full flow from a WO: unit FP Import Oktober 2026 signed, 36 WO approved in bulk, signed `Diketahui` (DIRILIS), `Tambah ke PO` → draft → USD, terms 30/70 → `Ajukan Persetujuan` → approved by a second account → POI20261031001 `Dipesan`; payment; 30 days; `Tandai Selesai` | Header without `Tambah Pengiriman`; item row `SIAP KIRIM` | As expected | PASS |
 | R10 | Edit the shipment saved before S3-C without a document; `Simpan` without a file; then a Packing List PDF and GRM Manukan | "Lampirkan minimal 1 dokumen untuk dikirim ke QC." and "Gudang tujuan wajib dipilih"; then stored, card "Di QC", `QCI-202612-00001` | As expected | PASS |
 | R11 | QC Incoming `Terima Fisik` (SJ number, SJ date, Surat Jalan file, 5000) | `RCV-202612-000001`; tracking card `TIBA`, ATA 12 Des 2026, "Lebih cepat 35 hari"; PO Delivery `Semua` row the same | As expected | PASS |
+| R12 | Final build (`408a31099` code), live full flow, unit FP Import November 2026: `Tandatangani` (pian) | Unit DIAJUKAN | As expected | PASS |
+| R13 | Kebutuhan WO November 2026: select all per page → `Setujui N WO` (86 of 86) → `Tandatangani (Diketahui)` | DIRILIS | As expected | PASS |
+| R14 | WO STICKER PLAT 120ML MR. FANTASTIC EXT → `Tambah ke PO` → existing draft of SHENZEN KINGGUAND (CNY) → terms 30/70 with due dates → `Ajukan Persetujuan` | MENUNGGU PERSETUJUAN; the WO 1100 merged into the existing draft line (1100 manual + 1100 WO = 2200, allocation 1100) | As expected (merge by supplier and currency, existing design) | PASS |
+| R15 | Approver (purchase-staff) `/purchase/po/approvals` → `Setujui PO` | "PO Disetujui … POI20261120001 berhasil diterbitkan.", DIPESAN | As expected | PASS |
+| R16 | pian `Catat Pembayaran` ¥30.797,00 (term 1 + half of term 2) | "Pembayaran tercatat. Cek PO Tracking produksi."; banner `Buka PO Tracking` | As expected | PASS |
+| R17 | Tracking detail before finish; then 30 days, `Simpan`, `Tandai Selesai` | No header `Tambah Pengiriman`, no `Kirim`; after: SIAP KIRIM, ETA 11 Jan 2027, "Lebih cepat 30 hari", `Kirim` beside `Ubah progres` only on that item | As expected | PASS |
+| R18 | `Kirim` → sheet: "Hari ini (12/12/2026)", qty 2200 filled, 35 days → ETA 16/01/2027; `Simpan` without a document | "Lampirkan minimal 1 dokumen untuk dikirim ke QC.", "Gudang tujuan wajib dipilih"; nothing sent | As expected | PASS |
+| R19 | Attach a Packing List PDF, GRM Manukan, `Simpan` | "Di QC" done, `QCI-202612-00002`; `Kirim` gone (nothing left to ship) | As expected | PASS |
+| R20 | QC `Terima Fisik` (SJ-QA-002, SJ date, Surat Jalan file) | `RCV-202612-000002`; tracking ATA 12 Des 2026, "Lebih cepat 35 hari", TIBA; PO Delivery `Semua` the same | As expected | PASS |
+| R21 | purchase-staff bell | "Pembayaran tercatat, cek PO Tracking produksi · POI20261120001 · ¥30.797,00"; click opens `/purchase/tracking/po-454653a5-1b2` | As expected | PASS |
 
 ## White box
 
@@ -139,6 +149,9 @@ Track fe: round 2 APPROVED. Whole branch: round 2b APPROVED at `e12d0b886`; roun
 | Q5 | info (rollout prerequisite) | live R10 | BR36 needs the document keys (PO category `receive` + `qc:incoming:create`) for every shipment save; Purchasing roles without them see no `Kirim` | user (RBAC administrator) | rollout note |
 | Q6 | low (pre-existing, out of scope) | live R11 | After `Terima Fisik` the item progress shows "Diterima 5.000" while the lot is still "Belum dihitung"; behavior of shipment-arrival, not of this slice | - | reported to the user |
 | Q7 | info (environment) | dry run | The preview `.env` S3 key is refused by the provider; the preview used a local MinIO bucket, so no file reached the shared bucket | orchestrator | environment only |
+| Q8 | low (pre-existing, out of scope) | live R14 | The toast link `Lihat draft` after `Tambah ke PO` opens the PO list, not the draft; this slice does not touch the candidates screen | - | reported to the user |
+| Q9 | info (design question) | live R18 | The shipment sheet keeps the optional `Nomor SJ` and `Tanggal SJ` (a calendar) of shipment-arrival BR1; `Terima Fisik` asks them again when empty. Not part of BR35 (tracking dates); the user decides whether SJ data belongs only to QC | user | open question |
+| Q10 | info | live R20 | The PO Tracking lists did not show the new PO on page 1 without a search (list order); the search found it | - | no change |
 
 ## Sign-off
 
