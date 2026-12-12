@@ -2,7 +2,7 @@
 
 Date: 2026-12-12 · Branch: `feature/purchase-termin-tracking-s3` · Plan: [2026-12-11-termin-tracking-s2-s3](../plans/2026-12-11-termin-tracking-s2-s3.md)
 Modules: [purchase/termin-tracking](../modules/purchase/termin-tracking/README.md), [purchase/tracking](../modules/purchase/tracking/README.md)
-Head commit: `7bd0c59b4` (final code: S3, the merge of S2, Amendments S3-A and S3-B; later commits add records only) · Team mode: team · QA holder: Mikael
+Head commit: see the plan ledger row `verify | S3-C final` (final code: S3, the merge of S2, Amendments S3-A, S3-B, S3-C; later commits add records only) · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: Mikael (QA), 2026-12-12
 
 ## Environment
@@ -63,6 +63,16 @@ One case per AC clause (L268). Every automated case below ran green on the branc
 | BB36 | AC53 | main | Add a shipment on 2027-03-01 with 35 days; edit the days later | Ship date 2027-03-01, ETA 2027-04-05; the edit keeps the ship date | As expected | PASS | `T/.../tracking.server-dates.test.ts` → "AC53: …"; `W/.../tracking-shipment-sheet.test.tsx` → "AC53: the ship date is today as text …"; live R8 |
 | BB37 | AC53 | boundary | Save at 2027-03-01T17:30Z (2027-03-02 WIB) | Ship date and ETA by the Jakarta day | As expected | PASS | `T/.../tracking.server-dates.test.ts` (UTC vs Jakarta cases) |
 | BB38 | BR35 | negative | Saved legacy shipment without a ship date | No `Lama Pengiriman` input; text "Pengiriman lama tanpa tanggal kirim …"; no `transit_days` sent | As expected | PASS | `W/.../tracking-shipment-sheet.test.tsx`, `W/.../tracking-form.test.ts` (`shipmentTransitDaysAvailable`); `T/.../tracking.shipment-days.test.ts` → "days on a legacy shipment without a ship date answer 422 …" |
+| BB39 | AC54 | negative | New shipment without a document (and without a destination) | 422 at `documents` "Lampirkan minimal 1 dokumen untuk dikirim ke QC." (and at `destination_warehouse_slug`); nothing stored; the sheet shows the field message before any request | As expected | PASS | `T/purchase/tracking/tracking.shipment-documents.test.ts` → "AC54: a create without a document answers 422 …"; `W/.../tracking-shipment-sheet.test.tsx` → "AC54: a save without a document shows the field message …"; live R10 |
+| BB40 | AC54 | main | One document and a destination | Shipment and QC incoming `AWAITING_RECEIPT` stored | As expected | PASS | `T/.../tracking.shipment-documents.test.ts` → "AC54: with one document and a destination …"; live R10 (`QCI-202612-00001`) |
+| BB41 | AC55 | negative | Legacy shipment without a document: edit without one | 422 at `documents`, revision kept | As expected | PASS | `T/.../tracking.shipment-documents.test.ts` → "AC55: a legacy shipment without a document answers 422 …"; `W/.../tracking-form.test.ts` → "AC55: …" |
+| BB41a | AC55 | main | Same shipment: attach one document and save | Stored; QC incoming created | As expected | PASS | `T/.../tracking.shipment-documents.test.ts` → "AC55: after attaching a document the edit is stored …"; live R10 |
+| BB41b | AC55 | boundary | Received legacy shipment without a document: edit a reference or note | Stored (BR6 exemption) | As expected | PASS | `T/.../tracking.shipment-documents.test.ts` → "BR36 does not apply after Terima Fisik …" |
+| BB42 | AC56 | negative | New shipment with item B in production (and an item without a production row); local and import PO | 422 at B "Produksi item ini belum selesai."; nothing stored | As expected | PASS | `T/.../tracking.shipment-documents.test.ts` (BR37 describe, "AC56 on an import PO …") |
+| BB42a | AC56 | main | New shipment with only finished item A | Stored | As expected | PASS | `T/.../tracking.shipment-documents.test.ts` → "AC56: a shipment with only A is stored …" |
+| BB43 | AC57 | main | Stored quantity of an unfinished item; edit the note only | Stored | As expected | PASS | `T/.../tracking.shipment-documents.test.ts` → "AC57: …" (note edit) |
+| BB43a | AC57 | negative | Same shipment: raise the quantity 100 → 120 | 422 at the item | As expected | PASS | `T/.../tracking.shipment-documents.test.ts` → "AC57: …" (raise) |
+| BB44 | AC58 | screen | Item A finished with shippable qty, B in production | `Kirim` only on A beside `Ubah progres`; no header `Tambah Pengiriman`; `Kirim` opens the sheet with A at its shippable qty; without the document keys no `Kirim` | As expected | PASS | `W/.../tracking-detail.test.tsx` → "AC58 …" (three cases), "S3-C review, BR36: Kirim needs the document keys …"; live R9 |
 
 ## Live browser QA (2026-12-12)
 
@@ -88,6 +98,19 @@ Rerun after the S2 merge and Amendment S3-A (head `309dbbf3b`; the QA clone got 
 | R6 | Save 30 days, then `Tandai Selesai` | Row `SIAP KIRIM`, "Aktual: 12 Des 2026 – 12 Des 2026", "Lebih cepat 30 hari" | As expected | PASS |
 | R7 | `Batalkan Selesai` | Row `DIPRODUKSI SUPPLIER`, actual finish "—" | As expected | PASS |
 | R8 | `Tambah Pengiriman`, type 35 | `Tanggal Kirim` "Hari ini (12/12/2026)" as text; ETA 16/01/2027; no calendar | As expected | PASS |
+| R9 | Amendment S3-C, desktop 1440, production build, full flow from a WO: unit FP Import Oktober 2026 signed, 36 WO approved in bulk, signed `Diketahui` (DIRILIS), `Tambah ke PO` → draft → USD, terms 30/70 → `Ajukan Persetujuan` → approved by a second account → POI20261031001 `Dipesan`; payment; 30 days; `Tandai Selesai` | Header without `Tambah Pengiriman`; item row `SIAP KIRIM` | As expected | PASS |
+| R10 | Edit the shipment saved before S3-C without a document; `Simpan` without a file; then a Packing List PDF and GRM Manukan | "Lampirkan minimal 1 dokumen untuk dikirim ke QC." and "Gudang tujuan wajib dipilih"; then stored, card "Di QC", `QCI-202612-00001` | As expected | PASS |
+| R11 | QC Incoming `Terima Fisik` (SJ number, SJ date, Surat Jalan file, 5000) | `RCV-202612-000001`; tracking card `TIBA`, ATA 12 Des 2026, "Lebih cepat 35 hari"; PO Delivery `Semua` row the same | As expected | PASS |
+| R12 | Final build (`408a31099` code), live full flow, unit FP Import November 2026: `Tandatangani` (pian) | Unit DIAJUKAN | As expected | PASS |
+| R13 | Kebutuhan WO November 2026: select all per page → `Setujui N WO` (86 of 86) → `Tandatangani (Diketahui)` | DIRILIS | As expected | PASS |
+| R14 | WO STICKER PLAT 120ML MR. FANTASTIC EXT → `Tambah ke PO` → existing draft of SHENZEN KINGGUAND (CNY) → terms 30/70 with due dates → `Ajukan Persetujuan` | MENUNGGU PERSETUJUAN; the WO 1100 merged into the existing draft line (1100 manual + 1100 WO = 2200, allocation 1100) | As expected (merge by supplier and currency, existing design) | PASS |
+| R15 | Approver (purchase-staff) `/purchase/po/approvals` → `Setujui PO` | "PO Disetujui … POI20261120001 berhasil diterbitkan.", DIPESAN | As expected | PASS |
+| R16 | pian `Catat Pembayaran` ¥30.797,00 (term 1 + half of term 2) | "Pembayaran tercatat. Cek PO Tracking produksi."; banner `Buka PO Tracking` | As expected | PASS |
+| R17 | Tracking detail before finish; then 30 days, `Simpan`, `Tandai Selesai` | No header `Tambah Pengiriman`, no `Kirim`; after: SIAP KIRIM, ETA 11 Jan 2027, "Lebih cepat 30 hari", `Kirim` beside `Ubah progres` only on that item | As expected | PASS |
+| R18 | `Kirim` → sheet: "Hari ini (12/12/2026)", qty 2200 filled, 35 days → ETA 16/01/2027; `Simpan` without a document | "Lampirkan minimal 1 dokumen untuk dikirim ke QC.", "Gudang tujuan wajib dipilih"; nothing sent | As expected | PASS |
+| R19 | Attach a Packing List PDF, GRM Manukan, `Simpan` | "Di QC" done, `QCI-202612-00002`; `Kirim` gone (nothing left to ship) | As expected | PASS |
+| R20 | QC `Terima Fisik` (SJ-QA-002, SJ date, Surat Jalan file) | `RCV-202612-000002`; tracking ATA 12 Des 2026, "Lebih cepat 35 hari", TIBA; PO Delivery `Semua` the same | As expected | PASS |
+| R21 | purchase-staff bell | "Pembayaran tercatat, cek PO Tracking produksi · POI20261120001 · ¥30.797,00"; click opens `/purchase/tracking/po-454653a5-1b2` | As expected | PASS |
 
 ## White box
 
@@ -103,6 +126,7 @@ Rerun after the S2 merge and Amendment S3-A (head `309dbbf3b`; the QA clone got 
 | WB8 | BR33, BR34 | `packages/shared/src/purchase/tracking/tracking-arrival.ts` (`purchaseTrackingArrival`); `tracking.service.ts` (`listProductionItems`, `listDeliveries` fill `finish_*`, `arrival_*`); web labels in `tracking.labels.ts`, list cells, item table, shipment card | ATA − ETA; 0 / > 0 / < 0; null without either date; legacy ETA counts; `late_days` unchanged | BB25–BB30 | PASS | Amendment S3-A |
 | WB9 | N8 merge | merge `8d6b84824` (conflict resolutions; `tracking.service.ts` row now carries `production_days`, `check_required`) | both slices' behavior kept | CODE branch r3 a1; api 465, web 1091 after the merge | PASS | |
 | WB10 | BR35 | `tracking.service.ts` (`runSetProduction`, `runCreateShipment`, `runUpdateShipment`); shared production and shipment requests; `tracking-form.schema.ts` (`shipmentTransitDaysAvailable`), production dialog, shipment sheet | server start, `finished` true/false/absent with stage, ship date before the document checks, Jakarta day, `finished` in the request hash | BB31–BB38 | PASS | CODE r4 b APPROVED, r4 f F1 fixed (r5) |
+| WB11 | BR36–BR38 | `tracking.service.ts` (`assertDocumentFields`, `assertProductionFinished`, precheck before upload, BR6 skip); `tracking-access.ts` (`canSend`); item table `Kirim`; shipment sheet | guards before any file write and inside the lock; new or raised items only; received shipments exempt | BB39–BB44 | PASS | CODE r6 b APPROVED; r6 f F1 fixed (r7) |
 
 ## Security review
 
@@ -122,6 +146,12 @@ Track fe: round 2 APPROVED. Whole branch: round 2b APPROVED at `e12d0b886`; roun
 | Q2 | low (pre-existing) | live L7 | The denial screen of a tracking route shows the breadcrumb "ERP ERP"; the existing `/purchase/tracking` shows the same on `main`, so it is not from this slice | - | reported to the user; not changed here |
 | Q4 | low (environment) | final verify | 8 API benchmark tests failed: the worktree `.env` used `REDIS_DB=4`, equal to a parallel worker index; moved to 14, the suite passed 10091/10091 (L534) | orchestrator | fixed (environment only) |
 | Q3 | info | live L4 | In dev mode the TanStack Devtools button covers `Simpan` of the shipment sheet at the narrow pane width; the production build has no Devtools | - | no change |
+| Q5 | info (rollout prerequisite) | live R10 | BR36 needs the document keys (PO category `receive` + `qc:incoming:create`) for every shipment save; Purchasing roles without them see no `Kirim` | user (RBAC administrator) | rollout note |
+| Q6 | low (pre-existing, out of scope) | live R11 | After `Terima Fisik` the item progress shows "Diterima 5.000" while the lot is still "Belum dihitung"; behavior of shipment-arrival, not of this slice | - | reported to the user |
+| Q7 | info (environment) | dry run | The preview `.env` S3 key is refused by the provider; the preview used a local MinIO bucket, so no file reached the shared bucket | orchestrator | environment only |
+| Q8 | none (not reproduced) | live R14 | Reported by the live run: the toast link `Lihat draft` opened the PO list. Recheck 2026-12-12: the link `href` is `/purchase/po/<draft slug>` and a click opens the draft (`DRAFT PO-CDB5AC12-276`). The toast closes after 4 s, so a late click misses the link; that is the likely cause of the report | - | closed, no change |
+| Q9 | info (decided) | live R18 | `Nomor SJ` and `Tanggal SJ` stay optional in the shipment sheet; `Terima Fisik` asks them when empty. User 2026-12-12: "bisa diisi purchase atau QC saja" — either Purchasing or QC fills them; current behavior kept | user | closed, no change |
+| Q10 | info | live R20 | The PO Tracking lists did not show the new PO on page 1 without a search (list order); the search found it | - | no change |
 
 ## Sign-off
 
