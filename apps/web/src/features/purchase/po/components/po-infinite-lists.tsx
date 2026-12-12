@@ -78,7 +78,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, renderToo
             </div>
             <div className="grid gap-3 lg:hidden">
                 {rows.map((po) => (
-                    <PurchaseOrderListCard key={po.slug} po={po} />
+                    <PurchaseOrderListCard key={po.slug} po={po} showEstimate={query.scope === "open"} />
                 ))}
                 <CardListLoadMore loadMore={loadMore} loaded={rows.length} />
             </div>
