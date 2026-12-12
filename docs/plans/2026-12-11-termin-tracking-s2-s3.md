@@ -198,5 +198,5 @@ Filled by `github-tracking` after the approval.
 | self-review FE | T15 | Mikael (claude:sonnet) | cc438ae35 | frontend-security-review checklist; evidence Status PASS; po/components 659 pass | pass | hand-off at the merges into `-s2` |
 | self-review ARC | T29 | orchestrator (ARC) | eb1c5b08c | every S2 doc status matches the merged code | pass | - |
 | verify | final S2 (branch-finish §2) | orchestrator | cc438ae35 | check:bun, shared gate, api build, api gate, api test (parallel), test:migration 602 pass, parity --strict, web gate, test:ui 4063 pass, web build, check:security PASS (104 files, 2 scopes) | pass | `/tmp/purchase-termin-tracking-s2s4/verify-s2-final/` |
-| self-review QA | T32 | Mikael (QA) | this QA commit | `docs/qa/README.md` checklist: a BB row per AC clause (AC16–AC24, AC35, AC36, AC42), a WB row per BR (BR14–BR20, BR29, BR30), evidence check, no credential | pass | QA final review next |
+| self-review QA | T32 | Mikael (QA) | a94b7c057 | `docs/qa/README.md` checklist: a BB row per AC clause (AC16–AC24, AC35, AC36, AC42), a WB row per BR (BR14–BR20, BR29, BR30), evidence check, no credential | pass | QA final review next |
 
