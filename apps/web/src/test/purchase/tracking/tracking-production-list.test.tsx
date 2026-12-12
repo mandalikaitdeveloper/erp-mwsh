@@ -155,6 +155,25 @@ describe("PO Tracking tab Produksi: timeline status (BR21, AC25)", () => {
         expect(pill.className).toContain(tone);
     });
 
+    // AC46 (BR33): one case per outcome of the finish status in the Status Timeline cell.
+    test.each([
+        ["ATA 2027-04-07 for ETA 04-04", "LATE", 3, "Selesai · Terlambat 3 hari", "bg-warning/10"],
+        ["ATA 2027-04-01 for ETA 04-04", "EARLY", -3, "Selesai · Lebih cepat 3 hari", "bg-success/10"],
+        ["ATA 2027-04-04 for ETA 04-04", "ON_TIME", 0, "Selesai · Tepat waktu", "bg-success/10"],
+    ])("AC46: %s shows %s", (_name, finishStatus, deviation, text, tone) => {
+        feed = feedOf(parseList([productionItem({ timeline_status: "FINISHED", days_left: null, finish_status: finishStatus, finish_deviation_days: deviation })]));
+        view();
+        expect(screen.getByText(text).className).toContain(tone);
+        expect(screen.queryByText("Selesai")).toBeNull();
+    });
+
+    test("AC46: a finished row without a finish status (no ETA or no ATA) shows only Selesai", () => {
+        feed = feedOf(parseList([productionItem({ timeline_status: "FINISHED", days_left: null, finish_status: null, finish_deviation_days: null })]));
+        view();
+        expect(screen.getByText("Selesai").className).toContain("bg-success/10");
+        expect(screen.queryByText(/Selesai ·/)).toBeNull();
+    });
+
     test("shows the days left, negative when late (AC25: -1 on 2027-04-01)", () => {
         feed = feedOf(parseList([productionItem({ timeline_status: "OVERDUE", days_left: -1 })]));
         view();

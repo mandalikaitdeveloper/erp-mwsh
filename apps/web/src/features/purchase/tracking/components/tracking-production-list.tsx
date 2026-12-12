@@ -11,7 +11,7 @@ import { TRACKING_WRITE } from "../tracking-access";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingNumericDate, formatTrackingQuantity } from "../tracking-format";
 import { trackingProductionQuery, type TrackingListSearch } from "../tracking-search";
-import { TRACKING_CHECK_PRODUCTION_LABEL, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, TRACKING_TIMELINE_STATUS } from "../tracking.labels";
+import { TRACKING_ARRIVAL_TONE, TRACKING_CHECK_PRODUCTION_LABEL, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, TRACKING_TIMELINE_STATUS, trackingArrivalLabel } from "../tracking.labels";
 import { useTrackingDetail, useTrackingProductionFeed } from "../use.tracking";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingFeedState } from "./tracking-feed-state";
@@ -118,8 +118,14 @@ export function TrackingProductionList({ search, filtered }: TrackingProductionL
                 cell: ({ row }) => {
                     const status = row.original.timeline_status;
                     if (status === null) return <span className="text-sm text-muted-foreground">{EMPTY_CELL}</span>;
-                    const { label, tone } = TRACKING_TIMELINE_STATUS[status];
-                    return <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[tone]}`}>{label}</span>;
+                    const timeline = TRACKING_TIMELINE_STATUS[status];
+                    // A finished item adds the finish status (BR33): "Selesai · Terlambat 3 hari". Its tone follows the deviation.
+                    const finish = row.original.finish_status;
+                    if (status === "FINISHED" && finish != null) {
+                        const text = `${timeline.label} · ${trackingArrivalLabel(finish, row.original.finish_deviation_days ?? 0)}`;
+                        return <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[finish]]}`}>{text}</span>;
+                    }
+                    return <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[timeline.tone]}`}>{timeline.label}</span>;
                 },
             },
             { id: "days_left", header: "Sisa Hari", meta: RIGHT, cell: ({ row }) => <span className="text-sm">{row.original.days_left ?? EMPTY_CELL}</span> },

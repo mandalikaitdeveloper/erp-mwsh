@@ -72,6 +72,41 @@ describe("shipment cards without Tandai Tiba (BR9, AC13)", () => {
     });
 });
 
+describe("shipment card arrival status (AC47, BR34)", () => {
+    // The card computes the status from the detail dates: ETA 2027-04-05 against the ATA.
+    const arriving = (ata: string | null) =>
+        parse({ slug: "ship-x", reference: "SJ-X", shipped_on: "2027-03-01T00:00:00.000Z", eta_date: "2027-04-05T00:00:00.000Z", transit_days: 35, arrived_on: ata, is_received: ata !== null });
+    const ketepatan = () => within(screen.getByRole("article", { name: "Pengiriman SJ-X" })).getByText("Ketepatan").nextElementSibling as HTMLElement;
+
+    test.each([
+        ["arrival 2027-04-08", "2027-04-08T00:00:00.000Z", "Terlambat 3 hari", "bg-warning/10"],
+        ["arrival 2027-04-03", "2027-04-03T00:00:00.000Z", "Lebih cepat 2 hari", "bg-success/10"],
+        ["arrival 2027-04-05", "2027-04-05T00:00:00.000Z", "Tepat waktu", "bg-success/10"],
+    ])("AC47: %s shows %s", (_name, ata, text, tone) => {
+        shipmentsData = { items: [arriving(ata)], total: 1, page: 1, take: 10 };
+        view(WITH_QC);
+        expect(within(ketepatan()).getByText(text).className).toContain(tone);
+    });
+
+    test("AC47: a shipment without an ATA shows -", () => {
+        shipmentsData = { items: [arriving(null)], total: 1, page: 1, take: 10 };
+        view(WITH_QC);
+        expect(ketepatan().textContent).toBe("-");
+    });
+
+    test("AC48: a legacy shipment (ETA, no transit days) arrived one day earlier shows Lebih cepat 1 hari", () => {
+        shipmentsData = { items: [parse({ slug: "ship-x", reference: "SJ-X", transit_days: null, shipped_on: "2027-01-01T00:00:00.000Z", eta_date: "2027-01-11T00:00:00.000Z", arrived_on: "2027-01-10T00:00:00.000Z", is_received: true })], total: 1, page: 1, take: 10 };
+        view(WITH_QC);
+        expect(ketepatan().textContent).toBe("Lebih cepat 1 hari");
+    });
+
+    test("a shipment without an ETA shows - even with an ATA", () => {
+        shipmentsData = { items: [parse({ slug: "ship-x", reference: "SJ-X", eta_date: null, missing_eta: true, arrived_on: "2027-04-05T00:00:00.000Z", is_received: true })], total: 1, page: 1, take: 10 };
+        view(WITH_QC);
+        expect(ketepatan().textContent).toBe("-");
+    });
+});
+
 describe("shipment card steps and ATA (AC2, AC21)", () => {
     test("a shipped shipment without an incoming shows Dibuat and Dikirim done, Di QC and Tiba pending", () => {
         shipmentsData = { items: [OPEN], total: 1, page: 1, take: 10 };

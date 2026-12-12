@@ -1,3 +1,4 @@
+import { purchaseTrackingArrival, type PurchaseTrackingArrival } from "@erp/shared/purchase/tracking/tracking-arrival";
 import { formatQuantity } from "@/lib/utils";
 
 // Business dates are calendar days stored at UTC midnight: read them in UTC so they never shift a day.
@@ -25,6 +26,15 @@ export const formatDayText = (value: string | null): string => {
     if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== value) return "—";
     return `${match[3]}/${match[2]}/${match[1]}`;
 };
+
+/**
+ * Finish or arrival status of the detail data (BR33, BR34): the shared function on the day of an ETA and an ATA (business
+ * dates at UTC midnight). Null without either date; the detail response does not change.
+ */
+export function arrivalOfDates(eta: Date | null | undefined, ata: Date | null | undefined): PurchaseTrackingArrival | null {
+    const day = (date: Date | null | undefined) => (date ? date.toISOString().slice(0, 10) : null);
+    return purchaseTrackingArrival(day(eta), day(ata));
+}
 
 export const UNAVAILABLE = "Tidak tersedia";
 
