@@ -284,3 +284,4 @@ Filled by `github-tracking` after the approval.
 | verify | S3-C final | orchestrator | 67e970c31 | web gate, web test:ui (full) | gate 4879 + 11, ui 4177, exit 0; api unchanged since f7e4ff35a | pass |
 | docs | T60 | orchestrator | a5c6a67a9 | `postman:validate` | BR36–BR38 implemented; shipment-arrival BR2/BR3 superseded note; tracking ui note | pass |
 | qa | T61 | orchestrator (QA) | this commit | live full flow R9–R11 (WO → QC Terima Fisik) | BB39–BB44, WB11 PASS; Q5–Q7 | `docs/qa/2026-12-12-termin-tracking-s3.md` |
+| review-QA final S3 | r4–r5 (S3-C) | codex:gpt-6-luna medium (cli) | 1aecc786b, 30a511c62 | saved diffs | r4 REVISE (F1–F3 medium, L268 rows per clause), r5 APPROVED | `docs/reviews/2026-12-12-termin-tracking-s3-qa-final-r{4,5}.md` |
