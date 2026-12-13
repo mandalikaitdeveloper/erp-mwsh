@@ -134,29 +134,12 @@ export type TrackingDetailSearch = Omit<TrackingListSearch, "tab"> & {
     tab?: TrackingListTab | "active";
     page?: number;
     take?: number;
-    /** The origin when the detail was opened from PO Delivery. Only this one value exists: any other origin is dropped. */
-    from?: "delivery";
-    /** The tab of PO Delivery to return to. */
-    deliveryTab?: TrackingDeliverySearch["tab"];
 };
 
+/** An old link with `from=delivery` (before the PO Delivery detail page) keeps working: the key is dropped and the back link goes to PO Tracking. */
 export function parseTrackingDetailSearch(search: unknown): TrackingDetailSearch {
     const record = recordOf(search);
-    const list: TrackingDetailSearch = parseTrackingListSearch(record.tab === "active" ? { ...record, tab: "production" } : record);
-    // The origin is a fixed word, never a path: the back link picks one of two known routes, so it cannot be an open redirect.
-    if (record.from !== "delivery") return list;
-    return { ...list, from: "delivery", deliveryTab: parseDeliverySearch({ tab: record.deliveryTab }).tab };
-}
-
-/** The PO Delivery search to go back to, or null when the detail was not opened from PO Delivery. */
-export function deliveryOriginOf(parsed: TrackingDetailSearch): TrackingDeliverySearch | null {
-    if (parsed.from !== "delivery") return null;
-    return { tab: parsed.deliveryTab ?? "in_transit", ...(parsed.category ? { category: parsed.category } : {}), ...(parsed.search ? { search: parsed.search } : {}) };
-}
-
-/** The detail search that a PO Delivery row link sends: the origin with the tab, the category, and the search of the list. */
-export function trackingDetailSearchFromDelivery(search: TrackingDeliverySearch): TrackingDetailSearch {
-    return { from: "delivery", deliveryTab: search.tab, ...(search.category ? { category: search.category } : {}), ...(search.search ? { search: search.search } : {}) };
+    return parseTrackingListSearch(record.tab === "active" ? { ...record, tab: "production" } : record);
 }
 
 /** URL search of `/purchase/delivery/$poSlug`: the delivery list search of the visit, and the item whose shipment form opens. */

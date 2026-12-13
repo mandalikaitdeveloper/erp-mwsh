@@ -43,7 +43,7 @@ import {
 } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
-import { deliveryOriginOf, parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDeliveryDetailSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
+import { parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDeliveryDetailSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -166,15 +166,6 @@ export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingC
 export function useTrackingListSearch(parsed: TrackingDetailSearch): TrackingListSearch {
     const searchStr = useRouterState({ select: (state) => state.location.searchStr });
     return useMemo(() => withRawSearch(parseTrackingListSearch(parsed), searchStr), [parsed, searchStr]);
-}
-
-/** The PO Delivery search that the back button of the detail returns to, or null for any other origin. Raw search text as above. */
-export function useTrackingDeliveryOrigin(parsed: TrackingDetailSearch): TrackingDeliverySearch | null {
-    const searchStr = useRouterState({ select: (state) => state.location.searchStr });
-    return useMemo(() => {
-        const origin = deliveryOriginOf(parsed);
-        return origin === null ? null : withRawSearch(origin, searchStr);
-    }, [parsed, searchStr]);
 }
 
 /** The PO Delivery list search of the visit (the back link) and the item of the `PO Delivery` button, with the raw search text as above. */

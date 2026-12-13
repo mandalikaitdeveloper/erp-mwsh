@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Route as TrackingLayoutRoute } from "@/app/(application)/purchase/tracking/route";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
-import { canReadTracking, requireTrackingAccess } from "@/features/purchase/tracking/tracking-access";
+import { canReadTracking, requireTrackingAccess, trackingCategoryRedirect } from "@/features/purchase/tracking/tracking-access";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ApiClientError } from "@/lib/api";
 
@@ -88,5 +88,30 @@ describe("tracking layout route", () => {
         expectDenied(() => run([PO_READ]));
         expectDenied(() => run([TRACKING_READ]));
         expect(run([TRACKING_READ, PO_READ])).toBe(true);
+    });
+});
+
+describe("trackingCategoryRedirect (one category at a time, like the PO list)", () => {
+    const localRead = PERMISSIONS.purchase.localRead;
+
+    it("returns null while the session is not loaded", () => {
+        expect(trackingCategoryRedirect(createStore(), undefined)).toBeNull();
+    });
+
+    it("sends a URL without a category to the first readable one (Fragrance, Impor, Lokal order)", () => {
+        expect(trackingCategoryRedirect(storeFor([TRACKING_READ, localRead, PO_READ]), undefined)).toBe("IMPORT");
+        expect(trackingCategoryRedirect(storeFor([TRACKING_READ, localRead]), undefined)).toBe("LOCAL");
+    });
+
+    it("sends a category the user may not read to the first readable one", () => {
+        expect(trackingCategoryRedirect(storeFor([TRACKING_READ, PO_READ]), "LOCAL")).toBe("IMPORT");
+    });
+
+    it("keeps a readable category: no redirect", () => {
+        expect(trackingCategoryRedirect(storeFor([TRACKING_READ, PO_READ, localRead]), "LOCAL")).toBeNull();
+    });
+
+    it("returns null for a user who reads no category (the guard denies the page)", () => {
+        expect(trackingCategoryRedirect(storeFor([TRACKING_READ]), undefined)).toBeNull();
     });
 });

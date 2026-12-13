@@ -273,7 +273,7 @@ One page, one task. This change replaces the shipment parts of `## PO tracking d
   `Riwayat Perubahan`. Columns of `Item PO`: `Item PO`, `Dipesan`, `Progres`, `Pengiriman` (the button `Kirim`, same rules as
   before). The page has no production edit and no `Keterangan`. The journal shows the same entries as on PO Tracking.
 - The back link of each page returns to its own list with the tab and filters of the visit. The PO number of a PO Delivery
-  row opens `/purchase/delivery/$poSlug`. An old link with `from=delivery` opens PO Tracking and returns to PO Tracking.
+  row opens `/purchase/delivery/$poSlug`. An old link with `from=delivery` opens PO Tracking, drops the origin keys, and returns to PO Tracking.
 - Route guard and permissions of PO Delivery detail: the same as the tracking URLs (tracking read plus a category read).
 
 ### Category filter
