@@ -39,9 +39,15 @@ Gates after T3: CODE review Codex `gpt-6-luna` medium (`codex exec -s read-only`
 - Finish: push + PR to `staging`
 - Team mode: team
 - Positions: SA=n/a; ARC=mikaeladityan; BE=mikaeladityan; FE=mikaeladityan; QA=n/a
-- Environment: dev DB `flamboyan_bm_ptt`, test DB `flamboyan_bm_ptt_test`, Redis 6383 (dev index 0, test workers from index 1)
+- Environment: dev DB `flamboyan_bm_ptt`, test DB `flamboyan_bm_ptt_test`, Redis 6383 (dev index 15 per L555, test workers from index 1)
 
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:claude-opus-5-5 | 565379fea → a1c157a8c | git merge --no-ff origin/main; prisma validate; migrate deploy dev and test | 0 | 9 conflicts resolved (two dialogs deleted as on main; routeTree regenerated with the router generator: staging routes plus `purchase/delivery`); main L527–L534 = staging L548–L555; 60 main-added citation lines remapped to the staging id of the same lesson slug (for example main L525 = staging L546), and main L333 = staging L343 in two review records |
+| task | T1 merge-check | claude:claude-opus-5-5 | a1c157a8c | `lessons.ts merge-check origin/main` | 1 | main L352 and L360 "lost": staging holds the same rules as L359 and L371 since an earlier back-merge (older divergence, no lesson); `lessons.ts check` 0 |
+| task | T2 | claude:claude-opus-5-5 | a1c157a8c → d95a9adeb | api gate; shared gate; web gate | 1 → 0 | N1: new `tracking/internal/` refused → file moved to `tracking/`; tracking.schema.ts used the removed `PagingSchema` (#537) → `zPaginated`; FA05 in three payment components; duplicate `PackageCheck` import (TS2300); PO Delivery icon `Ship` (one icon per top-level item). Historical review and QA records keep the old `internal/` path. No lesson: each is a staging rule that its gate names |
+| verify | T3 | claude:claude-opus-5-5 | d95a9adeb, e9034b674 | check:bun; api gate; shared gate; web gate; api test; test:migration; test:ui; web build; check:parity --strict; postman:validate; lessons check; check:workflow; check:plan-gate; check:commit-msg; check:security | 0 except test:ui | web logic 6594; api 12840 pass 0 fail (817 files); migration 996; test:ui 5470 pass, 1 fail (PO Delivery title without the staging `appEnv.titlePrefix`); build ok; security PASS (343 files) |
+| task | T3 fix | claude:claude-opus-5-5 | e9034b674 | full test:ui (--maxWorkers=2); web typecheck | 0 | 5471 pass; typecheck 0 |
+| review-CODE | 1 | codex:gpt-6-luna medium | e9034b674 | slices c1 (resolution, code), c2 (lessons and citations), c3 (port) | APPROVED, 0 | [r1](../reviews/2026-12-13-back-merge-termin-tracking-code-r1.md) |
