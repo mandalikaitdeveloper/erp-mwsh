@@ -1,0 +1,371 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import { ApiClientError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { buildLedgerPurchaseOrder } from "../fixtures";
+
+const grants = new Set<string>();
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ has: (key: string) => grants.has(key), hasAny: () => false, hasAll: () => false }),
+}));
+
+const submit = vi.fn();
+const resend = vi.fn();
+const checkData = vi.fn();
+const discard = vi.fn();
+const acknowledge = vi.fn();
+const uploadMutate = vi.fn();
+const baseOutcome = () => ({
+    status: "idle" as string, error: null as unknown, reloadError: null as unknown, isSaving: false, attempt: null, postReplayRejection: null as unknown,
+    firstSendFailure: null as unknown, resending: false, canResend: false, submit, resend, checkData, discard, acknowledge,
+});
+let outcome = baseOutcome();
+const useFormPayment = vi.fn((_slug: string, _onRefreshResult?: (fresh: boolean) => void) => outcome);
+vi.mock("@/features/purchase/po/use.po", () => ({
+    useFormPurchaseOrderPayment: (slug: string, onRefreshResult?: (fresh: boolean) => void) => useFormPayment(slug, onRefreshResult),
+    useActionPurchaseOrderTermDocument: () => ({ upload: { mutate: uploadMutate, isPending: false } }),
+}));
+
+import { RecordPaymentDialog } from "@/features/purchase/po/components/payment/record-payment-dialog";
+
+// Terms 1.000 / 1.000 / 1.000 after a 600 payment: term 1 closed at 600, term 2 holds 1.400 (AC3 state), remaining 2.400.
+const po = (): ResponsePurchaseOrderDTO => buildLedgerPurchaseOrder({
+    terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000 }, { amount: 1000 }],
+    payments: [{ amount: 600, paid_on: "2027-03-01" }],
+});
+const PAY = "purchase:po:local:pay";
+const DOC = "purchase:po:local:document";
+
+let store: ReturnType<typeof createStore>;
+const renderDialog = (options: { onOpenChange?: (open: boolean) => void; order?: ResponsePurchaseOrderDTO; onRefreshResult?: (fresh: boolean) => void } = {}) => {
+    const onOpenChange = options.onOpenChange ?? vi.fn();
+    render(<Provider store={store}><RecordPaymentDialog open onOpenChange={onOpenChange} po={options.order ?? po()} onRefreshResult={options.onRefreshResult} /></Provider>);
+    return onOpenChange;
+};
+const amountInput = () => screen.getByLabelText("Nominal") as HTMLInputElement;
+const type = (value: string) => fireEvent.change(amountInput(), { target: { value } });
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-03-05T03:00:00.000Z"));
+    store = createStore();
+    grants.clear();
+    grants.add(PAY);
+    outcome = baseOutcome();
+    for (const fn of [submit, resend, checkData, discard, acknowledge, uploadMutate, useFormPayment]) fn.mockClear();
+});
+afterEach(() => vi.useRealTimers());
+
+describe("RecordPaymentDialog fields", () => {
+    test("shows the remaining payable and defaults Tanggal Bayar to today in Asia/Jakarta", () => {
+        renderDialog();
+        expect(screen.getByRole("heading", { name: "Catat Pembayaran" })).toBeDefined();
+        expect(screen.getByText(/Sisa pembayaran PO/)).toBeDefined();
+        expect(screen.getByText(/Rp2\.400/)).toBeDefined();
+        expect(screen.getByRole("button", { name: "Tanggal Bayar" }).textContent).toContain("5 Maret 2027");
+    });
+
+    test("Tanggal Bayar can be edited; a day after today cannot be picked", async () => {
+        renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal Bayar" }));
+        const earlier = await screen.findByRole("button", { name: "Kamis, 4 Maret 2027" });
+        expect(screen.getByRole("button", { name: "Sabtu, 6 Maret 2027" }).hasAttribute("disabled")).toBe(true);
+        fireEvent.click(earlier);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Tanggal Bayar" }).textContent).toContain("4 Maret 2027"));
+    });
+
+    test("AC7: Bayar Lunas fills Nominal with the remaining payable", () => {
+        renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Bayar Lunas" }));
+        expect(amountInput().value).toBe("2.400");
+        expect(screen.getAllByText(/→ Lunas/)).toHaveLength(2);
+    });
+
+    test("Pratinjau alokasi lists the terms the payment touches from the shared allocation", () => {
+        renderDialog();
+        expect(screen.queryByText("Pratinjau alokasi")).toBeNull();
+        type("2.000");
+        expect(screen.getByText("Pratinjau alokasi")).toBeDefined();
+        expect(screen.getByText("Termin 2").parentElement?.textContent).toContain("Rp1.400 → Lunas");
+        expect(screen.getByText("Termin 3").parentElement?.textContent).toContain("Rp600 → Dibayar Sebagian, sisa Rp400");
+    });
+});
+
+describe("RecordPaymentDialog preview rows of AC1 to AC4 (T14)", () => {
+    const terms = [{ amount: 1000 }, { amount: 1000 }, { amount: 1000 }];
+    const rowText = (label: string) => screen.getByText(label).parentElement?.textContent ?? "";
+    const rows = () => within(screen.getByRole("region", { name: "Pratinjau alokasi" })).getAllByRole("listitem").map((item) => item.textContent);
+
+    test("AC1: 2.000 pays terms 1 and 2 and leaves term 3 out", () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
+        type("2.000");
+        expect(rows()).toEqual(["Termin 1Rp1.000 → Lunas", "Termin 2Rp1.000 → Lunas"]);
+        expect(screen.queryByText("Termin 3")).toBeNull();
+    });
+
+    test("AC2: 1.500 closes term 1, closes term 2 at 500, and term 3 becomes 1.500", () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
+        type("1.500");
+        expect(rowText("Termin 1")).toContain("Rp1.000 → Lunas");
+        expect(rowText("Termin 2")).toContain("Rp500 → Lunas, termin menjadi Rp500");
+        expect(rowText("Termin 3")).toContain("bertambah Rp500 dari termin sebelumnya, menjadi Rp1.500");
+    });
+
+    test("AC3: 600 closes term 1 at 600 and term 2 becomes 1.400", () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({ terms }) });
+        type("600");
+        expect(rowText("Termin 1")).toContain("Rp600 → Lunas, termin menjadi Rp600");
+        expect(rowText("Termin 2")).toContain("bertambah Rp400 dari termin sebelumnya, menjadi Rp1.400");
+        expect(screen.queryByText("Termin 3")).toBeNull();
+    });
+
+    test("AC4: 600 on the last open term leaves 400", () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({
+            terms: [{ amount: 1000, paid_amount: 1000 }, { amount: 1000, paid_amount: 1000 }, { amount: 1000 }],
+            payments: [{ amount: 2000, paid_on: "2027-03-01" }],
+        }) });
+        type("600");
+        expect(rows()).toEqual(["Termin 3Rp600 → Dibayar Sebagian, sisa Rp400"]);
+    });
+});
+
+describe("RecordPaymentDialog save", () => {
+    test("hands the page the refresh result of a saved payment (DS-M07: the page shows the warning)", () => {
+        const onRefreshResult = vi.fn();
+        renderDialog({ onRefreshResult });
+        expect(useFormPayment).toHaveBeenCalledWith("po-new", onRefreshResult);
+    });
+
+    test("BR29: tells the page once after a confirmed save, and not after a failed one", async () => {
+        const onRecorded = vi.fn();
+        submit.mockResolvedValueOnce({ sent: false, reason: "blocked" });
+        render(<Provider store={store}><RecordPaymentDialog open onOpenChange={vi.fn()} po={po()} onRecorded={onRecorded} /></Provider>);
+        type("2.000");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+        expect(onRecorded).not.toHaveBeenCalled();
+        submit.mockResolvedValue({ sent: true, response: po() });
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(onRecorded).toHaveBeenCalledTimes(1));
+    });
+
+    test("sends the wire body once and closes with the success toast", async () => {
+        submit.mockResolvedValue({ sent: true, response: po() });
+        const onOpenChange = renderDialog();
+        type("2.000");
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Transfer BCA" } });
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(submit.mock.calls).toEqual([[{ body: { amount: "2000", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 3 } }]]);
+        expect(store.get(notificationAtom)).toMatchObject({ message: "Pembayaran dicatat" });
+    });
+
+    test("A12: a PO dated next month still accepts today (the bound is the creation day, not po_date)", async () => {
+        submit.mockResolvedValue({ sent: true, response: po() });
+        const onOpenChange = renderDialog({ order: { ...po(), po_date: new Date("2027-04-10T00:00:00.000Z") } });
+        type("2.000");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(submit.mock.calls[0]?.[0]).toMatchObject({ body: { paid_on: "2027-03-05" } });
+    });
+
+    test("AC5: an amount above the remaining payable shows the field error and sends nothing", async () => {
+        renderDialog();
+        type("2.400,01");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Nominal melebihi sisa pembayaran PO (2.400,00)")).toBeDefined();
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    test("AC5: 3.000,01 against a remaining payable of 3.000 shows the field error and sends nothing", async () => {
+        renderDialog({ order: buildLedgerPurchaseOrder({ terms: [{ amount: 1000 }, { amount: 1000 }, { amount: 1000 }] }) });
+        type("3.000,01");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Nominal melebihi sisa pembayaran PO (3.000,00)")).toBeDefined();
+        expect(submit).not.toHaveBeenCalled();
+        type("3.000");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    });
+
+    test("AC5: a 422 detail of the server lands at Nominal", async () => {
+        const error = new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["amount"], message: "Nominal melebihi sisa pembayaran PO (2.400,00)" }] });
+        outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k1", error, attempt: {} } };
+        renderDialog();
+        expect(await screen.findByText("Nominal melebihi sisa pembayaran PO (2.400,00)")).toBeDefined();
+        expect(acknowledge).toHaveBeenCalledWith("k1");
+    });
+
+    test("a stale version tells the user to reload and records again", async () => {
+        const error = new ApiClientError(409, "Versi PO berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
+        outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k2", error, attempt: {} } };
+        renderDialog();
+        expect(await screen.findByText("PO sudah berubah. Muat ulang lalu catat lagi.")).toBeDefined();
+    });
+
+    test("shows Menyimpan... while the request runs and blocks a second click", () => {
+        outcome = { ...baseOutcome(), status: "saving", isSaving: true };
+        renderDialog();
+        const button = screen.getByRole("button", { name: "Menyimpan..." });
+        expect(button.hasAttribute("disabled")).toBe(true);
+    });
+});
+
+describe("RecordPaymentDialog uncertain outcome (DS-M07, AB2)", () => {
+    beforeEach(() => { outcome = { ...baseOutcome(), status: "uncertain", canResend: true }; });
+
+    test("keeps the dialog open with read-only fields and the exact text", () => {
+        renderDialog();
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.getByText("Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Pembayaran tidak akan tercatat dua kali.")).toBeDefined();
+        expect(amountInput().disabled).toBe(true);
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Periksa Data" })).toBeDefined();
+    });
+
+    test("Kirim Ulang resends the held attempt and closes on a confirmed save", async () => {
+        resend.mockResolvedValue({ sent: true, response: po() });
+        const onOpenChange = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(resend).toHaveBeenCalledTimes(1);
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    test("closing asks Tutup tanpa memastikan status? and drops the attempt only on Tutup", async () => {
+        discard.mockReturnValue(true);
+        const onOpenChange = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        const question = await screen.findByText("Tutup tanpa memastikan status?");
+        const confirm = question.closest("[role=dialog]") as HTMLElement;
+        expect(within(confirm).getByText("Periksa Riwayat Pembayaran sebelum mencatat lagi agar tidak ganda.")).toBeDefined();
+        fireEvent.click(within(confirm).getByRole("button", { name: "Kembali" }));
+        expect(discard).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+        fireEvent.click(within(await screen.findByText("Tutup tanpa memastikan status?").then((node) => node.closest("[role=dialog]") as HTMLElement)).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(discard).toHaveBeenCalledTimes(1));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+});
+
+describe("RecordPaymentDialog document section (moved from pay-term-dialog, N7)", () => {
+    test("hides the optional document step from a payer without the document key", () => {
+        renderDialog();
+        expect(screen.queryByText("Dokumen (opsional)")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Pilih file" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Catat Pembayaran" })).toBeDefined();
+    });
+
+    test("locks the dropzone and the document fields while saving or uncertain", () => {
+        grants.add(DOC);
+        for (const state of [{ status: "saving", isSaving: true }, { status: "uncertain", canResend: true }]) {
+            outcome = { ...baseOutcome(), ...state };
+            const view = render(<Provider store={createStore()}><RecordPaymentDialog open onOpenChange={vi.fn()} po={po()} /></Provider>);
+            expect(screen.getByRole("button", { name: "Pilih file" }).hasAttribute("disabled")).toBe(true);
+            expect((document.body.querySelector('input[type="file"]') as HTMLInputElement).disabled).toBe(true);
+            expect((screen.getByLabelText("Judul") as HTMLInputElement).disabled).toBe(true);
+            view.unmount();
+        }
+    });
+
+    test("keeps the dropzone usable while the dialog is idle", () => {
+        grants.add(DOC);
+        renderDialog();
+        expect(screen.getByRole("button", { name: "Pilih file" }).hasAttribute("disabled")).toBe(false);
+    });
+
+    test("shows the optional document step when the payer also holds the document key", () => {
+        grants.add(DOC);
+        renderDialog();
+        expect(screen.getByText("Dokumen (opsional)")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Pilih file" })).toBeDefined();
+    });
+
+    const chooseFile = (container: HTMLElement) => {
+        const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+        fireEvent.change(input, { target: { files: [new File(["x"], "bukti.pdf", { type: "application/pdf" })] } });
+    };
+
+    test("uploads after the save to the first term the payment touched; a failure keeps the saved state", async () => {
+        grants.add(DOC);
+        const saved = buildLedgerPurchaseOrder({
+            terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000, paid_amount: 1400 }, { amount: 1000, paid_amount: 600 }],
+            payments: [{ amount: 600, paid_on: "2027-03-01" }, { amount: 2000, paid_on: "2027-03-05" }],
+        });
+        submit.mockResolvedValue({ sent: true, response: { ...saved, recorded_payment: { slug: "pay-2", first_term_slug: "pot-2" } } });
+        uploadMutate.mockImplementation((_input: unknown, options: { onError: (error: Error) => void }) => options.onError(new Error("Ukuran terlalu besar")));
+        const onOpenChange = vi.fn();
+        const { container } = render(<Provider store={store}><RecordPaymentDialog open onOpenChange={onOpenChange} po={po()} /></Provider>);
+        type("2.000");
+        chooseFile(document.body);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: Ukuran terlalu besar")).toBeDefined();
+        expect(uploadMutate.mock.calls[0]?.[0]).toMatchObject({ slug: "po-new", termSlug: "pot-2", document_type: "PAYMENT_PROOF", title: "bukti" });
+        expect(onOpenChange).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Coba unggah lagi" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Catat Pembayaran" })).toBeNull();
+        expect(container).toBeDefined();
+    });
+
+    test("F3: uploads to recorded_payment.first_term_slug, not to a term found by diffing", async () => {
+        grants.add(DOC);
+        const saved = buildLedgerPurchaseOrder({
+            terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000, paid_amount: 1400 }, { amount: 1000, paid_amount: 600 }],
+            payments: [{ amount: 600, paid_on: "2027-03-01" }, { amount: 2000, paid_on: "2027-03-05" }],
+        });
+        submit.mockResolvedValue({ sent: true, response: { ...saved, recorded_payment: { slug: "pay-2", first_term_slug: "pot-3" } } });
+        uploadMutate.mockImplementation((_input: unknown, options: { onSuccess: () => void }) => options.onSuccess());
+        const onOpenChange = renderDialog();
+        type("2.000");
+        chooseFile(document.body);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(uploadMutate.mock.calls[0]?.[0]).toMatchObject({ slug: "po-new", termSlug: "pot-3" });
+    });
+
+    test("F3: a null first_term_slug uploads nothing and says why; the saved state stays", async () => {
+        grants.add(DOC);
+        submit.mockResolvedValue({ sent: true, response: { ...po(), recorded_payment: { slug: "pay-2", first_term_slug: null } } });
+        const onOpenChange = renderDialog();
+        type("2.000");
+        chooseFile(document.body);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: termin tujuan tidak ditemukan")).toBeDefined();
+        expect(uploadMutate).not.toHaveBeenCalled();
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    test("F3: a response without recorded_payment uploads nothing and says why", async () => {
+        grants.add(DOC);
+        submit.mockResolvedValue({ sent: true, response: po() });
+        renderDialog();
+        type("2.000");
+        chooseFile(document.body);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        expect(await screen.findByText("Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: termin tujuan tidak ditemukan")).toBeDefined();
+        expect(uploadMutate).not.toHaveBeenCalled();
+    });
+});
+
+describe("RecordPaymentDialog Tanggal Bayar lower bound (A12, AC1b)", () => {
+    test("a day before the PO creation day cannot be picked; the creation day itself can", async () => {
+        renderDialog({ order: { ...po(), created_at: new Date("2027-03-02T20:00:00.000Z") } });
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal Bayar" }));
+        expect(((await screen.findByRole("button", { name: "Selasa, 2 Maret 2027" })) as HTMLButtonElement).disabled).toBe(true);
+        const sameDay = screen.getByRole("button", { name: "Rabu, 3 Maret 2027" }) as HTMLButtonElement;
+        expect(sameDay.disabled).toBe(false);
+        fireEvent.click(sameDay);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Tanggal Bayar" }).textContent).toContain("3 Maret 2027"));
+    });
+
+    test("a 422 at paid_on lands at Tanggal Bayar", async () => {
+        const error = new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["paid_on"], message: "Tanggal bayar tidak boleh sebelum tanggal PO" }] });
+        outcome = { ...baseOutcome(), status: "failure", firstSendFailure: { key: "k9", error, attempt: {} } };
+        renderDialog();
+        expect(await screen.findByText("Tanggal bayar tidak boleh sebelum tanggal PO")).toBeDefined();
+        expect(acknowledge).toHaveBeenCalledWith("k9");
+    });
+});

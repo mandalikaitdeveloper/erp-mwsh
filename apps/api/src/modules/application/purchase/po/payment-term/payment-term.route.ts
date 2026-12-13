@@ -3,13 +3,15 @@ import { validate } from "../../../../../lib/validator.js";
 import { requireAnyPerm } from "../../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../../types/index.js";
-import { ParamPurchaseOrderPaymentTermSchema, RequestPurchaseOrderPaymentTermPaySchema, RequestPurchaseOrderPaymentTermUnpaySchema } from "../po.schema.js";
-import { payHandler, unpayHandler } from "./payment-term.controller.js";
+import { ParamPurchaseOrderPaymentSchema, ParamPurchaseOrderSchema, RequestPurchaseOrderPaymentCancelSchema, RequestPurchaseOrderPaymentCreateSchema } from "../po.schema.js";
+import { cancelPaymentHandler, recordPaymentHandler } from "./payment-term.controller.js";
 
 const paymentTermRoute = new Hono<{ Variables: { user: RequestUser } }>();
+// The route lets any payer in; the service checks the pay key of the PO category (assertPurchaseOrderPermission).
 const payPermissions = [PERMISSIONS.purchase.fragrancePay, PERMISSIONS.purchase.importPay, PERMISSIONS.purchase.localPay] as const;
+const poParam = ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true });
 
-paymentTermRoute.patch("/:slug/payment-terms/:term_slug/pay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermPaySchema, 400), payHandler);
-paymentTermRoute.patch("/:slug/payment-terms/:term_slug/unpay", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentTermSchema, 400), validate("json", RequestPurchaseOrderPaymentTermUnpaySchema, 400), unpayHandler);
+paymentTermRoute.post("/:slug/payments", requireAnyPerm(...payPermissions), validate("param", poParam, 400), validate("json", RequestPurchaseOrderPaymentCreateSchema), recordPaymentHandler);
+paymentTermRoute.post("/:slug/payments/:payment_slug/cancel", requireAnyPerm(...payPermissions), validate("param", ParamPurchaseOrderPaymentSchema, 400), validate("json", RequestPurchaseOrderPaymentCancelSchema), cancelPaymentHandler);
 
 export default paymentTermRoute;

@@ -151,3 +151,17 @@ describe("PurchaseOrderTimeline publish without approval (AC29 UI)", () => {
         expect(screen.getByText("Draf Diajukan")).toBeDefined();
     });
 });
+
+describe("PurchaseOrderTimeline payment ledger events", () => {
+    test("labels a recorded and a cancelled payment", () => {
+        const timeline = [
+            { type: "PAYMENT_RECORDED", reason: null, actor: "a@x.id", created_at: new Date("2027-03-05T03:00:00.000Z"), before: { version: 3 }, after: { version: 4 } },
+            { type: "PAYMENT_CANCELLED", reason: "Salah rekening", actor: "a@x.id", created_at: new Date("2027-03-06T03:00:00.000Z"), before: { version: 4 }, after: { version: 5 } },
+        ] as unknown as ResponsePurchaseOrderDTO["timeline"];
+
+        render(<PurchaseOrderTimeline timeline={timeline} />);
+
+        expect(screen.getByText("Pembayaran Dicatat")).toBeDefined();
+        expect(screen.getByText("Pembayaran Dibatalkan")).toBeDefined();
+    });
+});

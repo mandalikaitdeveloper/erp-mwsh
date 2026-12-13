@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { skipToken, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type UseInfiniteQueryResult, type UseQueryResult } from "@tanstack/react-query";
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useStore } from "jotai";
 import { ApiClientError } from "@/lib/api";
@@ -8,7 +8,6 @@ import type { CommandAttemptSlot, CommandSlotAttempt } from "@/hooks/use-command
 import { useCommandKey } from "@/hooks/use-command-key";
 import {
     type QueryPurchaseTrackingChangeDTO,
-    type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingProductionDTO,
@@ -23,10 +22,23 @@ import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { useAttachmentDelete } from "@/features/qc/attachment/use.attachment";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
-import { heldPosOf, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoReadKeys, trackingPoSubject, trackingQueries } from "./tracking.queries";
+import {
+    heldPosOf,
+    purchaseTrackingKeys,
+    rowPoSlug,
+    trackingDeniedKey,
+    trackingListSubject,
+    trackingPoReadKeys,
+    trackingPoSubject,
+    trackingQueries,
+    type ListRowOfPo,
+    type TrackingDeliveryFeedQuery,
+    type TrackingHistoryFeedQuery,
+    type TrackingProductionFeedQuery,
+} from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
-import { trackingSearchForTab, withRawSearch } from "./tracking-search";
+import { deliveryOriginOf, parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -48,7 +60,7 @@ function useScope() {
  * A suspicion (a shipment 404 is ambiguous) withholds the cached PO detail only (`withholdOnSuspect`): the detail shows its
  * loading state, or its own temporary error with a retry, until a fresh PO detail read confirms access.
  */
-function useAccess<T extends UseQueryResult<unknown, Error>>(
+function useAccess<T extends UseQueryResult<unknown, Error> | UseInfiniteQueryResult<unknown, Error>>(
     query: T,
     scope: string,
     subject: Parameters<typeof trackingDeniedKey>[1],
@@ -81,27 +93,44 @@ function useAccess<T extends UseQueryResult<unknown, Error>>(
 }
 
 /**
- * The worklist hides the rows of POs whose access is uncertain or denied (`held` of the list marker) until a fresh
- * authorized read confirms access: a fresh PO detail read of that PO, or fresh list reads once no other cached page can
- * still show the row. The server total stays as it is: it counts the whole worklist, and the pager must still reach the
- * next page; a hidden row only means that this page shows one row less.
+ * The shared rule of the three feeds (production, delivery, history): they hide the rows of POs whose access is uncertain or
+ * denied (`held` of the list marker) until a fresh authorized read confirms access: a fresh PO detail read of that PO, or
+ * fresh feed reads once no other cached page can still show the row. The server total stays as it is: it counts the whole
+ * list, and the next page must still load; a hidden row only means that a page shows one row less. A terminal error
+ * (401, 403, 404) of the list hides every cached page.
  */
-export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
-    const { scope, current } = useScope();
-    const result = useAccess(useQuery(trackingQueries.list(scope, query, current)), scope, trackingListSubject);
+function useHeldRowFilter<TPage extends { items: readonly ListRowOfPo[] }>(result: UseInfiniteQueryResult<InfiniteData<TPage>, Error>, scope: string) {
+    const accessed = useAccess(result, scope, trackingListSubject);
     // The marker re-renders this hook when a hold is added or ended; the hold itself is read from the cache (`heldPosOf`),
     // where a page stops counting only after Query committed a successful answer to it.
     useQuery<{ held?: readonly string[] }>({ queryKey: trackingDeniedKey(scope, trackingListSubject), queryFn: skipToken, staleTime: Infinity, gcTime: Infinity });
     const queryClient = useQueryClient();
     const held = heldPosOf(queryClient, scope);
     // `uncertain`: while any hold is active the screen must not show a result count (the cached answer is not confirmed),
-    // but the pager keeps the server total, so the next page stays reachable.
+    // but the list keeps the server total, so the next page stays reachable.
     const uncertain = held.length > 0;
-    const data = result.data;
-    if (data === undefined || !uncertain) return { ...result, uncertain };
-    const items = data.items.filter((row) => !held.includes(row.slug));
-    if (items.length === data.items.length) return { ...result, uncertain };
-    return { ...result, data: { ...data, items }, uncertain };
+    const data = accessed.data;
+    if (data === undefined || !uncertain) return { ...accessed, uncertain };
+    const pages = data.pages.map((page) => ({ ...page, items: page.items.filter((row) => !held.includes(rowPoSlug(row) ?? "")) }));
+    return { ...accessed, data: { ...data, pages }, uncertain };
+}
+
+/** Tab `Produksi` of PO Tracking: outstanding PO items, read page by page (the sentinel calls `fetchNextPage`, BR28). */
+export const useTrackingProductionFeed = (query: TrackingProductionFeedQuery) => {
+    const { scope, current } = useScope();
+    return useHeldRowFilter(useInfiniteQuery(trackingQueries.productionFeed(scope, query, current)), scope);
+};
+
+/** PO Delivery: one row per shipment, read page by page. */
+export const useTrackingDeliveryFeed = (query: TrackingDeliveryFeedQuery) => {
+    const { scope, current } = useScope();
+    return useHeldRowFilter(useInfiniteQuery(trackingQueries.deliveryFeed(scope, query, current)), scope);
+};
+
+/** Tab `Riwayat` of PO Tracking: the history tab of the PO list, read page by page. */
+export const useTrackingHistoryFeed = (query: TrackingHistoryFeedQuery) => {
+    const { scope, current } = useScope();
+    return useHeldRowFilter(useInfiniteQuery(trackingQueries.historyFeed(scope, query, current)), scope);
 };
 
 export const useTrackingDetail = (poSlug: string) => {
@@ -129,9 +158,18 @@ export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingC
  * The list search that a detail or shipment route hands to its links back to the list. The router reads a bare
  * `?search=1e3` as the number 1000, so the search text is taken from the raw URL (the same rule as the list).
  */
-export function useTrackingListSearch(parsed: QueryPurchaseTrackingDTO): QueryPurchaseTrackingDTO {
+export function useTrackingListSearch(parsed: TrackingDetailSearch): TrackingListSearch {
     const searchStr = useRouterState({ select: (state) => state.location.searchStr });
-    return useMemo(() => withRawSearch(parsed, searchStr), [parsed, searchStr]);
+    return useMemo(() => withRawSearch(parseTrackingListSearch(parsed), searchStr), [parsed, searchStr]);
+}
+
+/** The PO Delivery search that the back button of the detail returns to, or null for any other origin. Raw search text as above. */
+export function useTrackingDeliveryOrigin(parsed: TrackingDetailSearch): TrackingDeliverySearch | null {
+    const searchStr = useRouterState({ select: (state) => state.location.searchStr });
+    return useMemo(() => {
+        const origin = deliveryOriginOf(parsed);
+        return origin === null ? null : withRawSearch(origin, searchStr);
+    }, [parsed, searchStr]);
 }
 
 const listRoute = getRouteApi("/(application)/purchase/tracking/");
@@ -139,8 +177,9 @@ const listRoute = getRouteApi("/(application)/purchase/tracking/");
 /**
  * URL state of the list report (FD04). It reads the validated search of the list route and writes it back. Every
  * change is applied to the router's latest search, never to a copy captured in an earlier render, so a debounced
- * search cannot undo a filter chosen after it started. Every filter change returns to page 1, a tab change also clears
- * the status of the other tab, and the search input is debounced into the URL and follows it on back and forward.
+ * search cannot undo a filter chosen after it started. The URL holds the tab, the filters and the search, never a page
+ * (the lists are infinite, BR28). A tab change also clears the status of the other tab, and the search input is debounced
+ * into the URL and follows it on back and forward.
  */
 export function useTrackingTableState() {
     const router = useRouter();
@@ -149,21 +188,22 @@ export function useTrackingTableState() {
     const query = useMemo(() => withRawSearch(parsed, searchStr), [parsed, searchStr]);
     const navigate = listRoute.useNavigate();
     const go = useCallback(
-        (update: (previous: QueryPurchaseTrackingDTO) => QueryPurchaseTrackingDTO) => {
+        (update: (previous: TrackingListSearch) => TrackingListSearch) => {
             void navigate({ search: (previous) => update(withRawSearch(previous, router.state.location.searchStr)) });
         },
         [navigate, router],
     );
-    const patch = useCallback((next: Partial<QueryPurchaseTrackingDTO>) => go((previous) => ({ ...previous, page: 1, ...next })), [go]);
+    const patch = useCallback((next: Partial<TrackingListSearch>) => go((previous) => ({ ...previous, ...next })), [go]);
     const commitSearch = useCallback((value: string) => patch({ search: value.trim() || undefined }), [patch]);
     const input = useDebouncedUrlInput(query.search ?? "", commitSearch);
-    const setTab = useCallback((tab: QueryPurchaseTrackingDTO["tab"]) => go((previous) => trackingSearchForTab(previous, tab)), [go]);
-    const setPage = useCallback((page: number) => go((previous) => ({ ...previous, page })), [go]);
+    const setTab = useCallback((tab: TrackingListTab) => go((previous) => trackingListSearchForTab(previous, tab)), [go]);
     const reset = useCallback(() => {
         input.setValue("");
-        go((previous) => ({ tab: previous.tab, page: 1, take: previous.take }));
+        go((previous) => (previous.tab === undefined ? {} : { tab: previous.tab }));
     }, [input, go]);
-    return { query, patch, setTab, setPage, reset, search: input.value, setSearch: input.setValue };
+    // An absent tab is the tab `Produksi`.
+    const tab: TrackingListTab = query.tab ?? "production";
+    return { query, tab, patch, setTab, reset, search: input.value, setSearch: input.setValue };
 }
 
 /**
@@ -202,7 +242,7 @@ type TrackingShipmentUpdateCommand = { kind: "update"; variables: TrackingShipme
 /** Every write of a shipment shares the one attempt slot of the PO. */
 export type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand;
 /** The shipment a command belongs to: no slug for a new shipment, the slug of the edited shipment otherwise. */
-export type TrackingShipmentTarget = { shipmentSlug?: string };
+export type TrackingShipmentTarget = { shipmentSlug?: string; /** BR38: the item `Kirim` opened a new shipment for. */ itemSlug?: string };
 export type TrackingShipmentCommandAttempt = CommandSlotAttempt<TrackingShipmentCommand, string, TrackingShipmentTarget>;
 export type TrackingShipmentAttemptSlot = CommandAttemptSlot<TrackingShipmentCommand, string, TrackingShipmentTarget>;
 export const TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES = ["PO_NOT_EDITABLE"] as const;
@@ -366,4 +406,33 @@ export function useActionTrackingDocumentDelete(incoming: { slug: string; versio
         return removed;
     };
     return { ready: version !== undefined, isPending: deleteAttachment.isPending, remove };
+}
+
+const deliveryRoute = getRouteApi("/(application)/purchase/delivery/");
+
+/**
+ * URL state of PO Delivery (FD04): the same rules as `useTrackingTableState`, with the tabs `Dalam Perjalanan` and
+ * `Semua`. The URL holds the tab, the category and the search, never a page (BR28).
+ */
+export function useTrackingDeliveryTableState() {
+    const router = useRouter();
+    const parsed = deliveryRoute.useSearch();
+    const searchStr = useRouterState({ select: (state) => state.location.searchStr });
+    const query = useMemo(() => withRawSearch(parsed, searchStr), [parsed, searchStr]);
+    const navigate = deliveryRoute.useNavigate();
+    const go = useCallback(
+        (update: (previous: TrackingDeliverySearch) => TrackingDeliverySearch) => {
+            void navigate({ search: (previous) => update(withRawSearch(previous, router.state.location.searchStr)) });
+        },
+        [navigate, router],
+    );
+    const patch = useCallback((next: Partial<TrackingDeliverySearch>) => go((previous) => ({ ...previous, ...next })), [go]);
+    const commitSearch = useCallback((value: string) => patch({ search: value.trim() || undefined }), [patch]);
+    const input = useDebouncedUrlInput(query.search ?? "", commitSearch);
+    const setTab = useCallback((tab: TrackingDeliverySearch["tab"]) => patch({ tab }), [patch]);
+    const reset = useCallback(() => {
+        input.setValue("");
+        go((previous) => ({ tab: previous.tab }));
+    }, [input, go]);
+    return { query, patch, setTab, reset, search: input.value, setSearch: input.setValue };
 }

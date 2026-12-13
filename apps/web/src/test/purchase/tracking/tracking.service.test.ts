@@ -4,7 +4,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeo
 
 import { ApiClientError, apiFetch } from "@/lib/api";
 import * as trackingService from "@/features/purchase/tracking/tracking.service";
-import { KEY, change, detail, production, row, shipment } from "./fixtures";
+import { KEY, change, deliveryList, detail, production, productionItemList, row, shipment } from "./fixtures";
 
 const apiFetchMock = apiFetch as Mock<typeof apiFetch>;
 const calls = () => apiFetchMock.mock.calls;
@@ -104,6 +104,45 @@ describe("tracking.service reads", () => {
     });
 });
 
+describe("tracking.service S3 lists (BR23, BR25)", () => {
+    test("productionItems sends the canonical query to GET /purchase/tracking/production-items and parses rows and totals", async () => {
+        apiFetchMock.mockResolvedValueOnce(productionItemList());
+        const result = await trackingService.productionItems({ category: "IMPORT", search: "RM-01", page: 2, take: 50 });
+        expect(calls()).toEqual([["/purchase/tracking/production-items", { searchParams: { category: "IMPORT", search: "RM-01", page: 2, take: 50 } }]]);
+        expect(result.items[0]).toMatchObject({ outstanding_qty: -300, timeline_status: "FOLLOW_UP", days_left: 15, can_edit_production: true });
+        expect(result.items[0]?.po.po_date).toBeInstanceOf(Date);
+        expect(result.summary).toEqual({ po_count: 2, item_count: 3, supplier_count: 2, outstanding_by_unit: [{ unit: "pcs", qty: "350" }, { unit: "L", qty: "2" }] });
+    });
+
+    test("deliveries sends the tab and the canonical query to GET /purchase/tracking/deliveries", async () => {
+        apiFetchMock.mockResolvedValueOnce(deliveryList());
+        const result = await trackingService.deliveries({ tab: "all", search: "BL-778", page: 1, take: 50 });
+        expect(calls()).toEqual([["/purchase/tracking/deliveries", { searchParams: { tab: "all", search: "BL-778", page: 1, take: 50 } }]]);
+        expect(result.items[0]).toMatchObject({ transit_days: 35, status: "IN_TRANSIT", late_days: 0 });
+        expect(result.items[0]?.eta_date).toBeInstanceOf(Date);
+    });
+
+    test("both lists refuse an invalid query before the request", async () => {
+        await expect(trackingService.productionItems({ search: "x".repeat(101), page: 1, take: 50 })).rejects.toThrow();
+        await expect(trackingService.deliveries({ tab: "late" as never, page: 1, take: 50 })).rejects.toThrow();
+        expect(calls()).toEqual([]);
+    });
+
+    test("both lists map an invalid response to the generic API error without Zod details", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [{ po_item_slug: "item-a" }], total: 1, page: 1, take: 50 });
+        await expect(trackingService.productionItems({ page: 1, take: 50 })).rejects.toMatchObject({ status: 500, message: expect.stringContaining("Respons server tidak dapat dibaca") });
+        apiFetchMock.mockResolvedValueOnce({ items: [{ slug: "ship-a" }], total: 1, page: 1, take: 50 });
+        await expect(trackingService.deliveries({ tab: "in_transit", page: 1, take: 50 })).rejects.toMatchObject({ status: 500 });
+    });
+
+    test("a read of a list passes the identity guard to apiFetch", async () => {
+        apiFetchMock.mockResolvedValueOnce(deliveryList());
+        const guard = () => true;
+        await trackingService.deliveries({ tab: "in_transit", page: 1, take: 50 }, guard);
+        expect(calls()[0]?.[1]).toMatchObject({ isCurrent: guard });
+    });
+});
+
 describe("tracking.service writes", () => {
     test("setProduction PUTs the production body and returns the saved resource", async () => {
         apiFetchMock.mockResolvedValueOnce(production({ revision: 3 }));
@@ -136,7 +175,7 @@ describe("tracking.service writes", () => {
 
     test("updateShipment PATCHes multipart with the given payload and no file part when none is chosen", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
-        const payload = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01", note: "Mundur" };
+        const payload = { idempotency_key: KEY, expected_revision: 1, transit_days: 19, note: "Mundur" };
         const result = await trackingService.updateShipment("po-a", "ship-a", { payload, sj_files: [], packing_list_files: [] });
         const [path, init] = calls()[0] as [string, { method: string; formData: FormData }];
         expect(calls()).toHaveLength(1);
@@ -165,7 +204,7 @@ describe("tracking.service writes", () => {
         const guard = () => true;
         apiFetchMock.mockResolvedValueOnce(shipment()).mockResolvedValueOnce(shipment({ revision: 2 }));
         const createPayload = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "item-a", quantity: 40 }] };
-        const updatePayload = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
+        const updatePayload = { idempotency_key: KEY, expected_revision: 1, transit_days: 19 };
         await trackingService.createShipment("po-a", { payload: createPayload, sj_files: [], packing_list_files: [] }, guard);
         await trackingService.updateShipment("po-a", "ship-a", { payload: updatePayload, sj_files: [], packing_list_files: [] }, guard);
         expect(calls()).toEqual([
@@ -207,7 +246,7 @@ describe("tracking.service writes", () => {
     test("a cleared ETA is serialized as null in the payload part at the service boundary", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
         await trackingService.updateShipment("po-a", "ship-a", {
-            payload: { idempotency_key: KEY, expected_revision: 1, eta_date: null },
+            payload: { idempotency_key: KEY, expected_revision: 1, transit_days: null },
             sj_files: [],
             packing_list_files: [],
         });
@@ -216,14 +255,18 @@ describe("tracking.service writes", () => {
         expect(path).toBe("/purchase/tracking/po-a/shipments/ship-a");
         expect(Object.keys(init).sort()).toEqual(["formData", "method", "throwOnUnknownOutcome"]);
         expect(init.method).toBe("PATCH");
-        expect(JSON.parse(String(init.formData.get("payload")))).toEqual({ idempotency_key: KEY, expected_revision: 1, eta_date: null });
+        expect(JSON.parse(String(init.formData.get("payload")))).toEqual({ idempotency_key: KEY, expected_revision: 1, transit_days: null });
     });
 
-    test("a cleared production date is serialized as null in the request body at the service boundary", async () => {
-        apiFetchMock.mockResolvedValueOnce(production({ revision: 3 }));
-        await trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const, actual_start_date: null });
-        const init = calls()[0]?.[1] as { json: unknown };
-        expect(JSON.parse(JSON.stringify(init.json))).toMatchObject({ actual_start_date: null });
+    test("Tandai Selesai and Batalkan Selesai travel as finished true and false in the request body (BR35)", async () => {
+        apiFetchMock.mockResolvedValue(production({ revision: 3 }));
+        await trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const, finished: true });
+        await trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 3, stage: "IN_PRODUCTION" as const, finished: false });
+        const bodies = calls().map((call) => JSON.parse(JSON.stringify((call[1] as { json: unknown }).json)));
+        expect(bodies).toEqual([
+            { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP", finished: true },
+            { idempotency_key: KEY, expected_revision: 3, stage: "IN_PRODUCTION", finished: false },
+        ]);
     });
 
     test("reads pass the identity guard to apiFetch as isCurrent and add nothing when no guard is given", async () => {

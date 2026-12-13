@@ -124,18 +124,18 @@ describe("tracking scope watch (the session changes outside any tracking screen)
         const scopeB = trackingAuthScope({ user: user({ id: "b" }), actAsActive: false, generation: 0 });
         expect(scopeB).not.toBe(scopeA);
         const po = trackingPoSubject("po-a");
-        queryClient.setQueryData(purchaseTrackingKeys.list(scopeA, query), { items: [{ slug: "po-a" }] });
+        queryClient.setQueryData(purchaseTrackingKeys.historyFeed(scopeA, query), { items: [{ slug: "po-a" }] });
         queryClient.setQueryData(trackingDeniedKey(scopeA, po), { denied: true, suspect: false, epoch: 1 });
-        queryClient.setQueryData(purchaseTrackingKeys.list(scopeB, query), { items: [{ slug: "po-of-b" }] });
+        queryClient.setQueryData(purchaseTrackingKeys.historyFeed(scopeB, query), { items: [{ slug: "po-of-b" }] });
         queryClient.setQueryData(trackingDeniedKey(scopeB, po), { denied: false, suspect: true, epoch: 2 });
 
         store.set(currentUserAtom, user({ id: "b" }));
         expect(trackingAuthScopeFromStore(store as never)).toBe(scopeB);
         // The outgoing scope is gone, rows and marker.
-        expect(queryClient.getQueryData(purchaseTrackingKeys.list(scopeA, query))).toBeUndefined();
+        expect(queryClient.getQueryData(purchaseTrackingKeys.historyFeed(scopeA, query))).toBeUndefined();
         expect(queryClient.getQueryData(trackingDeniedKey(scopeA, po))).toBeUndefined();
         // The incoming scope remains, rows and marker.
-        expect(queryClient.getQueryData(purchaseTrackingKeys.list(scopeB, query))).toEqual({ items: [{ slug: "po-of-b" }] });
+        expect(queryClient.getQueryData(purchaseTrackingKeys.historyFeed(scopeB, query))).toEqual({ items: [{ slug: "po-of-b" }] });
         expect(queryClient.getQueryData(trackingDeniedKey(scopeB, po))).toEqual({ denied: false, suspect: true, epoch: 2 });
         stop();
     });
@@ -202,15 +202,15 @@ describe("tracking cache cleanup", () => {
         const { store, queryClient, wrapper } = setup();
         const scopeA = trackingAuthScopeFromStore(store);
         const query = { tab: "active" as const, page: 1, take: 25 };
-        queryClient.setQueryData(purchaseTrackingKeys.list(scopeA, query), { items: [{ slug: "po-of-a" }] });
+        queryClient.setQueryData(purchaseTrackingKeys.historyFeed(scopeA, query), { items: [{ slug: "po-of-a" }] });
         queryClient.setQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"), { slug: "po-a" });
         queryClient.setQueryData(["purchase-po", "list"], { keep: true });
 
         renderHook(() => useTrackingScopeCleanup(), { wrapper });
-        expect(queryClient.getQueryData(purchaseTrackingKeys.list(scopeA, query))).toBeDefined();
+        expect(queryClient.getQueryData(purchaseTrackingKeys.historyFeed(scopeA, query))).toBeDefined();
 
         act(() => { store.set(currentUserAtom, user({ id: "b" })); });
-        expect(queryClient.getQueryData(purchaseTrackingKeys.list(scopeA, query))).toBeUndefined();
+        expect(queryClient.getQueryData(purchaseTrackingKeys.historyFeed(scopeA, query))).toBeUndefined();
         expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"))).toBeUndefined();
         expect(queryClient.getQueryData(["purchase-po", "list"])).toEqual({ keep: true });
     });

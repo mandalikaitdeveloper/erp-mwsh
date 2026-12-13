@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { QueryPurchaseTrackingSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { ApiClientError } from "@/lib/api";
 import { purchaseOrderCommandIdentity, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
@@ -297,7 +296,7 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 
-    test("shows tracking link for ORDERED PO and opens the active tab", () => {
+    test("shows tracking link for ORDERED PO and opens the tab Produksi (F3)", () => {
         heldPermissions.add(PERMISSIONS.purchase.trackingRead);
         heldPermissions.add(PERMISSIONS.purchase.localRead);
         render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED" }} />, { wrapper });
@@ -305,7 +304,7 @@ describe("PurchaseOrderDetail", () => {
         const link = screen.getByRole("link", { name: /lihat po tracking/i });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
         expect(link.getAttribute("data-params")).toBe(JSON.stringify({ poSlug: "po-a" }));
-        expect(link.getAttribute("data-search")).toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "active" })));
+        expect(link.getAttribute("data-search")).toBe(JSON.stringify({ tab: "production" }));
     });
 
     test("AC23: the PO detail header link reads Lihat PO Tracking", () => {
@@ -322,7 +321,7 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={{ ...po, status: "RECEIVED" }} />, { wrapper });
 
         expect(screen.getByRole("link", { name: /lihat po tracking/i }).getAttribute("data-search"))
-            .toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "history" })));
+            .toBe(JSON.stringify({ tab: "history" }));
     });
 
     test("opens tracking history for a CANCELLED PO", () => {
@@ -331,7 +330,7 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={{ ...po, status: "CANCELLED" }} />, { wrapper });
 
         expect(screen.getByRole("link", { name: /lihat po tracking/i }).getAttribute("data-search"))
-            .toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "history" })));
+            .toBe(JSON.stringify({ tab: "history" }));
     });
 
     test.each(["DRAFT", "PENDING_APPROVAL"] as const)("hides tracking link for %s PO", (status) => {

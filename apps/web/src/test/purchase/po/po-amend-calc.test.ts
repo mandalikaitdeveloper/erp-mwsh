@@ -77,10 +77,22 @@ describe("summarizeAmendTerms", () => {
             .toEqual({ paidTotal: 500, percentages: [32.05, 38.46, 29.49], error: null });
     });
     it("flags total below paid", () => {
-        expect(summarizeAmendTerms([{ amount: 500, locked: true }], 400).error).toBe("Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar");
+        expect(summarizeAmendTerms([{ amount: 500, locked: true }], 400).error).toBe("Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar.");
     });
     it("flags a non-positive remainder", () => {
-        expect(summarizeAmendTerms([{ amount: 1000, locked: false }, { amount: 0, locked: false }], 1000).error).toBe("Nominal termin melebihi tagihan supplier");
+        expect(summarizeAmendTerms([{ amount: 1000, locked: false }, { amount: 0, locked: false }], 1000).error).toBe("Termin terakhir yang belum dibayar harus lebih dari 0.");
+    });
+});
+
+describe("summarizeAmendTerms unlocked terms at 0 or below (FQ01)", () => {
+    it("flags an earlier unlocked term at 0 even when the last term is positive", () => {
+        expect(summarizeAmendTerms([{ amount: 0, locked: false }, { amount: 1000, locked: false }], 1000).error).toBe("Nominal termin yang belum dibayar harus lebih dari 0.");
+    });
+    it("flags an earlier unlocked term below 0 after a locked term", () => {
+        expect(summarizeAmendTerms([{ amount: 400, locked: true }, { amount: -50, locked: false }, { amount: 650, locked: false }], 1000).error).toBe("Nominal termin yang belum dibayar harus lebih dari 0.");
+    });
+    it("keeps the last-term message when the last unlocked term is the one at 0", () => {
+        expect(summarizeAmendTerms([{ amount: 500, locked: false }, { amount: 0, locked: false }], 500).error).toBe("Termin terakhir yang belum dibayar harus lebih dari 0.");
     });
 });
 

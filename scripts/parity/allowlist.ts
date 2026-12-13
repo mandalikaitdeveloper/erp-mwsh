@@ -7,6 +7,7 @@ export const FE_ALLOWLIST: readonly string[] = [
   "(application)/settings", // pure UI page (renders rbac settings) — no data module
   "(application)/purchase/draft", // standalone DRAFT list reusing BE module application/purchase/po
   "(application)/purchase/candidates", // bucketed RM candidate pages reusing BE module application/purchase/po/candidates
+  "(application)/purchase/delivery", // PO Delivery list reusing BE module application/purchase/tracking (GET /deliveries)
   "(application)/purchase/docs", // static Purchase guide route; no API module
   "features/purchase/docs", // static Purchase guide UI; no API module
   "(application)/outlet/sales", // Sales JSON upload page backed by shared BE module application/outlet/upload

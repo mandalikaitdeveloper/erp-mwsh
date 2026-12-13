@@ -144,3 +144,49 @@ export const buildPurchaseOrder = (overrides: {
     ...(overrides.charge_breakdown === undefined ? {} : { charge_breakdown: overrides.charge_breakdown }),
     approvals: (overrides.approvals ?? []).map(buildApproval),
 });
+
+export type LedgerTermSeed = { amount: number; planned_amount?: number; paid_amount?: number; due_date?: string };
+export type LedgerPaymentSeed = {
+    slug?: string; amount: number; paid_on: string; status?: "ACTIVE" | "CANCELLED"; source?: "MANUAL" | "LEGACY"; term_index?: number | null;
+    note?: string | null; created_by?: string; created_at?: string; cancel_note?: string | null; cancelled_by?: string | null; cancelled_at?: string | null;
+};
+
+/** Strictly-parsed PO detail with the payment ledger fields of termin tracking S1 filled (the API fills them in T9). */
+export const buildLedgerPurchaseOrder = (seed: {
+    status?: ResponsePurchaseOrderDTO["status"];
+    currency?: ResponsePurchaseOrderDTO["currency"];
+    exchange_rate?: number;
+    category?: ResponsePurchaseOrderDTO["category"];
+    version?: number;
+    terms: LedgerTermSeed[];
+    payments?: LedgerPaymentSeed[];
+}): ResponsePurchaseOrderDTO => {
+    const currency = seed.currency ?? "IDR";
+    const rate = seed.exchange_rate ?? 1;
+    const total = seed.terms.reduce((sum, term) => sum + term.amount, 0);
+    const payments = (seed.payments ?? []).map((payment, index) => ({
+        slug: payment.slug ?? `pay-${index + 1}`,
+        amount: payment.amount, amount_idr: Math.round(payment.amount * rate), paid_on: payment.paid_on,
+        note: payment.note ?? null, status: payment.status ?? "ACTIVE", source: payment.source ?? "MANUAL", term_index: payment.term_index ?? null,
+        created_by: payment.created_by ?? "pay@test.local", created_at: payment.created_at ?? `${payment.paid_on}T03:00:00.000Z`,
+        cancel_note: payment.cancel_note ?? null, cancelled_by: payment.cancelled_by ?? null, cancelled_at: payment.cancelled_at ?? null,
+    }));
+    const paid = payments.filter((payment) => payment.status === "ACTIVE").reduce((sum, payment) => sum + payment.amount, 0);
+    return ResponsePurchaseOrderSchema.parse({
+        ...fullDraftPoFixture,
+        status: seed.status ?? "ORDERED",
+        category: seed.category ?? "LOCAL",
+        currency, exchange_rate: rate, version: seed.version ?? 3,
+        total_amount: total, supplier_payable_amount: total,
+        payment_terms: seed.terms.map((term, index) => ({
+            slug: `pot-${index + 1}`, percent_of_total: Math.round((term.amount / total) * 10000) / 100,
+            due_date: term.due_date ?? `2027-0${index + 3}-01T00:00:00.000Z`,
+            amount: term.amount, amount_idr: Math.round(term.amount * rate),
+            status: (term.paid_amount ?? 0) >= term.amount && term.amount > 0 ? "PAID" : "UNPAID", paid_at: null,
+            planned_amount: term.planned_amount ?? term.amount, planned_amount_idr: Math.round((term.planned_amount ?? term.amount) * rate),
+            paid_amount: term.paid_amount ?? 0, paid_amount_idr: Math.round((term.paid_amount ?? 0) * rate),
+        })),
+        payments,
+        payment_summary: { total_amount: total, paid_amount: paid, remaining_amount: total - paid },
+    });
+};
