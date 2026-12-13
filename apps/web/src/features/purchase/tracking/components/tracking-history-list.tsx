@@ -37,7 +37,7 @@ const dateCell = (date: Date | null | undefined): string => (date ? formatTracki
 
 function emptyText(search: TrackingListSearch): string {
     if (search.search) return "Tidak ada hasil untuk pencarian ini";
-    if (search.category || search.status) return "Tidak ada PO yang cocok dengan filter";
+    if (search.status) return "Tidak ada PO yang cocok dengan filter";
     return "Belum ada riwayat PO";
 }
 

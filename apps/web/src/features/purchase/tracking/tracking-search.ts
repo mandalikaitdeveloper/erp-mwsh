@@ -7,6 +7,7 @@ import {
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingProductionItemDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
+import { StockSlugSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 
 const shape = QueryPurchaseTrackingSchema.shape;
 
@@ -156,4 +157,24 @@ export function deliveryOriginOf(parsed: TrackingDetailSearch): TrackingDelivery
 /** The detail search that a PO Delivery row link sends: the origin with the tab, the category, and the search of the list. */
 export function trackingDetailSearchFromDelivery(search: TrackingDeliverySearch): TrackingDetailSearch {
     return { from: "delivery", deliveryTab: search.tab, ...(search.category ? { category: search.category } : {}), ...(search.search ? { search: search.search } : {}) };
+}
+
+/** URL search of `/purchase/delivery/$poSlug`: the delivery list search of the visit, and the item whose shipment form opens. */
+export type TrackingDeliveryDetailSearch = TrackingDeliverySearch & {
+    /** Slug of the PO item that the `PO Delivery` button of PO Tracking sends. The shipment form opens for it when the user may ship it. */
+    item?: string;
+};
+
+/** Each field is kept when valid and dropped otherwise, like the list search. The item is a slug, never a path. */
+export function parseDeliveryDetailSearch(search: unknown): TrackingDeliveryDetailSearch {
+    const record = recordOf(search);
+    const picked: TrackingDeliveryDetailSearch = parseDeliverySearch(record);
+    const item = StockSlugSchema.safeParse(record.item);
+    if (item.success) picked.item = item.data;
+    return picked;
+}
+
+/** The PO Delivery detail search of a `PO Delivery` button: the item, and the category of the list the user came from. */
+export function deliveryDetailSearchForItem(itemSlug: string | undefined, category: TrackingDeliverySearch["category"]): TrackingDeliveryDetailSearch {
+    return { tab: "in_transit", ...(category ? { category } : {}), ...(itemSlug ? { item: itemSlug } : {}) };
 }

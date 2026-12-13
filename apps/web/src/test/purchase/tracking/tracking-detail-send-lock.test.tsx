@@ -90,7 +90,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 // The route renders one page per PO: `key={poSlug}` (app/(application)/purchase/tracking/$poSlug/index.tsx).
-const page = (poSlug: string) => <TrackingDetail key={poSlug} poSlug={poSlug} listSearch={LIST_SEARCH} />;
+const page = (poSlug: string) => <TrackingDetail view="delivery" key={poSlug} poSlug={poSlug} listSearch={LIST_SEARCH} />;
 
 function renderDetail(poSlug = "po-a") {
     const Wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>;

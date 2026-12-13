@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { parseTrackingDetailSearch } from "@/features/purchase/tracking/tracking-search";
+import { deliveryDetailSearchForItem, parseDeliveryDetailSearch, parseTrackingDetailSearch } from "@/features/purchase/tracking/tracking-search";
 
 const router = vi.hoisted(() => ({ searchStr: "" }));
 
@@ -74,5 +74,24 @@ describe("useTrackingDeliveryOrigin", () => {
         expect(renderHook(() => useTrackingDeliveryOrigin(parseTrackingDetailSearch({}))).result.current).toBeNull();
         const parsed = parseTrackingDetailSearch({ from: "delivery", deliveryTab: "all", search: "1000" });
         expect(renderHook(() => useTrackingDeliveryOrigin(parsed)).result.current).toEqual({ tab: "all", search: "1e3" });
+    });
+});
+
+describe("parseDeliveryDetailSearch (PO Delivery detail, from the PO Delivery list and the PO Delivery button)", () => {
+    test("keeps the list search and the item slug", () => {
+        expect(parseDeliveryDetailSearch({ tab: "all", category: "LOCAL", search: "BL", item: "item-a" })).toEqual({ tab: "all", category: "LOCAL", search: "BL", item: "item-a" });
+    });
+
+    test("a hand-edited link opens with defaults: unknown tab, category, empty or non-text item are dropped", () => {
+        expect(parseDeliveryDetailSearch({ tab: "x", category: "NOPE", item: "" })).toEqual({ tab: "in_transit" });
+        expect(parseDeliveryDetailSearch({ item: 12 })).toEqual({ tab: "in_transit" });
+        expect(parseDeliveryDetailSearch(undefined)).toEqual({ tab: "in_transit" });
+    });
+});
+
+describe("deliveryDetailSearchForItem", () => {
+    test("carries the item and the category, and the default tab", () => {
+        expect(deliveryDetailSearchForItem("item-a", "IMPORT")).toEqual({ tab: "in_transit", category: "IMPORT", item: "item-a" });
+        expect(deliveryDetailSearchForItem(undefined, undefined)).toEqual({ tab: "in_transit" });
     });
 });
