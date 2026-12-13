@@ -786,6 +786,18 @@ describe("S4-1: item identity on tracking rows", () => {
     expect(ResponsePurchaseTrackingItemSchema.safeParse({ ...trackingItem, ...itemFields, item: { ...itemFields.item, type: "X" } }).success).toBe(false);
   });
 
+  test("a production item row (Delivery list) parses the item fields and still parses without them", () => {
+    const row = {
+      po: { slug: "po-1", po_number: "PO-1", po_date: "2027-03-01", category: "IMPORT", supplier: { slug: "sup-1", name: "Supplier A" } },
+      po_item_slug: "poi-1", rm: { code: "SHR-10", name: "Shrink 10" }, unit: "ROLL",
+      net_ordered_qty: 3, shipped_qty: 0, outstanding_qty: -3,
+      production: null, timeline_status: null, days_left: null, can_edit_production: true,
+    };
+    expect(ResponsePurchaseTrackingProductionItemSchema.parse({ ...row, ...itemFields })).toMatchObject(itemFields);
+    expect(ResponsePurchaseTrackingProductionItemSchema.safeParse(row).success).toBe(true);
+    expect(ResponsePurchaseTrackingProductionItemSchema.safeParse({ ...row, ...itemFields, item_unit_ratio: { n: "0", d: "1" } }).success).toBe(false);
+  });
+
   test("names the BR22 error code QC_ITEM_FLOW_PENDING", () => {
     expect(PURCHASE_TRACKING_ERROR_CODE.QC_ITEM_FLOW_PENDING).toBe("QC_ITEM_FLOW_PENDING");
   });

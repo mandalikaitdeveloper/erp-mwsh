@@ -546,6 +546,8 @@ export const ResponsePurchaseTrackingProductionItemSchema = z.object({
   finish_deviation_days: z.number().int().nullable().optional(),
   finish_status: z.enum(PURCHASE_TRACKING_ARRIVAL_STATUS).nullable().optional(),
   can_edit_production: z.boolean(),
+  // S4-1 (Delivery list on items): quantities are in the line unit; item_unit_qty is net_ordered_qty in the item unit.
+  ...trackingItemLineFields,
 });
 export type ResponsePurchaseTrackingProductionItemDTO = z.infer<typeof ResponsePurchaseTrackingProductionItemSchema>;
 
