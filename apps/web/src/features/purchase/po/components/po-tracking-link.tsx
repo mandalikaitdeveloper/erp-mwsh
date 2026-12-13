@@ -7,7 +7,6 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_STATUS,
-    QueryPurchaseTrackingSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 
 /** Opens the tracking detail when the PO state and current session allow access. */
@@ -16,8 +15,9 @@ export function PoTrackingLink({ po }: { po: ResponsePurchaseOrderDTO }) {
 
     if (!PURCHASE_TRACKING_STATUS.some((status) => status === po.status) || !canReadTracking(perms, isSuperAdmin)) return null;
 
-    const tab = PURCHASE_TRACKING_ACTIVE_STATUS.some((status) => status === po.status) ? "active" : "history";
-    const search = QueryPurchaseTrackingSchema.parse({ tab });
+    // "Kembali ke daftar" of the detail opens the tab Produksi for an active PO and Riwayat otherwise.
+    const tab = PURCHASE_TRACKING_ACTIVE_STATUS.some((status) => status === po.status) ? "production" : "history";
+    const search = { tab } as const;
 
     return (
         <Button asChild size="sm" variant="outline">

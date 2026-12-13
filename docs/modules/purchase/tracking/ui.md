@@ -47,7 +47,7 @@ Empty text depends on the state: `Belum ada PO aktif`, `Belum ada riwayat PO`, `
 
 ## PO tracking detail
 
-Object page at `/purchase/tracking/$poSlug`. The header identifies the PO and carries one primary action, `Tambah Pengiriman`, for a writable active PO. Use the same layout for active, completed and cancelled POs. An authorized writer can correct existing tracking on completed POs from the relevant row. Display `Riwayat tracking belum tersedia` for old POs with no tracking data. Show the live PO and receipt fields in that case.
+Object page at `/purchase/tracking/$poSlug`. The header identifies the PO. (Termin-tracking BR38 replaced the header action `Tambah Pengiriman` with the per-item `Kirim`; see `../termin-tracking/ui.md` Amendment S3-C.) Before that amendment the header carried one primary action, `Tambah Pengiriman`, for a writable active PO. Use the same layout for active, completed and cancelled POs. An authorized writer can correct existing tracking on completed POs from the relevant row. Display `Riwayat tracking belum tersedia` for old POs with no tracking data. Show the live PO and receipt fields in that case.
 
 ```wireframe
 ← Kembali ke Daftar
@@ -240,3 +240,11 @@ All grants refer to the PO's category. The ERP system position follows the exist
 | ERP system position | allow | allow | allow | allow | deny | deny |
 
 Hide the menu when the user lacks tracking read or any PO category read. Enforce grants in the route guard and every API request. Use API capability flags for actions whose availability depends on PO state.
+
+## Change 2026-12-11 (termin-tracking S2, S3; planned)
+
+[termin-tracking](../termin-tracking/README.md) changes this module: the list `/purchase/tracking` gets the tabs `Produksi`
+(one row per outstanding PO item, BR23–BR24) and `Riwayat` (the per-PO history); a new list `/purchase/delivery` (BR25);
+production days and transit days replace the finish date and ETA inputs (BR17, BR26); the first payment starts production
+(BR15). The termin-tracking `ui.md`, `api.md`, `data.md`, and `flow.md` (sections S2 and S3) are the design. This module's
+rules BR22 (manual ETA) and BR29 (production dates) apply with days as the input.

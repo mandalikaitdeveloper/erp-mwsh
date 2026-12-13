@@ -6,6 +6,8 @@ import { removePersonalCaches } from "@/features/auth/auth.cross-tab";
 const PERSONAL_KEYS: readonly (readonly unknown[])[] = [
   ["me"],
   ["me.address"],
+  ["me.notification", "count"],
+  ["me.notification", "list"],
   ["me.act-as"],
   ["user.act-as-grant"],
   ["warehouse.my-tasks", "count"],

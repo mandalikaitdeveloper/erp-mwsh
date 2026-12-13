@@ -12,7 +12,7 @@ import { jakartaDay, findMasterRate, resolveApprovalRate } from "../../internal/
 import { makeSlug } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, storedChargeChoices } from "../po.service.js";
 import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
-import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, isNumberTakenError, isPurchaseOrderNumberHeld, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseOrderNumberSequence, manualNumberTakenError, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput, type LockedPurchaseOrderRow } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, isNumberTakenError, isPurchaseOrderNumberHeld, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseOrderNumberSequence, manualNumberTakenError, reallocatePurchaseOrderTerms, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput, type LockedPurchaseOrderRow } from "../../internal/purchase-order.shared.js";
 import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type ResolvedAmendTerm } from "./amend.utils.js";
 import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../../../../lib/purchase-coverage/coverage.js";
 import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, NUMBER_CHANGE_BLOCK_MESSAGE, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
@@ -180,7 +180,7 @@ export const amendPurchaseOrder = async (
             throw new ValidationError("Kurs PO IDR selalu 1", [{ path: ["exchange_rate"], message: "Kurs PO IDR selalu 1" }]);
         }
         if (currencyChanged) {
-            if (existingTerms.some((term) => term.status === "PAID")) {
+            if (existingTerms.some((term) => term.paid_amount.greaterThan(0))) {
                 throw new BadRequestError("Mata uang tidak dapat diganti selama ada termin yang sudah dibayar", "AMEND_CURRENCY_PAID_TERM_EXISTS");
             }
             const priced = new Set((body.items ?? []).filter((item) => item.unit_price !== undefined).map((item) => item.item_slug));
@@ -211,7 +211,7 @@ export const amendPurchaseOrder = async (
                 historyId = resolved.snapshotId;
             }
         } else if (body.exchange_rate !== undefined && !rate.equals(body.exchange_rate)) {
-            if (existingTerms.some((term) => term.status === "PAID")) {
+            if (existingTerms.some((term) => term.paid_amount.greaterThan(0))) {
                 throw new BadRequestError("Kurs tidak dapat diganti selama ada termin yang sudah dibayar", "AMEND_RATE_PAID_TERM_EXISTS");
             }
             rate = new Prisma.Decimal(body.exchange_rate);
@@ -413,7 +413,11 @@ export const amendPurchaseOrder = async (
         }
         let nextPaymentStatus = po.payment_status;
         if (termsChanged && resolvedTerms) {
-            const keep = resolvedTerms.filter(isUnchangedTerm).map((term) => term.slug);
+            // BR13: a term with a payment (paid_amount > 0) is locked: amount, due date, and position stay, so it is
+            // never deleted (a legacy payment pins it by FK Restrict). Only its display percent can differ, and the
+            // allocation below rewrites that.
+            const pinnedSlugs = new Set(existingTerms.filter((term) => term.paid_amount.greaterThan(0)).map((term) => term.slug));
+            const keep = resolvedTerms.filter((term) => isUnchangedTerm(term) || pinnedSlugs.has(term.slug)).map((term) => term.slug);
             // A term that disappears must not take its documents with it: refuse until they are removed.
             const survivingSlugs = new Set(resolvedTerms.map((term) => term.slug));
             const removedSlugs = existingTerms.map((term) => term.slug).filter((termSlug) => !survivingSlugs.has(termSlug));
@@ -434,11 +438,16 @@ export const amendPurchaseOrder = async (
             if (create.length > 0) {
                 await tx.purchaseOrderPaymentTerm.createMany({ data: create.map((term) => ({
                     slug: term.slug, po_id: po.id, percent_of_total: term.percentOfTotal, due_date: term.dueDate,
-                    amount: term.amount, amount_idr: term.amountIdr, status: term.status, paid_at: term.paidAt,
-                    paid_by: term.paidBy, sort_order: term.sortOrder,
+                    amount: term.amount, amount_idr: term.amountIdr, sort_order: term.sortOrder,
+                    planned_amount: term.amount, planned_amount_idr: term.amountIdr,
                 })) });
             }
-            nextPaymentStatus = recalculatePaymentStatus(resolvedTerms.filter((term) => term.status === "PAID").length, resolvedTerms.length);
+            // Re-base the plan (flow.md#amend-interaction-br13): the amended amounts become the planned amounts, then the
+            // allocation replays the active payments over them and sets amounts, paid state, and the payment status.
+            await tx.$executeRaw(Prisma.sql`
+                UPDATE purchase_order_payment_terms SET planned_amount = amount, planned_amount_idr = amount_idr WHERE po_id = ${po.id}
+            `);
+            nextPaymentStatus = (await reallocatePurchaseOrderTerms(tx, { id: po.id, exchange_rate: rate })).paymentStatus;
         }
 
         try {

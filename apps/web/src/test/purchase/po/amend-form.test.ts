@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, chargesFromState, poNumberChange, previewAmendCharges, snapshotFromState, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
+import { amendStateFromDetail, amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, chargesFromState, poNumberChange, previewAmendCharges, snapshotFromState, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
 import { isPoNumberTakenError } from "@/features/purchase/po/po-amend-payload";
+import { buildLedgerPurchaseOrder } from "./fixtures";
 
 describe("number format preview (AC40)", () => {
     it("shows the automatic preview when a fragrance value is retired", () => {
@@ -146,5 +147,24 @@ describe("isPoNumberTakenError", () => {
     it("does not take a stale-version 409 for a taken number", () => {
         expect(isPoNumberTakenError({ message: "Versi PO sudah berubah", body: { details: [{ path: ["reason"], message: "x" }] } })).toBe(false);
         expect(isPoNumberTakenError({ message: "Versi PO sudah berubah" })).toBe(false);
+    });
+});
+
+describe("amendStateFromDetail term locks (AC15, BR13)", () => {
+    const terms = (paid: number[]) => buildLedgerPurchaseOrder({
+        terms: paid.map((amountPaid) => ({ amount: 1000, paid_amount: amountPaid })),
+        payments: paid.some((amountPaid) => amountPaid > 0) ? [{ amount: paid.reduce((sum, amountPaid) => sum + amountPaid, 0), paid_on: "2027-03-01" }] : [],
+    });
+
+    it("locks a closed term and a term that holds an allocated payment, not an untouched one", () => {
+        const state = amendStateFromDetail(terms([1000, 400, 0]));
+        expect(state.terms.map((term) => term.locked)).toEqual([true, true, false]);
+        expect(state.terms.map((term) => term.partlyPaid ?? false)).toEqual([false, true, false]);
+    });
+
+    it("keeps the old rule for a PO whose ledger fields are not loaded: PAID locks", () => {
+        const po = buildLedgerPurchaseOrder({ terms: [{ amount: 1000, paid_amount: 1000 }, { amount: 1000 }] });
+        const legacy = { ...po, payment_terms: po.payment_terms?.map(({ paid_amount: _paid, planned_amount: _planned, ...term }) => term) };
+        expect(amendStateFromDetail(legacy as typeof po).terms.map((term) => term.locked)).toEqual([true, false]);
     });
 });

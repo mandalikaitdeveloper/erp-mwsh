@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { previewPurchaseOrderApproval } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { approveAndClearChoices as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { cancelPurchaseOrder, createDraft } from "../../../modules/application/purchase/po/po.service.js";
-import { payPurchaseOrderPaymentTerm } from "../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { payTermFixture } from "./payment/payment.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 
@@ -19,6 +19,8 @@ const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11
 
 async function cleanup() {
     if (supplierId) {
+        await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
@@ -116,8 +118,7 @@ describe("supplier payable across the PO lifecycle", () => {
 
     test("cancel after a PAID term keeps the paid term and payment status untouched", async () => {
         const po = await orderedPo();
-        // Follow the payPurchaseOrderPaymentTerm call shape used in amend/amend.service.test.ts.
-        const paid = await payPurchaseOrderPaymentTerm(po.slug, po.term.slug, { expected_version: po.version }, system, ACTOR);
+        const paid = await payTermFixture(po.slug, po.term.slug, ACTOR);
         const cancelled = await cancelPurchaseOrder(po.slug, {
             expected_version: paid.version, reason: "Kurangi setelah bayar",
             cancellations: [{ item_slug: po.item.slug, cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 }],

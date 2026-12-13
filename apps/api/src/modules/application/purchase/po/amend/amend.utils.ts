@@ -11,6 +11,8 @@ export type ExistingAmendTerm = {
     percent_of_total: Prisma.Decimal;
     due_date: Date;
     status: "PAID" | "UNPAID";
+    /** The part of `amount` that active payments cover; a term with `paid_amount > 0` is locked (BR13). */
+    paid_amount: Prisma.Decimal;
     paid_at: Date | null;
     paid_by: string | null;
     sort_order: number;
@@ -31,8 +33,8 @@ export type ResolvedAmendTerm = {
 };
 
 // totalAmount here is the supplier payable (goods + supplier-billed charges), not the cash-out total.
-// BR-15 (revised): PAID terms lock their nominal, IDR nominal and due date; percent is derived.
-// The last UNPAID term in payload order absorbs the remainder in both currencies.
+// BR13 (termin tracking S1): a term with an allocated payment (paid_amount > 0) locks its nominal, IDR nominal, due date,
+// and position; percent is derived. The last unlocked term in payload order absorbs the remainder in both currencies.
 export function resolveAmendPaymentTerms(input: {
     totalAmount: Prisma.Decimal;
     totalAmountIdr: Prisma.Decimal;
@@ -42,10 +44,13 @@ export function resolveAmendPaymentTerms(input: {
     newSlug: () => string;
 }): ResolvedAmendTerm[] {
     const bySlug = new Map(input.existing.map((term) => [term.slug, term]));
-    const paid = input.existing.filter((term) => term.status === "PAID");
+    const isLocked = (term: ExistingAmendTerm): boolean => term.paid_amount.greaterThan(0);
+    const paid = input.existing.filter(isLocked);
     for (const term of paid) {
-        const replacement = input.incoming.find((candidate) => candidate.slug === term.slug);
-        if (replacement === undefined || replacement.due_date.getTime() !== term.due_date.getTime()) {
+        const position = input.incoming.findIndex((candidate) => candidate.slug === term.slug);
+        const replacement = input.incoming[position];
+        // The position is locked too: the allocation fills terms in order, so a paid term that moves would re-flow the payments.
+        if (replacement === undefined || position !== term.sort_order || replacement.due_date.getTime() !== term.due_date.getTime()) {
             throw new BadRequestError("Termin pembayaran yang sudah dibayar tidak dapat diubah", "PAID_PAYMENT_TERM_LOCKED");
         }
         if (!new Prisma.Decimal(replacement.amount).equals(term.amount)) {
@@ -59,7 +64,7 @@ export function resolveAmendPaymentTerms(input: {
         throw new BadRequestError("Tagihan supplier baru lebih kecil dari nominal yang sudah dibayar", "AMEND_TOTAL_BELOW_PAID");
     }
 
-    const isPaid = (term: AmendTermInput): boolean => term.slug !== undefined && bySlug.get(term.slug)?.status === "PAID";
+    const isPaid = (term: AmendTermInput): boolean => term.slug !== undefined && bySlug.get(term.slug)?.paid_amount.greaterThan(0) === true;
     const lastUnpaidIndex = input.incoming.reduce((last, term, index) => (isPaid(term) ? last : index), -1);
     // Without an UNPAID term nothing can absorb a difference, in either currency.
     const paidTotalIdr = paid.reduce((sum, term) => sum.add(term.amount_idr), ZERO);
@@ -69,7 +74,7 @@ export function resolveAmendPaymentTerms(input: {
 
     const rows = input.incoming.map((term, index) => {
         const old = term.slug === undefined ? undefined : bySlug.get(term.slug);
-        if (old?.status === "PAID") return { term, old, amount: old.amount, amountIdr: old.amount_idr };
+        if (old !== undefined && isLocked(old)) return { term, old, amount: old.amount, amountIdr: old.amount_idr };
         if (index === lastUnpaidIndex) return { term, old, amount: ZERO, amountIdr: ZERO };
         const amount = round2(new Prisma.Decimal(term.amount));
         return { term, old, amount, amountIdr: round2(amount.mul(input.exchangeRate)) };

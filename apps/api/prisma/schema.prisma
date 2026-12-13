@@ -101,6 +101,8 @@ enum PurchaseOrderChangeType {
   PAYMENT_TERM_UNPAID
   PAYMENT_TERM_DOCUMENT_ADDED
   PAYMENT_TERM_DOCUMENT_REMOVED
+  PAYMENT_RECORDED
+  PAYMENT_CANCELLED
 }
 
 enum PurchaseOrderChargeType {
@@ -269,6 +271,7 @@ model Account {
   user                User?
   refreshTokens       RefreshToken[]
   actAsGrantDivisions ActAsGrantDivision[]
+  notifications       Notification[]
 
   stock_opnames_as_pj        StockOpname[]         @relation("StockOpnamePj")
   stock_opnames_created      StockOpname[]         @relation("StockOpnameCreatedBy")
@@ -2020,6 +2023,8 @@ model PurchaseOrder {
   tracking_changes         PurchaseTrackingChange[]
   tracking_po_remark       PurchaseTrackingPoRemark?
   numbers                  PurchaseOrderNumber[]
+  payments                 PurchaseOrderPayment[]
+  notifications            Notification[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -2217,13 +2222,66 @@ model PurchaseOrderPaymentTerm {
   paid_at          DateTime?
   paid_by          String?
   sort_order       Int
+  // Termin tracking S1: `planned_amount*` keep the approved or amended plan; `amount*` hold the
+  // current allocation result; `paid_amount*` the part covered by active payments.
+  planned_amount     Decimal                      @default(0) @db.Decimal(18, 2)
+  planned_amount_idr Decimal                      @default(0) @db.Decimal(18, 2)
+  paid_amount        Decimal                      @default(0) @db.Decimal(18, 2)
+  paid_amount_idr    Decimal                      @default(0) @db.Decimal(18, 2)
   created_at       DateTime                       @default(now())
   updated_at       DateTime                       @updatedAt
   po               PurchaseOrder                  @relation(fields: [po_id], references: [id], onDelete: Cascade)
+  legacy_payments  PurchaseOrderPayment[]
 
   @@unique([po_id, sort_order])
   @@index([po_id, status])
   @@map("purchase_order_payment_terms")
+}
+
+enum PurchaseOrderPaymentRecordStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum PurchaseOrderPaymentSource {
+  MANUAL
+  LEGACY
+}
+
+/// One supplier payment of a PO, append-only: a cancel sets CANCELLED with a note, never a delete.
+/// Database CHECKs (added by hand in the migration SQL): amount > 0, amount_idr >= 0,
+/// status ACTIVE <=> cancelled_at/cancelled_by/cancel_note null, source LEGACY <=>
+/// legacy_term_id set <=> idempotency_key null.
+model PurchaseOrderPayment {
+  id              String                           @id @default(uuid())
+  slug            String                           @unique @db.VarChar(255)
+  po_id           String
+  amount          Decimal                          @db.Decimal(18, 2)
+  amount_idr      Decimal                          @db.Decimal(18, 2)
+  paid_on         DateTime                         @db.Date
+  note            String?                          @db.VarChar(500)
+  status          PurchaseOrderPaymentRecordStatus @default(ACTIVE)
+  source          PurchaseOrderPaymentSource       @default(MANUAL)
+  legacy_term_id  String?
+  first_term_slug String?                          @db.VarChar(255)
+  idempotency_key String?                          @db.Uuid
+  request_hash    String?                          @db.VarChar(64)
+  created_by      String                           @db.VarChar(100)
+  created_at      DateTime                         @default(now())
+  cancel_note     String?                          @db.VarChar(500)
+  cancelled_by    String?                          @db.VarChar(100)
+  cancelled_at    DateTime?
+  cancel_idempotency_key String? @db.Uuid
+  cancel_request_hash    String? @db.VarChar(64)
+
+  po            PurchaseOrder             @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  legacy_term   PurchaseOrderPaymentTerm? @relation(fields: [legacy_term_id], references: [id], onDelete: Restrict)
+  notifications Notification[]
+
+  @@unique([po_id, created_by, idempotency_key])
+  @@index([po_id, status, paid_on, created_at])
+  @@index([legacy_term_id])
+  @@map("purchase_order_payments")
 }
 
 enum PurchaseOrderTermDocumentType {
@@ -2309,6 +2367,12 @@ model PurchaseTrackingProduction {
   planned_finish_date DateTime?                       @db.Date
   actual_start_date   DateTime?                       @db.Date
   actual_finish_date  DateTime?                       @db.Date
+  // CHECK (production_days IS NULL OR production_days BETWEEN 1 AND 999) and CHECK (production_days IS NULL
+  // OR (planned_start_date IS NOT NULL AND planned_finish_date = planned_start_date + production_days))
+  // live in the migration SQL (BR17, BR19).
+  production_days     Int?
+  // True after the automatic start (BR15); false after the next production save by Purchasing (BR30).
+  check_required      Boolean                         @default(false)
   blocker_note        String?                         @db.VarChar(500)
   revision            Int                             @default(1)
   created_by          String                          @db.VarChar(100)
@@ -2338,6 +2402,9 @@ model PurchaseTrackingShipment {
   reference        String?   @db.VarChar(100)
   shipped_on       DateTime? @db.Date
   eta_date         DateTime? @db.Date
+  // CHECK (transit_days IS NULL OR transit_days BETWEEN 0 AND 365) and CHECK (transit_days IS NULL OR
+  // (shipped_on IS NOT NULL AND eta_date = shipped_on + transit_days)) live in the migration SQL (BR26, BR27).
+  transit_days     Int?
   arrived_on       DateTime? @db.Date
   // CHECK (note IS NULL OR btrim(note) <> '') lives in the migration SQL (BR12).
   note             String?   @db.VarChar(500)
@@ -4939,4 +5006,33 @@ model ProductionRecipeImportGroup {
   @@id([import_id, fg_item_id])
   @@index([created_at])
   @@map("production_recipe_import_groups")
+}
+
+enum NotificationType {
+  PO_PAYMENT_RECORDED
+}
+
+// BR31 bell inbox. One row per account, payment, and type.
+// SQL only (migration): CHECK category IN ('FRAGRANCE', 'IMPORT', 'LOCAL') and the partial
+// unread index (account_id, category) WHERE read_at IS NULL (L546).
+model Notification {
+  id         String           @id @default(uuid())
+  slug       String           @unique @db.VarChar(255)
+  account_id String
+  type       NotificationType
+  po_id      String
+  payment_id String
+  category   String           @db.VarChar(20)
+  read_at    DateTime?
+  created_at DateTime         @default(now())
+
+  account Account              @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  po      PurchaseOrder        @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  payment PurchaseOrderPayment @relation(fields: [payment_id], references: [id], onDelete: Restrict)
+
+  @@unique([account_id, payment_id, type])
+  @@index([account_id, created_at(sort: Desc), id(sort: Desc)])
+  @@index([po_id])
+  @@index([payment_id])
+  @@map("notifications")
 }

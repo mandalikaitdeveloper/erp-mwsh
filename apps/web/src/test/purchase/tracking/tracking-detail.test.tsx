@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, beforeAll, afterEach } from "vitest";
-import { act, screen, fireEvent, waitFor, within, render as baseRender } from "@testing-library/react";
+import { act, cleanup, screen, fireEvent, waitFor, within, render as baseRender } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, QueryObserver, onlineManager, skipToken } from "@tanstack/react-query";
 import { Provider } from "jotai";
 import type { ReactElement, ReactNode } from "react";
@@ -14,8 +14,15 @@ import type { TrackingShipmentAttemptSlot, TrackingShipmentCommandAttempt } from
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { change, detail, shipment, trackingItem } from "./fixtures";
+import { change, detail, production, shipment, trackingItem as baseTrackingItem } from "./fixtures";
+
+// BR37, BR38: `Kirim` shows on a finished item, so the items of these tests have a finished production unless a test says otherwise.
+const trackingItem = (overrides: Record<string, unknown> = {}) =>
+    baseTrackingItem({ production: production({ actual_finish_date: "2026-11-10T00:00:00.000Z" }), ...overrides });
+import { PERMISSIONS } from "@/shared/permissions";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, signInWith } from "./render-with-store";
+
+const QC_WRITER_PERMISSIONS = [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreate, PERMISSIONS.purchase.importReceive];
 
 type Query = { data?: unknown; isPending: boolean; isError: boolean; isFetching?: boolean; error?: unknown; refetch: (options?: unknown) => void };
 const refetch = vi.fn();
@@ -32,6 +39,7 @@ const checkDataMock = vi.fn<() => Promise<boolean>>();
 vi.mock("@/features/qc/incoming/use.incoming", () => import("./incoming-hooks.stub"));
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useActionTrackingDocumentDelete: () => ({ ready: false, isPending: false, remove: vi.fn() }),
+    useFormTrackingProduction: () => ({ mutate: productionMutate, isPending: false }),
     trackingShipmentIdentity: (scope: string, poSlug: string, shipmentSlug?: string) => JSON.stringify([scope, poSlug, shipmentSlug ?? null]),
     useTrackingDetail: () => detailState,
     useTrackingShipments: () => shipmentsState,
@@ -81,25 +89,35 @@ vi.mock("@tanstack/react-router", () => ({
         <a href="#" data-to={to} data-params={JSON.stringify(params)} data-search={JSON.stringify(search)} aria-label={rest["aria-label"] as string | undefined}>{children}</a>
     ),
 }));
-const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
+const LIST_SEARCH = { tab: "history", category: "LOCAL" } as const;
 const reloadSpy = vi.fn();
 const shipmentSheetProps = vi.hoisted(() => ({
     open: false,
     shipmentSlug: undefined as string | undefined,
+    prefillItemSlug: undefined as string | undefined,
     slot: undefined as TrackingShipmentAttemptSlot | undefined,
     otherAttemptPending: false,
     onRefreshResult: undefined as ((fresh: boolean) => void) | undefined,
     onOpenChange: undefined as ((open: boolean) => void) | undefined,
 }));
 const realSheetMode = vi.hoisted(() => ({ enabled: false }));
-vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", () => ({
-    TrackingProductionDialog: ({ item, liveItem, capabilities, onReload }: { item: { slug: string; rm: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> }) => (
-        <div role="dialog" aria-label="Progres Produksi" data-live-item={liveItem?.slug ?? "none"}>
-            {item.rm.name}{capabilities.mode === "CORRECTION" ? " koreksi" : ""}
-            <button type="button" onClick={() => { reloadSpy(onReload(item.slug)); }}>Muat ulang item</button>
-        </div>
-    ),
-}));
+const realDialogMode = vi.hoisted(() => ({ enabled: false }));
+const productionMutate = vi.hoisted(() => vi.fn<(variables: unknown, options: { onSuccess?: () => void; onSettled?: () => void }) => void>());
+vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/features/purchase/tracking/components/tracking-production-dialog")>();
+    return {
+        TrackingProductionDialog: (props: { item: { slug: string; rm: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> } & Record<string, unknown>) => {
+            const { item, liveItem, capabilities, onReload } = props;
+            if (realDialogMode.enabled) return <actual.TrackingProductionDialog {...(props as unknown as React.ComponentProps<typeof actual.TrackingProductionDialog>)} />;
+            return (
+                <div role="dialog" aria-label="Progres Produksi" data-live-item={liveItem?.slug ?? "none"}>
+                    {item.rm.name}{capabilities.mode === "CORRECTION" ? " koreksi" : ""}
+                    <button type="button" onClick={() => { reloadSpy(onReload(item.slug)); }}>Muat ulang item</button>
+                </div>
+            );
+        },
+    };
+});
 vi.mock("@/features/purchase/tracking/components/tracking-remark-dialog", () => ({
     TrackingRemarkDialog: ({ open, remark }: { open: boolean; remark: { text: string } | null }) =>
         open ? <div role="dialog" aria-label="Ubah Keterangan" data-remark={remark?.text ?? ""} /> : null,
@@ -112,6 +130,7 @@ vi.mock("@/features/purchase/tracking/components/tracking-shipment-sheet", async
         open: boolean;
         poSlug: string;
         shipmentSlug?: string;
+        prefillItemSlug?: string;
         slot?: TrackingShipmentAttemptSlot;
         otherAttemptPending?: boolean;
         onRefreshResult?: (fresh: boolean) => void;
@@ -120,6 +139,7 @@ vi.mock("@/features/purchase/tracking/components/tracking-shipment-sheet", async
         const { open, shipmentSlug } = props;
         shipmentSheetProps.open = open;
         shipmentSheetProps.shipmentSlug = shipmentSlug;
+        shipmentSheetProps.prefillItemSlug = props.prefillItemSlug;
         shipmentSheetProps.slot = props.slot;
         shipmentSheetProps.otherAttemptPending = props.otherAttemptPending ?? false;
         shipmentSheetProps.onRefreshResult = props.onRefreshResult;
@@ -135,12 +155,12 @@ let writeGrant = true;
 // The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
 // capability is writable in both cases, so only the right permission key opens the controls.
 const render = (ui: ReactElement) => {
-    const store = signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    const store = signInWith(writeGrant ? QC_WRITER_PERMISSIONS : READER_PERMISSIONS);
     return renderWithStore(ui, { store });
 };
 
 function renderWithStore(ui: ReactElement, options: { store?: ReturnType<typeof signInWith>; queryClient?: QueryClient } = {}) {
-    const store = options.store ?? signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    const store = options.store ?? signInWith(writeGrant ? QC_WRITER_PERMISSIONS : READER_PERMISSIONS);
     const queryClient = options.queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const Wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>;
     return { ...baseRender(ui, { wrapper: Wrapper }), queryClient };
@@ -165,7 +185,7 @@ beforeAll(() => {
 });
 
 const ok = (data: unknown): Query => ({ data, isPending: false, isError: false, refetch });
-const parseDetail = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingDetailSchema.parse(detail(overrides));
+const parseDetail = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingDetailSchema.parse(detail({ items: [trackingItem()], ...overrides }));
 const parseShipment = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingShipmentSchema.parse(shipment(overrides));
 const shipments = (items: Record<string, unknown>[], totalCount = items.length) =>
     ok({ items: items.map((item) => ResponsePurchaseTrackingShipmentSchema.parse(item)), total: totalCount, page: 1, take: 10 });
@@ -209,6 +229,8 @@ beforeEach(() => {
     shipmentSheetProps.onRefreshResult = undefined;
     shipmentSheetProps.onOpenChange = undefined;
     realSheetMode.enabled = false;
+    realDialogMode.enabled = false;
+    productionMutate.mockReset();
 });
 
 describe("TrackingDetail header and actions", () => {
@@ -229,32 +251,58 @@ describe("TrackingDetail header and actions", () => {
         expect(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).toBeTruthy();
     });
 
-    test("offers the one primary action on a writable active PO", () => {
+    test("AC58, BR38: the header has no Tambah Pengiriman: the shipment starts per item with Kirim", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        const header = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
+        expect(within(header).queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Tambah Pengiriman/ })).toBeNull();
+    });
+
+    test("AC58: Kirim sits beside Ubah progres of a finished item and opens the sheet with that item", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         expect(screen.getByRole("dialog", { name: "Form Pengiriman" })).toBeTruthy();
         expect(shipmentSheetProps.open).toBe(true);
+        expect(shipmentSheetProps.prefillItemSlug).toBe("item-a");
+        expect(shipmentSheetProps.shipmentSlug).toBeUndefined();
     });
 
-    test("hides Tambah Pengiriman when every item has no shippable quantity (AC48)", () => {
-        detailState = ok(parseDetail({ items: [trackingItem({ shippable_qty: 0 }), trackingItem({ slug: "item-b", shippable_qty: 0 })] }));
+    test("AC58, BR37: an item in production shows no Kirim, and a finished item shows it", () => {
+        detailState = ok(parseDetail({
+            items: [
+                trackingItem({ shippable_qty: 5000 }),
+                trackingItem({ slug: "item-b", rm: { slug: "rm-b", code: "RM-B", name: "Bahan B", uom: "KG" }, production: production({ po_item_slug: "item-b", actual_finish_date: null }), shippable_qty: 100 }),
+            ],
+        }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Kirim Bahan A" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan B" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Ubah progres Bahan B" })).toBeTruthy();
     });
 
-    test("shows Tambah Pengiriman when any item has a shippable quantity (AC48)", () => {
-        detailState = ok(parseDetail({ items: [trackingItem({ shippable_qty: 0 }), trackingItem({ slug: "item-b", shippable_qty: 1 })] }));
+    test("S3-C review, BR36: Kirim needs the document keys: a tracking writer without them sees no Kirim, with them sees it", () => {
+        const withoutKeys = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store: signInWith(WRITER_PERMISSIONS) });
+        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
+        withoutKeys.unmount();
+        renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store: signInWith(QC_WRITER_PERMISSIONS) });
+        expect(screen.getByRole("button", { name: "Kirim Bahan A" })).toBeTruthy();
+    });
+
+    test("AC48: a finished item without shippable quantity shows no Kirim", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ shippable_qty: 0 })] }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
     });
 
     test.each([
         ["a completed PO", { mode: "CORRECTION", can_write: true }],
         ["a cancelled or read-only PO", { mode: "READ_ONLY", can_write: false }],
-    ])("hides Tambah Pengiriman for %s (AC34)", (_name, capabilities) => {
+    ])("hides Kirim for %s (AC34)", (_name, capabilities) => {
         detailState = ok(parseDetail({ capabilities }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
     });
 
     test("goes back to the list with the search of the visit, not through the browser history", () => {
@@ -262,6 +310,27 @@ describe("TrackingDetail header and actions", () => {
         const link = screen.getByRole("link", { name: "Kembali ke Daftar" });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking");
         expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
+    });
+
+    test("a detail opened from PO Delivery goes back to /purchase/delivery with its tab and filters (S3 branch r1)", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={{}} deliveryOrigin={{ tab: "all", category: "LOCAL", search: "BL" }} />);
+        const link = screen.getByRole("link", { name: "Kembali ke Daftar" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/delivery");
+        expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual({ tab: "all", category: "LOCAL", search: "BL" });
+    });
+
+    test("without the origin the back link stays on PO Tracking", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} deliveryOrigin={null} />);
+        expect(screen.getByRole("link", { name: "Kembali ke Daftar" }).getAttribute("data-to")).toBe("/purchase/tracking");
+    });
+
+    test("a direct entry without a tab goes back to Produksi for an active PO and to Riwayat for a finished one (ui.md S3)", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={{}} />);
+        expect(JSON.parse(screen.getByRole("link", { name: "Kembali ke Daftar" }).getAttribute("data-search") ?? "null")).toEqual({ tab: "production" });
+        cleanup();
+        detailState = ok(parseDetail({ status: "RECEIVED" }));
+        render(<TrackingDetail poSlug="po-a" listSearch={{ category: "LOCAL" }} />);
+        expect(JSON.parse(screen.getByRole("link", { name: "Kembali ke Daftar" }).getAttribute("data-search") ?? "null")).toEqual({ category: "LOCAL", tab: "history" });
     });
 
     test("keeps each section name on one card heading", () => {
@@ -349,9 +418,9 @@ describe("AC39: PO Tracking object page header", () => {
 describe("pending shipment outcome", () => {
     test("AC6, AC21: keeps an uncertain attempt through a terminal read, restores it through Periksa Akses, and Kirim Ulang resends it with one success toast", async () => {
         realSheetMode.enabled = true;
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
-        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
 
         const attempt = makeCreateAttempt(store);
@@ -392,9 +461,9 @@ describe("pending shipment outcome", () => {
 
     test("H1: while a save is pending another shipment opens read-only and cannot save, and the pending attempt stays restorable", async () => {
         realSheetMode.enabled = true;
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
-        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
         const attempt = makeCreateAttempt(store);
         holdUncertainAttempt(attempt);
@@ -427,7 +496,7 @@ describe("pending shipment outcome", () => {
     test("shows saved-but-stale notice in Pengiriman and hides the page refresh notice", () => {
         detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "Gagal") };
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         act(() => shipmentSheetProps.onRefreshResult?.(false));
         act(() => shipmentSheetProps.onOpenChange?.(false));
         const section = within(screen.getByRole("region", { name: "Pengiriman" }));
@@ -438,21 +507,21 @@ describe("pending shipment outcome", () => {
 
     test("shows Buka Form even when no new shipment can be added", async () => {
         realSheetMode.enabled = true;
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
-        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         const attempt = makeCreateAttempt(store);
         holdUncertainAttempt(attempt);
         detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(403, "Ditolak") };
         view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         detailState = ok(parseDetail({ items: [trackingItem({ shippable_qty: 0 })] }));
         view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
         expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes("Status penyimpanan pengiriman belum pasti."))).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Buka Form" }));
         const sheet = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
         expect(within(sheet).getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
     });
 });
 
@@ -462,9 +531,13 @@ const SAVED_STALE_TEXT = "Pengiriman tersimpan. Data terbaru gagal dimuat.";
 async function saveNewShipment(store: ReturnType<typeof signInWith>) {
     const toasts = vi.fn();
     store.sub(notificationAtom, () => toasts(store.get(notificationAtom)));
-    fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
     await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
     fireEvent.change(screen.getByLabelText("Kuantitas Bahan A"), { target: { value: "5" } });
+    // BR36: a document and the destination warehouse.
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(["x"], "sj.pdf", { type: "application/pdf" })] } });
+    fireEvent.click(screen.getByRole("combobox", { name: /Gudang tujuan/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Gudang RM A" }));
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
     return toasts;
@@ -474,7 +547,7 @@ describe("shipment save hand-off between the page and the real sheet", () => {
     test("a save with a fresh refresh shows one success toast, no error, and closes the sheet", async () => {
         realSheetMode.enabled = true;
         commitRefreshFresh = true;
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
 
         const toasts = await saveNewShipment(store);
@@ -489,7 +562,7 @@ describe("shipment save hand-off between the page and the real sheet", () => {
     test("AC12: a save whose refresh failed shows one success toast and the saved-but-stale notice after the sheet is gone", async () => {
         realSheetMode.enabled = true;
         commitRefreshFresh = false;
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
 
         const toasts = await saveNewShipment(store);
@@ -505,9 +578,9 @@ describe("shipment save hand-off between the page and the real sheet", () => {
         realSheetMode.enabled = true;
         checkDataMock.mockResolvedValue(false);
         detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "Gagal") };
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
-        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
         holdUncertainAttempt(makeCreateAttempt(store));
 
@@ -555,7 +628,7 @@ describe("AC13: Muat Ulang of the saved-but-stale notice", () => {
 
     async function showSavedStaleNotice(store: ReturnType<typeof signInWith>) {
         renderWithStoreAndClient(store);
-        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         act(() => shipmentSheetProps.onRefreshResult?.(false));
         act(() => shipmentSheetProps.onOpenChange?.(false));
         return within(screen.getByRole("region", { name: "Pengiriman" }));
@@ -575,7 +648,7 @@ describe("AC13: Muat Ulang of the saved-but-stale notice", () => {
     });
 
     test("a fresh retry of every active PO read clears the notice, also with a disabled empty shipment entry cached", async () => {
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         await seedPoReads(store);
         const section = await showSavedStaleNotice(store);
         expect(section.getByText(SAVED_STALE_TEXT)).toBeTruthy();
@@ -588,7 +661,7 @@ describe("AC13: Muat Ulang of the saved-but-stale notice", () => {
     });
 
     test("a failed retry keeps the notice and re-enables the action", async () => {
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         await seedPoReads(store);
         const section = await showSavedStaleNotice(store);
         const before = counts();
@@ -602,7 +675,7 @@ describe("AC13: Muat Ulang of the saved-but-stale notice", () => {
     });
 
     test("a retry that stays paused offline keeps the notice", async () => {
-        const store = signInWith(WRITER_PERMISSIONS);
+        const store = signInWith(QC_WRITER_PERMISSIONS);
         await seedPoReads(store);
         const section = await showSavedStaleNotice(store);
         const before = counts();
@@ -658,6 +731,44 @@ describe("TrackingDetail items", () => {
         expect(screen.getByText("Kendala: Menunggu bahan")).toBeTruthy();
     });
 
+    test("shows start, days and the estimated finish of the production (BR17, BR18)", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem({ production: { ...trackingItem().production, planned_start_date: "2027-03-05T00:00:00.000Z", planned_finish_date: "2027-04-04T00:00:00.000Z", production_days: 30 } })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText(/Mulai 05 Mar 2027 · 30 hari · ETA 04 Apr 2027/)).toBeTruthy();
+    });
+
+    test("BR18: the item shows the ETA and the ATA", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem({ production: { ...trackingItem().production, planned_start_date: "2027-03-05T00:00:00.000Z", planned_finish_date: "2027-04-04T00:00:00.000Z", production_days: 30, actual_start_date: "2027-03-06T00:00:00.000Z", actual_finish_date: "2027-04-09T00:00:00.000Z" } })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText(/ETA 04 Apr 2027/)).toBeTruthy();
+        expect(screen.getByText("Aktual: 06 Mar 2027 – 09 Apr 2027")).toBeTruthy();
+    });
+
+    test("AC36: an auto-started item shows the badge Cek Produksi, and the badge is gone after the production save", async () => {
+        realDialogMode.enabled = true;
+        const checking = trackingItem({ production: { ...trackingItem().production, check_required: true } });
+        detailState = ok(parseDetail({ items: [checking] }));
+        // The save succeeds; the detail refetch that follows answers check_required false.
+        productionMutate.mockImplementation((_variables, options) => {
+            detailState = ok(parseDetail({ items: [trackingItem()] }));
+            options.onSuccess?.();
+            options.onSettled?.();
+        });
+        const view = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Cek Produksi")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(productionMutate).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Progres Produksi Supplier" })).toBeNull());
+        // The mocked query hook is not reactive: render the page again as the query observer does after the refetch.
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByText("Cek Produksi")).toBeNull();
+    });
+
     test("opens the production dialog for a writer and offers no edit button to a reader (AC8)", () => {
         const { unmount } = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
@@ -696,7 +807,7 @@ describe("TrackingDetail items", () => {
         writeGrant = false;
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.queryByRole("button", { name: /Ubah progres/ })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
         expect(screen.getByRole("button", { name: /Lihat pengiriman/ })).toBeTruthy();
         expect(screen.getByText("Hanya baca")).toBeTruthy();
     });

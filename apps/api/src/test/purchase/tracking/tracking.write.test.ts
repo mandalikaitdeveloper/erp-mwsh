@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import type {
@@ -20,13 +20,19 @@ import {
     trackingActor,
     type TrackingPoFixture,
 } from "./tracking.fixture.js";
+import { cleanupShipping, createShipmentDoc, updateShipmentDoc } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.write.test.ts
 // Covers AC2–AC3, AC11–AC13, AC18–AC19, AC21–AC24, AC28–AC30, AC32–AC34, AC38, AC41–AC42 and AB1–AB3, AB6–AB7 (T8).
 const NOW = new Date("2026-01-12T05:00:00.000Z");
 
+// The system sets the production start and the ship date to today (BR35). The clock stands at 2026-01-02 (Asia/Jakarta),
+// the date that the production and shipment cases of this file expect.
+beforeEach(() => setSystemTime(new Date("2026-01-02T05:00:00.000Z")));
+afterEach(() => setSystemTime());
 beforeEach(cleanupTracking);
 afterEach(cleanupTracking);
+afterEach(cleanupShipping);
 
 const key = (): string => crypto.randomUUID();
 const WRITER = TRACKING_WRITER;
@@ -76,10 +82,10 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("AC41: a revised production date and a blocker note are recorded with the previous values in the journal", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        await trackingService.setProduction(po.po_slug, item, production({ planned_start_date: "2026-01-02", planned_finish_date: "2026-01-20" }), WRITER);
+        await trackingService.setProduction(po.po_slug, item, production({ production_days: 18 }), WRITER);
 
         const result = await trackingService.setProduction(po.po_slug, item, production({
-            expected_revision: 1, planned_start_date: "2026-01-02", planned_finish_date: "2026-02-10", blocker_note: "Menunggu bahan baku",
+            expected_revision: 1, production_days: 39, blocker_note: "Menunggu bahan baku",
         }), WRITER);
 
         expect(result.production).toMatchObject({
@@ -102,7 +108,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("BR21: saving production with no change keeps the revision and writes no change row", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const body = { production_days: 18, blocker_note: "Tunda" };
         const first = await trackingService.setProduction(po.po_slug, item, production(body), WRITER);
 
         const again = await trackingService.setProduction(po.po_slug, item, production({ ...body, expected_revision: 1, blocker_note: "  Tunda " }), WRITER);
@@ -118,7 +124,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("Q8: a no-op save reserves no idempotency key", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const body = { production_days: 18, blocker_note: "Tunda" };
         const first = await trackingService.setProduction(po.po_slug, item, production({ ...body, idempotency_key: key() }), WRITER);
         expect(first.production.revision).toBe(1);
 
@@ -149,7 +155,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("Q8: retrying a no-op key after another change answers STALE_VERSION and writes nothing", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const body = { production_days: 18, blocker_note: "Tunda" };
         await trackingService.setProduction(po.po_slug, item, production(body), WRITER);
 
         const noop = production({ ...body, expected_revision: 1 });
@@ -169,7 +175,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("PUT replaces the record: omitted optional fields become empty", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        await trackingService.setProduction(po.po_slug, item, production({ planned_finish_date: "2026-01-20", blocker_note: "Tunda" }), WRITER);
+        await trackingService.setProduction(po.po_slug, item, production({ production_days: 18, blocker_note: "Tunda" }), WRITER);
 
         const result = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, stage: "READY_TO_SHIP" }), WRITER);
 
@@ -221,6 +227,29 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         const raced = journal.find((row) => row.actor_id === winner.actor.id);
         expect(raced).toMatchObject({ operation: "SET", after: expect.objectContaining({ stage: winner.stage, revision: 2 }) });
         expect(journal.filter((row) => row.actor_id === losers[0]!.actor.id)).toHaveLength(0);
+    });
+
+    test("D12 and D14: two parallel first saves of one row (same actor, revision 0, other stages) give one 200, one STALE_VERSION, one SET row", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        const attempt = (stage: "IN_PRODUCTION" | "READY_TO_SHIP") =>
+            trackingService.setProduction(po.po_slug, item, production({ expected_revision: 0, stage, production_days: 18 }), WRITER).then(
+                () => ({ ok: true as const, stage }),
+                (error: { statusCode?: number; code?: string }) => ({ ok: false as const, stage, status: error.statusCode, code: error.code }),
+            );
+
+        const outcomes = await Promise.all([attempt("IN_PRODUCTION"), attempt("READY_TO_SHIP")]);
+
+        const winners = outcomes.filter((outcome) => outcome.ok);
+        const losers = outcomes.filter((outcome) => !outcome.ok);
+        expect([winners.length, losers.length]).toEqual([1, 1]);
+        expect(losers[0]).toMatchObject({ status: 409, code: "STALE_VERSION" });
+        const rows = await prisma.purchaseTrackingProduction.findMany({ where: { po_id: po.po_id } });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ revision: 1, stage: winners[0]!.stage });
+        const journal = await changes(po.po_id);
+        expect(journal).toHaveLength(1);
+        expect(journal[0]).toMatchObject({ target: "PRODUCTION", operation: "SET", after: expect.objectContaining({ stage: winners[0]!.stage, revision: 1 }) });
     });
 
     test("a completed PO needs a reason; a cancelled or unissued PO rejects the write", async () => {
@@ -284,7 +313,7 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
     test("AB1: replaying a command returns the first result and writes nothing twice", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
-        const body = production({ stage: "IN_PRODUCTION", planned_finish_date: "2026-01-20" });
+        const body = production({ stage: "IN_PRODUCTION", production_days: 18 });
 
         const first = await trackingService.setProduction(po.po_slug, item, body, WRITER);
         const replay = await trackingService.setProduction(po.po_slug, item, body, WRITER);
@@ -364,12 +393,155 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         const version = await poVersion(po.po_id);
 
         await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production(), WRITER);
-        await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 40 }], { shipped_on: "2026-01-05" }), WRITER);
+        await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 40 }]), WRITER);
 
         expect(await poVersion(po.po_id)).toBe(version);
-        // Dikirim (`shipped_qty`) is the one field of the coverage row that a shipment moves; the supplier coverage fields stay.
-        const withoutShipped = (rows: Awaited<ReturnType<typeof loadSupplierCoverage>>) => rows.map(({ shipped_qty: _shipped, ...coverage }) => coverage);
+        // Dikirim (`shipped_qty`) and the incoming that every shipment creates since BR36 (`active_incoming_qty`, `open_qty`) are the
+        // fields of the coverage row that a shipment moves; the other supplier coverage fields stay.
+        const withoutShipped = (rows: Awaited<ReturnType<typeof loadSupplierCoverage>>) =>
+            rows.map(({ shipped_qty: _shipped, active_incoming_qty: _active, open_qty: _open, ...coverage }) => coverage);
         expect(withoutShipped(await loadSupplierCoverage(prisma, [po.po_id]))).toEqual(withoutShipped(before));
+    });
+});
+
+describe("production with days (S2): BR17, BR19, BR30", () => {
+    // The first save with days starts the production today (BR35): the clock stands at 2027-03-05.
+    beforeEach(() => setSystemTime(new Date("2027-03-05T05:00:00.000Z")));
+    const stored = (poId: string) => prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: poId } });
+
+    test("AC21: start 2027-03-05 plus 30 days stores the finish 2027-04-04 and the days", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const result = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production({ production_days: 30 }), WRITER);
+
+        expect(result.production).toMatchObject({ production_days: 30, planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), check_required: false });
+        expect(await stored(po.po_id)).toMatchObject({ production_days: 30, planned_finish_date: day("2027-04-04") });
+    });
+
+    test("BR17: the server computes the finish from the start and the days", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const result = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production({
+            production_days: 30,
+        }), WRITER);
+
+        expect(result.production.planned_finish_date).toEqual(day("2027-04-04"));
+    });
+
+    test("BR18: the production ATA is the Jakarta day of Tandai Selesai (finished: true)", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        // The clock of this block stands at 2027-03-05: the first save sets the start and the ETA (BR35).
+        await trackingService.setProduction(po.po_slug, item, production({ production_days: 30 }), WRITER, new Date("2027-03-05T05:00:00.000Z"));
+
+        // Tandai Selesai on 2027-04-07 (12:00 WIB) sets the ATA to that day; the ETA stays.
+        const result = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, production_days: 30, finished: true }), WRITER, new Date("2027-04-07T05:00:00.000Z"));
+
+        const expected = { actual_finish_date: day("2027-04-07"), planned_finish_date: day("2027-04-04") };
+        expect(result.production).toMatchObject(expected);
+        const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
+        expect(detail.items[0]?.production).toMatchObject(expected);
+    });
+
+    test("BR17: without days the finish is empty", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const result = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production(), WRITER);
+
+        expect(result.production).toMatchObject({ production_days: null, planned_finish_date: null });
+    });
+
+    test("AC22 and D13: the same key with other days answers 409 IDEMPOTENCY_CONFLICT; another save with the same days replays", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        const body = production({ production_days: 30 });
+        const first = await trackingService.setProduction(po.po_slug, item, body, WRITER);
+
+        await expect(trackingService.setProduction(po.po_slug, item, { ...body, production_days: 31 }, WRITER)).rejects.toMatchObject(status(409, "IDEMPOTENCY_CONFLICT"));
+
+        expect(await trackingService.setProduction(po.po_slug, item, body, WRITER)).toEqual({ production: first.production, replayed: true });
+        expect(await changes(po.po_id)).toHaveLength(1);
+    });
+
+    test("the no-change check covers the days: other days is a change with a new revision", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        await trackingService.setProduction(po.po_slug, item, production({ production_days: 30 }), WRITER);
+
+        const same = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, production_days: 30 }), WRITER);
+        expect(same.production.revision).toBe(1);
+        expect(await changes(po.po_id)).toHaveLength(1);
+
+        const other = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, production_days: 45 }), WRITER);
+        expect(other.production).toMatchObject({ revision: 2, production_days: 45, planned_finish_date: day("2027-04-19") });
+        expect(await changes(po.po_id)).toHaveLength(2);
+    });
+
+    test("BR19: a legacy row (days null, finish stored) keeps its finish when the request leaves its dates", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        await seedProduction(po, 0, { planned_start_date: day("2027-01-01"), planned_finish_date: day("2027-01-31"), production_days: null });
+
+        const result = await trackingService.setProduction(po.po_slug, item, production({
+            expected_revision: 1, blocker_note: "Tunda",
+        }), WRITER);
+
+        expect(result.production).toMatchObject({ production_days: null, planned_start_date: day("2027-01-01"), planned_finish_date: day("2027-01-31"), revision: 2 });
+        // The start never changes after it is set (BR35); other days recompute the finish from the stored start.
+        const days = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 2, production_days: 10, blocker_note: "Tunda" }), WRITER);
+        expect(days.production).toMatchObject({ production_days: 10, planned_start_date: day("2027-01-01"), planned_finish_date: day("2027-01-11") });
+    });
+
+    test("BR30: a save clears check_required", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), production_days: 30, check_required: true });
+
+        const result = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, production_days: 30, blocker_note: "Tunda" }), WRITER);
+
+        expect(result.production.check_required).toBe(false);
+        expect((await stored(po.po_id)).check_required).toBe(false);
+    });
+
+    test("AC36 (service part): a save with no value change but check_required true writes one SET row and raises the revision", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), production_days: 30, check_required: true });
+
+        const result = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, production_days: 30 }), WRITER);
+
+        expect(result.production).toMatchObject({ revision: 2, check_required: false });
+        const journal = await changes(po.po_id);
+        expect(journal).toHaveLength(1);
+        expect(journal[0]).toMatchObject({ target: "PRODUCTION", operation: "SET" });
+        // The next identical save is a plain no-op again.
+        const again = await trackingService.setProduction(po.po_slug, item, production({ expected_revision: 2, production_days: 30 }), WRITER);
+        expect(again.production.revision).toBe(2);
+        expect(await changes(po.po_id)).toHaveLength(1);
+    });
+
+    test("detail returns production_days and check_required", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), production_days: 30, check_required: true });
+
+        const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
+
+        expect(detail.items[0]?.production).toMatchObject({ production_days: 30, check_required: true, planned_finish_date: day("2027-04-04") });
+    });
+
+    test("the journal reads an AUTO_START event of a production row", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const row = await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), production_days: 30, planned_finish_date: day("2027-04-04"), check_required: true });
+        await prisma.purchaseTrackingChange.create({
+            data: {
+                po_id: po.po_id, target: "PRODUCTION", target_id: row.id, operation: "AUTO_START", idempotency_key: key(), request_hash: "a".repeat(64),
+                actor_id: WRITER.id, created_by: WRITER.email, before: undefined, after: { stage: "IN_PRODUCTION" }, response: { stage: "IN_PRODUCTION" },
+            },
+        });
+
+        const history = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
+
+        expect(history.items.map((event) => event.operation)).toContain("AUTO_START");
     });
 });
 
@@ -377,8 +549,8 @@ describe("shipment create: POST /:poSlug/shipments", () => {
     test("AC3 and AC11: split shipments of 600 and 400 add up, and one shipment carries two items", async () => {
         const po = await seedTrackingPo({ quantities: [1000, 50] });
 
-        const first = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 600 }, { index: 1, qty: 20 }], { shipped_on: "2026-01-02", eta_date: "2026-01-20" }), WRITER);
-        const second = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 400 }], { shipped_on: "2026-01-03" }), WRITER);
+        const first = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 600 }, { index: 1, qty: 20 }], { transit_days: 18 }), WRITER);
+        const second = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 400 }]), WRITER);
 
         expect(first.replayed).toBe(false);
         expect(first.shipment).toMatchObject({ po_slug: po.po_slug, revision: 1, is_shipped: true, created_by: WRITER.email, updated_by: WRITER.email });
@@ -393,26 +565,30 @@ describe("shipment create: POST /:poSlug/shipments", () => {
     test("AC22, AC32, AC33 and AC42: ready stock ships without a production update; ETA and carrier facts are stored as entered", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const full = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 90 }], {
-            transport_method: "AIR", reference: "AWB-123", shipped_on: "2026-01-02", eta_date: "2026-01-10",
+        const full = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 90 }], {
+            transport_method: "AIR", reference: "AWB-123", transit_days: 8,
         }), WRITER);
-        const noEta = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }], { transport_method: "REGULER" }), WRITER);
+        const noEta = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 10 }], { transport_method: "REGULER" }), WRITER);
 
         expect(full.shipment).toMatchObject({ transport_method: "AIR", reference: "AWB-123", shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), is_shipped: true });
-        expect(noEta.shipment).toMatchObject({ eta_date: null, shipped_on: null, is_shipped: false, missing_eta: true });
-        expect(await prisma.purchaseTrackingProduction.count({ where: { po_id: po.po_id } })).toBe(0);
+        // BR35: a shipment is shipped on the day it is created, even without days (the ETA stays empty).
+        expect(noEta.shipment).toMatchObject({ eta_date: null, shipped_on: day("2026-01-02"), is_shipped: true, missing_eta: true });
+        // BR37 replaced "ready stock ships without a production update": the fixture finishes the production first, and the
+        // shipment itself never writes a production row.
+        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id, target: "PRODUCTION" } })).toBe(0);
     });
 
-    test("AC13: a created shipment has no arrival date and no QC incoming; only Terima Fisik sets the ATA (Q3, BR16)", async () => {
+    test("AC13: a created shipment has no arrival date; its QC incoming waits for Terima Fisik, which alone sets the ATA (Q3, BR16, BR36)", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         // A caller that bypasses the contract and still sends arrived_on must not write it.
-        const smuggled = { ...createBody(po, [{ index: 0, qty: 100 }], { shipped_on: "2026-01-02" }), arrived_on: "2026-01-09" } as RequestPurchaseTrackingShipmentCreateDTO;
+        const smuggled = { ...createBody(po, [{ index: 0, qty: 100 }]), arrived_on: "2026-01-09" } as RequestPurchaseTrackingShipmentCreateDTO;
 
-        const created = await trackingService.createShipment(po.po_slug, smuggled, WRITER);
+        const created = await createShipmentDoc(po.po_slug, smuggled, WRITER);
 
         expect(created.shipment).toMatchObject({ arrived_on: null });
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: created.shipment.slug } })).arrived_on).toBeNull();
-        expect(await prisma.qCIncoming.count({ where: { po_id: po.po_id } })).toBe(0);
+        // BR36: every shipment reaches QC Incoming, in AWAITING_RECEIPT until the warehouse receives it.
+        expect(await prisma.qCIncoming.findMany({ where: { po_id: po.po_id }, select: { status: true } })).toEqual([{ status: "AWAITING_RECEIPT" }]);
     });
 
     // BR16 (a reason allows an excess) is replaced by BR31: a quantity above the shippable quantity is refused, reason or not.
@@ -420,14 +596,14 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         const po = await seedTrackingPo({ quantities: [1000], cancelled: [0] });
         const refused = { statusCode: 422, code: "VALIDATION_ERROR", details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })] };
 
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }], { shipped_on: "2026-01-02" }), WRITER)).rejects.toMatchObject(refused);
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }]), WRITER)).rejects.toMatchObject(refused);
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }], { shipped_on: "2026-01-02", note: "Bonus supplier" }), WRITER))
+        await expect(createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }]), WRITER)).rejects.toMatchObject(refused);
+        await expect(createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }]), WRITER)).rejects.toMatchObject(refused);
+        await expect(createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }], { note:"Bonus supplier" }), WRITER))
             .rejects.toMatchObject(refused);
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
         expect(await changes(po.po_id)).toHaveLength(0);
 
-        const exact = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1000 }], { shipped_on: "2026-01-02" }), WRITER);
+        const exact = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 1000 }]), WRITER);
 
         expect(exact.shipment.items[0]?.quantity).toBe(1000);
         const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
@@ -436,18 +612,18 @@ describe("shipment create: POST /:poSlug/shipments", () => {
 
     test("the open shipments across the PO count against the net ordered quantity (BR31)", async () => {
         const po = await seedTrackingPo({ quantities: [1000], cancelled: [100] });
-        await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 600 }], { shipped_on: "2026-01-02" }), WRITER);
+        await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 600 }]), WRITER);
 
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 301 }], { shipped_on: "2026-01-03" }), WRITER))
+        await expect(createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 301 }]), WRITER))
             .rejects.toMatchObject({ statusCode: 422, details: [expect.objectContaining({ message: "Kuantitas melebihi sisa yang dapat dikirim (300)" })] });
-        const exact = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 300 }], { shipped_on: "2026-01-03" }), WRITER);
+        const exact = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 300 }]), WRITER);
         expect(exact.shipment.revision).toBe(1);
     });
 
     test("S3 (BR31): a quantity far above the room is refused before anything is saved", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
 
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 900_000_000 }], { shipped_on: "2026-01-02", note: "Uji batas" }), WRITER))
+        await expect(createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 900_000_000 }], { note:"Uji batas" }), WRITER))
             .rejects.toMatchObject({ statusCode: 422, details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })] });
 
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
@@ -460,7 +636,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
 
         for (const po of [draft, pending, cancelled, completed]) {
-            await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }], { note: "x" }), WRITER))
+            await expect(createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 10 }], { note: "x" }), WRITER))
                 .rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
         }
         expect(await prisma.purchaseTrackingShipment.count()).toBe(0);
@@ -472,9 +648,9 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         const foreign = createBody(po, [{ index: 0, qty: 10 }]);
         foreign.items = [...foreign.items, { po_item_slug: other.po_item_slugs[0]!, quantity: 5 }];
 
-        await expect(trackingService.createShipment(po.po_slug, foreign, WRITER)).rejects.toMatchObject(status(404));
-        await expect(trackingService.createShipment(po.po_slug, { ...createBody(po, []), items: [{ po_item_slug: "missing", quantity: 1 }] }, WRITER)).rejects.toMatchObject(status(404));
-        await expect(trackingService.createShipment("missing-po", createBody(po, [{ index: 0, qty: 1 }]), WRITER)).rejects.toMatchObject(status(404));
+        await expect(createShipmentDoc(po.po_slug, foreign, WRITER)).rejects.toMatchObject(status(404));
+        await expect(createShipmentDoc(po.po_slug, { ...createBody(po, []), items: [{ po_item_slug: "missing", quantity: 1 }] }, WRITER)).rejects.toMatchObject(status(404));
+        await expect(createShipmentDoc("missing-po", createBody(po, [{ index: 0, qty: 1 }]), WRITER)).rejects.toMatchObject(status(404));
         expect(await prisma.purchaseTrackingShipment.count()).toBe(0);
         expect(await prisma.purchaseTrackingShipmentItem.count()).toBe(0);
     });
@@ -482,20 +658,20 @@ describe("shipment create: POST /:poSlug/shipments", () => {
     test("AC8: a reader without the write grant, and an actor without a category grant, are forbidden", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1 }]), TRACKING_READER)).rejects.toMatchObject(status(403));
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1 }]), trackingActor([TRACKING_PERMS.write], "no-read"))).rejects.toMatchObject(status(403));
+        await expect(createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 1 }]), TRACKING_READER)).rejects.toMatchObject(status(403));
+        await expect(createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 1 }]), trackingActor([TRACKING_PERMS.write], "no-read"))).rejects.toMatchObject(status(403));
         expect(await prisma.purchaseTrackingShipment.count()).toBe(0);
     });
 
     test("AB1: a repeated confirmation counts once, also when two identical requests race", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
-        const body = createBody(po, [{ index: 0, qty: 600 }], { shipped_on: "2026-01-02" });
+        const body = createBody(po, [{ index: 0, qty: 600 }]);
 
         const [a, b] = await Promise.all([
-            trackingService.createShipment(po.po_slug, body, WRITER),
-            trackingService.createShipment(po.po_slug, body, WRITER),
+            createShipmentDoc(po.po_slug, body, WRITER),
+            createShipmentDoc(po.po_slug, body, WRITER),
         ]);
-        const later = await trackingService.createShipment(po.po_slug, body, WRITER);
+        const later = await createShipmentDoc(po.po_slug, body, WRITER);
 
         expect([a.replayed, b.replayed].sort()).toEqual([false, true]);
         expect(a.shipment.slug).toBe(b.shipment.slug);
@@ -503,18 +679,18 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(1);
         expect(await changes(po.po_id)).toHaveLength(1);
         expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]?.shipped_qty).toBe(600);
-        await expect(trackingService.createShipment(po.po_slug, { ...body, transport_method: "AIR" }, WRITER)).rejects.toMatchObject(status(409, "IDEMPOTENCY_CONFLICT"));
+        await expect(createShipmentDoc(po.po_slug, { ...body, transport_method: "AIR" }, WRITER)).rejects.toMatchObject(status(409, "IDEMPOTENCY_CONFLICT"));
     });
 
     test("the replay of a create keeps working after the PO is cancelled", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const body = createBody(po, [{ index: 0, qty: 10 }]);
-        const first = await trackingService.createShipment(po.po_slug, body, WRITER);
+        const first = await createShipmentDoc(po.po_slug, body, WRITER);
 
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
 
-        expect(await trackingService.createShipment(po.po_slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true, changed: false });
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
+        expect(await createShipmentDoc(po.po_slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true, changed: false });
+        await expect(createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
     });
 
     type RaceOutcome = { ok: boolean; status?: number | undefined; code?: string | undefined };
@@ -569,7 +745,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
     test("AB7 (create): a write that waits on the PO lock sees a cancellation committed first and is rejected", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const race = await writeRacingCancellation(po, () => trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER));
+        const race = await writeRacingCancellation(po, () => createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER));
 
         expect(race).toEqual({ blockedOnHolder: true, holder: { failed: false }, outcome: { ok: false, status: 409, code: "PO_NOT_EDITABLE" } });
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
@@ -582,8 +758,8 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         const po = await seedTrackingPo({ quantities: [100, 50] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 30 }] });
 
-        const race = await writeRacingCancellation(po, () => trackingService.updateShipment(po.po_slug, shipment.slug, update(1, {
-            eta_date: "2026-03-01", items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }],
+        const race = await writeRacingCancellation(po, () => updateShipmentDoc(po.po_slug, shipment.slug, update(1, {
+            transit_days: 58, items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }],
         }), WRITER));
 
         expect(race).toEqual({ blockedOnHolder: true, holder: { failed: false }, outcome: { ok: false, status: 409, code: "PO_NOT_EDITABLE" } });
@@ -622,17 +798,17 @@ describe("shipment create: POST /:poSlug/shipments", () => {
 describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
     const seeded = async (over: Partial<Parameters<typeof seedShipment>[1]> = {}, poOver: Partial<Parameters<typeof seedTrackingPo>[0]> = {}) => {
         const po = await seedTrackingPo({ quantities: [1000], ...poOver });
-        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 600 }], ...over });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), transit_days: 18, items: [{ index: 0, qty: 600 }], ...over });
         return { po, shipment };
     };
 
     test("AC19: ETA and reference changes are saved with a new revision; an update never sets the arrival date (Q3)", async () => {
         const { po, shipment } = await seeded();
 
-        const eta = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-01-25" }), WRITER);
+        const eta = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 23 }), WRITER);
         // A caller that bypasses the contract and still sends arrived_on must not write it.
         const smuggled = { ...update(2, { reference: "BL-9" }), arrived_on: "2026-01-24" } as RequestPurchaseTrackingShipmentUpdateDTO;
-        const arrived = await trackingService.updateShipment(po.po_slug, shipment.slug, smuggled, WRITER);
+        const arrived = await updateShipmentDoc(po.po_slug, shipment.slug, smuggled, WRITER);
 
         expect(eta.shipment).toMatchObject({ revision: 2, eta_date: day("2026-01-25"), updated_by: WRITER.email });
         expect(arrived.shipment).toMatchObject({ revision: 3, arrived_on: null, reference: "BL-9", eta_date: day("2026-01-25") });
@@ -643,23 +819,27 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
     test("BR21: a shipment update with identical values keeps the revision and writes no change row", async () => {
         const { po, shipment } = await seeded({ reference: "BL-1" });
 
-        const same = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, {
-            eta_date: "2026-01-20", reference: "BL-1", transport_method: "SEA", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 600 }],
+        // BR36: the legacy seed has no document, so its first save attaches one (revision 2, one change row).
+        const attached = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { reference: "BL-1" }), WRITER);
+        expect(attached.shipment).toMatchObject({ revision: 2, incoming_created: true });
+
+        const same = await updateShipmentDoc(po.po_slug, shipment.slug, update(2, {
+            transit_days: 18, reference: "BL-1", transport_method: "SEA", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 600 }],
         }), WRITER);
 
-        expect(same.shipment.revision).toBe(1);
+        expect(same.shipment.revision).toBe(2);
         expect(same.replayed).toBe(false);
-        expect(await changes(po.po_id)).toHaveLength(0);
-        expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);
-        const changed = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 500 }] }), WRITER);
-        expect(changed.shipment.revision).toBe(2);
         expect(await changes(po.po_id)).toHaveLength(1);
+        expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(2);
+        const changed = await updateShipmentDoc(po.po_slug, shipment.slug, update(2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 500 }] }), WRITER);
+        expect(changed.shipment.revision).toBe(3);
+        expect(await changes(po.po_id)).toHaveLength(2);
     });
 
     test("a null clears an optional field and omitted fields stay unchanged", async () => {
         const { po, shipment } = await seeded({ reference: "BL-1", arrived_on: null });
 
-        const cleared = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: null, reference: null }), WRITER);
+        const cleared = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", transit_days: null, reference: null }), WRITER);
 
         expect(cleared.shipment).toMatchObject({ eta_date: null, reference: null, shipped_on: day("2026-01-02"), transport_method: "SEA", missing_eta: true });
     });
@@ -668,9 +848,9 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         // The shipment arrived (ATA set): the ETA is locked (BR6), so the correction changes the reference.
         const { po, shipment } = await seeded({ arrived_on: day("2026-01-09"), reference: "BL-1" }, { status: "RECEIVED" });
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { reference: "BL-2" }), WRITER))
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { reference: "BL-2" }), WRITER))
             .rejects.toMatchObject(status(422, "REASON_REQUIRED"));
-        const corrected = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { reference: "BL-2", note: "Salah input referensi" }), WRITER);
+        const corrected = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { reference: "BL-2", note: "Salah input referensi" }), WRITER);
 
         expect(corrected.shipment).toMatchObject({ reference: "BL-2", arrived_on: day("2026-01-09"), revision: 2 });
         const page = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
@@ -684,10 +864,10 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
     test("AC34 and AB7: a cancelled PO rejects shipment changes and keeps its history readable (AC38)", async () => {
         const { po, shipment } = await seeded();
-        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-01-22" }), WRITER);
+        await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 20 }), WRITER);
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { eta_date: "2026-01-23", note: "x" }), WRITER))
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(2, { transit_days: 21, note: "x" }), WRITER))
             .rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
 
         expect((await trackingService.getShipment(po.po_slug, shipment.slug, WRITER, NOW))).toMatchObject({ revision: 2, eta_date: day("2026-01-22"), arrived_on: null });
@@ -697,20 +877,21 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
     test("AB2: a stale revision answers 409 STALE_VERSION; two writers with one revision produce one winner", async () => {
         const { po, shipment } = await seeded();
-        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-01-21" }), WRITER);
+        await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 19 }), WRITER);
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-01-22" }), WRITER))
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 20 }), WRITER))
             .rejects.toMatchObject(status(409, "STALE_VERSION"));
 
         const actorA = trackingActor(WRITER.perms, "writer-a");
         const actorB = trackingActor(WRITER.perms, "writer-b");
-        const attempt = (actor: RequestUser, eta: string) =>
-            trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { note: "Jadwal berubah", eta_date: eta }), actor).then(
+        // Ship date 2026-01-02: 21 days give ETA 2026-01-23 and 22 days give 2026-01-24.
+        const attempt = (actor: RequestUser, transitDays: number, eta: string) =>
+            updateShipmentDoc(po.po_slug, shipment.slug, update(2, { note: "Jadwal berubah", transit_days: transitDays }), actor).then(
                 (result) => ({ ok: true as const, actor, eta, result }),
                 (error: { statusCode?: number; code?: string }) => ({ ok: false as const, actor, eta, status: error.statusCode, code: error.code }),
             );
 
-        const outcomes = await Promise.all([attempt(actorA, "2026-01-23"), attempt(actorB, "2026-01-24")]);
+        const outcomes = await Promise.all([attempt(actorA, 21, "2026-01-23"), attempt(actorB, 22, "2026-01-24")]);
 
         const winners = outcomes.filter((outcome) => outcome.ok);
         const losers = outcomes.filter((outcome) => !outcome.ok);
@@ -731,7 +912,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const po = await seedTrackingPo({ quantities: [100, 50] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 60 }, { index: 1, qty: 10 }] });
 
-        const result = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, {
+        const result = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, {
             items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 25 }],
         }), WRITER);
 
@@ -751,26 +932,26 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const items = [{ po_item_slug: po.po_item_slugs[0]!, quantity: 1025 }];
         const refused = { statusCode: 422, code: "VALIDATION_ERROR", details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })] };
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items }), WRITER)).rejects.toMatchObject(refused);
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items, note: "Kelebihan kirim" }), WRITER)).rejects.toMatchObject(refused);
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { items }), WRITER)).rejects.toMatchObject(refused);
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { items, note: "Kelebihan kirim" }), WRITER)).rejects.toMatchObject(refused);
         expect(await changes(po.po_id)).toHaveLength(0);
 
-        const result = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 1000 }] }), WRITER);
+        const result = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 1000 }] }), WRITER);
 
         expect(result.shipment.items[0]?.quantity).toBe(1000);
         expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]?.excess_shipped_qty).toBe(0);
     });
 
-    test("confirming a planned shipment by date is allowed; raising its quantity above the room is refused (BR31)", async () => {
+    test("raising the quantity of a planned shipment above the room is refused (BR31); the ship date never changes (BR35)", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 700 }] });
         const planned = await seedShipment(po, { items: [{ index: 0, qty: 300 }] });
 
-        const confirmed = await trackingService.updateShipment(po.po_slug, planned.slug, update(1, { shipped_on: "2026-01-05" }), WRITER);
-        await expect(trackingService.updateShipment(po.po_slug, planned.slug, update(2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 301 }] }), WRITER))
+        const confirmed = await updateShipmentDoc(po.po_slug, planned.slug, update(1, { reference: "BL-PLAN" }), WRITER);
+        await expect(updateShipmentDoc(po.po_slug, planned.slug, update(2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 301 }] }), WRITER))
             .rejects.toMatchObject({ statusCode: 422, details: [expect.objectContaining({ message: "Kuantitas melebihi sisa yang dapat dikirim (300)" })] });
 
-        expect(confirmed.shipment.is_shipped).toBe(true);
+        expect(confirmed.shipment).toMatchObject({ is_shipped: false, shipped_on: null });
     });
 
     // Downstream recalculation only: the net ordered quantity is reduced by writing `cancelled_qty` directly, which
@@ -778,9 +959,11 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
     // amendment integration for AB3 separately.
     test("AB3 (downstream recalculation): after the ordered quantity is reduced, unrelated edits need no reason and the shipped quantity is preserved", async () => {
         const { po, shipment } = await seeded({ items: [{ index: 0, qty: 900 }] });
+        // BR36: the shipment gets its document while it still fits the room (a document makes the incoming count against it).
+        await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { reference: "BL-A" }), WRITER);
         await prisma.purchaseOrderItem.update({ where: { id: po.po_item_ids[0]! }, data: { cancelled_qty: 400 } });
 
-        const result = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-02-01" }), WRITER);
+        const result = await updateShipmentDoc(po.po_slug, shipment.slug, update(2, { note: "Jadwal berubah", transit_days: 30 }), WRITER);
 
         expect(result.shipment).toMatchObject({ eta_date: day("2026-02-01") });
         expect(result.shipment.items[0]?.quantity).toBe(900);
@@ -795,12 +978,12 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const otherItem = [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }];
 
         // 2,400 planned or confirmed against 1,000 net (seeded before BR31): a removal or a lower quantity is never a raise.
-        const removed = await trackingService.updateShipment(po.po_slug, first.slug, update(1, { items: otherItem }), WRITER);
+        const removed = await updateShipmentDoc(po.po_slug, first.slug, update(1, { items: otherItem }), WRITER);
         expect(removed.shipment.items.map((item) => item.po_item_slug)).toEqual([po.po_item_slugs[1]!]);
-        const cleared = await trackingService.updateShipment(po.po_slug, second.slug, update(1, { shipped_on: null, note: "Pengiriman dibatalkan supplier" }), WRITER);
-        expect(cleared.shipment.is_shipped).toBe(false);
-        // The removal of an allocation needs no note; clearing a set ship date does (BR12).
-        expect((await changes(po.po_id)).map((row) => row.reason)).toEqual([null, "Pengiriman dibatalkan supplier"]);
+        const lowered = await updateShipmentDoc(po.po_slug, second.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 700 }], note: "Pengiriman dibatalkan supplier" }), WRITER);
+        expect(lowered.shipment.items[0]?.quantity).toBe(700);
+        // The removal of an allocation needs no note; a note on a lowered quantity is kept as the reason.
+        expect((await changes(po.po_id)).map((row) => row.reason).sort((a, b) => String(a).localeCompare(String(b)))).toEqual([null, "Pengiriman dibatalkan supplier"]);
     });
 
     test("S2: removing an allocation needs no reason once the remaining total is within the net ordered quantity", async () => {
@@ -808,7 +991,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const first = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 600 }] });
         await seedShipment(po, { shipped_on: day("2026-01-03"), items: [{ index: 0, qty: 400 }] });
 
-        const removed = await trackingService.updateShipment(po.po_slug, first.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }] }), WRITER);
+        const removed = await updateShipmentDoc(po.po_slug, first.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }] }), WRITER);
 
         expect(removed.shipment.revision).toBe(2);
     });
@@ -816,8 +999,8 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
     test("S4: the journal names the shipment and the PO Item, and older rows without those names stay readable", async () => {
         const po = await seedTrackingPo({ quantities: [100, 100] });
         await trackingService.setProduction(po.po_slug, po.po_item_slugs[1]!, production({ stage: "WAITING" }), WRITER);
-        const created = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER);
-        await trackingService.updateShipment(po.po_slug, created.shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-02-01" }), WRITER);
+        const created = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER);
+        await updateShipmentDoc(po.po_slug, created.shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 30 }), WRITER);
         await prisma.purchaseTrackingChange.create({
             data: {
                 po_id: po.po_id, target: "SHIPMENT", target_id: "older-row", operation: "UPDATE", idempotency_key: key(), request_hash: "e".repeat(64),
@@ -842,43 +1025,44 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
     test("S5: on a completed PO a missing or foreign shipment answers 404 before the correction reason is asked", async () => {
         const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
-        const own = await seedShipment(completed, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
+        // A shipment of a completed PO has arrived: its documents are locked, and BR36 asks none of it.
+        const own = await seedShipment(completed, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 10 }] });
         const other = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
         const foreign = await seedShipment(other, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
         const cancelled = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
         const stopped = await seedShipment(cancelled, { items: [{ index: 0, qty: 1 }] });
 
-        await expect(trackingService.updateShipment(completed.po_slug, "missing", update(1, { note: "Jadwal berubah", eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(404));
-        await expect(trackingService.updateShipment(completed.po_slug, foreign.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(404));
+        await expect(updateShipmentDoc(completed.po_slug, "missing", update(1, { note: "Jadwal berubah", transit_days: 30 }), WRITER)).rejects.toMatchObject(status(404));
+        await expect(updateShipmentDoc(completed.po_slug, foreign.slug, update(1, { note: "Jadwal berubah", transit_days: 30 }), WRITER)).rejects.toMatchObject(status(404));
         // The lifecycle check still comes first, and an owned shipment still needs the reason.
-        await expect(trackingService.updateShipment(cancelled.po_slug, "missing", update(1, { note: "Jadwal berubah", eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
-        await expect(trackingService.updateShipment(cancelled.po_slug, stopped.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
-        await expect(trackingService.updateShipment(completed.po_slug, own.slug, update(1, { eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(422, "REASON_REQUIRED"));
-        expect((await trackingService.updateShipment(completed.po_slug, own.slug, update(1, { eta_date: "2026-02-01", note: "Koreksi" }), WRITER)).shipment.revision).toBe(2);
+        await expect(updateShipmentDoc(cancelled.po_slug, "missing", update(1, { note: "Jadwal berubah", transit_days: 30 }), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
+        await expect(updateShipmentDoc(cancelled.po_slug, stopped.slug, update(1, { note: "Jadwal berubah", transit_days: 30 }), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
+        await expect(updateShipmentDoc(completed.po_slug, own.slug, update(1, { reference: "BL-2" }), WRITER)).rejects.toMatchObject(status(422, "REASON_REQUIRED"));
+        expect((await updateShipmentDoc(completed.po_slug, own.slug, update(1, { reference: "BL-2", note: "Koreksi" }), WRITER)).shipment.revision).toBe(2);
     });
 
     test("D1 (Q3): after arrival the items and the shipping date lock; a refused update keeps the shipment", async () => {
         const { po, shipment } = await seeded({ arrived_on: day("2026-01-09") });
         const before = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: true } });
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 500 }] }), WRITER))
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 500 }] }), WRITER))
             .rejects.toMatchObject(status(409, "SHIPMENT_ALREADY_RECEIVED"));
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { shipped_on: "2026-01-30" }), WRITER))
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { transit_days: 40 }), WRITER))
             .rejects.toMatchObject(status(409, "SHIPMENT_ALREADY_RECEIVED"));
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { shipped_on: null }), WRITER))
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { transit_days: null }), WRITER))
             .rejects.toMatchObject(status(409, "SHIPMENT_ALREADY_RECEIVED"));
 
         const after = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: true } });
         expect(after).toEqual(before);
         expect(await changes(po.po_id)).toHaveLength(0);
         // The reference and the ETA stay editable.
-        expect((await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { reference: "BL-2" }), WRITER)).shipment.revision).toBe(2);
+        expect((await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { reference: "BL-2" }), WRITER)).shipment.revision).toBe(2);
     });
 
-    test("a shipment that has not arrived keeps its shipping date and items editable", async () => {
+    test("a shipment that has not arrived keeps its shipping date and has its days editable", async () => {
         const { po, shipment } = await seeded();
 
-        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { shipped_on: "2026-01-30", note: "Jadwal kirim berubah" }), WRITER);
+        await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { transit_days: 28, note: "Jadwal kirim berubah" }), WRITER);
 
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(2);
     });
@@ -888,9 +1072,9 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const other = await seedTrackingPo({ quantities: [100] });
         const foreignShipment = await seedShipment(other, { items: [{ index: 0, qty: 1 }] });
 
-        await expect(trackingService.updateShipment(po.po_slug, foreignShipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-03-01" }), WRITER)).rejects.toMatchObject(status(404));
-        await expect(trackingService.updateShipment(po.po_slug, "missing", update(1, { note: "Jadwal berubah", eta_date: "2026-03-01" }), WRITER)).rejects.toMatchObject(status(404));
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: other.po_item_slugs[0]!, quantity: 5 }] }), WRITER))
+        await expect(updateShipmentDoc(po.po_slug, foreignShipment.slug, update(1, { note: "Jadwal berubah", transit_days: 58 }), WRITER)).rejects.toMatchObject(status(404));
+        await expect(updateShipmentDoc(po.po_slug, "missing", update(1, { note: "Jadwal berubah", transit_days: 58 }), WRITER)).rejects.toMatchObject(status(404));
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: other.po_item_slugs[0]!, quantity: 5 }] }), WRITER))
             .rejects.toMatchObject(status(404));
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: foreignShipment.id } })).revision).toBe(1);
         expect(await prisma.purchaseTrackingShipmentItem.count({ where: { shipment_id: shipment.id } })).toBe(1);
@@ -900,21 +1084,21 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const { po, shipment } = await seeded({}, { category: "IMPORT" });
         const localWriter = trackingActor([TRACKING_PERMS.read, TRACKING_PERMS.write, TRACKING_PERMS.localRead], "local-writer");
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-03-01" }), TRACKING_READER)).rejects.toMatchObject(status(403));
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-03-01" }), localWriter)).rejects.toMatchObject(status(404));
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 58 }), TRACKING_READER)).rejects.toMatchObject(status(403));
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 58 }), localWriter)).rejects.toMatchObject(status(404));
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);
     });
 
     test("replay: the first result returns after a revision increment and after cancellation; another body conflicts", async () => {
         const { po, shipment } = await seeded();
-        const body = update(1, { note: "Jadwal berubah", eta_date: "2026-02-01" });
-        const first = await trackingService.updateShipment(po.po_slug, shipment.slug, body, WRITER);
-        await trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { note: "Jadwal berubah", eta_date: "2026-02-05" }), WRITER);
+        const body = update(1, { note: "Jadwal berubah", transit_days: 30 });
+        const first = await updateShipmentDoc(po.po_slug, shipment.slug, body, WRITER);
+        await updateShipmentDoc(po.po_slug, shipment.slug, update(2, { note: "Jadwal berubah", transit_days: 34 }), WRITER);
 
-        expect(await trackingService.updateShipment(po.po_slug, shipment.slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true, changed: false });
+        expect(await updateShipmentDoc(po.po_slug, shipment.slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true, changed: false });
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
-        expect(await trackingService.updateShipment(po.po_slug, shipment.slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true, changed: false });
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, { ...body, eta_date: "2026-02-09" }, WRITER)).rejects.toMatchObject(status(409, "IDEMPOTENCY_CONFLICT"));
+        expect(await updateShipmentDoc(po.po_slug, shipment.slug, body, WRITER)).toEqual({ shipment: first.shipment, replayed: true, changed: false });
+        await expect(updateShipmentDoc(po.po_slug, shipment.slug, { ...body, transit_days: 38 }, WRITER)).rejects.toMatchObject(status(409, "IDEMPOTENCY_CONFLICT"));
         expect(await changes(po.po_id)).toHaveLength(2);
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(3);
     });
@@ -923,7 +1107,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const { po, shipment } = await seeded();
         const version = await poVersion(po.po_id);
 
-        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-01-25" }), WRITER);
+        await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 23 }), WRITER);
 
         expect(await poVersion(po.po_id)).toBe(version);
     });
@@ -932,7 +1116,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const { po, shipment } = await seeded();
         await seedProduction(po, 0, { stage: "READY_TO_SHIP", blocker_note: "Cek mutu" });
 
-        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", eta_date: "2026-01-25" }), WRITER);
+        await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 23 }), WRITER);
 
         expect(await prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: po.po_id } })).toMatchObject({ stage: "READY_TO_SHIP", blocker_note: "Cek mutu", revision: 1 });
     });
@@ -948,7 +1132,7 @@ describe("rollback when the journal insert fails", () => {
     test("a new shipment and its allocations do not survive", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const error = await failure(() => trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }], { shipped_on: "2026-01-02" }), LONG_ID_ACTOR));
+        const error = await failure(() => createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), LONG_ID_ACTOR));
 
         expect(error).toBeInstanceOf(Error);
         expect(String((error as Error).message)).toMatch(/too long|22001/i);
@@ -961,8 +1145,8 @@ describe("rollback when the journal insert fails", () => {
         const po = await seedTrackingPo({ quantities: [100, 50] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 30 }] });
 
-        const error = await failure(() => trackingService.updateShipment(po.po_slug, shipment.slug, update(1, {
-            eta_date: "2026-03-01", items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }],
+        const error = await failure(() => updateShipmentDoc(po.po_slug, shipment.slug, update(1, {
+            transit_days: 58, items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }],
         }), LONG_ID_ACTOR));
 
         expect(error).toBeInstanceOf(Error);
@@ -988,7 +1172,7 @@ describe("rollback when the journal insert fails", () => {
     test("the same writes succeed with a normal actor id, so the failure above was the journal width alone", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const result = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER);
+        const result = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER);
 
         expect(result.replayed).toBe(false);
         expect(await changes(po.po_id)).toHaveLength(1);

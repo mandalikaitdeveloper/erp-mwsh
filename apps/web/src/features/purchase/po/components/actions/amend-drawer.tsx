@@ -110,7 +110,9 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         const lastUnlocked = state.terms.reduce((last, term, index) => term.locked ? last : index, -1);
         form.setValue("terms", state.terms.map((term, index) => ({
             ...term,
-            input: term.locked || index === lastUnlocked
+            // A0: the absorbing term never shows a negative or zero amount as a valid value.
+            input: index === lastUnlocked && !(term.amount > 0) ? "-"
+                : term.locked || index === lastUnlocked
                 ? formatCurrencyAmount(term.amount, state.currency)
                 : term.input ?? String(term.amount),
         })));
@@ -184,7 +186,8 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         if (qtyErrors.some((error) => error !== null)) return setFormError("Periksa qty item");
         if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");
         if (rateUnavailable) return setFormError(`Kurs ${state.currency} wajib diisi`);
-        if (termSummary.error) return setFormError(termSummary.error);
+        // The section already shows termSummary.error live. A copy in formError would stay after the value is valid again.
+        if (termSummary.error) return;
         let body;
         try {
             body = buildPurchaseOrderAmendPayload({

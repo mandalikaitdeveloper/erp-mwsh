@@ -14,6 +14,8 @@ const TIMELINE_LABELS: Record<string, string> = {
     PAYMENT_TERMS_AMENDED: "Termin Pembayaran Diubah",
     PAYMENT_TERM_PAID: "Termin Dibayar",
     PAYMENT_TERM_UNPAID: "Pembayaran Termin Dibatalkan",
+    PAYMENT_RECORDED: "Pembayaran Dicatat",
+    PAYMENT_CANCELLED: "Pembayaran Dibatalkan",
     PAYMENT_TERM_DOCUMENT_ADDED: "Dokumen Termin Ditambahkan",
     PAYMENT_TERM_DOCUMENT_REMOVED: "Dokumen Termin Dihapus",
 };

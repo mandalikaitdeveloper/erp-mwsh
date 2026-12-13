@@ -3,6 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import { update as updateChargeCategory } from "../../../../modules/application/master/charge-category/charge-category.service.js";
 import { detail } from "../../../../modules/application/purchase/po/po.service.js";
 import { discountExceeds, makeDiscountFixture } from "../po-discount.fixture.js";
+import { payTermFixture } from "../payment/payment.fixture.js";
 
 // T7: amend with a discount. README AC5 (amend), AC11, AC12, AC29, AC30, AB5, BR8, BR9, BR11a.
 const fx = makeDiscountFixture("pda");
@@ -72,7 +73,8 @@ describe("BR11a: paid terms on an amend that lowers the payable", () => {
         const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: ordered.slug } }, orderBy: { sort_order: "asc" } });
         const [first, second] = terms;
         if (!first || !second) throw new Error("fixture: two terms expected");
-        await prisma.purchaseOrderPaymentTerm.update({ where: { id: first.id }, data: { status: "PAID", paid_at: new Date(), paid_by: fx.actor, amount: paidAmount, amount_idr: paidAmount } });
+        await prisma.purchaseOrderPaymentTerm.update({ where: { id: first.id }, data: { amount: paidAmount, amount_idr: paidAmount } });
+        await payTermFixture(ordered.slug, first.slug, fx.actor, { bumpVersion: false });
         await prisma.purchaseOrderPaymentTerm.update({ where: { id: second.id }, data: { amount: 1_100_000 - paidAmount, amount_idr: 1_100_000 - paidAmount } });
         await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { payment_status: "PARTIALLY_PAID" } });
         const body = {

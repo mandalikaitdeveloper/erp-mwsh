@@ -352,7 +352,7 @@ describe("purchase PO candidate service", () => {
         currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date(),
         total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1, created_by: actorEmail, updated_by: actorEmail,
         items: { create: { slug: `${prefix}paid-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
-        payment_terms: { create: { slug: `${prefix}paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actorEmail, sort_order: 0 } },
+        payment_terms: { create: { slug: `${prefix}paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actorEmail, paid_amount: 1, paid_amount_idr: 1, sort_order: 0 } },
       },
     });
     const snapshot = () => prisma.purchaseOrder.findUniqueOrThrow({

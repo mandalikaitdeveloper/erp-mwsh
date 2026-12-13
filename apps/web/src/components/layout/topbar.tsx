@@ -11,6 +11,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCurrentPageTitle } from "@/components/providers/page-title";
+import { NotificationBell } from "@/features/me/notification/components/notification-bell";
 import { UserAvatar } from "./user-avatar";
 import { AccountMenuItems } from "./account-menu-items";
 import { EnvironmentBadge } from "./environment-badge";
@@ -68,6 +69,7 @@ export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false 
 
             <div className="flex shrink-0 items-center gap-2">
                 <EnvironmentBadge />
+                <NotificationBell />
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <button

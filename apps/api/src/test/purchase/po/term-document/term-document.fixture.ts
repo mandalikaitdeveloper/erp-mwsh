@@ -16,7 +16,12 @@ const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11
 async function cleanup() {
     if (state.supplierId) {
         const where = { po: { supplier_id: state.supplierId } };
+        // A first payment starts production (termin-tracking S2): its rows restrict the item delete.
+        await prisma.purchaseTrackingChange.deleteMany({ where });
+        await prisma.purchaseTrackingProduction.deleteMany({ where });
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
+        await prisma.notification.deleteMany({ where });
+        await prisma.purchaseOrderPayment.deleteMany({ where });
         await prisma.purchaseOrderChange.deleteMany({ where });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: state.supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: state.supplierId } } });
