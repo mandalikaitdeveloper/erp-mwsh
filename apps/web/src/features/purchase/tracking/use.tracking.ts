@@ -18,6 +18,11 @@ import {
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
+import { PurchaseOrderCategory } from "@erp/shared/enums";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { useAttachmentDelete } from "@/features/qc/attachment/use.attachment";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
@@ -38,7 +43,7 @@ import {
 } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
-import { deliveryOriginOf, parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
+import { parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDeliveryDetailSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -163,12 +168,12 @@ export function useTrackingListSearch(parsed: TrackingDetailSearch): TrackingLis
     return useMemo(() => withRawSearch(parseTrackingListSearch(parsed), searchStr), [parsed, searchStr]);
 }
 
-/** The PO Delivery search that the back button of the detail returns to, or null for any other origin. Raw search text as above. */
-export function useTrackingDeliveryOrigin(parsed: TrackingDetailSearch): TrackingDeliverySearch | null {
+/** The PO Delivery list search of the visit (the back link) and the item of the `PO Delivery` button, with the raw search text as above. */
+export function useTrackingDeliveryDetailSearch(parsed: TrackingDeliveryDetailSearch): { list: TrackingDeliverySearch; item: string | undefined } {
     const searchStr = useRouterState({ select: (state) => state.location.searchStr });
     return useMemo(() => {
-        const origin = deliveryOriginOf(parsed);
-        return origin === null ? null : withRawSearch(origin, searchStr);
+        const { item, ...list } = parsed;
+        return { list: withRawSearch(list, searchStr), item };
     }, [parsed, searchStr]);
 }
 
@@ -199,7 +204,8 @@ export function useTrackingTableState() {
     const setTab = useCallback((tab: TrackingListTab) => go((previous) => trackingListSearchForTab(previous, tab)), [go]);
     const reset = useCallback(() => {
         input.setValue("");
-        go((previous) => (previous.tab === undefined ? {} : { tab: previous.tab }));
+        // The category is a view, not a filter: Reset keeps it.
+        go((previous) => ({ ...(previous.tab === undefined ? {} : { tab: previous.tab }), ...(previous.category === undefined ? {} : { category: previous.category }) }));
     }, [input, go]);
     // An absent tab is the tab `Produksi`.
     const tab: TrackingListTab = query.tab ?? "production";
@@ -432,7 +438,22 @@ export function useTrackingDeliveryTableState() {
     const setTab = useCallback((tab: TrackingDeliverySearch["tab"]) => patch({ tab }), [patch]);
     const reset = useCallback(() => {
         input.setValue("");
-        go((previous) => ({ tab: previous.tab }));
+        go((previous) => ({ tab: previous.tab, ...(previous.category === undefined ? {} : { category: previous.category }) }));
     }, [input, go]);
     return { query, patch, setTab, reset, search: input.value, setSearch: input.setValue };
+}
+
+const CATEGORY_OPTIONS = PurchaseOrderCategory.map((value) => ({ value, label: PURCHASE_ORDER_CATEGORY_LABELS[value] }));
+
+/**
+ * The categories the user may read and the one in use (like the PO list: one category at a time). A URL without a
+ * valid category, or with one the user may not read, uses the first readable category.
+ */
+export function useTrackingCategories(selected: PurchaseOrderCategoryDTO | undefined) {
+    const { has } = usePermissions();
+    return useMemo(() => {
+        const options = CATEGORY_OPTIONS.filter((option) => has(poPermission(option.value, "read")));
+        const active = options.find((option) => option.value === selected)?.value ?? options[0]?.value;
+        return { options, active };
+    }, [has, selected]);
 }

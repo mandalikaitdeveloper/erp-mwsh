@@ -1,5 +1,6 @@
 import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { PurchaseOrderCategory } from "@erp/shared/enums";
 import { PURCHASE_ORDER_READ_PERMISSIONS, poPermission, qcIncomingCreatePermissions } from "@/features/purchase/po/po-permissions";
 import { ApiClientError } from "@/lib/api";
 import type { jotaiStore } from "@/lib/store";
@@ -31,6 +32,22 @@ export function requireTrackingAccess(store: typeof jotaiStore): boolean {
     if (canReadTracking(permissions, store.get(isSuperAdminAtom))) return true;
     const missing = permissions.includes(TRACKING_READ) ? TRACKING_REQUIRED_ANY : [TRACKING_READ];
     throw new ApiClientError(403, `Permission required: ${missing.join(", ")}`);
+}
+
+/**
+ * The category that a list URL must carry (UX only; like the PO list, one category at a time): the first category the
+ * user may read when the URL has none or one the user may not read, otherwise null (no redirect). A list route redirects
+ * to it before its loader runs, so the loader and the component read the same feed key. Null as well while the session
+ * is not loaded or when the user reads no category; `useTrackingCategories` then decides in the component.
+ */
+export function trackingCategoryRedirect(store: typeof jotaiStore, selected: PurchaseOrderCategoryDTO | undefined): PurchaseOrderCategoryDTO | null {
+    const user = store.get(currentUserAtom);
+    if (!user) return null;
+    const permissions = user.permissions ?? [];
+    const isSuperAdmin = store.get(isSuperAdminAtom);
+    const readable = (category: PurchaseOrderCategoryDTO): boolean => isSuperAdmin || permissions.includes(poPermission(category, "read"));
+    if (selected !== undefined && readable(selected)) return null;
+    return PurchaseOrderCategory.find(readable) ?? null;
 }
 
 /**

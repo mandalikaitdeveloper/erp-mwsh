@@ -3,6 +3,8 @@ import { createStore, Provider } from "jotai";
 import type { ReactElement, ReactNode } from "react";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
+import { PurchaseOrderCategory } from "@erp/shared/enums";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 
 type Store = ReturnType<typeof createStore>;
@@ -11,7 +13,10 @@ type Store = ReturnType<typeof createStore>;
 // so a control that asks for the wrong permission key fails the test instead of passing on a blanket "allowed" mock.
 
 export const READER_PERMISSIONS: string[] = [PERMISSIONS.purchase.trackingRead, PERMISSIONS.purchase.importRead];
+/** A tracking reader of every PO category: the category radio then offers Fragrance, Impor and Lokal, and Fragrance is the default. */
+export const ALL_CATEGORIES_READER_PERMISSIONS: string[] = [PERMISSIONS.purchase.trackingRead, ...PurchaseOrderCategory.map((category) => poPermission(category, "read"))];
 export const WRITER_PERMISSIONS: string[] = [...READER_PERMISSIONS, PERMISSIONS.purchase.trackingWrite];
+export const ALL_CATEGORIES_WRITER_PERMISSIONS: string[] = [...WRITER_PERMISSIONS, ...ALL_CATEGORIES_READER_PERMISSIONS];
 
 export const testUser = (permissions: string[], overrides: Partial<AuthUser> = {}): AuthUser => ({
     id: "u1",
