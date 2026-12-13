@@ -67,18 +67,18 @@ describe("useTrackingTableState (S3: no page in the URL)", () => {
         expect(router.results).toEqual([{ tab: "production", category: "LOCAL", search: "PO" }]);
     });
 
-    test("reset clears search, category and status and keeps the tab", () => {
+    test("reset clears search and status and keeps the tab and the category (the category is a view)", () => {
         setUrl({ tab: "history", category: "LOCAL", status: "CANCELLED", search: "PO" });
         const { result } = renderHook(() => useTrackingTableState());
         act(() => result.current.reset());
-        expect(router.results).toEqual([{ tab: "history" }]);
+        expect(router.results).toEqual([{ tab: "history", category: "LOCAL" }]);
     });
 
-    test("reset of a URL without a tab leaves an empty search", () => {
+    test("reset of a URL without a tab keeps the category only", () => {
         setUrl({ category: "LOCAL" });
         const { result } = renderHook(() => useTrackingTableState());
         act(() => result.current.reset());
-        expect(router.results).toEqual([{}]);
+        expect(router.results).toEqual([{ category: "LOCAL" }]);
     });
 
     test("typing is debounced into the URL as a trimmed search", () => {

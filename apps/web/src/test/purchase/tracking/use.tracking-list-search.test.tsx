@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { parseTrackingDetailSearch } from "@/features/purchase/tracking/tracking-search";
+import { deliveryDetailSearchForItem, parseDeliveryDetailSearch, parseTrackingDetailSearch } from "@/features/purchase/tracking/tracking-search";
 
 const router = vi.hoisted(() => ({ searchStr: "" }));
 
@@ -11,7 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
     useRouterState: ({ select }: { select: (state: { location: { searchStr: string } }) => unknown }) => select({ location: { searchStr: router.searchStr } }),
 }));
 
-import { useTrackingDeliveryOrigin, useTrackingListSearch } from "@/features/purchase/tracking/use.tracking";
+import { useTrackingListSearch } from "@/features/purchase/tracking/use.tracking";
 
 describe("useTrackingListSearch", () => {
     test("a hand-written ?search=1e3 on a detail route keeps the text for the link back to the list", () => {
@@ -48,31 +48,26 @@ describe("parseTrackingDetailSearch (links from the PO detail and the QC incomin
         expect(parseTrackingDetailSearch({})).toEqual({});
     });
 
-    test("keeps the origin PO Delivery with its tab, category and search", () => {
-        expect(parseTrackingDetailSearch({ from: "delivery", deliveryTab: "all", category: "LOCAL", search: "BL" })).toEqual({
-            from: "delivery",
-            deliveryTab: "all",
-            category: "LOCAL",
-            search: "BL",
-        });
-    });
-
-    test("an unknown origin is dropped, so the back link falls back to PO Tracking (no open redirect)", () => {
-        for (const from of ["tracking", "/login", "https://evil.test", "//evil.test", 1]) {
-            expect(parseTrackingDetailSearch({ from, deliveryTab: "all", tab: "history" })).toEqual({ tab: "history" });
-        }
-    });
-
-    test("an unknown delivery tab falls back to Dalam Perjalanan", () => {
-        expect(parseTrackingDetailSearch({ from: "delivery", deliveryTab: "late" })).toEqual({ from: "delivery", deliveryTab: "in_transit" });
+    test("an old link with from=delivery opens PO Tracking: the origin keys are dropped", () => {
+        expect(parseTrackingDetailSearch({ from: "delivery", deliveryTab: "all", category: "LOCAL", search: "BL" })).toEqual({ category: "LOCAL", search: "BL" });
     });
 });
 
-describe("useTrackingDeliveryOrigin", () => {
-    test("is null without the origin, and the PO Delivery search with it, with the raw search text of the URL", () => {
-        router.searchStr = "?from=delivery&search=1e3";
-        expect(renderHook(() => useTrackingDeliveryOrigin(parseTrackingDetailSearch({}))).result.current).toBeNull();
-        const parsed = parseTrackingDetailSearch({ from: "delivery", deliveryTab: "all", search: "1000" });
-        expect(renderHook(() => useTrackingDeliveryOrigin(parsed)).result.current).toEqual({ tab: "all", search: "1e3" });
+describe("parseDeliveryDetailSearch (PO Delivery detail, from the PO Delivery list and the PO Delivery button)", () => {
+    test("keeps the list search and the item slug", () => {
+        expect(parseDeliveryDetailSearch({ tab: "all", category: "LOCAL", search: "BL", item: "item-a" })).toEqual({ tab: "all", category: "LOCAL", search: "BL", item: "item-a" });
+    });
+
+    test("a hand-edited link opens with defaults: unknown tab, category, empty or non-text item are dropped", () => {
+        expect(parseDeliveryDetailSearch({ tab: "x", category: "NOPE", item: "" })).toEqual({ tab: "in_transit" });
+        expect(parseDeliveryDetailSearch({ item: 12 })).toEqual({ tab: "in_transit" });
+        expect(parseDeliveryDetailSearch(undefined)).toEqual({ tab: "in_transit" });
+    });
+});
+
+describe("deliveryDetailSearchForItem", () => {
+    test("carries the item and the category, and the default tab", () => {
+        expect(deliveryDetailSearchForItem("item-a", "IMPORT")).toEqual({ tab: "in_transit", category: "IMPORT", item: "item-a" });
+        expect(deliveryDetailSearchForItem(undefined, undefined)).toEqual({ tab: "in_transit" });
     });
 });

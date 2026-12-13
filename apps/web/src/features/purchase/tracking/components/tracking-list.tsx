@@ -1,15 +1,15 @@
 import { PackageSearch, RotateCcw } from "lucide-react";
 import { PURCHASE_TRACKING_HISTORY_STATUS } from "@erp/shared/purchase/tracking/tracking.schema";
-import { PurchaseOrderCategory } from "@erp/shared/enums";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PURCHASE_ORDER_CATEGORY_LABELS, purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
+import { PurchaseOrderCategoryRadio } from "@/features/purchase/po/components/po-category-radio";
+import { purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
 import { TRACKING_LIST_TABS } from "../tracking-search";
 import { TRACKING_LIST_TAB_LABELS } from "../tracking.labels";
-import { useTrackingTableState } from "../use.tracking";
+import { useTrackingCategories, useTrackingTableState } from "../use.tracking";
 import { TrackingHistoryList } from "./tracking-history-list";
 import { TrackingProductionList } from "./tracking-production-list";
 
@@ -22,9 +22,12 @@ const ALL = "ALL";
 export function TrackingList() {
     usePageTitle("PO Tracking");
     const table = useTrackingTableState();
-    const search = table.query;
+    // One category at a time, like the PO list: the feeds read the category in use, not only the one in the URL.
+    const categories = useTrackingCategories(table.query.category);
+    const search = { ...table.query, category: categories.active };
     const tab = table.tab;
-    const filtered = Boolean(search.search || search.category || search.status || table.search);
+    // The category is a view, not a filter: Reset leaves it as it is.
+    const filtered = Boolean(search.search || search.status || table.search);
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -35,6 +38,8 @@ export function TrackingList() {
                     <p className="mt-1 text-sm text-muted-foreground">Pantau produksi, pengiriman, dan penerimaan PO yang sudah dipesan.</p>
                 </div>
             </div>
+
+            <PurchaseOrderCategoryRadio category={categories.active} categories={categories.options} onCategoryChange={(category) => table.patch({ category })} />
 
             <Tabs value={tab} onValueChange={(next) => table.setTab(TRACKING_LIST_TABS.find((candidate) => candidate === next) ?? "production")}>
                 <TabsList>
@@ -54,13 +59,6 @@ export function TrackingList() {
                         className="h-9 bg-card text-xs sm:w-72"
                     />
                 </div>
-                <Select value={search.category ?? ALL} onValueChange={(value) => table.patch({ category: value === ALL ? undefined : PurchaseOrderCategory.find((item) => item === value) })}>
-                    <SelectTrigger aria-label="Kategori" className="h-9 w-full bg-card text-xs md:w-40"><SelectValue placeholder="Kategori" /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL}>Semua kategori</SelectItem>
-                        {PurchaseOrderCategory.map((category) => <SelectItem key={category} value={category}>{PURCHASE_ORDER_CATEGORY_LABELS[category]}</SelectItem>)}
-                    </SelectContent>
-                </Select>
                 {tab === "history" && (
                     <Select value={search.status ?? ALL} onValueChange={(value) => table.patch({ status: PURCHASE_TRACKING_HISTORY_STATUS.find((item) => item === value) })}>
                         <SelectTrigger aria-label="Status" className="h-9 w-full bg-card text-xs md:w-44"><SelectValue placeholder="Status" /></SelectTrigger>

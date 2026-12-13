@@ -7,8 +7,9 @@ import { ApiClientError } from "@/lib/api";
 import { PageTitleProvider } from "@/components/providers/page-title";
 import { brand } from "@/lib/brand";
 import { appEnv } from "@/lib/app-env";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import { delivery, deliveryList } from "./fixtures";
-import { READER_PERMISSIONS, render, signInWith } from "./render-with-store";
+import { ALL_CATEGORIES_READER_PERMISSIONS, READER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 type Feed = {
     data?: { pages: unknown[] };
@@ -81,7 +82,7 @@ function renderList(search: Record<string, unknown> = { tab: "in_transit" }) {
     const spy = vi.fn();
     onSearchChange = spy;
     router.search = { ...search };
-    render(<TrackingDeliveryList />, { store: signInWith(READER_PERMISSIONS) });
+    render(<TrackingDeliveryList />, { store: signInWith(ALL_CATEGORIES_READER_PERMISSIONS) });
     return spy;
 }
 const cellsOfRow = (index: number) => within(screen.getAllByRole("row")[index] as HTMLElement).getAllByRole("cell");
@@ -106,7 +107,8 @@ describe("PO Delivery: query and tabs (AC44, BR25)", () => {
 
     test("AC44: the tab Semua reads every shipment", () => {
         renderList({ tab: "all" });
-        expect(feedMock).toHaveBeenCalledWith({ tab: "all" });
+        // No category in the URL: the first readable category applies, like the PO list.
+        expect(feedMock).toHaveBeenCalledWith({ tab: "all", category: "FRAGRANCE" });
         expect(screen.getByRole("tab", { name: "Semua" }).getAttribute("aria-selected")).toBe("true");
         expect(screen.getByRole("tab", { name: "Dalam Perjalanan" }).getAttribute("aria-selected")).toBe("false");
     });
@@ -140,10 +142,27 @@ describe("PO Delivery: query and tabs (AC44, BR25)", () => {
 });
 
 describe("PO Delivery: filters (DS-G01)", () => {
-    test("has a search over PO number and reference, and a category filter", () => {
+    test("has a search over PO number and reference, and the category radio of the PO list", () => {
         renderList();
         expect(screen.getByLabelText("Cari nomor PO / referensi")).toBeTruthy();
-        expect(screen.getByRole("combobox", { name: "Kategori" })).toBeTruthy();
+        const radios = within(screen.getByRole("radiogroup", { name: "Kategori PO" })).getAllByRole("radio");
+        expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual(["Fragrance", "Impor", "Lokal"]);
+        expect(screen.queryByRole("combobox", { name: "Kategori" })).toBeNull();
+        expect(radios[0]?.getAttribute("aria-checked")).toBe("true");
+    });
+
+    test("picking a category writes it to the URL and keeps the tab and the search", () => {
+        const onChange = renderList({ tab: "all", search: "BL" });
+        fireEvent.click(screen.getByRole("radio", { name: "Lokal" }));
+        expect(onChange).toHaveBeenCalledWith({ tab: "all", search: "BL", category: "LOCAL" });
+    });
+
+    test("a user who may read one category sees no radio choice and reads that category only", () => {
+        onSearchChange = vi.fn();
+        router.search = { tab: "in_transit", category: "LOCAL" };
+        render(<TrackingDeliveryList />, { store: signInWith([READER_PERMISSIONS[0] as string, poPermission("IMPORT", "read")]) });
+        expect(screen.queryByRole("radiogroup", { name: "Kategori PO" })).toBeNull();
+        expect(feedMock).toHaveBeenCalledWith({ tab: "in_transit", category: "IMPORT" });
     });
 
     test("typing is debounced into the URL as the trimmed search", async () => {
@@ -159,7 +178,12 @@ describe("PO Delivery: filters (DS-G01)", () => {
         cleanup();
         const onChange = renderList({ tab: "all", category: "LOCAL", search: "BL" });
         fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-        expect(onChange).toHaveBeenCalledWith({ tab: "all" });
+        expect(onChange).toHaveBeenCalledWith({ tab: "all", category: "LOCAL" });
+    });
+
+    test("the category is a view, not a filter: it alone shows no Reset", () => {
+        renderList({ tab: "all", category: "LOCAL" });
+        expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
     });
 });
 
@@ -234,22 +258,22 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
         expect(cellsOfRow(2)[8]?.textContent).toBe("-");
     });
 
-    test("the PO number is the detail link", () => {
+    test("the PO number is the PO Delivery detail link", () => {
         renderList();
         const link = screen.getByRole("link", { name: "PO-202611-0001" });
-        expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
+        expect(link.getAttribute("data-to")).toBe("/purchase/delivery/$poSlug");
         expect(link.getAttribute("data-slug")).toBe("po-a");
     });
 
-    test("the PO number link carries the origin PO Delivery with its tab, category and search (S3 branch r1)", () => {
+    test("the PO number link carries this list with its tab, category and search, for the back button", () => {
         renderList({ tab: "all", category: "LOCAL", search: "BL" });
         const link = screen.getByRole("link", { name: "PO-202611-0001" });
-        expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual({ from: "delivery", deliveryTab: "all", category: "LOCAL", search: "BL" });
+        expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual({ tab: "all", category: "LOCAL", search: "BL" });
     });
 
-    test("the link of a list without filters carries the default tab only", () => {
+    test("the link of a list without filters carries the default tab and the category in use", () => {
         renderList({ tab: "in_transit" });
-        expect(JSON.parse(screen.getByRole("link", { name: "PO-202611-0001" }).getAttribute("data-search") ?? "null")).toEqual({ from: "delivery", deliveryTab: "in_transit" });
+        expect(JSON.parse(screen.getByRole("link", { name: "PO-202611-0001" }).getAttribute("data-search") ?? "null")).toEqual({ tab: "in_transit", category: "FRAGRANCE" });
     });
 
     test("shows - for transit days and the ship date that are empty, and ETA belum diisi without an ETA", () => {
@@ -293,7 +317,7 @@ describe("PO Delivery: states (DS-G06)", () => {
     test.each([
         ["Dalam Perjalanan", { tab: "in_transit" }, "Tidak ada pengiriman dalam perjalanan."],
         ["Semua", { tab: "all" }, "Belum ada pengiriman."],
-        ["a filter", { tab: "all", category: "LOCAL" }, "Tidak ada pengiriman yang cocok dengan filter."],
+        ["a category", { tab: "all", category: "LOCAL" }, "Belum ada pengiriman."],
         ["a search", { tab: "in_transit", search: "XYZ" }, "Tidak ada pengiriman yang cocok dengan filter."],
     ])("explains an empty list on the tab/case %s", (_name, search, text) => {
         feed = feedOf(parseList([], { total: 0 }));
@@ -323,7 +347,7 @@ describe("PO Delivery: states (DS-G06)", () => {
 describe("PO Delivery: page", () => {
     test("has one h1 PO Delivery, no primary action, and the browser title", () => {
         router.search = { tab: "in_transit" };
-        render(<PageTitleProvider><TrackingDeliveryList /></PageTitleProvider>, { store: signInWith(READER_PERMISSIONS) });
+        render(<PageTitleProvider><TrackingDeliveryList /></PageTitleProvider>, { store: signInWith(ALL_CATEGORIES_READER_PERMISSIONS) });
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO Delivery");
         expect(document.title).toBe(`${appEnv.titlePrefix}${brand.name} — PO Delivery`);
