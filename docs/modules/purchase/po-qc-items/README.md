@@ -35,11 +35,12 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
   intended differences below (release gate, decision item 8).
 - **Delivery.** Two PRs into `staging` (user, 2026-12-11):
   - **S4-1 PO.** One migration for the whole key chain (PO line, QC incoming item, QC lot). PO, Kandidat WO,
-    allocation, approval, amend, supplier comparison, PO Tracking and shipment, the purchase unit, Open PO in
+    allocation, approval, amend, supplier comparison, PO Tracking and shipment, the Delivery lists, the production auto-start, the purchase unit, Open PO in
     RM Recommendation, and the removal of the integration purchase order (BR19).
   - **S4-2 QC.** `Terima Fisik`, QC count, decision, reject, goods issue, return, loan settlement, and their
     corrections on item lots, posted to the item stock ledger; the sampling unit by id.
-  - Between S4-1 and S4-2, a shipment of an item PO line creates no QC incoming that can be received (BR22).
+  - Between S4-1 and S4-2, an item PO cannot get a shipment (BR22): since termin-tracking S3-C every shipment
+    needs a document, so every shipment creates a QC incoming.
 - **Non-goals.**
   - The old QC flow (HOLD in a QC Warehouse, count, decision, `Penyerahan RM` handover) and the paired RM → FG
     handover. Item arrivals use only the direct receipt flow (arrival-document BR20). The handover module keeps
@@ -139,6 +140,17 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 - Dev data (local `flamboyan`, `main` schema, 2026-12-11): 607 PO lines; 123 POs (15 DRAFT, 47 ORDERED,
   14 PARTIALLY_RECEIVED, 46 RECEIVED, 1 CANCELLED); 77 paired RM; 0 `qc_incoming_items`. 2026-12-07 check: 605 of
   607 lines use the RM unit; no PO holds one RM on two lines. [Certain]
+- Exists (staging `25e23b06d`, termin-tracking S1–S4, merged 2026-12-13): every shipment save needs at least one
+  active document and a destination Warehouse (termin-tracking BR36, `tracking.service.ts:910-923`), so the
+  `touchesIncoming` test (`tracking.service.ts:876-881`) is true for every new shipment. A shipment takes only PO
+  items with a finished production (BR37, `tracking.service.ts:925-930`). The ship date is set by the server
+  (BR35). [Certain]
+- Exists: the Delivery screen (`/purchase/delivery`) reads `GET /api/app/purchase/tracking/production-items`
+  (one row per outstanding PO line, from the line snapshots, search on PO number, code, and name,
+  `production-items.shared.ts:61-71`) and `GET /api/app/purchase/tracking/deliveries` (one row per shipment). [Certain]
+- Exists: the first payment of a PO starts production of its waiting lines, with the planned days from the average
+  of earlier productions of the same RM at the same supplier (`tracking-auto-start.shared.ts:43-56,89`). [Certain]
+- Exists: payments (`purchase/po/payment-term`), term documents, and notifications are PO-level; they name no RM. [Certain]
 - Practice: ADR 0029 (same table, second key; readers filter); ADR 0023 (live balance, post at posting time, no
   back-dating). [Certain]
 - Practice: SAP MM keeps an order unit per PO line beside the base unit, with the conversion stored on the line;
@@ -163,7 +175,7 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 |---|---|---|---|---|
 | BR1 | A PO line buys one item: an RM item, or an FG item with "Rencanakan Pembelian", not in Trash. An old RM, and an FG item without the flag, are refused | rm-items BR1; item purchase BR1 | service | planned |
 | BR2 | `purchase_order_items`, `qc_incoming_items`, and `qc_lots` keep their rows. Each gets `item_id` and `item_type`. Old rows keep `rm_id` with an empty `item_id`. The composite keys of the chain carry the owner key. The migration writes no row | ADR 0029; user, 2026-12-08 | DB | planned |
-| BR3 | Every PO, Kandidat WO, PO Tracking, shipment, QC incoming, QC lot, goods issue, Open PO, and integration read uses rows with an `item_id` only. Old rows never show, count, lock, or change on `staging` until S12 | ADR 0029 decision 6; user, 2026-12-11 (Q2) | service | planned |
+| BR3 | Every PO, Kandidat WO, PO Tracking, Delivery list (production items and deliveries), payment, shipment, QC incoming, QC lot, goods issue, Open PO, and integration read uses rows with an `item_id` only. Old rows never show, count, lock, or change on `staging` until S12 | ADR 0029 decision 6; user, 2026-12-11 (Q2) | service | planned |
 | BR4 | Kandidat WO lists open item Work Orders (DRAFT or APPROVED, signed stage as today). Prodev and Discontinue Work Orders (`rm_id`) are not candidates and cannot be allocated until S9 | rm-items BR15; user, 2026-12-11 | service | planned |
 | BR5 | Bucket of an item candidate and the PO category: from the preferred `item_suppliers` row (fragrance supplier → fragrance; else LOCAL or IMPORT). An item without one active preferred supplier is not a candidate | Old rule, key change only (`candidates.open-work-orders.shared.ts:10-28`) | service | planned |
 | BR6 | Every PO line holds a unit: the item unit, or a unit of the item's unit conversion. A unit outside it is refused (unit conversion BR6). Ordered, cancelled, and manual quantity, unit price, and line total are in the line unit | User, 2026-12-07, 2026-12-11 (option A) | contract + service | planned |
@@ -182,8 +194,10 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 | BR19 | S4-1 removes the integration purchase order endpoints (list and detail): route, service, `@erp/shared` schema, OpenAPI entries, the web integration docs, Postman entries, and their tests. A call to the old path answers 404 | User, 2026-12-11 ("Hapus endpoint di S4-1") | route + contract | planned |
 | BR20 | Permission keys stay. Approval policy, amend, cancel, PO number, payment terms, charges, documents, print, and CSV keep their behavior on item lines | In place decision | route + service | planned |
 | BR21 | An approval correction on an item line has no anchor (`anchor_rm_id` empty); the anchor group is removed on items | rm-items BR12; `approval.service.ts:433-447` | service | planned |
-| BR22 | S4-1 only: a shipment save that would create or change the QC incoming of a PO with item lines is refused with 409 `QC_ITEM_FLOW_PENDING` until S4-2 is merged. The trigger is the existing `touchesIncoming` test (`tracking.service.ts:664-669`): a file, a destination, or SJ data in the save. A shipment save without these (items, quantities, ship date, ETA, reference, note) still passes | User, 2026-12-11 (split) | service | planned |
+| BR22 | S4-1 only: a shipment save that would create or change the QC incoming of a PO with item lines is refused with 409 `QC_ITEM_FLOW_PENDING` until S4-2 is merged. The trigger is the existing `touchesIncoming` test (`tracking.service.ts:876-881`), checked before the termin-tracking document checks. Since termin-tracking BR36 every shipment save needs a document, so in S4-1 an item PO gets no shipment at all. PO, approval, amend, payment, and production tracking of the item PO still work | User, 2026-12-11 (split); user, 2026-12-13 (block every shipment) | service | planned |
 | BR23 | Every write keeps the snapshots (code = SKU, name, unit name) on the PO line at insert (T5) | Item README T5 | service | planned |
+| BR25 | The production auto-start of an item line takes its planned days from earlier productions of item lines of the same item at the same supplier. Old `rm_id` lines are not read (BR3) | Termin-tracking auto-start; ADR 0029 | service | planned |
+| BR26 | A Delivery production row of an item line shows the item identity (`item`, `unit_id`, `item_unit_ratio`, `item_unit`, `item_unit_qty`), as a PO Tracking item does (BR18). Quantities and the unit summary stay in the line unit. Search matches the SKU and the item name | User, 2026-12-13 ("ikut items") | service, UI | planned |
 | BR24 | The unit of a line can change in the draft, and through amend while the line has no shipment and no receipt. After the first shipment or receipt of the line, a unit change is refused with 409 | User, 2026-12-11 (Q10) | service | planned |
 
 ## Acceptance criteria
@@ -215,7 +229,7 @@ FG item `KTP-GOR` with "Rencanakan Pembelian" and unit PCS. Supplier S (LOCAL, p
 | AC20 | BR19 | Given a valid integration API key with the purchase order scope, when a client calls `GET /api/integration/v1/purchase-orders` after S4-1, then 404, and the OpenAPI document has no purchase order path | - | route test |
 | AC21 | BR20 | Given a token without `purchase:po:local:write`, when it saves a draft with an item line, then 403 | - | route test |
 | AC22 | BR21 | Given an approval correction request on an item line, when the approver saves it, then the correction row has no `anchor_rm_id` | `/purchase/po` | service test |
-| AC23 | BR22 | Given S4-1 without S4-2 and an ORDERED item PO, when Purchasing saves a new shipment with a Surat Jalan file, then 409 `QC_ITEM_FLOW_PENDING` and nothing is stored; the same save without a file, destination, or SJ data stores the shipment | `/purchase/tracking` | route test (S4-1) |
+| AC23 | BR22 | Given S4-1 without S4-2 and an ORDERED item PO with a finished production, when Purchasing saves a new shipment with a Surat Jalan file and a destination, then 409 `QC_ITEM_FLOW_PENDING` and nothing is stored (no file in the object store); the same save on an old-flow PO is not affected by BR22 | `/purchase/tracking` | route test (S4-1) |
 | AC24 | BR23 | Given a line of `SHR-10` stored, when the item name changes later, then the PO detail shows the old name snapshot | `/purchase/po` | service test |
 | AC25 | BR12 | Given `item_suppliers` price of `SHR-10` at supplier S = 250 IDR per PCS and a PO in IDR, when a buyer saves a line 3 ROLL at 100,000 with `sync_master_price` = true, then 422 and the master price stays 250; a line 500 PCS at 240 with sync sets it to 240 | `/purchase/po` | route test |
 | AC26 | BR15 | Given `KA-0.6MM` (KG) with conversion `5000 KG = 150 PACK`, when a buyer saves a line of 1 PACK, then 422 with a message (1 PACK = 100/3 KG); 3 PACK (exactly 100 KG) passes | `/purchase/po` | route test |
@@ -224,6 +238,8 @@ FG item `KTP-GOR` with "Rencanakan Pembelian" and unit PCS. Supplier S (LOCAL, p
 | AC28 | BR8 | Given an ORDERED line `SHR-10` 3 ROLL saved with `1 ROLL = 500 PCS`, when an editor changes the conversion to `1 ROLL = 400 PCS`, then the line still means 1,500 PCS (Open PO, shipment, and posting); a new line in ROLL means 400 PCS each | `/purchase/po` | service test |
 | AC29 | BR15 | Given RM item `ALC-96` with unit KG and conversion `1 KG = 1000 GR`, when a buyer saves a line of 1 GR (0.001 KG), then 422; a line of 10 GR (0.01 KG) passes | `/purchase/po` | route test |
 | AC30 | BR11 | Given two buyers saving drafts of suppliers S and T with `SHR-10` for 2027-01 at the same time, when both commit, then one saves and the other gets 422 with the first PO | `/purchase/po` | race test |
+| AC31 | BR25 | Given supplier S with an item line of `SHR-10` produced in 20 days and an old `rm_id` line of the same code produced in 40 days, when the first payment of a new item PO of S with `SHR-10` is recorded, then its production starts with 20 planned days | `/purchase/po/:slug` | service test |
+| AC32 | BR26 | Given an ORDERED item PO with 3 ROLL of `SHR-10` (1 ROLL = 500 PCS) not shipped, when Purchasing opens Delivery → Produksi and searches `SHR-10`, then the row shows `SHR-10`, the item name, 3 ROLL, and = 1500 PCS; an old-row PO does not show | `/purchase/delivery` | route test, black box |
 
 QA scope: S4-1 black box AC1–AC11, AC18–AC30; white box BR1–BR13, BR15, BR17–BR24. S4-2 black box AC12–AC17; white box BR9,
 BR13–BR16.
@@ -313,6 +329,14 @@ BR13–BR16.
 - Decision (ARC): a PO_ITEM approval correction of an item line is named by `po_item_slug` (BR7 allows two lines of
   one item). Applied: `api.md`, BR21.
 - Decision (ARC): the BR24 error code is `PO_LINE_UNIT_LOCKED`. Applied: `api.md`.
+
+### Session 2026-12-13 (staging sync: termin-tracking S1–S4)
+
+- Q: Termin-tracking S3-C makes every shipment need a document, so BR22 blocks every shipment of an item PO between
+  S4-1 and S4-2. Keep two PRs? → A: keep two PRs and block every shipment. Applied: BR22, AC23, `flow.md` → Rollout.
+- Q: How does an item line show on the new Delivery production list? → A: "harusnya ikut items dong karena rm dan
+  fg legacy tidak akan digunakan lagi di staging": item fields. Applied: BR3, BR26, AC32, `api.md`, `ui.md`.
+- Decision (SA, from ADR 0029): the production auto-start reads item lines only (BR25, AC31).
 
 ## Ready
 

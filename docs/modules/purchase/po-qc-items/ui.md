@@ -17,7 +17,8 @@ the identity column. Data names come from `@erp/shared` after the contract lock 
 | Amend (`Ubah PO`) | A buyer changes an ORDERED PO | dialog (unchanged) | dialog | unchanged | A line without a shipment or receipt may change "Satuan" (BR24); after the first shipment the Select is disabled with the hint "Satuan terkunci setelah ada pengiriman" |
 | Kandidat WO `/purchase/candidates` (fragrance, local, import) | A buyer turns item Work Orders into PO lines (daily) | worklist (unchanged) | – | unchanged | Rows are item Work Orders (BR4); identity "SKU" + "Nama" + chip. Quantity in the item unit. Supplier compare dialog reads `item_suppliers` |
 | PO list `/purchase/po/*` and approvals | A buyer or approver finds a PO | list report (unchanged) | – | unchanged | Only POs with item lines show (BR3). The item filter uses the item options lookup (SKU) |
-| PO Tracking detail, shipment sheet (`Tambah Pengiriman`) | Purchasing records a shipment | object page + sheet (unchanged) | sheet (unchanged) | unchanged | Items table and shipment items show SKU, name, and quantities in the line unit. "Gudang tujuan" per item: an FG item line may pick a STANDARD FINISH_GOODS Warehouse (BR13); an RM item line uses the shipment destination only. S4-1: a save with a file, a destination, or SJ data for a PO with item lines shows the 409 `QC_ITEM_FLOW_PENDING` message of BR22 in the sheet and keeps the sheet open; a save without them stores the shipment |
+| PO Tracking detail, shipment sheet (`Tambah Pengiriman`) | Purchasing records a shipment | object page + sheet (unchanged) | sheet (unchanged) | unchanged | Items table and shipment items show SKU, name, and quantities in the line unit. "Gudang tujuan" per item: an FG item line may pick a STANDARD FINISH_GOODS Warehouse (BR13); an RM item line uses the shipment destination only. S4-1: every shipment save needs a document and a destination (termin-tracking BR36), so a save for a PO with item lines shows the 409 `QC_ITEM_FLOW_PENDING` message of BR22 in the sheet and keeps the sheet open (BR22) |
+| Delivery `/purchase/delivery`, tab Produksi (production items) and tab Pengiriman (deliveries) | Purchasing follows production and shipments | list report (unchanged) | – (production dialog unchanged) | unchanged | Production rows of item lines: column "SKU" then "Nama" with the type chip; quantities in the line unit with "= n <item unit>" when the line unit differs (BR26). Search finds the SKU and the item name. Only POs with item lines show (BR3). The Pengiriman tab is per shipment and shows no item: only the BR3 filter changes |
 | QC Incoming detail, `Terima Fisik`, count, correction, decision, sampling plan, coverage (S4-2) | QC and the warehouse receive and check a lot | object page + dialogs (unchanged) | dialogs | unchanged | Lot identity: SKU, name, chip; quantities in the line unit with "= n <item unit>" when they differ. The sampling plan shows the lot size in `PCS` and the lot quantity in the line unit when it differs (BR16). FG item quantity fields take whole numbers only |
 | QC Issue dialog and detail (S4-2) | QC issues decided GOOD from a lot | dialog (unchanged) | dialog | unchanged | Same identity and unit display as the lot |
 
@@ -50,6 +51,7 @@ PO Tracking; the warehouse and QC from the QC Incoming list.
 | `/purchase/po/*`, `/purchase/draft/*`, `/purchase/po/new` | PO list, editor, detail | `purchase:po:<category>:read` | unchanged keys (BR20) | planned ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `/purchase/candidates` | Kandidat WO | `purchase:po:<category>:read` | unchanged keys | planned ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `/purchase/tracking/*` | PO Tracking and shipments | `purchase:tracking:read` | unchanged keys | planned (S4-1 display; S4-2 receive link) |
+| `/purchase/delivery` | Delivery: production items and deliveries | `purchase:tracking:read` | unchanged keys | planned ([S4-1](../../../plans/2026-12-11-item-s4-1-po.md)) |
 | `/qc/incoming/*`, `/qc/issue/*` | QC Incoming and goods issue | `qc:incoming:read`, `qc:issue:read` | unchanged keys | planned (S4-2) |
 
 ## Elements
@@ -99,6 +101,14 @@ Qty (ROLL) | Harga / ROLL | Total @muted
 | Item rows | `sku`, `name`, `item_type`, `unit` (line), shippable quantity | read → `GET /api/app/purchase/tracking/:po_slug` | `purchase:tracking:read` | AC12 |
 | Gudang tujuan per item | STANDARD FINISH_GOODS Warehouses (FG item only) | save → shipment endpoints (unchanged path) | `purchase:tracking:write` + receive keys | AC12, AC23 |
 
+### Delivery — tab Produksi and tab Pengiriman
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Production rows | `item.sku`, `item.name`, `item.type`, `unit` (line), `net_ordered_qty`, `shipped_qty`, `outstanding_qty`, `item_unit_qty` with `item_unit.name` | read → `GET /api/app/purchase/tracking/production-items` | `purchase:tracking:read` | AC32 |
+| Search | SKU, item name, PO number | read → same endpoint, query `search` | `purchase:tracking:read` | AC32 |
+| Delivery rows | unchanged fields; item POs only | read → `GET /api/app/purchase/tracking/deliveries` | `purchase:tracking:read` | AC4 |
+
 ### QC Incoming — lots, `Terima Fisik`, count, decision, correction, sampling (S4-2)
 
 Floorplan: object page with dialogs (unchanged). Only the identity, the unit display, and the posting target change.
@@ -139,8 +149,7 @@ does not see that PO (404 or an empty list) and gets 403 on its actions.
 | save draft line with unit (`purchase:po:<category>:write`) | allow | deny | deny | deny |
 | amend line unit (`purchase:po:<category>:amend`) | allow | deny | deny | deny |
 | approve or request correction (`purchase:po:<category>:approve`) | deny | allow | deny | deny |
-| read PO Tracking (`purchase:tracking:read` + `purchase:po:<category>:read`) | deny | deny | allow | deny |
-| shipment save without incoming data (`purchase:tracking:write`) | deny | deny | allow | deny |
+| read PO Tracking and Delivery (`purchase:tracking:read` + `purchase:po:<category>:read`) | deny | deny | allow | deny |
 | shipment save with a file, destination, or SJ data (`purchase:tracking:write` + `qc:incoming:create` + `purchase:po:<category>:receive`) | deny | deny | allow | deny |
 | read QC incoming and sampling plan (`qc:incoming:read` + `purchase:po:<category>:{read,receive,reverse}`) | deny | deny | deny | allow |
 | `Terima Fisik` (`qc:incoming:receive`) | deny | deny | deny | allow |

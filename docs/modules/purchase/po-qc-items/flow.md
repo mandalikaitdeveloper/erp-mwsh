@@ -16,7 +16,7 @@ sequenceDiagram
   RM->>C: item Work Order (DRAFT/APPROVED, signed stage)
   C->>PO: add-to-draft: line item_id, unit = item unit, qty = open WO qty (BR10)
   PO->>PO: buyer may change unit and qty; save freezes the line ratio n/d (BR8)
-  PO->>T: ORDERED; shipment with document (S4-1: 409 BR22)
+  PO->>T: ORDERED; payment auto-starts production (BR25); shipment with document (S4-1: 409 BR22)
   T->>QC: AWAITING_RECEIPT incoming, item lots in the line unit
   QC->>L: Terima Fisik: GOOD + qty × factor at the destination (BR14)
   QC->>L: count / REJECT / issue: adjust GOOD at the destination
@@ -51,6 +51,8 @@ sequenceDiagram
 | `qc/incoming`, `qc/issue` (S4-2) | `lib/item-stock-ledger.ts` (`postItemStockEntries`) | Replaces `postStockEntries` for item lots; old lots keep the old ledger |
 | `qc/internal/lot-unit.shared.ts` (S4-2) | `purchase_order_items.unit_id`, `items.unit_id`, `units` | Replaces the join on `raw_materials` for item lots |
 | `item/item-trash.service.ts` | `purchase_order_items` | `ITEM_HAS_PURCHASE` check |
+| `purchase/internal/tracking-auto-start.shared.ts` | `purchase_tracking_productions`, `purchase_order_items` | History of planned days by `item_id` on item lines (BR25) |
+| `purchase/tracking/production-items.shared.ts` | `purchase_order_items`, `items`, `units` | Item lines only; item identity per row (BR3, BR26) |
 
 ## Legacy paths kept
 
@@ -62,5 +64,6 @@ calls them. Readers that show PO data filter `item_id IS NOT NULL` (BR3).
 
 - S4-1 deploy: the migration removes the purchase order scopes from stored API keys; the API key list shows the
   remaining scopes. A client that calls the removed path gets 404.
-- Between S4-1 and S4-2 on `staging`, item lines cannot be shipped with a document (BR22).
+- Between S4-1 and S4-2 on `staging`, an item PO cannot get a shipment (BR22): every shipment needs a document since
+  termin-tracking BR36. Do not release `staging` to `main` between the S4-1 and S4-2 merges.
 - The S12 migration script fills the item key and the unit columns on old rows (`data.md`).
