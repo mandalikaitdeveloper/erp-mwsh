@@ -6,6 +6,7 @@ import { ResponsePurchaseTrackingDeliveryListSchema } from "@erp/shared/purchase
 import { ApiClientError } from "@/lib/api";
 import { PageTitleProvider } from "@/components/providers/page-title";
 import { brand } from "@/lib/brand";
+import { appEnv } from "@/lib/app-env";
 import { delivery, deliveryList } from "./fixtures";
 import { READER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
@@ -325,7 +326,7 @@ describe("PO Delivery: page", () => {
         render(<PageTitleProvider><TrackingDeliveryList /></PageTitleProvider>, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO Delivery");
-        expect(document.title).toBe(`${brand.name} — PO Delivery`);
+        expect(document.title).toBe(`${appEnv.titlePrefix}${brand.name} — PO Delivery`);
         expect(screen.queryByRole("button", { name: /Tambah|Buat/ })).toBeNull();
     });
 });
