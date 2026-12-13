@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/tracking, apps/web/src/features/purchase/p
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: PENDING
+Re-review: all checklist items above checked again on the committed diff. `bun run check:security -- --base 6281e4750 --head HEAD` → `security-quality: PASS (23 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed: 3
