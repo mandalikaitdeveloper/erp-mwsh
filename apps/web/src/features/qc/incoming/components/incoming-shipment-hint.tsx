@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { Info } from "lucide-react";
-import { QueryPurchaseTrackingSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 
-// The tracking detail route needs a list search; the defaults give the active tab.
-const DEFAULT_TRACKING_SEARCH = QueryPurchaseTrackingSchema.parse({});
+// The tracking detail takes an optional list search. An empty one lets "Kembali ke daftar" pick the tab by the PO status.
+const DEFAULT_TRACKING_SEARCH = {};
 
 export type IncomingShipmentHintProps = {
   shipment: NonNullable<ResponseQCIncomingDTO["shipment"]>;

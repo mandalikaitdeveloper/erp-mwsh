@@ -135,37 +135,49 @@ describe("purchasePoService", () => {
         }));
     });
 
-    test("pay term PATCHes an encoded endpoint", async () => {
-        apiFetchMock.mockResolvedValue(po({ payment_status: "PAID" }) as never);
-        await poService.payPurchaseOrderPaymentTerm("po-1", "term 1", { expected_version: 2 });
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/po-1/payment-terms/term%201/pay",
-            { method: "PATCH", json: { expected_version: 2 } },
-        );
+    test("recordPurchaseOrderPayment POSTs the body to the encoded payments endpoint with the outcome flag", async () => {
+        const expected = po({ payment_status: "PARTIALLY_PAID" });
+        apiFetchMock.mockResolvedValue(expected as never);
+        const isCurrent = () => true;
+        const body = { amount: "2000.00", paid_on: "2027-03-05", note: "Transfer BCA", expected_version: 2, idempotency_key: KEY };
+
+        const result = await poService.recordPurchaseOrderPayment("po/1", body, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po%2F1/payments", { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }],
+        ]);
+        expect(result).toMatchObject({ slug: "po-a", payment_status: "PARTIALLY_PAID" });
     });
 
-    test("unpay term PATCHes strict body to encoded endpoint and parses PO response", async () => {
+    test("recordPurchaseOrderPayment propagates a server rejection", async () => {
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(422, "Nominal melebihi sisa pembayaran PO (3.000,00)"));
+        await expect(poService.recordPurchaseOrderPayment("po-a", { amount: "3000.01", paid_on: "2027-03-05", expected_version: 2, idempotency_key: KEY }))
+            .rejects.toMatchObject({ status: 422 });
+    });
+
+    test("cancelPurchaseOrderPayment POSTs the note and key to the encoded cancel endpoint with the outcome flag", async () => {
         const expected = po({ payment_status: "UNPAID" });
         apiFetchMock.mockResolvedValue(expected as never);
 
-        const result = await poService.unpayPurchaseOrderPaymentTerm("po/1", "term 1", {
-            expected_version: 2,
-            reason: "Pembayaran dicatat keliru",
-        });
+        const isCurrent = () => true;
+        const body = { note: "Salah rekening", expected_version: 3, idempotency_key: KEY };
 
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/po%2F1/payment-terms/term%201/unpay",
-            { method: "PATCH", json: { expected_version: 2, reason: "Pembayaran dicatat keliru" } },
-        );
+        const result = await poService.cancelPurchaseOrderPayment("po/1", "pay 1", body, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po%2F1/payments/pay%201/cancel", { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }],
+        ]);
         expect(result).toMatchObject({ slug: "po-a", payment_status: "UNPAID" });
     });
 
-    test("unpay term propagates transport errors", async () => {
+    test("cancelPurchaseOrderPayment propagates transport errors", async () => {
         apiFetchMock.mockRejectedValueOnce(new Error("Versi PO sudah berubah"));
-        await expect(poService.unpayPurchaseOrderPaymentTerm("po-a", "term-a", {
-            expected_version: 2,
-            reason: "Pembayaran dicatat keliru",
-        })).rejects.toThrow("Versi PO sudah berubah");
+        await expect(poService.cancelPurchaseOrderPayment("po-a", "pay-a", { note: "Salah", expected_version: 2, idempotency_key: KEY })).rejects.toThrow("Versi PO sudah berubah");
+    });
+
+    test("the pay and unpay term services no longer exist", () => {
+        expect("payPurchaseOrderPaymentTerm" in poService).toBe(false);
+        expect("unpayPurchaseOrderPaymentTerm" in poService).toBe(false);
     });
 
     test("list() sends the canonical Draft scope without an exact status", async () => {

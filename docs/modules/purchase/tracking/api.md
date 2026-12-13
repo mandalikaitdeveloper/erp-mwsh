@@ -52,3 +52,11 @@ See the Purchase → Tracking folder in the repository Postman collection for re
 - The tracking detail item adds `shippable_qty` (number, ≥ 0): the BR31 shippable quantity per PO Item. Additive (H06).
 - The over-shipment reason is no longer accepted as a way to ship above the ordered quantity; `reason` stays optional in the contract for the other reason rules (completed PO corrections).
 - The check runs under the PO row lock with the shipment write, so two parallel shipments cannot both use the same room (D14).
+
+## Change 2026-12-11 (termin-tracking S2, S3; planned)
+
+[termin-tracking](../termin-tracking/README.md) changes this module: the list `/purchase/tracking` gets the tabs `Produksi`
+(one row per outstanding PO item, BR23–BR24) and `Riwayat` (the per-PO history); a new list `/purchase/delivery` (BR25);
+production days and transit days replace the finish date and ETA inputs (BR17, BR26); the first payment starts production
+(BR15). The termin-tracking `ui.md`, `api.md`, `data.md`, and `flow.md` (sections S2 and S3) are the design. This module's
+rules BR22 (manual ETA) and BR29 (production dates) apply with days as the input.

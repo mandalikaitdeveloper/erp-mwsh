@@ -22,8 +22,8 @@ import {
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderLineDTO,
     type RequestPurchaseOrderDTO,
-    type RequestPurchaseOrderPaymentTermPayDTO,
-    type RequestPurchaseOrderPaymentTermUnpayDTO,
+    type RequestPurchaseOrderPaymentCancelDTO,
+    type RequestPurchaseOrderPaymentCreateDTO,
     type ResponsePurchaseOrderDTO,
     type ResponsePurchaseOrderLineDTO,
 } from "@erp/shared/purchase/po/po.schema";
@@ -208,25 +208,24 @@ export const cancelPurchaseOrder = (
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/cancel`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const payPurchaseOrderPaymentTerm = (
+/** Records one payment (S11 write: the outcome layer needs the unknown-outcome error). The server allocates it over the terms. */
+export const recordPurchaseOrderPayment = (
     slug: string,
-    termSlug: string,
-    body: RequestPurchaseOrderPaymentTermPayDTO,
+    body: RequestPurchaseOrderPaymentCreateDTO,
+    isCurrent?: () => boolean,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(
-        `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/pay`,
-        { method: "PATCH", json: body },
-    ).then((response) => ResponsePurchaseOrderSchema.parse(response));
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/payments`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
+        .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const unpayPurchaseOrderPaymentTerm = (
+/** Cancels one payment (S11 write: the outcome layer needs the unknown-outcome error). The body carries the cancel key. */
+export const cancelPurchaseOrderPayment = (
     slug: string,
-    termSlug: string,
-    body: RequestPurchaseOrderPaymentTermUnpayDTO,
+    paymentSlug: string,
+    body: RequestPurchaseOrderPaymentCancelDTO,
+    isCurrent?: () => boolean,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(
-        `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/unpay`,
-        { method: "PATCH", json: body },
-    ).then((response) => ResponsePurchaseOrderSchema.parse(response));
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/payments/${encodeURIComponent(paymentSlug)}/cancel`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
+        .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 const termDocumentsPath = (slug: string, termSlug: string): string =>
     `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/documents`;

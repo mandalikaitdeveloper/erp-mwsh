@@ -92,6 +92,8 @@ export type TrackingProductionRow = {
     stage: ResponsePurchaseTrackingProductionDTO["stage"];
     planned_start_date: Date | null;
     planned_finish_date: Date | null;
+    production_days: number | null;
+    check_required: boolean;
     actual_start_date: Date | null;
     actual_finish_date: Date | null;
     blocker_note: string | null;
@@ -159,6 +161,8 @@ export const toProduction = (poItemSlug: string, row: TrackingProductionRow): Re
     stage: row.stage,
     planned_start_date: row.planned_start_date,
     planned_finish_date: row.planned_finish_date,
+    production_days: row.production_days,
+    check_required: row.check_required,
     actual_start_date: row.actual_start_date,
     actual_finish_date: row.actual_finish_date,
     blocker_note: row.blocker_note,
@@ -291,27 +295,14 @@ export const dayOrNull = (value: string | null | undefined): Date | null => (val
 
 const dayText = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
-/** Journal snapshot of a production record: calendar dates stay text so the journal never shifts a day. */
-export const productionSnapshot = (
-    row: Omit<TrackingProductionRow, "po_item_id" | "updated_by" | "updated_at">,
-    poItemSlug: string,
-): Record<string, string | number | null> => ({
-    // The PO Item slug names the changed record in the read DTOs; older snapshots do not carry it.
-    po_item_slug: poItemSlug,
-    stage: row.stage,
-    planned_start_date: dayText(row.planned_start_date),
-    planned_finish_date: dayText(row.planned_finish_date),
-    actual_start_date: dayText(row.actual_start_date),
-    actual_finish_date: dayText(row.actual_finish_date),
-    blocker_note: row.blocker_note,
-    revision: row.revision,
-});
+// The production snapshot is shared with the automatic start (purchase/internal), which the payment feature calls.
+export { productionSnapshot } from "../internal/tracking-auto-start.shared.js";
 
 export type ShipmentAllocation = { po_item_slug: string; quantity: Prisma.Decimal };
 
 /** Journal snapshot of a shipment with its allocation set (D11: a correction keeps the previous set). */
 export const shipmentSnapshot = (
-    row: Pick<TrackingShipmentRow, "slug" | "transport_method" | "reference" | "shipped_on" | "eta_date" | "arrived_on" | "revision">,
+    row: Pick<TrackingShipmentRow, "slug" | "transport_method" | "reference" | "shipped_on" | "eta_date" | "transit_days" | "arrived_on" | "revision">,
     allocations: readonly ShipmentAllocation[],
 ): Record<string, string | number | null | Array<{ po_item_slug: string; quantity: number }>> => ({
     // The shipment slug names the changed record in the read DTOs; older snapshots do not carry it.
@@ -320,6 +311,7 @@ export const shipmentSnapshot = (
     reference: row.reference,
     shipped_on: dayText(row.shipped_on),
     eta_date: dayText(row.eta_date),
+    transit_days: row.transit_days,
     arrived_on: dayText(row.arrived_on),
     revision: row.revision,
     items: allocations.map((allocation) => ({ po_item_slug: allocation.po_item_slug, quantity: toQty(allocation.quantity) })),
@@ -349,6 +341,7 @@ export type TrackingShipmentRow = {
     reference: string | null;
     shipped_on: Date | null;
     eta_date: Date | null;
+    transit_days: number | null;
     arrived_on: Date | null;
     revision: number;
     created_by: string;
@@ -409,6 +402,7 @@ export const toShipment = (
     reference: row.reference,
     shipped_on: row.shipped_on,
     eta_date: row.eta_date,
+    transit_days: row.transit_days,
     arrived_on: row.arrived_on,
     is_shipped: row.shipped_on !== null,
     ...shipmentFlags(row, poStatus, now),
@@ -470,7 +464,7 @@ const asRecord = (value: Prisma.JsonValue | null): Record<string, unknown> | nul
 // A stored event is an audit fact: the pair of target and operation must be one the service writes. A value outside
 // the pair fails as a plain Error (a logged, generic 500) instead of being shown as another event (D13, H04).
 const OPERATIONS_OF_TARGET: Record<ResponsePurchaseTrackingChangeDTO["target"], readonly ResponsePurchaseTrackingChangeDTO["operation"][]> = {
-    PRODUCTION: ["SET"],
+    PRODUCTION: ["SET", "AUTO_START"],
     SHIPMENT: ["CREATE", "UPDATE"],
     REMARK: ["SET"],
 };

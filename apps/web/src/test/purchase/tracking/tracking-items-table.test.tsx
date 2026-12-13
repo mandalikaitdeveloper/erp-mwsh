@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeAll, beforeEach } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { ResponsePurchaseTrackingDetailSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { TrackingItemsTable } from "@/features/purchase/tracking/components/tracking-items-table";
-import { detail, trackingItem } from "./fixtures";
+import { detail, production, trackingItem } from "./fixtures";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 const onEditProduction = vi.fn();
@@ -38,6 +38,34 @@ const segmentWidths = (row: HTMLElement): Record<string, string> =>
     Object.fromEntries(
         Array.from(row.querySelectorAll<HTMLElement>("[data-progress-segment]")).map((segment) => [segment.dataset.progressSegment ?? "", segment.style.width]),
     );
+
+describe("AC46: finish status in the Produksi cell (BR33)", () => {
+    // The cell computes the status from the detail dates: ETA 2027-04-04 against the ATA.
+    const finished = (ata: string | null, eta: string | null = "2027-04-04T00:00:00.000Z") =>
+        parseDetail({
+            items: [bankItem({ production: production({ planned_start_date: "2027-03-01T00:00:00.000Z", planned_finish_date: eta, actual_finish_date: ata }) })],
+        });
+    const view = (ata: string | null, eta?: string | null) => {
+        render(<TrackingItemsTable detail={finished(ata, eta)} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+    };
+
+    test.each([
+        ["ATA 2027-04-07", "2027-04-07T00:00:00.000Z", "Terlambat 3 hari", "bg-warning/10"],
+        ["ATA 2027-04-01", "2027-04-01T00:00:00.000Z", "Lebih cepat 3 hari", "bg-success/10"],
+        ["ATA 2027-04-04", "2027-04-04T00:00:00.000Z", "Tepat waktu", "bg-success/10"],
+    ])("AC46: %s shows %s", (_name, ata, text, tone) => {
+        view(ata);
+        expect(screen.getByText(text).className).toContain(tone);
+    });
+
+    test("AC46: no finish status without an ETA or without an ATA", () => {
+        view("2027-04-07T00:00:00.000Z", null);
+        expect(screen.queryByText(/Terlambat|Lebih cepat|Tepat waktu/)).toBeNull();
+        cleanup();
+        view(null);
+        expect(screen.queryByText(/Terlambat|Lebih cepat|Tepat waktu/)).toBeNull();
+    });
+});
 
 describe("AC39: PO Tracking item table columns", () => {
     test("AC39: the item table shows the columns Item PO, Dipesan, Progres and Produksi Supplier", () => {

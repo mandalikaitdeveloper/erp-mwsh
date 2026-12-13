@@ -5,12 +5,15 @@ import { describe, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMISSIONS } from "@/shared/permissions";
-import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
+import { parseTrackingListSearch } from "@/features/purchase/tracking/tracking-search";
 import { loaderOutcome } from "@/test/lib/loader-probe";
 
+const productionItemsMock = vi.fn(() => new Promise<never>(() => {}));
 const listMock = vi.fn(() => new Promise<never>(() => {}));
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
+    productionItems: (...args: unknown[]) => productionItemsMock(...(args as [])),
     list: (...args: unknown[]) => listMock(...(args as [])),
+    deliveries: vi.fn(),
     detail: vi.fn(),
     shipment: vi.fn(),
     shipments: vi.fn(),
@@ -19,31 +22,47 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
 
 import { Route as TrackingRoute } from "@/app/(application)/purchase/tracking/index";
 
-// BR7 and AC9: Purchase Tracking keeps its current loader. It still waits for its list, so the router
-// shows the route pending view after 300 ms. This guard fails when the loader stops waiting.
-describe("Purchase Tracking loader still waits for its list (BR7, AC9)", () => {
-    it("is still pending while the list request never resolves", async () => {
-        const account: AuthUser = {
-            id: "u1",
-            email: "a@b.com",
-            status: "ACTIVE",
-            role: "STAFF",
-            permissions: [PERMISSIONS.purchase.trackingRead, PERMISSIONS.purchase.localRead],
-            profile: { first_name: "Mika", last_name: null, photo: null },
-        };
-        const store = createStore();
-        store.set(currentUserAtom, account);
-        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const loader = TrackingRoute.options.loader;
-        if (typeof loader !== "function") throw new Error("Expected the tracking loader function");
-        const search = parseTrackingSearch({});
+const account: AuthUser = {
+    id: "u1",
+    email: "a@b.com",
+    status: "ACTIVE",
+    role: "STAFF",
+    permissions: [PERMISSIONS.purchase.trackingRead, PERMISSIONS.purchase.localRead],
+    profile: { first_name: "Mika", last_name: null, photo: null },
+};
 
-        const outcome = await loaderOutcome(() =>
-            loader({ context: { store, queryClient }, deps: { search }, location: { searchStr: "" }, cause: "enter" } as never),
-        );
+async function runLoader(search: unknown) {
+    const store = createStore();
+    store.set(currentUserAtom, account);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const loader = TrackingRoute.options.loader;
+    if (typeof loader !== "function") throw new Error("Expected the tracking loader function");
+    const outcome = await loaderOutcome(() =>
+        loader({ context: { store, queryClient }, deps: { search: parseTrackingListSearch(search) }, location: { searchStr: "" }, cause: "enter" } as never),
+    );
+    return { outcome, queryClient };
+}
 
-        expect(listMock).toHaveBeenCalledTimes(1);
-        expect(outcome).toBe("blocked");
+// L502, FD05: a list that follows the URL search starts its first page and never waits for it, so a search, a filter
+// or a tab change keeps the page and only the table area shows its own skeleton and error.
+describe("PO Tracking loader never awaits its list (L502, FD05)", () => {
+    it("starts the production feed on the tab Produksi and returns at once, while the request never resolves", async () => {
+        const { outcome } = await runLoader({});
+        expect(productionItemsMock).toHaveBeenCalledTimes(1);
+        expect(productionItemsMock.mock.calls[0]).toEqual([{ page: 1, take: 50 }, expect.any(Function)]);
+        expect(listMock).not.toHaveBeenCalled();
+        expect(outcome).toBe("resolved");
+    });
+
+    it("starts the history feed on the tab Riwayat with its filters", async () => {
+        productionItemsMock.mockClear();
+        const { outcome } = await runLoader({ tab: "history", status: "CANCELLED", category: "LOCAL" });
+        expect(listMock.mock.calls[0]).toEqual([{ tab: "history", category: "LOCAL", status: "CANCELLED", page: 1, take: 50 }, expect.any(Function)]);
+        expect(productionItemsMock).not.toHaveBeenCalled();
+        expect(outcome).toBe("resolved");
+    });
+
+    it("keeps a pending view for the route", () => {
         expect(TrackingRoute.options.pendingComponent).toBeTypeOf("function");
     });
 });

@@ -6,10 +6,14 @@ import {
     PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
     PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
     QueryPurchaseTrackingChangeSchema,
+    QueryPurchaseTrackingDeliverySchema,
+    QueryPurchaseTrackingProductionItemSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
     ResponsePurchaseTrackingChangeListSchema,
+    ResponsePurchaseTrackingDeliveryListSchema,
     ResponsePurchaseTrackingDetailSchema,
+    ResponsePurchaseTrackingProductionItemListSchema,
     ResponsePurchaseTrackingListSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkResultSchema,
@@ -17,14 +21,18 @@ import {
     ResponsePurchaseTrackingShipmentListSchema,
     ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
+    type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
+    type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingChangeListDTO,
+    type ResponsePurchaseTrackingDeliveryListDTO,
     type ResponsePurchaseTrackingDetailDTO,
+    type ResponsePurchaseTrackingProductionItemListDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingRemarkResultDTO,
@@ -70,6 +78,20 @@ export const list = async (query: QueryPurchaseTrackingDTO, guard?: ReadGuard): 
         take: parsed.take,
     };
     return readResponse(ResponsePurchaseTrackingListSchema, await read(BASE, searchParams, guard));
+};
+
+/** PO Tracking tab `Produksi` (BR23, BR24): outstanding PO items with the totals of every filtered row. */
+export const productionItems = async (query: QueryPurchaseTrackingProductionItemDTO, guard?: ReadGuard): Promise<ResponsePurchaseTrackingProductionItemListDTO> => {
+    const parsed = QueryPurchaseTrackingProductionItemSchema.parse(query);
+    const searchParams: QueryParams = { category: parsed.category, search: parsed.search, page: parsed.page, take: parsed.take };
+    return readResponse(ResponsePurchaseTrackingProductionItemListSchema, await read(`${BASE}/production-items`, searchParams, guard));
+};
+
+/** PO Delivery (BR25): one row per shipment. */
+export const deliveries = async (query: QueryPurchaseTrackingDeliveryDTO, guard?: ReadGuard): Promise<ResponsePurchaseTrackingDeliveryListDTO> => {
+    const parsed = QueryPurchaseTrackingDeliverySchema.parse(query);
+    const searchParams: QueryParams = { tab: parsed.tab, category: parsed.category, search: parsed.search, page: parsed.page, take: parsed.take };
+    return readResponse(ResponsePurchaseTrackingDeliveryListSchema, await read(`${BASE}/deliveries`, searchParams, guard));
 };
 
 export const detail = async (poSlug: string, guard?: ReadGuard): Promise<ResponsePurchaseTrackingDetailDTO> =>

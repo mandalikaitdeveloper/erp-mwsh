@@ -92,7 +92,12 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
             label: charge.label, charge_type: charge.charge_type, category_slug: charge.category.slug, billed_by: charge.billed_by, treatment: charge.treatment,
             value: String(charge.charge_type === "PERCENT" ? charge.percent_value ?? 0 : charge.amount),
         })),
-        terms: (po.payment_terms ?? []).map((term) => ({ slug: term.slug, amount: term.amount, due_date: day(term.due_date), locked: term.status === "PAID" })),
+        terms: (po.payment_terms ?? []).map((term) => {
+            // BR13: a term with an allocated payment is locked, also when it is not closed. `paid_amount` is absent until the API fills it.
+            const closed = term.status === "PAID";
+            const partlyPaid = !closed && (term.paid_amount ?? 0) > 0;
+            return { slug: term.slug, amount: term.amount, due_date: day(term.due_date), locked: closed || partlyPaid, ...(partlyPaid ? { partlyPaid } : {}) };
+        }),
         flags: { noAdditionalCharges: po.no_additional_charges ?? false, vatExempt: po.vat_exempt ?? false },
     };
 }

@@ -3,25 +3,28 @@ import { sendSuccess } from "../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import type { ParamPurchaseOrderPaymentTermDTO, RequestPurchaseOrderPaymentTermPayDTO, RequestPurchaseOrderPaymentTermUnpayDTO } from "../po.schema.js";
+import type { ParamPurchaseOrderDTO, ParamPurchaseOrderPaymentDTO } from "../po.schema.js";
 import * as paymentTermService from "./payment-term.service.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
 
-export const payHandler = async (c: PurchaseContext) => {
-    const { slug, term_slug } = getValidated<ParamPurchaseOrderPaymentTermDTO>(c, "param");
-    const body = getValidated<RequestPurchaseOrderPaymentTermPayDTO>(c, "json");
+export const recordPaymentHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const body = getValidated<paymentTermService.RecordPaymentInput>(c, "json");
     const actor = c.get("user");
-    const data = await paymentTermService.payPurchaseOrderPaymentTerm(slug, term_slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Termin Purchase Order dibayar ${term_slug}`);
-    return sendSuccess(c, data, 200);
+    const { data, replayed, started_production } = await paymentTermService.recordPurchaseOrderPayment(slug, body, actor, actor.email);
+    // A replay wrote nothing, so it logs nothing (S11). The first payment also names the production rows it started (BR15).
+    const started = started_production > 0 ? ` (produksi dimulai: ${started_production} item)` : "";
+    if (!replayed) await logActivity(c, "CREATE", `Pembayaran Purchase Order dicatat ${data.po_number ?? data.slug}${started}`);
+    return sendSuccess(c, data, 201);
 };
 
-export const unpayHandler = async (c: PurchaseContext) => {
-    const { slug, term_slug } = getValidated<ParamPurchaseOrderPaymentTermDTO>(c, "param");
-    const body = getValidated<RequestPurchaseOrderPaymentTermUnpayDTO>(c, "json");
+export const cancelPaymentHandler = async (c: PurchaseContext) => {
+    const { slug, payment_slug } = getValidated<ParamPurchaseOrderPaymentDTO>(c, "param");
+    const body = getValidated<paymentTermService.CancelPaymentInput>(c, "json");
     const actor = c.get("user");
-    const data = await paymentTermService.unpayPurchaseOrderPaymentTerm(slug, term_slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Termin Purchase Order pembayaran dibatalkan ${term_slug}`);
+    const { data, replayed } = await paymentTermService.cancelPurchaseOrderPayment(slug, payment_slug, body, actor, actor.email);
+    // A replay wrote nothing, so it logs nothing (S11).
+    if (!replayed) await logActivity(c, "UPDATE", `Pembayaran Purchase Order dibatalkan ${data.po_number ?? data.slug}`);
     return sendSuccess(c, data, 200);
 };

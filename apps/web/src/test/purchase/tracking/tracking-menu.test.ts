@@ -91,3 +91,50 @@ describe("PO Tracking menu item (AC15)", () => {
         expect(item?.allOf).toEqual([TRACKING_READ]);
     });
 });
+
+describe("PO Delivery menu item (BR28)", () => {
+    const canFrom = (permissions: string[]): PermPredicate => (perm) => {
+        const keys = Array.isArray(perm) ? perm : [perm];
+        return keys.some((key) => permissions.includes(key));
+    };
+    const purchasingItems = (permissions: string[], isSystem = false) => {
+        const can: PermPredicate = isSystem ? () => true : canFrom(permissions);
+        return filterSidebarGroups(SIDEBAR_GROUPS, can).find((group) => group.label === "Purchasing")?.items ?? [];
+    };
+
+    it("is a second entry of the Purchase menu that opens /purchase/delivery, next to PO Tracking", () => {
+        const items = purchasingItems([TRACKING_READ, PERMISSIONS.purchase.localRead]);
+        const titles = items.map((item) => item.title);
+        expect(titles.indexOf("PO Delivery")).toBe(titles.indexOf("PO Tracking") + 1);
+        expect(items.find((item) => item.title === "PO Delivery")?.url).toBe("/purchase/delivery");
+    });
+
+    it("uses the same gate as PO Tracking: tracking read plus a category read", () => {
+        const purchasing = SIDEBAR_GROUPS.find((group) => group.label === "Purchasing");
+        const tracking = purchasing?.items.find((entry) => entry.title === "PO Tracking");
+        const deliveryItem = purchasing?.items.find((entry) => entry.title === "PO Delivery");
+        expect(deliveryItem?.perm).toEqual(tracking?.perm);
+        expect(deliveryItem?.allOf).toEqual(tracking?.allOf);
+        expect(deliveryItem?.allOf).toEqual([TRACKING_READ]);
+    });
+
+    it.each([
+        ["a PO reader alone", [PO_READ]],
+        ["a tracking reader alone", [TRACKING_READ]],
+        ["tracking write with a category read but no tracking read", [PERMISSIONS.purchase.trackingWrite, PO_READ]],
+    ])("hides the item from %s", (_name, permissions) => {
+        expect(purchasingItems(permissions).some((item) => item.title === "PO Delivery")).toBe(false);
+    });
+
+    it.each([
+        ["Fragrance", PERMISSIONS.purchase.fragranceRead],
+        ["Impor", PERMISSIONS.purchase.importRead],
+        ["Lokal", PERMISSIONS.purchase.localRead],
+    ])("shows the item for tracking read plus the %s category read", (_name, category) => {
+        expect(purchasingItems([TRACKING_READ, category]).some((item) => item.title === "PO Delivery")).toBe(true);
+    });
+
+    it("shows the item for the system position", () => {
+        expect(purchasingItems([], true).some((item) => item.title === "PO Delivery")).toBe(true);
+    });
+});
