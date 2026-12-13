@@ -52,3 +52,4 @@ Gates after T3: CODE review Codex `gpt-6-luna` medium (`codex exec -s read-only`
 | task | T3 fix | claude:claude-opus-5-5 | e9034b674 | full test:ui (--maxWorkers=2); web typecheck | 0 | 5471 pass; typecheck 0 |
 | review-CODE | 1 | codex:gpt-6-luna medium | e9034b674 | slices c1 (resolution, code), c2 (lessons and citations), c3 (port) | APPROVED, 0 | [r1](../reviews/2026-12-13-back-merge-termin-tracking-code-r1.md) |
 | task | T1 fix | claude:claude-opus-5-5 | f785a4ece → d3f90611b | web build; web typecheck | 0 | the standalone router generator left out the Start `Register` block; the vite build wrote it back (same tail as staging); typecheck 0 |
+| review-CODE | 2 | codex:gpt-6-luna medium | d3f90611b | delta | APPROVED, 0 | [r2](../reviews/2026-12-13-back-merge-termin-tracking-code-r2.md) |
