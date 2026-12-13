@@ -24,4 +24,5 @@ Status: PASS
 - **Errors (FS06).** The existing error and terminal-access states are reused for the new page.
 - **Env and dependencies.** No `VITE_*` value, no new package.
 - **HTTP N+1 (FD06).** The page reads the same detail, shipments and changes queries as before. No call per row.
+- **Redirect (FS04), added with the category fix.** The list routes redirect with a fixed `to` and the validated search plus one `category` from the enum. No user value picks the target. The helper reads `isSuperAdminAtom` and the permission keys only.
 - **Routes.** `routeTree.gen.ts` is the generated tree: one new route entry.
