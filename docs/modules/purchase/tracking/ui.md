@@ -248,3 +248,37 @@ Hide the menu when the user lacks tracking read or any PO category read. Enforce
 production days and transit days replace the finish date and ETA inputs (BR17, BR26); the first payment starts production
 (BR15). The termin-tracking `ui.md`, `api.md`, `data.md`, and `flow.md` (sections S2 and S3) are the design. This module's
 rules BR22 (manual ETA) and BR29 (production dates) apply with days as the input.
+
+## Change 2026-12-13 (bugfix: tracking and delivery pages split)
+
+One page, one task. This change replaces the shipment parts of `## PO tracking detail` above and the per-item `Kirim` of
+`../termin-tracking/ui.md` → Amendment S3-C. The API and the permission keys do not change.
+
+### Screen flow
+
+```
+/purchase/tracking  --PO number-->  /purchase/tracking/$poSlug            (production, remark, journal)
+                                          |  button "PO Delivery" per item
+                                          v
+/purchase/delivery  --PO number-->  /purchase/delivery/$poSlug[?item=...] (shipments, journal)
+```
+
+- `/purchase/tracking/$poSlug` (PO Tracking). Header, KPI tiles, `Item PO` table, `Keterangan`, `Riwayat Perubahan`.
+  Columns: `Item PO`, `Dipesan`, `Progres`, `Produksi Supplier` (with the edit button), `Pengiriman`.
+  The `Pengiriman` column holds one button `PO Delivery` per item. It opens PO Delivery for the same PO. When the user may
+  send a shipment for that item (tracking write, document keys, editable PO, finished item with shippable quantity), the
+  link carries `item=<slug>` and the shipment form opens for that item once. Otherwise the page only opens.
+  The page has no shipment list and no shipment form.
+- `/purchase/delivery/$poSlug` (PO Delivery). Same header and tiles. Sections: `Item PO`, `Pengiriman`,
+  `Riwayat Perubahan`. Columns of `Item PO`: `Item PO`, `Dipesan`, `Progres`, `Pengiriman` (the button `Kirim`, same rules as
+  before). The page has no production edit and no `Keterangan`. The journal shows the same entries as on PO Tracking.
+- The back link of each page returns to its own list with the tab and filters of the visit. The PO number of a PO Delivery
+  row opens `/purchase/delivery/$poSlug`. An old link with `from=delivery` opens PO Tracking, drops the origin keys, and returns to PO Tracking.
+- Route guard and permissions of PO Delivery detail: the same as the tracking URLs (tracking read plus a category read).
+
+### Category filter
+
+Both lists use the control of the PO list (`Kategori PO`, one radio choice): `Fragrance`, `Impor`, `Lokal`. There is no
+`Semua kategori`. A URL without a category, or with a category the user may not read, uses the first readable category.
+A user who may read one category sees its name as text. The category is a view, not a filter: `Reset` keeps it and a
+list with only a category shows the normal empty text. The control is one shared component, `PurchaseOrderCategoryRadio`.

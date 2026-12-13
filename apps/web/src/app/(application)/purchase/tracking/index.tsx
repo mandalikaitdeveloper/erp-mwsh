@@ -1,8 +1,9 @@
-import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
+import { createFileRoute, redirect, stripSearchParams } from "@tanstack/react-router";
 import { startInfiniteQuery } from "@/lib/loader-prefetch";
 import { TrackingList } from "@/features/purchase/tracking/components/tracking-list";
 import { TrackingListPending, TrackingRouteError } from "@/features/purchase/tracking/components/tracking-route-boundary";
 import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { trackingCategoryRedirect } from "@/features/purchase/tracking/tracking-access";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { parseTrackingListSearch, trackingHistoryQuery, trackingProductionQuery, withRawSearch } from "@/features/purchase/tracking/tracking-search";
 
@@ -10,6 +11,12 @@ export const Route = createFileRoute("/(application)/purchase/tracking/")({
     validateSearch: parseTrackingListSearch,
     // The lists are infinite: strip a stale `page` and `take` (old links, the PO links) from the URL (FD04). The keys left the search type, so the key list is cast.
     search: { middlewares: [stripSearchParams(["page", "take"] as never)] },
+    // One category at a time, like the PO list: a URL without a readable category gets the first readable one, so the
+    // loader prefetch and the list read the same feed key.
+    beforeLoad: ({ context, search }) => {
+        const category = trackingCategoryRedirect(context.store, search.category);
+        if (category !== null) throw redirect({ to: "/purchase/tracking", search: { ...search, category }, replace: true });
+    },
     loaderDeps: ({ search }) => ({ search }),
     // The key carries the authorization scope; a row cached for another identity is never read here. The loader starts
     // the first page of the tab and returns at once (FD05, L501): the list shows its own skeleton and error. A request

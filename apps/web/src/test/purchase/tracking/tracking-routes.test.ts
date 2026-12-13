@@ -153,7 +153,7 @@ describe("route identity and loader behavior", () => {
         detailMock.mockResolvedValue({ slug: "po-a", revision: 2 });
         listMock.mockResolvedValue(feedPageOf("item-1"));
         await router.navigate({ to: "/purchase/tracking", search: { tab: "production" } });
-        const listKey = purchaseTrackingKeys.productionFeed(scope, {});
+        const listKey = purchaseTrackingKeys.productionFeed(scope, { category: "LOCAL" });
         await vi.waitFor(() => expect(queryClient.getQueryData(listKey)).toMatchObject({ pages: [{ total: 1 }] }));
 
         listMock.mockResolvedValue(EMPTY_FEED_PAGE);
@@ -166,6 +166,13 @@ describe("route identity and loader behavior", () => {
         await visit("/purchase/tracking/po-a", allowed(), queryClient);
         await visit("/purchase/tracking/po-a", allowed(), queryClient);
         expect(detailMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("PO Tracking list: a URL without a readable category gets the first readable one, and keeps a readable one", async () => {
+        const redirected = await visit("/purchase/tracking?tab=history", allowed());
+        expect(redirected.router.state.location.search).toEqual({ tab: "history", category: "LOCAL" });
+        const kept = await visit("/purchase/tracking?category=LOCAL", allowed());
+        expect(kept.router.state.location.search).toEqual({ category: "LOCAL" });
     });
 
     it("keeps the page on a temporary loader failure when the PO is cached", async () => {
@@ -203,7 +210,8 @@ describe("route identity and loader behavior", () => {
         listMock.mockResolvedValue(feedPageOf("item-1"));
         const { store } = await visit("/purchase/tracking", allowed(), queryClient);
         const scope = trackingAuthScopeFromStore(store);
-        const feedKey = purchaseTrackingKeys.productionFeed(scope, {});
+        // The user reads Lokal only: the list URL gets that category, so the feed key carries it.
+        const feedKey = purchaseTrackingKeys.productionFeed(scope, { category: "LOCAL" });
         await vi.waitFor(() => expect(queryClient.getQueryData(feedKey)).toBeDefined());
         await visit("/purchase/tracking/po-a", allowed(), queryClient);
 
@@ -271,7 +279,19 @@ describe("PO Delivery route (BR28)", () => {
         deliveriesMock.mockImplementation(() => new Promise(() => {}));
         const { leaf } = await visit("/purchase/delivery", allowed());
         expect(leaf?.status).toBe("success");
-        await vi.waitFor(() => expect(deliveriesMock.mock.calls).toEqual([[{ tab: "in_transit", page: 1, take: 50 }, expect.any(Function)]]));
+        await vi.waitFor(() => expect(deliveriesMock.mock.calls).toEqual([[{ tab: "in_transit", category: "LOCAL", page: 1, take: 50 }, expect.any(Function)]]));
+    });
+
+    it("sends a URL without a readable category to the first readable one, so the loader and the list read one feed", async () => {
+        const { router } = await visit("/purchase/delivery?tab=all", allowed());
+        expect(router.state.location.search).toEqual({ tab: "all", category: "LOCAL" });
+        const other = await visit("/purchase/delivery?category=IMPORT", allowed());
+        expect(other.router.state.location.search).toEqual({ tab: "in_transit", category: "LOCAL" });
+    });
+
+    it("keeps a readable category in the URL: no redirect", async () => {
+        const { router } = await visit("/purchase/delivery?tab=all&category=LOCAL", allowed());
+        expect(router.state.location.search).toEqual({ tab: "all", category: "LOCAL" });
     });
 
     it("reads the tab and the filters of the URL, and the loader ignores a page", async () => {

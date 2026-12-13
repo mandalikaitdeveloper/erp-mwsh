@@ -7,7 +7,7 @@ import { ApiClientError } from "@/lib/api";
 import { PageTitleProvider } from "@/components/providers/page-title";
 import { brand } from "@/lib/brand";
 import { row } from "./fixtures";
-import { render, signInWith, WRITER_PERMISSIONS } from "./render-with-store";
+import { ALL_CATEGORIES_WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 type Feed = {
     data?: { pages: unknown[] };
@@ -86,7 +86,7 @@ function renderList(search: Record<string, unknown>) {
     const spy = vi.fn();
     onSearchChange = spy;
     router.search = { ...search };
-    render(<TrackingList />, { store: signInWith(WRITER_PERMISSIONS) });
+    render(<TrackingList />, { store: signInWith(ALL_CATEGORIES_WRITER_PERMISSIONS) });
     return spy;
 }
 
@@ -133,17 +133,19 @@ describe("TrackingList tabs (S3)", () => {
 });
 
 describe("TrackingList filters (DS-G01, FD04)", () => {
-    test("the production tab has a search over PO number, RM code and RM name, a category filter, and no status filter", () => {
+    test("the production tab has a search over PO number, RM code and RM name, the category radio of the PO list, and no status filter", () => {
         renderList({});
         expect(screen.getByLabelText("Cari nomor PO / kode RM / nama RM")).toBeTruthy();
-        expect(screen.getByRole("combobox", { name: "Kategori" })).toBeTruthy();
+        const radios = within(screen.getByRole("radiogroup", { name: "Kategori PO" })).getAllByRole("radio");
+        expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual(["Fragrance", "Impor", "Lokal"]);
+        expect(screen.queryByRole("combobox", { name: "Kategori" })).toBeNull();
         expect(screen.queryByRole("combobox", { name: "Status" })).toBeNull();
     });
 
-    test("the history tab has a PO number search, a category filter, and a status filter", () => {
+    test("the history tab has a PO number search, the category radio, and a status filter", () => {
         renderList({ tab: "history" });
         expect(screen.getByLabelText("Cari nomor PO")).toBeTruthy();
-        expect(screen.getByRole("combobox", { name: "Kategori" })).toBeTruthy();
+        expect(screen.getByRole("radiogroup", { name: "Kategori PO" })).toBeTruthy();
         expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
     });
 
@@ -157,30 +159,40 @@ describe("TrackingList filters (DS-G01, FD04)", () => {
 
     test("the search input follows the URL when the user navigates back or forward", () => {
         router.search = { tab: "history", search: "lama" };
-        const view = render(<TrackingList />, { store: signInWith(WRITER_PERMISSIONS) });
+        const view = render(<TrackingList />, { store: signInWith(ALL_CATEGORIES_WRITER_PERMISSIONS) });
         expect((screen.getByLabelText("Cari nomor PO") as HTMLInputElement).value).toBe("lama");
         router.search = { tab: "history", search: "baru" };
         view.rerender(<TrackingList />);
         expect((screen.getByLabelText("Cari nomor PO") as HTMLInputElement).value).toBe("baru");
     });
 
-    test("the production list gets the URL search, and the filtered flag while a filter or a search is active", () => {
-        renderList({ tab: "production", category: "LOCAL" });
+    test("the production list gets the URL search, and the filtered flag while a search is active; the category alone is not a filter", () => {
+        renderList({ tab: "production", category: "LOCAL", search: "PO" });
         const list = screen.getByTestId("production-list");
-        expect(JSON.parse(list.getAttribute("data-search") ?? "null")).toEqual({ tab: "production", category: "LOCAL" });
+        expect(JSON.parse(list.getAttribute("data-search") ?? "null")).toEqual({ tab: "production", category: "LOCAL", search: "PO" });
         expect(list.getAttribute("data-filtered")).toBe("true");
         cleanup();
-        renderList({});
+        renderList({ tab: "production", category: "LOCAL" });
         expect(screen.getByTestId("production-list").getAttribute("data-filtered")).toBe("false");
+        cleanup();
+        // No category in the URL: the first readable category applies, like the PO list.
+        renderList({});
+        expect(JSON.parse(screen.getByTestId("production-list").getAttribute("data-search") ?? "null")).toEqual({ category: "FRAGRANCE" });
     });
 
-    test("Reset shows only while a filter is active and clears every filter but keeps the tab", () => {
+    test("picking a category writes it to the URL and keeps the tab and the search", () => {
+        const onChange = renderList({ tab: "history", search: "PO" });
+        fireEvent.click(screen.getByRole("radio", { name: "Lokal" }));
+        expect(onChange).toHaveBeenCalledWith({ tab: "history", search: "PO", category: "LOCAL" });
+    });
+
+    test("Reset shows only while a filter is active and clears every filter but keeps the tab and the category", () => {
         renderList({ tab: "history" });
         expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
         cleanup();
         const onChange = renderList({ tab: "history", category: "LOCAL", status: "CANCELLED", search: "PO" });
         fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-        expect(onChange).toHaveBeenCalledWith({ tab: "history" });
+        expect(onChange).toHaveBeenCalledWith({ tab: "history", category: "LOCAL" });
     });
 
     test("has no separate search button because typing already updates the list", () => {
@@ -277,7 +289,7 @@ describe("TrackingList tab Riwayat (BR28)", () => {
 
     test.each([
         ["no history", { tab: "history" }, "Belum ada riwayat PO"],
-        ["a filter", { tab: "history", category: "LOCAL" }, "Tidak ada PO yang cocok dengan filter"],
+        ["a status", { tab: "history", status: "CANCELLED" }, "Tidak ada PO yang cocok dengan filter"],
         ["a search", { tab: "history", search: "XYZ" }, "Tidak ada hasil untuk pencarian ini"],
     ])("explains an empty list for %s", (_name, search, text) => {
         feed = feedOf(parsePage([], { total: 0 }));
@@ -289,7 +301,7 @@ describe("TrackingList tab Riwayat (BR28)", () => {
 describe("TrackingList browser title (AC22)", () => {
     test("AC22: the browser title of the PO Tracking list contains PO Tracking", () => {
         router.search = {};
-        render(<PageTitleProvider><TrackingList /></PageTitleProvider>, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<PageTitleProvider><TrackingList /></PageTitleProvider>, { store: signInWith(ALL_CATEGORIES_WRITER_PERMISSIONS) });
         expect(document.title).toBe(`${brand.name} — PO Tracking`);
     });
 });
