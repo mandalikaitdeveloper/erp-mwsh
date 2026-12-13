@@ -4,7 +4,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { PurchaseOrderTermDocumentTypeDTO } from "@erp/shared/enums";
 import type { PermissionKey } from "@/shared/permissions";
-import { defaultTermDocumentTitle } from "../../term-document-files";
+import { defaultTermDocumentTitle } from "@/features/purchase/po/term-document-files";
 import { TermDocumentDropzone } from "../term-documents/term-document-dropzone";
 import { TERM_DOCUMENT_TYPE_OPTIONS } from "../term-documents/term-document-upload-dialog";
 

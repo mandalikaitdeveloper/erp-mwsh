@@ -18,7 +18,7 @@ import {
     supplierFromLockedPo,
     addDays,
 } from "../internal/purchase-order.shared.js";
-import { readProductionItemPage, readProductionItemTotals } from "./internal/production-items.shared.js";
+import { readProductionItemPage, readProductionItemTotals } from "./production-items.shared.js";
 import { lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import {
     arrivalFilesHash,

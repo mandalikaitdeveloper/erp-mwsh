@@ -15,9 +15,9 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { formatCurrencyAmount } from "@/lib/utils/currency";
 import { notificationAtom } from "@/shared/store";
 import type { PurchaseOrderPaymentResponseDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { CancelPaymentFormSchema, type CancelPaymentFormValues } from "../../payment-form.schema";
-import { poFailureMessage, poOutcomeDescription } from "../../po-command-outcome";
-import { useFormPurchaseOrderPaymentCancel } from "../../use.po";
+import { CancelPaymentFormSchema, type CancelPaymentFormValues } from "@/features/purchase/po/payment-form.schema";
+import { poFailureMessage, poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
+import { useFormPurchaseOrderPaymentCancel } from "@/features/purchase/po/use.po";
 
 const STALE_MESSAGE = "PO sudah berubah. Muat ulang lalu batalkan lagi.";
 const NO_DUPLICATE = "Pembayaran tidak akan dibatalkan dua kali.";

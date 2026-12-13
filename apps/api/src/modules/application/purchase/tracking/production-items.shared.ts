@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
-import { escapeLike } from "../../../../../lib/sql-like.js";
-import { PURCHASE_TRACKING_ACTIVE_STATUS } from "../tracking.schema.js";
+import { escapeLike } from "../../../../lib/sql-like.js";
+import { PURCHASE_TRACKING_ACTIVE_STATUS } from "./tracking.schema.js";
 
 // PO Tracking (Production) list query (termin-tracking flow.md → PO Tracking list query, BR22–BR24).
 // One CTE of the outstanding PO items, read by two tagged-template statements inside one read snapshot:

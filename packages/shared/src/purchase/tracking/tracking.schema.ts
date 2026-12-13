@@ -546,9 +546,7 @@ export const ResponsePurchaseTrackingProductionSummarySchema = z.object({
 });
 export type ResponsePurchaseTrackingProductionSummaryDTO = z.infer<typeof ResponsePurchaseTrackingProductionSummarySchema>;
 
-export const ResponsePurchaseTrackingProductionItemListSchema = z.object({
-  items: z.array(ResponsePurchaseTrackingProductionItemSchema),
-  ...PagingSchema,
+export const ResponsePurchaseTrackingProductionItemListSchema = zPaginated(ResponsePurchaseTrackingProductionItemSchema).extend({
   summary: ResponsePurchaseTrackingProductionSummarySchema,
 });
 export type ResponsePurchaseTrackingProductionItemListDTO = z.infer<typeof ResponsePurchaseTrackingProductionItemListSchema>;
@@ -578,8 +576,5 @@ export const ResponsePurchaseTrackingDeliverySchema = z.object({
 });
 export type ResponsePurchaseTrackingDeliveryDTO = z.infer<typeof ResponsePurchaseTrackingDeliverySchema>;
 
-export const ResponsePurchaseTrackingDeliveryListSchema = z.object({
-  items: z.array(ResponsePurchaseTrackingDeliverySchema),
-  ...PagingSchema,
-});
+export const ResponsePurchaseTrackingDeliveryListSchema = zPaginated(ResponsePurchaseTrackingDeliverySchema);
 export type ResponsePurchaseTrackingDeliveryListDTO = z.infer<typeof ResponsePurchaseTrackingDeliveryListSchema>;

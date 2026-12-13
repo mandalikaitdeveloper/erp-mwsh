@@ -18,12 +18,12 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { formatCurrencyAmount } from "@/lib/utils/currency";
 import { notificationAtom } from "@/shared/store";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { poFailureMessage, poOutcomeDescription } from "../../po-command-outcome";
-import { createPaymentFormSchema, parsePaymentAmount, poCreatedDayInJakarta, toPaymentRequest, todayInJakarta, type PaymentFormValues } from "../../payment-form.schema";
-import { buildPaymentPreview, paymentUnallocatedAmount } from "../../payment-preview";
-import { poPermission } from "../../po-permissions";
-import { defaultTermDocumentTitle } from "../../term-document-files";
-import { useActionPurchaseOrderTermDocument, useFormPurchaseOrderPayment } from "../../use.po";
+import { poFailureMessage, poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
+import { createPaymentFormSchema, parsePaymentAmount, poCreatedDayInJakarta, toPaymentRequest, todayInJakarta, type PaymentFormValues } from "@/features/purchase/po/payment-form.schema";
+import { buildPaymentPreview, paymentUnallocatedAmount } from "@/features/purchase/po/payment-preview";
+import { poPermission } from "@/features/purchase/po/po-permissions";
+import { defaultTermDocumentTitle } from "@/features/purchase/po/term-document-files";
+import { useActionPurchaseOrderTermDocument, useFormPurchaseOrderPayment } from "@/features/purchase/po/use.po";
 import { EMPTY_PAYMENT_DOCUMENT, PaymentDocumentFields, type PaymentDocumentDraft } from "./payment-document-fields";
 
 const STALE_MESSAGE = "PO sudah berubah. Muat ulang lalu catat lagi.";
