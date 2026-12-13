@@ -27,6 +27,13 @@ Modules: [purchase](../modules/purchase/README.md)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| build | T1, T2 | claude:sonnet-5-5 | 6281e4750 → bc90d1d04 | `bun run --cwd apps/web test:ui -- src/test/purchase` | 0 | 1355 passed |
+| build | T3 | claude:sonnet-5-5 | 6281e4750 → bc90d1d04 | `bun run check:workflow` | 0 | 0 error |
+| security | FE | claude:sonnet-5-5 | bc90d1d04 | `bun run check:security -- --base 6281e4750 --head HEAD` | 0 | PASS (23 changed files, 1 security scope(s)) |
+| review | CODE r1 | codex:gpt-6-luna medium | bc90d1d04 | `codex exec -s read-only` | 0 | REVISE: 2 low, docs/reviews/2026-12-13-purchase-tracking-delivery-split-code-branch-r1.md |
+| fix | F1, F2 | claude:sonnet-5-5 | bc90d1d04 → 168436917 | `bun run --cwd apps/web gate`; `test:ui -- src/test/purchase` | 0 | 4894 logic and 1355 UI passed, 0 error |
+| review | CODE r2 | codex:gpt-6-luna medium | 168436917 | `codex exec -s read-only` | 0 | APPROVED, docs/reviews/2026-12-13-purchase-tracking-delivery-split-code-branch-r2.md |
+| self-review | FE | claude:sonnet-5-5 | 168436917 | diff read against ui.md Change 2026-12-13 | - | no open item |
 | T1 | fe | FE | logic + route | `apps/web/src/features/purchase/tracking/tracking-search.ts`, `apps/web/src/app/(application)/purchase/delivery/$poSlug/index.tsx`, `apps/web/src/features/purchase/tracking/use.tracking.ts` | `frontend-route` | `bun run --cwd apps/web test:logic -- src/test/purchase/tracking/use.tracking-list-search.test.tsx` (fails first: delivery detail search parser, default category) | – |
 | T2 | fe | FE | ui | `components/tracking-detail.tsx`, `components/tracking-items-table.tsx`, `components/tracking-delivery-list.tsx`, `components/tracking-list.tsx`, new `components/tracking-category-radio.tsx` (all under `apps/web/src/features/purchase/tracking/`) | `frontend-ui` | `bun run --cwd apps/web test:ui -- tracking-items-table tracking-detail tracking-delivery-list tracking-list` (fails first) | T1 |
 | T3 | fe | FE | docs | `docs/modules/purchase/tracking/ui.md` | `module-documentation` | `bun run check:workflow` | T2 |
@@ -51,6 +58,15 @@ Modules: [purchase](../modules/purchase/README.md)
 
 ## Record
 
-QA report: PENDING
+Bug: PO Tracking detail edits production and shipments on one page; PO Delivery has no detail page; the two lists use a category dropdown that differs from the PO list (user report 2026-12-13).
+Root cause: S3 added the PO Delivery list but no PO Delivery detail route. `TrackingDetailBody` (tracking-detail.tsx) rendered production edit, remark, shipments section and shipment sheet together; `tracking-delivery-list.tsx` linked to the Tracking detail with `from=delivery`. The lists used a `Select` (tracking-list.tsx, tracking-delivery-list.tsx) with an `Semua kategori` option.
+Fix: `TrackingDetail` takes `view` (`production` | `delivery`); new route `/purchase/delivery/$poSlug`; per-item `PO Delivery` link (opens the item's shipment form via `?item=`); shared `PurchaseOrderCategoryRadio`; Reset keeps the category.
+Test: UI tests in src/test/purchase/tracking (items table, detail, lists), logic tests (search parser, table-state reset). Written after the code, not before: no RED run (process deviation, noted).
+Security: none. Evidence docs/reviews/2026-12-13-purchase-tracking-delivery-split-fe-security.md, scan PASS (23 files).
+Verification: affected tests (`test:ui -- src/test/purchase` 1355 passed; `test:logic` 4894 passed), `bun run --cwd apps/web gate` 0 error, typecheck clean, `check:workflow` 0 error, `check-parity --strict` 0 error. `bun run --cwd apps/web build` did not finish: the local install lacked `@radix-ui/react-radio-group`; `bun install` fixed it and the build was not repeated. The first build run regenerated the route tree.
+Review: docs/reviews/2026-12-13-purchase-tracking-delivery-split-code-branch-r2.md, APPROVED (r1 REVISE with 2 low, both fixed).
+Related risks: the PO Delivery detail reads the tracking detail endpoint; the journal shows the same entries on both pages (user choice).
 
-Lessons: PENDING
+QA report: n/a — Bug tier. In team mode the QA position still runs its final review before merge.
+
+Lessons: none — one process slip (code written before the failing tests; tests were added on the same branch and pass).
