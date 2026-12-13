@@ -80,7 +80,8 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
    item lines cannot be received. Production does not see this (D5). [Certain]
 7. **Frozen compat shapes.** `packages/shared/src/purchase/po/compat-main/*.frozen.ts` and
    `compat-pre-discount/*.frozen.ts` parse new PO responses. The `rm` object shape must stay parseable, or the
-   compat test fails. [Certain]
+   compat test fails. [Certain] Superseded 2026-12-13 (user: items replace RM and FG): the purchase responses drop
+   the `rm` object, and the compat parse of PO responses is retired (BR18, H06).
 8. **No wire baseline for the integration purchase order.** Only `forecast-group.baseline.test.ts` exists.
    Closed: the user removes the endpoint in S4-1 (BR19), so no baseline is needed. A client that still calls it
    gets 404. [Certain]
@@ -190,10 +191,10 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 | BR15 | The item-unit quantity of a PO line, shipment, receipt, count, reject, or goods issue is whole for an FG item and has at most 2 decimals for an RM item. A quantity whose conversion breaks this is refused with 422; nothing is rounded | `item-stock-ledger.ts:399-402`; user, 2026-12-11 (Q7: bought FG items are `KT*` in PCS, KA is bought by KG); ASSUMPTION A1 | contract + service | planned |
 | BR16 | S4-2: AQL (sampling-standard BR7) applies to an item lot when its line unit or its item unit is a unit whose current name passes the BR7 text test (`PCS`, case and outer spaces ignored). The units are found by id (`purchase_order_items.unit_id`, `items.unit_id`), not by the text snapshot. The lot quantity of the plan is the lot quantity in that `PCS` unit: the lot quantity when the line unit is `PCS`, else the lot quantity × the line factor. A lot with neither unit `PCS` shows "Tidak berlaku". The plan screen shows the lot size in `PCS` and, for a line in another unit, the lot quantity in the line unit beside it. This is a change: today `lot-unit.shared.ts:11,23-28` reads the snapshot text or the RM unit name, and `sampling-plan.calc.utils.ts:112-117` tests that text only | sampling-standard flow.md → Notes for S4; user, 2026-12-11 (design Q3: "cari cara handle") | service | planned |
 | BR17 | Open PO of an item in RM Recommendation = Σ open quantity of its item PO lines in the item unit (BR8), by the existing Open PO rules (arrival-document BR21). Replaces rm-items BR9 for PO | rm-items BR9; user, 2026-12-11 | service | planned |
-| BR18 | The PO contract identifies a line item by `item_id`. Responses show `item_id`, `sku`, `item_type`, the item name, and the line unit. The screens show "SKU". The frozen compat shapes still parse new responses | S8 BR18 pattern; compat tests | contract | planned |
+| BR18 | Items replace RM and FG in the purchase contract. Requests name an item by `item_id` and a PO line by `po_item_slug`. Every S4-1 purchase response that shows a PO line, a PO line list row, a Kandidat WO row, an approval correction, a PO Tracking item, a shipment item, or a Delivery production row carries `item { id, sku, name, type }`, the line unit, `item_unit_ratio`, `item_unit`, and `item_unit_qty`, and no RM or FG identity (`rm`, `rm_slug`, `rm_code`, `rm_name`, `uom`, `paired_fg`). The screens show "SKU" and "Item", never "Raw Material". The frozen compat schemas no longer parse PO responses (H06 break, web reload after deploy). The database snapshot columns keep their `rm_*_snapshot` names until S12 (ADR 0029) | User, 2026-12-11 (Q-picker); user, 2026-12-13 ("items adalah pengganti mereka") | contract, UI | planned |
 | BR19 | S4-1 removes the integration purchase order endpoints (list and detail): route, service, `@erp/shared` schema, OpenAPI entries, the web integration docs, Postman entries, and their tests. A call to the old path answers 404 | User, 2026-12-11 ("Hapus endpoint di S4-1") | route + contract | planned |
 | BR20 | Permission keys stay. Approval policy, amend, cancel, PO number, payment terms, charges, documents, print, and CSV keep their behavior on item lines | In place decision | route + service | planned |
-| BR21 | An approval correction on an item line has no anchor (`anchor_rm_id` empty); the anchor group is removed on items | rm-items BR12; `approval.service.ts:433-447` | service | planned |
+| BR21 | An approval correction on an item line names the line by `po_item_slug` (BR7 allows two lines of one item); the correction row has no RM anchor (`anchor_rm_id` empty) and the response shows `anchor_po_item_slug`. The anchor group is removed on items | rm-items BR12; `approval.service.ts:433-447`; user, 2026-12-13 | service | planned |
 | BR22 | S4-1 only: a shipment save that would create or change the QC incoming of a PO with item lines is refused with 409 `QC_ITEM_FLOW_PENDING` until S4-2 is merged. The trigger is the existing `touchesIncoming` test (`tracking.service.ts:876-881`), checked before the termin-tracking document checks. Since termin-tracking BR36 every shipment save needs a document, so in S4-1 an item PO gets no shipment at all. PO, approval, amend, payment, and production tracking of the item PO still work | User, 2026-12-11 (split); user, 2026-12-13 (block every shipment) | service | planned |
 | BR23 | Every write keeps the snapshots (code = SKU, name, unit name) on the PO line at insert (T5) | Item README T5 | service | planned |
 | BR25 | The production auto-start of an item line takes its planned days from earlier productions of item lines of the same item at the same supplier. Old `rm_id` lines are not read (BR3) | Termin-tracking auto-start; ADR 0029 | service | planned |
@@ -225,7 +226,7 @@ FG item `KTP-GOR` with "Rencanakan Pembelian" and unit PCS. Supplier S (LOCAL, p
 | AC16 | BR15 | Given `KTP-GOR` (FG, PCS) on a line, when QC counts 10.5, then 422 | `/qc/incoming` | route test (S4-2) |
 | AC17 | BR16 | Given an item lot of `SHR-10` (item unit PCS) on a line of 3 ROLL (factor 500) and a sampling standard whose range 1,201–3,200 has sample size 125, when QC opens the lot, then the plan applies to lot quantity 1,500 PCS with sample size 125; a lot of `KA-0.6MM` (KG) on a KG line shows "Tidak berlaku" | `/qc/incoming` | service test (S4-2) |
 | AC18 | BR17 | Given an ORDERED item PO line `SHR-10` 3 ROLL for 2027-01 with 1 ROLL received, when a planner opens RM Recommendation 2027-01, then Open PO of `SHR-10` = 1,000 | `/forecast/rm` | service test |
-| AC19 | BR18 | Given an item PO line, when a client reads the PO detail, then the line shows `item_id`, `sku`, `item_type`, and unit; the frozen compat schemas parse the response | - | contract test |
+| AC19 | BR18 | Given an item PO line, when a client reads the PO detail and the PO line list, then each line shows `item.id`, `item.sku`, `item.type`, the line unit, and `item_unit_qty`, and no `rm` or `paired_fg` field | - | contract test, route test |
 | AC20 | BR19 | Given a valid integration API key with the purchase order scope, when a client calls `GET /api/integration/v1/purchase-orders` after S4-1, then 404, and the OpenAPI document has no purchase order path | - | route test |
 | AC21 | BR20 | Given a token without `purchase:po:local:write`, when it saves a draft with an item line, then 403 | - | route test |
 | AC22 | BR21 | Given an approval correction request on an item line, when the approver saves it, then the correction row has no `anchor_rm_id` | `/purchase/po` | service test |
@@ -283,7 +284,7 @@ BR13–BR16.
 | S01, S05 | Permission keys unchanged; the item options lookup checks the read key of the supplier category in the service (`api.md`) |
 | S10, S12 | Line total, item-unit quantity, and the frozen factor are computed on the server; FG whole and RM 2-decimal quantities are refused, never rounded (BR15) |
 | S11 | Existing `idempotency_key` of PO drafts, shipments, and QC posts stays |
-| H06 | Request field `rm_slug` → `item_id` is breaking; `apps/web` changes in the same PR. The `rm` response object stays for the frozen compat schemas (`api.md`) |
+| H06 | Breaking, in the same PR as `apps/web`: requests use `item_id` and `po_item_slug` (no `rm_slug`); responses drop the `rm` object, `rm_code`, `rm_name`, `uom`, and `paired_fg` (BR18). The frozen compat tests of PO responses retire; Rollout: reload the web app after deploy (po-discount precedent, `po.discount.schema.test.ts:116`) |
 | A08 | No new `src/lib` helper imports a module; the unit factor helper comes from `@erp/shared` `lib/unit-ratio.ts` |
 | DS-G02 | Identity column "SKU" first, then "Nama" with the type chip (`ui.md`) |
 
@@ -324,7 +325,7 @@ BR13–BR16.
 
 ### Session 2026-12-11 (contract lock, ARC decisions, no question)
 
-- Decision (ARC): item fields on the PO detail go into the PO-level map `item_lines`; the line list adds no field;
+- Decision (ARC, superseded 2026-12-13 by BR18): item fields on the PO detail go into the PO-level map `item_lines`; the line list adds no field;
   the frozen compat schemas keep parsing (BR18). Applied: `api.md` → Contract rules.
 - Decision (ARC): a PO_ITEM approval correction of an item line is named by `po_item_slug` (BR7 allows two lines of
   one item). Applied: `api.md`, BR21.
@@ -337,6 +338,10 @@ BR13–BR16.
 - Q: How does an item line show on the new Delivery production list? → A: "harusnya ikut items dong karena rm dan
   fg legacy tidak akan digunakan lagi di staging": item fields. Applied: BR3, BR26, AC32, `api.md`, `ui.md`.
 - Decision (SA, from ADR 0029): the production auto-start reads item lines only (BR25, AC31).
+- Q: The PO line list still carries the item in the `rm` object (ARC lock decision). Follow items there too? → A:
+  "Ikut items juga di list baris PO … jangan gunakan lagi fg dan rm legacy, items adalah pengganti mereka".
+  Applied: BR18, BR21, AC19, H06, `api.md` → Contract rules, plan T33 and T34. Supersedes the 2026-12-11 ARC
+  decisions on `item_lines` and the compat `rm` object.
 
 ## Ready
 

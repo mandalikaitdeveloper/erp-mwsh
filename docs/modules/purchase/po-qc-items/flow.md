@@ -62,6 +62,8 @@ calls them. Readers that show PO data filter `item_id IS NOT NULL` (BR3).
 
 ## Rollout
 
+- S4-1 deploy: reload the web app after the deploy; an open tab of the previous build cannot read PO responses
+  without the `rm` object (BR18, H06).
 - S4-1 deploy: the migration removes the purchase order scopes from stored API keys; the API key list shows the
   remaining scopes. A client that calls the removed path gets 404.
 - Between S4-1 and S4-2 on `staging`, an item PO cannot get a shipment (BR22): every shipment needs a document since

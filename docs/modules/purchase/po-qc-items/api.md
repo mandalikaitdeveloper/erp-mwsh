@@ -8,13 +8,13 @@ writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `p
 
 | Rule | Decision |
 |---|---|
-| Item identity in requests | `item_id` (UUID) replaces `rm_slug` in bodies, queries, and paths (S8 BR18 pattern, BR18) |
-| Item identity in responses | Additive object `item { id, sku, name, type }` and `unit { id, name }`, `item_unit_ratio { n, d }` (text, `RatioText`), `item_unit { id, name }` on every PO line, candidate row, tracking item, QC incoming item, and lot reference |
-| The old `rm` object | Stays for the frozen compat schemas (`compat-main`, `compat-pre-discount`): `rm.slug` = item id, `rm.code` = SKU, `rm.name` = item name, `rm.uom` = line unit name, `rm.paired_fg` = null. Marked deprecated in `@erp/shared`; removed in S12 |
+| Item identity in requests | `item_id` (UUID) replaces `rm_slug` in bodies, queries, and paths (S8 BR18 pattern, BR18). A PO line is named by `po_item_slug` |
+| Item identity in responses (user, 2026-12-13) | Items replace RM and FG (BR18). Every PO line, PO line list row, candidate row, approval correction, tracking item, shipment item, and Delivery production row carries `item { id, sku, name, type }`, `unit { id, name }` (line unit), `item_unit_ratio { n, d }` (text, `RatioText`), `item_unit { id, name }`, and `item_unit_qty`. PO detail lines also carry `unit_locked`. These fields sit on the row itself; no side map |
+| RM and FG fields | Removed from the S4-1 schemas: `rm`, `rm_slug`, `rm_code`, `rm_name`, `uom`, `paired_fg`, `anchor_rm_slug` (old rows never show, BR3). Two steps for L212: T33 adds the item fields as optional and marks the RM fields optional and deprecated; T34, after the BE and FE tracks, makes the item fields required and removes the RM fields. The frozen compat tests of PO responses retire in T34 (H06 break; reload the web app after deploy). QC and receipt schemas follow the same rule in S4-2 |
 | Quantities | In the line unit (BR9). Responses add `item_unit_qty` where a screen shows "= n <item unit>" |
 | Errors | 422 for a refused item, unit, or fraction (BR1, BR6, BR15, BR12 sync); 409 `PO_LINE_UNIT_LOCKED` (BR24), 409 `QC_ITEM_FLOW_PENDING` (BR22), and 409 `ITEM_HAS_PURCHASE` |
-| Where the item fields live (ARC, at the lock) | Delivery production rows (2026-12-13): optional fields on the row, as tracking rows. PO detail: the line object stays as the frozen compat schemas expect; the optional PO-level map `item_lines` (line slug → `item`, `unit`, `item_unit_ratio`, `item_unit`, `item_unit_qty`, `unit_locked`) carries them, after the `item_extras` precedent. PO line list: no new field; `rm.code` = SKU, `rm.uom` = line unit. Candidate and tracking rows: optional fields on the row |
-| Approval correction of an item line (ARC, at the lock) | A PO_ITEM correction names its line by exactly one of `rm_slug` (old line) or `po_item_slug` (item line); the response adds `anchor_po_item_slug`; `anchor_rm_id` stays NULL (BR21). Accepted limit: the frozen approval schema refuses `anchor_po_item_slug`; only item-line rows carry it |
+| Where the item fields live | On the row (above). The 2026-12-11 lock map `item_lines` is removed in T33; its fields move onto the PO detail line |
+| Approval correction of an item line | A PO_ITEM correction names its line by `po_item_slug` only; the response shows `anchor_po_item_slug`; `anchor_rm_id` stays NULL (BR21) |
 | Amend with a unit change | A line that sends `unit_id` also sends `ordered_qty` and `unit_price` ("Qty dan harga wajib diisi saat satuan diganti") |
 
 ## New endpoint
@@ -37,7 +37,7 @@ writes the activity log; permission keys stay (BR20). Contract: `@erp/shared` `p
 | `…/candidates/<bucket>/work-order/approve-bulk` | Item Work Orders only |
 | `GET /api/app/purchase/po/prodev-sources` | Unchanged path; item PO lines have no Prodev source until S9 (BR4) |
 | `GET /api/app/purchase/tracking/*` | Item identity and line unit; old-row POs hidden (BR3) |
-| `GET /api/app/purchase/tracking/production-items` | Item lines only (BR3). Each row adds the optional `item`, `unit_id`, `item_unit_ratio`, `item_unit`, `item_unit_qty` (BR26); `rm.code` = SKU, `rm.name` = item name, `unit` = line unit. `search` matches the SKU and the item name |
+| `GET /api/app/purchase/tracking/production-items` | Item lines only (BR3). Each row carries the item fields of Contract rules (BR26) and no `rm` object. `search` matches the SKU and the item name |
 | `GET /api/app/purchase/tracking/deliveries` | Shipments of item POs only (BR3); same fields |
 | Payment and term-document endpoints (`POST /api/app/purchase/po/:slug/payments[/:payment_slug/cancel]` and the term-document paths under `/api/app/purchase/po/:slug`) | Same paths and fields; an old-row PO answers 404 (BR3). The first payment auto-start reads item lines and takes planned days from earlier item-line productions (BR25) |
 | Shipment save (`POST`/`PATCH /api/app/purchase/tracking/:poSlug/shipments[/:shipmentSlug]`), `GET /api/app/purchase/tracking/destination-warehouses` | Per-item destination: FG item → STANDARD FINISH_GOODS allowed (BR13). S4-1: a save with a file, a destination, or SJ data (`touchesIncoming`, `tracking.service.ts:876-881`) on a PO with item lines answers 409 `QC_ITEM_FLOW_PENDING` before any write and before the termin-tracking document checks (BR22). Every new shipment needs a document (termin-tracking BR36), so S4-1 refuses every shipment save of an item PO |
