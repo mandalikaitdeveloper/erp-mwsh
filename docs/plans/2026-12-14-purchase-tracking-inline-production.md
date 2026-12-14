@@ -1,7 +1,7 @@
 # Plan: PO Tracking item rows with inline production status (frontend only)
 
 Branch: `feature/purchase-tracking-inline-production` · Tier: Standard · Module: `docs/modules/purchase/tracking/`
-Status: discovery (Ready stop pending). The plan, design delta, and tasks follow after Ready.
+Status: planned, waiting for the start bundle. Ready stop passed 2026-12-14. Review rounds so far: 3 (Codex gpt-6-luna medium).
 
 ## Discovery
 
@@ -93,7 +93,7 @@ Status: discovery (Ready stop pending). The plan, design delta, and tasks follow
 | IP-AC13 | IP-BR6 | Given a started item whose days change from 7 to 10 in the dialog, then the request carries `stage: IN_PRODUCTION` and no `finished`. Given `Tandai Selesai`, then `stage: READY_TO_SHIP, finished: true`. Given `Batalkan Selesai`, then `stage: IN_PRODUCTION, finished: false`. Given an auto-started item (`Cek Produksi`) saved once, then the response has no `check_required` and the pill is gone. |
 | IP-AC7 | IP-BR7 | Given two quick clicks on `Tandai Selesai`, then one request goes out. |
 | IP-AC8 | IP-BR1, IP-BR11 | Given a read-only user, then the row has no status button and no edit icon. Given a writer, then a row shows at most two buttons. |
-| IP-AC9 | IP-BR8 | Given an item with a blocker note and a late finish, then the `Produksi Supplier` cell shows stage, dates, finish status, and blocker. |
+| IP-AC9 | IP-BR8 | Given an item with a blocker note and a late finish, then the `Produksi Supplier` cell shows stage, dates, finish status, and blocker. The columns are `Item PO` (name in bold above the code, first), `Dipesan` (right aligned), `Progres`, `Produksi Supplier`, `Aksi` (last). Given a narrow viewport (under 768px), then `Progres` and `Produksi Supplier` wrap under `Item PO` and `Aksi` stays last. |
 | IP-AC10 | IP-BR9 | Given PO Delivery, then the columns `Item PO`, `Dipesan`, `Progres`, `Aksi` show with `Kirim` for a shippable item. |
 | IP-AC11 | IP-BR10 | Given the sidebar, then `PO Tracking` and `PO Delivery` have different icons and neither icon appears on another entry. |
 | IP-AC12 | IP-BR2 | Given a finish before the start date, then the server error `Tanggal mulai produksi belum tiba` shows as a message on the page and the row does not change. |
@@ -218,7 +218,7 @@ Notes:
 - Main executor: `PENDING`
 - Parallel executors: `be = none; fe = PENDING`
 - Code reviewer: `codex:gpt-6-luna medium`
-- Review cap: `5`
+- Review cap: `5` (user choice at the roster; the Standard default in `.agents/prompt-review.md` is 2 total, and 3 DESIGN+PLAN rounds ran)
 - Finish: `stop before push`
 - GitHub tracking: `no`
 - Team mode: `team`
