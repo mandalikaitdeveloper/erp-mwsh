@@ -96,7 +96,7 @@ export function productionEstimatedFinish(start: string, days: string): string |
  * send `finished` (not a form value: it is the action of a button).
  */
 export const productionFormSchema = ({ requireReason }: { requireReason: boolean }) =>
-    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true, finished: true })
+    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true, finished: true, stage: true })
         .extend({
             production_days: z.string().trim(),
             blocker_note: optionalTextFrom(production.blocker_note),
@@ -109,11 +109,10 @@ export const productionFormSchema = ({ requireReason }: { requireReason: boolean
             }
             if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Catatan koreksi wajib diisi" });
         });
-export type ProductionFormValues = z.input<ReturnType<typeof productionFormSchema>> & { stage: PurchaseTrackingProductionStageDTO };
+export type ProductionFormValues = z.input<ReturnType<typeof productionFormSchema>>;
 
 export function productionFormDefaults(saved: ResponsePurchaseTrackingProductionDTO | null): ProductionFormValues {
     return {
-        stage: saved?.stage ?? "WAITING",
         production_days: saved?.production_days == null ? "" : String(saved.production_days),
         blocker_note: saved?.blocker_note ?? "",
         reason: "",
@@ -121,20 +120,47 @@ export function productionFormDefaults(saved: ResponsePurchaseTrackingProduction
 }
 
 /**
- * A cleared note becomes null, so a saved value can be cleared. `expectedRevision` is 0 for the first save. `finished` is
- * `true` for `Tandai Selesai`, `false` for `Batalkan Selesai`, and left out for a plain save.
+ * IP-BR6: the form has no stage field, so the stage follows from the action. `Tandai Selesai` is `READY_TO_SHIP` and
+ * `Batalkan Selesai` is `IN_PRODUCTION` (the server decides again on `finished`). A plain save keeps `READY_TO_SHIP` for a
+ * finished item, and otherwise is `IN_PRODUCTION` with days and `WAITING` without.
  */
-export function productionFormToRequest(values: ProductionFormValues, expectedRevision: number, finished?: boolean): WithoutKey<RequestPurchaseTrackingProductionDTO> {
+function derivedProductionStage(days: number | null, finished: boolean | undefined, savedFinished: boolean): PurchaseTrackingProductionStageDTO {
+    if (finished === true) return "READY_TO_SHIP";
+    if (finished === false) return "IN_PRODUCTION";
+    if (savedFinished) return "READY_TO_SHIP";
+    return days === null ? "WAITING" : "IN_PRODUCTION";
+}
+
+/**
+ * A cleared note becomes null, so a saved value can be cleared. `expectedRevision` is 0 for the first save. `finished` is
+ * `true` for `Tandai Selesai`, `false` for `Batalkan Selesai`, and left out for a plain save. `savedFinished` tells a plain
+ * save that the item already has an actual finish.
+ */
+export function productionFormToRequest(
+    values: ProductionFormValues,
+    expectedRevision: number,
+    finished?: boolean,
+    savedFinished = false,
+): WithoutKey<RequestPurchaseTrackingProductionDTO> {
     const reason = trimmed(values.reason);
+    const days = parseProductionDays(values.production_days);
     return {
         expected_revision: expectedRevision,
-        stage: values.stage,
+        stage: derivedProductionStage(days, finished, savedFinished),
         // BR17: the server computes the finish from the start and the days; the form sends no date at all (BR35).
-        production_days: parseProductionDays(values.production_days),
+        production_days: days,
         blocker_note: trimmed(values.blocker_note),
         ...(finished === undefined ? {} : { finished }),
         ...(reason === null ? {} : { reason }),
     };
+}
+
+/**
+ * IP-BR2: the request of the row button `Tandai Selesai` (`finished` true) or `Batalkan Selesai` (false). It carries the saved
+ * days and note unchanged and the saved revision. It sends no reason: a completed PO has no inline button (IP-BR5).
+ */
+export function finishProductionRequest(saved: ResponsePurchaseTrackingProductionDTO, finished: boolean): WithoutKey<RequestPurchaseTrackingProductionDTO> {
+    return productionFormToRequest(productionFormDefaults(saved), saved.revision, finished, saved.actual_finish_date !== null);
 }
 
 /* ─── Shipment ──────────────────────────────────────────────────────────── */

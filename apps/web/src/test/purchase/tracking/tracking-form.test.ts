@@ -13,6 +13,7 @@ import {
     productionFormSchema,
     productionFieldForApiPath,
     productionFormToRequest,
+    finishProductionRequest,
     productionEstimatedFinish,
     productionStartDay,
     shipmentShipDay,
@@ -37,7 +38,6 @@ const item = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTracki
 const savedShipment = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingShipmentSchema.parse(shipment(overrides));
 
 const productionValues = (overrides: Partial<ProductionFormValues> = {}): ProductionFormValues => ({
-    stage: "IN_PRODUCTION",
     production_days: "",
     blocker_note: "",
     reason: "",
@@ -72,31 +72,29 @@ const pdf = (name = "pl.pdf") => new File(["x"], name, { type: "application/pdf"
 const document = (id: string, kind: "SURAT_JALAN" | "PACKING_LIST" = "PACKING_LIST") => ({ selection: { id, file: pdf(`${id}.pdf`) }, kind });
 
 describe("production form", () => {
-    it("starts a first save at WAITING with empty dates", () => {
-        expect(productionFormDefaults(null)).toEqual(productionValues({ stage: "WAITING" }));
+    it("starts a first save with empty fields and no stage (IP-BR6)", () => {
+        expect(productionFormDefaults(null)).toEqual(productionValues());
     });
 
     it("fills the form from the saved production, without a date (AC41, BR35)", () => {
         const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ blocker_note: "Menunggu bahan" }));
         expect(productionFormDefaults(saved)).toEqual({
-            stage: "IN_PRODUCTION",
             production_days: "",
             blocker_note: "Menunggu bahan",
             reason: "",
         });
     });
 
-    it("offers the same three stages for every category (AC21)", () => {
-        for (const stage of ["WAITING", "IN_PRODUCTION", "READY_TO_SHIP"] as const) {
-            expect(productionFormSchema({ requireReason: false }).safeParse(productionValues({ stage })).success).toBe(true);
-        }
-        expect(productionFormSchema({ requireReason: false }).safeParse(productionValues({ stage: "DONE" as never })).success).toBe(false);
+    it("IP-AC5: the form has no stage field, a stage in the input is dropped", () => {
+        const parsed = productionFormSchema({ requireReason: false }).safeParse({ ...productionValues(), stage: "READY_TO_SHIP" });
+        expect(parsed.success).toBe(true);
+        expect(parsed.data).not.toHaveProperty("stage");
     });
 
     it("converts empty days and note to null so a saved value can be cleared", () => {
         expect(productionFormToRequest(productionValues({ blocker_note: "  Tunda  " }), 2)).toEqual({
             expected_revision: 2,
-            stage: "IN_PRODUCTION",
+            stage: "WAITING",
             production_days: null,
             blocker_note: "Tunda",
         });
@@ -131,6 +129,50 @@ describe("production form", () => {
         expect(productionFormToRequest(productionValues(), 2, true)).toMatchObject({ finished: true });
         expect(productionFormToRequest(productionValues(), 2, false)).toMatchObject({ finished: false });
         expect(productionFormToRequest(productionValues(), 2)).not.toHaveProperty("finished");
+    });
+
+    describe("derived stage (IP-BR6, IP-AC13, IP-AC14)", () => {
+        it("a plain save sends WAITING without days and IN_PRODUCTION with days", () => {
+            expect(productionFormToRequest(productionValues({ production_days: "" }), 1).stage).toBe("WAITING");
+            expect(productionFormToRequest(productionValues({ production_days: "10" }), 1).stage).toBe("IN_PRODUCTION");
+            expect(productionFormToRequest(productionValues({ production_days: "10" }), 1)).not.toHaveProperty("finished");
+        });
+
+        it("Tandai Selesai sends READY_TO_SHIP and Batalkan Selesai sends IN_PRODUCTION", () => {
+            expect(productionFormToRequest(productionValues(), 2, true)).toMatchObject({ stage: "READY_TO_SHIP", finished: true });
+            expect(productionFormToRequest(productionValues(), 2, false)).toMatchObject({ stage: "IN_PRODUCTION", finished: false });
+        });
+
+        it("IP-AC14: a plain save of a finished item keeps READY_TO_SHIP, with days changed or cleared", () => {
+            expect(productionFormToRequest(productionValues({ production_days: "10" }), 3, undefined, true)).toMatchObject({ stage: "READY_TO_SHIP" });
+            expect(productionFormToRequest(productionValues({ production_days: "" }), 3, undefined, true)).toMatchObject({ stage: "READY_TO_SHIP", production_days: null });
+            expect(productionFormToRequest(productionValues({ production_days: "10" }), 3, undefined, true)).not.toHaveProperty("finished");
+        });
+    });
+
+    describe("inline status request (IP-BR2)", () => {
+        it("Tandai Selesai sends the saved days, note, and revision with finished true", () => {
+            const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ production_days: 7, blocker_note: "Menunggu bahan", revision: 4 }));
+            expect(finishProductionRequest(saved, true)).toEqual({
+                expected_revision: 4,
+                stage: "READY_TO_SHIP",
+                production_days: 7,
+                blocker_note: "Menunggu bahan",
+                finished: true,
+            });
+        });
+
+        it("Batalkan Selesai sends finished false and IN_PRODUCTION", () => {
+            const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ production_days: 7, actual_finish_date: "2026-11-10T00:00:00.000Z", stage: "READY_TO_SHIP", revision: 5 }));
+            expect(finishProductionRequest(saved, false)).toMatchObject({ expected_revision: 5, stage: "IN_PRODUCTION", finished: false, production_days: 7, blocker_note: null });
+        });
+
+        it("sends no date and no reason, and passes the wire schema", () => {
+            const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ production_days: 7 }));
+            const body = finishProductionRequest(saved, true);
+            expect(body).not.toHaveProperty("reason");
+            expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...body, idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(true);
+        });
     });
 
     it("the start of the dialog is the stored start, or today while the system has not set one", () => {
