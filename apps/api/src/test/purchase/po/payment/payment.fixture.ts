@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { approveAndClearChoices, submitCompleteDraft } from "../po-gate.fixture.js";
 import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { poItemFixture } from "../po-item.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 // Fixtures for terms that are already paid (termin tracking S1, N5). The term CHECK needs `paid_amount = amount` on a
@@ -95,8 +96,12 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplier.id } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplier.id } });
         await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplier.id } });
+        await prisma.itemSupplier.deleteMany({ where: { supplier_id: supplier.id } });
         await prisma.supplier.delete({ where: { id: supplier.id } });
     }
+    // The item of this prefix only: a suite runs several prefixes (`<prefix>-imp`, `<prefix>-b`), and a prefix cleanup of the item
+    // fixture would delete the items of the others while their POs still exist. Its unit and category rows are shared and stay.
+    await prisma.item.deleteMany({ where: { sku: `${prefix}-rm` } });
     await prisma.rawMaterial.deleteMany({ where: { id: `rm-${prefix}` } });
     await prisma.warehouse.deleteMany({ where: { slug: `${prefix}-wh` } });
 }
@@ -148,17 +153,18 @@ export async function seedPaymentPo(
     await cleanupPaymentFixtures(prefix);
     const amounts = options.amounts ?? [1000, 1000, 1000];
     const total = amounts.reduce((sum, value) => sum.add(value), new Prisma.Decimal(0)).toNumber();
-    const rmId = `rm-${prefix}`;
+    // S4-1 (BR3, BR12): the PO line names an item; the master price is the `item_suppliers` row of the supplier (T9 fixture).
+    const items = poItemFixture(prefix);
     const supplier = await prisma.supplier.create({ data: { code: prefix.toUpperCase().slice(0, 20), slug: `${prefix}-supplier`, name: `${prefix} supplier`, source: options.source ?? "LOCAL", currency: "IDR", updated_by: PAYMENT_FIXTURE_ACTOR } });
-    await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${prefix}`, name: `RM ${prefix}`, is_others: false, updated_by: PAYMENT_FIXTURE_ACTOR } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: "IDR", raw_material_id: rmId, unit_price: total, is_preferred: true } });
+    const item = await items.createItem(`${prefix}-rm`);
+    await items.linkSupplier(item.id, supplier.id, total);
     const warehouse = await prisma.warehouse.create({ data: { slug: `${prefix}-wh`, name: `${prefix} WH`, type: ["RAW_MATERIAL"], updated_by: PAYMENT_FIXTURE_ACTOR } });
     // A fixed past PO date and creation day, so tests can pay on today or on fixed past days.
     const poDate = dayOf(options.poDate ?? DEFAULT_PO_DATE);
     const percent = (index: number): number => (index === amounts.length - 1 ? Number((100 - Number((100 / amounts.length).toFixed(2)) * (amounts.length - 1)).toFixed(2)) : Number((100 / amounts.length).toFixed(2)));
     const draft = await createDraft({
         supplier_slug: `${prefix}-supplier`, po_date: poDate,
-        items: [{ rm_slug: rmId, ordered_qty: 1, manual_qty: 1, unit_price: total, allocations: [] }],
+        items: [items.itemLine(item, { ordered_qty: 1, manual_qty: 1, unit_price: total, allocations: [] })],
         payment_terms: amounts.map((_, index) => ({ percent_of_total: percent(index), due_date: dayOf(options.dueDates?.[index] ?? DEFAULT_DUE_DATES[index] ?? "2027-06-01") })),
     }, paymentFixtureSystem, undefined, PAYMENT_FIXTURE_ACTOR);
     // A12: the payment date may not be before the Jakarta day the PO was created. Back-date `created_at` so tests can pay on fixed past days.

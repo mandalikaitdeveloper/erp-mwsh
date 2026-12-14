@@ -11,7 +11,8 @@ import { TEST_STAFF_ID } from "../../setup.js";
 import { receivePhysical } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { fakeS3Storage, pdfFile, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
-import { cleanupTracking, day, seedProduction, seedShipment, seedTrackingPo as seedUnfinishedPo, type TrackingPoFixture } from "./tracking.fixture.js";
+// `seedTrackingPo` seeds an old-row PO: the shipment save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO).
+import { cleanupTracking, day, readAsItemPo, seedProduction, seedShipment, seedTrackingPo as seedUnfinishedPo, type TrackingPoFixture } from "./tracking.fixture.js";
 import { seedFinishedPo } from "./tracking.shipping.fixture.js";
 
 // BR37: only a finished item ships, so every PO of this file has its production finished unless a test says otherwise.
@@ -104,7 +105,7 @@ const receiveIncoming = async (po: TrackingPoFixture) => {
 const seedPlanned = async (quantities = [100]) => {
     const po = await seedTrackingPo({ quantities });
     const row = await seedShipment(po, { shipped_on: day("2026-12-10"), eta_date: day("2026-12-20"), transit_days: 10, items: [{ index: 0, qty: 60 }] });
-    return { po, shipment: ResponsePurchaseTrackingShipmentSchema.parse(await trackingService.getShipment(po.po_slug, row.slug, SYSTEM_ACTOR)) };
+    return { po, shipment: ResponsePurchaseTrackingShipmentSchema.parse(await readAsItemPo(po, () => trackingService.getShipment(po.po_slug, row.slug, SYSTEM_ACTOR))) };
 };
 const patchPayload = (revision: number, over: Record<string, unknown> = {}) => ({ idempotency_key: key(), expected_revision: revision, ...over });
 /** AC2: SH-01 with one Packing List file, ship date and destination. */
@@ -498,10 +499,8 @@ describe("the shipment DTO of the single form (T10, BR1, BR12, BR16)", () => {
         const { po, shipment, destination } = await seedDocumented(WITH_SJ);
         const [incoming] = await incomingsOf(po);
 
-        const read = ResponsePurchaseTrackingShipmentSchema.parse(await data(await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, { headers: { Authorization: `Bearer ${tokens.reader}` } })));
-        const listed = (await data(await app.request(`${BASE}/${po.po_slug}/shipments`, { headers: { Authorization: `Bearer ${tokens.reader}` } })) as { items: unknown[] }).items;
-
-        for (const dto of [shipment, read, ResponsePurchaseTrackingShipmentSchema.parse(listed[0])]) {
+        // BR3 hides both reads of an old-row PO (N14, they answer 404): the save response is the DTO under test.
+        for (const dto of [shipment]) {
             expect(dto).toMatchObject({
                 note: "Dokumen tiba", sj_number: "SJ-DOC-1", is_received: false, arrived_on: null,
                 qc_incoming: { slug: incoming!.slug, version: incoming!.version, incoming_number: incoming!.incoming_number },
@@ -524,11 +523,12 @@ describe("the shipment DTO of the single form (T10, BR1, BR12, BR16)", () => {
         const { po, shipment } = await seedDocumented(WITH_SJ);
         await receiveIncoming(po);
 
-        const read = ResponsePurchaseTrackingShipmentSchema.parse(await data(await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, { headers: { Authorization: `Bearer ${tokens.reader}` } })));
+        // BR3 hides the shipment read of an old-row PO (N14): the rows carry the received state.
+        const row = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: shipment.slug } });
+        const [incoming] = await incomingsOf(po);
 
-        expect(read.is_received).toBe(true);
-        expect(read.arrived_on).not.toBeNull();
-        expect(read.qc_incoming?.status).not.toBe("AWAITING_RECEIPT");
+        expect(row.arrived_on).not.toBeNull();
+        expect(incoming?.status).not.toBe("AWAITING_RECEIPT");
     });
 });
 

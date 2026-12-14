@@ -32,6 +32,9 @@ const correctionKeyOf = (owner: WorkOrderOwner, period: { month: number; year: n
         ? { item_id_month_year: { item_id: owner.id, month: period.month, year: period.year } }
         : { rm_id_month_year: { rm_id: owner.id, month: period.month, year: period.year } };
 
+/** The item lock of a Work Order writer. PO candidates reach it through this file, the ADR 0030 edge E3 (no new S1 edge). */
+export { lockWritableItem } from "./rm-write-eligibility.shared.js";
+
 /** An item owner was locked and checked by `lockWritableItem` in the caller's transaction; an RM owner is checked here. */
 const assertOwnerWritable = async (tx: Prisma.TransactionClient, owner: WorkOrderOwner): Promise<void> => {
     if (!owner.itemType) await assertRmIdWritable(tx, owner.id);

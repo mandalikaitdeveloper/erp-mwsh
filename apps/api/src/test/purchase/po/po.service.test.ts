@@ -21,6 +21,7 @@ import {
 } from "../../../modules/application/inventory/rm/import/bulk/bulk.upsert.js";
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
 import { supplierCategoryWaiters, waitUntil } from "../../suppliers/supplier-category-lock.fixture.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
 
@@ -238,10 +239,9 @@ describe("Purchase domain invariants", () => {
 });
 
 const PO_PREFIX = "PO-SVC-";
-const RM_ID = "rm-po-service-001";
-const RM_SLUG = "rm-po-service-001";
-const RM2_ID = "rm-po-service-002";
-const RM2_SLUG = "rm-po-service-002";
+const itemFixture = poItemFixture("POSVC-");
+let rmA: PoItemRef;
+let rmB: PoItemRef;
 const ACTOR = "po-service@test.local";
 const actorWith = (...perms: string[]): RequestUser => ({
     id: "po-service-actor", role: "staff", perms, email: ACTOR, is_system: false,
@@ -308,8 +308,24 @@ const reverseReceipt = async (slug: string, data: receiptServiceModule.ReverseRe
 // A direct receipt from before the QC cutover (#179), on a PO created through the service.
 const seedReceiptOn = async (poSlug: string, warehouseId: string, line: { qty: number; missing_qty: number }) => {
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: poSlug }, select: { id: true, items: { select: { id: true, rm_id: true } } } });
-    return seedLegacyReceipt({ po_id: po.id, po_item_ids: [po.items[0]!.id], rm_ids: [po.items[0]!.rm_id], warehouse_id: warehouseId },
+    return seedLegacyReceipt({ po_id: po.id, po_item_ids: [po.items[0]!.id], rm_ids: [po.items[0]!.rm_id ?? ""], warehouse_id: warehouseId },
         [{ item_index: 0, ...line }], { actor: ACTOR });
+};
+// An item PO gets no receipt before S4-2 (BR22), and the old receipt fixture needs `rm_id` stock. The coverage read
+// is the same for every line, so these tests write the receipt rows of an item line directly (T10, group e of N4).
+let receiptSeq = 0;
+const insertReceiptItem = async (poSlug: string, warehouseId: string, type: "RECEIPT" | "REVERSAL", line: { qty: number; missing_qty: number }, reversalOfItemId?: string) => {
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: poSlug }, select: { id: true, version: true, items: { select: { id: true } } } });
+    receiptSeq += 1;
+    const receipt = await prisma.purchaseReceipt.create({ data: {
+        slug: `po-svc-rc-${crypto.randomUUID()}`, receipt_number: `PSV${Date.now().toString(36)}${receiptSeq}`.slice(0, 20),
+        po_id: po.id, warehouse_id: warehouseId, type, receipt_date: new Date(), idempotency_key: crypto.randomUUID(),
+        request_hash: "0".repeat(64), po_version: po.version, created_by: ACTOR,
+    } });
+    return prisma.purchaseReceiptItem.create({ data: {
+        slug: `po-svc-rci-${crypto.randomUUID()}`, receipt_id: receipt.id, po_id: po.id, po_item_id: po.items[0]!.id, type,
+        qty: line.qty, missing_qty: line.missing_qty, reversal_of_item_id: reversalOfItemId ?? null, created_by: ACTOR,
+    } });
 };
 const localWriteActor = actorWith("purchase:po:local:write", "purchase:po:local:read");
 const fragranceWriteActor = actorWith("purchase:po:fragrance:write", "purchase:po:fragrance:read");
@@ -400,39 +416,35 @@ const withRowLock = async (
 };
 
 async function cleanupPurchaseFixtures() {
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_ID, RM2_ID] } } });
     if (supplierId) {
-        await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: { in: [RM_ID, RM2_ID] } } } });
+        await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
-        await prisma.stockMovement.deleteMany({ where: { entity_id: RM_ID } });
-        await prisma.rMStock.deleteMany({ where: { rm_id: RM_ID } });
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
-        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm_id: { in: [RM_ID, RM2_ID] } } } });
-        await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: { in: [RM_ID, RM2_ID] } } });
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
+        await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });
+        // The items and their supplier links go before the supplier (Restrict FK).
+        await itemFixture.cleanup();
         await prisma.supplier.delete({ where: { id: supplierId } });
         supplierId = 0;
     }
     if (alternateSupplierId) {
-        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: alternateSupplierId } });
+        await prisma.itemSupplier.deleteMany({ where: { supplier_id: alternateSupplierId } });
         await prisma.supplier.delete({ where: { id: alternateSupplierId } });
         alternateSupplierId = 0;
     }
     await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: CURRENT_PERIOD_KEY } } });
     await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: { in: ["POL", "POI"] }, period_key: { startsWith: CURRENT_PERIOD_KEY } } });
-    if (workOrderId) {
-        await prisma.rMWorkOrder.deleteMany({ where: { id: workOrderId } });
-        workOrderId = 0;
-    }
+    workOrderId = 0;
     if (warehouseId) {
         await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
         warehouseId = "";
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
+    await itemFixture.cleanup();
 }
 
 // CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
@@ -445,24 +457,13 @@ beforeEach(async () => {
         data: { code: "PO-SVC-SUP", slug: "po-svc-supplier", name: "PO Service Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR },
     });
     supplierId = supplier.id;
-    const rm = await prisma.rawMaterial.create({
-        data: { id: RM_ID, slug: RM_SLUG, barcode: "RM-PO-SVC", name: "RM PO Service", is_others: false, updated_by: ACTOR },
-    });
-    const rm2 = await prisma.rawMaterial.create({
-        data: { id: RM2_ID, slug: RM2_SLUG, barcode: "RM-PO-SVC-2", name: "RM PO Service 2", is_others: false, updated_by: ACTOR },
-    });
-    await prisma.supplierMaterial.createMany({
-        data: [
-            { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
-            { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm2.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
-        ],
-    });
-    const wo = await prisma.rMWorkOrder.create({
-        // BR2 (T7): a Work Order-backed PO keeps the WO month, so the fixture WO follows the fixture clock.
-        data: { rm_id: RM_ID, month: BUSINESS_MONTH_INDEX + 1, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
-    });
+    rmA = await itemFixture.createItem("POSVC-RM-1");
+    rmB = await itemFixture.createItem("POSVC-RM-2");
+    await itemFixture.linkSupplier(rmA.id, supplier.id, 1000);
+    await itemFixture.linkSupplier(rmB.id, supplier.id, 1000);
+    // BR2 (T7): a Work Order-backed PO keeps the WO month, so the fixture WO follows the fixture clock.
+    const wo = await itemFixture.createWorkOrder(rmA.id, BUSINESS_MONTH_INDEX + 1, BUSINESS_YEAR, 100);
     workOrderId = wo.id;
-    await releaseUnitsOf([wo.id]);
 });
 afterEach(cleanupPurchaseFixtures);
 
@@ -471,7 +472,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
             payment_terms: [
                 { percent_of_total: 100, due_date: inMonth(1, 1) },
             ],
@@ -491,7 +492,7 @@ describe("Purchase Order draft lifecycle", () => {
                 ? replaceDraft(fixture.slug, {
                     supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
                     expected_version: fixture.version,
-                    items: [{ rm_slug: RM_SLUG, ordered_qty: 41, manual_qty: 41, unit_price: 1000, allocations: [] }],
+                    items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 41, manual_qty: 41, unit_price: 1000, allocations: [] }],
                 }, ACTOR)
                 : operation === "financials"
                     ? updateDraftFinancials(fixture.slug, {
@@ -509,7 +510,7 @@ describe("Purchase Order draft lifecycle", () => {
         const po = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR, localWriteActor);
         expect(po.category).toBe("LOCAL");
 
@@ -526,7 +527,7 @@ describe("Purchase Order draft lifecycle", () => {
         const local = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR, localWriteActor);
         await prisma.supplier.update({ where: { id: supplierId }, data: { source: "IMPORT" } });
 
@@ -544,7 +545,7 @@ describe("Purchase Order draft lifecycle", () => {
         const po = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR, localWriteActor);
 
         expect((await list({ status: "DRAFT", category: "LOCAL", page: 1, take: 25 }, localImportReadActor))
@@ -577,35 +578,35 @@ describe("Purchase Order draft lifecycle", () => {
             },
         });
         alternateSupplierId = generalSupplier.id;
-        const generalMaterial = await prisma.supplierMaterial.create({
+        const generalMaterial = await prisma.itemSupplier.create({
             data: {
                 supplier_id: generalSupplier.id,
                 currency: generalSupplier.currency,
-                raw_material_id: RM_ID,
+                item_id: rmA.id,
                 unit_price: 1000,
                 min_buy: 1,
                 lead_time: 7,
                 is_preferred: false,
             },
         });
-        const preferredMaterial = await prisma.supplierMaterial.findUniqueOrThrow({
+        const preferredMaterial = await prisma.itemSupplier.findUniqueOrThrow({
             where: {
-                supplier_id_raw_material_id: {
+                item_id_supplier_id: {
                     supplier_id: supplierId,
-                    raw_material_id: RM_ID,
+                    item_id: rmA.id,
                 },
             },
         });
         const preferredLockAcquired = deferred();
         const releasePreferredLock = deferred();
         const holder = withRowLock({
-            text: "SELECT id FROM supplier_materials WHERE id = $1 FOR UPDATE",
+            text: "SELECT id FROM item_suppliers WHERE id = $1 FOR UPDATE",
             values: [preferredMaterial.id],
         }, async (client) => {
             preferredLockAcquired.resolve();
             await releasePreferredLock.promise;
-            await client.query("UPDATE supplier_materials SET is_preferred = false WHERE id = $1", [preferredMaterial.id]);
-            await client.query("UPDATE supplier_materials SET is_preferred = true WHERE id = $1", [generalMaterial.id]);
+            await client.query("UPDATE item_suppliers SET is_preferred = false WHERE id = $1", [preferredMaterial.id]);
+            await client.query("UPDATE item_suppliers SET is_preferred = true WHERE id = $1", [generalMaterial.id]);
         });
         await preferredLockAcquired.promise;
 
@@ -613,7 +614,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG,
+                item_id: rmA.id, unit_id: rmA.unitId,
                 ordered_qty: 10,
                 manual_qty: 10,
                 unit_price: 1000,
@@ -624,7 +625,7 @@ describe("Purchase Order draft lifecycle", () => {
         releasePreferredLock.resolve();
         await holder;
         await expect(withTimeout(createPromise)).resolves.toMatchObject({ category: "FRAGRANCE" });
-        expect(await prisma.supplierMaterial.findUniqueOrThrow({ where: { id: generalMaterial.id } })).toMatchObject({ is_preferred: true });
+        expect(await prisma.itemSupplier.findUniqueOrThrow({ where: { id: generalMaterial.id } })).toMatchObject({ is_preferred: true });
     });
 
     test("two restricted master-price writes on the same relation serialize without deadlock", async () => {
@@ -632,18 +633,31 @@ describe("Purchase Order draft lifecycle", () => {
             createDraft({
                 supplier_slug: "po-svc-supplier",
                 po_date: inMonth(0, 11),
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1500, override_reason: "Harga baru satu", sync_master_price: true, allocations: [] }],
+                items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1500, override_reason: "Harga baru satu", sync_master_price: true, allocations: [] }],
             }, ACTOR, localWriteActor),
             createDraft({
                 supplier_slug: "po-svc-supplier",
                 // BR3 (T7): a free PO accepts any month up to the current one, never a later month.
                 po_date: inMonth(-1, 11),
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "Harga baru dua", sync_master_price: true, allocations: [] }],
+                items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "Harga baru dua", sync_master_price: true, allocations: [] }],
             }, ACTOR, localWriteActor),
         ]))).resolves.toHaveLength(2);
     });
 
-    test("RM bulk upsert and reverse-order multi-RM PO complete without deadlock", async () => {
+    test("RM bulk upsert and reverse-order multi-item PO complete without deadlock", async () => {
+        // The RM import keeps its raw material rows; the PO lines are items (their prices sync to `item_suppliers`, BR12).
+        const RM_ID = "rm-po-service-001";
+        const RM2_ID = "rm-po-service-002";
+        const RM_SLUG = RM_ID;
+        const RM2_SLUG = RM2_ID;
+        await prisma.rawMaterial.createMany({ data: [
+            { id: RM_ID, slug: RM_SLUG, barcode: "RM-PO-SVC", name: "RM PO Service", is_others: false, updated_by: ACTOR },
+            { id: RM2_ID, slug: RM2_SLUG, barcode: "RM-PO-SVC-2", name: "RM PO Service 2", is_others: false, updated_by: ACTOR },
+        ] });
+        await prisma.supplierMaterial.createMany({ data: [
+            { supplier_id: supplierId, currency: "IDR", raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+            { supplier_id: supplierId, currency: "IDR", raw_material_id: RM2_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+        ] });
         const advisoryLockKey = 710_042;
         const blocker = new Client({ connectionString: process.env.DATABASE_URL });
         await blocker.connect();
@@ -680,8 +694,8 @@ describe("Purchase Order draft lifecycle", () => {
                 supplier_slug: "po-svc-supplier",
                 po_date: inMonth(0, 11),
                 items: [
-                    { rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1500, override_reason: "PO RM satu", sync_master_price: true, allocations: [] },
-                    { rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "PO RM dua", sync_master_price: true, allocations: [] },
+                    { item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1500, override_reason: "PO RM satu", sync_master_price: true, allocations: [] },
+                    { item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "PO RM dua", sync_master_price: true, allocations: [] },
                 ],
             }, ACTOR, localWriteActor);
             // The import holds SUPPLIER_CATEGORY exclusive for its chunk (BR18); draft create takes it shared
@@ -692,11 +706,14 @@ describe("Purchase Order draft lifecycle", () => {
             const [importResult, po] = await withTimeout(Promise.all([importPromise, poPromise]), 10_000);
             expect(importResult.upserted).toHaveLength(2);
             expect(po.items).toHaveLength(2);
-            const materials = await prisma.supplierMaterial.findMany({
-                where: { supplier_id: supplierId, raw_material_id: { in: [RM_ID, RM2_ID] } },
-                orderBy: { raw_material_id: "asc" },
+            const materials = await prisma.itemSupplier.findMany({
+                where: { supplier_id: supplierId, item_id: { in: [rmA.id, rmB.id] } },
             });
-            expect(materials.map((material) => Number(material.unit_price))).toEqual([1500, 1600]);
+            const priceOf = (itemId: string): number | undefined => {
+                const link = materials.find((material) => material.item_id === itemId);
+                return link ? Number(link.unit_price) : undefined;
+            };
+            expect([priceOf(rmA.id), priceOf(rmB.id)]).toEqual([1500, 1600]);
             expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: RM_ID } })).name).toBe("Imported RM 1");
             expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: RM2_ID } })).name).toBe("Imported RM 2");
         } finally {
@@ -706,10 +723,22 @@ describe("Purchase Order draft lifecycle", () => {
                 DROP TRIGGER IF EXISTS test_pause_rm_bulk_update_trigger ON "raw_materials";
                 DROP FUNCTION IF EXISTS test_pause_rm_bulk_update();
             `);
+            await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_ID, RM2_ID] } } });
+            await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
         }
     });
 
     test("supplier-material bulk phase waits for the sorted RM lock before mutation", async () => {
+        // RM-only race (the RM import keeps its raw material rows): the fixture RM rows are written here, not in beforeEach.
+        const RM_ID = "rm-po-service-001";
+        const RM2_ID = "rm-po-service-002";
+        const RM_SLUG = RM_ID;
+        const RM2_SLUG = RM2_ID;
+        await prisma.rawMaterial.createMany({ data: [
+            { id: RM_ID, slug: RM_SLUG, barcode: "RM-PO-SVC", name: "RM PO Service", is_others: false, updated_by: ACTOR },
+            { id: RM2_ID, slug: RM2_SLUG, barcode: "RM-PO-SVC-2", name: "RM PO Service 2", is_others: false, updated_by: ACTOR },
+        ] });
+        try {
         const rmLockAcquired = deferred();
         const releaseRmLock = deferred();
         const holder = withRowLock({
@@ -737,19 +766,23 @@ describe("Purchase Order draft lifecycle", () => {
         releaseRmLock.resolve();
         await holder;
         await expect(withTimeout(importMutation)).resolves.toBeUndefined();
+        } finally {
+            await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_ID, RM2_ID] } } });
+            await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
+        }
     });
 
     test("replace and preferred-supplier mutation serialize without deadlock", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const rmLockAcquired = deferred();
         const releaseRmLock = deferred();
         const holder = withRowLock({
-            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
-            values: [RM_ID],
+            text: "SELECT id FROM items WHERE id = $1 FOR UPDATE",
+            values: [rmA.id],
         }, async () => {
             rmLockAcquired.resolve();
             await releaseRmLock.promise;
@@ -760,17 +793,17 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             expected_version: created.version,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
         }, ACTOR, localWriteActor);
         const preferenceMutation = withRowLock({
-            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
-            values: [RM_ID],
+            text: "SELECT id FROM items WHERE id = $1 FOR UPDATE",
+            values: [rmA.id],
         }, async (client) => {
             await client.query(
-                "SELECT id FROM supplier_materials WHERE raw_material_id = $1 ORDER BY raw_material_id, id FOR UPDATE",
-                [RM_ID],
+                "SELECT id FROM item_suppliers WHERE item_id = $1 ORDER BY item_id, id FOR UPDATE",
+                [rmA.id],
             );
-            await client.query("UPDATE supplier_materials SET is_preferred = true WHERE raw_material_id = $1", [RM_ID]);
+            await client.query("UPDATE item_suppliers SET is_preferred = true WHERE item_id = $1", [rmA.id]);
         });
         await Promise.all([expectStillPending(replace), expectStillPending(preferenceMutation)]);
         releaseRmLock.resolve();
@@ -778,12 +811,12 @@ describe("Purchase Order draft lifecycle", () => {
         await expect(withTimeout(Promise.all([replace, preferenceMutation]))).resolves.toHaveLength(2);
     });
 
-    test("createDraft locks the Supplier row before the Raw Material row (lock-order regression)", async () => {
+    test("createDraft locks the Supplier row before the item row (lock-order regression)", async () => {
         const rmLockAcquired = deferred();
         const releaseRmLock = deferred();
         const holder = withRowLock({
-            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
-            values: [RM_ID],
+            text: "SELECT id FROM items WHERE id = $1 FOR UPDATE",
+            values: [rmA.id],
         }, async () => {
             rmLockAcquired.resolve();
             await releaseRmLock.promise;
@@ -793,15 +826,15 @@ describe("Purchase Order draft lifecycle", () => {
         const draftPromise = createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR, localWriteActor);
         try {
             await expectStillPending(draftPromise);
 
-            // createDraft is blocked waiting for the RM row above. If its transaction has
+            // createDraft is blocked waiting for the item row above. If its transaction has
             // already locked the Supplier row (Supplier-first order, matching lockPurchaseOrder),
             // a NOWAIT probe on that Supplier row must fail immediately. If the order ever
-            // inverts back to RM-before-Supplier, createDraft would not have touched the
+            // inverts back to item-before-Supplier, createDraft would not have touched the
             // Supplier row yet and this probe would succeed — catching the regression.
             const probe = new Client({ connectionString: process.env.DATABASE_URL });
             await probe.connect();
@@ -818,9 +851,9 @@ describe("Purchase Order draft lifecycle", () => {
             }
             expect(supplierLockedByOther).toBe(true);
         } finally {
-            // Always release the held RM row lock, even if the assertion above throws —
+            // Always release the held item row lock, even if the assertion above throws —
             // otherwise the lock leaks past this test and hangs every later test's
-            // beforeEach/afterEach that touches the same RM_ID row.
+            // beforeEach/afterEach that touches the same item row.
             releaseRmLock.resolve();
             await holder;
         }
@@ -844,7 +877,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             exchange_rate: 16_000,
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1000, allocations: [],
             }],
         }, ACTOR);
@@ -864,7 +897,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1000, allocations: [],
             }],
         }, ACTOR);
@@ -885,7 +918,7 @@ describe("Purchase Order draft lifecycle", () => {
             expected_version: created.version,
             exchange_rate: 16_000,
             items: [{
-                rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1000, allocations: [],
             }],
         }, ACTOR);
@@ -907,7 +940,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1000, allocations: [],
             }],
         }, ACTOR)).rejects.toThrow("Supplier tidak ditemukan");
@@ -921,7 +954,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
 
         await expect(replaceDraft(created.slug, {
@@ -929,62 +962,60 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             expected_version: created.version,
             exchange_rate: 16000,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 2500, override_reason: "Tidak boleh pindah supplier", sync_master_price: true, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 2500, override_reason: "Tidak boleh pindah supplier", sync_master_price: true, allocations: [] }],
         }, ACTOR)).rejects.toMatchObject({
             details: [{ path: ["supplier_slug"] }],
         });
 
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } })).toMatchObject({ supplier_id: supplierId, version: 1, currency: "IDR" });
-        expect(Number((await prisma.supplierMaterial.findUniqueOrThrow({ where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } } })).unit_price)).toBe(1000);
-        expect(await prisma.supplierMaterial.findFirst({ where: { supplier_id: alternate.id, raw_material_id: RM_ID } })).toBeNull();
+        expect(Number((await prisma.itemSupplier.findUniqueOrThrow({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } } })).unit_price)).toBe(1000);
+        expect(await prisma.itemSupplier.findFirst({ where: { supplier_id: alternate.id, item_id: rmA.id } })).toBeNull();
     });
 
     test("createDraft rejects a raw material deleted before the transaction resolves it", async () => {
-        await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: rmA.id }, data: { deleted_at: new Date() } });
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR)).rejects.toThrow("Item tidak ditemukan atau tidak dapat dibeli");
     });
 
     test("replaceDraft rejects a raw material deleted before the transaction resolves it and preserves the PO", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
-        await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: rmA.id }, data: { deleted_at: new Date() } });
         await expect(replaceDraft(created.slug, {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             expected_version: created.version,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
+        }, ACTOR)).rejects.toThrow("Item tidak ditemukan atau tidak dapat dibeli");
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } })).toMatchObject({ version: 1 });
     });
 
     test("createDraft syncs selected supplier material price", async () => {
-        const before = await prisma.supplierMaterial.findUniqueOrThrow({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        const before = await prisma.itemSupplier.findUniqueOrThrow({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
         const beforeUpdatedAt = before.updated_at;
         await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, override_reason: "Harga supplier terbaru",
                 sync_master_price: true, allocations: [],
             }],
         }, ACTOR);
 
-        const material = await prisma.supplierMaterial.findUniqueOrThrow({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        const material = await prisma.itemSupplier.findUniqueOrThrow({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
         expect(Number(material.unit_price)).toBe(1500);
         expect(material.supplier_id).toBe(before.supplier_id);
-        expect(material.raw_material_id).toBe(before.raw_material_id);
+        expect(material.item_id).toBe(before.item_id);
         expect(Number(material.min_buy)).toBe(Number(before.min_buy));
         expect(material.lead_time).toBe(before.lead_time);
         expect(material.is_preferred).toBe(before.is_preferred);
@@ -996,13 +1027,12 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, override_reason: "PO-only price", allocations: [],
             }],
         }, ACTOR);
 
-        const material = await prisma.supplierMaterial.findUniqueOrThrow({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        const material = await prisma.itemSupplier.findUniqueOrThrow({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
         expect(Number(material.unit_price)).toBe(1000);
     });
@@ -1011,7 +1041,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
 
         await replaceDraft(created.slug, {
@@ -1019,14 +1049,13 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             expected_version: created.version,
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, override_reason: "Harga supplier terbaru",
                 sync_master_price: true, allocations: [],
             }],
         }, ACTOR);
 
-        const material = await prisma.supplierMaterial.findUniqueOrThrow({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        const material = await prisma.itemSupplier.findUniqueOrThrow({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
         expect(Number(material.unit_price)).toBe(1500);
     });
@@ -1048,7 +1077,7 @@ describe("Purchase Order draft lifecycle", () => {
         `);
         await prisma.$executeRaw(Prisma.sql`
             CREATE TRIGGER test_fail_second_supplier_material_update_trigger
-            BEFORE UPDATE OF unit_price ON "supplier_materials"
+            BEFORE UPDATE OF unit_price ON "item_suppliers"
             FOR EACH ROW EXECUTE FUNCTION test_fail_second_supplier_material_update();
         `);
 
@@ -1058,27 +1087,27 @@ describe("Purchase Order draft lifecycle", () => {
                 po_date: inMonth(0, 11),
                 items: [
                     {
-                        rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                        item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                         unit_price: 1500, override_reason: "Harga RM pertama",
                         sync_master_price: true, allocations: [],
                     },
                     {
-                        rm_slug: RM2_SLUG, ordered_qty: 20, manual_qty: 20,
+                        item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 20, manual_qty: 20,
                         unit_price: 1600, override_reason: "Harga RM kedua",
                         sync_master_price: true, allocations: [],
                     },
                 ],
             }, ACTOR)).rejects.toThrow("test: second supplier material update");
 
-            const materials = await prisma.supplierMaterial.findMany({
-                where: { supplier_id: supplierId, raw_material_id: { in: [RM_ID, RM2_ID] } },
-                orderBy: { raw_material_id: "asc" },
+            const materials = await prisma.itemSupplier.findMany({
+                where: { supplier_id: supplierId, item_id: { in: [rmA.id, rmB.id] } },
+                orderBy: { item_id: "asc" },
             });
             expect(materials.map((material) => Number(material.unit_price))).toEqual([1000, 1000]);
             expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(0);
         } finally {
             await prisma.$executeRaw(Prisma.sql`
-                DROP TRIGGER IF EXISTS test_fail_second_supplier_material_update_trigger ON "supplier_materials";
+                DROP TRIGGER IF EXISTS test_fail_second_supplier_material_update_trigger ON "item_suppliers";
             `);
             await prisma.$executeRaw(Prisma.sql`
                 DROP FUNCTION IF EXISTS test_fail_second_supplier_material_update();
@@ -1090,10 +1119,9 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
-        await prisma.supplierMaterial.delete({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        await prisma.itemSupplier.delete({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
 
         await expect(replaceDraft(created.slug, {
@@ -1101,7 +1129,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             expected_version: created.version,
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 20, manual_qty: 20,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 20, manual_qty: 20,
                 unit_price: 1500, override_reason: "Harga terbaru",
                 sync_master_price: true, allocations: [],
             }],
@@ -1116,7 +1144,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
 
         await expect(replaceDraft(created.slug, {
@@ -1124,13 +1152,12 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             expected_version: 99,
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, override_reason: "Tidak boleh diterapkan",
                 sync_master_price: true, allocations: [],
             }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
-        const material = await prisma.supplierMaterial.findUniqueOrThrow({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        const material = await prisma.itemSupplier.findUniqueOrThrow({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
         expect(Number(material.unit_price)).toBe(1000);
     });
@@ -1140,23 +1167,22 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, override_reason: "PO-only override", allocations: [],
             }],
         }, ACTOR);
         await publishPurchaseOrder(created.slug, { expected_version: created.version }, ACTOR);
-        const material = await prisma.supplierMaterial.findUniqueOrThrow({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        const material = await prisma.itemSupplier.findUniqueOrThrow({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
         expect(Number(material.unit_price)).toBe(1000);
     });
 
     test("rolls back selected master price when createDraft fails after synchronization", async () => {
         // PostgreSQL sequences are intentionally non-transactional. A test-only
-        // AFTER UPDATE trigger records that the real SupplierMaterial update
+        // AFTER UPDATE trigger records that the real ItemSupplier update
         // executed even though a later PO insert fails and the transaction rolls back.
         await prisma.$executeRaw(Prisma.sql`
-            DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "supplier_materials";
+            DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "item_suppliers";
             DROP FUNCTION IF EXISTS "po_sync_observation"();
             DROP SEQUENCE IF EXISTS "po_sync_observation_seq";
             DROP TRIGGER IF EXISTS "po_create_failure_trigger" ON "purchase_orders";
@@ -1170,7 +1196,7 @@ describe("Purchase Order draft lifecycle", () => {
             END;
             $$;
             CREATE TRIGGER "po_sync_observation_trigger"
-            AFTER UPDATE ON "supplier_materials"
+            AFTER UPDATE ON "item_suppliers"
             FOR EACH ROW EXECUTE FUNCTION "po_sync_observation"();
             CREATE FUNCTION "po_create_failure"() RETURNS trigger
             LANGUAGE plpgsql AS $$
@@ -1188,7 +1214,7 @@ describe("Purchase Order draft lifecycle", () => {
                 supplier_slug: "po-svc-supplier",
                 po_date: inMonth(0, 11),
                 items: [{
-                    rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                    item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                     unit_price: 1500, override_reason: "Harga supplier terbaru",
                     sync_master_price: true, allocations: [],
                 }],
@@ -1202,28 +1228,26 @@ describe("Purchase Order draft lifecycle", () => {
             await prisma.$executeRaw(Prisma.sql`
                 DROP TRIGGER IF EXISTS "po_create_failure_trigger" ON "purchase_orders";
                 DROP FUNCTION IF EXISTS "po_create_failure"();
-                DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "supplier_materials";
+                DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "item_suppliers";
                 DROP FUNCTION IF EXISTS "po_sync_observation"();
                 DROP SEQUENCE IF EXISTS "po_sync_observation_seq";
             `);
         }
-        const material = await prisma.supplierMaterial.findUniqueOrThrow({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        const material = await prisma.itemSupplier.findUniqueOrThrow({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
         expect(Number(material.unit_price)).toBe(1000);
         expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(0);
     });
 
     test("rejects selected sync when the supplier material relation is missing", async () => {
-        await prisma.supplierMaterial.delete({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        await prisma.itemSupplier.delete({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
 
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, override_reason: "Harga supplier baru",
                 sync_master_price: true, allocations: [],
             }],
@@ -1233,8 +1257,7 @@ describe("Purchase Order draft lifecycle", () => {
     });
 
     test("does not partially sync selected prices when another selected relation is missing", async () => {
-        await prisma.supplierMaterial.delete({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM2_ID } },
+        await prisma.itemSupplier.delete({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmB.id } },
         });
 
         await expect(createDraft({
@@ -1242,12 +1265,12 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             items: [
                 {
-                    rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                    item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                     unit_price: 1500, override_reason: "Harga RM pertama",
                     sync_master_price: true, allocations: [],
                 },
                 {
-                    rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10,
+                    item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 10, manual_qty: 10,
                     unit_price: 1600, override_reason: "Harga RM kedua",
                     sync_master_price: true, allocations: [],
                 },
@@ -1256,8 +1279,7 @@ describe("Purchase Order draft lifecycle", () => {
             details: [{ path: ["items", 1, "sync_master_price"] }],
         });
 
-        const material = await prisma.supplierMaterial.findUniqueOrThrow({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        const material = await prisma.itemSupplier.findUniqueOrThrow({ where: { item_id_supplier_id: { supplier_id: supplierId, item_id: rmA.id } },
         });
         expect(Number(material.unit_price)).toBe(1000);
         expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(0);
@@ -1269,25 +1291,25 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             items: [
                 {
-                    rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                    item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                     unit_price: 1500, override_reason: "Harga RM pertama",
                     sync_master_price: true, allocations: [],
                 },
                 {
-                    rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10,
+                    item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 10, manual_qty: 10,
                     unit_price: 1600, override_reason: "Harga RM kedua",
                     sync_master_price: true, allocations: [],
                 },
             ],
         }, ACTOR);
 
-        const materials = await prisma.supplierMaterial.findMany({
-            where: { supplier_id: supplierId, raw_material_id: { in: [RM_ID, RM2_ID] } },
-            select: { raw_material_id: true, unit_price: true },
+        const materials = await prisma.itemSupplier.findMany({
+            where: { supplier_id: supplierId, item_id: { in: [rmA.id, rmB.id] } },
+            select: { item_id: true, unit_price: true },
         });
-        expect(Object.fromEntries(materials.map((material) => [material.raw_material_id, Number(material.unit_price)]))).toEqual({
-            [RM_ID]: 1500,
-            [RM2_ID]: 1600,
+        expect(Object.fromEntries(materials.map((material) => [material.item_id, Number(material.unit_price)]))).toEqual({
+            [rmA.id]: 1500,
+            [rmB.id]: 1600,
         });
     });
 
@@ -1297,7 +1319,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, sync_master_price: true, allocations: [],
             }],
         }, ACTOR);
@@ -1308,7 +1330,7 @@ describe("Purchase Order draft lifecycle", () => {
         const result = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect(result).toMatchObject({ status: "DRAFT", source: "MANUAL", version: 1, po_number: null });
         expect(result.items![0]).toMatchObject({ ordered_qty: 100, open_qty: 100, manual_qty: 100 });
@@ -1317,7 +1339,7 @@ describe("Purchase Order draft lifecycle", () => {
     // Hotfix 2026-11-04: the closed-month rule runs at submit only, so a draft may hold a past PO date.
     test("saves and replaces a draft PO dated in a closed month", async () => {
         const closedMonth = inMonth(-1, 1);
-        const items = [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }];
+        const items = [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }];
 
         const created = await createDraft({ supplier_slug: "po-svc-supplier", po_date: closedMonth, items }, ACTOR);
         expect(created).toMatchObject({ status: "DRAFT", po_date: closedMonth });
@@ -1330,7 +1352,7 @@ describe("Purchase Order draft lifecycle", () => {
     test("saves a draft line priced off the master price without a reason", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 987654, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 987654, allocations: [] }],
         }, ACTOR);
         expect(created.items![0]).toMatchObject({ unit_price: 987654, override_reason: null });
     });
@@ -1340,7 +1362,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 1, manual_qty: 1, unit_price: 0,
                 override_reason: "Sampel gratis dari supplier", allocations: [],
             }],
         }, ACTOR);
@@ -1357,23 +1379,23 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             expected_delivery_date: inMonth(1, 1),
             items: [
-                { rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] },
-                { rm_slug: RM2_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] },
+                { item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] },
+                { item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] },
             ],
         }, ACTOR);
-        await prisma.supplierMaterial.updateMany({
-            where: { supplier_id: supplierId, raw_material_id: RM2_ID },
+        await prisma.itemSupplier.updateMany({
+            where: { supplier_id: supplierId, item_id: rmB.id },
             data: { lead_time: null },
         });
 
         const read = await detail(created.slug);
         expect(read.items).toEqual(expect.arrayContaining([
             expect.objectContaining({
-                rm: expect.objectContaining({ slug: RM_SLUG }),
+                item: expect.objectContaining({ sku: rmA.sku }),
                 estimated_arrival_date: inMonth(0, 18),
             }),
             expect.objectContaining({
-                rm: expect.objectContaining({ slug: RM2_SLUG }),
+                item: expect.objectContaining({ sku: rmB.sku }),
                 estimated_arrival_date: null,
             }),
         ]));
@@ -1383,14 +1405,14 @@ describe("Purchase Order draft lifecycle", () => {
         const existing = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         await publishPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
 
         const urgent = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
         }, ACTOR);
 
         expect(urgent).toMatchObject({ status: "DRAFT", source: "MANUAL" });
@@ -1401,25 +1423,25 @@ describe("Purchase Order draft lifecycle", () => {
         const existing = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         await publishPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
         const editable = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
 
         const replaced = await replaceDraft(editable.slug, {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             expected_version: editable.version,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
         }, ACTOR);
 
         expect(replaced).toMatchObject({ slug: editable.slug, status: "DRAFT", source: "MANUAL", version: 2 });
         expect(replaced.items).toHaveLength(1);
-        expect(replaced.items?.[0]?.rm.slug).toBe(RM_SLUG);
+        expect(replaced.items?.[0]?.item?.sku).toBe(rmA.sku);
     });
 
     test("creates a FORECAST_WORK_ORDER draft with allocation", async () => {
@@ -1427,7 +1449,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
                 allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
             }],
         }, ACTOR);
@@ -1440,7 +1462,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
                 allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
             }],
         }, ACTOR);
@@ -1449,7 +1471,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0, unit_price: 1000,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 0, unit_price: 1000,
                 allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }],
             }],
         }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
@@ -1459,13 +1481,13 @@ describe("Purchase Order draft lifecycle", () => {
         await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
         }, ACTOR);
 
         const workOrderDraft = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
         }, ACTOR);
 
         expect(workOrderDraft.source).toBe("FORECAST_WORK_ORDER");
@@ -1475,19 +1497,19 @@ describe("Purchase Order draft lifecycle", () => {
         const target = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
         }, ACTOR);
 
         const merged = await replaceDraft(target.slug, {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             expected_version: target.version,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 40, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 100, manual_qty: 40, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
         }, ACTOR);
 
         expect(merged).toMatchObject({ slug: target.slug, source: "MIXED", version: 2 });
@@ -1497,7 +1519,7 @@ describe("Purchase Order draft lifecycle", () => {
         const first = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
         }, ACTOR);
         const warehouse = await prisma.warehouse.create({ data: { slug: "po-pending-cross-period-wh", name: "PO Pending Cross Period WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
         warehouseId = warehouse.id;
@@ -1510,7 +1532,7 @@ describe("Purchase Order draft lifecycle", () => {
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });
 
@@ -1518,14 +1540,14 @@ describe("Purchase Order draft lifecycle", () => {
         const first = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
         }, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { status: "RECEIVED" } });
 
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });
 
@@ -1533,7 +1555,7 @@ describe("Purchase Order draft lifecycle", () => {
         const first = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
         }, ACTOR);
         const warehouse = await prisma.warehouse.create({ data: { slug: "po-pending-same-month-wh", name: "PO Pending Same Month WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
         warehouseId = warehouse.id;
@@ -1543,7 +1565,7 @@ describe("Purchase Order draft lifecycle", () => {
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 10 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 10 }] }],
         }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
     });
 
@@ -1551,7 +1573,7 @@ describe("Purchase Order draft lifecycle", () => {
         const pending = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
         }, ACTOR);
         const warehouse = await prisma.warehouse.create({ data: { slug: "po-pending-replace-wh", name: "PO Pending Replace WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
         warehouseId = warehouse.id;
@@ -1561,13 +1583,13 @@ describe("Purchase Order draft lifecycle", () => {
         const editable = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         await expect(replaceDraft(editable.slug, {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             expected_version: editable.version,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 10 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 10 }] }],
         }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
     });
 
@@ -1575,7 +1597,7 @@ describe("Purchase Order draft lifecycle", () => {
         const pending = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
         }, ACTOR);
         const warehouse = await prisma.warehouse.create({ data: { slug: "po-pending-correction-wh", name: "PO Pending Correction WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
         warehouseId = warehouse.id;
@@ -1593,7 +1615,7 @@ describe("Purchase Order draft lifecycle", () => {
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });
 
@@ -1607,7 +1629,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
                 allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
             }],
         }, ACTOR)).rejects.toThrow("belum disetujui");
@@ -1618,7 +1640,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 0, unit_price: 1000,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 100, manual_qty: 0, unit_price: 1000,
                 allocations: [
                     { work_order_id: workOrderId, allocated_qty: 50 },
                     { work_order_id: workOrderId, allocated_qty: 50 },
@@ -1632,21 +1654,21 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 900, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 900, allocations: [] }],
         }, ACTOR);
         expect(created.items![0]).toMatchObject({ unit_price: 900, override_reason: null });
     });
 
     // Hotfix 2026-11-04 (user decision): override_reason is temporarily optional.
     test("accepts a line without override reason when the supplier has no catalogue price for the RM", async () => {
-        await prisma.supplierMaterial.deleteMany({
-            where: { supplier_id: supplierId, raw_material_id: RM_ID },
+        await prisma.itemSupplier.deleteMany({
+            where: { supplier_id: supplierId, item_id: rmA.id },
         });
 
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 0, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 0, allocations: [] }],
         }, ACTOR)).resolves.toMatchObject({ status: "DRAFT" });
     });
 
@@ -1655,7 +1677,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
                 allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
             }],
         }, ACTOR);
@@ -1673,7 +1695,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const listed = await list({ status: "DRAFT", page: 1, take: 25 });
         expect(listed.items.some((row) => row.slug === created.slug)).toBe(true);
@@ -1685,7 +1707,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } });
         await prisma.purchaseApproval.create({
@@ -1715,19 +1737,19 @@ describe("Purchase Order draft lifecycle", () => {
         const receivedDraft = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const cancelledDraft = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM2_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: receivedDraft.slug }, data: { status: "RECEIVED" } });
         await prisma.purchaseOrder.update({ where: { slug: cancelledDraft.slug }, data: { status: "CANCELLED" } });
         await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
 
         const all = await list({ status: undefined, page: 1, take: 25 });
@@ -1742,15 +1764,15 @@ describe("Purchase Order draft lifecycle", () => {
     test("draft scope includes pending approvals, exact status takes precedence, and default excludes both", async () => {
         const draft = await createDraft({
             supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const pending = await createDraft({
             supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const ordered = await createDraft({
             supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: pending.slug }, data: { status: "PENDING_APPROVAL" } });
         await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { status: "ORDERED" } });
@@ -1776,7 +1798,7 @@ describe("Purchase Order draft lifecycle", () => {
         const draft = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({
@@ -1840,7 +1862,7 @@ describe("Purchase Order draft lifecycle", () => {
         const draft = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 8000, manual_qty: 8000, unit_price: 1, override_reason: "Regression price", allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 8000, manual_qty: 8000, unit_price: 1, override_reason: "Regression price", allocations: [] }],
         }, ACTOR);
         const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         const warehouse = await prisma.warehouse.create({
@@ -1848,7 +1870,7 @@ describe("Purchase Order draft lifecycle", () => {
         });
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
-        await seedReceiptOn(ordered.slug, warehouse.id, { qty: 770, missing_qty: 30 });
+        await insertReceiptItem(ordered.slug, warehouse.id, "RECEIPT", { qty: 770, missing_qty: 30 });
 
         expect(await detail(ordered.slug)).toMatchObject({
             net_received_qty: 770,
@@ -1867,7 +1889,7 @@ describe("Purchase Order draft lifecycle", () => {
         const draft = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 800, manual_qty: 800, unit_price: 1, override_reason: "Regression price", allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 800, manual_qty: 800, unit_price: 1, override_reason: "Regression price", allocations: [] }],
         }, ACTOR);
         const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         const warehouse = await prisma.warehouse.create({
@@ -1875,13 +1897,8 @@ describe("Purchase Order draft lifecycle", () => {
         });
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
-        const receipt = await seedReceiptOn(ordered.slug, warehouse.id, { qty: 770, missing_qty: 30 });
-        await reverseReceipt(receipt.receipt_slug, {
-            expected_version: receipt.po_version,
-            idempotency_key: crypto.randomUUID(),
-            receipt_item_slug: receipt.items[0]!.slug,
-            reason: "Koreksi Missing",
-        }, ACTOR);
+        const received = await insertReceiptItem(ordered.slug, warehouse.id, "RECEIPT", { qty: 770, missing_qty: 30 });
+        await insertReceiptItem(ordered.slug, warehouse.id, "REVERSAL", { qty: 770, missing_qty: 30 }, received.id);
 
         expect(await detail(ordered.slug)).toMatchObject({
             status: "ORDERED", net_received_qty: 0, missing_qty: 0, open_qty: 800,
@@ -1896,7 +1913,7 @@ describe("Purchase Order draft lifecycle", () => {
         const draft = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1, override_reason: "Regression price", allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1, override_reason: "Regression price", allocations: [] }],
         }, ACTOR);
         const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         const warehouse = await prisma.warehouse.create({
@@ -1915,13 +1932,13 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         await expect(replaceDraft(created.slug, {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             expected_version: 99,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
     });
 
@@ -1930,7 +1947,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
                 allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
             }],
         }, ACTOR);
@@ -1943,7 +1960,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             expected_version: created.version,
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 80, manual_qty: 0, unit_price: 1000,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 80, manual_qty: 0, unit_price: 1000,
                 allocations: [{ work_order_id: workOrderId, allocated_qty: 80 }],
             }],
         }, ACTOR);
@@ -1965,7 +1982,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             exchange_rate: 15800,
             exchange_rate_date: inMonth(0, 1),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect(result.exchange_rate).toBe(1);
         expect(result.exchange_rate_date).toBeNull();
@@ -1975,7 +1992,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const replaced = await replaceDraft(created.slug, {
             supplier_slug: "po-svc-supplier",
@@ -1983,7 +2000,7 @@ describe("Purchase Order draft lifecycle", () => {
             expected_version: 1,
             exchange_rate: 15800,
             exchange_rate_date: inMonth(0, 1),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect(replaced.exchange_rate).toBe(1);
         expect(replaced.exchange_rate_date).toBeNull();
@@ -1994,7 +2011,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             expected_delivery_date: inMonth(1, 1),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect(created.expected_delivery_date).toEqual(inMonth(1, 1));
 
@@ -2005,7 +2022,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             expected_version: 1,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect(replaced).toMatchObject({
             version: 2,
@@ -2018,7 +2035,7 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             expected_version: 2,
             expected_delivery_date: null,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 60, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 60, manual_qty: 60, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect(cleared.expected_delivery_date).toBeNull();
     });
@@ -2027,7 +2044,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 900_000_000, manual_qty: 900_000_000, unit_price: 100_000, override_reason: "Large approved order", allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 900_000_000, manual_qty: 900_000_000, unit_price: 100_000, override_reason: "Large approved order", allocations: [] }],
         }, ACTOR);
 
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } }))
@@ -2040,7 +2057,7 @@ describe("Purchase Order draft lifecycle", () => {
             const base = {
                 supplier_slug: "po-svc-supplier",
                 po_date: inMonth(0, 11),
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 900_000_000, manual_qty: 900_000_000, unit_price: 100_000, override_reason: "Large approved order", allocations: [] }],
+                items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 900_000_000, manual_qty: 900_000_000, unit_price: 100_000, override_reason: "Large approved order", allocations: [] }],
             };
             if (operation === "create") {
                 await expect(createDraft({ ...base, items: [{ ...base.items[0]!, unit_price: 100_001 }] }, ACTOR))
@@ -2068,7 +2085,7 @@ describe("Purchase Order draft lifecycle", () => {
                 supplier_slug: "po-svc-supplier",
                 po_date: inMonth(0, 11),
                 exchange_rate: 2.1,
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 430_000_000, manual_qty: 430_000_000, unit_price: 100_000, override_reason: "Large converted order", allocations: [] }],
+                items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 430_000_000, manual_qty: 430_000_000, unit_price: 100_000, override_reason: "Large converted order", allocations: [] }],
             };
             if (operation === "create") {
                 await expect(createDraft(base, ACTOR)).rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
@@ -2090,7 +2107,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const deleted = await deleteDraft(created.slug, { expected_version: 1 }, ACTOR);
         expect(deleted).toEqual({ deleted_slug: created.slug, matched_version: 1 });
@@ -2113,7 +2130,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         for (const reason of ["", "   "]) {
             await expect(cancelPurchaseOrderService(created.slug, {
@@ -2131,7 +2148,7 @@ describe("Purchase Order draft lifecycle", () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: created.slug }, data: { status: "PENDING_APPROVAL" } });
         await expect(cancelPurchaseOrderService(created.slug, {
@@ -2149,14 +2166,14 @@ describe("Purchase Order publication", () => {
     const draftPayload = () => ({
         supplier_slug: "po-svc-supplier",
         po_date: inMonth(0, 11),
-        items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+        items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
     });
 
     const submitAllocatedDraft = async (warehouseSlug: string) => {
         const draft = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
         }, ACTOR);
         const warehouse = await prisma.warehouse.create({
             data: { slug: warehouseSlug, name: warehouseSlug, type: ["RAW_MATERIAL"], updated_by: ACTOR },
@@ -2170,7 +2187,7 @@ describe("Purchase Order publication", () => {
     test("submits a manual-quantity draft without requiring a manual reason", async () => {
         const draft = await createDraft({
             ...draftPayload(),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const warehouse = await prisma.warehouse.create({
             data: { slug: "po-manual-reason-optional-wh", name: "PO Manual Reason Optional WH", type: ["RAW_MATERIAL"], updated_by: ACTOR },
@@ -2199,7 +2216,7 @@ describe("Purchase Order publication", () => {
 
         const item = draft.items?.[0];
         if (!item) throw new Error("fixture draft has no item");
-        const corrected = await requestPurchaseOrderCorrection(draft.slug, { expected_version: 2, reason: "Lengkapi dokumen supplier", corrections: [{ scope: "PO_ITEM", rm_slug: item.rm.slug, field: "ordered_qty", suggested_value: item.ordered_qty + 1, reason: "Tambahkan qty" }] }, "kepala@example.com");
+        const corrected = await requestPurchaseOrderCorrection(draft.slug, { expected_version: 2, reason: "Lengkapi dokumen supplier", corrections: [{ scope: "PO_ITEM", po_item_slug: item.slug, field: "ordered_qty", suggested_value: item.ordered_qty + 1, reason: "Tambahkan qty" }] }, "kepala@example.com");
         expect(corrected).toMatchObject({ status: "DRAFT", version: 3, po_number: null });
         expect(await prisma.purchaseApproval.findUniqueOrThrow({ where: { id: approval.id } })).toMatchObject({ decision: "CORRECTION_REQUESTED" });
 
@@ -2226,7 +2243,7 @@ describe("Purchase Order publication", () => {
             if (drift === "supplier") {
                 await prisma.supplier.update({ where: { id: supplierId }, data: { deleted_at: new Date() } });
             } else if (drift === "raw material") {
-                await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
+                await prisma.item.update({ where: { id: rmA.id }, data: { deleted_at: new Date() } });
             } else {
                 await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { status: "DRAFT" } });
             }
@@ -2253,8 +2270,8 @@ describe("Purchase Order publication", () => {
         });
         const item = await prisma.purchaseOrderItem.create({
             data: {
-                slug: "po-revalidate-cross-period-item", po_id: competing.id, rm_id: RM_ID,
-                rm_name_snapshot: "RM PO Service", ordered_qty: 70, manual_qty: 0, unit_price: 1000,
+                slug: "po-revalidate-cross-period-item", po_id: competing.id, item_id: rmA.id, item_type: "RM", unit_id: rmA.unitId,
+                item_unit_ratio_n: 1, item_unit_ratio_d: 1, rm_code_snapshot: rmA.sku, rm_name_snapshot: "RM PO Service", ordered_qty: 70, manual_qty: 0, unit_price: 1000,
             },
         });
         await prisma.pOWorkOrderAllocation.create({
@@ -2271,7 +2288,7 @@ describe("Purchase Order publication", () => {
 
         const healthy = await createDraft({
             supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM2_SLUG, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: healthy.slug }, data: { destination_warehouse_id: warehouseId } });
         await submitPurchaseOrder(healthy.slug, { expected_version: 1 }, ACTOR);
@@ -2324,8 +2341,8 @@ describe("Purchase Order publication", () => {
 
     test("rejects ordering when an RM was soft deleted after drafting", async () => {
         const draft = await createDraft(draftPayload(), ACTOR);
-        await prisma.rawMaterial.update({
-            where: { id: RM_ID },
+        await prisma.item.update({
+            where: { id: rmA.id },
             data: { deleted_at: new Date() },
         });
 
@@ -2338,7 +2355,7 @@ describe("Purchase Order publication", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
-                rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 0,
+                item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 0,
                 unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }],
             }],
         }, ACTOR);
@@ -2376,7 +2393,7 @@ describe("Purchase Order publication", () => {
         const draftB = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM2_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const results = await Promise.allSettled([
             publishPurchaseOrder(draftA.slug, { expected_version: 1 }, ACTOR),
@@ -2394,14 +2411,14 @@ describe("Purchase Order number sorting", () => {
         const basePayload = {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Number sorting fixture", unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, manual_reason: "Number sorting fixture", unit_price: 1000, allocations: [] }],
         };
         const numberedDraft = await createDraft(basePayload, ACTOR);
         const numbered = await publishPurchaseOrder(numberedDraft.slug, { expected_version: 1 }, ACTOR);
         const pendingDraft = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM2_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Pending sorting fixture", unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmB.id, unit_id: rmB.unitId, ordered_qty: 40, manual_qty: 40, manual_reason: "Pending sorting fixture", unit_price: 1000, allocations: [] }],
         }, ACTOR);
         const warehouse = await prisma.warehouse.create({ data: { slug: `po-sort-wh-${Date.now()}`, name: "PO Sort Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
         warehouseId = warehouse.id;
@@ -2461,7 +2478,7 @@ describe("Purchase Order amend and cancel", () => {
     const draftPayload = () => ({
         supplier_slug: "po-svc-supplier",
         po_date: inMonth(0, 11),
-        items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
     });
 
     async function orderedDraft() {
@@ -2779,7 +2796,7 @@ describe("Purchase Order detail supplier", () => {
     test("detail exposes the supplier currency", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect((await detail(created.slug)).supplier).toMatchObject({ slug: "po-svc-supplier", currency: "IDR" });
     });
@@ -2789,34 +2806,34 @@ describe("Purchase Order draft currency", () => {
     const base = () => ({ supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11) });
 
     test("defaults to the supplier currency", async () => {
-        const po = await createDraft({ ...base(), items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }] }, ACTOR);
+        const po = await createDraft({ ...base(), items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }] }, ACTOR);
         expect(po.currency).toBe("IDR");
     });
 
     // Hotfix 2026-11-04 (user decision): override_reason is temporarily optional.
     test("honours a different currency without override_reason", async () => {
         await expect(createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }] }, ACTOR))
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }] }, ACTOR))
             .resolves.toMatchObject({ currency: "USD" });
         const po = await createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "Harga USD", allocations: [] }] }, ACTOR);
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "Harga USD", allocations: [] }] }, ACTOR);
         expect(po).toMatchObject({ currency: "USD", exchange_rate: 16000 });
     });
 
     // BR7 replaced the old refusal: the sync writes the line price and the PO currency to the link.
     test("sync_master_price on a PO currency other than the supplier writes the price and the PO currency to the link", async () => {
         await expect(createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "USD", sync_master_price: true, allocations: [] }] }, ACTOR))
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "USD", sync_master_price: true, allocations: [] }] }, ACTOR))
             .resolves.toMatchObject({ currency: "USD" });
-        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        const master = await prisma.itemSupplier.findFirstOrThrow({ where: { supplier_id: supplierId, item_id: rmA.id } });
         expect([master.currency, master.unit_price.toFixed(2)]).toEqual(["USD", "0.07"]);
     });
 
     test("replaceDraft keeps an explicitly chosen currency", async () => {
         const po = await createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "USD", allocations: [] }] }, ACTOR);
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "USD", allocations: [] }] }, ACTOR);
         const replaced = await replaceDraft(po.slug, { ...base(), expected_version: po.version, currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 2, manual_qty: 2, unit_price: 0.07, override_reason: "USD", allocations: [] }] }, ACTOR);
+            items: [{ item_id: rmA.id, unit_id: rmA.unitId, ordered_qty: 2, manual_qty: 2, unit_price: 0.07, override_reason: "USD", allocations: [] }] }, ACTOR);
         expect(replaced.currency).toBe("USD");
     });
 });

@@ -2,13 +2,20 @@ import { Prisma } from "@prisma/client";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import type { RequestUser } from "../../../types/index.js";
+import { nextPurchaseReceiptNumber } from "../../../lib/purchase-coverage/coverage.js";
+import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import { cleanupItemQcPos, seedItemOrderedPo, type ItemQcPo } from "../po/po-item-qc.fixture.js";
 import { seedOrderedPo, type OrderedPoFixture } from "../receipt/receipt.fixtures.js";
 
-// Shared support of the Purchase Order Tracking suites. The fixture reuses the Purchase receipt PO seed, whose slug
-// prefix ("prcv-tst-") is shared with the receipt suites, so the cleanup never goes by prefix: it removes only the
-// rows of the POs that `seedTrackingPo` created (a registry of their ids), child rows first (L144), and leaves the
-// guarded global reset (`resetDatabase`) to the test preload.
-type Owned = { po_id: string; po_slug: string; supplier_id: number; warehouse_id: string; rm_ids: string[] };
+// Shared support of the Purchase Order Tracking suites. Two flavors of PO exist since S4-1 (T13):
+//   - `seedItemTrackingPo`: an ITEM PO (`seedItemOrderedPo`, prefix "PIQC-"). Every tracking reader and the production and
+//     remark writes use item lines only (BR3), so the tracking suites seed this PO.
+//   - `seedTrackingPo`: an OLD-row PO (`rm_id` lines) of the Purchase receipt seed, whose slug prefix ("prcv-tst-") is shared with
+//     the receipt suites. The old QC flow (suites of `src/test/qc`) enters through the shipment save of such a PO until S12.
+// The cleanup never goes by prefix for old rows: it removes only the rows of the POs that a seed function created (a registry of
+// their ids), child rows first (L144). The item PO fixture removes its PO rows, items, and suppliers by its own prefix. The
+// guarded global reset (`resetDatabase`) stays with the test preload.
+type Owned = { po_id: string; po_slug: string; supplier_id: number; warehouse_id: string; rm_ids: string[] | null };
 const owned: Owned[] = [];
 
 export type TrackingCategory = "IMPORT" | "LOCAL" | "FRAGRANCE";
@@ -98,23 +105,42 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: inPos } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: inPos } });
     await prisma.purchaseOrder.deleteMany({ where: { id: inPos } });
-    await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: batch.map((row) => row.supplier_id) } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: batch.flatMap((row) => row.rm_ids) } } });
-    await prisma.supplier.deleteMany({ where: { id: { in: batch.map((row) => row.supplier_id) } } });
-    await prisma.warehouse.deleteMany({ where: { id: { in: batch.map((row) => row.warehouse_id) } } });
+    // The suppliers, RMs, and warehouses of old-row POs go by id; those of item POs follow with the item fixture below.
+    const old = batch.filter((row) => row.rm_ids !== null);
+    await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: old.map((row) => row.supplier_id) } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { in: old.flatMap((row) => row.rm_ids ?? []) } } });
+    await prisma.supplier.deleteMany({ where: { id: { in: old.map((row) => row.supplier_id) } } });
+    await prisma.warehouse.deleteMany({ where: { id: { in: old.map((row) => row.warehouse_id) } } });
     // A received incoming has a receipt in its QC warehouse (RESTRICT): the QC warehouses go after the receipts.
     await prisma.warehouse.deleteMany({ where: { id: { in: qcWarehouseIds } } });
     }, { timeout: 60_000 });
+    // The suppliers, items, and warehouses of the item POs, by the prefix of the item PO fixture.
+    if (batch.some((row) => row.rm_ids === null)) await cleanupItemQcPos();
 
     // The transaction committed: forget exactly the ids of this batch (a PO seeded meanwhile stays registered).
     const done = new Set(poIds);
     for (let index = owned.length - 1; index >= 0; index -= 1) if (done.has(owned[index]!.po_id)) owned.splice(index, 1);
 };
 
-export type TrackingPoFixture = OrderedPoFixture & { category: TrackingCategory; supplier_slug: string; supplier_name: string };
+/** The fields every tracking test reads from a seeded PO, item PO or old-row PO. */
+export type TrackingPoCommon = {
+    po_id: string;
+    po_slug: string;
+    po_number: string;
+    po_item_ids: string[];
+    po_item_slugs: string[];
+    warehouse_id: string;
+    version: number;
+    category: TrackingCategory;
+    supplier_slug: string;
+    supplier_name: string;
+};
+export type ItemTrackingPoFixture = TrackingPoCommon & ItemQcPo;
+/** The old-row PO of `seedTrackingPo`: the shape that the QC suites and the receipt suites use (`rm_ids`, `rm_slugs`). */
+export type LegacyTrackingPoFixture = TrackingPoCommon & OrderedPoFixture;
+export type TrackingPoFixture = LegacyTrackingPoFixture;
 
-/** An issued PO of one category: the receipt seed plus category, status, date, units and cancelled quantities. */
-export const seedTrackingPo = async (input: {
+type SeedInput = {
     quantities: number[];
     category?: TrackingCategory;
     status?: TrackingPoStatus;
@@ -122,9 +148,16 @@ export const seedTrackingPo = async (input: {
     units?: string[];
     cancelled?: number[];
     payment_status?: "UNPAID" | "PARTIALLY_PAID" | "PAID";
-}): Promise<TrackingPoFixture> => {
+};
+
+/** The category, status, date, units and cancelled quantities of a seeded PO: the same step for item and old rows. */
+const shapePo = async (
+    po: { po_id: string; po_slug: string; po_item_ids: string[]; warehouse_id: string },
+    rmIds: string[] | null,
+    input: SeedInput,
+    lineData: (index: number) => Prisma.PurchaseOrderItemUncheckedUpdateInput | Promise<Prisma.PurchaseOrderItemUncheckedUpdateInput>,
+) => {
     const category = input.category ?? "LOCAL";
-    const po = await seedOrderedPo({ version: 1, ordered_quantities: input.quantities });
     const row = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { supplier_id: true } });
     const supplier = await prisma.supplier.update({
         where: { id: row.supplier_id },
@@ -143,13 +176,98 @@ export const seedTrackingPo = async (input: {
         await prisma.purchaseOrderItem.update({
             where: { id: itemId },
             data: {
+                ...(await lineData(index)),
                 ...(input.units?.[index] && { rm_uom_snapshot: input.units[index] }),
                 ...(input.cancelled?.[index] !== undefined && { cancelled_qty: new Prisma.Decimal(input.cancelled[index]!) }),
             },
         });
     }
-    owned.push({ po_id: po.po_id, po_slug: po.po_slug, supplier_id: row.supplier_id, warehouse_id: po.warehouse_id, rm_ids: po.rm_ids });
-    return { ...po, category, supplier_slug: supplier.slug, supplier_name: supplier.name };
+    owned.push({ po_id: po.po_id, po_slug: po.po_slug, supplier_id: row.supplier_id, warehouse_id: po.warehouse_id, rm_ids: rmIds });
+    return { category, supplier_slug: supplier.slug, supplier_name: supplier.name };
+};
+
+/** An issued ITEM PO of one category: the item PO seed plus category, status, date, units and cancelled quantities. */
+export const seedItemTrackingPo = async (input: SeedInput & {
+    /**
+     * A line unit with its frozen ratio per line (BR6, BR8): `unit` is the line unit, `ratio` the item-unit quantity of 1
+     * line unit, `item_unit` the unit of the item (default KG). `{ unit: "ROLL", ratio: 500, item_unit: "PCS" }` = 1 ROLL = 500 PCS.
+     */
+    lines?: Array<{ unit: string; ratio: number; item_unit?: string } | undefined>;
+}): Promise<ItemTrackingPoFixture> => {
+    const po = await seedItemOrderedPo(input.quantities);
+    const unitId = async (name: string): Promise<number> =>
+        (await prisma.unit.upsert({ where: { slug: name.toLowerCase() }, update: {}, create: { slug: name.toLowerCase(), name }, select: { id: true } })).id;
+    const shaped = await shapePo(po, null, input, async (index) => {
+        const line = input.lines?.[index];
+        // The item fixture names its unit "PIQC-KG"; the line snapshot reads "KG" like the old tracking suites expect.
+        if (!line) return { rm_uom_snapshot: "KG" };
+        if (line.item_unit) await prisma.item.update({ where: { id: po.item_ids[index]! }, data: { unit_id: await unitId(line.item_unit) } });
+        return { unit_id: await unitId(line.unit), item_unit_ratio_n: line.ratio, item_unit_ratio_d: 1, rm_uom_snapshot: line.unit };
+    });
+    return { ...po, ...shaped };
+};
+
+/**
+ * An issued PO of OLD rows (`rm_id` lines, no `item_id`): the receipt seed plus category, status, date, units and cancelled
+ * quantities. BR3 hides it from the tracking list, detail, Delivery lists, production and remark writes, auto-start,
+ * payments, the shipment reads, and the change journal. The shipment save keeps working for it (N14): the old QC flow
+ * (flow.md → Legacy paths kept) enters through the shipment save until S4-2. The QC suites and the suites of the shipment
+ * save seed it. A test that reads the result through a reader uses `readAsItemPo`.
+ */
+export const seedTrackingPo = async (input: SeedInput): Promise<LegacyTrackingPoFixture> => {
+    const po = await seedOrderedPo({ version: 1, ordered_quantities: input.quantities });
+    const shaped = await shapePo(po, po.rm_ids, input, () => ({}));
+    return { ...po, ...shaped };
+};
+
+/**
+ * Runs a tracking reader on an old-row PO: BR3 answers 404 for it, so the lines carry an item for the length of `read`
+ * (direct updates, no endpoint), then they return to `item_id` null. The assertions keep their DTO shape.
+ */
+export const readAsItemPo = async <T>(po: Pick<TrackingPoFixture, "po_item_ids">, read: () => Promise<T>): Promise<T> => {
+    // An item PO already passes the BR3 scope: nothing to lend.
+    if ((await prisma.purchaseOrderItem.count({ where: { id: { in: [...po.po_item_ids] }, item_id: null } })) === 0) return read();
+    const donor = await seedItemTrackingPo({ quantities: po.po_item_ids.map(() => 1) });
+    const lines = await prisma.purchaseOrderItem.findMany({ where: { id: { in: [...po.po_item_ids] } }, select: { id: true, rm_id: true } });
+    // The CHECKs pair the owner (`rm_id` xor `item_id`) and the unit, so each swap is one statement.
+    for (const [index, id] of po.po_item_ids.entries()) {
+        const { item_id, item_type, unit_id, item_unit_ratio_n, item_unit_ratio_d } = await prisma.purchaseOrderItem.findUniqueOrThrow({
+            where: { id: donor.po_item_ids[index]! }, select: { item_id: true, item_type: true, unit_id: true, item_unit_ratio_n: true, item_unit_ratio_d: true },
+        });
+        await prisma.purchaseOrderItem.update({ where: { id }, data: { rm_id: null, item_id, item_type, unit_id, item_unit_ratio_n, item_unit_ratio_d } });
+    }
+    try {
+        return await read();
+    } finally {
+        for (const line of lines) {
+            await prisma.purchaseOrderItem.update({
+                where: { id: line.id },
+                data: { rm_id: line.rm_id, item_id: null, item_type: null, unit_id: null, item_unit_ratio_n: null, item_unit_ratio_d: null },
+            });
+        }
+    }
+};
+
+/**
+ * A direct REVERSAL of one receipt of an item PO (the tracking readers consume the rows; the receipt service of item lines is
+ * S4-2): the reversal receipt and its item point at the original item, and the PO status follows the coverage again. No stock
+ * movement is posted.
+ */
+export const seedItemReceiptReversal = async (po: Pick<ItemQcPo, "po_id" | "warehouse_id">, receipt: { receipt_id: string; receipt_item_id: string; po_item_id: string; received_qty: number }) => {
+    const period = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+    await prisma.$transaction(async (tx) => {
+        const current = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
+        const reversal = await tx.purchaseReceipt.create({ data: {
+            slug: `receipt-${crypto.randomUUID()}`, receipt_number: await nextPurchaseReceiptNumber(tx, period), po_id: po.po_id, warehouse_id: po.warehouse_id,
+            type: "REVERSAL", receipt_date: new Date(), idempotency_key: crypto.randomUUID(), request_hash: "0".repeat(64), po_version: current.version + 1,
+            notes: "Koreksi penerimaan", created_by: "tracking-fixture@test.local",
+        } });
+        await tx.purchaseReceiptItem.create({ data: {
+            slug: `receipt-item-${crypto.randomUUID()}`, receipt_id: reversal.id, po_id: po.po_id, po_item_id: receipt.po_item_id, type: "REVERSAL",
+            qty: receipt.received_qty, reversal_of_item_id: receipt.receipt_item_id, reversal_reason: "Koreksi penerimaan", created_by: "tracking-fixture@test.local",
+        } });
+        await tx.purchaseOrder.update({ where: { id: po.po_id }, data: { status: await derivePurchaseOrderStatusFromDb(tx, po.po_id), version: current.version + 1 } });
+    });
 };
 
 export type ShipmentSeed = {
@@ -164,7 +282,7 @@ export type ShipmentSeed = {
     items: Array<{ index: number; qty: number }>;
 };
 
-export const seedShipment = async (po: TrackingPoFixture, input: ShipmentSeed) => {
+export const seedShipment = async (po: Pick<TrackingPoFixture, "po_id" | "po_item_ids">, input: ShipmentSeed) => {
     const shipment = await prisma.purchaseTrackingShipment.create({
         data: {
             slug: `trk-shipment-${crypto.randomUUID()}`,
@@ -192,7 +310,7 @@ export const seedShipment = async (po: TrackingPoFixture, input: ShipmentSeed) =
 };
 
 export const seedProduction = async (
-    po: TrackingPoFixture,
+    po: Pick<TrackingPoFixture, "po_id" | "po_item_ids">,
     index: number,
     input: {
         stage?: "WAITING" | "IN_PRODUCTION" | "READY_TO_SHIP";

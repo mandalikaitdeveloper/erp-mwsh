@@ -4,8 +4,9 @@ export const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination w
 
 /**
  * Ids of the Work Orders that the candidates list of a bucket and month shows (before its row-level filters):
- * DRAFT or APPROVED, preferred supplier in the bucket, quantity left after the PO allocations, capped at MAX_CANDIDATES.
- * The list and the approvers read share it, so the approver boxes always match the shown rows (BR15).
+ * open item Work Orders (BR4: `item_id` set, source GENERAL; Prodev and Discontinue Work Orders of old RM are not
+ * candidates), DRAFT or APPROVED, preferred item supplier in the bucket (BR5), quantity left after the PO allocations,
+ * capped at MAX_CANDIDATES. The list and the approvers read share it, so the approver boxes always match the shown rows (BR15).
  */
 export const findOpenWorkOrderIds = (
   db: Prisma.TransactionClient,
@@ -15,11 +16,11 @@ export const findOpenWorkOrderIds = (
   offset = 0,
 ): Promise<Array<{ id: number }>> => db.$queryRaw<Array<{ id: number }>>(Prisma.sql`
     SELECT wo.id FROM "rm_work_orders" wo
-    JOIN "raw_materials" rm ON rm.id = wo.rm_id AND rm.deleted_at IS NULL
-    WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED') AND wo.item_id IS NULL
+    JOIN "items" item ON item.id = wo.item_id AND item.deleted_at IS NULL
+    WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED') AND wo.source = 'GENERAL'
       AND EXISTS (
-        SELECT 1 FROM "supplier_materials" sm JOIN "suppliers" s ON s.id = sm.supplier_id
-        WHERE sm.raw_material_id = wo.rm_id AND sm.is_preferred = true AND s.deleted_at IS NULL
+        SELECT 1 FROM "item_suppliers" sm JOIN "suppliers" s ON s.id = sm.supplier_id
+        WHERE sm.item_id = wo.item_id AND sm.is_preferred = true AND s.deleted_at IS NULL
           AND s.is_fragrance = ${bucket.isFragrance} ${bucket.source === null ? Prisma.empty : Prisma.sql`AND s.source = ${bucket.source}::"SupplierSource"`}
       )
       AND wo.quantity > COALESCE((
@@ -29,6 +30,6 @@ export const findOpenWorkOrderIds = (
         JOIN "purchase_orders" po ON po.id = poi.po_id
         WHERE a.work_order_id = wo.id AND po.status <> 'CANCELLED'
       ), 0)
-    ORDER BY rm.name ASC, rm.slug ASC, wo.id ASC
+    ORDER BY item.name ASC, item.sku ASC, wo.id ASC
     LIMIT ${MAX_CANDIDATES} OFFSET ${offset}
   `);

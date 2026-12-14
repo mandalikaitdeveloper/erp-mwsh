@@ -6,6 +6,7 @@ import { approvePurchaseOrderData as approvePurchaseOrder, requestCorrectionData
 import type { QueryPurchaseOrderApprovalDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 
+import { poItemFixture } from "./po-item.fixture.js";
 const PREFIX = `PA${Date.now().toString(36).slice(-8)}-`;
 const creatorEmail = "Creator@Example.test";
 const submitterEmail = "Submitter@Example.test";
@@ -29,7 +30,7 @@ const approvalQuery = (overrides: Partial<QueryPurchaseOrderApprovalDTO> = {}): 
 
 const createdPoIds: string[] = [];
 const createdSupplierIds: number[] = [];
-const createdRawMaterialIds: string[] = [];
+const itemFixture = poItemFixture(PREFIX);
 const createdWarehouseIds: string[] = [];
 
 const cleanupFixtures = async (): Promise<void> => {
@@ -50,11 +51,10 @@ const cleanupFixtures = async (): Promise<void> => {
         await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
         await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: { in: ["POL", "POI"] }, period_key: { in: periodKeys } } });
     }
+    await itemFixture.cleanup();
     if (supplierIds.length > 0) {
-        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
         await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: createdRawMaterialIds } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: createdWarehouseIds } } });
 };
 
@@ -62,7 +62,6 @@ beforeEach(async () => {
     await cleanupFixtures();
     createdPoIds.length = 0;
     createdSupplierIds.length = 0;
-    createdRawMaterialIds.length = 0;
     createdWarehouseIds.length = 0;
 });
 
@@ -81,33 +80,12 @@ const seedPendingPo = async (category: "LOCAL" | "IMPORT", submitter = submitter
         },
     });
     createdSupplierIds.push(supplier.id);
-    const rawMaterialId = `${suffix}-RM`;
-    const rawMaterial = await prisma.rawMaterial.create({
-        data: {
-            id: rawMaterialId,
-            slug: rawMaterialId.toLowerCase(),
-            barcode: rawMaterialId,
-            name: rawMaterialId,
-            is_others: false,
-            updated_by: creatorEmail,
-        },
-    });
-    createdRawMaterialIds.push(rawMaterial.id);
-    await prisma.supplierMaterial.create({
-        data: {
-            supplier_id: supplier.id,
-            currency: supplier.currency,
-            raw_material_id: rawMaterial.id,
-            unit_price: 1000,
-            min_buy: 1,
-            lead_time: 7,
-            is_preferred: true,
-        },
-    });
+    const rm = await itemFixture.createItem(`${suffix}-RM`);
+    await itemFixture.linkSupplier(rm.id, supplier.id, 1000);
     const draft = await createDraft({
         supplier_slug: supplier.slug,
         po_date: new Date(),
-        items: [{ rm_slug: rawMaterial.slug, ordered_qty: 1, manual_qty: 1, manual_reason: "Approval scope fixture", unit_price: 1000, allocations: [] }],
+        items: [itemFixture.itemLine(rm, { ordered_qty: 1, manual_qty: 1, manual_reason: "Approval scope fixture", unit_price: 1000, allocations: [] })],
     }, { id: "system", role: "staff", perms: [], email: creatorEmail, is_system: true }, undefined, creatorEmail);
     const warehouse = await prisma.warehouse.create({
         data: { slug: `${suffix}-WH`.toLowerCase(), name: `${suffix} warehouse`, type: ["RAW_MATERIAL"], updated_by: creatorEmail },
@@ -398,14 +376,14 @@ describe("Purchase Order approval detail hydration", () => {
         if (!item) throw new Error("fixture PO has no item");
         await requestPurchaseOrderCorrection(
             slug,
-            { expected_version: 2, reason: "Perbaiki dokumen", corrections: [{ scope: "PO_ITEM", rm_slug: item.rm.slug, field: "ordered_qty", suggested_value: item.ordered_qty + 1, reason: "Lengkapi qty" }] },
+            { expected_version: 2, reason: "Perbaiki dokumen", corrections: [{ scope: "PO_ITEM", po_item_slug: item.slug, field: "ordered_qty", suggested_value: item.ordered_qty + 1, reason: "Lengkapi qty" }] },
             actor(["purchase:po:local:approve"]),
             approverEmail,
         );
         const result = await detail(slug, actor(["purchase:po:local:read"]));
         expect(result.pending_submission).toBeNull();
         expect(result.approvals?.[0]).toMatchObject({ decision: "CORRECTION_REQUESTED" });
-        expect(result.approvals?.[0]?.corrections[0]).toMatchObject({ status: "OPEN", scope: "PO_ITEM", anchor_rm_slug: item.rm.slug });
+        expect(result.approvals?.[0]?.corrections[0]).toMatchObject({ status: "OPEN", scope: "PO_ITEM", anchor_po_item_slug: item.slug });
     });
 
     test("orders multiple submissions by submission number", async () => {

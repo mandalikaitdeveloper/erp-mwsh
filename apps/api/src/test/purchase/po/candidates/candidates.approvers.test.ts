@@ -45,7 +45,7 @@ afterAll(cleanup);
 let counter = 0;
 async function workOrder(kind: PreferredKind, options: { period?: { month: number; year: number }; approver?: SignerFixture } = {}) {
   counter += 1;
-  const rm = await createRm(`AP${counter}`, kind);
+  const rm = await createItemRm(`AP${counter}`, kind);
   const wo = await createWorkOrder(rm.id, 100, options.period ? { period: options.period } : {});
   return options.approver ? approve(wo.id, options.approver) : wo;
 }
@@ -58,7 +58,7 @@ async function itemWorkOrder(kind: PreferredKind) {
 // BR24: the response shows only WOs of DIAJUKAN or DIRILIS units. The rule tests below are about approvers, so each call
 // first signs the units of the fixture WOs against their current content (candidates.units.test.ts covers the DRAFT rules).
 const releaseFixtureUnits = async () => {
-  const rows = await prisma.rMWorkOrder.findMany({ where: { OR: [{ rm: { barcode: { startsWith: "WOSG-" } } }, { rm: { slug: { startsWith: "prdv-" } } }] }, select: { id: true } });
+  const rows = await prisma.rMWorkOrder.findMany({ where: { OR: [{ item: { sku: { startsWith: "WOSG-" } } }, { rm: { barcode: { startsWith: "WOSG-" } } }, { rm: { slug: { startsWith: "prdv-" } } }] }, select: { id: true } });
   if (rows.length > 0) await releaseUnitsOf(rows.map((row) => row.id));
 };
 const rawCall = async (category: (typeof CATEGORIES)[number], query = QUERY, perms = [category.read]) =>
@@ -156,14 +156,14 @@ describe("approver rule (BR15)", () => {
     expect(data.approvers.map((a) => a.email)).toEqual([approverC.email]);
   });
 
-  test("a Discontinue or Prodev-source WO of the list also gives its approver, as the list shows it", async () => {
+  test("BR4: a Discontinue WO of an old RM is not in the list, so it gives no approver", async () => {
     const rm = await createRm("APDSC", "FP_LOCAL");
     const wo = await createWorkOrder(rm.id, 10, { source: "DISCONTINUE" });
     await approve(wo.id, approverD);
 
     const data = ResponseApproversSchema.parse(await dataOf(await call(LOCAL)));
 
-    expect(data.approvers.map((a) => a.email)).toEqual([approverD.email]);
+    expect(data.approvers).toEqual([]);
   });
 });
 

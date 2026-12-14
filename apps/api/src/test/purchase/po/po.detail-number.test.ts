@@ -9,8 +9,9 @@ import { env } from "../../../config/env.js";
 import { createDraft, detail, list, resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T11 (BR2, BR3, BR6, BR11, BR12): the detail read carries the number change block, the PO date
 // rule, the retired numbers, and the AMENDED timeline sides. The clock is fixed, so the current
@@ -18,9 +19,10 @@ import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sig
 
 const RUN = Date.now().toString(36).slice(-6);
 const PREFIX = `pdn-${RUN}-`;
-const RM_OCT = `${PREFIX}oct`;
-const RM_MIX = `${PREFIX}mix`;
-const RM_FREE = `${PREFIX}free`;
+const fixture = poItemFixture(PREFIX);
+let RM_OCT: PoItemRef;
+let RM_MIX: PoItemRef;
+let RM_FREE: PoItemRef;
 const CODE = `PN${RUN}`.slice(0, 15);
 const ACTOR = "detail-number@test.local";
 const EDITOR = "detail-number-editor@test.local";
@@ -50,10 +52,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     if (warehouseId) {
         await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
@@ -68,19 +67,16 @@ beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `${PREFIX}sup`, name: `PN ${RUN}`, source: "LOCAL", currency: "IDR" } });
     supplierId = supplier.id;
-    for (const id of [RM_OCT, RM_MIX, RM_FREE]) {
-        await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: `RM ${id}`, is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: "IDR", raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    }
+    RM_OCT = await fixture.createItem(`${PREFIX}OCT`);
+    RM_MIX = await fixture.createItem(`${PREFIX}MIX`);
+    RM_FREE = await fixture.createItem(`${PREFIX}FREE`);
+    for (const item of [RM_OCT, RM_MIX, RM_FREE]) await fixture.linkSupplier(item.id, supplierId, 1000);
     const warehouse = await prisma.warehouse.create({ data: { slug: `${PREFIX}wh`, name: `PN ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
-    const workOrder = async (rmId: string, month: number, year: number): Promise<number> => (await prisma.rMWorkOrder.create({
-        data: { rm_id: rmId, month, year, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
-    })).id;
+    const workOrder = async (item: PoItemRef, month: number, year: number): Promise<number> => (await fixture.createWorkOrder(item.id, month, year, 100)).id;
     woOct = await workOrder(RM_OCT, 10, 2026);
     woMixOct = await workOrder(RM_MIX, 10, 2026);
     woMixNov = await workOrder(RM_MIX, 11, 2026);
-    await releaseUnitsOf([woOct, woMixOct, woMixNov]);
 });
 
 afterEach(async () => {
@@ -90,16 +86,16 @@ afterEach(async () => {
 });
 afterAll(() => { setSystemTime(); });
 
-const woLine = (rm: string, workOrder: number, qty = 60) => ({
-    rm_slug: rm, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
+const woLine = (rm: PoItemRef, workOrder: number, qty = 60) => fixture.itemLine(rm, {
+    ordered_qty: qty, manual_qty: 0, unit_price: 1000,
     allocations: [{ work_order_id: workOrder, allocated_qty: qty }],
 });
-const mixLine = (rm: string, allocations: Array<[number, number]>) => ({
-    rm_slug: rm, ordered_qty: allocations.reduce((sum, [, qty]) => sum + qty, 0), manual_qty: 0, unit_price: 1000,
+const mixLine = (rm: PoItemRef, allocations: Array<[number, number]>) => fixture.itemLine(rm, {
+    ordered_qty: allocations.reduce((sum, [, qty]) => sum + qty, 0), manual_qty: 0, unit_price: 1000,
     allocations: allocations.map(([work_order_id, allocated_qty]) => ({ work_order_id, allocated_qty })),
 });
-const manualLine = (rm: string, qty = 5) => ({
-    rm_slug: rm, ordered_qty: qty, manual_qty: qty, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [],
+const manualLine = (rm: PoItemRef, qty = 5) => fixture.itemLine(rm, {
+    ordered_qty: qty, manual_qty: qty, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [],
 });
 type DraftLine = ReturnType<typeof woLine> | ReturnType<typeof mixLine> | ReturnType<typeof manualLine>;
 

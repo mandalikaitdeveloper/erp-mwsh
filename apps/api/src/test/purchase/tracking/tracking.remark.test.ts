@@ -10,7 +10,7 @@ import {
     ResponsePurchaseTrackingRemarkResultSchema,
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { cleanupTracking, seedTrackingPo } from "./tracking.fixture.js";
+import { cleanupTracking, seedItemTrackingPo as seedTrackingPo } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.remark.test.ts
 // PATCH /:poSlug/remark (shipment-arrival T10): BR21, BR22, AC28–AC33, X8, 401, 403, 404, stale version, replay.

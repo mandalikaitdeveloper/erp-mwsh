@@ -1,7 +1,7 @@
 import { hashRequest } from "../../../../../lib/idempotency.js";
-import { Prisma } from "@prisma/client";
-import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
-import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
+import { Prisma, type ItemType } from "@prisma/client";
+import prisma,{ advisoryLockPrisma } from "../../../../../config/prisma.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../../../../lib/errors.js";
 import { hasKey } from "../../../../../lib/utils/has-key.js";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
@@ -19,22 +19,22 @@ import type {
   ResponsePurchaseRmCandidateCorrectionDTO,
   ResponsePurchaseRmCandidateWorkOrderDTO,
 } from "./candidates.schema.js";
-import { loadProdevProjectionLabels, workOrderSourceOf } from "../../internal/prodev-projection.shared.js";
 import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateBulkApproveSchema, ResponsePurchaseRmCandidateWorkOrderSchema } from "./candidates.schema.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
 import * as poService from "../po.service.js";
-import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryFilter, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderPermission, derivePurchaseOrderCategory, purchaseOrderCategoriesForAction, RESERVING_PO_STATUSES, supplierCategoryFilter, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { addToPoDefaultDate } from "@erp/shared/purchase/po/po-date-rule";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
-import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockFinalizedWorkOrderPeriods, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
+import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockWritableItem, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
+import { lockFinalizedItemPeriods } from "./candidates.bulk-approve.shared.js";
 
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
-import { lockUnitsOfRmPeriod, lockUnitsOfWorkOrderId } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { lockUnitsOfItemPeriod, lockUnitsOfWorkOrderId } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { findLegacyWorkOrderIds, loadStages, lockUnits, stageOf, unitKeyOf, unitsOfWorkOrders } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { MAX_CANDIDATES } from "./candidates.open-work-orders.shared.js";
 import { findVisibleOpenWorkOrders } from "./candidates.units.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import { findMergeDrafts, listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
+import { findMergeDrafts, listSuppliersForItemWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
 
 
@@ -69,35 +69,35 @@ export const listCandidates = async (
 
 export const listSuppliers = async (
   category: CandidateCategory,
-  rmSlug: string,
+  itemId: string,
   actor: RequestUser,
 ): Promise<ResponsePurchaseRmSupplierCompareDTO> => {
   assertCategoryPermission(category, "read", actor);
   return prisma.$transaction(async (tx) => {
     const supplierWhere = supplierWhereFor(category);
-    await assertCandidateScope(tx, rmSlug, supplierWhere);
-    return listSuppliersForRmWithClient(tx, rmSlug, supplierWhere);
+    await assertCandidateScope(tx, itemId, supplierWhere);
+    return listSuppliersForItemWithClient(tx, itemId, supplierWhere);
   });
 };
 
 // Scope of an Add To PO key: the operation, the actor, and the category route it was sent to.
 const draftRequestScope = (category: CandidateCategory, actor: RequestUser): string =>
   `candidate-draft:${category}:${actor.id}`.slice(0, 64);
-const hashDraftRequest = (rmSlug: string, body: RequestPurchaseRmCandidateDraftActionDTO): string => {
+const hashDraftRequest = (itemId: string, body: RequestPurchaseRmCandidateDraftActionDTO): string => {
   const { idempotency_key: _key, ...payload } = body;
-  return hashRequest({ rm_slug: rmSlug, ...payload });
+  return hashRequest({ item_id: itemId, ...payload });
 };
 
 export const addToDraft = async (
   category: CandidateCategory,
-  rmSlug: string,
+  itemId: string,
   body: RequestPurchaseRmCandidateDraftActionDTO,
   actor: RequestUser,
   actorEmail: string,
 ): Promise<{ data: ResponsePurchaseOrderDTO; replayed: boolean }> => {
   assertCategoryPermission(category, "write", actor);
   const supplierWhere = supplierWhereFor(category);
-  const key = { scope: draftRequestScope(category, actor), key: body.idempotency_key, hash: hashDraftRequest(rmSlug, body) };
+  const key = { scope: draftRequestScope(category, actor), key: body.idempotency_key, hash: hashDraftRequest(itemId, body) };
   // The key lock comes first and serializes every request with this key, whatever its supplier (Codex r2 A-F2);
   // the supplier lock then serializes draft writes of one supplier. The order is fixed, so no cycle.
   return withSupplierDraftLock(body.supplier_slug, key, async () => {
@@ -109,10 +109,10 @@ export const addToDraft = async (
     }
     // Scope must be proven before detailForWrite, which skips the PO read-permission check.
     await prisma.$transaction((tx) => assertCandidateSupplierScope(
-      tx, rmSlug, body.supplier_slug, supplierWhere,
+      tx, itemId, body.supplier_slug, supplierWhere,
       body.work_order_id, body.expected_work_order_version, body.month, body.year,
     ));
-    return { data: await addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhere, key), replayed: false };
+    return { data: await addCandidateToDraft(itemId, body, actorEmail, actor, supplierWhere, key), replayed: false };
   });
 };
 
@@ -123,19 +123,19 @@ const matchesSupplierWhere = (
 
 export const approveWorkOrder = async (
   category: CandidateCategory,
-  rmSlug: string,
+  itemId: string,
   body: RequestPurchaseRmCandidateApproveDTO,
   actor: RequestUser,
   actorEmail: string,
 ): Promise<ResponsePurchaseRmCandidateWorkOrderDTO> => {
   assertCategoryPermission(category, "candidate-approve", actor);
   return prisma.$transaction(async (tx) => {
-    // Bucket scope and the approval share one transaction so the RM cannot
+    // Bucket scope and the approval share one transaction so the item cannot
     // move buckets between the check and the write.
-    // The unit lock comes before the RM row lock (flow.md → Concurrency).
+    // The unit lock comes before the item row lock (flow.md → Concurrency).
     const locked = await lockUnitsOfWorkOrderId(tx, body.work_order_id);
-    const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
-    const approved = await approveWorkOrderWithClient(tx, { id: rmId }, body, actorEmail, locked);
+    const item = await assertCandidateScope(tx, itemId, supplierWhereFor(category), "UPDATE");
+    const approved = await approveWorkOrderWithClient(tx, { id: item.itemId, itemType: item.itemType }, body, actorEmail, locked);
     return ResponsePurchaseRmCandidateWorkOrderSchema.parse(approved);
   });
 };
@@ -149,14 +149,15 @@ const BULK_APPROVE_MESSAGES: Record<PurchaseRmCandidateBulkApproveCodeEnumDTO, s
   SELF_APPROVAL: "Work Order Prodev tidak boleh disetujui oleh pembuat atau pengubah terakhirnya",
 };
 type LockedWorkOrderRow = {
-  id: number; rm_id: string; month: number; year: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED";
+  id: number; item_id: string; item_type: ItemType; month: number; year: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED";
   prodev_projection_id: string | null; created_by: string | null; updated_by: string | null;
 };
 type ApprovedWorkOrderRow = LockedWorkOrderRow & { approved_by: string | null; approved_at: Date | null };
 
 /**
  * Bulk WO approval (BR2, flow.md → Bulk WO approval): one transaction, set-based, the single-row
- * lock order (RM, period, WO). A failed row is not written and does not stop the others.
+ * lock order (item, period, WO). It takes item Work Orders only (BR4); an old RM Work Order id fails as NOT_FOUND.
+ * A failed row is not written and does not stop the others.
  */
 export const approveWorkOrdersBulk = async (
   category: CandidateCategory,
@@ -170,35 +171,34 @@ export const approveWorkOrdersBulk = async (
   return prisma.$transaction(async (tx) => {
     // 0. BR18: the candidate category cannot change before commit; shared, so bulk calls run together.
     await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
-    // 1. Every sent id → its RM and period (plain read).
-    // Old rows only (BR21, N4): an item Work Order (S3b) is not a candidate until S4.
-    const found = (await tx.rMWorkOrder.findMany({ where: { id: { in: ids }, item_id: null }, select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true } })).filter(hasKey("rm_id"));
-    // Unit locks SHARED (ascending key) before the RM row locks (flow.md → Concurrency).
+    // 1. Every sent id → its item and period (plain read). Item Work Orders of the General source only (BR4).
+    const found = (await tx.rMWorkOrder.findMany({ where: { id: { in: ids }, item_id: { not: null }, source: "GENERAL" }, select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true } })).filter(hasKey("item_id"));
+    // Unit locks SHARED (ascending key) before the item row locks (flow.md → Concurrency).
     const lockedUnits = await unitsOfWorkOrders(tx, found);
     await lockUnits(tx, lockedUnits, "SHARED");
     const lockedUnitKey = new Map(found.map((row, index) => [row.id, lockedUnits[index] ? unitKeyOf(lockedUnits[index]!) : null]));
-    const rmIds = [...new Set(found.map((row) => row.rm_id))].sort();
-    // 2. RM rows FOR UPDATE in id order, as the single-row path.
-    const rms = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>(Prisma.sql`
-      SELECT id, deleted_at FROM "raw_materials" WHERE id IN (${Prisma.join(rmIds)}) ORDER BY id FOR UPDATE
+    const itemIds = [...new Set(found.map((row) => row.item_id))].sort();
+    // 2. Item rows FOR UPDATE in id order, as the single-row path.
+    const items = itemIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>(Prisma.sql`
+      SELECT id, deleted_at FROM "items" WHERE id IN (${Prisma.join(itemIds)}) ORDER BY id FOR UPDATE
     `);
-    // 3. RMs whose active preferred supplier is exactly one supplier of the route category.
-    const inScope = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ rm_id: string }>>(Prisma.sql`
-      SELECT sm.raw_material_id AS rm_id FROM "supplier_materials" sm JOIN "suppliers" s ON s.id = sm.supplier_id
-      WHERE sm.raw_material_id IN (${Prisma.join(rmIds)}) AND sm.is_preferred = true AND s.deleted_at IS NULL
-      GROUP BY sm.raw_material_id
+    // 3. Items whose active preferred supplier is exactly one supplier of the route category (BR5).
+    const inScope = itemIds.length === 0 ? [] : await tx.$queryRaw<Array<{ item_id: string }>>(Prisma.sql`
+      SELECT sm.item_id FROM "item_suppliers" sm JOIN "suppliers" s ON s.id = sm.supplier_id
+      WHERE sm.item_id IN (${Prisma.join(itemIds)}) AND sm.is_preferred = true AND s.deleted_at IS NULL
+      GROUP BY sm.item_id
       HAVING COUNT(*) = 1 AND bool_and(s.is_fragrance = ${bucket.isFragrance}
         ${bucket.source === null ? Prisma.empty : Prisma.sql`AND s.source = ${bucket.source}::"SupplierSource"`})
     `);
-    const activeRmIds = new Set(rms.filter((rm) => rm.deleted_at === null).map((rm) => rm.id));
-    const scopedRmIds = new Set(inScope.map((row) => row.rm_id).filter((rmId) => activeRmIds.has(rmId)));
-    // 4. Period rows FOR SHARE in rm_id order; 5. WO rows FOR UPDATE in id order.
-    const scoped = found.filter((row) => scopedRmIds.has(row.rm_id));
-    const finalized = await lockFinalizedWorkOrderPeriods(tx, scoped.map((row) => ({ rmId: row.rm_id, month: row.month, year: row.year })));
+    const activeItemIds = new Set(items.filter((item) => item.deleted_at === null).map((item) => item.id));
+    const scopedItemIds = new Set(inScope.map((row) => row.item_id).filter((itemId) => activeItemIds.has(itemId)));
+    // 4. Period rows FOR SHARE in item_id order; 5. WO rows FOR UPDATE in id order.
+    const scoped = found.filter((row) => scopedItemIds.has(row.item_id));
+    const finalized = await lockFinalizedItemPeriods(tx, scoped.map((row) => ({ itemId: row.item_id, month: row.month, year: row.year })));
     const scopedIds = scoped.map((row) => row.id).sort((a, b) => a - b);
     const locked = scopedIds.length === 0 ? [] : await tx.$queryRaw<LockedWorkOrderRow[]>(Prisma.sql`
-      SELECT id, rm_id, month, year, version, quantity, status, prodev_projection_id, created_by, updated_by FROM "rm_work_orders"
-      WHERE id IN (${Prisma.join(scopedIds)}) AND item_id IS NULL ORDER BY id FOR UPDATE
+      SELECT id, item_id, item_type, month, year, version, quantity, status, prodev_projection_id, created_by, updated_by FROM "rm_work_orders"
+      WHERE id IN (${Prisma.join(scopedIds)}) AND item_id IS NOT NULL AND source = 'GENERAL' ORDER BY id FOR UPDATE
     `);
     const lockedById = new Map(locked.map((row) => [row.id, row]));
     // BR25, BR30: only a DIAJUKAN unit approves; a legacy WO passes. The stage is read after the row locks.
@@ -220,7 +220,7 @@ export const approveWorkOrdersBulk = async (
     const classify = (row: { work_order_id: number; expected_version: number }): PurchaseRmCandidateBulkApproveCodeEnumDTO | null => {
       const current = lockedById.get(row.work_order_id);
       if (!current) return "NOT_FOUND";
-      if (finalized.has(workOrderPeriodKey(current.rm_id, current.month, current.year))) return "RM_PERIOD_FINALIZED";
+      if (finalized.has(workOrderPeriodKey(current.item_id, current.month, current.year))) return "RM_PERIOD_FINALIZED";
       const blocked = stageBlock(current.id);
       if (blocked) return blocked;
       if (current.version !== row.expected_version) return "STALE_RM_WORK_ORDER";
@@ -243,14 +243,14 @@ export const approveWorkOrdersBulk = async (
           version = wo.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
       FROM unnest(${writable.map((row) => row.work_order_id)}::int[], ${writable.map((row) => row.expected_version)}::int[]) AS v(id, expected_version)
       WHERE wo.id = v.id AND wo.status = 'DRAFT' AND wo.version = v.expected_version
-      RETURNING wo.id, wo.rm_id, wo.month, wo.year, wo.version, wo.quantity, wo.status, wo.approved_by, wo.approved_at
+      RETURNING wo.id, wo.item_id, wo.item_type, wo.month, wo.year, wo.version, wo.quantity, wo.status, wo.approved_by, wo.approved_at
     `);
     const approvedById = new Map(approved.map((row) => [row.id, row]));
     if (approved.length > 0) {
       await tx.rMWorkOrderChange.createMany({ data: approved.map((row) => {
         const before = lockedById.get(row.id)!;
         return {
-          rm_id: row.rm_id, month: row.month, year: row.year, work_order_id: row.id, type: "APPROVED" as const,
+          item_id: row.item_id, item_type: row.item_type, month: row.month, year: row.year, work_order_id: row.id, type: "APPROVED" as const,
           before: { quantity: before.quantity.toNumber(), status: before.status, version: before.version },
           after: {
             quantity: row.quantity.toNumber(), status: row.status, version: row.version,
@@ -279,31 +279,31 @@ export const approveWorkOrdersBulk = async (
 
 export const saveCorrection = async (
   category: CandidateCategory,
-  rmSlug: string,
+  itemId: string,
   body: RequestPurchaseRmCandidateCorrectionDTO,
   actor: RequestUser,
   actorEmail: string,
 ): Promise<ResponsePurchaseRmCandidateCorrectionDTO> => {
   assertCategoryPermission(category, "candidate-correction", actor);
   return prisma.$transaction(async (tx) => {
-    const locked = await lockUnitsOfRmPeriod(tx, rmSlug, body.month, body.year);
-    const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
-    return saveCorrectionWithClient(tx, { id: rmId }, body, actorEmail, locked);
+    const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
+    const item = await assertCandidateScope(tx, itemId, supplierWhereFor(category), "UPDATE");
+    return saveCorrectionWithClient(tx, { id: item.itemId, itemType: item.itemType }, body, actorEmail, locked);
   });
 };
 
 export const deleteCorrection = async (
   category: CandidateCategory,
-  rmSlug: string,
+  itemId: string,
   body: RequestPurchaseRmCandidateCorrectionDeleteDTO,
   actor: RequestUser,
   actorEmail: string,
 ): Promise<ResponsePurchaseRmCandidateCorrectionDeleteDTO> => {
   assertCategoryPermission(category, "candidate-correction", actor);
   await prisma.$transaction(async (tx) => {
-    const locked = await lockUnitsOfRmPeriod(tx, rmSlug, body.month, body.year);
-    const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
-    await deleteCorrectionWithClient(tx, { id: rmId }, body, actorEmail, locked);
+    const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
+    const item = await assertCandidateScope(tx, itemId, supplierWhereFor(category), "UPDATE");
+    await deleteCorrectionWithClient(tx, { id: item.itemId, itemType: item.itemType }, body, actorEmail, locked);
   });
   return { message: "Usulan koreksi dihapus" };
 };
@@ -330,64 +330,64 @@ const listCandidatesForSupplierWhere = async (
   const rowsRead = visibleIds.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
     where: {
       id: { in: visibleIds },
-      // Old rows only (BR21, N4): an item Work Order (S3b) is not a candidate until S4.
-      item_id: null,
-      rm: {
+      // BR4: item Work Orders only; an old RM Work Order (Prodev, Discontinue) is not a candidate until S9.
+      item_id: { not: null },
+      item: {
         deleted_at: null,
-        supplier_materials: {
+        suppliers: {
           some: { is_preferred: true, supplier: { deleted_at: null, ...supplierWhere } },
         },
       },
     },
     include: {
       exchange_rate_history: { select: { usd_sell: true, cny_sell: true, eur_sell: true, jpy_sell: true, fetched_at: true } },
-      rm: {
-        include: {
-          unit: true,
-          supplier_materials: {
+      item: {
+        select: {
+          id: true, sku: true, name: true, type: true,
+          unit: { select: { id: true, name: true } },
+          suppliers: {
             where: { is_preferred: true, supplier: { ...supplierWhere, deleted_at: null } },
             orderBy: { id: "asc" },
-            // DB invariant: supplier_materials_one_preferred_per_rm is a partial unique index.
+            // DB invariant: one preferred `item_suppliers` row per item (partial unique index).
             take: 1,
             select: { unit_price: true, currency: true, min_buy: true, supplier: { select: { slug: true, name: true, source: true } } },
           },
         },
       },
     },
-    orderBy: [{ rm: { name: "asc" } }, { rm: { slug: "asc" } }, { id: "asc" }],
+    orderBy: [{ item: { name: "asc" } }, { item: { sku: "asc" } }, { id: "asc" }],
     take: MAX_CANDIDATES,
   });
-  const rows = rowsRead.filter(hasKey("rm_id")).filter(hasKey("rm"));
+  const rows = rowsRead.filter(hasKey("item_id")).filter(hasKey("item"));
   // Audit #6: a Work Order stays a candidate while it has quantity left, whatever other PO exist.
   // Same batched sum as the server cap, so the remainder is what add-to-draft accepts.
   const allocatedByWorkOrder = rows.length === 0 ? new Map<number, Prisma.Decimal>() : await poService.fetchReservedByWorkOrder(prisma, rows.map((row) => row.id));
   const remainingOf = (row: (typeof rows)[number]): Prisma.Decimal =>
     Prisma.Decimal.max(0, row.quantity.sub(allocatedByWorkOrder.get(row.id) ?? 0));
   const open = rows.filter((row) => remainingOf(row).gt(0));
-  // Audit review F3: BR-1 keeps one Work Order PO per RM per month. Add to draft dates the PO today,
-  // so show which active PO of this month holds the RM; the rest goes into that PO.
-  const activePoByRm = await poService.findActivePoByRm(prisma, open.map((row) => row.rm_id), now);
+  // Audit review F3: BR-1 keeps one Work Order PO per item per month. Add to draft dates the PO in the Work Order
+  // month (BR4), so show which active PO of that same month holds the item; the rest goes into that PO.
+  const activePoByItem = await findActivePoByItem(open.map((row) => row.item_id), addToPoDefaultDate(workOrderMonthKey(month, year), now));
 
-  // BR21: a correction belongs to the General recommendation; a Prodev or Discontinue bucket has none (BR11). One
-  // batched read of the Projection labels serves every Prodev bucket of the page (N10).
-  const generalRows = open.filter((row) => row.source === "GENERAL");
-  const labels = await loadProdevProjectionLabels(prisma, open.flatMap((row) => (row.prodev_projection_id ? [row.prodev_projection_id] : [])));
-  const corrections = generalRows.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
-    where: { month, year, item_id: null, rm_id: { in: generalRows.map((row) => row.rm_id) } },
+  // BR21: a correction belongs to the General recommendation; the item Work Orders of this list are General only.
+  const corrections = open.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
+    where: { month, year, item_id: { in: open.map((row) => row.item_id) } },
   });
-  const correctionByRm = new Map(corrections.filter(hasKey("rm_id")).map((correction) => [correction.rm_id, {
+  const correctionByItem = new Map(corrections.filter(hasKey("item_id")).map((correction) => [correction.item_id, {
     quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason,
     version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
   }]));
 
   return ResponsePurchaseRmCandidateBucketSchema.array().parse(open.flatMap((row) => {
-    const preferred = row.rm.supplier_materials[0];
+    const preferred = row.item.suppliers[0];
     if (!preferred) return [];
+    // BR18, BR10: every quantity of a candidate row is in the item unit, so the line factor is 1/1.
     return [{
-      rm_slug: row.rm.slug,
-      rm_code: row.rm.barcode,
-      rm_name: row.rm.name,
-      uom: row.rm.unit?.name ?? null,
+      item: { id: row.item.id, sku: row.item.sku, name: row.item.name, type: row.item.type },
+      item_unit: row.item.unit,
+      unit: row.item.unit,
+      item_unit_ratio: { n: "1", d: "1" },
+      item_unit_qty: row.quantity.toNumber(),
       month: row.month,
       year: row.year,
       approved_qty: row.quantity.toNumber(),
@@ -397,9 +397,9 @@ const listCandidatesForSupplierWhere = async (
       work_order_quantity: row.quantity.toNumber(),
       work_order_released: releasedIds.has(row.id),
       remaining_qty: remainingOf(row).toNumber(),
-      active_po: visibleActivePo(activePoByRm.get(row.rm_id), actor),
-      work_order_source: workOrderSourceOf(row, labels),
-      correction: row.source === "GENERAL" ? correctionByRm.get(row.rm_id) ?? null : null,
+      active_po: visibleActivePo(activePoByItem.get(row.item_id), actor),
+      work_order_source: { kind: "GENERAL" as const },
+      correction: correctionByItem.get(row.item_id) ?? null,
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
@@ -419,6 +419,39 @@ const listCandidatesForSupplierWhere = async (
         : null,
     }];
   }));
+};
+
+/**
+ * BR-1 display lookup, item form of `poService.findActivePoByRm`: the reserving Work Order PO that holds each item in the
+ * calendar month of `poDate`, one batched query. A MANUAL PO never holds an item (issue #359).
+ */
+const findActivePoByItem = async (itemIds: readonly string[], poDate: Date): Promise<Map<string, poService.ActivePoForRm>> => {
+  if (itemIds.length === 0) return new Map();
+  const lines = await prisma.purchaseOrderItem.findMany({
+    where: {
+      item_id: { in: [...new Set(itemIds)] },
+      po: {
+        status: { in: [...RESERVING_PO_STATUSES] },
+        source: { not: "MANUAL" },
+        po_date: {
+          gte: new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth(), 1)),
+          lt: new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth() + 1, 1)),
+        },
+      },
+    },
+    orderBy: [{ created_at: "asc" }, { id: "asc" }],
+    select: { item_id: true, po: { select: { slug: true, po_number: true, status: true, supplier: { select: { slug: true, is_fragrance: true, source: true } } } } },
+  });
+  const result = new Map<string, poService.ActivePoForRm>();
+  for (const line of lines) {
+    if (line.item_id === null || result.has(line.item_id)) continue;
+    const { supplier } = line.po;
+    result.set(line.item_id, {
+      slug: line.po.slug, po_number: line.po.po_number, status: line.po.status, supplier_slug: supplier.slug,
+      category: derivePurchaseOrderCategory({ is_fragrance: supplier.is_fragrance, source: supplier.source }),
+    });
+  }
+  return result;
 };
 
 /**
@@ -459,33 +492,35 @@ const withSupplierDraftLock = async <T>(supplierSlug: string, requestKey: DraftR
 
 const assertCandidateScope = async (
   tx: Prisma.TransactionClient,
-  rmSlug: string,
+  itemId: string,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
   lock: "SHARE" | "UPDATE" = "SHARE",
-): Promise<{ rmId: string }> => {
-  // Work Order writers lock the RM row exclusively, matching Forecast RM.
-  const rms = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-    SELECT id FROM "raw_materials"
-    WHERE slug = ${rmSlug} AND deleted_at IS NULL
-    ${lock === "UPDATE" ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`}
-  `);
-  const rm = rms[0];
-  if (!rm) throw new ForbiddenError(forbiddenMessage);
+): Promise<{ itemId: string; itemType: ItemType }> => {
+  // Work Order writers (approve, correction) lock the item row exclusively, matching Forecast RM: `lockWritableItem`
+  // answers 404 for an unknown, trashed, or unplanned item. The read and add paths keep the candidate access denial of
+  // the RM key: an unknown or trashed item is 403 like an item outside the route bucket (no existence signal).
+  const item = lock === "UPDATE"
+    ? await lockWritableItem(tx, itemId)
+    : (await tx.$queryRaw<Array<{ id: string; type: ItemType }>>(Prisma.sql`
+        SELECT id, type FROM "items" WHERE id = ${itemId} AND deleted_at IS NULL FOR SHARE
+      `))[0];
+  if (!item) throw new ForbiddenError(forbiddenMessage);
 
-  const preferred = await tx.supplierMaterial.findMany({
-    where: { raw_material_id: rm.id, is_preferred: true, supplier: { deleted_at: null } },
+  // BR5: the bucket is the one preferred supplier of the item.
+  const preferred = await tx.itemSupplier.findMany({
+    where: { item_id: item.id, is_preferred: true, supplier: { deleted_at: null } },
     select: { supplier: { select: { is_fragrance: true, source: true } } },
   });
   if (preferred.length !== 1 || preferred[0]?.supplier.is_fragrance !== supplierWhere.is_fragrance
     || (supplierWhere.source !== undefined && preferred[0].supplier.source !== supplierWhere.source)) {
     throw new ForbiddenError(forbiddenMessage);
   }
-  return { rmId: rm.id };
+  return { itemId: item.id, itemType: item.type };
 };
 
 const assertCandidateSupplierScope = async (
   tx: Prisma.TransactionClient,
-  rmSlug: string,
+  itemId: string,
   supplierSlug: string,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
   workOrderId: number,
@@ -493,15 +528,16 @@ const assertCandidateSupplierScope = async (
   month: number,
   year: number,
 ): Promise<void> => {
-  const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhere);
-  const selected = await tx.supplierMaterial.findFirst({
-    where: { raw_material_id: rmId, supplier: { slug: supplierSlug, deleted_at: null, ...supplierWhere } },
+  await assertCandidateScope(tx, itemId, supplierWhere);
+  const selected = await tx.itemSupplier.findFirst({
+    where: { item_id: itemId, supplier: { slug: supplierSlug, deleted_at: null, ...supplierWhere } },
     select: { id: true },
   });
   if (!selected) throw new ForbiddenError(forbiddenMessage);
-  const workOrders = await tx.$queryRaw<Array<{ id: number; version: number; status: "DRAFT" | "APPROVED"; rm_id: string; month: number; year: number }>>(Prisma.sql`
-    SELECT id, version, status, rm_id, month, year FROM "rm_work_orders"
-    WHERE id = ${workOrderId} AND rm_id = ${rmId} AND month = ${month} AND year = ${year} FOR UPDATE
+  // BR4: the Work Order is an item Work Order of the General source.
+  const workOrders = await tx.$queryRaw<Array<{ id: number; version: number; status: "DRAFT" | "APPROVED"; item_id: string; month: number; year: number }>>(Prisma.sql`
+    SELECT id, version, status, item_id, month, year FROM "rm_work_orders"
+    WHERE id = ${workOrderId} AND item_id = ${itemId} AND source = 'GENERAL' AND month = ${month} AND year = ${year} FOR UPDATE
   `);
   const workOrder = workOrders[0];
   if (!workOrder || workOrder.status !== "APPROVED") throw new ForbiddenError(forbiddenMessage);
@@ -509,7 +545,7 @@ const assertCandidateSupplierScope = async (
 };
 
 const addCandidateToDraft = async (
-  rmSlug: string,
+  itemId: string,
   body: RequestPurchaseRmCandidateDraftActionDTO,
   actorEmail: string,
   actor: RequestUser,
@@ -518,12 +554,15 @@ const addCandidateToDraft = async (
 ): Promise<ResponsePurchaseOrderDTO> => {
     // The key row commits with the qty change in the draft write transaction, or not at all.
     const hooks: poService.CandidateDraftHooks = {
-      assert: (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere, body.work_order_id, body.expected_work_order_version, body.month, body.year),
+      assert: (tx) => assertCandidateSupplierScope(tx, itemId, body.supplier_slug, supplierWhere, body.work_order_id, body.expected_work_order_version, body.month, body.year),
       afterWrite: (tx, poId) => storeDraftRequest(tx, key, poId),
     };
-    // BR8: the draft currency is the link currency of (supplier, RM); one PO has one currency.
-    const link = await prisma.supplierMaterial.findFirst({
-      where: { supplier: { slug: body.supplier_slug }, raw_material: { slug: rmSlug } },
+    // BR10: the line is in the item unit; the buyer changes the unit by hand later. The item unit is the unit of `qty`.
+    const itemUnit = await prisma.item.findUnique({ where: { id: itemId }, select: { unit_id: true } });
+    if (!itemUnit) throw new NotFoundError("Item tidak ditemukan");
+    // BR8: the draft currency is the link currency of (supplier, item); one PO has one currency.
+    const link = await prisma.itemSupplier.findFirst({
+      where: { supplier: { slug: body.supplier_slug }, item_id: itemId },
       select: { currency: true },
     });
     const linkCurrency = link?.currency;
@@ -535,7 +574,7 @@ const addCandidateToDraft = async (
     // D4 (2026-10-23): a merge keeps the draft rate; the entered rate applies only to a new draft.
     // BR5: only a draft dated in the month of that same default date can take the WO.
     const draft = linkCurrency
-      ? (await findMergeDrafts(prisma, rmSlug, [{ supplier_slug: body.supplier_slug, currency: linkCurrency }], defaultPoDate)).get(body.supplier_slug) ?? null
+      ? (await findMergeDrafts(prisma, itemId, [{ supplier_slug: body.supplier_slug, currency: linkCurrency }], defaultPoDate)).get(body.supplier_slug) ?? null
       : null;
     const exchangeFields = body.currency === "IDR"
       ? {}
@@ -548,7 +587,7 @@ const addCandidateToDraft = async (
           po_date: defaultPoDate,
           currency: body.currency,
           ...exchangeFields,
-          items: [{ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price,
+          items: [{ item_id: itemId, unit_id: itemUnit.unit_id, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price,
             allocations: [{ work_order_id: body.work_order_id, allocated_qty: body.qty }] }],
         });
       return ResponsePurchaseOrderSchema.parse(await poService.createDraft(createBody, actor, hooks, actorEmail));
@@ -559,26 +598,35 @@ const addCandidateToDraft = async (
       throw new ConflictError("Mata uang draft berubah; muat ulang lalu coba lagi", "STALE_PURCHASE_ORDER_VERSION");
     }
     const currentItems = detail.items ?? [];
-    const existing = currentItems.find((item) => item.rm.slug === rmSlug);
-    const items: NonNullable<z.output<typeof RequestPurchaseOrderSchema>["items"]> = currentItems.map((item) => ({
-      item_slug: item.slug,
-      rm_slug: item.rm.slug,
-      ordered_qty: item.ordered_qty + (item.rm.slug === rmSlug ? body.qty : 0),
-      manual_qty: item.manual_qty,
-      unit_price: item.unit_price,
-      expected_delivery_date: item.expected_delivery_date,
-      notes: item.notes,
-      override_reason: item.override_reason,
-      // Replace rewrites every line, so the stored reason goes back in (AC30).
-      manual_reason: detail.item_extras?.[item.slug]?.manual_reason ?? null,
-      allocations: item.allocations.map((allocation) => ({
-        work_order_id: allocation.work_order_id,
-        allocated_qty: allocation.allocated_qty + (item.rm.slug === rmSlug && allocation.work_order_id === body.work_order_id ? body.qty : 0),
-      })).concat(item.rm.slug === rmSlug && !item.allocations.some((allocation) => allocation.work_order_id === body.work_order_id)
-        ? [{ work_order_id: body.work_order_id, allocated_qty: body.qty }]
-        : []),
-    }));
-    if (!existing) items.push({ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price, expected_delivery_date: null, notes: null, override_reason: null,
+    // BR7, BR10: the candidate goes into the line of this item in the item unit (`qty` is in the item unit); another
+    // unit of the same item is a line of its own, so a draft with 3 ROLL takes the candidate as a PCS line.
+    const isCandidateLine = (item: (typeof currentItems)[number]): boolean => item.item?.id === itemId && item.unit?.id === itemUnit.unit_id;
+    const existing = currentItems.find(isCandidateLine);
+    const items: NonNullable<z.output<typeof RequestPurchaseOrderSchema>["items"]> = currentItems.map((item) => {
+      // An item draft holds item lines only (`findMergeDrafts` skips a draft with an old line).
+      if (!item.item || !item.unit) throw new ConflictError("Draft memuat baris lama; muat ulang lalu coba lagi", "STALE_PURCHASE_ORDER_VERSION");
+      const own = isCandidateLine(item);
+      return {
+        item_slug: item.slug,
+        item_id: item.item.id,
+        unit_id: item.unit.id,
+        ordered_qty: item.ordered_qty + (own ? body.qty : 0),
+        manual_qty: item.manual_qty,
+        unit_price: item.unit_price,
+        expected_delivery_date: item.expected_delivery_date,
+        notes: item.notes,
+        override_reason: item.override_reason,
+        // Replace rewrites every line, so the stored reason goes back in (AC30).
+        manual_reason: detail.item_extras?.[item.slug]?.manual_reason ?? null,
+        allocations: item.allocations.map((allocation) => ({
+          work_order_id: allocation.work_order_id,
+          allocated_qty: allocation.allocated_qty + (own && allocation.work_order_id === body.work_order_id ? body.qty : 0),
+        })).concat(own && !item.allocations.some((allocation) => allocation.work_order_id === body.work_order_id)
+          ? [{ work_order_id: body.work_order_id, allocated_qty: body.qty }]
+          : []),
+      };
+    });
+    if (!existing) items.push({ item_id: itemId, unit_id: itemUnit.unit_id, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price, expected_delivery_date: null, notes: null, override_reason: null,
       allocations: [{ work_order_id: body.work_order_id, allocated_qty: body.qty }] });
 
     const replaceBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, currency: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, expected_version: true, charges: true, payment_terms: true, items: true })

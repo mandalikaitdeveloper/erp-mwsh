@@ -11,13 +11,15 @@ import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { completeDraftForGate } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T17 (amendment 2026-11-22, S11, T08): POST /:slug/request-correction replays by idempotency_key.
 // The scope is the PO, the action, and the actor; a replay returns the first response and writes nothing.
 
 const RUN = Date.now().toString(36).slice(-6);
-const RM_ID = `rm-pci-${RUN}`;
+const fixture = poItemFixture(`PCI${RUN}-`);
+let rm: PoItemRef;
 const CODE = `PCI${RUN}`;
 const ACTOR = "pci-staff@test.local";
 const APPROVER = "pci-approver@test.local";
@@ -38,7 +40,6 @@ let approveToken = "";
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
@@ -48,9 +49,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: CODE } });
     await prisma.warehouse.deleteMany({ where: { slug: `pci-${RUN}` } });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, APPROVER] } } });
@@ -69,10 +68,9 @@ beforeEach(async () => {
     await cleanup();
     (env as { PURCHASE_PO_APPROVAL_ENABLED: boolean }).PURCHASE_PO_APPROVAL_ENABLED = true;
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `pci-${RUN}`, name: `PCI ${RUN}`, source: "LOCAL", currency: "IDR" } });
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
-    await releaseUnitsOf([workOrderId]);
+    rm = await fixture.createItem(`PCI${RUN}-RM`);
+    await fixture.linkSupplier(rm.id, supplier.id, 1000);
+    workOrderId = (await fixture.createWorkOrder(rm.id, BUSINESS_MONTH, BUSINESS_YEAR, 100)).id;
     await prisma.warehouse.create({ data: { slug: `pci-${RUN}`, name: `PCI ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
 });
 afterEach(cleanup);
@@ -82,7 +80,7 @@ afterAll(() => { setSystemTime(); });
 async function pendingPo(): Promise<string> {
     const created = await createDraft({
         supplier_slug: `pci-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `pci-${RUN}`,
-        items: [{ rm_slug: RM_ID, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
+        items: [{ item_id: rm.id, unit_id: rm.unitId, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
     }, system, undefined, ACTOR);
     await completeDraftForGate(created.slug);
     const res = await app.request(`/api/app/purchase/po/${created.slug}/submit`, {
@@ -158,7 +156,9 @@ describe("request correction idempotency (S11, T08)", () => {
         const key = crypto.randomUUID();
         await post(slug, { expected_version: 2, reason: "Perlu revisi", idempotency_key: key });
 
-        const res = await post(slug, { expected_version: 2, reason: "Perlu revisi", idempotency_key: key, corrections: [{ scope: "PO_ITEM", rm_slug: RM_ID, field: "ordered_qty", suggested_value: 50 }] });
+        const line = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } }, select: { slug: true } });
+
+        const res = await post(slug, { expected_version: 2, reason: "Perlu revisi", idempotency_key: key, corrections: [{ scope: "PO_ITEM", po_item_slug: line.slug, field: "ordered_qty", suggested_value: 50 }] });
 
         expect(res.status).toBe(409);
         expect(await res.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });

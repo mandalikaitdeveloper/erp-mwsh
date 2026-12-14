@@ -21,6 +21,7 @@ import {
     seedRejectScenario,
     type RejectScenario,
 } from "./reject-followup.fixture.js";
+import { cleanupItemQcPos, seedItemRejectScenario } from "./po-item-qc.fixture.js";
 
 // bun test --serial src/test/purchase/po/po.reject-followup.test.ts
 // Receipt flow T6: the REJECT follow-up command (AC8–AC10, AC21, AB3, T07, T08) and the PO detail rows.
@@ -38,12 +39,16 @@ beforeAll(async () => {
     tokens.system = await token([], true, TEST_STAFF_ID, "system@test.local");
 });
 
-beforeEach(cleanupRejectFollowup);
-afterEach(cleanupRejectFollowup);
+const cleanupAll = async (): Promise<void> => {
+    await cleanupRejectFollowup();
+    await cleanupItemQcPos();
+};
+beforeEach(cleanupAll);
+afterEach(cleanupAll);
 
 const num = (value: { toNumber: () => number }) => value.toNumber();
 const json = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
-const post = (t: string | null, scenario: RejectScenario, payload: Record<string, unknown>) =>
+const post = (t: string | null, scenario: Pick<RejectScenario, "followupSlug"> & { po: { po_slug: string } }, payload: Record<string, unknown>) =>
     app.request(`${PO_BASE}/${scenario.po.po_slug}/reject-followups/${scenario.followupSlug}`, {
         method: "POST",
         headers: t === null ? { "content-type": "application/json" } : json(t),
@@ -52,6 +57,11 @@ const post = (t: string | null, scenario: RejectScenario, payload: Record<string
 const errorBody = async (response: Response) => await response.json() as { code?: string; message?: string };
 const dataOf = async <T>(response: Response): Promise<T> => (await response.json() as { data: T }).data;
 
+// The three tests that read the PO detail (AC8 "the PO detail lists the follow-up as DONE", and the two
+// `viewer_can_follow_up` tests of AC10 and AC21) run on an ITEM PO (BR3: an old PO is not shown). Its receipt, lot, count,
+// decision, and follow-up rows are inserted directly (`seedItemRejectScenario`): the QC writes of an item line are S4-2.
+const itemVersionOf = async (po: { po_id: string }): Promise<number> =>
+    (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } })).version;
 describe("AC8: REPLACE raises Open by the rejected quantity", () => {
     test("picking 'minta pengganti' gives Diterima 550, Open 450, a quantity correction, no PO change row, and one version bump", async () => {
         const scenario = await seedRejectScenario();
@@ -84,8 +94,8 @@ describe("AC8: REPLACE raises Open by the rejected quantity", () => {
     });
 
     test("the PO detail lists the follow-up as DONE and still parses its timeline", async () => {
-        const scenario = await seedRejectScenario();
-        await post(tokens.buyer, scenario, followupBody(await poVersionOf(scenario.po)));
+        const scenario = await seedItemRejectScenario(DECIDER);
+        await post(tokens.buyer, scenario, followupBody(await itemVersionOf(scenario.po)));
 
         const po = await detail(scenario.po.po_slug, BUYER);
 
@@ -148,7 +158,7 @@ describe("AC10 and AC21: who may follow up", () => {
     });
 
     test("viewer_can_follow_up: false for the decider, true for another order-key holder, false without the key", async () => {
-        const scenario = await seedRejectScenario();
+        const scenario = await seedItemRejectScenario(DECIDER);
 
         const forDecider = (await detail(scenario.po.po_slug, DECIDER)).reject_followups![0]!;
         const forBuyer = (await detail(scenario.po.po_slug, BUYER)).reject_followups![0]!;
@@ -159,11 +169,17 @@ describe("AC10 and AC21: who may follow up", () => {
     });
 
     test("viewer_can_follow_up is false for DONE and VOIDED rows", async () => {
-        const done = await seedRejectScenario();
-        await post(tokens.buyer, done, followupBody(await poVersionOf(done.po), { outcome: "CLOSE_SHORT" }));
+        const done = await seedItemRejectScenario(DECIDER);
+        await post(tokens.buyer, done, followupBody(await itemVersionOf(done.po), { outcome: "CLOSE_SHORT" }));
         expect((await detail(done.po.po_slug, BUYER)).reject_followups![0]).toMatchObject({ status: "DONE", viewer_can_follow_up: false });
 
-        await correctDecision(done.incomingSlug);
+        // The DECISION correction write is S4-2: the row it leaves (a correction and a VOIDED follow-up) is inserted, and
+        // the PO detail reader is asserted on it.
+        const correction = await prisma.qCIncomingCorrection.create({ data: {
+            slug: `piqc-corr-${done.followupSlug}`.slice(0, 120), incoming_id: done.incomingId, kind: "DECISION", decision_id: done.decisionId, reason: "Salah putusan",
+            occurred_on: new Date(), created_by: DECIDER.email, created_by_id: DECIDER.id,
+        } });
+        await prisma.purchaseRejectFollowup.update({ where: { slug: done.followupSlug }, data: { status: "VOIDED", voided_by: DECIDER.email, voided_at: new Date(), voided_by_correction_id: correction.id } });
         expect((await detail(done.po.po_slug, BUYER)).reject_followups![0]).toMatchObject({
             status: "VOIDED", viewer_can_follow_up: false, voided_by: DECIDER.email, voided_reason: "Salah putusan",
         });

@@ -7,14 +7,16 @@ import { approvePurchaseOrderData as approvePurchaseOrder, completeDraftForGate,
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T6: the completeness gate at submit and approve (BR5, BR6, BR10), its error order, and the
 // 409 status code (D12). AC6, AC7, AC12, AC19, AC27, AC35, AC39, AC40, AC42, AB3, AB4.
 
 const RUN = Date.now().toString(36).slice(-6);
-const RM_A = `rm-gta-${RUN}`;
-const RM_B = `rm-gtb-${RUN}`;
+const fixture = poItemFixture(`GT${RUN}-`);
+let RM_A: PoItemRef;
+let RM_B: PoItemRef;
 const ACTOR = "gate@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
 // CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
@@ -30,7 +32,6 @@ let supplierId = 0;
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: `GT${RUN}` } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: [RM_A, RM_B] } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: { in: poIds } } } });
@@ -38,9 +39,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: [RM_A, RM_B] } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_A, RM_B] } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_A, RM_B] } } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: `GT${RUN}` } });
     await prisma.warehouse.deleteMany({ where: { slug: `gt-${RUN}` } });
 }
@@ -53,20 +52,18 @@ beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: `GT${RUN}`, slug: `gt-${RUN}`, name: `GT ${RUN}`, source: "LOCAL", currency: "IDR" } });
     supplierId = supplier.id;
-    for (const id of [RM_A, RM_B]) {
-        await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: id, is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    }
+    RM_A = await fixture.createItem(`GT${RUN}-A`);
+    RM_B = await fixture.createItem(`GT${RUN}-B`);
+    for (const item of [RM_A, RM_B]) await fixture.linkSupplier(item.id, supplierId, 1000);
     // BR2 (T7): a Work Order-backed PO keeps the WO month, so the fixture WO follows the fixture PO date.
-    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
-    await releaseUnitsOf([wo.id]);
+    const wo = await fixture.createWorkOrder(RM_A.id, BUSINESS_MONTH, BUSINESS_YEAR, 100);
     workOrderId = wo.id;
     await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
 });
 afterEach(cleanup);
 
 const woLine = (qty: number, manual = 0, reason?: string) => ({
-    rm_slug: RM_A, ordered_qty: qty + manual, manual_qty: manual, unit_price: 1000,
+    item_id: RM_A.id, unit_id: RM_A.unitId, ordered_qty: qty + manual, manual_qty: manual, unit_price: 1000,
     ...(reason ? { manual_reason: reason } : {}),
     allocations: [{ work_order_id: workOrderId, allocated_qty: qty }],
 });
@@ -125,10 +122,9 @@ describe("completeness gate at submit", () => {
             await cleanup();
             await prisma.supplier.create({ data: { code: `GT${RUN}`, slug: `gt-${RUN}`, name: `GT ${RUN}`, source: "LOCAL", currency: "IDR" } }).then(async (supplier) => {
                 supplierId = supplier.id;
-                await prisma.rawMaterial.create({ data: { id: RM_A, slug: RM_A, barcode: RM_A, name: RM_A, is_others: false } });
-                await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-                workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
-                await releaseUnitsOf([workOrderId]);
+                RM_A = await fixture.createItem(`GT${RUN}-A`);
+                await fixture.linkSupplier(RM_A.id, supplierId, 1000);
+                workOrderId = (await fixture.createWorkOrder(RM_A.id, BUSINESS_MONTH, BUSINESS_YEAR, 100)).id;
                 await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
             });
         }
@@ -152,13 +148,13 @@ describe("completeness gate at submit", () => {
         expect((await submit(rest.slug)).status).toBe("PENDING_APPROVAL");
     });
 
-    test("AC39: a deactivated RM is listed as items[<slug>].rm", async () => {
-        const draft = await draftOf([{ rm_slug: RM_B, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok", unit_price: 1000, allocations: [] }]);
+    test("AC39: a deactivated item is listed as items[<slug>].item", async () => {
+        const draft = await draftOf([{ item_id: RM_B.id, unit_id: RM_B.unitId, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok", unit_price: 1000, allocations: [] }]);
         await completeDraftForGate(draft.slug);
-        await prisma.rawMaterial.update({ where: { id: RM_B }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: RM_B.id }, data: { deleted_at: new Date() } });
         const slug = (await detail(draft.slug, system)).items?.[0]?.slug;
 
-        expect(await missingOf(submit(draft.slug))).toEqual([`items[${slug}].rm`]);
+        expect(await missingOf(submit(draft.slug))).toEqual([`items[${slug}].item`]);
     });
 
     test("AC40 (BR7): a destination warehouse in trash on an old PO is not listed; the gate has no destination key", async () => {
@@ -193,16 +189,15 @@ describe("completeness gate at submit", () => {
 describe("item keys and the route (AC35, AB3)", () => {
     // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
     test("AC35: only the line with a zero price is named, by its slug", async () => {
-        const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_B, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 50, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
-        await releaseUnitsOf([woB.id]);
+        const woB = await fixture.createWorkOrder(RM_B.id, BUSINESS_MONTH, BUSINESS_YEAR, 50);
         const draft = await draftOf([
             woLine(80),
-            { rm_slug: RM_B, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: woB.id, allocated_qty: 40 }] },
+            { item_id: RM_B.id, unit_id: RM_B.unitId, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: woB.id, allocated_qty: 40 }] },
         ]);
         await completeDraftForGate(draft.slug);
-        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, select: { slug: true, rm_id: true } });
-        const lineA = items.find((item) => item.rm_id === RM_A);
-        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug }, rm_id: RM_A }, data: { manual_reason: null, unit_price: 0 } });
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, select: { slug: true, item_id: true } });
+        const lineA = items.find((item) => item.item_id === RM_A.id);
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug }, item_id: RM_A.id }, data: { manual_reason: null, unit_price: 0 } });
 
         expect(lineA).toBeDefined();
         expect(await missingOf(submit(draft.slug))).toEqual(["items"]);

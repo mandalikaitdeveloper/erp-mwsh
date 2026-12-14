@@ -55,6 +55,14 @@ const rethrowMapped = (error: unknown): never => {
     throw mapPaymentGuardError(error);
 };
 
+/**
+ * BR3 (N9): a PO with an old `rm_id` line is not found, like a PO that does not exist. It runs after the PO row lock, inside
+ * the transaction, so it sees the lines that the lock protects.
+ */
+const assertItemPo = async (tx: Prisma.TransactionClient, poId: string): Promise<void> => {
+    if ((await tx.purchaseOrderItem.count({ where: { po_id: poId, item_id: null } })) > 0) throw new NotFoundError("Purchase Order tidak ditemukan");
+};
+
 const isoDay = (value: Date): string => value.toISOString().slice(0, 10);
 
 const manualPaymentOrder = (left: AllocationPaymentInput, right: AllocationPaymentInput): number => {
@@ -106,6 +114,7 @@ export const recordPurchaseOrderPayment = async (
     await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "pay");
+        await assertItemPo(tx, po.id);
         const amount = new Prisma.Decimal(body.amount);
         // The business day is the Asia/Jakarta day of the input (BE-SEC-02); a date-only input keeps its day.
         const paidOn = jakartaDay(body.paid_on);
@@ -197,6 +206,7 @@ export const cancelPurchaseOrderPayment = async (
     await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "pay");
+        await assertItemPo(tx, po.id);
         const requestHash = hashRequest({ note: body.note, expected_version: body.expected_version });
         const payment = await tx.purchaseOrderPayment.findFirst({ where: { slug: paymentSlug, po_id: po.id } });
         // The replay is checked before the PO status and the version: the first cancel moved both (AB2).

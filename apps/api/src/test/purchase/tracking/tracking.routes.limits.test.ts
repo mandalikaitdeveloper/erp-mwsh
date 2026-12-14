@@ -6,7 +6,8 @@ import { logger } from "../../../lib/logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
-import { cleanupTracking, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+// `seedTrackingPo` seeds an old-row PO: the shipment save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO).
+import { cleanupTracking, day, seedItemTrackingPo, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.routes.limits.test.ts
@@ -197,7 +198,9 @@ describe("request log omits tracking mutation bodies (S03)", () => {
             headers: { Authorization: `Bearer ${tokens.writer}`, "content-type": form.type, "content-length": String(form.bytes.byteLength) },
             body: form.bytes,
         });
-        const lifecycle = await app.request(`${BASE}/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, {
+        // The production save runs on a completed item PO (BR3 hides an old-row PO from it): 409, a first record is a new entry.
+        const itemPo = await seedItemTrackingPo({ quantities: [100], status: "RECEIVED" });
+        const lifecycle = await app.request(`${BASE}/${itemPo.po_slug}/items/${itemPo.po_item_slugs[0]}/production`, {
             method: "PUT", ...declared(headers(tokens.writer), { idempotency_key: key(), expected_revision: 0, stage: "WAITING", blocker_note: secret, reason: secret }),
         });
         const anonymous = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, {
@@ -211,7 +214,7 @@ describe("request log omits tracking mutation bodies (S03)", () => {
         const entries = ([...warn.mock.calls] as unknown[][]).map((call) => call[1] as Record<string, unknown>);
         const expected = [
             { method: "POST", path: `${BASE}/${po.po_slug}/shipments`, status: 422 },
-            { method: "PUT", path: `${BASE}/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, status: 409 },
+            { method: "PUT", path: `${BASE}/${itemPo.po_slug}/items/${itemPo.po_item_slugs[0]}/production`, status: 409 },
             { method: "PATCH", path: `${BASE}/${po.po_slug}/shipments/${shipment.slug}`, status: 401 },
         ];
         for (const want of expected) {

@@ -49,7 +49,7 @@ beforeAll(async () => {
     await cleanup();
     await flushRedis();
     auth = (await createIntegrationClientWithKey({ code: "fgpage" })).authHeader;
-    wrongScope = (await createIntegrationClientWithKey({ code: "fgpage-wrong", scopes: ["integration:purchase-order:local:read"] })).authHeader;
+    wrongScope = (await createIntegrationClientWithKey({ code: "fgpage-wrong", scopes: ["integration:warehouse:read"] })).authHeader;
 
     const [catA, catB, size1, size2, unit] = await Promise.all([
         prisma.finishGoodCategory.create({ data: { slug: CAT_A, name: "ITPG Cat A" } }),

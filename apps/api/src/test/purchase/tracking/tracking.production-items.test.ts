@@ -15,7 +15,7 @@ import {
     day,
     seedProduction,
     seedShipment,
-    seedTrackingPo,
+    seedItemTrackingPo as seedTrackingPo,
     trackingActor,
 } from "./tracking.fixture.js";
 

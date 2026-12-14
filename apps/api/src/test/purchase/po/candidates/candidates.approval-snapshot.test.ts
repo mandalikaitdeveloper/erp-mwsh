@@ -3,7 +3,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { approveWorkOrder, approveWorkOrdersBulk } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { PERIOD, cleanupSignOff, createRm, createSigner, createWorkOrder, deleteSignature, submitUnitsOf, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { PERIOD, cleanupSignOff, createItemRm, createSigner, createWorkOrder, deleteSignature, submitUnitsOf, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, endActAs, postJson,
 } from "../../../forecast/sign-off/sign-off.route-helpers.js";
@@ -30,7 +30,8 @@ afterEach(() => endActAs(pair.actor));
 afterAll(cleanup);
 
 async function localWorkOrder(key: string) {
-  const rm = await createRm(key, "FP_LOCAL");
+  // S4-1 (BR4): Kandidat WO takes item Work Orders; the paths name the item by id.
+  const rm = await createItemRm(key, "FP_LOCAL");
   const wo = await createWorkOrder(rm.id, 100);
   // BR25: only a DIAJUKAN unit approves. Each new WO re-signs the unit, so the maker row never goes stale.
   await submitUnitsOf([wo.id]);
@@ -43,7 +44,7 @@ describe("single approval (BR11)", () => {
   test("stores the approver signature id and name, and the change row after holds the signature id", async () => {
     const { rm, wo } = await localWorkOrder("S1");
 
-    await approveWorkOrder("LOCAL", rm.slug, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem(approverC.email), approverC.email);
+    await approveWorkOrder("LOCAL", rm.id, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem(approverC.email), approverC.email);
 
     expect(await stored(wo.id)).toMatchObject({ status: "APPROVED", approved_by: approverC.email, approved_by_name: approverC.name, approved_signature_id: approverC.signatureId });
     expect((await approvedChange(wo.id)).after).toMatchObject({ approved_by: approverC.email, approved_signature_id: approverC.signatureId });
@@ -52,7 +53,7 @@ describe("single approval (BR11)", () => {
   test("AC20: an approver without an active signature approves; the row stores the name and no signature id", async () => {
     const { rm, wo } = await localWorkOrder("S2");
 
-    await approveWorkOrder("LOCAL", rm.slug, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem(approverD.email), approverD.email);
+    await approveWorkOrder("LOCAL", rm.id, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem(approverD.email), approverD.email);
 
     expect(await stored(wo.id)).toMatchObject({ status: "APPROVED", approved_by_name: approverD.name, approved_signature_id: null });
     expect((await approvedChange(wo.id)).after).toMatchObject({ approved_signature_id: null });
@@ -63,7 +64,7 @@ describe("single approval (BR11)", () => {
     await prisma.account.create({ data: { email: "nouser@wosg.test", password: "x", status: "ACTIVE", role_id: role.id } });
     const { rm, wo } = await localWorkOrder("S3");
 
-    await approveWorkOrder("LOCAL", rm.slug, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem("nouser@wosg.test"), "nouser@wosg.test");
+    await approveWorkOrder("LOCAL", rm.id, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem("nouser@wosg.test"), "nouser@wosg.test");
 
     expect(await stored(wo.id)).toMatchObject({ approved_by_name: "nouser@wosg.test", approved_signature_id: null });
   });
@@ -72,7 +73,7 @@ describe("single approval (BR11)", () => {
     const { rm, wo } = await localWorkOrder("S4");
     const rowsBefore = await prisma.recommendationSignOff.count();
 
-    await approveWorkOrder("LOCAL", rm.slug, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem(approverC.email), approverC.email);
+    await approveWorkOrder("LOCAL", rm.id, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem(approverC.email), approverC.email);
 
     expect((await stored(wo.id)).status).toBe("APPROVED");
     expect(await prisma.recommendationSignOff.count()).toBe(rowsBefore);
@@ -80,7 +81,7 @@ describe("single approval (BR11)", () => {
 
   test("AC8 (store): the snapshot id stays after the signature is deleted", async () => {
     const { rm, wo } = await localWorkOrder("S5");
-    await approveWorkOrder("LOCAL", rm.slug, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem(approverC.email), approverC.email);
+    await approveWorkOrder("LOCAL", rm.id, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem(approverC.email), approverC.email);
 
     await deleteSignature(approverC);
 
@@ -127,7 +128,7 @@ describe("AC27 and BR16: act-as approval", () => {
     const { rm, wo } = await localWorkOrder("A1");
 
     const res = await postJson(
-      `/api/app/purchase/po/candidates/general/local/${rm.slug}/work-order/approve`,
+      `/api/app/purchase/po/candidates/general/local/${rm.id}/work-order/approve`,
       { work_order_id: wo.id, expected_version: wo.version, ...PERIOD },
       await actAsTokenFor(pair.actor, pair.target, [LOCAL_APPROVE]),
     );

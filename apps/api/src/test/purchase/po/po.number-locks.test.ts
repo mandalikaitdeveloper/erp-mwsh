@@ -8,8 +8,9 @@ import { amendPurchaseOrder } from "../../../modules/application/purchase/po/ame
 import { approvePurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { lockPurchaseOrderNumberSequence } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // po-number-format T8 (D13, D14, T07): held-lock races of the number write (data.md → Locks).
 // AB3 (manual value and approval, both orders), AB10 (amend and approve that share a work order),
@@ -33,14 +34,15 @@ const workOrders = { nov: 0, dec: 0 };
 let warehouseSlug = "";
 
 const isoDate = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
-const rmOf = (key: string): string => `${PREFIX}rm-${key}`;
+const fixture = poItemFixture(PREFIX);
+const items = new Map<string, PoItemRef>();
+const itemOf = (key: string): PoItemRef => items.get(key) ?? { id: "", sku: "", unitId: 0 };
 const setFragrancePrefix = (prefix: string): void => {
     (env as { PURCHASE_FRAGRANCE_PO_PREFIX: string }).PURCHASE_FRAGRANCE_PO_PREFIX = prefix;
 };
 
 async function cleanup(): Promise<void> {
     const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -49,9 +51,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     await prisma.warehouse.deleteMany({ where: { slug: `${PREFIX}wh` } });
     // CODE be r1 BC-2: the amend logs under the audit identity of the actor (ACTOR), not the actor email argument.
@@ -73,20 +73,17 @@ beforeEach(async () => {
     await supplier("FRAGRANCE_A", "IMPORT", true, "fa");
     await supplier("FRAGRANCE_B", "IMPORT", true, "fb");
     const material = async (key: string, preferred: SupplierKey, others: SupplierKey[] = []): Promise<void> => {
-        await prisma.rawMaterial.create({ data: { id: rmOf(key), slug: rmOf(key), barcode: rmOf(key), name: rmOf(key), is_others: false } });
-        for (const owner of [preferred, ...others]) {
-            await prisma.supplierMaterial.create({ data: { supplier_id: suppliers.get(owner)?.id ?? 0, currency: "IDR", raw_material_id: rmOf(key), unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: owner === preferred } });
-        }
+        const item = await fixture.createItem(`${PREFIX}RM-${key}`);
+        items.set(key, item);
+        // The preferred supplier links first: an item with rows needs exactly one preferred row.
+        for (const owner of [preferred, ...others]) await fixture.linkSupplier(item.id, suppliers.get(owner)?.id ?? 0, 1000);
     };
     await material("local", "APPROVE_LOCAL");
     await material("nov", "FRAGRANCE_A");
     await material("dec", "FRAGRANCE_A", ["FRAGRANCE_B"]);
-    const workOrder = async (key: string, month: number): Promise<number> => (await prisma.rMWorkOrder.create({
-        data: { rm_id: rmOf(key), month, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
-    })).id;
+    const workOrder = async (key: string, month: number): Promise<number> => (await fixture.createWorkOrder(itemOf(key).id, month, 2026, 100)).id;
     workOrders.nov = await workOrder("nov", 11);
     workOrders.dec = await workOrder("dec", 12);
-    await releaseUnitsOf([workOrders.nov, workOrders.dec]);
     warehouseSlug = (await prisma.warehouse.create({ data: { slug: `${PREFIX}wh`, name: `PNL ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } })).slug;
 });
 afterEach(async () => {
@@ -100,9 +97,9 @@ afterAll(() => {
     setSystemTime();
 });
 
-type Line = { rm_slug: string; ordered_qty: number; manual_qty: number; manual_reason?: string; unit_price: number; allocations: Array<{ work_order_id: number; allocated_qty: number }> };
-const manualLine = (key: string): Line => ({ rm_slug: rmOf(key), ordered_qty: 10, manual_qty: 10, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] });
-const woLine = (key: string, workOrderId: number, qty: number): Line => ({ rm_slug: rmOf(key), ordered_qty: qty, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: qty }] });
+type Line = { item_id: string; unit_id: number; ordered_qty: number; manual_qty: number; manual_reason?: string; unit_price: number; allocations: Array<{ work_order_id: number; allocated_qty: number }> };
+const manualLine = (key: string): Line => ({ item_id: itemOf(key).id, unit_id: itemOf(key).unitId, ordered_qty: 10, manual_qty: 10, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] });
+const woLine = (key: string, workOrderId: number, qty: number): Line => ({ item_id: itemOf(key).id, unit_id: itemOf(key).unitId, ordered_qty: qty, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: qty }] });
 
 async function pendingPo(key: SupplierKey, poDate: string, items: Line[]): Promise<{ slug: string; version: number }> {
     const draft = await createDraft({ supplier_slug: suppliers.get(key)?.slug ?? "", po_date: isoDate(poDate), destination_warehouse_slug: warehouseSlug, items } as never, system, undefined, ACTOR);
@@ -232,7 +229,7 @@ describe("AB10: an amend and an approval that share a work order cannot deadlock
         const draftA = await pendingPo("FRAGRANCE_A", "2026-11-10", [woLine("nov", workOrders.nov, 40), woLine("dec", workOrders.dec, 40)]);
         const orderedA = await approvePurchaseOrderData(draftA.slug, { expected_version: draftA.version }, approver, APPROVER);
         expect(orderedA.po_number).toBe("FOM10112026-001");
-        const decemberLine = orderedA.items?.find((item) => item.rm.slug === rmOf("dec"))?.slug ?? "";
+        const decemberLine = orderedA.items?.find((item) => item.item?.sku === itemOf("dec").sku)?.slug ?? "";
         // PO B: PENDING_APPROVAL on the December WO, dated 2026-12-03. The WO has room for both.
         const pendingB = await pendingPo("FRAGRANCE_B", "2026-12-03", [woLine("dec", workOrders.dec, 40)]);
 

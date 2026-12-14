@@ -7,13 +7,15 @@ import { amendPurchaseOrder } from "../../../modules/application/purchase/po/ame
 import type { RequestUser } from "../../../types/index.js";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { completeDraftForGate } from "./po-gate.fixture.js";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T7: flag-off publish (BR3, BR4, BR16) and decision idempotency (BR13, T08).
 // AC4, AC5, AC16, AC22, AC23, AC29 (service), AC31, AB7.
 
 const RUN = Date.now().toString(36).slice(-6);
-const RM_ID = `rm-fop-${RUN}`;
+const fixture = poItemFixture(`FOP${RUN}-`);
+let rm: PoItemRef;
 const CODE = `FOP${RUN}`;
 const CREATOR = "fop-creator@test.local";
 const SUBMITTER = "fop-submitter@test.local";
@@ -38,7 +40,6 @@ const hiddenJpy: Array<{ id: string; jpy_sell: unknown }> = [];
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
@@ -48,11 +49,9 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.purchaseOrderApprovalPolicyChange.deleteMany();
     await prisma.purchaseOrderApprovalPolicy.deleteMany();
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     await prisma.warehouse.deleteMany({ where: { slug: `fop-${RUN}` } });
     // po-number-format BR3: every test starts at the first value of its day, so an exact number is assertable.
@@ -67,10 +66,9 @@ beforeEach(async () => {
     await cleanup();
     setFlag(true);
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `fop-${RUN}`, name: `FOP ${RUN}`, source: "LOCAL", currency: "IDR" } });
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR } })).id;
-    await releaseUnitsOf([workOrderId]);
+    rm = await fixture.createItem(`FOP${RUN}-RM`);
+    await fixture.linkSupplier(rm.id, supplier.id, 1000);
+    workOrderId = (await fixture.createWorkOrder(rm.id, BUSINESS_MONTH, BUSINESS_YEAR, 100)).id;
     await prisma.warehouse.create({ data: { slug: `fop-${RUN}`, name: `FOP ${RUN}`, type: ["RAW_MATERIAL"], updated_by: CREATOR } });
 });
 afterEach(async () => {
@@ -83,7 +81,7 @@ afterEach(async () => {
 async function completeDraft(supplierSlug = `fop-${RUN}`, extra: Record<string, unknown> = {}): Promise<string> {
     const draft = await createDraft({
         supplier_slug: supplierSlug, po_date: FIXED_NOW, destination_warehouse_slug: `fop-${RUN}`,
-        items: [{ rm_slug: RM_ID, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
+        items: [{ item_id: rm.id, unit_id: rm.unitId, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
         ...extra,
     } as never, system, undefined, CREATOR);
     await completeDraftForGate(draft.slug);
@@ -141,13 +139,10 @@ describe("AC4 / AC29: submit with the flag off publishes the PO", () => {
     });
 
     test("AC19 (po-number-format AC5): the first flag-off submit dated 2026-12-04 gives ORDERED with POL20261204001", async () => {
-        const decemberWorkOrder = await prisma.rMWorkOrder.create({
-            data: { rm_id: RM_ID, month: 12, year: 2026, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR },
-        });
-        await releaseUnitsOf([decemberWorkOrder.id]);
+        const decemberWorkOrder = await fixture.createWorkOrder(rm.id, 12, 2026, 100);
         const slug = await completeDraft(`fop-${RUN}`, {
             po_date: new Date("2026-12-04T00:00:00.000Z"),
-            items: [{ rm_slug: RM_ID, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: decemberWorkOrder.id, allocated_qty: 100 }] }],
+            items: [{ item_id: rm.id, unit_id: rm.unitId, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: decemberWorkOrder.id, allocated_qty: 100 }] }],
         });
         setFlag(false);
 
@@ -209,7 +204,7 @@ describe("AC23: decision request rows for actors with UUID ids", () => {
 describe("AC31: a non-IDR draft with a negotiated rate and no master snapshot", () => {
     async function jpyDraft(): Promise<string> {
         const supplier = await prisma.supplier.create({ data: { code: `${CODE}J`, slug: `fop-${RUN}-jpy`, name: `FOP JPY ${RUN}`, source: "IMPORT", currency: "JPY" } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        await fixture.linkSupplier(rm.id, supplier.id, 1000);
         const slug = await completeDraft(supplier.slug, { exchange_rate: 105, exchange_rate_date: FIXED_NOW });
         // Serial suite: hide every JPY master rate; afterEach restores them.
         const saved = await prisma.exchangeRateHistory.findMany({ where: { jpy_sell: { not: null } }, select: { id: true, jpy_sell: true } });

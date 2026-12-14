@@ -12,6 +12,7 @@ import {
     ResponsePurchaseOrderLineSchema,
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 
 let superToken: string;
 let noPermToken: string;
@@ -28,11 +29,11 @@ let forecastOnlyToken: string;
 let importReadToken: string;
 
 const ACTOR = "po-route@test.local";
-const RM_ID = "rm-po-route-001";
-const RM_SLUG = "rm-po-route-001";
+const fixture = poItemFixture("POROUTE-");
+let rmItem: PoItemRef;
+let fragranceItem: PoItemRef;
 const SUP_SLUG = "po-route-supplier";
 const FRAGRANCE_SUP_SLUG = "po-route-fragrance-supplier";
-const FRAGRANCE_RM_ID = "rm-po-route-fragrance-001";
 const SUP_PREFIX = "PO-ROUTE-";
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -60,9 +61,9 @@ const PurchaseOrderEnvelopeSchema = z.object({
 
 const endpointAuthCases = [
     { name: "list", path: "/api/app/purchase/po", method: "GET" as const, denied: () => noPermToken },
-    { name: "create", path: "/api/app/purchase/po", method: "POST" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, destination_warehouse_slug: warehouseSlug, po_date: "2026-09-11", items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }], idempotency_key: crypto.randomUUID() }), denied: () => readToken },
+    { name: "create", path: "/api/app/purchase/po", method: "POST" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, destination_warehouse_slug: warehouseSlug, po_date: "2026-09-11", items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }], idempotency_key: crypto.randomUUID() }), denied: () => readToken },
     { name: "detail", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "GET" as const, denied: () => noPermToken },
-    { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, destination_warehouse_slug: warehouseSlug, po_date: "2026-09-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
+    { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, destination_warehouse_slug: warehouseSlug, po_date: "2026-09-11", expected_version: 1, items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
     { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "submit", path: () => `/api/app/purchase/po/po-route-detail-a/submit`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "approval-preview", path: () => `/api/app/purchase/po/po-route-detail-a/approval-preview`, method: "GET" as const, denied: () => readToken },
@@ -82,37 +83,43 @@ let warehouseSlug = "";
 
 async function cleanupPurchaseFixtures() {
     await prisma.purchaseOrderDeletionAudit.deleteMany({ where: { po_slug: { startsWith: SUP_PREFIX } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: FRAGRANCE_RM_ID } });
+    // The item rows and their supplier links go once every PO line of the two suppliers is gone (Restrict FKs).
+    const poSuppliers = { OR: [{ supplier: { slug: SUP_SLUG } }, { supplier: { slug: FRAGRANCE_SUP_SLUG } }] };
+    await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: poSuppliers } } });
+    await prisma.purchaseReceipt.deleteMany({ where: { po: poSuppliers } });
+    await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: poSuppliers } } });
+    await prisma.purchaseApproval.deleteMany({ where: { purchase_order: poSuppliers } });
+    await prisma.notification.deleteMany({ where: { po: poSuppliers } });
+    await prisma.purchaseOrderPayment.deleteMany({ where: { po: poSuppliers } });
+    await prisma.purchaseOrderChange.deleteMany({ where: { po: poSuppliers } });
+    await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: poSuppliers } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po: poSuppliers } });
+    await prisma.purchaseOrder.deleteMany({ where: poSuppliers });
+    await fixture.cleanup();
     if (supplierId) {
-        await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
+        await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
-        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
-        await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: RM_ID } });
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
+        await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });
         await prisma.supplier.delete({ where: { id: supplierId } });
         supplierId = 0;
     }
     await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202609" } } });
-    if (workOrderId) {
-        await prisma.rMWorkOrder.deleteMany({ where: { id: workOrderId } });
-        workOrderId = 0;
-    }
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    workOrderId = 0;
     await prisma.purchaseApprovalCorrection.deleteMany({
         where: { approval: { purchase_order: { supplier: { slug: FRAGRANCE_SUP_SLUG } } } },
     });
     await prisma.purchaseApproval.deleteMany({
         where: { purchase_order: { supplier: { slug: FRAGRANCE_SUP_SLUG } } },
     });
-    await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: FRAGRANCE_RM_ID } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: FRAGRANCE_SUP_SLUG } } } });
     await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: FRAGRANCE_SUP_SLUG } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: FRAGRANCE_RM_ID } });
     await prisma.supplier.deleteMany({ where: { slug: FRAGRANCE_SUP_SLUG } });
     if (warehouseId) {
         await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
@@ -131,30 +138,18 @@ beforeEach(async () => {
         data: { code: "PO-ROUTE-SUP", slug: SUP_SLUG, name: "PO Route Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR },
     });
     supplierId = supplier.id;
-    const rm = await prisma.rawMaterial.create({
-        data: { id: RM_ID, slug: RM_SLUG, barcode: "RM-PO-ROUTE", name: "RM PO Route", is_others: false, updated_by: ACTOR },
-    });
-    await prisma.supplierMaterial.create({
-        data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
-    });
+    rmItem = await fixture.createItem("POROUTE-RM");
+    await fixture.linkSupplier(rmItem.id, supplier.id, 1000);
     const warehouse = await prisma.warehouse.create({ data: { slug: `po-route-wh-${crypto.randomUUID()}`, name: "PO Route Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
     warehouseSlug = warehouse.slug;
     const fragranceSupplier = await prisma.supplier.create({
         data: { code: "PO-ROUTE-FRG", slug: FRAGRANCE_SUP_SLUG, name: "PO Route Fragrance Supplier", source: "IMPORT", currency: "USD", is_fragrance: true, updated_by: ACTOR },
     });
-    const fragranceRm = await prisma.rawMaterial.create({
-        data: { id: FRAGRANCE_RM_ID, slug: FRAGRANCE_RM_ID, barcode: "RM-PO-ROUTE-FRG", name: "RM PO Route Fragrance", is_others: false, updated_by: ACTOR },
-    });
-    await prisma.supplierMaterial.create({
-        data: { supplier_id: fragranceSupplier.id, currency: fragranceSupplier.currency, raw_material_id: fragranceRm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
-    });
-    await prisma.supplierMaterial.create({
-        data: { supplier_id: fragranceSupplier.id, currency: fragranceSupplier.currency, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false },
-    });
-    const wo = await prisma.rMWorkOrder.create({
-        data: { rm_id: RM_ID, month: 9, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
-    });
+    fragranceItem = await fixture.createItem("POROUTE-FRG");
+    await fixture.linkSupplier(fragranceItem.id, fragranceSupplier.id, 1000, fragranceSupplier.currency);
+    await fixture.linkSupplier(rmItem.id, fragranceSupplier.id, 1000, fragranceSupplier.currency);
+    const wo = await fixture.createWorkOrder(rmItem.id, 9, 2026, 100);
     workOrderId = wo.id;
 });
 afterEach(cleanupPurchaseFixtures);
@@ -253,7 +248,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 supplier_slug: SUP_SLUG,
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
+                items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
                 idempotency_key: crypto.randomUUID(),
             }),
         });
@@ -271,7 +266,7 @@ describe("purchase PO HTTP lifecycle", () => {
         po_date: "2026-09-11",
         // A create sends an idempotency key; a replace sends its expected_version instead.
         ...(expectedVersion === undefined ? { idempotency_key: crypto.randomUUID() } : { expected_version: expectedVersion }),
-        items: [{ rm_slug: RM_SLUG, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
+        items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
     });
 
     test("POST creates a draft without destination_warehouse_slug", async () => {
@@ -287,7 +282,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 supplier_slug: SUP_SLUG,
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
+                items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
                 idempotency_key: crypto.randomUUID(),
             }),
         });
@@ -301,7 +296,7 @@ describe("purchase PO HTTP lifecycle", () => {
     });
 
     const fragranceBody = (
-        rmSlugs: readonly string[],
+        refs: readonly PoItemRef[],
         expectedVersion?: number,
         poDate = "2026-09-11",
     ) => ({
@@ -313,8 +308,9 @@ describe("purchase PO HTTP lifecycle", () => {
         exchange_rate_date: "2026-09-11",
         // A create sends an idempotency key; a replace sends its expected_version instead.
         ...(expectedVersion === undefined ? { idempotency_key: crypto.randomUUID() } : { expected_version: expectedVersion }),
-        items: rmSlugs.map((rmSlug) => ({
-            rm_slug: rmSlug,
+        items: refs.map((ref) => ({
+            item_id: ref.id,
+            unit_id: ref.unitId,
             ordered_qty: 40,
             manual_qty: 40,
             unit_price: 1000,
@@ -322,11 +318,11 @@ describe("purchase PO HTTP lifecycle", () => {
         })),
     });
 
-    async function createFragranceDraft(token = fragranceCreateToken, rmSlugs: readonly string[] = [FRAGRANCE_RM_ID]) {
+    async function createFragranceDraft(token = fragranceCreateToken, refs: readonly PoItemRef[] = [fragranceItem]) {
         return app.request("/api/app/purchase/po", {
             method: "POST",
             headers: json(token),
-            body: JSON.stringify(fragranceBody(rmSlugs)),
+            body: JSON.stringify(fragranceBody(refs)),
         });
     }
 
@@ -374,7 +370,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(fragranceCreateToken),
-            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], draft.version)),
+            body: JSON.stringify(fragranceBody([fragranceItem], draft.version)),
         });
         expect(replace.status).toBe(200);
     });
@@ -384,21 +380,21 @@ describe("purchase PO HTTP lifecycle", () => {
     });
 
     test("PO-create-only token cannot create with a fragrance supplier and general RM", async () => {
-        const res = await createFragranceDraft(createToken, [RM_SLUG]);
+        const res = await createFragranceDraft(createToken, [rmItem]);
 
         expect(res.status).toBe(403);
         expect(await res.json()).toMatchObject({ message: "Permission required: purchase:po:fragrance:write" });
     });
 
     test("PO-create-only token cannot replace with a fragrance supplier and general RM", async () => {
-        const create = await createFragranceDraft(bothCreateToken, [RM_SLUG]);
+        const create = await createFragranceDraft(bothCreateToken, [rmItem]);
         expect(create.status).toBe(201);
         const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
 
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(createToken),
-            body: JSON.stringify(fragranceBody([RM_SLUG], draft.version)),
+            body: JSON.stringify(fragranceBody([rmItem], draft.version)),
         });
 
         expect(replace.status).toBe(403);
@@ -406,14 +402,14 @@ describe("purchase PO HTTP lifecycle", () => {
     });
 
     test("PO-create-only token cannot replace a draft with fragrance", async () => {
-        const create = await createFragranceDraft(bothCreateToken, [RM_SLUG]);
+        const create = await createFragranceDraft(bothCreateToken, [rmItem]);
         expect(create.status).toBe(201);
         const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
 
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(createToken),
-            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], draft.version)),
+            body: JSON.stringify(fragranceBody([fragranceItem], draft.version)),
         });
         expect(replace.status).toBe(403);
     });
@@ -421,16 +417,16 @@ describe("purchase PO HTTP lifecycle", () => {
     test("combined capability can create general, fragrance, and mixed drafts", async () => {
         const general = await app.request("/api/app/purchase/po", {
             method: "POST", headers: json(bothCreateToken),
-            body: JSON.stringify(fragranceBody([RM_SLUG], undefined, "2026-09-11")),
+            body: JSON.stringify(fragranceBody([rmItem], undefined, "2026-09-11")),
         });
         const fragrance = await app.request("/api/app/purchase/po", {
             method: "POST", headers: json(bothCreateToken),
             // BR3 (T7): a free PO accepts any month up to the current one, so the drafts share the fixture month.
-            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], undefined, "2026-09-11")),
+            body: JSON.stringify(fragranceBody([fragranceItem], undefined, "2026-09-11")),
         });
         const mixed = await app.request("/api/app/purchase/po", {
             method: "POST", headers: json(bothCreateToken),
-            body: JSON.stringify(fragranceBody([RM_SLUG, FRAGRANCE_RM_ID], undefined, "2026-09-11")),
+            body: JSON.stringify(fragranceBody([rmItem, fragranceItem], undefined, "2026-09-11")),
         });
         expect([general.status, fragrance.status, mixed.status]).toEqual([201, 201, 201]);
     });
@@ -443,18 +439,18 @@ describe("purchase PO HTTP lifecycle", () => {
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(bothCreateToken),
-            body: JSON.stringify(fragranceBody([RM_SLUG, FRAGRANCE_RM_ID], draft.version)),
+            body: JSON.stringify(fragranceBody([rmItem, fragranceItem], draft.version)),
         });
         expect(replace.status).toBe(200);
     });
 
     test("fragrance writer can create with any RM when selected Supplier is fragrance", async () => {
-        const res = await createFragranceDraft(fragranceCreateToken, [RM_SLUG]);
+        const res = await createFragranceDraft(fragranceCreateToken, [rmItem]);
         expect(res.status).toBe(201);
     });
 
     test("fragrance writer can create mixed RM lines when selected Supplier is fragrance", async () => {
-        const res = await createFragranceDraft(fragranceCreateToken, [FRAGRANCE_RM_ID, RM_SLUG]);
+        const res = await createFragranceDraft(fragranceCreateToken, [fragranceItem, rmItem]);
         expect(res.status).toBe(201);
     });
 
@@ -475,20 +471,20 @@ describe("purchase PO HTTP lifecycle", () => {
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(fragranceCreateToken),
-            body: JSON.stringify(fragranceBody([RM_SLUG], draft.version)),
+            body: JSON.stringify(fragranceBody([rmItem], draft.version)),
         });
         expect(replace.status).toBe(200);
     });
 
     test("fragrance writer can replace a mixed draft classified by its fragrance Supplier", async () => {
-        const create = await createFragranceDraft(bothCreateToken, [FRAGRANCE_RM_ID, RM_SLUG]);
+        const create = await createFragranceDraft(bothCreateToken, [fragranceItem, rmItem]);
         expect(create.status).toBe(201);
         const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
 
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(fragranceCreateToken),
-            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], draft.version)),
+            body: JSON.stringify(fragranceBody([fragranceItem], draft.version)),
         });
         expect(replace.status).toBe(200);
     });
@@ -505,7 +501,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(fragranceCreateToken),
-            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], draft.version)),
+            body: JSON.stringify(fragranceBody([fragranceItem], draft.version)),
         });
         expect(replace.status).toBe(404);
     });
@@ -534,7 +530,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 supplier_slug: SUP_SLUG,
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+                items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
                 idempotency_key: crypto.randomUUID(),
             }),
         });
@@ -549,7 +545,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 supplier_slug: SUP_SLUG,
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+                items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
                 idempotency_key: crypto.randomUUID(),
                 ...overrides,
             }),
@@ -848,7 +844,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 expected_version: current.version + 1,
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+                items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
             }),
         });
 
@@ -954,7 +950,7 @@ describe("purchase PO boundary and domain errors", () => {
                 supplier_slug: SUP_SLUG,
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+                items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
                 payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
                 idempotency_key: crypto.randomUUID(),
             }),
@@ -983,7 +979,7 @@ describe("purchase PO boundary and domain errors", () => {
                 supplier_slug: SUP_SLUG,
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
-                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+                items: [{ item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
                 idempotency_key: crypto.randomUUID(),
             }),
         });
@@ -1017,7 +1013,8 @@ describe("purchase PO boundary and domain errors", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{
-                    rm_slug: RM_SLUG,
+                    item_id: rmItem.id,
+                    unit_id: rmItem.unitId,
                     ordered_qty: 10,
                     manual_qty: 10,
                     unit_price: 900,
@@ -1031,9 +1028,11 @@ describe("purchase PO boundary and domain errors", () => {
     });
 
     test("general-only write with unclassifiable RM returns generic 403", async () => {
-        await prisma.supplierMaterial.deleteMany({
-            where: { supplier_id: supplierId, raw_material_id: RM_ID },
-        });
+        // The item keeps only its link to the fragrance supplier; an item with rows needs one preferred row.
+        await prisma.$transaction([
+            prisma.itemSupplier.deleteMany({ where: { supplier_id: supplierId, item_id: rmItem.id } }),
+            prisma.itemSupplier.updateMany({ where: { item_id: rmItem.id }, data: { is_preferred: true } }),
+        ]);
 
         const res = await app.request("/api/app/purchase/po", {
             method: "POST",
@@ -1043,7 +1042,8 @@ describe("purchase PO boundary and domain errors", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{
-                    rm_slug: RM_SLUG,
+                    item_id: rmItem.id,
+                    unit_id: rmItem.unitId,
                     ordered_qty: 40,
                     manual_qty: 40,
                     unit_price: 1000,
@@ -1066,7 +1066,8 @@ describe("purchase PO boundary and domain errors", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{
-                    rm_slug: RM_SLUG,
+                    item_id: rmItem.id,
+                    unit_id: rmItem.unitId,
                     ordered_qty: 100,
                     manual_qty: 0,
                     unit_price: 1000,
@@ -1169,7 +1170,7 @@ describe("purchase PO boundary and domain errors", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{
-                    rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                    item_id: rmItem.id, unit_id: rmItem.unitId, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
                     allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
                 }],
                 // One key per call: two separate requests, so the test still checks two drafts.

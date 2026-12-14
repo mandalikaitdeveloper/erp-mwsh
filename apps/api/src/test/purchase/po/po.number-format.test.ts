@@ -8,6 +8,7 @@ import { env } from "../../../config/env.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createDraft, list } from "../../../modules/application/purchase/po/po.service.js";
 import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { ResponsePurchaseOrderSchema, type QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { TEST_STAFF_ID } from "../../setup.js";
@@ -40,7 +41,8 @@ const SUPPLIER: Record<Category, { source: "IMPORT" | "LOCAL"; is_fragrance: boo
     FRAGRANCE: { source: "IMPORT", is_fragrance: true },
 };
 const supplierSlugOf = (category: Category): string => `pnf-${RUN}-${category.toLowerCase().replace("_", "-")}`;
-const rmOf = (category: Category): string => `rm-${supplierSlugOf(category)}`;
+const fixture = poItemFixture(`PNF${RUN}-`);
+const itemOfCategory = new Map<Category, PoItemRef>();
 const supplierIds = new Map<Category, number>();
 
 const system = (email: string): RequestUser => ({ id: "system", role: "staff", perms: [], email, is_system: true });
@@ -75,8 +77,7 @@ async function cleanupPurchaseOrders(): Promise<void> {
 }
 
 async function cleanupMasterData(): Promise<void> {
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: CATEGORIES.map(rmOf) } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: CATEGORIES.map(rmOf) } } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     await prisma.warehouse.deleteMany({ where: { slug: WAREHOUSE } });
 }
@@ -90,8 +91,9 @@ beforeAll(async () => {
             data: { code: `${CODE}${category.slice(0, 1)}${category.endsWith("_B") ? "B" : ""}`, slug: supplierSlugOf(category), name: `PNF ${category} ${RUN}`, currency: "IDR", ...SUPPLIER[category] },
         });
         supplierIds.set(category, supplier.id);
-        await prisma.rawMaterial.create({ data: { id: rmOf(category), slug: rmOf(category), barcode: rmOf(category), name: rmOf(category), is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: "IDR", raw_material_id: rmOf(category), unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+        const item = await fixture.createItem(`PNF${RUN}-${category}`);
+        itemOfCategory.set(category, item);
+        await fixture.linkSupplier(item.id, supplier.id, 1000);
     }
     await prisma.warehouse.create({ data: { slug: WAREHOUSE, name: `PNF ${RUN}`, type: ["RAW_MATERIAL"], updated_by: CREATOR } });
 });
@@ -117,7 +119,7 @@ afterAll(async () => {
 async function draftOf(category: Category, poDate: string): Promise<string> {
     const created = await createDraft({
         supplier_slug: supplierSlugOf(category), po_date: day(poDate), destination_warehouse_slug: WAREHOUSE,
-        items: [{ rm_slug: rmOf(category), ordered_qty: 10, manual_qty: 10, manual_reason: "Format nomor PO", unit_price: 1000, allocations: [] }],
+        items: [fixture.itemLine(itemOfCategory.get(category)!, { ordered_qty: 10, manual_qty: 10, manual_reason: "Format nomor PO", unit_price: 1000, allocations: [] })],
     }, system(CREATOR), undefined, CREATOR);
     await completeDraftForGate(created.slug);
     return created.slug;

@@ -27,6 +27,7 @@ import approvalRoute from "./approval/approval.route.js";
 import paymentTermRoute from "./payment-term/payment-term.route.js";
 import deletedDraftRoute from "./deleted-draft/deleted-draft.route.js";
 import settingsRoute from "./settings/settings.route.js";
+import itemOptionsRoute from "./item-options/item-options.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { requireAnyPerm } from "../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -87,6 +88,7 @@ poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurc
 poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);
 // Sub-routers mount before "/:slug" so their literal paths win (plan N2).
 poRoute.route("/", settingsRoute);
+poRoute.route("/", itemOptionsRoute);
 poRoute.route("/", deletedDraftRoute);
 poRoute.route("/", receiptRoute);
 poRoute.route("/", amendRoute);

@@ -5,15 +5,17 @@ import { cancelPurchaseOrder, createDraft, detail, list, listApprovals, replaceD
 import { deleteDraft } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
 import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T5: the new PO-level response fields (N3, simple values) and the BR12 WO locks of every
 // allocation writer on an existing PO (AC15 writer rows).
 
 const RUN = Date.now().toString(36).slice(-6);
-const RM_ID = `rm-wol-${RUN}`;
+const fixture = poItemFixture(`WOL${RUN}-`);
+let rm: PoItemRef;
 const ACTOR = "wo-locks@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
 // CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
@@ -36,10 +38,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderDeletionAudit.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: `WOL${RUN}` } });
     await prisma.warehouse.deleteMany({ where: { slug: `wol-${RUN}` } });
 }
@@ -52,10 +51,9 @@ beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: `WOL${RUN}`, slug: `wol-${RUN}`, name: `WOL ${RUN}`, source: "LOCAL", currency: "IDR" } });
     supplierId = supplier.id;
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: `RM ${RUN}`, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
-    await releaseUnitsOf([wo.id]);
+    rm = await fixture.createItem(`WOL${RUN}-RM`);
+    await fixture.linkSupplier(rm.id, supplierId, 1000);
+    const wo = await fixture.createWorkOrder(rm.id, BUSINESS_MONTH, BUSINESS_YEAR, 100);
     workOrderId = wo.id;
     const warehouse = await prisma.warehouse.create({ data: { slug: `wol-${RUN}`, name: `WOL ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
@@ -64,11 +62,11 @@ afterEach(cleanup);
 
 const woDraft = (qty = 60) => ({
     supplier_slug: `wol-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `wol-${RUN}`,
-    items: [{ rm_slug: RM_ID, ordered_qty: qty, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: qty }] }],
+    items: [fixture.itemLine(rm, { ordered_qty: qty, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: qty }] })],
 });
 const manualDraft = () => ({
     supplier_slug: `wol-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `wol-${RUN}`,
-    items: [{ rm_slug: RM_ID, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] }],
+    items: [fixture.itemLine(rm, { ordered_qty: 5, manual_qty: 5, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] })],
 });
 
 /** Hold the WO row FOR UPDATE in a separate connection; run `start`; prove it waits; release. */
