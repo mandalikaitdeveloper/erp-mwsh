@@ -49,7 +49,6 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     },
     { id: "qc-incoming", module: "qc", family: "incoming", label: "QC — Incoming", breadcrumb: ["QC", "Incoming"], prefixes: ["qc:incoming:"] },
     { id: "qc-issue", module: "qc", family: "issue", label: "QC — Goods Issue", breadcrumb: ["QC", "Goods Issue"], prefixes: ["qc:issue:"] },
-    { id: "qc-handover", module: "qc", family: "handover", label: "QC — Penyerahan RM", breadcrumb: ["QC", "Penyerahan RM"], prefixes: ["qc:handover:"] },
     { id: "qc-sampling-standard", module: "qc", family: "sampling-standard", label: "QC — Standar Sampling", breadcrumb: ["QC", "Standar Sampling"], prefixes: ["qc:sampling-standard:"] },
     { id: "master-unit", module: "master", family: "unit", label: "Master — Unit", breadcrumb: ["Master", "Unit"], prefixes: ["master:unit:"] },
     { id: "master-charge-category", module: "master", family: "charge_category", label: "Master — Jenis Biaya PO", breadcrumb: ["Master", "Jenis Biaya PO"], prefixes: ["master:charge_category:"] },

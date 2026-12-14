@@ -53,7 +53,7 @@ async function showLots(plans: QCSamplingPlanDTO[], unit = "PCS", grants: string
             version: 4, received_qty: amount, accepted_qty: amount, hold_qty: plan.plan_key ? amount : 0,
             counted_at: plan.state === "APPLICABLE" && plan.is_provisional ? null : "2026-12-05T03:00:00Z",
             good_qty: plan.plan_key ? 0 : amount, free_good_qty: 0, reject_qty: 0, allocated_good_qty: 0,
-            permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            permanent_issue_qty: 0, outstanding_loan_qty: 0,
             counts: [], decisions: [], corrections: [], sampling_plan: plan,
         };
     });

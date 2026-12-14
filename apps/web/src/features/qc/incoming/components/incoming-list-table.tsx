@@ -10,7 +10,7 @@ type Row = ResponseQCIncomingDTO;
 
 const num = (value: number, tone = "text-foreground") => <QCQty value={value} className={`block text-right text-sm font-bold ${tone}`} />;
 
-// Condition balances, Goods Issue, handover, and supplier coverage stay in separate columns (spec §12).
+// Condition balances, Goods Issue, and supplier coverage stay in separate columns (spec §12).
 export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
   rows: Row[];
   total: number;
@@ -110,7 +110,6 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
     { id: "reject", header: "REJECT", cell: ({ row }) => num(row.original.summary.reject_qty, "text-destructive") },
     { id: "issue", header: "Pemakaian", cell: ({ row }) => num(row.original.summary.permanent_issue_qty) },
     { id: "loan", header: "Pinjaman", cell: ({ row }) => num(row.original.summary.outstanding_loan_qty) },
-    { id: "handover", header: "Diserahkan", cell: ({ row }) => num(row.original.summary.handed_over_qty) },
     { id: "supplier_open", header: "Sisa Supplier", cell: ({ row }) => num(row.original.summary.supplier_open_qty, "text-info") },
   ], []);
 

@@ -19,7 +19,7 @@ import { defaultQCAttachmentTitle } from "../qc-attachment-files";
 import { AttachmentDropzone } from "./attachment-dropzone";
 
 // The form edits the title, and for owner INCOMING the document type; the hook adds expected_version and
-// idempotency_key. ISSUE and HANDOVER send no type: the server stores OTHER.
+// idempotency_key. ISSUE sends no type: the server stores OTHER.
 const TitleFormSchema = RequestQCAttachmentSchema.pick({ title: true }).required({ title: true });
 // The type has no default: the officer chooses it (ui.md → Tambah Lampiran dialog).
 const IncomingUploadFormSchema = TitleFormSchema.extend({

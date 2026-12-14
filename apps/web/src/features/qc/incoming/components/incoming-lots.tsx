@@ -199,7 +199,7 @@ export function IncomingLots({ items, direct = false }: { items: Item[]; direct?
                     <h4 className="text-sm font-semibold">{lot.lot_code}</h4>
                     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       {([[direct ? "Menunggu keputusan QC" : "HOLD", lot.hold_qty], ["GOOD", lot.good_qty], ["GOOD bebas", lot.free_good_qty], ["REJECT", lot.reject_qty],
-                        ["Teralokasi penyerahan", lot.allocated_good_qty], ["Diserahkan", lot.handed_over_qty],
+                        ["Teralokasi", lot.allocated_good_qty],
                         ["Pemakaian", lot.permanent_issue_qty], ["Pinjaman", lot.outstanding_loan_qty]] as const).map(([label, value]) => (
                         <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd><QCQty value={value} uom={item.rm.uom} /></dd></div>
                       ))}

@@ -12,7 +12,7 @@ export type EventRow = { issue_item_slug: string; expected_lot_version: number; 
 
 type LotBalance = { hold_qty: number; free_good_qty: number };
 
-// Quantity of one lot condition that a new issue can take. GOOD held by a handover document is not free.
+// Quantity of one lot condition that a new issue can take. GOOD that is allocated is not free.
 // The API rechecks the balance under lock.
 export const issueLotAvailable = (lot: LotBalance, condition: QCIssueSourceConditionDTO): number =>
   condition === "GOOD" ? lot.free_good_qty : lot.hold_qty;
