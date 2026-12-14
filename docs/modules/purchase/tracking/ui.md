@@ -406,3 +406,11 @@ Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-
 Rules of the item card (tracking `IP-BR1` to `IP-BR11`) apply per batch: at most two buttons per batch row, `ConfirmDialog` for `Batalkan Selesai`, the notices for a stale or uncertain answer, and no inline status button in CORRECTION mode. An item with one batch shows it without the header `Batch 1` noise only when the item has never been split: it shows `Batch 1 · <quantity>` always, so the first split is not a surprise. A refused `Batalkan Selesai` (PB-AC9) shows the `Alert` `Kuantitas sudah dikirim. Batal selesai ditolak.` above the cards. The total of a new batch above the net quantity shows at the field `Kuantitas`: `Total batch melebihi jumlah pesanan.`
 
 Permission matrix: as the item card change; `Tambah Batch`, the batch buttons, and `Hapus Batch` need the tracking write key and an EDIT mode PO; a completed PO (CORRECTION) allows `Ubah Progres` with the correction note only: no `Tambah Batch` and no `Hapus Batch`.
+
+## Change 2026-12-14 (implemented: batch in delivery, QA fixes)
+
+- A batch row whose `in_delivery` is true shows the pill `Sudah masuk pengiriman` and no `Batalkan Selesai` and no `Ubah Progres` (PB-BR7, user rule: production that went into a PO Delivery shipment cannot change or be undone). The server refuses the same writes with 422 `QUANTITY_ALREADY_SHIPPED`.
+- The date line of a batch lists only what exists: `Belum dimulai`, or `Mulai <date>`, `<n> hari`, `ETA <date>`, `Aktual: <start> – <finish>`.
+- PO Delivery item card: `Siap kirim <n>, sisanya menunggu produksi selesai` under `Sisa Kirim` when the shippable quantity is below the remaining quantity; `Belum ada yang siap kirim: menunggu produksi selesai` when it is 0. A shipment without a reference reads `Tanpa referensi`.
+- History titles: `Batch ditandai selesai` and `Selesai batch dibatalkan` for a batch save that sets or clears the actual finish; `check_required` reads `Perlu cek produksi: Ya → Tidak`.
+
