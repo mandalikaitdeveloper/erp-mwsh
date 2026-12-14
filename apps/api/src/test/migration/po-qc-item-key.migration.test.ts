@@ -5,7 +5,7 @@ import { env } from "../../config/env.js";
 // S4-1 migration: item key and line unit on purchase_order_items, item key on qc_incoming_items and qc_lots (ADR 0029).
 // The test builds the tables as they were before the migration in a private schema, seeds old rows,
 // applies the real migration SQL, and checks that old rows stay and the new CHECKs, keys, and FKs refuse bad rows.
-const MIGRATION = new URL("../../../prisma/migrations/20261213090000_po_qc_item_key/migration.sql", import.meta.url);
+const MIGRATION = new URL("../../../prisma/migrations/20261214130000_po_qc_item_key/migration.sql", import.meta.url);
 
 const schemaName = `test_po_qc_item_key_${process.pid}_${Date.now()}`;
 const client = new Client({ connectionString: env.DATABASE_URL });
