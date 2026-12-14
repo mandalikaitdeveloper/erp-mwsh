@@ -6,8 +6,8 @@ import { buildPurchaseOrder } from "../fixtures";
 
 // QA 2026-12-14: the history printed the enum (CORRECTION_REQUESTED, APPROVED); it says the words of the screen now.
 const approval = (decision: "PENDING" | "APPROVED" | "CORRECTION_REQUESTED", no: number) => ({
-    id: `ap-${no}`, submission_no: no, po_version: 3, submitted_by: "buyer@test.local", submitted_at: "2026-12-14T11:43:16.000Z", decision,
-    decided_by: decision === "PENDING" ? null : "approver@test.local", decided_at: decision === "PENDING" ? null : "2026-12-14T11:44:30.000Z", reason: null, created_at: "2026-12-14T11:43:16.000Z", corrections: [],
+    id: `ap-${no}`, submission_no: no, po_version: 3, submitted_by: "buyer@test.local", submitted_at: new Date("2026-12-14T11:43:16.000Z"), decision,
+    decided_by: decision === "PENDING" ? null : "approver@test.local", decided_at: decision === "PENDING" ? null : new Date("2026-12-14T11:44:30.000Z"), reason: null, created_at: new Date("2026-12-14T11:43:16.000Z"), corrections: [],
 });
 
 describe("PurchaseOrderApprovalHistory decision labels", () => {
