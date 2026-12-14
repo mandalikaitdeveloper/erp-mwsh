@@ -42,7 +42,7 @@ describe("S4-1: item candidates", () => {
 // S4-1 T33 and T34 (BR18, AC19, N8): items replace RM. Rows carry the full item field set, required since T34.
 describe("T33: candidate rows without RM fields", () => {
   const fullItemFields = {
-    item: { id: ITEM_ID, sku: "SHR-10", name: "Shrink 10", type: "RM" },
+    item: { id: ITEM_ID, sku: "SHR-10", name: "Shrink 10", type: "RM" as const },
     unit: { id: 1, name: "PCS" },
     item_unit_ratio: { n: "1", d: "1" },
     item_unit: { id: 1, name: "PCS" },
