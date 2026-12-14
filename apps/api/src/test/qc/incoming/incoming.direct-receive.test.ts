@@ -206,6 +206,18 @@ describe("BR15, BR20: old flow and whole FG quantities", () => {
         ]), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
         expect(await fgBalance(s.ktFgId, s.gudangFgA.id)).toBe(0);
     });
+
+    test("AC4 (remove-qc-handover): a Kertas Tester whose FG pair was removed is refused at Terima Fisik and posts nothing", async () => {
+        const s = await seedDirectScenario();
+        await prisma.rawMaterial.update({ where: { id: s.po.rm_ids[1]! }, data: { paired_fg_id: null } });
+
+        await expect(incomingService.receive(s.incoming.slug, receiveRequest(s, [
+            { index: 0, qty: 60 },
+            { index: 1, qty: 50 },
+        ]), SYSTEM_ACTOR)).rejects.toMatchObject({ message: "Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif" });
+        expect(await fgBalance(s.ktFgId, s.gudangFgA.id)).toBe(0);
+        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBeNull();
+    });
 });
 
 describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", () => {

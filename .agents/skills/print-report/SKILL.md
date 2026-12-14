@@ -1,6 +1,6 @@
 ---
 name: print-report
-description: 'Print and PDF output across backend and frontend — the typed table report (POST /report/print and its ALL/SELECTED request from @erp/shared/report/report.schema), src/lib/table-report.ts (row cap, selection membership), the read-only report service, the document print-data endpoint (QC handover), the print HTML builders (renderCanonicalPrintHtml, renderDocumentPrintHtml, *-print.ts such as po-print.ts), the popup flow (useActionTableReport, printTableReport, GenericReportActions, useTableReportSelection), and the grayscale print rule DS-P01. Use when you add or change a print button, a report endpoint, a print layout, a signature block, or a selected-rows report, or when the user says "cetak", "print PDF", "laporan cetak", "cetak terpilih", "tanda tangan di print", "print popup diblokir", "kolom cetak". For the CSV half of a report, also load export-csv.'
+description: 'Print and PDF output across backend and frontend — the typed table report (POST /report/print and its ALL/SELECTED request from @erp/shared/report/report.schema), src/lib/table-report.ts (row cap, selection membership), the read-only report service, the document print-data endpoint, the print HTML builders (renderCanonicalPrintHtml, renderDocumentPrintHtml, *-print.ts such as po-print.ts), the popup flow (useActionTableReport, printTableReport, GenericReportActions, useTableReportSelection), and the grayscale print rule DS-P01. Use when you add or change a print button, a report endpoint, a print layout, a signature block, or a selected-rows report, or when the user says "cetak", "print PDF", "laporan cetak", "cetak terpilih", "tanda tangan di print", "print popup diblokir", "kolom cetak". For the CSV half of a report, also load export-csv.'
 ---
 
 # Print and Report Output
@@ -27,7 +27,7 @@ Two shapes exist:
 Use this skill for:
 - a new dataset in the table report contract (`docs/modules/table-reports.md`);
 - a new or changed print layout, header, column set, or signature block;
-- a document print (PO, QC handover, a new document type);
+- a document print (PO, warehouse transfer, a new document type);
 - a selected-rows action ("Cetak terpilih").
 
 Do not use it for:
@@ -46,8 +46,8 @@ endpoint, permission, or shared schema changes.
 
 | Item | Source | Notes |
 |---|---|---|
-| Document print data | `Response<X>PrintDataSchema` in the module's shared schema | Example: `ResponseQCHandoverPrintDataSchema` |
-| Print permission key | `packages/shared/src/rbac/permissions.ts` | A document print uses a dedicated `*:print` key (`qc:handover:print`) |
+| Document print data | `Response<X>PrintDataSchema` in the module's shared schema | No module has one now; the QC handover held the only example and was removed (2026-12-14) |
+| Print permission key | `packages/shared/src/rbac/permissions.ts` | A document print uses a dedicated `*:print` key |
 
 ## 3. Backend (print only)
 

@@ -38,7 +38,7 @@ export const wireIncoming = {
         allocated_good_qty: 0,
         permanent_issue_qty: 0,
         outstanding_loan_qty: 0,
-        handed_over_qty: 0,
+       
         supplier_open_qty: 0,
         lot_count: 1,
         counted_lot_count: 0,
@@ -97,56 +97,6 @@ export const wireIssue = {
         },
     ],
     replayed: false,
-};
-
-export const wireHandover = {
-    slug: "hdo-1",
-    handover_number: "QCH-2026-0001",
-    status: "PENDING_QC_APPROVAL",
-    version: 4,
-    revision: 2,
-    source_warehouse: warehouse("wh-qc", "Gudang QC"),
-    destination_warehouse: warehouse("wh-rm", "Gudang RM"),
-    occurred_on: "2026-10-18",
-    notes: null,
-    created_by: "qc@example.com",
-    created_at: "2026-10-18T10:00:00.000Z",
-    updated_at: "2026-10-18T11:00:00.000Z",
-    cancel_reason: null,
-    cancelled_by: null,
-    cancelled_at: null,
-    surrendered_by: null,
-    received_by: null,
-    received_at: null,
-    receive_posting_group_id: null,
-    reversed_by: null,
-    reversed_at: null,
-    reverse_reason: null,
-    reverse_posting_group_id: null,
-    pending_stage: "QC",
-    summary: { item_count: 1, total_qty: 40 },
-    items: [{ slug: "hdo-item-1", lot: lotReference, qty: 40 }],
-    replayed: false,
-};
-
-const signature = (position: string) => ({ position, name: null, email: null, signed_at: null });
-
-export const wireHandoverPrintData = {
-    handover: wireHandover,
-    suppliers: [{ slug: "sup-1", code: "SUP01", name: "PT Pemasok" }],
-    references: [
-        {
-            po_slug: "po-1",
-            po_number: "PO-2026-0001",
-            incoming_slug: "inc-1",
-            incoming_number: "QCI-2026-0001",
-            sj_number: "SJ-001",
-            sj_date: "2026-10-16",
-        },
-    ],
-    signatures: ["CREATED_BY", "QC_APPROVER", "RM_APPROVER", "SURRENDERED_BY", "RECEIVED_BY"].map(signature),
-    watermark: "NOT_APPROVED",
-    generated_at: "2026-10-18T12:00:00.000Z",
 };
 
 export const wireAttachment = {

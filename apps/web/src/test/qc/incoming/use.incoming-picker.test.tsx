@@ -15,7 +15,7 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
-// The issue and handover dialogs search Incoming documents only while they are open.
+// The issue dialogs search Incoming documents only while they are open.
 describe("useIncomingList enabled flag", () => {
     it("sends no request while disabled", async () => {
         const { wrapper } = setupQueryClient();

@@ -28,7 +28,7 @@ describe("IncomingLots count history", () => {
             slug: "lot-1", lot_code: "LOT-1", version: 2, supplier_batch: null, receipt_item_slug: "receipt-1",
             received_qty: 30, accepted_qty: 30, counted_at: new Date("2026-11-23T03:00:00.000Z"),
             good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
-            permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            permanent_issue_qty: 0, outstanding_loan_qty: 0,
             counts: [{
                 slug: "count-1", matches_sj: false, expected_qty: 30, previous_qty: 30, actual_qty: 30,
                 delta_qty: 0, reason: null, occurred_on: "2026-11-23", created_by: "qc@example.com",
@@ -60,7 +60,7 @@ describe("IncomingLots count history", () => {
             slug: "lot-corrected", lot_code: "LOT-CORRECTED", version: 2, supplier_batch: null, receipt_item_slug: "receipt-1",
             received_qty: 30, accepted_qty: 30, counted_at: null,
             good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
-            permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            permanent_issue_qty: 0, outstanding_loan_qty: 0,
             counts: [], decisions: [], corrections,
         };
 
@@ -115,7 +115,7 @@ describe("IncomingLots destination per lot (AC32)", () => {
         slug: "lot-d", lot_code: "LOT-D", version: 1, supplier_batch: null, receipt_item_slug: "receipt-d",
         received_qty: 30, accepted_qty: 30, counted_at: null,
         good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
-        permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+        permanent_issue_qty: 0, outstanding_loan_qty: 0,
         counts: [], decisions: [], corrections: [], sampling_plan: null,
         destination_warehouse: destination,
     });

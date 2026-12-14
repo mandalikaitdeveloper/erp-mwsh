@@ -4,7 +4,6 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import * as s3Lib from "../../lib/s3.js";
 import * as attachmentService from "../../modules/application/qc/attachment/attachment.service.js";
-import * as handoverService from "../../modules/application/qc/handover/handover.service.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../modules/application/qc/issue/issue.service.js";
 import { TEST_STAFF_ID } from "../setup.js";
@@ -39,15 +38,6 @@ afterEach(async () => {
     await cleanupQcIncoming();
 });
 
-const KEYS = [
-    PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite, PERMISSIONS.qc.handoverSubmit, PERMISSIONS.qc.handoverApproveQc,
-    PERMISSIONS.qc.handoverApproveRm, PERMISSIONS.qc.handoverReceive, PERMISSIONS.qc.handoverReverse, ...LOCAL_PURCHASE_KEYS,
-];
-const maker = staffActor(KEYS, "33333333-0000-0000-0000-000000000001", "maker@test.local");
-const qcHead = staffActor(KEYS, "33333333-0000-0000-0000-000000000002", "qc-head@test.local");
-const rmHead = staffActor(KEYS, "33333333-0000-0000-0000-000000000003", "rm-head@test.local");
-const rmClerk = staffActor(KEYS, "33333333-0000-0000-0000-000000000004", "rm-clerk@test.local");
-
 /** The value is the real UTC time of the write: a session-local value is 7 hours late in Asia/Jakarta. */
 const expectUtcSince = (value: Date | null, startedAt: number) => {
     expect(value).not.toBeNull();
@@ -56,19 +46,6 @@ const expectUtcSince = (value: Date | null, startedAt: number) => {
 };
 const lotTimes = (slug: string) => prisma.qCLot.findUniqueOrThrow({ where: { slug }, select: { counted_at: true, updated_at: true } });
 
-const handoverDraft = async (lot: CountedLot, qty: number) => (await handoverService.create({
-    source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
-    idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty }],
-}, maker)).handover;
-const receivedHandover = async (lot: CountedLot, qty: number) => {
-    const draft = await handoverDraft(lot, qty);
-    const pending = (await handoverService.submit(draft.slug, { expected_version: 1, idempotency_key: crypto.randomUUID() }, maker)).handover;
-    const qc = (await handoverService.approveQc(draft.slug, { expected_version: pending.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, qcHead)).handover;
-    const rm = (await handoverService.approveRm(draft.slug, { expected_version: qc.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, rmHead)).handover;
-    return (await handoverService.receive(draft.slug, {
-        expected_version: rm.version, expected_revision: rm.revision, idempotency_key: crypto.randomUUID(), surrendered_by_user_slug: TEST_STAFF_ID,
-    }, rmClerk)).handover;
-};
 const loanIssue = async (lot: CountedLot) => (await issueService.create({
     type: "LOAN", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", custodian_location: "Lab R&D", due_date: jakartaDate(7),
     idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, source_condition: "GOOD", qty: 4 }],
@@ -129,25 +106,6 @@ describe("QC raw writes in a non-UTC session time zone (UIT D1)", () => {
             event_items: [{ issue_item_slug: itemSlug, qty: 3, expected_lot_version: 5 }],
         }, SYSTEM_ACTOR);
         expectUtcSince((await issueItemTimes(itemSlug)).updated_at, settledAt);
-    });
-
-    test("a handover draft stores UTC in qc_lots.updated_at when it allocates GOOD", async () => {
-        const lot = await seedCountedLot({ qty: 10, good: 10 });
-        const startedAt = Date.now();
-        await handoverDraft(lot, 5);
-        expectUtcSince((await lotTimes(lot.lotSlug)).updated_at, startedAt);
-    });
-
-    test("a handover receive and reverse store UTC in qc_lots.updated_at", async () => {
-        const lot = await seedCountedLot({ qty: 10, good: 10 });
-        const receivedAt = Date.now();
-        const received = await receivedHandover(lot, 10);
-        expectUtcSince((await lotTimes(lot.lotSlug)).updated_at, receivedAt);
-        const reversedAt = Date.now();
-        await handoverService.reverse(received.slug, {
-            expected_version: received.version, idempotency_key: crypto.randomUUID(), reason: "Salah kirim", physical_return_confirmed: true,
-        }, rmHead);
-        expectUtcSince((await lotTimes(lot.lotSlug)).updated_at, reversedAt);
     });
 
     test("an attachment upload stores UTC in the owner updated_at", async () => {

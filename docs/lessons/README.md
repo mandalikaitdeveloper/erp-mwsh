@@ -593,3 +593,4 @@ Lesson ids on staging differ from main for these lessons:
 | L553 | 2026-12-12 | frontend | Place a status message about a save inside the section the user saved from, not at the page top. | banner, alert, DS-M01, scroll, section, save, in-view | active |
 | L554 | 2026-12-12 | frontend | When a list gains a column, add the value to its narrow-screen card view too, and test both. | list, column, card, mobile, narrow, responsive, DataTable | active |
 | L555 | 2026-12-12 | tooling | Give a worktree's development REDIS_DB an index above the parallel test worker indexes, even on another Redis port. | REDIS_DB, parallel, worker, benchmark, guard, worktree, env | active |
+| L556 | 2026-12-14 | frontend | After a form stops editing a field, a stale reload keeps the saved value, not the buyer's old copy. | wizard, stale, reload, diff, charges, terms, financials | active |

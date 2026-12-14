@@ -35,7 +35,7 @@ const chargeValueText = (charge: NonNullable<PurchaseOrderFormValues["charges"]>
     return discount ? formatDeduction(amount, currency) : formatCurrencyAmount(amount, currency);
 };
 
-/** Read-only summary of the current form values (step 4). It never edits: "Ubah" returns to the owning step. */
+/** Read-only summary of the current form values (step 3). It never edits: "Ubah" returns to the owning step. Charges and terms show as saved; the sheet edits them. */
 type PoWizardSummaryProps = {
     supplierLabel: string;
     values: PurchaseOrderFormValues;
@@ -56,7 +56,10 @@ function ProblemList({ label, problems, onEditStep }: ProblemListProps) {
         <ul aria-label={label} className="flex flex-col gap-1 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2">
             {problems.map((problem) => (
                 <li key={problem.key}>
-                    <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs text-destructive" onClick={() => onEditStep(problem.step)}>{problem.message}</Button>
+                    {problem.step === "summary"
+                        // No wizard step owns this problem (charges, terms, or an unknown key): the summary is where it shows, so there is no step to open.
+                        ? <span className="text-xs text-destructive">{problem.message}</span>
+                        : <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs text-destructive" onClick={() => onEditStep(problem.step)}>{problem.message}</Button>}
                 </li>
             ))}
         </ul>
@@ -65,6 +68,7 @@ function ProblemList({ label, problems, onEditStep }: ProblemListProps) {
 
 export function PoWizardSummary({ supplierLabel, values, rmLabels, totals, issues, serverMissing, onEditStep }: PoWizardSummaryProps) {
     const currency = values.currency ?? "IDR";
+    const hasFinancials = values.no_additional_charges === true || values.vat_exempt === true || (values.charges ?? []).length > 0 || (values.payment_terms ?? []).length > 0;
     const formProblems = issues.map((issue) => ({ key: `field:${issue.path}`, message: issue.message, step: wizardStepForPath(issue.path) }));
     const savedProblems = [...new Set(serverMissing)].map((key) => ({ key: `gate:${key}`, message: incompleteKeyMessage(key), step: wizardStepForIncompleteKey(key) }));
     return (
@@ -83,6 +87,7 @@ export function PoWizardSummary({ supplierLabel, values, rmLabels, totals, issue
                     <div><dt className="text-xs text-muted-foreground">Mata Uang</dt><dd>{currency}</dd></div>
                     {currency !== "IDR" && values.exchange_rate && <div><dt className="text-xs text-muted-foreground">Kurs</dt><dd>1 {currency} = Rp{formatExchangeRate(Number(values.exchange_rate))}</dd></div>}
                     {currency !== "IDR" && values.exchange_rate_date && <div><dt className="text-xs text-muted-foreground">Tanggal Kurs</dt><dd>{date(values.exchange_rate_date)}</dd></div>}
+                    {values.notes && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Catatan</dt><dd>{values.notes}</dd></div>}
                 </dl>
             </Section>
             <Section step="material" onEdit={onEditStep}>
@@ -98,7 +103,8 @@ export function PoWizardSummary({ supplierLabel, values, rmLabels, totals, issue
                     ))}
                 </ul>
             </Section>
-            <Section step="charges" onEdit={onEditStep}>
+            <section aria-label="Ringkasan Biaya dan Termin" className="flex flex-col gap-2 rounded-md border border-border p-3">
+                <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Biaya dan Termin</h3>
                 <ul className="flex flex-col gap-1 text-sm">
                     {values.no_additional_charges === true && <li>Tanpa biaya tambahan</li>}
                     {values.vat_exempt === true && <li>Non-PPN</li>}
@@ -110,10 +116,10 @@ export function PoWizardSummary({ supplierLabel, values, rmLabels, totals, issue
                     ))}
                     {(values.payment_terms ?? []).map((term, index) => <li key={`term:${index}`}>Termin {term.percent_of_total}% · jatuh tempo {date(term.due_date)}</li>)}
                 </ul>
-                {values.notes && <p className="text-sm">{values.notes}</p>}
+                {!hasFinancials && <p className="text-sm text-muted-foreground">Belum diisi. Isi biaya dan termin saat mengajukan PO, atau lewat Kelola Biaya dan Termin di detail draf.</p>}
                 <p className="text-sm font-bold">Total PO: {totals.total}{totals.totalIdr && ` ≈ ${totals.totalIdr}`}</p>
                 <p className="text-sm">Terhutang ke supplier: {totals.supplierPayable}</p>
-            </Section>
+            </section>
         </div>
     );
 }

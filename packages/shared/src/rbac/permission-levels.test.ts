@@ -28,7 +28,6 @@ describe("permission levels", () => {
         expect(defaultPermissionLevel("master:exchange_rate:refresh")).toBe("manage");
         expect(defaultPermissionLevel("purchase:po:local:approve")).toBe("full");
         expect(defaultPermissionLevel("inventory:fg-stock:reverse-reject")).toBe("full");
-        expect(permissionLevel("qc:handover:print")).toBe("view");
     });
 
     test("production:recipe:read is view and production:recipe:write is manage (BR12)", () => {

@@ -5,14 +5,14 @@ import { Input } from "@/components/ui/input";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { formatCurrencyAmount } from "@/lib/utils";
 import { defaultPaymentTerm } from "./po-editor-defaults";
-import type { PurchaseOrderFormValues } from "./po.form.schema";
+import type { PoFinancialsFormValues } from "./po.form.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 
 const numeric = (value: unknown): number => Number.isFinite(Number(value ?? "")) ? Number(value) : 0;
 
 // Term amounts use the supplier payable, not the grand total (po-discount BR11).
 export function POPaymentTermsEditor({ payableTotal, currency }: { payableTotal: number; currency: SupplierCurrencyDTO }) {
-    const { control, register } = useFormContext<PurchaseOrderFormValues>();
+    const { control, register } = useFormContext<PoFinancialsFormValues>();
     const { fields, append, remove } = useFieldArray({ control, name: "payment_terms" });
     const terms = useWatch({ control, name: "payment_terms" }) ?? [];
     const totalBps = terms.reduce((sum, term) => sum + Math.round(numeric(term.percent_of_total) * 100), 0);

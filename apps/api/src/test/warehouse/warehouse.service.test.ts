@@ -5,7 +5,6 @@ import * as scopedWarehouseService from "../../modules/application/warehouse/war
 import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import * as handoverService from "../../modules/application/qc/handover/handover.service.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../modules/application/qc/issue/issue.service.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
@@ -273,7 +272,7 @@ describe("warehouse guard for active QC documents (Q04)", () => {
         expect(await prisma.warehouse.count({ where: { slug: ctx.qcWarehouse.slug, deleted_at: { not: null } } })).toBe(1);
     });
 
-    // Q12R CR-7: the lot balance, open LOAN, and APPROVED handover branches of the archive guard.
+    // Q12R CR-7: the lot balance and open LOAN branches of the archive guard (the handover branch left with the handover, remove-qc-handover BR6).
     const archiveRefused = (slug: string) =>
         expect(warehouseService.softDelete(slug, ACTOR)).rejects.toMatchObject({ code: "WAREHOUSE_QC_DOCUMENT_ACTIVE", statusCode: 400 });
     // Removes the other guard conditions, so only the document under test can block the archive. The whole
@@ -311,31 +310,6 @@ describe("warehouse guard for active QC documents (Q04)", () => {
         await archiveRefused(lot.ctx.qcWarehouse.slug);
         await prisma.qCIssue.update({ where: { id: (await prisma.qCIssue.findUniqueOrThrow({ where: { slug: issue.slug } })).id }, data: { status: "RETURNED" } });
         expect(await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, ACTOR)).toEqual({ deleted: true });
-    });
-
-    test("an APPROVED handover blocks the archive of its source and destination warehouses", async () => {
-        const keys = [
-            PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite, PERMISSIONS.qc.handoverSubmit,
-            PERMISSIONS.qc.handoverApproveQc, PERMISSIONS.qc.handoverApproveRm, ...LOCAL_PURCHASE_KEYS,
-        ];
-        const maker = staffActor(keys, "44444444-0000-0000-0000-000000000001", "maker@test.local");
-        const qcHead = staffActor(keys, "44444444-0000-0000-0000-000000000002", "qc-head@test.local");
-        const rmHead = staffActor(keys, "44444444-0000-0000-0000-000000000003", "rm-head@test.local");
-        const lot = await seedCountedLot({ qty: 10, good: 10 });
-        const draft = (await handoverService.create({
-            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
-            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 10 }],
-        }, maker)).handover;
-        const pending = (await handoverService.submit(draft.slug, { expected_version: 1, idempotency_key: crypto.randomUUID() }, maker)).handover;
-        const qc = (await handoverService.approveQc(draft.slug, { expected_version: pending.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, qcHead)).handover;
-        const approved = (await handoverService.approveRm(draft.slug, { expected_version: qc.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, rmHead)).handover;
-        expect(approved.status).toBe("APPROVED");
-        await isolateDocument(lot);
-        await archiveRefused(lot.ctx.qcWarehouse.slug);
-        await archiveRefused(lot.ctx.destination.slug);
-        await prisma.qCHandover.update({ where: { slug: approved.slug }, data: { status: "CANCELLED", cancel_reason: "Batal", cancelled_by: ACTOR, cancelled_at: new Date() } });
-        expect(await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, ACTOR)).toEqual({ deleted: true });
-        expect(await warehouseService.softDelete(lot.ctx.destination.slug, ACTOR)).toEqual({ deleted: true });
     });
 });
 

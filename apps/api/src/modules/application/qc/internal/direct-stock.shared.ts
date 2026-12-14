@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries, type StockPostingEntry, type StockPostingResult } from "../../../../lib/stock-ledger.js";
-import { resolvePairedFgs } from "../handover/internal/fg-pair.shared.js";
+import { resolvePairedFgs } from "./fg-pair.shared.js";
 import type { QCClient } from "./qc.shared.js";
 
 // Part B (BR15, BR17–BR19): a lot of a DIRECT incoming posts its GOOD and REJECT on its own destination warehouse.
@@ -17,7 +17,7 @@ export type DirectTarget = { kind: "RM" | "FG"; entity_id: string; location_id: 
 
 /**
  * The destination of each DIRECT lot, keyed by lot id. The caller passes DIRECT lots only. The FG entity is the paired
- * FG of the lot RM (1:1, handover-to-fg BR2); a missing pair refuses with HANDOVER_FG_PAIR_INVALID.
+ * FG of the lot RM (1:1, handover-to-fg BR2); a missing pair refuses with FG_PAIR_INVALID.
  */
 export async function directTargets(tx: QCClient, lots: readonly DirectLot[]): Promise<Map<string, DirectTarget>> {
     if (lots.length === 0) return new Map();

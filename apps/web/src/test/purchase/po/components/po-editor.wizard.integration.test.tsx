@@ -172,12 +172,22 @@ beforeEach(() => {
 
 beforeEach(() => { for (const mock of [stepChange, leave, dirtyChange, saved]) mock.mockReset(); });
 
-describe("PurchaseOrderEditor as the four-step wizard", () => {
+/** supplier → material → summary through the real Lanjut clicks. */
+const goToSummary = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("material"));
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("summary"));
+};
+
+describe("PurchaseOrderEditor as the three-step wizard", () => {
     test("shows one step at a time and keeps the other fields mounted", () => {
         const { container } = render(<Harness initial={draft()} start="supplier" />, { wrapper });
         expect(stepSection(container, "supplier")?.hidden).toBe(false);
         expect(stepSection(container, "material")?.hidden).toBe(true);
-        expect(stepSection(container, "charges")?.hidden).toBe(true);
+        // BR1: charges and terms have no step in the wizard; the financials sheet fills them.
+        expect(stepSection(container, "charges")).toBeNull();
+        expect(screen.queryByText("Termin Pembayaran")).toBeNull();
         expect(screen.getByRole("navigation", { name: "Langkah draf PO" })).toBeDefined();
         expect(screen.queryByRole("region", { name: "Ringkasan Supplier dan Tujuan" })).toBeNull();
     });
@@ -286,7 +296,7 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
     test("Enter in a field never saves before the summary", async () => {
         const { container } = render(<Harness initial={draft()} start="material" />, { wrapper });
         fireEvent.submit(container.querySelector("form")!);
-        await waitFor(() => expect(stepChange).toHaveBeenCalledWith("charges"));
+        await waitFor(() => expect(stepChange).toHaveBeenCalledWith("summary"));
         expect(replaceDraftMock).not.toHaveBeenCalled();
     });
 
@@ -306,18 +316,32 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
     });
 
     test("going forward and back keeps what was typed, and the summary shows it", async () => {
-        const { container } = render(<Harness initial={draft()} start="charges" />, { wrapper });
+        const { container } = render(<Harness initial={draft()} start="supplier" />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Kirim pagi" } });
-        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
-        const summary = await screen.findByRole("region", { name: "Ringkasan Biaya dan Termin" });
+        await goToSummary();
+        const summary = await screen.findByRole("region", { name: "Ringkasan Supplier dan Tujuan" });
         expect(within(summary).getByText("Kirim pagi")).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
-        await waitFor(() => expect(stepSection(container, "charges")?.hidden).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+        await waitFor(() => expect(stepSection(container, "supplier")?.hidden).toBe(false));
         expect((screen.getByLabelText("Catatan") as HTMLTextAreaElement).value).toBe("Kirim pagi");
     });
 
+    test("the summary shows the saved charges and terms read-only, and says so for a draft without them (BR6)", async () => {
+        const { unmount } = render(<Harness initial={draft()} start="summary" />, { wrapper });
+        const empty = screen.getByRole("region", { name: "Ringkasan Biaya dan Termin" });
+        expect(empty.textContent).toContain("Belum diisi");
+        expect(within(empty).queryByRole("button", { name: /^Ubah/ })).toBeNull();
+        unmount();
+        const withFinancials = { ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", name: "RM A", qty: 10, price: 1250 }], payment_terms: [{ percent_of_total: 100, due_date: "2026-12-21T00:00:00.000Z" }] }), slug: "po-edit", version: 1 } as ResponsePurchaseOrderDTO;
+        render(<Harness initial={withFinancials} start="summary" />, { wrapper });
+        const filled = screen.getByRole("region", { name: "Ringkasan Biaya dan Termin" });
+        expect(filled.textContent).toContain("Termin 100%");
+        expect(filled.textContent).not.toContain("Belum diisi");
+    });
+
     test("reports a dirty form so the page can warn before leaving", async () => {
-        render(<Harness initial={draft()} start="charges" />, { wrapper });
+        render(<Harness initial={draft()} start="supplier" />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "x" } });
         await waitFor(() => expect(dirtyChange).toHaveBeenLastCalledWith(true));
     });
@@ -334,9 +358,9 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         const initial = draft();
         detailMock.mockResolvedValue(draft({ version: 2, notes: "Dari pengguna lain" }));
         replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
-        render(<Harness initial={initial} start="charges" />, { wrapper });
+        render(<Harness initial={initial} start="supplier" />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
-        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await goToSummary();
         fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
@@ -351,17 +375,38 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         expect(body).toMatchObject({ expected_version: 2, notes: "Catatan saya" });
     });
 
-    test("a stale reload keeps a flag-only edit for review too (same counts, no typed text)", async () => {
-        detailMock.mockResolvedValue(draft({ version: 2 }));
+    // BR10: the wizard cannot edit charges, terms, or flags, so a stale reload must never list them as the buyer's edits, and
+    // "Pakai perubahan saya" must keep the saved ones. Another buyer may have filled them in the financials sheet.
+    test("a stale reload keeps the charges, terms, and flags that another buyer saved, and lists only the typed edit (AC16)", async () => {
+        const savedElsewhere = {
+            ...buildPurchaseOrder({
+                items: [{ rmSlug: "rm-a", name: "RM A", qty: 10, price: 1250 }],
+                payment_terms: [{ percent_of_total: 100, due_date: "2026-12-21T00:00:00.000Z" }],
+                charges: [{ label: "Ongkir", charge_type: "FIXED", percent_value: null, amount: 5000, category: { slug: "ongkir", name: "Ongkos kirim" } }],
+            }),
+            slug: "po-edit", version: 2, vat_exempt: true, notes: null,
+        } as ResponsePurchaseOrderDTO;
+        detailMock.mockResolvedValue(savedElsewhere);
         replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
-        render(<Harness initial={draft()} start="charges" />, { wrapper });
-        fireEvent.click(screen.getByRole("switch", { name: "Non-PPN" }));
-        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        render(<Harness initial={draft()} start="supplier" />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
+        await goToSummary();
         fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
-        expect(review.textContent).toContain("Non-PPN");
-        expect(review.textContent).toContain("Anda: Ya");
+        expect(review.textContent).toContain("Catatan saya");
+        expect(review.textContent).not.toContain("Non-PPN");
+        expect(review.textContent).not.toContain("Biaya 1");
+        expect(review.textContent).not.toContain("Termin 1");
+        replaceDraftMock.mockResolvedValueOnce({ slug: "po-edit" });
+        fireEvent.click(screen.getByRole("button", { name: "Pakai perubahan saya" }));
+        await waitFor(() => expect(screen.queryByRole("region", { name: "Perubahan Anda yang belum tersimpan" })).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(2));
+        const [, body] = replaceDraftMock.mock.calls[1] as [string, { expected_version: number; notes: string; charges: unknown[]; payment_terms: unknown[] }];
+        expect(body).toMatchObject({ expected_version: 2, notes: "Catatan saya" });
+        expect(body.charges).toEqual([{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 5000, category_slug: "ongkir" }]);
+        expect(body.payment_terms).toHaveLength(1);
     });
 
     test("a client validation error found at Ringkasan opens the step that owns the field and shows the message", async () => {
@@ -394,9 +439,9 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         const twoLines = buildPurchaseOrder({ items: [{ rmSlug: "rm-a", name: "RM A", qty: 10, price: 1250 }, { rmSlug: "rm-b", name: "RM B Baru", qty: 4, price: 900 }] });
         detailMock.mockResolvedValue({ ...fresh, items: twoLines.items });
         replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
-        render(<Harness initial={draft()} start="charges" />, { wrapper });
+        render(<Harness initial={draft()} start="supplier" />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
-        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await goToSummary();
         fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
@@ -404,7 +449,7 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         expect(review.textContent).not.toContain("rm-b");
     });
 
-    test("a manual draft walks the four steps and saves through createDraft with the entered payload and one key (D)", async () => {
+    test("a manual draft walks the three steps and saves through createDraft with the entered payload and one key (D)", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-manual" });
         render(<Harness start="supplier" />, { wrapper });
         // Step 1: supplier (the lookup also proves the supplier master loads for this category).
@@ -420,9 +465,7 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         fireEvent.click(await screen.findByRole("option", { name: /RM A/i }));
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
-        await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("charges"));
-        // Step 3 and the summary.
-        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        // The summary is step 3: the wizard has no step for charges and terms (BR1).
         await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("summary"));
         const summary = await screen.findByRole("region", { name: "Ringkasan Material" });
         expect(summary.textContent).toContain("RM-A - RM A");
@@ -433,6 +476,8 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         expect(body.items).toHaveLength(1);
         expect(body.items[0]).toMatchObject({ rm_slug: "rm-a", ordered_qty: 10, unit_price: 1250 });
         expect(body.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+        // AC2: a manual draft is saved with no charge and no term.
+        expect(body).toMatchObject({ charges: [], payment_terms: [] });
         await waitFor(() => expect(saved).toHaveBeenCalledWith({ slug: "po-manual" }));
         expect(replaceDraftMock).not.toHaveBeenCalled();
     });
@@ -441,9 +486,9 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         const reloadFailure = new ApiClientError(500, "Gagal memuat");
         detailMock.mockRejectedValueOnce(reloadFailure);
         replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
-        render(<Harness initial={draft()} start="charges" />, { wrapper });
+        render(<Harness initial={draft()} start="supplier" />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
-        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await goToSummary();
         fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         expect(await screen.findByText(/Gagal memuat ulang data/)).toBeDefined();
@@ -461,9 +506,9 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         expect(screen.queryByText(/Gagal memuat ulang data/)).toBeNull();
     });
 
-    test("QA Q1: the click on Lanjut at Biaya dan Termin cannot save; only a click on Simpan Draf does", async () => {
+    test("QA Q1: the click on Lanjut at Material cannot save; only a click on Simpan Draf does", async () => {
         replaceDraftMock.mockResolvedValue({ slug: "po-edit" });
-        const { container } = render(<Harness initial={draft()} start="charges" />, { wrapper });
+        const { container } = render(<Harness initial={draft()} start="material" />, { wrapper });
         const next = screen.getByRole("button", { name: "Lanjut" });
         fireEvent.click(next);
         await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("summary"));
@@ -478,7 +523,7 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
     });
 
     test("QA Q1: for a manual draft too, Lanjut never creates", async () => {
-        const { container } = render(<Harness start="charges" />, { wrapper });
+        const { container } = render(<Harness start="material" />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
         fireEvent.submit(container.querySelector("form")!);
         await new Promise((resolve) => setTimeout(resolve, 20));

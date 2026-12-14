@@ -6,22 +6,22 @@ import { PoWizardFooter, PoWizardStepper } from "@/features/purchase/po/componen
 afterEach(cleanup);
 
 describe("PoWizardStepper (shared Stepper)", () => {
-    test("lists the four steps with the shared component and marks the current and the done ones", () => {
+    test("lists the three steps with the shared component and marks the current and the done ones", () => {
         render(<PoWizardStepper step="material" />);
         const nav = screen.getByRole("navigation", { name: "Langkah draf PO" });
         const items = within(nav).getAllByRole("listitem");
-        expect(items.map((item) => item.getAttribute("data-state"))).toEqual(["done", "current", "next", "next"]);
-        expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
+        expect(items.map((item) => item.getAttribute("data-state"))).toEqual(["done", "current", "next"]);
+        expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([null, "step", null]);
         expect(items[0]?.textContent).toContain("Supplier dan Tujuan");
         expect(items[0]?.textContent).toContain("(Selesai)");
-        expect(items.map((item) => item.textContent?.replace(/\(Selesai\)/, "").replace(/^\d/, "").trim())).toEqual(["Supplier dan Tujuan", "Material", "Biaya dan Termin", "Ringkasan"]);
+        expect(items.map((item) => item.textContent?.replace(/\(Selesai\)/, "").replace(/^\d/, "").trim())).toEqual(["Supplier dan Tujuan", "Material", "Ringkasan"]);
     });
 });
 
 describe("PoWizardFooter", () => {
     const props = { onBack: vi.fn(), onNext: vi.fn(), saveLabel: "Buat Draf", pending: false };
 
-    test("steps 1 to 3 offer Kembali and Lanjut, and no save", () => {
+    test("steps 1 and 2 offer Kembali and Lanjut, and no save", () => {
         render(<PoWizardFooter step="supplier" {...props} />);
         fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
@@ -32,7 +32,7 @@ describe("PoWizardFooter", () => {
     });
 
     test("Lanjut and Buat Draf are different elements, so one click cannot be both (QA Q1)", () => {
-        const view = render(<PoWizardFooter step="charges" {...props} />);
+        const view = render(<PoWizardFooter step="material" {...props} />);
         const next = screen.getByRole("button", { name: "Lanjut" });
         view.rerender(<PoWizardFooter step="summary" {...props} />);
         const save = screen.getByRole("button", { name: "Buat Draf" });
@@ -41,7 +41,7 @@ describe("PoWizardFooter", () => {
         expect(save).not.toBe(next);
         expect((save as HTMLButtonElement).type).toBe("submit");
         // And back: the Save node is gone, not turned into a Lanjut.
-        view.rerender(<PoWizardFooter step="charges" {...props} />);
+        view.rerender(<PoWizardFooter step="material" {...props} />);
         expect(save.isConnected).toBe(false);
     });
 

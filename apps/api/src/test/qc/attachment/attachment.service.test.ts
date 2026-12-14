@@ -3,7 +3,6 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
-import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { cleanupQcIncoming, createArrivalWithFile, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
@@ -87,19 +86,6 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
         const events = await prisma.qCAuditEvent.findMany({ where: { incoming: { slug: lot.incoming.slug }, event_type: "ATTACHMENT_ADDED" } });
         // One event for the Surat Jalan file of the create, one for this upload.
         expect(events).toHaveLength(2);
-    });
-
-    test("an attachment on a handover changes the version, not the approval revision", async () => {
-        const lot = await seedLot({ qty: 10, good: 10 });
-        const draft = (await handoverService.create({
-            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
-            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }],
-        }, SYSTEM_ACTOR)).handover;
-        const { attachment } = await attachmentService.upload("HANDOVER", draft.slug, uploadInput(draft.version), fileOf(PNG, "label.png", "image/png"), SYSTEM_ACTOR);
-        expect(attachment.owner_version).toBe(draft.version + 1);
-        const after = await prisma.qCHandover.findUniqueOrThrow({ where: { slug: draft.slug } });
-        expect(after.revision).toBe(draft.revision);
-        expect(after.version).toBe(draft.version + 1);
     });
 
     test("a fake MIME, an empty file, and an oversize file are refused before the object upload", async () => {
@@ -215,7 +201,7 @@ describe("QC attachment download and delete (QC-24)", () => {
     });
 
     test("an unknown owner is 404 and the owner type selects the owner table", async () => {
-        await expect(attachmentService.download("HANDOVER", "qch-unknown", "qcat-unknown", SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_DOCUMENT_NOT_FOUND", statusCode: 404 });
+        await expect(attachmentService.download("ISSUE", "qcg-unknown", "qcat-unknown", SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_DOCUMENT_NOT_FOUND", statusCode: 404 });
     });
 });
 
@@ -257,17 +243,17 @@ describe("QC attachment document type (BR3, AC6)", () => {
 
     test("an owner other than Incoming accepts no type or OTHER, and refuses SURAT_JALAN and PACKING_LIST", async () => {
         const lot = await seedLot({ qty: 10, good: 10 });
-        const draft = (await handoverService.create({
-            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
-            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }],
-        }, SYSTEM_ACTOR)).handover;
+        const draft = (await issueService.create({
+            type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Sampel uji",
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: (await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.lotSlug }, select: { version: true } })).version, source_condition: "GOOD", qty: 1 }],
+        }, SYSTEM_ACTOR)).issue;
         for (const refused of ["SURAT_JALAN", "PACKING_LIST"] as const) {
-            await expect(attachmentService.upload("HANDOVER", draft.slug, uploadInput(draft.version, crypto.randomUUID(), refused), fileOf(PNG, "label.png", "image/png"), SYSTEM_ACTOR))
+            await expect(attachmentService.upload("ISSUE", draft.slug, uploadInput(draft.version, crypto.randomUUID(), refused), fileOf(PNG, "label.png", "image/png"), SYSTEM_ACTOR))
                 .rejects.toMatchObject({ code: "VALIDATION_ERROR", statusCode: 400 });
         }
         expect(putSpy).not.toHaveBeenCalled();
         const { document_type: _omitted, ...withoutType } = uploadInput(draft.version);
-        const stored = await attachmentService.upload("HANDOVER", draft.slug, withoutType, fileOf(PNG, "label.png", "image/png"), SYSTEM_ACTOR);
+        const stored = await attachmentService.upload("ISSUE", draft.slug, withoutType, fileOf(PNG, "label.png", "image/png"), SYSTEM_ACTOR);
         expect(stored.attachment.document_type).toBe("OTHER");
     });
 
@@ -501,38 +487,28 @@ describe("QC attachment download disposition (BR11, AC20, AC21, AB5)", () => {
     });
 });
 
-describe("QC attachment download scope for ISSUE and HANDOVER (AC23, AB6)", () => {
+describe("QC attachment download scope for ISSUE (AC23, AB6)", () => {
     const seedOwners = async () => {
         const lot = await seedLot({ qty: 10, good: 10 });
-        const handover = (await handoverService.create({
-            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
-            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }],
-        }, SYSTEM_ACTOR)).handover;
         const issue = (await issueService.create({
             type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Sampel uji",
             idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: (await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.lotSlug }, select: { version: true } })).version, source_condition: "GOOD", qty: 1 }],
         }, SYSTEM_ACTOR)).issue;
         const issueFile = (await attachmentService.upload("ISSUE", issue.slug, uploadInput(issue.version), fileOf(PDF, "bukti.pdf", "application/pdf"), SYSTEM_ACTOR)).attachment;
-        const handoverFile = (await attachmentService.upload("HANDOVER", handover.slug, uploadInput(handover.version), fileOf(PNG, "label.png", "image/png"), SYSTEM_ACTOR)).attachment;
-        return { issue, issueFile, handover, handoverFile };
+        return { issue, issueFile };
     };
 
-    test("ISSUE and HANDOVER downloads need the owner read key and the Purchase category read key", async () => {
-        const { issue, issueFile, handover, handoverFile } = await seedOwners();
-        const cases = [
-            { type: "ISSUE", owner: issue.slug, file: issueFile.slug, ownerKey: PERMISSIONS.qc.issueRead },
-            { type: "HANDOVER", owner: handover.slug, file: handoverFile.slug, ownerKey: PERMISSIONS.qc.handoverRead },
-        ] as const;
-        for (const { type, owner, file, ownerKey } of cases) {
-            // Missing owner read key: the key of another owner type does not help.
-            const wrongOwnerKey = staffActor([PERMISSIONS.qc.incomingRead, ...LOCAL_PURCHASE_KEYS]);
-            await expect(attachmentService.download(type, owner, file, wrongOwnerKey, "attachment")).rejects.toMatchObject({ statusCode: 403 });
-            // Missing PO category read key.
-            const noCategory = staffActor([ownerKey]);
-            await expect(attachmentService.download(type, owner, file, noCategory, "attachment")).rejects.toMatchObject({ statusCode: 403 });
-            // Both keys present.
-            const reader = staffActor([ownerKey, ...LOCAL_PURCHASE_KEYS]);
-            expect((await attachmentService.download(type, owner, file, reader, "attachment")).url).toStartWith("https://s3.test/");
-        }
+    test("an ISSUE download needs the owner read key and the Purchase category read key", async () => {
+        const { issue, issueFile } = await seedOwners();
+        const ownerKey = PERMISSIONS.qc.issueRead;
+        // Missing owner read key: the key of another owner type does not help.
+        const wrongOwnerKey = staffActor([PERMISSIONS.qc.incomingRead, ...LOCAL_PURCHASE_KEYS]);
+        await expect(attachmentService.download("ISSUE", issue.slug, issueFile.slug, wrongOwnerKey, "attachment")).rejects.toMatchObject({ statusCode: 403 });
+        // Missing PO category read key.
+        const noCategory = staffActor([ownerKey]);
+        await expect(attachmentService.download("ISSUE", issue.slug, issueFile.slug, noCategory, "attachment")).rejects.toMatchObject({ statusCode: 403 });
+        // Both keys present.
+        const reader = staffActor([ownerKey, ...LOCAL_PURCHASE_KEYS]);
+        expect((await attachmentService.download("ISSUE", issue.slug, issueFile.slug, reader, "attachment")).url).toStartWith("https://s3.test/");
     });
 });

@@ -33,7 +33,6 @@ describe("useAttachmentUpload", () => {
     const owners = [
         { ownerType: "INCOMING" as const, slug: "inc-1", keys: [["qc.incoming", "list"], ["qc.incoming", "detail", "inc-1"]] },
         { ownerType: "ISSUE" as const, slug: "iss-1", keys: [["qc.issue", "list"], ["qc.issue", "detail", "iss-1"]] },
-        { ownerType: "HANDOVER" as const, slug: "hdo-1", keys: [["qc.handover", "list"], ["qc.handover", "detail", "hdo-1"]] },
     ];
 
     it.each(owners)("uploads to the $ownerType owner with a hook-owned key and refreshes only that owner", async ({ ownerType, slug, keys }) => {
@@ -141,14 +140,14 @@ describe("useAttachmentUpload", () => {
 describe("useAttachmentDelete", () => {
     it("deletes the attachment of the owner with version, reason and a hook-owned key, then refreshes the owner", async () => {
         const { invalidate, wrapper } = setupQueryClient();
-        const { result } = renderHook(() => useAttachmentDelete("HANDOVER", "hdo-1"), { wrapper });
+        const { result } = renderHook(() => useAttachmentDelete("ISSUE", "iss-1"), { wrapper });
 
         await act(async () => {
             await result.current.mutateAsync({ attachment_slug: "att-1", expected_version: 4, reason: "Foto salah" });
         });
 
-        expect(attachmentService.remove).toHaveBeenCalledWith("HANDOVER", "hdo-1", "att-1", { expected_version: 4, reason: "Foto salah", idempotency_key: KEY_1 });
-        expect(invalidatedKeys(invalidate)).toEqual(keySet([["qc.handover", "list"], ["qc.handover", "detail", "hdo-1"]]));
+        expect(attachmentService.remove).toHaveBeenCalledWith("ISSUE", "iss-1", "att-1", { expected_version: 4, reason: "Foto salah", idempotency_key: KEY_1 });
+        expect(invalidatedKeys(invalidate)).toEqual(keySet([["qc.issue", "list"], ["qc.issue", "detail", "iss-1"]]));
     });
 
     it("reloads the owner on 409 and does not mark the action done", async () => {
@@ -231,7 +230,7 @@ describe("useAttachmentDownload", () => {
 
     it("passes an API error through unchanged (403 without read access to the owner)", async () => {
         const { wrapper } = setupQueryClient();
-        const { result } = renderHook(() => useAttachmentDownload("HANDOVER", "hdo-1"), { wrapper });
+        const { result } = renderHook(() => useAttachmentDownload("ISSUE", "iss-1"), { wrapper });
         vi.mocked(attachmentService.download).mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"));
 
         const error = await act(async () => result.current.mutateAsync({ attachment_slug: "att-1" }).catch((e: unknown) => e));

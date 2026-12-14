@@ -106,8 +106,13 @@ describe("manual entry", () => {
 
 describe("opening step", () => {
     test("a step in the URL wins", () => {
+        render(<PurchaseOrderWizardPage slug="po-a" step="material" />);
+        expect(screen.getByLabelText("step").textContent).toBe("material");
+    });
+
+    test("an old link with step=charges opens the first step, since the wizard has no charges step (BR1)", () => {
         render(<PurchaseOrderWizardPage slug="po-a" step="charges" />);
-        expect(screen.getByLabelText("step").textContent).toBe("charges");
+        expect(screen.getByLabelText("step").textContent).toBe("supplier");
     });
 
     test("without a step, opens the step that owns the first completeness gap (AC27)", () => {
@@ -117,7 +122,8 @@ describe("opening step", () => {
         cleanup();
         detailState = { data: draft({ completeness_missing: ["payment_terms"] }), isLoading: false, isError: false };
         render(<PurchaseOrderWizardPage slug="po-a" />);
-        expect(screen.getByLabelText("step").textContent).toBe("charges");
+        // A gap in charges or terms has no wizard step (the financials sheet answers it), so the summary opens.
+        expect(screen.getByLabelText("step").textContent).toBe("summary");
     });
 });
 
