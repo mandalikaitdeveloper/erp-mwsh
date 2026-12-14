@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity, formatWib } from "@/lib/utils";
+import { lineItemName, lineSku } from "../po-item-display";
 import { canFollowUpReject, rejectFollowupLabel } from "../po-reject-followup";
 import { PoRejectFollowupDialog } from "./po-reject-followup-dialog";
 
@@ -23,7 +24,7 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
     const rows = po.reject_followups ?? [];
     if (rows.length === 0) return null;
     const itemOf = (slug: string) => (po.items ?? []).find((item) => item.slug === slug);
-    const unit = target === null ? null : (itemOf(target.po_item_slug)?.rm.uom ?? null);
+    const unit = target === null ? null : (itemOf(target.po_item_slug)?.unit?.name ?? null);
 
     return (
         <Card className="rounded-md border-border shadow-none">
@@ -35,7 +36,7 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                {["Material", "Lot", "Qty REJECT", "Catatan QC", "Status", "Aksi"].map((label) => <TableHead key={label} className={HEAD}>{label}</TableHead>)}
+                                {["SKU", "Nama", "Lot", "Qty REJECT", "Catatan QC", "Status", "Aksi"].map((label) => <TableHead key={label} className={HEAD}>{label}</TableHead>)}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -43,9 +44,10 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
                                 const item = itemOf(row.po_item_slug);
                                 return (
                                     <TableRow key={row.slug}>
-                                        <TableCell className={`${CELL} font-bold`}>{item?.rm.name ?? row.po_item_slug}</TableCell>
+                                        <TableCell className={`${CELL} font-mono font-bold`}>{item ? lineSku(item) : row.po_item_slug}</TableCell>
+                                        <TableCell className={`${CELL} font-bold`}>{item ? lineItemName(item) : "—"}</TableCell>
                                         <TableCell className={`${CELL} font-mono`}>{row.lot_code}</TableCell>
-                                        <TableCell className={`${CELL} text-right tabular-nums`}>{formatQuantity(row.reject_qty)}{item?.rm.uom ? ` ${item.rm.uom}` : ""}</TableCell>
+                                        <TableCell className={`${CELL} text-right tabular-nums`}>{formatQuantity(row.reject_qty)}{item?.unit?.name ? ` ${item.unit.name}` : ""}</TableCell>
                                         <TableCell className={CELL}>{row.qc_reason ?? "—"}</TableCell>
                                         <TableCell className={CELL}>
                                             <span className="font-bold">{rejectFollowupLabel(row)}</span>

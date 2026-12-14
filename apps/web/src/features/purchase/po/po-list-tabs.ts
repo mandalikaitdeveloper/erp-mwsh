@@ -65,7 +65,7 @@ export function purchaseOrderFeedQuery(search: PurchaseOrderListSearchDTO): Omit
         ...(search.category === undefined ? {} : { category: search.category }),
         ...(search.search ? { search: search.search } : {}),
         ...(search.supplier_slug === undefined ? {} : { supplier_slug: search.supplier_slug }),
-        ...(search.rm_slug === undefined ? {} : { rm_slug: search.rm_slug }),
+        ...(search.item_id === undefined ? {} : { item_id: search.item_id }),
         ...(search.payment_status === undefined ? {} : { payment_status: search.payment_status }),
         ...(hasPeriod ? { po_month: search.po_month, po_year: search.po_year } : {}),
         sort_by: search.sort_by ?? "po_date",

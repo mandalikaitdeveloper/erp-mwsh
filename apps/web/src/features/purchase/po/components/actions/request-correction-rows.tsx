@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
+import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
 import { formatCorrectionValue, type SuggestionDraft, type SuggestionDrafts } from "@/features/purchase/po/po-corrections";
 
 // step defaults to 0.01; unit prices allow 0.0001.
@@ -98,12 +99,12 @@ export function RequestCorrectionRows({ po, value, errors, onChange }: {
             <Section title="Baris Item">
                 {items.length === 0 && <p className="text-xs text-muted-foreground">Tidak ada baris item.</p>}
                 {items.map((item) => {
-                    const qtyKey = correctionAnchorKey({ scope: "PO_ITEM", rm_slug: item.rm.slug, field: "ordered_qty" });
-                    const priceKey = correctionAnchorKey({ scope: "PO_ITEM", rm_slug: item.rm.slug, field: "unit_price" });
+                    const qtyKey = correctionAnchorKey({ scope: "PO_ITEM", po_item_slug: item.slug, field: "ordered_qty" });
+                    const priceKey = correctionAnchorKey({ scope: "PO_ITEM", po_item_slug: item.slug, field: "unit_price" });
                     return (
                         <SuggestRow key={item.slug} rowKey={item.slug} noteKey={priceKey} value={value} errors={errors} onChange={onChange}
-                            summary={<><p className="font-bold text-foreground">{item.rm.code ?? item.rm.slug} · {item.rm.name}</p>
-                                <p className="tabular-nums text-muted-foreground">{formatCorrectionValue("ordered_qty", item.ordered_qty, po.currency)} {item.rm.uom ?? ""} · {formatUnitPrice(item.unit_price, po.currency)}</p></>}
+                            summary={<><p className="font-bold text-foreground">{lineSku(item)} · {lineItemName(item)}</p>
+                                <p className="tabular-nums text-muted-foreground">{formatCorrectionValue("ordered_qty", item.ordered_qty, po.currency)} {item.unit?.name ?? ""} · {formatUnitPrice(item.unit_price, po.currency)}</p></>}
                             fields={[{ key: qtyKey, label: "Qty usulan", type: "number" }, { key: priceKey, label: `Harga usulan (${po.currency})`, type: "number", step: "0.0001" }]} />
                     );
                 })}

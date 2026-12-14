@@ -68,7 +68,9 @@ describe("incompleteKeyToFormPath (AC35)", () => {
     test("finds the row by item slug, not by position", () => {
         expect(incompleteKeyToFormPath("items[poi-a].manual_reason", items)).toBe("items.1.manual_reason");
         expect(incompleteKeyToFormPath("items[poi-b].override_reason", items)).toBe("items.0.override_reason");
-        expect(incompleteKeyToFormPath("items[poi-a].rm", items)).toBe("items.1.rm_slug");
+        // The gate key still ends in `.rm` (completeness.utils.ts); the form field is the item picker `item_id` (BR18).
+        expect(incompleteKeyToFormPath("items[poi-a].rm", items)).toBe("items.1.item_id");
+        expect(incompleteKeyToFormPath("items[poi-a].item", items)).toBe("items.1.item_id");
     });
 
     test("an item slug that is not in the form maps to nothing", () => {
@@ -95,6 +97,7 @@ describe("incompleteKeyToFormPath (AC35)", () => {
 describe("incompleteKeyMessage", () => {
     test("is Indonesian and names the missing thing", () => {
         expect(incompleteKeyMessage("items[poi-a].manual_reason")).toBe("Catatan qty beda WO wajib diisi");
+        expect(incompleteKeyMessage("items[poi-a].rm")).toBe("Item tidak aktif atau sudah dihapus");
         expect(incompleteKeyMessage("vat")).toBe("Pilih biaya PPN atau aktifkan Non-PPN");
         expect(incompleteKeyMessage("charges")).toBe("Tambah biaya atau aktifkan Tanpa biaya tambahan");
         expect(incompleteKeyMessage("something_new")).toBe("Data PO belum lengkap");

@@ -119,8 +119,6 @@ const po: ResponsePurchaseOrderDTO = {
     items: [{
         slug: "item-1",
         ...SHR10_ROLL_LINE_FIELDS,
-        // The cancel dialog still reads `rm` until plan T21 moves it to the item fields.
-        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
         ordered_qty: 10,
         net_received_qty: 5,
         missing_qty: 0,
@@ -630,7 +628,6 @@ describe("PO lifecycle dialogs", () => {
                     ...(po.items ?? [])[0]!,
                     slug: "item-2",
                     item: { id: ITEM_KA06, sku: "KA-0.6MM", name: "Kawat 0.6", type: "RM" as const },
-                    rm: { slug: "rm-b", code: "RM-B", name: "RM B", uom: "KG" },
                 },
             ],
         };
