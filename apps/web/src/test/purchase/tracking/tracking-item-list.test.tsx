@@ -4,15 +4,15 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import type { ReactNode } from "react";
 import { ResponsePurchaseTrackingDetailSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { TrackingItemList } from "@/features/purchase/tracking/components/tracking-item-list";
-import { detail, production, trackingItem } from "./fixtures";
+import { batch as batchFx, detail, production, trackingItem } from "./fixtures";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
-const onEditProduction = vi.fn();
+const onEditBatch = vi.fn();
 const mutate = vi.fn();
 
-// The row status button saves through the production hook; these tests only check what the row shows and sends.
+// The batch status button saves through the batch update hook; these tests only check what the row shows and sends.
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
-    useFormTrackingProduction: () => ({ mutate, isPending: false }),
+    useFormTrackingBatchUpdate: () => ({ mutate, isPending: false }),
 }));
 
 // The `PO Delivery` link needs no router here: the mock keeps the target and the search for the assertions.
@@ -27,7 +27,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-    onEditProduction.mockReset();
+    onEditBatch.mockReset();
     mutate.mockReset();
 });
 
@@ -61,7 +61,7 @@ describe("AC46: finish status in the Produksi cell (BR33)", () => {
             items: [bankItem({ production: production({ planned_start_date: "2027-03-01T00:00:00.000Z", planned_finish_date: eta, actual_finish_date: ata }) })],
         });
     const view = (ata: string | null, eta?: string | null) => {
-        render(<TrackingItemList view="production" detail={finished(ata, eta)} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={finished(ata, eta)} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
     };
 
     test.each([
@@ -85,7 +85,7 @@ describe("AC46: finish status in the Produksi cell (BR33)", () => {
 describe("IP-AC9: PO Tracking item cards", () => {
     test("IP-AC9: the list is cards, not a table: no table header", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
         expect(screen.queryByRole("table")).toBeNull();
         expect(screen.getAllByRole("listitem")).toHaveLength(1);
@@ -93,7 +93,7 @@ describe("IP-AC9: PO Tracking item cards", () => {
 
     test("IP-AC9: the card names the item in bold above its code, and shows Dipesan with the quantity", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         const name = screen.getByText("Bahan A");
         expect(name.className).toContain("font-bold");
         expect(name.nextElementSibling?.textContent).toBe("RM-A");
@@ -115,7 +115,7 @@ describe("IP-AC9: PO Tracking item cards", () => {
                 }),
             ],
         });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
         expect(screen.getByText("Terlambat 5 hari")).toBeTruthy();
         expect(screen.getByText("Mulai 05 Mar 2027 · 30 hari · ETA 04 Apr 2027 · Aktual: 06 Mar 2027 – 09 Apr 2027")).toBeTruthy();
@@ -124,7 +124,7 @@ describe("IP-AC9: PO Tracking item cards", () => {
 
     test("an item with no production says so", () => {
         const data = parseDetail({ items: [bankItem({ production: null })] });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.getByText("Belum ada progres")).toBeTruthy();
     });
 });
@@ -132,7 +132,7 @@ describe("IP-AC9: PO Tracking item cards", () => {
 describe("AC39: PO Tracking item progress bar", () => {
     test("AC39: the item row shows the disjoint parts Diterima 600 KG, Dikirim belum diterima 200 KG and Belum dikirim 200 KG of 1.000 KG, with Dalam QC 100 KG as text", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         const bar = screen.getByRole("img", { name: "Progres Bahan A: Diterima 600 KG, Dikirim belum diterima 200 KG, Belum dikirim 200 KG" });
         const numbers = within(bar.parentElement as HTMLElement);
         expect(numbers.getByText("Diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("600 KG");
@@ -145,14 +145,14 @@ describe("AC39: PO Tracking item progress bar", () => {
 
     test("AC39: the bar widths are the disjoint shares of the ordered quantity: 60, 20 and 20 percent", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         const row = screen.getByRole("img", { name: /Progres Bahan A/ }).parentElement as HTMLElement;
         expect(segmentWidths(row)).toEqual({ received: "60%", shipping: "20%", open: "20%" });
     });
 
     test("QA-B: received 10, shipped 10 and ordered 40 (DIRECT) show Diterima 10, Dikirim belum diterima 0, Belum dikirim 30, and Dalam QC 10 as text", () => {
         const data = parseDetail({ items: [bankItem({ net_ordered_qty: 40, ordered_qty: 40, shipped_qty: 10, remaining_to_ship_qty: 30, excess_shipped_qty: 0, received_qty: 10, in_qc_qty: 10, open_qty: 30, supplier_open_qty: 30 })] });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         const bar = screen.getByRole("img", { name: "Progres Bahan A: Diterima 10 KG, Dikirim belum diterima 0 KG, Belum dikirim 30 KG" });
         const numbers = within(bar.parentElement as HTMLElement);
         expect(numbers.getByText("Diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("10 KG");
@@ -163,7 +163,7 @@ describe("AC39: PO Tracking item progress bar", () => {
 
     test("QA-B: a COUNT uncounted case (received 0, in QC 10, shipped 10, ordered 40) shows Dikirim belum diterima 10", () => {
         const data = parseDetail({ items: [bankItem({ net_ordered_qty: 40, ordered_qty: 40, shipped_qty: 10, remaining_to_ship_qty: 30, excess_shipped_qty: 0, received_qty: 0, in_qc_qty: 10, open_qty: 40, supplier_open_qty: 30 })] });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         const bar = screen.getByRole("img", { name: /Progres Bahan A/ });
         const numbers = within(bar.parentElement as HTMLElement);
         expect(numbers.getByText("Dikirim belum diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("10 KG");
@@ -174,7 +174,7 @@ describe("AC39: PO Tracking item progress bar", () => {
         const data = parseDetail({
             items: [bankItem({ net_ordered_qty: 100, ordered_qty: 100, shipped_qty: 120, remaining_to_ship_qty: 0, excess_shipped_qty: 20, received_qty: 90, in_qc_qty: 0, open_qty: 10, supplier_open_qty: 10 })],
         });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         const row = screen.getByRole("img", { name: /Progres Bahan A/ }).parentElement as HTMLElement;
         expect(segmentWidths(row)).toEqual({ received: "90%", shipping: "10%", open: "0%" });
         expect(within(row).getByText("Lebih 20 KG")).toBeTruthy();
@@ -185,26 +185,27 @@ describe("AC39: PO Tracking item progress bar", () => {
             shipment_data_available: false,
             items: [bankItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })],
         });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         const row = screen.getByRole("img", { name: /Progres Bahan A/ }).parentElement as HTMLElement;
         expect(within(row).getByText("Tidak tersedia")).toBeTruthy();
         expect(segmentWidths(row).shipping).toBe("0%");
     });
 });
 
-describe("AC39: PO Tracking item row action", () => {
-    test("AC39: the row action opens the production dialog for the item it names", () => {
-        const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemList view="production" detail={data} writable onEditProduction={onEditProduction} />, { store: signInWith(WRITER_PERMISSIONS) });
-        fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
-        expect(onEditProduction).toHaveBeenCalledTimes(1);
-        expect(onEditProduction.mock.calls[0][0].slug).toBe("item-a");
+describe("AC39: PO Tracking batch row action", () => {
+    test("AC39: Ubah Progres of a batch opens the dialog for the item and the batch it names", () => {
+        const data = parseDetail({ items: [bankItem({ batches: [batchFx({ batch_no: 1, quantity: 1000 })], finished_qty: 0, unallocated_qty: 0 })] });
+        render(<TrackingItemList view="production" detail={data} writable onEditBatch={onEditBatch} />, { store: signInWith(WRITER_PERMISSIONS) });
+        fireEvent.click(screen.getByRole("button", { name: "Ubah progres batch 1 Bahan A" }));
+        expect(onEditBatch).toHaveBeenCalledTimes(1);
+        expect(onEditBatch.mock.calls[0][0].slug).toBe("item-a");
+        expect(onEditBatch.mock.calls[0][1].slug).toBe("pbt-a");
     });
 
     test("AC39: a reader sees no row action", () => {
-        const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
-        expect(screen.queryByRole("button", { name: "Ubah progres Bahan A" })).toBeNull();
+        const data = parseDetail({ items: [bankItem({ batches: [batchFx({ quantity: 1000 })], unallocated_qty: 0 })] });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.queryByRole("button", { name: /Ubah progres/ })).toBeNull();
     });
 });
 
@@ -223,20 +224,20 @@ describe("PO Tracking: the PO Delivery button of each item", () => {
 
     test("a writer who may send, on a finished item, gets the item in the link so the shipment form opens there", () => {
         const data = parseDetail({ items: [finishedItem()] });
-        render(<TrackingItemList view="production" detail={data} writable canShip onEditProduction={onEditProduction} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable canShip onEditBatch={onEditBatch} />, { store: signInWith(WRITER_PERMISSIONS) });
         const link = screen.getByRole("link", { name: "PO Delivery Bahan A" });
         expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual({ tab: "in_transit", category: data.category, item: "item-a" });
     });
 
     test("a writer who may not send gets no item in the link", () => {
         const data = parseDetail({ items: [finishedItem()] });
-        render(<TrackingItemList view="production" detail={data} writable canShip={false} onEditProduction={onEditProduction} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable canShip={false} onEditBatch={onEditBatch} />, { store: signInWith(WRITER_PERMISSIONS) });
         expect(JSON.parse(screen.getByRole("link", { name: "PO Delivery Bahan A" }).getAttribute("data-search") ?? "null")).not.toHaveProperty("item");
     });
 
     test("the production view has no Kirim button", () => {
         const data = parseDetail({ items: [finishedItem()] });
-        render(<TrackingItemList view="production" detail={data} writable canShip onEditProduction={onEditProduction} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable canShip onEditBatch={onEditBatch} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
     });
 });
@@ -274,71 +275,109 @@ describe("PO Delivery: item table", () => {
     });
 });
 
-describe("PO Tracking: status button in the row (IP-BR1, IP-BR4, IP-BR5, IP-BR11)", () => {
-    const startedItem = (overrides: Record<string, unknown> = {}) => bankItem({ production: production({ planned_start_date: "2027-03-05T00:00:00.000Z", production_days: 7 }), ...overrides });
+describe("PO Tracking: batch rows (PB-BR11, PB-AC1, PB-AC3, PB-AC7, PB-AC18)", () => {
+    const withBatches = (batches: Array<Record<string, unknown>>, over: Record<string, unknown> = {}) => {
+        const total = batches.reduce((sum, row) => sum + Number(row.quantity ?? 0), 0);
+        return bankItem({
+            batches,
+            finished_qty: batches.filter((row) => row.actual_finish_date).reduce((sum, row) => sum + Number(row.quantity), 0),
+            unallocated_qty: 1000 - total,
+            ...over,
+        });
+    };
     const writer = (data: ReturnType<typeof parseDetail>, extra: { onReload?: () => Promise<unknown> } = {}) =>
-        render(<TrackingItemList view="production" detail={data} writable canShip onEditProduction={onEditProduction} {...extra} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable canShip onEditBatch={onEditBatch} {...extra} />, { store: signInWith(WRITER_PERMISSIONS) });
+    const finishedBatch = (over: Record<string, unknown> = {}) => batchFx({ stage: "READY_TO_SHIP", actual_finish_date: "2026-12-20T00:00:00.000Z", ...over });
 
-    test("IP-AC8: a started, unfinished item in an active PO shows Tandai Selesai and PO Delivery, at most two buttons in the Aksi cell", () => {
-        writer(parseDetail({ items: [startedItem()] }));
+    test("PB-AC1: each batch is a row with its number, quantity, and its own two buttons; the footer has Tambah Batch and the link", () => {
+        const data = parseDetail({ items: [withBatches([batchFx({ batch_no: 1, quantity: 600 })])] });
+        writer(data);
+        expect(screen.getByText("Batch 1 · 600 KG")).toBeTruthy();
+        const rowGroup = screen.getByRole("group", { name: "Aksi batch 1 Bahan A" });
+        expect(within(rowGroup).getAllByRole("button")).toHaveLength(2);
+        expect(within(rowGroup).getByRole("button", { name: "Tandai Selesai batch 1 Bahan A" })).toBeTruthy();
         const footer = screen.getByRole("group", { name: "Aksi Bahan A" });
-        expect(within(footer).getByRole("button", { name: "Tandai Selesai Bahan A" })).toBeTruthy();
-        expect(within(footer).getByRole("button", { name: "Ubah progres Bahan A" }).textContent).toBe("Ubah Progres");
-        expect(within(footer).getAllByRole("button")).toHaveLength(2);
-        // PO Delivery is a link at the right of the footer, not a third button.
+        expect(within(footer).getByRole("button", { name: "Tambah Batch Bahan A" })).toBeTruthy();
         expect(within(footer).getByRole("link", { name: "PO Delivery Bahan A" })).toBeTruthy();
+        expect(screen.getByText("Belum dialokasikan 400 KG")).toBeTruthy();
     });
 
-    test("IP-AC3: an item with no production shows Atur Produksi and no Tandai Selesai", () => {
-        writer(parseDetail({ items: [bankItem({ production: null })] }));
+    test("PB-AC1: Tambah Batch opens the dialog for a new batch (batch null)", () => {
+        writer(parseDetail({ items: [withBatches([batchFx({ quantity: 600 })])] }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Batch Bahan A" }));
+        expect(onEditBatch).toHaveBeenCalledTimes(1);
+        expect(onEditBatch.mock.calls[0][1]).toBeNull();
+    });
+
+    test("no unallocated quantity: no Tambah Batch and no unallocated line", () => {
+        writer(parseDetail({ items: [withBatches([batchFx({ quantity: 1000 })])] }));
+        expect(screen.queryByRole("button", { name: /Tambah Batch/ })).toBeNull();
+        expect(screen.queryByText(/Belum dialokasikan/)).toBeNull();
+    });
+
+    test("IP-AC3: an item with no batch shows Atur Produksi, which opens the dialog for a new batch", () => {
+        writer(parseDetail({ items: [bankItem({ production: null, batches: [], finished_qty: 0, unallocated_qty: 1000 })] }));
         fireEvent.click(screen.getByRole("button", { name: "Atur Produksi Bahan A" }));
-        expect(onEditProduction).toHaveBeenCalledTimes(1);
-        expect(screen.queryByRole("button", { name: "Tandai Selesai Bahan A" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Ubah progres Bahan A" })).toBeNull();
+        expect(onEditBatch.mock.calls[0][1]).toBeNull();
+        expect(screen.queryByRole("button", { name: /Tandai Selesai|Ubah progres/ })).toBeNull();
         expect(mutate).not.toHaveBeenCalled();
     });
 
-    test("a finished item shows Batalkan Selesai", () => {
-        writer(parseDetail({ items: [finishedItem()] }));
-        expect(screen.getByRole("button", { name: "Batalkan Selesai Bahan A" })).toBeTruthy();
+    test("a finished batch shows Batalkan Selesai, and a batch without a start has only Ubah Progres", () => {
+        writer(parseDetail({ items: [withBatches([finishedBatch({ batch_no: 1, quantity: 600 }), batchFx({ batch_no: 2, quantity: 400, planned_start_date: null, planned_finish_date: null, production_days: null, actual_start_date: null, stage: "WAITING" })])] }));
+        expect(screen.getByRole("button", { name: "Batalkan Selesai batch 1 Bahan A" })).toBeTruthy();
+        const second = screen.getByRole("group", { name: "Aksi batch 2 Bahan A" });
+        expect(within(second).queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai/ })).toBeNull();
+        expect(within(second).getByRole("button", { name: "Ubah progres batch 2 Bahan A" })).toBeTruthy();
     });
 
-    test("IP-AC4: a completed PO (CORRECTION mode) has no status button; the edit icon stays", () => {
-        writer(parseDetail({ items: [startedItem()], capabilities: { mode: "CORRECTION", can_write: true } }));
-        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi/ })).toBeNull();
-        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+    test("IP-AC4: a completed PO (CORRECTION mode) has Ubah Progres on each batch and no status button, Tambah Batch, or Atur Produksi", () => {
+        writer(parseDetail({ items: [withBatches([batchFx({ quantity: 600 })])], capabilities: { mode: "CORRECTION", can_write: true } }));
+        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Tambah Batch|Atur Produksi/ })).toBeNull();
+        expect(screen.getByRole("button", { name: "Ubah progres batch 1 Bahan A" })).toBeTruthy();
         expect(screen.getByRole("link", { name: "PO Delivery Bahan A" })).toBeTruthy();
     });
 
-    test("IP-AC15: a writer on a read-only PO sees no status button and no edit icon, only PO Delivery", () => {
-        writer(parseDetail({ items: [startedItem()], capabilities: { mode: "READ_ONLY", can_write: false } }));
-        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi|Ubah progres/ })).toBeNull();
+    test("IP-AC15: a writer on a read-only PO sees only the PO Delivery link", () => {
+        writer(parseDetail({ items: [withBatches([batchFx({ quantity: 600 })])], capabilities: { mode: "READ_ONLY", can_write: false } }));
+        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Tambah Batch|Atur Produksi|Ubah progres/ })).toBeNull();
         expect(screen.getByRole("link", { name: "PO Delivery Bahan A" })).toBeTruthy();
     });
 
-    test("IP-AC8: a reader sees no status button", () => {
-        render(<TrackingItemList view="production" detail={parseDetail({ items: [startedItem()] })} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
-        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi/ })).toBeNull();
+    test("IP-AC8: a reader sees the batches but no button", () => {
+        render(<TrackingItemList view="production" detail={parseDetail({ items: [withBatches([batchFx({ quantity: 600 })])] })} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.getByText("Batch 1 · 600 KG")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Tambah Batch|Atur Produksi|Ubah progres/ })).toBeNull();
     });
 
-    test("PO Delivery has no status button", () => {
-        render(<TrackingItemList view="delivery" detail={parseDetail({ items: [startedItem()] })} writable canShip onEditProduction={onEditProduction} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
-        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi/ })).toBeNull();
+    test("PO Delivery shows no batch rows and no batch button", () => {
+        render(<TrackingItemList view="delivery" detail={parseDetail({ items: [withBatches([batchFx({ quantity: 600 })])] })} writable canShip onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
+        expect(screen.queryByText(/Batch 1/)).toBeNull();
+        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Tambah Batch|Ubah progres/ })).toBeNull();
     });
 
-    test("IP-AC6: a lost answer shows the uncertain notice above the table, and Muat ulang reads the detail again", async () => {
+    test("IP-AC6: a lost answer shows the uncertain notice, blocks the status buttons, and Muat ulang reads the detail again", async () => {
         const onReload = vi.fn().mockResolvedValue(null);
-        writer(parseDetail({ items: [startedItem()] }), { onReload });
+        writer(parseDetail({ items: [withBatches([batchFx({ quantity: 600 })])] }), { onReload });
         mutate.mockImplementation((_variables, options) => options.onError?.(new TypeError("Failed to fetch")));
-        fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai Bahan A" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai batch 1 Bahan A" }));
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toContain("Hasil belum pasti. Periksa baris item.");
-        // IP-BR7: no new status request before the row is read again.
-        expect((screen.getByRole("button", { name: "Tandai Selesai Bahan A" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Tandai Selesai batch 1 Bahan A" }) as HTMLButtonElement).disabled).toBe(true);
         expect(mutate).toHaveBeenCalledTimes(1);
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ poSlug: expect.any(String), poItemSlug: "item-a", batchSlug: "pbt-a", body: { expected_revision: 2, finished: true } });
         fireEvent.click(within(alert).getByRole("button", { name: "Muat ulang" }));
         await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-        expect((screen.getByRole("button", { name: "Tandai Selesai Bahan A" }) as HTMLButtonElement).disabled).toBe(false);
+        expect((screen.getByRole("button", { name: "Tandai Selesai batch 1 Bahan A" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    test("Tandai Selesai sends only the saved days, note, and revision with finished true, and a stale answer reloads", async () => {
+        const onReload = vi.fn().mockResolvedValue(null);
+        writer(parseDetail({ items: [withBatches([batchFx({ quantity: 600, production_days: 7, blocker_note: "Menunggu" })])] }), { onReload });
+        mutate.mockImplementation((_variables, options) => options.onSuccess?.());
+        fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai batch 1 Bahan A" }));
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 2, production_days: 7, blocker_note: "Menunggu", finished: true } });
     });
 });

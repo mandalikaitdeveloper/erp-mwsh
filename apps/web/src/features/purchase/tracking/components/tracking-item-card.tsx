@@ -3,13 +3,15 @@ import { ArrowRight } from "lucide-react";
 import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import type { ResponsePurchaseTrackingBatchDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { TRACKING_WRITE } from "../tracking-access";
 import { canShipItem } from "../tracking-form.schema";
 import { deliveryDetailSearchForItem } from "../tracking-search";
 import { arrivalOfDates, formatTrackingDate, formatTrackingQuantity } from "../tracking-format";
 import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TrackingProgressBar } from "./tracking-progress-bar";
-import { TrackingStatusButton, type TrackingStatusNotice } from "./tracking-status-button";
+import { TrackingBatchRow } from "./tracking-batch-row";
+import type { TrackingStatusNotice } from "./tracking-status-notice";
 
 const PILL = "w-fit rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest";
 
@@ -46,7 +48,8 @@ export type TrackingItemCardProps = {
     /** Tracking write grant and a writable PO state (`useTrackingWriteAccess`). */
     writable: boolean;
     canShip: boolean;
-    onEditProduction?: (item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => void;
+    /** Opens the batch dialog: a batch to change, or null to add one (`Tambah Batch`, `Atur Produksi`). Only the `production` view uses it. */
+    onEditBatch?: (item: ResponsePurchaseTrackingItemDTO, batch: ResponsePurchaseTrackingBatchDTO | null, opener: HTMLElement) => void;
     onShip?: (item: ResponsePurchaseTrackingItemDTO) => void;
     onNotice: (notice: TrackingStatusNotice | null) => void;
     onReload?: () => Promise<unknown>;
@@ -58,14 +61,15 @@ export type TrackingItemCardProps = {
  * One PO item (IP-BR8). Header: name, code, and `Dipesan`. Body: progress and, on PO Tracking, the production. Footer `Aksi`:
  * at most two buttons and, on PO Tracking, the link `PO Delivery` (IP-BR1). PO Delivery has the button `Kirim` (IP-BR9).
  */
-export function TrackingItemCard({ detail, item, view, writable, canShip, onEditProduction, onShip, onNotice, onReload, blocked }: TrackingItemCardProps) {
+export function TrackingItemCard({ detail, item, view, writable, canShip, onEditBatch, onShip, onNotice, onReload, blocked }: TrackingItemCardProps) {
     const mode = detail.capabilities.mode;
     const name = item.rm.name;
-    const started = item.production !== null && item.production.planned_start_date !== null;
-    // IP-BR1 to IP-BR5, IP-BR11: EDIT shows the status button and, once started, `Ubah Progres`. CORRECTION (a completed PO)
-    // shows `Ubah Progres` for an item that has a record. A read-only PO and a reader show no button.
-    const showStatus = onEditProduction !== undefined && writable && mode === "EDIT";
-    const showEdit = onEditProduction !== undefined && writable && ((mode === "EDIT" && started) || (mode === "CORRECTION" && item.production !== null));
+    const batches = item.batches ?? [];
+    const unallocated = item.unallocated_qty ?? 0;
+    // Item level button (PB-BR11): `Atur Produksi` while the item has no batch, `Tambah Batch` while a quantity is unallocated.
+    // Only EDIT mode adds a batch; a completed PO takes a correction of an existing batch (`Ubah Progres` of its row).
+    const addLabel = batches.length === 0 ? "Atur Produksi" : unallocated > 0 ? "Tambah Batch" : null;
+    const showAdd = onEditBatch !== undefined && writable && mode === "EDIT" && addLabel !== null;
     // BR38: the shipment form opens for an item that may be shipped, in an editable PO, by a user who may send.
     const canOpenShipment = writable && canShip && mode === "EDIT" && canShipItem(item);
     const showShip = view === "delivery" && onShip !== undefined && canOpenShipment;
@@ -85,19 +89,33 @@ export function TrackingItemCard({ detail, item, view, writable, canShip, onEdit
                 </div>
             </div>
             <TrackingProgressBar item={item} />
-            {view === "production" && <ProductionPart item={item} />}
+            {view === "production" && batches.length === 0 && <ProductionPart item={item} />}
+            {view === "production" && batches.length > 0 && (
+                <div className="flex flex-col gap-2">
+                    {batches.map((batch) => (
+                        <TrackingBatchRow
+                            key={batch.slug}
+                            poSlug={detail.slug}
+                            item={item}
+                            batch={batch}
+                            mode={mode}
+                            writable={writable && onEditBatch !== undefined}
+                            onEditBatch={(row, selected, opener) => onEditBatch?.(row, selected, opener)}
+                            onNotice={onNotice}
+                            onReload={onReload}
+                            blocked={blocked}
+                        />
+                    ))}
+                    {unallocated > 0 && <p className="text-xs text-muted-foreground">Belum dialokasikan {formatTrackingQuantity(unallocated, item.unit)}</p>}
+                </div>
+            )}
             {hasActions && (
                 <div role="group" aria-label={`Aksi ${name}`} className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                     <div className="flex flex-wrap items-center gap-2">
-                        {showStatus && onEditProduction && (
+                        {showAdd && onEditBatch && (
                             <Can perm={TRACKING_WRITE}>
-                                <TrackingStatusButton poSlug={detail.slug} item={item} onAdjust={onEditProduction} onNotice={onNotice} onReload={onReload} blocked={blocked} />
-                            </Can>
-                        )}
-                        {showEdit && onEditProduction && (
-                            <Can perm={TRACKING_WRITE}>
-                                <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" aria-label={`Ubah progres ${name}`} onClick={(event) => onEditProduction(item, event.currentTarget)}>
-                                    Ubah Progres
+                                <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" aria-label={`${addLabel} ${name}`} onClick={(event) => onEditBatch(item, null, event.currentTarget)}>
+                                    {addLabel}
                                 </Button>
                             </Can>
                         )}

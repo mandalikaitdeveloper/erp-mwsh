@@ -15,7 +15,7 @@ import { TRACKING_ARRIVAL_TONE, TRACKING_CHECK_PRODUCTION_LABEL, TRACKING_STAGE_
 import { useTrackingDetail, useTrackingProductionFeed } from "../use.tracking";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingFeedState } from "./tracking-feed-state";
-import { TrackingProductionDialog } from "./tracking-production-dialog";
+import { TrackingBatchDialog } from "./tracking-batch-dialog";
 import { TrackingProductionTotals } from "./tracking-production-totals";
 
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
@@ -47,12 +47,24 @@ function TrackingProductionRowDialog({ target, onClose }: RowDialogProps) {
             </div>
         );
     }
+    // The list row has one action. An item with one batch (or none) opens its dialog here; with several batches the progress
+    // belongs to a batch, so the user goes to the detail (PB-AC16).
+    const batches = item.batches ?? [];
+    if (batches.length > 1) {
+        return (
+            <div role="alert" className="flex items-center gap-3 rounded-md border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
+                <span>Item ini punya lebih dari satu batch. Ubah progres lewat detail PO Tracking.</span>
+                <Button type="button" variant="outline" size="sm" onClick={onClose}>Tutup</Button>
+            </div>
+        );
+    }
     return (
-        <TrackingProductionDialog
+        <TrackingBatchDialog
             open
             onOpenChange={(open) => { if (!open) onClose(); }}
             poSlug={target.poSlug}
             item={item}
+            batch={batches[0] ?? null}
             liveItem={item}
             capabilities={detail.capabilities}
             onReload={async (itemSlug) => {

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { CircleAlert } from "lucide-react";
-import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import type { ResponsePurchaseTrackingBatchDTO, ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { TrackingItemCard } from "./tracking-item-card";
-import type { TrackingStatusNotice } from "./tracking-status-button";
+import type { TrackingStatusNotice } from "./tracking-status-notice";
 
 export type TrackingItemListProps = {
     detail: ResponsePurchaseTrackingDetailDTO;
@@ -12,8 +12,8 @@ export type TrackingItemListProps = {
     view: "production" | "delivery";
     /** Tracking write grant and a writable PO state (`useTrackingWriteAccess`). */
     writable: boolean;
-    /** `opener` is the button that was used: the dialog returns focus to it when it closes. Only the `production` view uses it. */
-    onEditProduction?: (item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => void;
+    /** Opens the batch dialog for a batch, or for a new batch (null). `opener` is the button used: the dialog returns focus to it. Only the `production` view uses it. */
+    onEditBatch?: (item: ResponsePurchaseTrackingItemDTO, batch: ResponsePurchaseTrackingBatchDTO | null, opener: HTMLElement) => void;
     /** BR38: opens the shipment sheet for one item. Missing while a shipment save is pending: no `Kirim` shows. Only the `delivery` view uses it. */
     onShip?: (item: ResponsePurchaseTrackingItemDTO) => void;
     /** The user may send a shipment (write grant and document keys): the `PO Delivery` link then opens the form of that item. */
@@ -26,7 +26,7 @@ export type TrackingItemListProps = {
  * PO items as one card per item (IP-BR8). PO Tracking changes the supplier production in the card footer and leads each item
  * to PO Delivery; PO Delivery sends the shipment. A status message that needs the user to read the row again sits above the cards.
  */
-export function TrackingItemList({ detail, view, writable, onEditProduction, onShip, canShip = false, onReload }: TrackingItemListProps) {
+export function TrackingItemList({ detail, view, writable, onEditBatch, onShip, canShip = false, onReload }: TrackingItemListProps) {
     const [notice, setNotice] = useState<TrackingStatusNotice | null>(null);
     const [reloading, setReloading] = useState(false);
     return (
@@ -64,7 +64,7 @@ export function TrackingItemList({ detail, view, writable, onEditProduction, onS
                             view={view}
                             writable={writable}
                             canShip={canShip}
-                            onEditProduction={onEditProduction}
+                            onEditBatch={onEditBatch}
                             onShip={onShip}
                             onNotice={setNotice}
                             onReload={onReload}
