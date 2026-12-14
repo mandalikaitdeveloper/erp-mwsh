@@ -10,11 +10,14 @@ import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingRemarkDTO,
-    type RequestPurchaseTrackingProductionDTO,
+    type RequestPurchaseTrackingBatchCreateDTO,
+    type RequestPurchaseTrackingBatchDeleteDTO,
+    type RequestPurchaseTrackingBatchUpdateDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingRemarkResultDTO,
-    type ResponsePurchaseTrackingProductionDTO,
+    type ResponsePurchaseTrackingBatchDTO,
+    type ResponsePurchaseTrackingBatchDeleteDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
@@ -228,11 +231,6 @@ export function useRefreshTracking(): () => Promise<void> {
 
 type WithoutKey<T> = Omit<T, "idempotency_key">;
 
-export type TrackingProductionVariables = {
-    poSlug: string;
-    poItemSlug: string;
-    body: WithoutKey<RequestPurchaseTrackingProductionDTO>;
-};
 /** Files of a shipment save. Missing lists mean no files. The selection id tells two choices of one file apart for the key (FS10). */
 type ShipmentFiles = { sj_files?: readonly QCFileSelection[]; packing_list_files?: readonly QCFileSelection[] };
 export type TrackingShipmentCreateVariables = ShipmentFiles & { poSlug: string; body: WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> };
@@ -256,17 +254,46 @@ export const TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES = ["STALE_VERSION", "PO_
 export const trackingShipmentIdentity = (scope: string, poSlug: string, shipmentSlug?: string): string =>
     JSON.stringify([scope, poSlug, shipmentSlug ?? null]);
 
-/**
- * Production progress save. A stale save (409 `STALE_VERSION`) does not refetch: the dialog keeps the attempted
- * input until the user reloads through the reload action or closes the form.
- */
-export function useFormTrackingProduction() {
+// ─── Production batches (production batches plan) ────────────────────────────
+// Same rule as the production save: one idempotency key per payload that stays after an error and ends on success, and a stale
+// save (409 `STALE_VERSION`) does not refetch, so the attempted input stays on screen until the user reloads.
+export type TrackingBatchCreateVariables = { poSlug: string; poItemSlug: string; body: WithoutKey<RequestPurchaseTrackingBatchCreateDTO> };
+export type TrackingBatchUpdateVariables = { poSlug: string; poItemSlug: string; batchSlug: string; body: WithoutKey<RequestPurchaseTrackingBatchUpdateDTO> };
+export type TrackingBatchDeleteVariables = { poSlug: string; poItemSlug: string; batchSlug: string; body: WithoutKey<RequestPurchaseTrackingBatchDeleteDTO> };
+
+export function useFormTrackingBatchCreate() {
     const queryClient = useQueryClient();
     const command = useCommandKey();
-    return useMutation<ResponsePurchaseTrackingProductionDTO, ApiClientError, TrackingProductionVariables>({
+    return useMutation<ResponsePurchaseTrackingBatchDTO, ApiClientError, TrackingBatchCreateVariables>({
+        mutationFn: (variables) =>
+            command.send(variables, (key) => trackingService.createBatch(variables.poSlug, variables.poItemSlug, { ...variables.body, idempotency_key: key })),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
+        },
+    });
+}
+
+export function useFormTrackingBatchUpdate() {
+    const queryClient = useQueryClient();
+    const command = useCommandKey();
+    return useMutation<ResponsePurchaseTrackingBatchDTO, ApiClientError, TrackingBatchUpdateVariables>({
         mutationFn: (variables) =>
             command.send(variables, (key) =>
-                trackingService.setProduction(variables.poSlug, variables.poItemSlug, { ...variables.body, idempotency_key: key }),
+                trackingService.setBatch(variables.poSlug, variables.poItemSlug, variables.batchSlug, { ...variables.body, idempotency_key: key }),
+            ),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
+        },
+    });
+}
+
+export function useActionTrackingBatchDelete() {
+    const queryClient = useQueryClient();
+    const command = useCommandKey();
+    return useMutation<ResponsePurchaseTrackingBatchDeleteDTO, ApiClientError, TrackingBatchDeleteVariables>({
+        mutationFn: (variables) =>
+            command.send(variables, (key) =>
+                trackingService.deleteBatch(variables.poSlug, variables.poItemSlug, variables.batchSlug, { ...variables.body, idempotency_key: key }),
             ),
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });

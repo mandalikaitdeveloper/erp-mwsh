@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { SIDEBAR_GROUPS, filterSidebarGroups, type PermPredicate, type SidebarItemConfig } from "@/components/layout/sidebar.config";
+import { Gauge, Truck } from "lucide-react";
 import { PERMISSIONS } from "@/shared/permissions";
 import { createElement, type ReactNode } from "react";
 import { renderHook } from "@testing-library/react";
@@ -136,5 +137,31 @@ describe("PO Delivery menu item (BR28)", () => {
 
     it("shows the item for the system position", () => {
         expect(purchasingItems([], true).some((item) => item.title === "PO Delivery")).toBe(true);
+    });
+});
+
+describe("PO Tracking and PO Delivery sidebar icons (IP-AC11)", () => {
+    const entries = (): SidebarItemConfig[] => {
+        const found: SidebarItemConfig[] = [];
+        const walk = (items: SidebarItemConfig[]) => {
+            for (const item of items) {
+                found.push(item);
+                if (item.items) walk(item.items);
+            }
+        };
+        SIDEBAR_GROUPS.forEach((group) => walk(group.items));
+        return found;
+    };
+    const byTitle = (title: string) => entries().find((entry) => entry.title === title);
+
+    it("PO Tracking uses Gauge and PO Delivery uses Truck", () => {
+        expect(byTitle("PO Tracking")?.icon).toBe(Gauge);
+        expect(byTitle("PO Delivery")?.icon).toBe(Truck);
+    });
+
+    it("no other entry uses the icon of PO Tracking or PO Delivery", () => {
+        const others = entries().filter((entry) => entry.title !== "PO Tracking" && entry.title !== "PO Delivery");
+        expect(others.some((entry) => entry.icon === Gauge)).toBe(false);
+        expect(others.some((entry) => entry.icon === Truck)).toBe(false);
     });
 });

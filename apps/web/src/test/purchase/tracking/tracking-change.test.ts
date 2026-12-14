@@ -189,3 +189,20 @@ describe("PO remark change (BR21, AC29)", () => {
         expect(result.lines).toEqual(["Keterangan: Supplier minta DP 30% sebelum kirim → DP sudah dibayar 2026-12-14"]);
     });
 });
+
+describe("production batch history (production batches plan)", () => {
+    const LABELS = { items: { "item-a": { label: "Bahan A", unit: "KG" } } };
+
+    it("a new batch, a progress save, and a removal have their own titles and name the item and the batch", () => {
+        const created = describeTrackingChange(parse({ target: "PRODUCTION_BATCH", operation: "CREATE", before: null, after: { po_item_slug: "item-a", batch_no: 2, quantity: 400 } }), LABELS);
+        expect(created.title).toBe("Batch produksi ditambahkan");
+        expect(created.subject).toBe("Item: Bahan A · Batch 2");
+        expect(describeTrackingChange(parse({ target: "PRODUCTION_BATCH", operation: "SET" }), LABELS).title).toBe("Progres batch diatur");
+        expect(describeTrackingChange(parse({ target: "PRODUCTION_BATCH", operation: "DELETE", before: { po_item_slug: "item-a", batch_no: 2 }, after: { po_item_slug: "item-a", batch_no: 2, deleted: true } }), LABELS).title).toBe("Batch produksi dihapus");
+    });
+
+    it("the quantity change of a batch is listed with its label", () => {
+        const result = describeTrackingChange(parse({ target: "PRODUCTION_BATCH", operation: "SET", before: { po_item_slug: "item-a", batch_no: 1, quantity: 600 }, after: { po_item_slug: "item-a", batch_no: 1, quantity: 500 } }), LABELS);
+        expect(result.lines.join(" ")).toContain("Kuantitas");
+    });
+});

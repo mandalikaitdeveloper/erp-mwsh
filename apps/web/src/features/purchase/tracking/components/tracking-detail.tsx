@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { CircleAlert, Info, RefreshCw } from "lucide-react";
 import type {
     ResponsePurchaseTrackingDetailDTO,
+    ResponsePurchaseTrackingBatchDTO,
     ResponsePurchaseTrackingItemDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
@@ -27,9 +28,9 @@ import { canShipItem } from "../tracking-form.schema";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
 import type { TrackingDeliverySearch, TrackingListSearch } from "../tracking-search";
 import { TrackingChangesSection } from "./tracking-changes-section";
-import { TrackingItemsTable } from "./tracking-items-table";
+import { TrackingItemList } from "./tracking-item-list";
 import { TrackingTotalsTiles } from "./tracking-totals-tiles";
-import { TrackingProductionDialog } from "./tracking-production-dialog";
+import { TrackingBatchDialog } from "./tracking-batch-dialog";
 import { TrackingRemarkDialog } from "./tracking-remark-dialog";
 import { TrackingRemarkSection } from "./tracking-remark-section";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
@@ -96,13 +97,13 @@ type DetailBodyProps = {
 
 function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, itemSlug, reload, refreshFailed, onRetry, retrying, shipmentEditor, onShipmentEditorChange, onShipmentEditorClose, slot, pendingShipment, onShipmentRefreshResult, savedRefreshFailed, savedRefreshRetrying, onRetrySavedRefresh }: DetailBodyProps) {
     // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
-    const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
+    const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; batch: ResponsePurchaseTrackingBatchDTO | null; opener: HTMLElement } | null>(null);
     const [remarkOpen, setRemarkOpen] = useState(false);
     const writable = useTrackingWriteAccess(detail.capabilities);
     // BR36: a shipment is saved with a document, so `Kirim` needs the document keys too. Without them the sheet could never save.
     const { canSend } = useTrackingDocumentAccess(detail.category);
     const mode = detail.capabilities.mode;
-    const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => setEditing({ item, opener }), []);
+    const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, batch: ResponsePurchaseTrackingBatchDTO | null, opener: HTMLElement) => setEditing({ item, batch, opener }), []);
     // BR38: `Kirim` opens a new shipment sheet for one item. A stable callback keeps the table columns, and the button, in place.
     const openShipment = useCallback((item: ResponsePurchaseTrackingItemDTO) => onShipmentEditorChange({ itemSlug: item.slug }), [onShipmentEditorChange]);
     // Names for the item and shipment slugs of the journal. The shipment list page 1 shares its cache with the section.
@@ -175,12 +176,13 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
             <TrackingTotalsTiles items={detail.items} />
 
             <ObjectPageSection id="tracking-items" label="Item PO">
-                <TrackingItemsTable
+                <TrackingItemList
                     detail={detail}
                     view={view}
                     writable={writable}
                     canShip={canSend}
-                    onEditProduction={view === "production" ? openEditor : undefined}
+                    onEditBatch={view === "production" ? openEditor : undefined}
+                    onReload={view === "production" ? reload : undefined}
                     onShip={view === "delivery" && pendingShipment === null && canSend ? openShipment : undefined}
                 />
             </ObjectPageSection>
@@ -191,11 +193,12 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
             <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
 
             {view === "production" && editing && (
-                <TrackingProductionDialog
+                <TrackingBatchDialog
                     open
                     onOpenChange={(open) => { if (!open) setEditing(null); }}
                     poSlug={poSlug}
                     item={editing.item}
+                    batch={editing.batch}
                     liveItem={detail.items.find((candidate) => candidate.slug === editing.item.slug) ?? null}
                     capabilities={detail.capabilities}
                     onReload={reloadItem}

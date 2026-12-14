@@ -24,11 +24,12 @@ export const PURCHASE_TRACKING_ACTIVE_STATUS = ["ORDERED", "PARTIALLY_RECEIVED"]
 export const PURCHASE_TRACKING_HISTORY_STATUS = ["RECEIVED", "CANCELLED"] as const;
 export const PURCHASE_TRACKING_STATUS = [...PURCHASE_TRACKING_ACTIVE_STATUS, ...PURCHASE_TRACKING_HISTORY_STATUS] as const;
 export const PURCHASE_TRACKING_FOLLOW_UP = ["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER", "EXCESS_SHIPPED"] as const;
-export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT", "REMARK"] as const;
+export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT", "REMARK", "PRODUCTION_BATCH"] as const;
 // PUT production = SET, POST shipment = CREATE, PATCH shipment = UPDATE, PATCH remark = SET (BR21).
 // AUTO_START = the first payment starts production on its own (termin-tracking BR15, S2).
 // A caller that narrows by target (apps/api OPERATIONS_OF_TARGET, a web label map) gains the key in its track.
-export const PURCHASE_TRACKING_CHANGE_OPERATION = ["SET", "CREATE", "UPDATE", "AUTO_START"] as const;
+// DELETE = a batch removed (production batches, PB-BR12).
+export const PURCHASE_TRACKING_CHANGE_OPERATION = ["SET", "CREATE", "UPDATE", "AUTO_START", "DELETE"] as const;
 // Timeline status of a PO item in production (termin-tracking BR21, S3); flow.md → Timeline status.
 export const PURCHASE_TRACKING_TIMELINE_STATUS = ["FINISHED", "OVERDUE", "NOT_STARTED", "NEAR_FINISH", "FOLLOW_UP", "IN_PRODUCTION"] as const;
 // Finish and arrival status (BR33, BR34, S3 amendment): ATA − ETA is 0 (ON_TIME), above 0 (LATE), below 0 (EARLY).
@@ -45,6 +46,11 @@ export const PURCHASE_TRACKING_ERROR_CODE = {
   IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
   PO_NOT_EDITABLE: "PO_NOT_EDITABLE",
   REASON_REQUIRED: "REASON_REQUIRED",
+  // Production batches (PB-BR3, PB-BR7, PB-AC16): the legacy production PUT on an item with several batches; an undo
+  // after the quantity shipped; a shipment above the finished batch quantity.
+  BATCH_REQUIRED: "BATCH_REQUIRED",
+  QUANTITY_ALREADY_SHIPPED: "QUANTITY_ALREADY_SHIPPED",
+  QUANTITY_NOT_FINISHED: "QUANTITY_NOT_FINISHED",
 } as const;
 export type PurchaseTrackingErrorCode = (typeof PURCHASE_TRACKING_ERROR_CODE)[keyof typeof PURCHASE_TRACKING_ERROR_CODE];
 
@@ -119,6 +125,10 @@ export type ParamPurchaseTrackingPoDTO = z.infer<typeof ParamPurchaseTrackingPoS
 
 export const ParamPurchaseTrackingProductionSchema = z.strictObject({ poSlug: StockSlugSchema, poItemSlug: StockSlugSchema });
 export type ParamPurchaseTrackingProductionDTO = z.infer<typeof ParamPurchaseTrackingProductionSchema>;
+
+// /:poSlug/items/:poItemSlug/batches/:batchSlug (production batches).
+export const ParamPurchaseTrackingBatchSchema = z.strictObject({ poSlug: StockSlugSchema, poItemSlug: StockSlugSchema, batchSlug: StockSlugSchema });
+export type ParamPurchaseTrackingBatchDTO = z.infer<typeof ParamPurchaseTrackingBatchSchema>;
 
 export const ParamPurchaseTrackingShipmentSchema = z.strictObject({ poSlug: StockSlugSchema, shipmentSlug: StockSlugSchema });
 export type ParamPurchaseTrackingShipmentDTO = z.infer<typeof ParamPurchaseTrackingShipmentSchema>;
@@ -199,6 +209,41 @@ export type RequestPurchaseTrackingProductionBaseDTO = z.input<typeof RequestPur
 // Kept as its own name for callers; the request has no cross-field rule since BR35.
 export const RequestPurchaseTrackingProductionSchema = RequestPurchaseTrackingProductionBaseSchema;
 export type RequestPurchaseTrackingProductionDTO = z.input<typeof RequestPurchaseTrackingProductionSchema>;
+
+// ─── Production batches (PB-BR1 to PB-BR12) ──────────────────────────────────
+// POST /:poSlug/items/:poItemSlug/batches. The server numbers the batch and sets the start (BR35 rules per batch).
+export const RequestPurchaseTrackingBatchCreateSchema = z.strictObject({
+  idempotency_key: PurchaseTrackingCommandKeySchema,
+  quantity: PurchaseTrackingQuantitySchema,
+  production_days: ProductionDaysSchema.nullable().optional(),
+  blocker_note: BlockerNoteSchema.nullable().optional(),
+});
+export type RequestPurchaseTrackingBatchCreateDTO = z.input<typeof RequestPurchaseTrackingBatchCreateSchema>;
+
+// PUT /:poSlug/items/:poItemSlug/batches/:batchSlug. The request has no stage and no date: the server derives the stage
+// (PB-BR9) and owns the dates. `finished` true or false is Tandai Selesai or Batalkan Selesai. The base has no refinement so a
+// form can `.omit()` and `.extend()` it.
+export const RequestPurchaseTrackingBatchUpdateBaseSchema = z.strictObject({
+  idempotency_key: PurchaseTrackingCommandKeySchema,
+  expected_revision: z.number({ error: "Revisi harus berupa angka" }).int("Revisi harus bilangan bulat").min(1, "Revisi minimal 1"),
+  quantity: PurchaseTrackingQuantitySchema.optional(),
+  production_days: ProductionDaysSchema.nullable().optional(),
+  blocker_note: BlockerNoteSchema.nullable().optional(),
+  finished: z.boolean().optional(),
+  // Required by the service on a completed PO; the schema only bounds it.
+  reason: StockReasonSchema.optional(),
+});
+export type RequestPurchaseTrackingBatchUpdateBaseDTO = z.input<typeof RequestPurchaseTrackingBatchUpdateBaseSchema>;
+export const RequestPurchaseTrackingBatchUpdateSchema = RequestPurchaseTrackingBatchUpdateBaseSchema;
+export type RequestPurchaseTrackingBatchUpdateDTO = z.input<typeof RequestPurchaseTrackingBatchUpdateSchema>;
+
+// DELETE /:poSlug/items/:poItemSlug/batches/:batchSlug (JSON body): an unfinished batch only.
+export const RequestPurchaseTrackingBatchDeleteSchema = z.strictObject({
+  idempotency_key: PurchaseTrackingCommandKeySchema,
+  expected_revision: z.number({ error: "Revisi harus berupa angka" }).int("Revisi harus bilangan bulat").min(1, "Revisi minimal 1"),
+  reason: StockReasonSchema.optional(),
+});
+export type RequestPurchaseTrackingBatchDeleteDTO = z.input<typeof RequestPurchaseTrackingBatchDeleteSchema>;
 
 export const PurchaseTrackingShipmentItemInputSchema = z.strictObject({
   po_item_slug: StockSlugSchema,
@@ -312,6 +357,28 @@ export const ResponsePurchaseTrackingProductionSchema = z.object({
   updated_at: zDate,
 });
 export type ResponsePurchaseTrackingProductionDTO = z.infer<typeof ResponsePurchaseTrackingProductionSchema>;
+
+// One production batch (PB-BR1). The item level `production` object stays as the summary of the item.
+export const ResponsePurchaseTrackingBatchSchema = z.object({
+  slug: z.string(),
+  batch_no: z.number().int().positive(),
+  quantity: z.number().positive(),
+  stage: PurchaseTrackingProductionStageEnumSchema,
+  planned_start_date: zDate.nullable(),
+  planned_finish_date: zDate.nullable(),
+  production_days: z.number().int().nullable(),
+  check_required: z.boolean(),
+  actual_start_date: zDate.nullable(),
+  actual_finish_date: zDate.nullable(),
+  blocker_note: z.string().nullable(),
+  revision: PurchaseTrackingRevisionSchema,
+  updated_by: z.string(),
+  updated_at: zDate,
+});
+export type ResponsePurchaseTrackingBatchDTO = z.infer<typeof ResponsePurchaseTrackingBatchSchema>;
+
+export const ResponsePurchaseTrackingBatchDeleteSchema = z.object({ slug: z.string(), batch_no: z.number().int().positive() });
+export type ResponsePurchaseTrackingBatchDeleteDTO = z.infer<typeof ResponsePurchaseTrackingBatchDeleteSchema>;
 
 export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   po_item_slug: z.string(),
@@ -505,6 +572,11 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
   // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
+  // Additive (production batches): the batches of the item by number, the finished quantity, and the net quantity not
+  // yet in a batch. The `production` object above is the summary of the batches (PB-BR5).
+  batches: z.array(ResponsePurchaseTrackingBatchSchema).optional(),
+  finished_qty: z.number().nonnegative().optional(),
+  unallocated_qty: z.number().nonnegative().optional(),
 });
 export type ResponsePurchaseTrackingItemDTO = z.infer<typeof ResponsePurchaseTrackingItemSchema>;
 
