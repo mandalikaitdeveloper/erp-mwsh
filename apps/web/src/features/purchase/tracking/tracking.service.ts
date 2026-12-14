@@ -15,6 +15,8 @@ import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingProductionItemListSchema,
     ResponsePurchaseTrackingListSchema,
+    ResponsePurchaseTrackingBatchDeleteSchema,
+    ResponsePurchaseTrackingBatchSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkResultSchema,
     ResponsePurchaseTrackingDestinationWarehouseListSchema,
@@ -25,6 +27,9 @@ import {
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
+    type RequestPurchaseTrackingBatchCreateDTO,
+    type RequestPurchaseTrackingBatchDeleteDTO,
+    type RequestPurchaseTrackingBatchUpdateDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
@@ -34,6 +39,8 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingProductionItemListDTO,
     type ResponsePurchaseTrackingListDTO,
+    type ResponsePurchaseTrackingBatchDTO,
+    type ResponsePurchaseTrackingBatchDeleteDTO,
     type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingRemarkResultDTO,
     type ResponsePurchaseTrackingDestinationWarehouseListDTO,
@@ -136,6 +143,18 @@ export const setProduction = async (
         ResponsePurchaseTrackingProductionSchema,
         await apiFetch<unknown>(`${poPath(poSlug)}/items/${encodeURIComponent(poItemSlug)}/production`, { method: "PUT", json: body }),
     );
+
+// Production batches (production batches plan): add, set the progress of, and remove one batch of a PO item.
+const batchPath = (poSlug: string, poItemSlug: string): string => `${poPath(poSlug)}/items/${encodeURIComponent(poItemSlug)}/batches`;
+
+export const createBatch = async (poSlug: string, poItemSlug: string, body: RequestPurchaseTrackingBatchCreateDTO): Promise<ResponsePurchaseTrackingBatchDTO> =>
+    readResponse(ResponsePurchaseTrackingBatchSchema, await apiFetch<unknown>(batchPath(poSlug, poItemSlug), { method: "POST", json: body }));
+
+export const setBatch = async (poSlug: string, poItemSlug: string, batchSlug: string, body: RequestPurchaseTrackingBatchUpdateDTO): Promise<ResponsePurchaseTrackingBatchDTO> =>
+    readResponse(ResponsePurchaseTrackingBatchSchema, await apiFetch<unknown>(`${batchPath(poSlug, poItemSlug)}/${encodeURIComponent(batchSlug)}`, { method: "PUT", json: body }));
+
+export const deleteBatch = async (poSlug: string, poItemSlug: string, batchSlug: string, body: RequestPurchaseTrackingBatchDeleteDTO): Promise<ResponsePurchaseTrackingBatchDeleteDTO> =>
+    readResponse(ResponsePurchaseTrackingBatchDeleteSchema, await apiFetch<unknown>(`${batchPath(poSlug, poItemSlug)}/${encodeURIComponent(batchSlug)}`, { method: "DELETE", json: body }));
 
 /**
  * One multipart request for a shipment save (shipment-arrival api.md → Shipment create and edit): the body as JSON text,

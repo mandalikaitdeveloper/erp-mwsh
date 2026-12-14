@@ -19,7 +19,9 @@ let shipmentState: { data?: unknown; isPending: boolean; isError: boolean; refet
 vi.mock("@/features/qc/incoming/use.incoming", () => import("./incoming-hooks.stub"));
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useActionTrackingDocumentDelete: () => ({ ready: false, isPending: false, remove: vi.fn() }),
-    useFormTrackingProduction: () => ({ mutate: productionMutate, isPending: false }),
+    useFormTrackingBatchCreate: () => ({ mutate: productionMutate, isPending: false }),
+    useFormTrackingBatchUpdate: () => ({ mutate: productionMutate, isPending: false }),
+    useActionTrackingBatchDelete: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useTrackingDetail: () => detailState,
     useTrackingShipment: () => shipmentState,
     useFormTrackingShipment: () => {
@@ -47,7 +49,7 @@ vi.mock("@tanstack/react-router", () => ({
     useBlocker: () => ({ status: "idle", proceed: undefined, reset: undefined }),
 }));
 
-import { TrackingProductionDialog } from "@/features/purchase/tracking/components/tracking-production-dialog";
+import { TrackingBatchDialog } from "@/features/purchase/tracking/components/tracking-batch-dialog";
 import { TrackingShipmentSheet } from "@/features/purchase/tracking/components/tracking-shipment-sheet";
 
 const refetch = vi.fn();
@@ -61,17 +63,17 @@ beforeEach(() => {
 });
 
 describe("no calendar in the production dialog and the shipment sheet (BR35, AC49, AC53)", () => {
-    test("the production dialog shows the start and the finish as text and has no date picker", () => {
+    test("the batch dialog shows the start and the estimate as text and has no date picker", () => {
         const item = ResponsePurchaseTrackingItemSchema.parse(trackingItem());
         render(
-            <TrackingProductionDialog open onOpenChange={vi.fn()} poSlug="po-a" item={item} liveItem={item} capabilities={{ mode: "EDIT", can_write: true }} onReload={vi.fn()} />,
+            <TrackingBatchDialog open onOpenChange={vi.fn()} poSlug="po-a" item={item} batch={null} liveItem={item} capabilities={{ mode: "EDIT", can_write: true }} onReload={vi.fn()} />,
             { store },
         );
         const dialog = screen.getByRole("dialog");
         expect(dialog.querySelector("input[type=date]")).toBeNull();
         expect(within(dialog).queryByRole("button", { name: /Hapus tanggal|Pilih tanggal|tanggal/i })).toBeNull();
         expect(within(dialog).getByText("Mulai Produksi")).toBeTruthy();
-        expect(within(dialog).getByText("Selesai Aktual")).toBeTruthy();
+        expect(within(dialog).getByText("Estimasi Selesai")).toBeTruthy();
     });
 
     test("AC53: the shipment sheet of a new shipment shows Tanggal Kirim as 'Hari ini (...)' text and has no date picker for it", () => {

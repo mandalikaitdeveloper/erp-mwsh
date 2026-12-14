@@ -72,7 +72,7 @@ export function PurchaseOrderDetailSummary({ po }: { po: ResponsePurchaseOrderDT
           <Fact label="Tanggal PO">{day(po.po_date)}</Fact>
           {po.expected_delivery_date && <Fact label="Perkiraan Pengiriman">{day(po.expected_delivery_date)}</Fact>}
           <Fact label="Currency">{CURRENCY_SYMBOL[po.currency]}</Fact>
-          <Fact label="Kurs ke IDR">{po.currency === "IDR" ? "1" : formatIdr(po.exchange_rate)}</Fact>
+          <Fact label="Kurs ke IDR">{po.currency === "IDR" ? "1" : `Rp${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(Number(po.exchange_rate))}`}</Fact>
           <Fact label="Tanggal Kurs">{po.exchange_rate_date ? day(po.exchange_rate_date) : "-"}</Fact>
         </dl>
       </div>

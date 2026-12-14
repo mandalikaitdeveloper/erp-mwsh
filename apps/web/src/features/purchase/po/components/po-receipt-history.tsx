@@ -1,3 +1,4 @@
+import { formatQuantity } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,17 +58,17 @@ export function PurchaseOrderReceiptHistory({
                     <div>
                       <p className="font-semibold">{item.rm.name}</p>
                       <p className="text-muted-foreground">
-                        {item.type} · {item.qty} {item.rm.uom ?? ""} · {item.created_by}
+                        {item.type} · {formatQuantity(item.qty)} {item.rm.uom ?? ""} · {item.created_by}
                       </p>
                       {item.missing_qty > 0 && (
                         <p className="font-semibold text-warning">
-                          {item.type === "REVERSAL" ? "Qty Kurang dibalik" : "Qty Kurang"}: {item.missing_qty} {item.rm.uom ?? ""}
+                          {item.type === "REVERSAL" ? "Qty Kurang dibalik" : "Qty Kurang"}: {formatQuantity(item.missing_qty)} {item.rm.uom ?? ""}
                         </p>
                       )}
                       {item.qc_lot && <p className="text-muted-foreground">Lot QC: <span className="font-mono">{item.qc_lot.lot_code}</span></p>}
                       {item.count_adjustment_qty !== undefined && item.count_adjustment_qty !== 0 && (
                         <p className={item.count_adjustment_qty < 0 ? "font-semibold text-destructive" : "text-muted-foreground"}>
-                          Koreksi hitung QC: {item.count_adjustment_qty} {item.rm.uom ?? ""}
+                          Koreksi hitung QC: {formatQuantity(item.count_adjustment_qty)} {item.rm.uom ?? ""}
                         </p>
                       )}
                       {item.over_receipt_reason && <p className="text-muted-foreground">Kelebihan Terima: {item.over_receipt_reason}</p>}

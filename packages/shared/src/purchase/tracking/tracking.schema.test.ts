@@ -25,6 +25,14 @@ import {
   ResponsePurchaseTrackingDeliveryListSchema,
   ResponsePurchaseTrackingProductionItemListSchema,
   QueryPurchaseTrackingShipmentSchema,
+  ParamPurchaseTrackingBatchSchema,
+  RequestPurchaseTrackingBatchCreateSchema,
+  RequestPurchaseTrackingBatchDeleteSchema,
+  RequestPurchaseTrackingBatchUpdateBaseSchema,
+  RequestPurchaseTrackingBatchUpdateSchema,
+  ResponsePurchaseTrackingBatchDeleteSchema,
+  ResponsePurchaseTrackingBatchSchema,
+  ResponsePurchaseTrackingItemSchema,
   RequestPurchaseTrackingProductionBaseSchema,
   RequestPurchaseTrackingProductionSchema,
   RequestPurchaseTrackingRemarkSchema,
@@ -33,7 +41,6 @@ import {
   RequestPurchaseTrackingShipmentUpdateSchema,
   ResponsePurchaseTrackingChangeListSchema,
   ResponsePurchaseTrackingDetailSchema,
-  ResponsePurchaseTrackingItemSchema,
   ResponsePurchaseTrackingListSchema,
   ResponsePurchaseTrackingProductionSchema,
   ResponsePurchaseTrackingRemarkResultSchema,
@@ -671,7 +678,7 @@ describe("PO remark (BR21)", () => {
   });
 
   test("the change history target adds REMARK, written with operation SET", () => {
-    expect([...PURCHASE_TRACKING_CHANGE_TARGET]).toEqual(["PRODUCTION", "SHIPMENT", "REMARK"]);
+    expect([...PURCHASE_TRACKING_CHANGE_TARGET]).toEqual(["PRODUCTION", "SHIPMENT", "REMARK", "PRODUCTION_BATCH"]);
     const change = {
       id: KEY, target: "REMARK", target_id: "po-1", operation: "SET", actor_email: "buyer@example.test", act_as_target_email: null,
       reason: "Koreksi", before: { text: "lama", version: 1 }, after: { text: "baru", version: 2 }, created_at: "2026-12-11T10:00:00.000Z",
@@ -756,7 +763,7 @@ describe("termin-tracking S2 and S3 contract lock", () => {
   const shipment = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-1", quantity: 10 }] };
 
   test("registry gains AUTO_START and the three S3 enums", () => {
-    expect([...PURCHASE_TRACKING_CHANGE_OPERATION]).toEqual(["SET", "CREATE", "UPDATE", "AUTO_START"]);
+    expect([...PURCHASE_TRACKING_CHANGE_OPERATION]).toEqual(["SET", "CREATE", "UPDATE", "AUTO_START", "DELETE"]);
     expect([...PURCHASE_TRACKING_TIMELINE_STATUS]).toEqual(["FINISHED", "OVERDUE", "NOT_STARTED", "NEAR_FINISH", "FOLLOW_UP", "IN_PRODUCTION"]);
     expect([...PURCHASE_TRACKING_DELIVERY_TAB]).toEqual(["in_transit", "all"]);
     expect([...PURCHASE_TRACKING_DELIVERY_STATUS]).toEqual(["NOT_SHIPPED", "IN_TRANSIT", "LATE", "ARRIVED"]);
@@ -961,5 +968,106 @@ describe("S3 amendment B: requests without client dates (BR35, AC52, T53)", () =
       expect(key in ResponsePurchaseTrackingProductionSchema.shape).toBe(true);
     }
     expect("shipped_on" in ResponsePurchaseTrackingShipmentSchema.shape).toBe(true);
+  });
+});
+
+describe("production batches (PB-BR1 to PB-BR12)", () => {
+  const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
+
+  test("the change journal knows the target PRODUCTION_BATCH and the operation DELETE", () => {
+    expect(PURCHASE_TRACKING_CHANGE_TARGET).toContain("PRODUCTION_BATCH");
+    expect(PURCHASE_TRACKING_CHANGE_OPERATION).toContain("DELETE");
+  });
+
+  test("the batch error codes exist", () => {
+    expect(PURCHASE_TRACKING_ERROR_CODE.BATCH_REQUIRED).toBe("BATCH_REQUIRED");
+    expect(PURCHASE_TRACKING_ERROR_CODE.QUANTITY_ALREADY_SHIPPED).toBe("QUANTITY_ALREADY_SHIPPED");
+    expect(PURCHASE_TRACKING_ERROR_CODE.QUANTITY_NOT_FINISHED).toBe("QUANTITY_NOT_FINISHED");
+  });
+
+  describe("create command", () => {
+    test("needs a key and a quantity; days and note are optional", () => {
+      expect(RequestPurchaseTrackingBatchCreateSchema.safeParse({ idempotency_key: KEY, quantity: 600 }).success).toBe(true);
+      expect(RequestPurchaseTrackingBatchCreateSchema.safeParse({ idempotency_key: KEY, quantity: 600, production_days: 7, blocker_note: "Menunggu bahan" }).success).toBe(true);
+      expect(RequestPurchaseTrackingBatchCreateSchema.safeParse({ quantity: 600 }).success).toBe(false);
+      expect(RequestPurchaseTrackingBatchCreateSchema.safeParse({ idempotency_key: KEY }).success).toBe(false);
+    });
+
+    test("refuses a zero, negative, or three decimal quantity, and days outside 1 to 999", () => {
+      for (const quantity of [0, -1, 1.234]) expect(RequestPurchaseTrackingBatchCreateSchema.safeParse({ idempotency_key: KEY, quantity }).success).toBe(false);
+      for (const production_days of [0, 1000, 1.5]) expect(RequestPurchaseTrackingBatchCreateSchema.safeParse({ idempotency_key: KEY, quantity: 1, production_days }).success).toBe(false);
+    });
+
+    test("is strict: no date, no stage, no revision", () => {
+      for (const extra of [{ planned_start_date: "2026-12-14" }, { stage: "WAITING" }, { expected_revision: 1 }]) {
+        expect(RequestPurchaseTrackingBatchCreateSchema.safeParse({ idempotency_key: KEY, quantity: 1, ...extra }).success).toBe(false);
+      }
+    });
+  });
+
+  describe("update command", () => {
+    test("needs a key and the revision of the batch (at least 1)", () => {
+      expect(RequestPurchaseTrackingBatchUpdateSchema.safeParse({ idempotency_key: KEY, expected_revision: 1 }).success).toBe(true);
+      expect(RequestPurchaseTrackingBatchUpdateSchema.safeParse({ idempotency_key: KEY, expected_revision: 0 }).success).toBe(false);
+      expect(RequestPurchaseTrackingBatchUpdateSchema.safeParse({ idempotency_key: KEY }).success).toBe(false);
+    });
+
+    test("carries quantity, days, note, finished, and reason; the base has no refinement and is strict", () => {
+      const body = { idempotency_key: KEY, expected_revision: 2, quantity: 400, production_days: 10, blocker_note: null, finished: true, reason: "Koreksi" };
+      expect(RequestPurchaseTrackingBatchUpdateSchema.safeParse(body).success).toBe(true);
+      expect(RequestPurchaseTrackingBatchUpdateSchema.safeParse({ ...body, stage: "READY_TO_SHIP" }).success).toBe(false);
+      expect(RequestPurchaseTrackingBatchUpdateBaseSchema.omit({ idempotency_key: true }).safeParse({ expected_revision: 1 }).success).toBe(true);
+    });
+  });
+
+  describe("delete command", () => {
+    test("needs a key and the revision; the reason is optional", () => {
+      expect(RequestPurchaseTrackingBatchDeleteSchema.safeParse({ idempotency_key: KEY, expected_revision: 1 }).success).toBe(true);
+      expect(RequestPurchaseTrackingBatchDeleteSchema.safeParse({ idempotency_key: KEY, expected_revision: 1, reason: "Salah input" }).success).toBe(true);
+      expect(RequestPurchaseTrackingBatchDeleteSchema.safeParse({ expected_revision: 1 }).success).toBe(false);
+    });
+  });
+
+  describe("params", () => {
+    test("the batch route has the PO, item, and batch slugs", () => {
+      expect(ParamPurchaseTrackingBatchSchema.safeParse({ poSlug: "po-a", poItemSlug: "item-a", batchSlug: "pbt-abc" }).success).toBe(true);
+      expect(ParamPurchaseTrackingBatchSchema.safeParse({ poSlug: "po-a", poItemSlug: "item-a" }).success).toBe(false);
+    });
+  });
+
+  describe("response", () => {
+    const batch = {
+      slug: "pbt-abc",
+      batch_no: 1,
+      quantity: 600,
+      stage: "READY_TO_SHIP",
+      planned_start_date: new Date("2026-12-14T00:00:00.000Z"),
+      planned_finish_date: new Date("2026-12-21T00:00:00.000Z"),
+      production_days: 7,
+      check_required: false,
+      actual_start_date: new Date("2026-12-14T00:00:00.000Z"),
+      actual_finish_date: new Date("2026-12-20T00:00:00.000Z"),
+      blocker_note: null,
+      revision: 3,
+      updated_by: "buyer@test.local",
+      updated_at: new Date("2026-12-20T03:00:00.000Z"),
+    };
+
+    test("a batch response has the number, quantity, stage, dates, days, note, and revision", () => {
+      expect(ResponsePurchaseTrackingBatchSchema.safeParse(batch).success).toBe(true);
+      expect(ResponsePurchaseTrackingBatchSchema.safeParse({ ...batch, quantity: 0 }).success).toBe(false);
+    });
+
+    test("an item gains optional batches, finished_qty, and unallocated_qty (additive, H06)", () => {
+      for (const key of ["batches", "finished_qty", "unallocated_qty"]) expect(key in ResponsePurchaseTrackingItemSchema.shape).toBe(true);
+      const old = { ...ResponsePurchaseTrackingItemSchema.shape };
+      expect(old.batches.isOptional()).toBe(true);
+      expect(old.finished_qty.isOptional()).toBe(true);
+      expect(old.unallocated_qty.isOptional()).toBe(true);
+    });
+
+    test("a delete response names the removed batch", () => {
+      expect(ResponsePurchaseTrackingBatchDeleteSchema.safeParse({ slug: "pbt-abc", batch_no: 2 }).success).toBe(true);
+    });
   });
 });

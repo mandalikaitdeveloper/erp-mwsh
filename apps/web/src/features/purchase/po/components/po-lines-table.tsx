@@ -1,4 +1,4 @@
-import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
+import { formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import { usePurchaseOrderProdevSources } from "../use.po";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
 import { formatDeduction } from "../po-discount";
@@ -85,18 +85,18 @@ export function PurchaseOrderLinesTable({
                                 <PurchaseOrderProdevNote projections={prodevSources.get(item.slug)} />
                             </td>
                             <td className="px-3 py-3 align-top text-xs text-muted-foreground">{item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{item.ordered_qty}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{item.net_received_qty}</td>
-                            <td className={`px-3 py-3 text-right align-top font-mono text-xs tabular-nums${missingQty > 0 ? " font-semibold text-warning" : " text-muted-foreground"}`}>{missingQty}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{item.cancelled_qty}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs font-semibold tabular-nums">{item.open_qty}</td>
+                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.ordered_qty)}</td>
+                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.net_received_qty)}</td>
+                            <td className={`px-3 py-3 text-right align-top font-mono text-xs tabular-nums${missingQty > 0 ? " font-semibold text-warning" : " text-muted-foreground"}`}>{formatQuantity(missingQty)}</td>
+                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.cancelled_qty)}</td>
+                            <td className="px-3 py-3 text-right align-top font-mono text-xs font-semibold tabular-nums">{formatQuantity(item.open_qty)}</td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatUnitPrice(item.unit_price, currency)}</td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatCurrencyAmount(item.line_total, currency)}</td>
                             {currency !== "IDR" && (
                                 <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatIdr(item.line_total_idr)}</td>
                             )}
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
-                                <span>{item.manual_qty}</span>
+                                <span>{formatQuantity(item.manual_qty)}</span>
                                 {extraReason ? (
                                     <span className="block text-[10px] text-muted-foreground">
                                         {`Catatan qty: ${extraReason}`}
@@ -122,7 +122,8 @@ export function PurchaseOrderLinesTable({
                     {supplierCharges.map(({ charge, index }) => chargeRow(charge, index))}
                     <tr className="border-t border-border bg-muted/30"><td colSpan={8} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Tagihan supplier</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.supplier_payable_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.supplier_payable_amount_idr)}</td>}<td /></tr>
                     {thirdPartyCharges.map(({ charge, index }) => chargeRow(charge, index))}
-                    <tr className="border-t-2 border-border bg-muted/40"><td colSpan={2} className="px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kas keluar</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.ordered_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.net_received_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.missing_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.cancelled_qty}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{totals.open_qty}</td><td /><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.total_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.total_amount_idr)}</td>}<td /></tr>
+                    <tr className="border-t-2 border-border bg-muted/40"><td colSpan={2} className="px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kuantitas</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.ordered_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.net_received_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.missing_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.cancelled_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.open_qty)}</td><td colSpan={currency !== "IDR" ? 4 : 3} /></tr>
+                    <tr className="border-t border-border bg-muted/40"><td colSpan={8} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kas keluar</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.total_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.total_amount_idr)}</td>}<td /></tr>
                 </tfoot>
             </table>
         </div>

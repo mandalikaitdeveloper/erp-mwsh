@@ -649,8 +649,8 @@ export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<P
         } });
     }
     if (query.search) {
-        // Prefix search on the indexed numbers.
-        and.push({ OR: [{ incoming_number: { startsWith: query.search.toUpperCase() } }, { sj_number: { startsWith: query.search } }] });
+        // Prefix search on the indexed numbers: the incoming number, the SJ number, and the PO number.
+        and.push({ OR: [{ incoming_number: { startsWith: query.search.toUpperCase() } }, { sj_number: { startsWith: query.search } }, { po: { po_number: { startsWith: query.search.toUpperCase() } } }] });
     }
     const where: Prisma.QCIncomingWhereInput = { AND: and };
     const [rows, total] = await Promise.all([

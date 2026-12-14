@@ -7,6 +7,7 @@ import { requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { multipartFilesBodyLimit } from "../../qc/incoming/internal/incoming-multipart.shared.js";
 import {
+    ParamPurchaseTrackingBatchSchema,
     ParamPurchaseTrackingPoSchema,
     ParamPurchaseTrackingProductionSchema,
     ParamPurchaseTrackingShipmentSchema,
@@ -15,11 +16,16 @@ import {
     QueryPurchaseTrackingProductionItemSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
+    RequestPurchaseTrackingBatchCreateSchema,
+    RequestPurchaseTrackingBatchDeleteSchema,
+    RequestPurchaseTrackingBatchUpdateSchema,
     RequestPurchaseTrackingProductionSchema,
     RequestPurchaseTrackingRemarkSchema,
 } from "./tracking.schema.js";
 import {
+    createBatchHandler,
     createShipmentHandler,
+    deleteBatchHandler,
     detailHandler,
     listChangesHandler,
     listHandler,
@@ -27,6 +33,7 @@ import {
     listDestinationWarehousesHandler,
     listProductionItemsHandler,
     listShipmentsHandler,
+    setBatchHandler,
     setProductionHandler,
     setRemarkHandler,
     shipmentHandler,
@@ -108,6 +115,33 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         validate("param", ParamPurchaseTrackingProductionSchema, 400),
         validate("json", RequestPurchaseTrackingProductionSchema),
         setProductionHandler,
+    )
+    .post(
+        "/:poSlug/items/:poItemSlug/batches",
+        requirePerm(PERMISSIONS.purchase.trackingRead),
+        requirePerm(PERMISSIONS.purchase.trackingWrite),
+        limitBody(),
+        validate("param", ParamPurchaseTrackingProductionSchema, 400),
+        validate("json", RequestPurchaseTrackingBatchCreateSchema),
+        createBatchHandler,
+    )
+    .put(
+        "/:poSlug/items/:poItemSlug/batches/:batchSlug",
+        requirePerm(PERMISSIONS.purchase.trackingRead),
+        requirePerm(PERMISSIONS.purchase.trackingWrite),
+        limitBody(),
+        validate("param", ParamPurchaseTrackingBatchSchema, 400),
+        validate("json", RequestPurchaseTrackingBatchUpdateSchema),
+        setBatchHandler,
+    )
+    .delete(
+        "/:poSlug/items/:poItemSlug/batches/:batchSlug",
+        requirePerm(PERMISSIONS.purchase.trackingRead),
+        requirePerm(PERMISSIONS.purchase.trackingWrite),
+        limitBody(),
+        validate("param", ParamPurchaseTrackingBatchSchema, 400),
+        validate("json", RequestPurchaseTrackingBatchDeleteSchema),
+        deleteBatchHandler,
     )
     .patch(
         "/:poSlug/remark",

@@ -19,6 +19,16 @@ import {
     addDays,
 } from "../internal/purchase-order.shared.js";
 import { readProductionItemPage, readProductionItemTotals } from "./production-items.shared.js";
+import {
+    assertBatchTotal,
+    assertBatchNotInDelivery,
+    batchNosInDelivery,
+    deriveBatchStage,
+    loadBatchFacts,
+    netQuantityOf,
+    recomputeItemSummary,
+    shippableByBatches,
+} from "./production-batch.shared.js";
 import { lockArrivalShipment, syncShipmentIncoming } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import {
     arrivalFilesHash,
@@ -40,6 +50,8 @@ import {
     PURCHASE_TRACKING_ERROR_CODE,
     PURCHASE_TRACKING_HISTORY_STATUS,
     PURCHASE_TRACKING_STATUS,
+    ResponsePurchaseTrackingBatchDeleteSchema,
+    ResponsePurchaseTrackingBatchSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkSchema,
     ResponsePurchaseTrackingShipmentSchema,
@@ -48,10 +60,15 @@ import {
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
+    type RequestPurchaseTrackingBatchCreateDTO,
+    type RequestPurchaseTrackingBatchDeleteDTO,
+    type RequestPurchaseTrackingBatchUpdateDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingBatchDTO,
+    type ResponsePurchaseTrackingBatchDeleteDTO,
     type ResponsePurchaseTrackingChangeListDTO,
     type ResponsePurchaseTrackingDeliveryDTO,
     type ResponsePurchaseTrackingDeliveryListDTO,
@@ -73,6 +90,8 @@ import {
     emptyFacts,
     isActiveStatus,
     productionSnapshot,
+    toBatch,
+    type TrackingBatchRow,
     shipmentSnapshot,
     shippableQty,
     toChange,
@@ -219,11 +238,12 @@ type MutableFacts = {
     latestArrivedOn: Date | null;
     remark: TrackingRemarkRow | null;
     productions: Map<string, TrackingProductionRow>;
+    batches: Map<string, TrackingBatchRow[]>;
     coverage: Map<string, SupplierCoverageRow>;
 };
 const mutableFacts = (): MutableFacts => ({
     hasShipments: false, shippedByItem: new Map(), openShippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false,
-    latestArrivedOn: null, remark: null, productions: new Map(), coverage: new Map(),
+    latestArrivedOn: null, remark: null, productions: new Map(), batches: new Map(), coverage: new Map(),
 });
 
 /**
@@ -277,6 +297,8 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
         _count: { _all: true, eta_date: true },
     });
     const productions = await db.purchaseTrackingProduction.findMany({ where: { po_id: inPos } });
+    // Production batches by item (production batches plan).
+    const batchRows = await db.purchaseTrackingProductionBatch.findMany({ where: { po_id: inPos }, orderBy: [{ po_item_id: "asc" }, { batch_no: "asc" }] });
     const remarks = await db.purchaseTrackingPoRemark.findMany({ where: { po_id: inPos } });
     for (const row of remarks) {
         const entry = facts.get(row.po_id);
@@ -300,6 +322,10 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
         entry.hasOpenWithoutEta = row._count._all > row._count.eta_date;
     }
     for (const row of productions) facts.get(row.po_id)?.productions.set(row.po_item_id, row);
+    for (const row of batchRows) {
+        const entry = facts.get(row.po_id);
+        if (entry) entry.batches.set(row.po_item_id, [...(entry.batches.get(row.po_item_id) ?? []), row]);
+    }
     return facts;
 };
 
@@ -613,9 +639,9 @@ const assertWriteAccess = (actor: Actor): void => {
 const toJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
 
 type ChangeDraft = {
-    target: "PRODUCTION" | "SHIPMENT" | "REMARK";
+    target: "PRODUCTION" | "SHIPMENT" | "REMARK" | "PRODUCTION_BATCH";
     target_id: string;
-    operation: "SET" | "CREATE" | "UPDATE";
+    operation: "SET" | "CREATE" | "UPDATE" | "DELETE";
     reason?: string | undefined;
     before: Record<string, unknown> | null;
     after: Record<string, unknown>;
@@ -731,64 +757,45 @@ const runSetProduction = async (
         parse: (stored) => ResponsePurchaseTrackingProductionSchema.parse(stored),
         run: async (tx, po, identity) => {
             if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
-            const item = await tx.purchaseOrderItem.findFirst({ where: { slug: poItemSlug, po_id: po.id }, select: { id: true, slug: true } });
+            const item = await tx.purchaseOrderItem.findFirst({ where: { slug: poItemSlug, po_id: po.id }, select: { id: true, slug: true, ordered_qty: true, cancelled_qty: true } });
             if (!item) throw new NotFoundError("Item PO tidak ditemukan pada PO ini");
+            // Production batches (PB-AC16): this command acts on the only batch of the item, and creates batch 1 of the whole net
+            // quantity on the first save. With two or more batches the progress belongs to a batch: 409 BATCH_REQUIRED.
+            const batches = await loadBatchFacts(tx, item.id);
+            if (batches.length > 1) {
+                throw new ConflictError("Item ini punya lebih dari satu batch. Ubah progres lewat batch.", PURCHASE_TRACKING_ERROR_CODE.BATCH_REQUIRED);
+            }
+            const batch = batches[0] ?? null;
             const existing = await tx.purchaseTrackingProduction.findUnique({ where: { po_item_id: item.id } });
             if (po.status === "RECEIVED") {
                 // A completed PO permits correction of existing progress only (BR20, flow.md): a first record is a new entry.
-                if (!existing) throw notEditable();
+                if (!batch) throw notEditable();
                 if (!reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
             }
-            if (body.expected_revision !== (existing?.revision ?? 0)) throw staleRevision();
-            // BR35: the system sets the start, the actual start, and the ATA. The start is set once: a stored start stays,
-            // an empty one becomes today when the days are set (the first save, when no payment started the row).
-            const planned_start_date = existing?.planned_start_date ?? (days !== null ? today : null);
-            const actual_start_date = existing?.actual_start_date ?? planned_start_date;
-            // BR17: the server owns the finish. BR19: a row from before the release (days null) keeps its stored finish.
-            const keepsLegacyFinish = existing !== null && days === null && existing.production_days === null;
-            const planned_finish_date = planned_start_date && days !== null
-                ? addDays(planned_start_date, days)
-                : keepsLegacyFinish ? existing.planned_finish_date : null;
-            // Tandai Selesai (A22): ATA = today and the stage READY_TO_SHIP, kept when the ATA is already set.
-            // Batalkan Selesai (A21): the ATA is cleared and the stage returns to IN_PRODUCTION. Absent: unchanged.
-            let actual_finish_date = existing?.actual_finish_date ?? null;
-            let stage = body.stage;
-            if (body.finished === true && actual_finish_date === null) {
-                const floor = actual_start_date ?? planned_start_date;
-                if (floor !== null && today < floor) {
-                    throw fieldRefused([{ path: ["finished"], message: "Tanggal mulai produksi belum tiba" }]);
-                }
-                actual_finish_date = today;
-                stage = "READY_TO_SHIP";
-            } else if (body.finished === false) {
-                actual_finish_date = null;
-                stage = "IN_PRODUCTION";
-            }
-            const data = { stage, production_days: days, planned_start_date, actual_start_date, actual_finish_date, blocker_note: blockerNote };
-            if (
-                existing &&
-                !existing.check_required &&
-                existing.stage === data.stage &&
-                existing.blocker_note === data.blocker_note &&
-                existing.production_days === data.production_days &&
-                sameDay(existing.planned_start_date, data.planned_start_date) &&
-                sameDay(existing.planned_finish_date, planned_finish_date) &&
-                sameDay(existing.actual_start_date, data.actual_start_date) &&
-                sameDay(existing.actual_finish_date, data.actual_finish_date)
-            ) {
-                return { result: toProduction(item.slug, existing), change: null };
-            }
-            const row = existing
-                ? await tx.purchaseTrackingProduction.update({
-                    where: { id: existing.id },
-                    data: { ...data, planned_finish_date, check_required: false, revision: existing.revision + 1, updated_by: identity.email },
-                })
-                : await tx.purchaseTrackingProduction.create({
-                    data: { ...data, planned_finish_date, po_id: po.id, po_item_id: item.id, created_by: identity.email, updated_by: identity.email },
+            if (body.expected_revision !== (batch?.revision ?? existing?.revision ?? 0)) throw staleRevision();
+            const net = netQuantityOf(item);
+            if (!net.greaterThan(0)) throw fieldRefused([{ path: ["stage"], message: "Item PO ini tidak punya kuantitas aktif" }]);
+            const derived = deriveBatchValues(batch, { quantity: batch?.quantity ?? net, production_days: days, blocker_note: blockerNote, finished: body.finished }, today);
+            // The legacy command keeps its stage rule (BR35, A21, A22): Tandai Selesai sets READY_TO_SHIP, Batalkan Selesai sets
+            // IN_PRODUCTION, and any other save takes the stage of the request. The batch endpoints derive the stage (PB-BR9).
+            const stage = body.finished === true && (batch?.actual_finish_date ?? null) === null ? "READY_TO_SHIP" : body.finished === false ? "IN_PRODUCTION" : body.stage;
+            const data = { ...derived, stage };
+            if (batch) {
+                await assertBatchWritable(tx, { poId: po.id, item, batches, batch, next: data });
+                if (sameBatchValues(batch, data) && existing) return { result: toProduction(item.slug, existing), change: null };
+                await tx.purchaseTrackingProductionBatch.update({
+                    where: { id: batch.id },
+                    data: { ...data, check_required: false, revision: batch.revision + 1, updated_by: identity.email },
                 });
-            const result = toProduction(item.slug, row);
+            } else {
+                await tx.purchaseTrackingProductionBatch.create({
+                    data: { ...data, slug: `pbt-${crypto.randomUUID()}`, po_id: po.id, po_item_id: item.id, batch_no: 1, created_by: identity.email, updated_by: identity.email },
+                });
+            }
+            const row = await recomputeItemSummary(tx, { po_id: po.id, po_item_id: item.id, email: identity.email });
+            if (!row) throw new Error("The production summary is missing after a batch write");
             return {
-                result,
+                result: toProduction(item.slug, row),
                 change: {
                     target: "PRODUCTION",
                     target_id: row.id,
@@ -801,6 +808,257 @@ const runSetProduction = async (
         },
     });
     return { production: outcome.result, replayed: outcome.replayed };
+};
+
+// ─── Production batches (production batches plan, PB-BR1 to PB-BR12) ─────────
+// The three commands run inside executeCommand (PO row lock, replay, journal). The batch write and the recompute of the item
+// level production row are one transaction. The rules sit in production-batch.shared.ts.
+type BatchResult = { batch: ResponsePurchaseTrackingBatchDTO; replayed: boolean };
+type BatchDeleteResult = { removed: ResponsePurchaseTrackingBatchDeleteDTO; replayed: boolean };
+
+const ZERO_QTY = new Prisma.Decimal(0);
+const sumQuantity = (rows: ReadonlyArray<{ quantity: Prisma.Decimal }>): Prisma.Decimal => rows.reduce((total, row) => total.plus(row.quantity), ZERO_QTY);
+const dayText = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
+
+const batchSnapshot = (row: Pick<TrackingBatchRow, "batch_no" | "quantity" | "stage" | "planned_start_date" | "planned_finish_date" | "production_days" | "check_required" | "actual_start_date" | "actual_finish_date" | "blocker_note" | "revision">, itemSlug: string): Record<string, string | number | boolean | null> => ({
+    po_item_slug: itemSlug,
+    batch_no: row.batch_no,
+    quantity: toQty(row.quantity),
+    stage: row.stage,
+    planned_start_date: dayText(row.planned_start_date),
+    planned_finish_date: dayText(row.planned_finish_date),
+    production_days: row.production_days,
+    check_required: row.check_required,
+    actual_start_date: dayText(row.actual_start_date),
+    actual_finish_date: dayText(row.actual_finish_date),
+    blocker_note: row.blocker_note,
+    revision: row.revision,
+});
+
+const findBatchItem = async (tx: Prisma.TransactionClient, poId: string, poItemSlug: string) => {
+    const item = await tx.purchaseOrderItem.findFirst({ where: { slug: poItemSlug, po_id: poId }, select: { id: true, slug: true, ordered_qty: true, cancelled_qty: true } });
+    if (!item) throw new NotFoundError("Item PO tidak ditemukan pada PO ini");
+    return item;
+};
+
+/** The quantity of the item that shipments already use: the net quantity minus the BR31 room (so a QC shortage stays out of it). */
+const usedByShipments = async (tx: Prisma.TransactionClient, poId: string, item: { id: string; ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal }): Promise<Prisma.Decimal> => {
+    const [coverage] = await loadSupplierCoverageForItems(tx, [item.id]);
+    const others = await loadOpenShippedByItem(tx, { poIds: [poId], itemIds: [item.id] });
+    const used = netQuantityOf(item).minus(shippableQty(coverage, others[0]?.quantity));
+    return used.isNegative() ? ZERO_QTY : used;
+};
+
+type BatchValues = {
+    quantity: Prisma.Decimal;
+    stage: ResponsePurchaseTrackingBatchDTO["stage"];
+    production_days: number | null;
+    planned_start_date: Date | null;
+    planned_finish_date: Date | null;
+    actual_start_date: Date | null;
+    actual_finish_date: Date | null;
+    blocker_note: string | null;
+};
+type BatchBase = Pick<TrackingBatchRow, "quantity" | "production_days" | "planned_start_date" | "planned_finish_date" | "actual_start_date" | "actual_finish_date" | "blocker_note">;
+
+/**
+ * The values a batch save writes (BR35 per batch, BR19). A stored start stays; an empty one becomes today when the days are set.
+ * A batch copied from a row of before the days rule keeps its stored finish while the days stay empty. `finished` true sets the ATA to
+ * today (refused before the start date); false clears it. `prev` is null for a batch that does not exist yet.
+ */
+const deriveBatchValues = (
+    prev: BatchBase | null,
+    input: { quantity: Prisma.Decimal; production_days: number | null | undefined; blocker_note: string | null | undefined; finished: boolean | undefined },
+    today: Date,
+): BatchValues => {
+    const days = input.production_days === undefined ? prev?.production_days ?? null : input.production_days;
+    const blockerNote = input.blocker_note === undefined ? prev?.blocker_note ?? null : input.blocker_note?.trim() || null;
+    const planned_start_date = prev?.planned_start_date ?? (days !== null ? today : null);
+    const actual_start_date = prev?.actual_start_date ?? planned_start_date;
+    const keepsLegacyFinish = prev !== null && prev.production_days === null && days === null;
+    const planned_finish_date = planned_start_date && days !== null ? addDays(planned_start_date, days) : keepsLegacyFinish ? prev.planned_finish_date : null;
+    let actual_finish_date = prev?.actual_finish_date ?? null;
+    if (input.finished === true && actual_finish_date === null) {
+        const floor = actual_start_date ?? planned_start_date;
+        if (floor !== null && today < floor) throw fieldRefused([{ path: ["finished"], message: "Tanggal mulai produksi belum tiba" }]);
+        actual_finish_date = today;
+    } else if (input.finished === false) {
+        actual_finish_date = null;
+    }
+    return {
+        quantity: input.quantity,
+        stage: deriveBatchStage({ days, finished: actual_finish_date !== null }),
+        production_days: days,
+        planned_start_date,
+        planned_finish_date,
+        actual_start_date,
+        actual_finish_date,
+        blocker_note: blockerNote,
+    };
+};
+
+const sameBatchValues = (batch: Pick<TrackingBatchRow, "check_required" | "stage"> & BatchBase, next: BatchValues): boolean =>
+    !batch.check_required &&
+    batch.quantity.equals(next.quantity) &&
+    batch.stage === next.stage &&
+    batch.blocker_note === next.blocker_note &&
+    batch.production_days === next.production_days &&
+    sameDay(batch.planned_start_date, next.planned_start_date) &&
+    sameDay(batch.planned_finish_date, next.planned_finish_date) &&
+    sameDay(batch.actual_start_date, next.actual_start_date) &&
+    sameDay(batch.actual_finish_date, next.actual_finish_date);
+
+/**
+ * PB-BR7 (user rule 2026-12-14): a finished batch whose quantity is in a shipment is read only. Days, quantity, the blocker note, and
+ * Batalkan Selesai are refused with 422 QUANTITY_ALREADY_SHIPPED. A save that changes nothing is still answered (the caller returns it).
+ */
+const assertBatchWritable = async (
+    tx: Prisma.TransactionClient,
+    input: { poId: string; item: { id: string; ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal }; batches: readonly TrackingBatchRow[]; batch: TrackingBatchRow; next: BatchValues },
+): Promise<void> => {
+    if (input.batch.actual_finish_date === null || sameBatchValues(input.batch, input.next)) return;
+    assertBatchNotInDelivery(input.batch.batch_no, batchNosInDelivery(input.batches, await usedByShipments(tx, input.poId, input.item)));
+};
+
+const runCreateBatch = async (
+    poSlug: string,
+    poItemSlug: string,
+    body: RequestPurchaseTrackingBatchCreateDTO,
+    actor: Actor,
+    now: Date = new Date(),
+): Promise<BatchResult> => {
+    const today = jakartaDay(now);
+    const days = body.production_days ?? null;
+    const blockerNote = body.blocker_note?.trim() || null;
+    const outcome = await executeCommand<ResponsePurchaseTrackingBatchDTO>({
+        poSlug,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({ action: "BATCH_CREATE", po_slug: poSlug, po_item_slug: poItemSlug, quantity: body.quantity, production_days: days, blocker_note: blockerNote }),
+        parse: (stored) => ResponsePurchaseTrackingBatchSchema.parse(stored),
+        run: async (tx, po, identity) => {
+            // A completed PO takes a correction of an existing batch only (PB-BR12): no new batch.
+            if (!isActiveStatus(po.status)) throw notEditable();
+            const item = await findBatchItem(tx, po.id, poItemSlug);
+            const existing = await loadBatchFacts(tx, item.id);
+            const quantity = new Prisma.Decimal(body.quantity);
+            assertBatchTotal({ others: sumQuantity(existing), quantity, net: netQuantityOf(item) });
+            // BR35 per batch: the system sets the start when the days are set.
+            const planned_start_date = days !== null ? today : null;
+            const row = await tx.purchaseTrackingProductionBatch.create({
+                data: {
+                    slug: `pbt-${crypto.randomUUID()}`,
+                    po_id: po.id,
+                    po_item_id: item.id,
+                    batch_no: (existing.at(-1)?.batch_no ?? 0) + 1,
+                    quantity,
+                    stage: deriveBatchStage({ days, finished: false }),
+                    planned_start_date,
+                    planned_finish_date: planned_start_date && days !== null ? addDays(planned_start_date, days) : null,
+                    actual_start_date: planned_start_date,
+                    production_days: days,
+                    blocker_note: blockerNote,
+                    created_by: identity.email,
+                    updated_by: identity.email,
+                },
+            });
+            await recomputeItemSummary(tx, { po_id: po.id, po_item_id: item.id, email: identity.email });
+            return {
+                result: toBatch(row),
+                change: { target: "PRODUCTION_BATCH", target_id: row.id, operation: "CREATE", before: null, after: batchSnapshot(row, item.slug) },
+            };
+        },
+    });
+    return { batch: outcome.result, replayed: outcome.replayed };
+};
+
+const runSetBatch = async (
+    poSlug: string,
+    poItemSlug: string,
+    batchSlug: string,
+    body: RequestPurchaseTrackingBatchUpdateDTO,
+    actor: Actor,
+    now: Date = new Date(),
+): Promise<BatchResult> => {
+    const reason = body.reason?.trim() || undefined;
+    const today = jakartaDay(now);
+    const outcome = await executeCommand<ResponsePurchaseTrackingBatchDTO>({
+        poSlug,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({
+            action: "BATCH_SET", po_slug: poSlug, po_item_slug: poItemSlug, batch_slug: batchSlug, expected_revision: body.expected_revision,
+            quantity: body.quantity ?? null, production_days: body.production_days === undefined ? "keep" : body.production_days,
+            blocker_note: body.blocker_note === undefined ? "keep" : body.blocker_note, finished: body.finished ?? null, reason: reason ?? null,
+        }),
+        parse: (stored) => ResponsePurchaseTrackingBatchSchema.parse(stored),
+        run: async (tx, po, identity) => {
+            if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
+            const item = await findBatchItem(tx, po.id, poItemSlug);
+            const batches = await loadBatchFacts(tx, item.id);
+            const batch = batches.find((row) => row.slug === batchSlug);
+            if (!batch) throw new NotFoundError("Batch tidak ditemukan pada item ini");
+            // A completed PO permits a correction of an existing batch with a reason (BR20, PB-BR12).
+            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Catatan wajib diisi untuk koreksi PO Tracking yang sudah selesai");
+            if (body.expected_revision !== batch.revision) throw staleRevision();
+
+            const others = batches.filter((row) => row.id !== batch.id);
+            const quantity = body.quantity === undefined ? batch.quantity : new Prisma.Decimal(body.quantity);
+            // PB-BR2: checked on every write, so an amendment that lowered the net quantity is fixed before the next save.
+            assertBatchTotal({ others: sumQuantity(others), quantity, net: netQuantityOf(item) });
+            const data = deriveBatchValues(batch, { quantity, production_days: body.production_days, blocker_note: body.blocker_note, finished: body.finished }, today);
+            await assertBatchWritable(tx, { poId: po.id, item, batches, batch, next: data });
+            if (sameBatchValues(batch, data)) return { result: toBatch(batch), change: null };
+            const row = await tx.purchaseTrackingProductionBatch.update({
+                where: { id: batch.id },
+                data: { ...data, check_required: false, revision: batch.revision + 1, updated_by: identity.email },
+            });
+            await recomputeItemSummary(tx, { po_id: po.id, po_item_id: item.id, email: identity.email });
+            return {
+                result: toBatch(row),
+                change: { target: "PRODUCTION_BATCH", target_id: row.id, operation: "SET", reason, before: batchSnapshot(batch, item.slug), after: batchSnapshot(row, item.slug) },
+            };
+        },
+    });
+    return { batch: outcome.result, replayed: outcome.replayed };
+};
+
+const runDeleteBatch = async (
+    poSlug: string,
+    poItemSlug: string,
+    batchSlug: string,
+    body: RequestPurchaseTrackingBatchDeleteDTO,
+    actor: Actor,
+): Promise<BatchDeleteResult> => {
+    const reason = body.reason?.trim() || undefined;
+    const outcome = await executeCommand<ResponsePurchaseTrackingBatchDeleteDTO>({
+        poSlug,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({ action: "BATCH_DELETE", po_slug: poSlug, po_item_slug: poItemSlug, batch_slug: batchSlug, expected_revision: body.expected_revision, reason: reason ?? null }),
+        parse: (stored) => ResponsePurchaseTrackingBatchDeleteSchema.parse(stored),
+        run: async (tx, po, identity) => {
+            // A completed PO takes a correction only: no removal (PB-BR12).
+            if (!isActiveStatus(po.status)) throw notEditable();
+            const item = await findBatchItem(tx, po.id, poItemSlug);
+            const batch = await tx.purchaseTrackingProductionBatch.findFirst({ where: { slug: batchSlug, po_item_id: item.id } });
+            if (!batch) throw new NotFoundError("Batch tidak ditemukan pada item ini");
+            if (body.expected_revision !== batch.revision) throw staleRevision();
+            if (batch.actual_finish_date !== null) {
+                // A batch in a shipment answers with that reason first: "cancel the finish" would be refused too (PB-BR7).
+                const batches = await tx.purchaseTrackingProductionBatch.findMany({ where: { po_item_id: item.id }, orderBy: { batch_no: "asc" } });
+                assertBatchNotInDelivery(batch.batch_no, batchNosInDelivery(batches, await usedByShipments(tx, po.id, item)));
+                throw fieldRefused([{ path: ["finished"], message: "Batch yang sudah selesai tidak dapat dihapus. Batalkan selesai dulu." }]);
+            }
+            await tx.purchaseTrackingProductionBatch.delete({ where: { id: batch.id } });
+            await recomputeItemSummary(tx, { po_id: po.id, po_item_id: item.id, email: identity.email });
+            return {
+                result: { slug: batch.slug, batch_no: batch.batch_no },
+                change: { target: "PRODUCTION_BATCH", target_id: batch.id, operation: "DELETE", reason, before: batchSnapshot(batch, item.slug), after: { po_item_slug: item.slug, batch_no: batch.batch_no, deleted: true } },
+            };
+        },
+    });
+    return { removed: outcome.result, replayed: outcome.replayed };
 };
 
 // ─── Shipments ───────────────────────────────────────────────────────────────
@@ -842,17 +1100,33 @@ const assertShippable = async (
     const others = new Map(
         (await loadOpenShippedByItem(tx, { poIds: [input.poId], itemIds, excludeShipmentId: input.excludeShipmentId })).map((row) => [row.po_item_id, row.quantity]),
     );
-    const details = input.requested.flatMap((row, index) => {
+    // PB-BR3 (BR37 with production batches): after the BR31 room, an item ships only what its finished batches release: the room
+    // minus the quantity not finished yet (net minus finished, an unallocated remainder included).
+    const items = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: itemIds } }, select: { id: true, ordered_qty: true, cancelled_qty: true } })).map((row) => [row.id, row]));
+    const finishedRows = await tx.purchaseTrackingProductionBatch.findMany({ where: { po_item_id: { in: itemIds }, actual_finish_date: { not: null } }, select: { po_item_id: true, quantity: true } });
+    const finished = new Map<string, Prisma.Decimal>();
+    for (const row of finishedRows) finished.set(row.po_item_id, (finished.get(row.po_item_id) ?? new Prisma.Decimal(0)).plus(row.quantity));
+    const room: Array<{ code: string; path: Array<string | number>; message: string }> = [];
+    const hold: Array<{ code: string; path: Array<string | number>; message: string }> = [];
+    input.requested.forEach((row, index) => {
         const id = idBySlug.get(row.po_item_slug);
         const quantity = new Prisma.Decimal(row.quantity);
         const before = input.previous?.get(row.po_item_slug);
-        if (!id || (before && !quantity.greaterThan(before))) return [];
+        if (!id || (before && !quantity.greaterThan(before))) return;
         const shippable = shippableQty(coverage.get(id), others.get(id)).plus(input.ownIncoming?.get(row.po_item_slug) ?? 0);
-        return quantity.greaterThan(shippable)
-            ? [{ code: "custom", path: ["items", index, "quantity"], message: `Kuantitas melebihi sisa yang dapat dikirim (${toQty(shippable)})` }]
-            : [];
+        if (quantity.greaterThan(shippable)) {
+            room.push({ code: "custom", path: ["items", index, "quantity"], message: `Kuantitas melebihi sisa yang dapat dikirim (${toQty(shippable)})` });
+            return;
+        }
+        const item = items.get(id);
+        const done = finished.get(id) ?? new Prisma.Decimal(0);
+        const released = shippableByBatches({ room: shippable, net: item ? netQuantityOf(item) : new Prisma.Decimal(0), finished: done });
+        if (quantity.greaterThan(released)) {
+            hold.push({ code: "custom", path: ["items", index, "quantity"], message: done.isZero() ? "Produksi item ini belum selesai." : `Kuantitas melebihi produksi yang sudah selesai (${toQty(released)})` });
+        }
     });
-    if (details.length > 0) throw new ValidationError("Validasi gagal", details, 422);
+    if (room.length > 0) throw new ValidationError("Validasi gagal", [...room, ...hold], 422);
+    if (hold.length > 0) throw new ValidationError("Validasi gagal", hold, 422, PURCHASE_TRACKING_ERROR_CODE.QUANTITY_NOT_FINISHED);
 };
 
 const allocationMap = (items: readonly ResolvedItem[], requested: ReadonlyArray<{ po_item_slug: string; quantity: number }>): Map<string, Prisma.Decimal> =>
@@ -923,9 +1197,9 @@ const assertDocumentFields = (input: { documents: number; destination: string | 
 };
 
 /**
- * BR37 (S3-C): a shipment carries only PO items whose production is finished (`actual_finish_date` set). Only an item that
- * is new in the shipment or whose quantity rises is checked (`previous`, by PO item slug, holds the stored quantities), so a
- * shipment saved before this rule stays editable. Every offending row is listed in one 422, at `items.<i>.quantity`.
+ * BR37 before any file is stored (X1): an item that is new in the shipment or whose quantity rises needs at least one finished
+ * batch. The quantity check against what the batches release runs later inside `assertShippable`, under the PO row lock.
+ * `previous` (by PO item slug) holds the stored quantities, so a shipment saved before this rule stays editable.
  */
 const assertProductionFinished = async (
     tx: Prisma.TransactionClient | typeof prisma,
@@ -941,13 +1215,13 @@ const assertProductionFinished = async (
         return before && !new Prisma.Decimal(row.quantity).greaterThan(before) ? [] : [{ index, id: idBySlug.get(row.po_item_slug) }];
     });
     if (checked.length === 0) return;
-    const finished = new Set((await tx.purchaseTrackingProduction.findMany({
+    const finished = new Set((await tx.purchaseTrackingProductionBatch.findMany({
         where: { po_item_id: { in: checked.flatMap((row) => (row.id ? [row.id] : [])) }, actual_finish_date: { not: null } },
         select: { po_item_id: true },
     })).map((row) => row.po_item_id));
     const details = checked.flatMap((row) =>
         row.id && finished.has(row.id) ? [] : [{ code: "custom", path: ["items", row.index, "quantity"], message: "Produksi item ini belum selesai." }]);
-    if (details.length > 0) throw new ValidationError("Validasi gagal", details, 422);
+    if (details.length > 0) throw new ValidationError("Validasi gagal", details, 422, PURCHASE_TRACKING_ERROR_CODE.QUANTITY_NOT_FINISHED);
 };
 
 /**
@@ -1122,8 +1396,8 @@ const runCreateShipment = async (
                 // BR36: every shipment leaves with a document and a destination. BR37: only finished items ship.
                 assertDocumentFields({ documents: stored.length, destination: body.destination_warehouse_slug });
                 const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
-                await assertProductionFinished(tx, { items, requested: body.items });
                 const requested = allocationMap(items, body.items);
+                await assertProductionFinished(tx, { items, requested: body.items });
                 await assertShippable(tx, { poId: po.id, items, requested: body.items, excludeShipmentId: null });
                 const header = await tx.purchaseTrackingShipment.create({
                     data: {
@@ -1238,7 +1512,7 @@ const runUpdateShipment = async (
             });
             // The files exist here: the save leaves the kept documents plus these (BR36).
             assertDocumentFields({ documents: (incoming?.documents ?? 0) + read.length, destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
-            // BR37 before any file is stored: only an item that is new or raised is checked against its production.
+            // BR37 before any file is stored: only an item that is new or raised needs a finished batch.
             if (body.items) {
                 const stored = await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: existing.id }, select: { quantity: true, po_item: { select: { slug: true } } } });
                 await assertProductionFinished(prisma, {
@@ -1322,7 +1596,8 @@ const runUpdateShipment = async (
                 // BR31: only a raised quantity is checked; dates and a kept or lowered quantity always pass. The own incoming
                 // quantity is added back, because the coverage already counts it as active (T7 open point, AC8).
                 if (body.items) {
-                    // BR37: an item that is new or whose quantity rises needs a finished production; stored quantities pass.
+                    // BR37: an item that is new or whose quantity rises needs a finished batch; the quantity it releases is checked
+                    // inside assertShippable, after the BR31 room (PB-BR3).
                     await assertProductionFinished(tx, {
                         items: requestedItems ?? [],
                         requested: body.items,
@@ -1482,6 +1757,15 @@ export const setProduction = (
     actor: Actor,
     now?: Date,
 ): Promise<ProductionResult> => runSetProduction(poSlug, poItemSlug, body, actor, now);
+
+export const createBatch = (poSlug: string, poItemSlug: string, body: RequestPurchaseTrackingBatchCreateDTO, actor: Actor, now?: Date): Promise<BatchResult> =>
+    runCreateBatch(poSlug, poItemSlug, body, actor, now);
+
+export const setBatch = (poSlug: string, poItemSlug: string, batchSlug: string, body: RequestPurchaseTrackingBatchUpdateDTO, actor: Actor, now?: Date): Promise<BatchResult> =>
+    runSetBatch(poSlug, poItemSlug, batchSlug, body, actor, now);
+
+export const deleteBatch = (poSlug: string, poItemSlug: string, batchSlug: string, body: RequestPurchaseTrackingBatchDeleteDTO, actor: Actor): Promise<BatchDeleteResult> =>
+    runDeleteBatch(poSlug, poItemSlug, batchSlug, body, actor);
 
 export const createShipment = (
     poSlug: string,

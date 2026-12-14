@@ -3,6 +3,13 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { PoCorrectionOutcomes } from "./po-correction-outcomes";
 import { PoCorrectionList } from "./po-corrections-table";
 
+/** The decision of an approval round, in the words of the screen (the API sends the enum). */
+const APPROVAL_DECISION_LABELS: Record<string, string> = {
+  APPROVED: "Disetujui",
+  CORRECTION_REQUESTED: "Koreksi diminta",
+  PENDING: "Menunggu keputusan",
+};
+
 export function PurchaseOrderApprovalHistory({ po }: { po: ResponsePurchaseOrderDTO }) {
     if (!po.approvals || po.approvals.length === 0) return null;
 
@@ -35,7 +42,7 @@ export function PurchaseOrderApprovalHistory({ po }: { po: ResponsePurchaseOrder
                                     approval.decision === "CORRECTION_REQUESTED" ? "text-destructive" :
                                     "text-warning"
                                 }`}>
-                                    {approval.decision}
+                                    {APPROVAL_DECISION_LABELS[approval.decision] ?? approval.decision}
                                 </span>
                                 {approval.decided_by && (
                                     <span className="text-muted-foreground">
