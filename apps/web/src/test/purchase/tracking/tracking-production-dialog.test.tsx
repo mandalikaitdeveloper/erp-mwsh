@@ -60,11 +60,13 @@ beforeEach(() => {
 });
 
 describe("supplier production wording (AC19, BR14)", () => {
-    test("names the supplier's production in the title, the helper line and the stage options", () => {
+    test("IP-AC5: names the supplier's production in the title and the helper line, and has no stage field", () => {
         renderDialog();
         expect(screen.getByRole("dialog", { name: "Progres Produksi Supplier" })).toBeTruthy();
         expect(screen.getByText("Diisi dari kabar supplier. Bukan produksi internal perusahaan.")).toBeTruthy();
-        expect(screen.getByLabelText("Tahap produksi supplier")).toBeTruthy();
+        expect(screen.queryByLabelText("Tahap produksi supplier")).toBeNull();
+        expect(screen.queryByText("Tahap produksi supplier")).toBeNull();
+        expect(screen.queryByRole("combobox")).toBeNull();
         expect(field("Catatan kendala supplier")).toBeTruthy();
     });
 });
@@ -184,6 +186,14 @@ describe("saving", () => {
         expect(body).not.toHaveProperty("actual_finish_date");
     });
 
+    test("IP-AC5: clearing the days of an unfinished item sends WAITING; 7 days send IN_PRODUCTION", async () => {
+        renderDialog({ item: item({ production: { ...trackingItem().production, production_days: 7, actual_finish_date: null } }) });
+        fireEvent.change(field("Lama Produksi (hari)"), { target: { value: "" } });
+        save();
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { stage: "WAITING", production_days: null } });
+    });
+
     test("starts a first save at WAITING with revision 0 (AC21)", async () => {
         renderDialog({ item: item({ production: null }) });
         save();
@@ -236,13 +246,21 @@ describe("saving", () => {
             expect(screen.queryByRole("button", { name: "Tandai Selesai" })).toBeNull();
         });
 
-        test("AC51 (A21): Batalkan Selesai sends finished false and sets the stage back to Diproduksi supplier", async () => {
+        test("AC51 (A21): Batalkan Selesai sends finished false and the stage IN_PRODUCTION", async () => {
             renderDialog({ item: started("2027-04-07T00:00:00.000Z") });
-            expect(screen.getByRole("combobox", { name: "Tahap produksi supplier" }).textContent).toContain("Siap kirim");
             fireEvent.click(screen.getByRole("button", { name: "Batalkan Selesai" }));
             await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
             expect((mutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body).toMatchObject({ finished: false, stage: "IN_PRODUCTION" });
-            expect(screen.getByRole("combobox", { name: "Tahap produksi supplier" }).textContent).toContain("Diproduksi supplier");
+        });
+
+        test.each([["10"], [""]])("IP-AC14: a plain save of a finished item with days %j keeps READY_TO_SHIP and sends no finished", async (days) => {
+            renderDialog({ item: started("2027-04-07T00:00:00.000Z") });
+            fireEvent.change(field("Lama Produksi (hari)"), { target: { value: days } });
+            save();
+            await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+            const body = (mutate.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
+            expect(body).toMatchObject({ stage: "READY_TO_SHIP", expected_revision: 2, production_days: days === "" ? null : Number(days) });
+            expect(body).not.toHaveProperty("finished");
         });
 
         test("an item without a start offers no Tandai Selesai: the start is set by the first save", () => {
@@ -432,7 +450,7 @@ describe("write access while the dialog is open", () => {
         expect(screen.queryByLabelText("Catatan kendala supplier")).toBeNull();
         expect(screen.getByRole("dialog").querySelector("form")).toBeNull();
         expect(screen.getByRole("note").textContent).toContain("tidak dapat diubah lagi");
-        expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
+        expect(screen.queryByText("Tahap produksi supplier")).toBeNull();
         expect(mutate).not.toHaveBeenCalled();
         expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
     });
@@ -442,7 +460,7 @@ describe("write access while the dialog is open", () => {
         renderDialog();
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(screen.queryByLabelText("Catatan kendala supplier")).toBeNull();
-        expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
+        expect(screen.queryByText("Tahap produksi supplier")).toBeNull();
     });
 
     test("shows saved dates and blocker as text when read-only, and a first-record message without progress", () => {

@@ -3,7 +3,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useSetAtom } from "jotai";
 import { Factory } from "lucide-react";
-import { PurchaseTrackingProductionStage } from "@erp/shared/enums";
 import {
     PURCHASE_TRACKING_ERROR_CODE,
     type ResponsePurchaseTrackingDetailDTO,
@@ -12,11 +11,9 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiErrorCode } from "@/lib/api";
 import { setNotificationAtom } from "@/shared/store";
 import { useFormTrackingProduction } from "../use.tracking";
@@ -34,7 +31,7 @@ import {
     productionStartDay,
     type ProductionFormValues,
 } from "../tracking-form.schema";
-import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
+import { TRACKING_ARRIVAL_TONE, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
 
 // Wording of the supplier's production (receipt flow BR14, ui.md → Produksi Supplier dialog).
@@ -70,7 +67,6 @@ function SavedProduction({ item }: SavedProductionProps) {
     if (production === null) return <p className="text-sm text-muted-foreground">Belum ada progres produksi supplier.</p>;
     return (
         <dl className="grid gap-2 text-sm">
-            <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Tahap produksi supplier</dt><dd>{TRACKING_STAGE_LABELS[production.stage]}</dd></div>
             {DATE_FIELDS.map(([name, label]) => (
                 <div key={name}><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt><dd>{formatTrackingDate(production[name])}</dd></div>
             ))}
@@ -117,7 +113,7 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
             return;
         }
         save.mutate(
-            { poSlug, poItemSlug: base.slug, body: productionFormToRequest(values, base.production?.revision ?? 0, finished) },
+            { poSlug, poItemSlug: base.slug, body: productionFormToRequest(values, base.production?.revision ?? 0, finished, savedFinish !== null) },
             {
                 onSettled: () => { submitting.current = false; },
                 onSuccess: () => {
@@ -145,9 +141,8 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
         event.preventDefault();
         run(undefined, event);
     };
-    // BR35: one action sets or clears the actual finish. The stage follows: Siap kirim on finish, back to Diproduksi supplier on undo.
+    // BR35: one action sets or clears the actual finish. The request derives the stage from it (IP-BR6).
     const setFinished = (finished: boolean) => {
-        form.setValue("stage", finished ? "READY_TO_SHIP" : "IN_PRODUCTION");
         run(finished);
     };
 
@@ -223,22 +218,6 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
 
                         <Form methods={form} onSubmit={submit} noValidate className="space-y-4">
                             <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-                                <FormField
-                                    control={form.control}
-                                    name="stage"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Tahap produksi supplier</FormLabel>
-                                            <Select value={field.value} onValueChange={field.onChange} disabled={locked}>
-                                                <FormControl><SelectTrigger aria-label="Tahap produksi supplier" className="w-full"><SelectValue /></SelectTrigger></FormControl>
-                                                <SelectContent>
-                                                    {PurchaseTrackingProductionStage.map((stage) => <SelectItem key={stage} value={stage}>{TRACKING_STAGE_LABELS[stage]}</SelectItem>)}
-                                                </SelectContent>
-                                            </Select>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
                                 {/* BR35: the start is set by the system: text, never a date input. */}
                                 <div className="space-y-1.5">
                                     <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Mulai Produksi</p>
