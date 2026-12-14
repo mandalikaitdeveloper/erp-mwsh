@@ -26,10 +26,10 @@ Approach: change text and order in one component. The code already defaults new 
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-14 (Plan stop)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:sonnet-5.5 (this session)
 - Code reviewer: codex:gpt-6-luna medium
 - Review cap: 2 (Fast, user may raise it)
 - Finish: stop before push
