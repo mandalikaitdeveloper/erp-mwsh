@@ -19,8 +19,11 @@ import { useActionTrackingDocumentDelete } from "../use.tracking";
 import { LAST_DOCUMENT_MESSAGE, TrackingDocumentDeleteDialog } from "./tracking-document-delete-dialog";
 
 export const NO_DOCUMENT_ACCESS_MESSAGE = "Anda tidak memiliki akses untuk mengirim dokumen ke QC.";
-export const DOCUMENT_HINT = "Simpan dengan minimal 1 dokumen untuk mengirim pengiriman ini ke QC.";
+export const DOCUMENT_HINT = "Simpan dengan minimal 1 dokumen (Packing List) untuk mengirim pengiriman ini ke QC.";
+export const SJ_OPTIONAL_HINT = "Surat Jalan opsional. Gudang dapat mengunggah SJ saat Terima Fisik.";
 const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang tujuan gagal dimuat.";
+// The Packing List is the main document of a shipment; the menu lists it first. Any kind still counts as the one required document.
+const KIND_ORDER = ["PACKING_LIST", "SURAT_JALAN"] as const satisfies readonly (typeof ARRIVAL_DOCUMENT_KINDS)[number][];
 const KIND_LABEL = { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya" } as const;
 const INCOMING_STATUS_LABEL: Record<string, string> = { AWAITING_RECEIPT: "Dalam Perjalanan" };
 
@@ -123,7 +126,7 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
                 <>
                     <ArrivalFileAreaField
                         area="packing_list"
-                        title="Dokumen (min. 1 untuk dikirim ke QC)"
+                        title="Packing List (min. 1 dokumen untuk dikirim ke QC)"
                         hint="PDF, JPG, PNG, atau WebP. Maks. 50 MB per file, 5 file, total 100 MB."
                         files={documents.map((entry) => entry.selection)}
                         onChange={(files) => setDocuments(files.map((selection) => ({ selection, kind: kindOf(selection.id) })))}
@@ -140,7 +143,7 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
                             >
                                 <SelectTrigger size="sm" aria-label={`Jenis ${selection.file.name}`} className="w-36"><SelectValue /></SelectTrigger>
                                 <SelectContent>
-                                    {ARRIVAL_DOCUMENT_KINDS.map((kind) => <SelectItem key={kind} value={kind}>{KIND_LABEL[kind]}</SelectItem>)}
+                                    {KIND_ORDER.map((kind) => <SelectItem key={kind} value={kind}>{KIND_LABEL[kind]}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         )}
@@ -155,6 +158,7 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
                             {INCOMING_STATUS_LABEL[incoming.status] ? ` · ${INCOMING_STATUS_LABEL[incoming.status]}` : ""}
                         </p>
                     )}
+                    <p className="text-xs text-muted-foreground">{SJ_OPTIONAL_HINT}</p>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <InputForm control={form.control} name="sj_number" label="Nomor SJ" maxLength={100} disabled={frozen} error={form.formState.errors.sj_number} />
                         <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" clearable disabled={frozen} error={form.formState.errors.sj_date} onClear={() => form.setValue("sj_date", "", { shouldDirty: true })} />
