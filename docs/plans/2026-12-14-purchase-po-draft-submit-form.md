@@ -167,5 +167,5 @@ Security: none open; evidence file in `docs/reviews/`.
 QA: live QA by a Haiku runner, checked by the main session; user black box sign-off pending.
 Related risks: a PO approved without terms cannot take a payment until Ubah PO adds terms (the recap and the payment card say so). Other buyers who save financials during a wizard edit: the saved ones win after a stale reload (BR10).
 Process slip: T2 UI tests for the sheet and the flow were written after the code (no RED run). The old 4-step tests broke first and were updated.
-Lessons: none recorded yet; candidate: "A wizard that stops editing a part of the form must still send that part, and a stale-reload review must not list it as the buyer's edit."
+Lessons: L535
 
