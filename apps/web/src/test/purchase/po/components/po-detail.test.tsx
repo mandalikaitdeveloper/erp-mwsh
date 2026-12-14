@@ -532,6 +532,7 @@ describe("PurchaseOrderDetail", () => {
 
         expect(screen.getByText("Currency").nextSibling?.textContent).toBe("$");
         expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("Rp16.250");
+        // A locked rate with cents keeps them (QA 2026-12-14: 18.495,01 showed as Rp18.495).
         expect(screen.getByText("Tanggal Kurs").nextSibling?.textContent).toBe("10/8/2026");
         expect(screen.getByText("$100,00")).toBeDefined();
         expect(screen.getAllByText("$1.000,00").length).toBeGreaterThanOrEqual(2);
@@ -975,6 +976,11 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         const facts = container.querySelector('[aria-label="Angka utama"]')!;
         expect(header.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(facts.contains(screen.getByRole("button", { name: "Ubah PO" }))).toBe(false);
+    });
+
+    test("the locked exchange rate keeps its cents: 18.495,01 does not read Rp18.495", () => {
+        render(<PurchaseOrderDetail po={{ ...po, currency: "USD", exchange_rate: 18495.01 }} />, { wrapper });
+        expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("Rp18.495,01");
     });
 
     test("every key-fact group shows at most five facts", () => {
