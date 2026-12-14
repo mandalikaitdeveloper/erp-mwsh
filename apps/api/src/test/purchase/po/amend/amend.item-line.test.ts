@@ -161,6 +161,20 @@ describe("amend unit change before a shipment (BR24, BR8, AC27)", () => {
             .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "ordered_qty"] }] });
     });
 
+    test("Q4, BR24: a unit change whose manual quantity has more than 2 decimals is refused with 422 at ordered_qty and writes nothing", async () => {
+        const month = poDate.getUTCMonth() + 1;
+        const wo = await fixture.createWorkOrder(shr.id, month, poDate.getUTCFullYear(), 2000);
+        // 1,500 PCS = 266 PCS manual + 1,234 PCS allocated. In ROLL the manual part is 3 − 1,234 ÷ 500 = 0.532 ROLL.
+        const po = await ordered([line(shr, shr.pcs, 1500, 1, { manual_qty: 266, manual_reason: "Stok cadangan", allocations: [{ work_order_id: wo.id, allocated_qty: 1234 }] })]);
+
+        await expect(amend(po.slug, { expected_version: po.version, reason: "Per roll", items: [{ item_slug: po.items[0]!.slug, unit_id: shr.roll, ordered_qty: 3, unit_price: 100 }] }))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "ordered_qty"] }] });
+
+        const stored = await storedLine(po.items[0]!.id);
+        expect([stored.unit_id, stored.ordered_qty.toFixed(2), stored.manual_qty.toFixed(2)]).toEqual([shr.pcs, "1500.00", "266.00"]);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } })).version).toBe(po.version);
+    });
+
     test("a line with a cancelled quantity keeps its unit: the cancelled quantity is in the old unit", async () => {
         const po = await ordered([line(shr, shr.roll, 3, 100)]);
         const cancelled = await cancelPurchaseOrder(po.slug, { expected_version: po.version, reason: "Batal 1", cancellations: [{ item_slug: po.items[0]!.slug, cancel_qty: 1, manual_cancel_qty: 1, allocation_cancellations: [] }] }, system, ACTOR);

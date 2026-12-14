@@ -292,6 +292,26 @@ describe("PO draft fraction in the item unit (BR15)", () => {
         const passed = await post(superToken, body(supplierS.slug, [line(alc.id, alc.gr, 10, 10)]));
         expect(passed.status).toBe(201);
     });
+
+    test("Q2, BR15: an FG item line whose item-unit quantity is a fraction is refused with 422 at ordered_qty; 2 BOX (5 PCS) passes", async () => {
+        // FG item with the purchase flag; item unit PCS, 1 BOX = 2.5 PCS (5 PCS = 2 BOX).
+        const boxConversion = await fixture.createConversion("FGBOX", "PCS", [["PCS", 5, "BOX", 2]]);
+        const fgFlagged = await fixture.createFg({ sku: `${PREFIX}KTL-FLAG`, planPurchase: true });
+        await prisma.item.update({ where: { id: fgFlagged.id }, data: { unit_conversion_id: boxConversion.conversionId } });
+        await fixture.linkSupplier(fgFlagged.id, supplierS.id, 250);
+        const box = boxConversion.units.BOX!;
+
+        const refused = await post(superToken, body(supplierS.slug, [line(fgFlagged.id, box, 1, 1000)]));
+
+        expect(refused.status).toBe(422);
+        const refusedBody = await refused.json() as { errors?: Array<{ path: Array<string | number>; message: string }>; details?: Array<{ path: Array<string | number> }> };
+        expect(JSON.stringify(refusedBody)).toContain("ordered_qty");
+        expect(JSON.stringify(refusedBody)).toContain("bilangan bulat");
+        expect(await prisma.purchaseOrderItem.count({ where: { po: { supplier_id: supplierS.id } } })).toBe(0);
+
+        const passed = await post(superToken, body(supplierS.slug, [line(fgFlagged.id, box, 2, 1000)]));
+        expect(passed.status).toBe(201);
+    });
 });
 
 describe("PO draft snapshot and permission", () => {

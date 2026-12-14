@@ -145,7 +145,7 @@ describe("paths take :item_id", () => {
 });
 
 describe("AC10, BR10: Add To PO creates a line in the item unit", () => {
-  test("the line is in PCS with the open quantity; after it becomes 3 ROLL the allocation stays 1,234 PCS and 266 PCS are free", async () => {
+  test("the line is in PCS with the open quantity; after it becomes 3 ROLL with 1,000 PCS allocated, 234 PCS of the Work Order are free", async () => {
     const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 1234);
 
     const response = await postAs(superToken, `/general/local/${shr.id}/add-to-draft`, addBody(itemWo, 1234));
@@ -172,6 +172,26 @@ describe("AC10, BR10: Add To PO creates a line in the item unit", () => {
     expect(stored.map((row) => row.allocated_qty.toNumber())).toEqual([1000]);
     // The free quantity of the Work Order is in the item unit: 1,234 − 1,000 = 234 PCS.
     expect(await rowsOf()).toMatchObject([{ work_order_id: itemWo.id, remaining_qty: 234, unit: { id: shr.pcs } }]);
+  });
+
+  test("Q1, BR8, BR10: an ordered quantity that differs from manual + allocations is refused with 422 and nothing is saved", async () => {
+    const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 1234);
+    const response = await postAs(superToken, `/general/local/${shr.id}/add-to-draft`, addBody(itemWo, 1234));
+    expect(response.status).toBe(201);
+    const created = await detail(((await response.json()) as { data: { slug: string } }).data.slug, system);
+    const request = (itemFields: Record<string, unknown>) => ({
+      supplier_slug: supplier.slug, po_date: new Date(created.po_date), expected_version: created.version,
+      items: [{ item_slug: created.items![0]!.slug, item_id: shr.id, unit_id: shr.roll, unit_price: 100_000, manual_reason: "Tambahan", ...itemFields }],
+    } as unknown as Parameters<typeof replaceDraft>[1]);
+
+    // The false side of orderedEqualsManualPlusAllocated: 3 ROLL = 1,500 PCS, but 1 ROLL (500) + 800 PCS = 1,300 PCS.
+    await expect(replaceDraft(created.slug, request({ ordered_qty: 3, manual_qty: 1, allocations: [{ work_order_id: itemWo.id, allocated_qty: 800 }] }), system, undefined, PO_ITEM_ACTOR))
+      .rejects.toMatchObject({ statusCode: 422, message: expect.stringContaining("total alokasi + manual") });
+
+    const stored = await prisma.pOWorkOrderAllocation.findMany({ where: { work_order_id: itemWo.id } });
+    expect(stored.map((row) => row.allocated_qty.toNumber())).toEqual([1234]);
+    const line = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: created.slug } } });
+    expect(line.map((row) => [row.unit_id, row.ordered_qty.toNumber()])).toEqual([[shr.pcs, 1234]]);
   });
 
   test("the cap is on the item Work Order: a second add beyond the open quantity is refused; a part leaves the rest listed", async () => {
