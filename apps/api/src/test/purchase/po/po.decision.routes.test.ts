@@ -10,13 +10,15 @@ import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-mont
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { completeDraftForGate } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T7: AC20 rows for POST /:slug/submit and POST /:slug/approve (api.md error table), the
 // activity log on a new effect only (BR13), and AC22 through the route.
 
 const RUN = Date.now().toString(36).slice(-6);
-const RM_ID = `rm-pdr-${RUN}`;
+const fixture = poItemFixture(`PDR${RUN}-`);
+let rm: PoItemRef;
 const CODE = `PDR${RUN}`;
 const ACTOR = "pdr-staff@test.local";
 const APPROVER = "approver@po-route.test";
@@ -43,7 +45,6 @@ let superToken = "";
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -52,9 +53,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: CODE } });
     await prisma.warehouse.deleteMany({ where: { slug: `pdr-${RUN}` } });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, APPROVER] } } });
@@ -78,10 +77,9 @@ beforeEach(async () => {
     await cleanup();
     setFlag(true);
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `pdr-${RUN}`, name: `PDR ${RUN}`, source: "LOCAL", currency: "IDR" } });
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
-    await releaseUnitsOf([workOrderId]);
+    rm = await fixture.createItem(`PDR${RUN}-RM`);
+    await fixture.linkSupplier(rm.id, supplier.id, 1000);
+    workOrderId = (await fixture.createWorkOrder(rm.id, BUSINESS_MONTH, BUSINESS_YEAR, 100)).id;
     await prisma.warehouse.create({ data: { slug: `pdr-${RUN}`, name: `PDR ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
 });
 afterEach(async () => {
@@ -93,7 +91,7 @@ afterAll(() => { setSystemTime(); setFlag(true); });
 async function draft(complete = true): Promise<string> {
     const created = await createDraft({
         supplier_slug: `pdr-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `pdr-${RUN}`,
-        items: [{ rm_slug: RM_ID, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
+        items: [{ item_id: rm.id, unit_id: rm.unitId, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
     }, system, undefined, ACTOR);
     if (complete) await completeDraftForGate(created.slug);
     return created.slug;
@@ -232,7 +230,7 @@ describe("POST /:slug/submit (AC20)", () => {
         // BR3 (T7): a free PO may sit in a past month; only a WO month locks the date.
         const created = await createDraft({
             supplier_slug: `pdr-${RUN}`, po_date: PREVIOUS_MONTH_DATE, destination_warehouse_slug: `pdr-${RUN}`,
-            items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rm.id, unit_id: rm.unitId, ordered_qty: 10, manual_qty: 10, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] }],
         }, system, undefined, ACTOR);
         await completeDraftForGate(created.slug);
 
