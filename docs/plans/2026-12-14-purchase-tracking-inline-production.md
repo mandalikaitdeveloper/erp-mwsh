@@ -152,7 +152,7 @@ Run shape: inline. Doc and code reviewer: Codex gpt-6-luna medium, cap 5. Finish
   `Atur Produksi`). The item table gets five columns with the action column last, on PO Tracking and PO Delivery. The
   dialog `Progres Produksi Supplier` loses the stage field. The sidebar shows `Gauge` for PO Tracking and `Truck` for PO Delivery.
 - **Why.** A buyer finishes an item without opening a dialog. The table follows the SAP Fiori responsive table and DS-G02 to DS-G04.
-- **Design.** [ui.md delta](../modules/purchase/tracking/ui.md#change-2026-12-14-planned-inline-production-status-item-layout-sidebar-icons).
+- **Design.** [ui.md delta](../modules/purchase/tracking/ui.md#change-2026-12-14-implemented-inline-production-status-item-layout-sidebar-icons).
   Rules IP-BR1 to IP-BR11 and IP-AC1 to IP-AC15 are in `## Discovery` above.
 - **Contract.** None. The shared request keeps `stage`. The FE sends the derived stage (IP-BR6). No migration, no endpoint, no permission key.
 - **IDs.** The rules and examples of this change use the prefix `IP-` (`IP-BR1`, `IP-AC1`). The tracking README already holds

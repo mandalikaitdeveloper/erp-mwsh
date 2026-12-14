@@ -283,7 +283,7 @@ Both lists use the control of the PO list (`Kategori PO`, one radio choice): `Fr
 A user who may read one category sees its name as text. The category is a view, not a filter: `Reset` keeps it and a
 list with only a category shows the normal empty text. The control is one shared component, `PurchaseOrderCategoryRadio`.
 
-## Change 2026-12-14 (planned: inline production status, item layout, sidebar icons)
+## Change 2026-12-14 (implemented: inline production status, item layout, sidebar icons)
 
 Plan: [2026-12-14-purchase-tracking-inline-production](../../../plans/2026-12-14-purchase-tracking-inline-production.md)
 (IP-BR1–IP-BR11, IP-AC1–IP-AC15). This change replaces the `Item PO` columns of the 2026-12-13 change and the stage field of the
