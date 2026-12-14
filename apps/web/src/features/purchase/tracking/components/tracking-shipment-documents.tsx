@@ -22,8 +22,8 @@ export const NO_DOCUMENT_ACCESS_MESSAGE = "Anda tidak memiliki akses untuk mengi
 export const DOCUMENT_HINT = "Simpan dengan minimal 1 dokumen (Packing List) untuk mengirim pengiriman ini ke QC.";
 export const SJ_OPTIONAL_HINT = "Surat Jalan opsional. Gudang dapat mengunggah SJ saat Terima Fisik.";
 const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang tujuan gagal dimuat.";
-// The Packing List is the main document of a shipment; the menu lists it first. Any kind still counts as the one required document.
-const KIND_ORDER = ["PACKING_LIST", "SURAT_JALAN"] as const satisfies readonly (typeof ARRIVAL_DOCUMENT_KINDS)[number][];
+// The Packing List is the main document of a shipment; the menu lists it first and keeps every kind of `ARRIVAL_DOCUMENT_KINDS`. Any kind still counts as the one required document.
+const KIND_ORDER = [...ARRIVAL_DOCUMENT_KINDS].sort((a, b) => Number(b === "PACKING_LIST") - Number(a === "PACKING_LIST"));
 const KIND_LABEL = { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya" } as const;
 const INCOMING_STATUS_LABEL: Record<string, string> = { AWAITING_RECEIPT: "Dalam Perjalanan" };
 
