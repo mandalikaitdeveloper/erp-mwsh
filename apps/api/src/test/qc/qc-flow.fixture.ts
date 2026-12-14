@@ -67,6 +67,5 @@ export const lotState = async (slug: string) => {
         allocated: Number(lot.allocated_good_qty),
         issued: Number(lot.issued_permanent_qty),
         loan: Number(lot.loan_outstanding_qty),
-        handed: Number(lot.handed_over_qty),
     };
 };

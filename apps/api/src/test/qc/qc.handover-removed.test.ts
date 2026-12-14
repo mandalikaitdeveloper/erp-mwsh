@@ -33,8 +33,8 @@ describe("AC6: an attachment owner HANDOVER is refused by the request schema", (
     test.each([
         ["POST", "/api/app/qc/attachment/HANDOVER/qch-any"],
         ["GET", "/api/app/qc/attachment/HANDOVER/qch-any/qcat-any/download"],
-    ])("%s %s answers 4xx from validation, never 404 or 2xx", async (method, path) => {
+    ])("%s %s answers 422 from validation", async (method, path) => {
         const response = await call(method, path);
-        expect([400, 422]).toContain(response.status);
+        expect(response.status).toBe(422);
     });
 });
