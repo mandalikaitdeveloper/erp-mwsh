@@ -97,10 +97,16 @@ const importWrite = (price: number) => () => prisma.$transaction((tx) => bulkUps
     [{ slug: RM.slug, barcode: RM.barcode, supplier: SUPPLIER.code, price, min_buy: null, lead_time: null } as unknown as RMImportPreviewRow], // reason: preview row fixture with only the fields the bulk write reads
     { [SUPPLIER.code]: supplierId },
 ));
-const draftSync = (unitPrice: number) => () => createDraft({
+// Old RM row draft (N4): the contract request takes item_id; T9 moves these races to item lines.
+type DraftInput = Parameters<typeof createDraft>[0];
+const oldRowDraft = (line: Record<string, unknown>): DraftInput => ({
     supplier_slug: SUPPLIER.slug, po_date: poDate,
-    items: [{ rm_slug: RM.slug, ordered_qty: 1, manual_qty: 1, unit_price: unitPrice, sync_master_price: true, allocations: [] }],
-}, system, undefined, ACTOR);
+    items: [{ rm_slug: RM.slug, ...line }],
+}) as unknown as DraftInput; // reason: legacy rm_slug line until T9 replaces it with item_id and unit_id
+
+const draftSync = (unitPrice: number) => () => createDraft(
+    oldRowDraft({ ordered_qty: 1, manual_qty: 1, unit_price: unitPrice, sync_master_price: true, allocations: [] }),
+    system, undefined, ACTOR);
 
 const createLink = (unitPrice: number, currency: "IDR" | "USD") =>
     prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: RM.id, unit_price: unitPrice, currency, is_preferred: true } });
@@ -109,10 +115,9 @@ const links = async () => (await prisma.supplierMaterial.findMany({ where: { raw
 const statuses = (results: PromiseSettledResult<unknown>[]) => results.map((result) => result.status);
 
 async function orderedPo() {
-    const draft = await createDraft({
-        supplier_slug: SUPPLIER.slug, po_date: poDate,
-        items: [{ rm_slug: RM.slug, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
-    }, system, undefined, ACTOR);
+    const draft = await createDraft(
+        oldRowDraft({ ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }),
+        system, undefined, ACTOR);
     await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
     const submitted = await submitCompleteDraft(draft.slug, { expected_version: draft.version }, system, ACTOR);
     // A seeded system approver account (src/test/setup.ts → LEGACY_PO_APPROVER_EMAILS).
@@ -211,10 +216,9 @@ describe("race 4: an amend sync while a creator deletes the link", () => {
     });
 });
 
-const draftCreate = () => createDraft({
-    supplier_slug: SUPPLIER.slug, po_date: poDate,
-    items: [{ rm_slug: RM.slug, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }],
-}, system, undefined, ACTOR);
+const draftCreate = () => createDraft(
+    oldRowDraft({ ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }),
+    system, undefined, ACTOR);
 
 async function draftToSubmit() {
     const draft = await draftCreate();

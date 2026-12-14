@@ -13,6 +13,12 @@ import { seedDirectScenario } from "./incoming.direct.fixture.js";
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
 
+// An old-row incoming item always carries its RM (N4); a null here fails the test at the seed.
+const oldRowRmId = (rmId: string | null): string => {
+    if (rmId === null) throw new Error("Seeded incoming item has no rm_id");
+    return rmId;
+};
+
 const INTERNAL_TEXT = "Lot belum memiliki gudang tujuan";
 
 describe("BE-B-01: a DIRECT lot without a destination answers a generic 500 (E04)", () => {
@@ -21,7 +27,7 @@ describe("BE-B-01: a DIRECT lot without a destination answers a generic 500 (E04
         const item = await prisma.qCIncomingItem.findFirstOrThrow({ where: { incoming: { slug: s.incoming.slug } }, select: { id: true, rm_id: true } });
 
         const error = await directTargets(prisma, [{
-            id: crypto.randomUUID(), rm_id: item.rm_id, incoming_item_id: item.id, destination_warehouse_id: null,
+            id: crypto.randomUUID(), rm_id: oldRowRmId(item.rm_id), incoming_item_id: item.id, destination_warehouse_id: null,
         }]).catch((caught: unknown) => caught);
 
         expect(error).toBeInstanceOf(Error);
@@ -35,7 +41,7 @@ describe("BE-B-01: a DIRECT lot without a destination answers a generic 500 (E04
         app.onError(errorHandler);
         app.get("/lot-destination", async () => {
             await directTargets(prisma, [{
-                id: crypto.randomUUID(), rm_id: item.rm_id, incoming_item_id: item.id, destination_warehouse_id: null,
+                id: crypto.randomUUID(), rm_id: oldRowRmId(item.rm_id), incoming_item_id: item.id, destination_warehouse_id: null,
             }]);
             return new Response("unreachable");
         });
