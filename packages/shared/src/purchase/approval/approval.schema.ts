@@ -119,12 +119,12 @@ export const ResponsePurchaseApprovalCorrectionSchema = z.object({
   scope: PurchaseApprovalCorrectionScopeEnumSchema,
   // `field` is null for legacy rows (free text, no anchor); `is_legacy` marks them for read-only display.
   field: PurchaseApprovalCorrectionFieldEnumSchema.nullable(),
-  // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
-  anchor_rm_slug: z.string().nullable().optional(),
-  // S4-1 (BR21), additive (L212): the PO line slug of a correction on an item line.
+  // S4-1 (BR21): the PO line slug of a correction on an item line.
   anchor_po_item_slug: z.string().nullable().optional(),
-  // S4-1 (BR18, AC19), additive (L212): the item field set of the corrected PO line; absent on other scopes.
-  ...purchaseItemLineFields,
+  // S4-1 (BR18, AC19): the item field set of the corrected PO line. A correction row is an item row only for a
+  // PO_ITEM scope whose line still exists, so the set stays optional here: absent on PAYMENT_TERM, CHARGE, legacy
+  // rows, and on a correction whose line a later draft save removed. The row has no RM identity (N8).
+  ...z.object(purchaseItemLineFields).partial().shape,
   anchor_sort_order: z.number().int().nonnegative().nullable(),
   anchor_label: z.string().nullable(),
   previous_value: z.json().nullable(),

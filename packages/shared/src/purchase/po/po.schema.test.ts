@@ -38,6 +38,13 @@ const WO_SINGLE_APPROVAL_FIELDS = {
   completeness_missing: null, item_extras: null, amend_choice_changes: null,
 } as const;
 
+// T34 (BR18, N8): the required item fields of a PO line row; the row carries no `rm` object.
+const ITEM_LINE_FIELDS = {
+  item: { id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f", sku: "RM00001", name: "Alcohol Denatured 96%", type: "RM" as const },
+  unit: { id: 3, name: "L" }, item_unit_ratio: { n: "1", d: "1" }, item_unit: { id: 3, name: "L" }, item_unit_qty: 100,
+};
+const DETAIL_ITEM_FIELDS = { ...ITEM_LINE_FIELDS, unit_locked: false };
+
 const manualLine = {
   item_id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f",
   unit_id: 3,
@@ -473,7 +480,7 @@ describe("Purchase Order shared contract", () => {
       open_qty: 100,
       items: [{
         slug: "po-item-a",
-        rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+        ...DETAIL_ITEM_FIELDS,
         ordered_qty: 100, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 100,
         manual_qty: 100, unit_price: 45_000, unit_price_idr: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null,
@@ -509,7 +516,7 @@ describe("Purchase Order shared contract", () => {
       updated_at: new Date("2026-08-12T09:00:00.000Z"), item_count: 1,
       ordered_qty: 8_000, net_received_qty: 770, cancelled_qty: 0, open_qty: 7_200,
       items: [{
-        slug: "po-item-missing", rm: { slug: "rm-missing", code: "RM-M", name: "RM Missing", uom: "KG" },
+        slug: "po-item-missing", ...DETAIL_ITEM_FIELDS,
         ordered_qty: 8_000, net_received_qty: 770, cancelled_qty: 0, open_qty: 7_200,
         manual_qty: 8_000, unit_price: 1, unit_price_idr: 1, line_total: 8_000, line_total_idr: 8_000,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
@@ -540,7 +547,7 @@ describe("Purchase Order shared contract", () => {
       item_count: 1, ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
       items: [{
         slug: "po-free-sample-item",
-        rm: { slug: "sample-rm", code: null, name: "Free sample", uom: "EA" },
+        ...DETAIL_ITEM_FIELDS,
         ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
         manual_qty: 1, unit_price: 0, unit_price_idr: 0, line_total: 0, line_total_idr: 0,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
@@ -555,7 +562,7 @@ describe("Purchase Order shared contract", () => {
     const itemSchema = ResponsePurchaseOrderSchema.shape.items.unwrap().element;
     const item = {
       slug: "po-item-a",
-      rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+      ...DETAIL_ITEM_FIELDS,
       ordered_qty: 100, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 100,
       manual_qty: 100, unit_price: 45_000, unit_price_idr: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
       expected_delivery_date: null, estimated_arrival_date: new Date("2026-08-18T00:00:00.000Z"),
@@ -833,7 +840,6 @@ describe("Purchase Order approval Phase 1 contract", () => {
           id: "correction-1",
           scope: "PO_HEADER",
           field: null,
-          anchor_rm_slug: null,
           anchor_sort_order: null,
           anchor_label: null,
           previous_value: null,
@@ -885,7 +891,7 @@ describe("Purchase Order line contract", () => {
     },
     line: {
       slug: "poi-a",
-      rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      ...ITEM_LINE_FIELDS,
       ordered_qty: 100,
       net_received_qty: 40,
       missing_qty: 10,
@@ -948,8 +954,8 @@ describe("Purchase Order line contract", () => {
     expect(Object.keys(QueryPurchaseOrderLineSchema.shape).sort()).toEqual(listKeys);
   });
 
-  test("rejects unknown fields inside nested RM and supplier objects", () => {
-    expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, line: { ...validLine.line, rm: { ...validLine.line.rm, cost: 1 } } }).success).toBe(false);
+  test("rejects unknown fields inside nested item and supplier objects", () => {
+    expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, line: { ...validLine.line, item: { ...validLine.line.item, cost: 1 } } }).success).toBe(false);
     expect(ResponsePurchaseOrderLineSchema.safeParse({ ...validLine, po: { ...validLine.po, supplier: { ...validLine.po.supplier, email: "x" } } }).success).toBe(false);
   });
 
@@ -975,11 +981,11 @@ describe("AMENDED timeline audit", () => {
   test("price, currency, charge and total snapshots parse", () => {
     const parsed = PurchaseOrderTimelineEntrySchema.safeParse(entry(
       { version: 2, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, exchange_rate_history_id: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f",
-        items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 12.5 }],
+        items: [{ item_slug: "poi-1", sku: "RM-ETH", item_name: "Ethanol", unit_name: "L", unit_price: 12.5 }],
         charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11, amount: 165 }],
         subtotal_amount: 1500, total_amount: 1665, total_amount_idr: 26640000 },
       { version: 3, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, exchange_rate_history_id: null,
-        items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 200000 }],
+        items: [{ item_slug: "poi-1", sku: "RM-ETH", item_name: "Ethanol", unit_name: "L", unit_price: 200000 }],
         charges: [], subtotal_amount: 24000000, total_amount: 24000000, total_amount_idr: 24000000 },
     ));
     expect(parsed.success).toBe(true);
@@ -1067,7 +1073,7 @@ describe("QC supplier coverage summary on PO responses (additive)", () => {
     ordered_qty: 100, net_received_qty: 100, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
   };
   const item = {
-    slug: "poi-qc", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+    slug: "poi-qc", ...DETAIL_ITEM_FIELDS,
     ordered_qty: 100, net_received_qty: 100, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
     manual_qty: 100, unit_price: 1, unit_price_idr: 1, line_total: 100, line_total_idr: 100,
     expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
@@ -1119,7 +1125,7 @@ describe("QC supplier coverage summary on PO responses (additive)", () => {
         po_date: "2026-10-01T00:00:00.000Z", supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
       },
       line: {
-        slug: "poi-qc", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "poi-qc", ...ITEM_LINE_FIELDS,
         ordered_qty: 100, net_received_qty: 98, missing_qty: 0, cancelled_qty: 0, open_qty: 2,
         unit_price: 1, unit_price_idr: 1, line_total: 100, line_total_idr: 100,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null,

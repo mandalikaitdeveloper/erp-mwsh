@@ -48,6 +48,11 @@ import {
 import { PurchaseItemQuantitiesSchema } from "../po/item-quantities.schema.js";
 
 const KEY = "4f42e875-6912-4239-a98e-e589e9240564";
+// T34 (BR18, N8): the required item fields of a tracking row; the row carries no rm, rm_code, rm_name, or paired_fg.
+const ROW_ITEM_FIELDS = {
+  item: { id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f", sku: "RM-1", name: "Botol", type: "RM" as const },
+  unit_id: 4, item_unit_ratio: { n: "1", d: "1" }, item_unit: { id: 4, name: "pcs" }, item_unit_qty: 600,
+};
 const messages = (result: { success: boolean; error?: { issues: { message: string }[] } }): string[] =>
   result.success ? [] : (result.error?.issues.map((issue) => issue.message) ?? []);
 
@@ -318,7 +323,7 @@ describe("responses", () => {
     overdue_days: null,
     missing_eta: true,
     revision: 1,
-    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600 }],
+    items: [{ po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 600 }],
     created_by: "buyer@example.test",
     updated_by: "buyer@example.test",
     created_at: "2026-11-18T10:00:00.000Z",
@@ -345,7 +350,7 @@ describe("responses", () => {
     shipment_data_available: true,
     items: [{
       slug: "item-1",
-      rm: { slug: "rm-1", code: "RM-1", name: "Botol", uom: "pcs" },
+      ...ROW_ITEM_FIELDS,
       unit: "pcs",
       ordered_qty: 1000,
       cancelled_qty: 0,
@@ -522,7 +527,7 @@ describe("tracking additive fields (receipt flow)", () => {
   const shipment = {
     slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
     is_shipped: true, overdue_days: null, missing_eta: true, revision: 1,
-    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600 }],
+    items: [{ po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 600 }],
     created_by: "buyer@example.test", updated_by: "buyer@example.test",
     created_at: "2026-11-18T10:00:00.000Z", updated_at: "2026-11-18T10:00:00.000Z",
   };
@@ -563,35 +568,12 @@ describe("tracking additive fields (receipt flow)", () => {
   });
 });
 
-describe("tracking paired FG (part B, BR13)", () => {
-  const pair = { slug: "fg-tester", name: "Kertas Tester FG" };
-  const shipmentItem = { po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Kertas Tester", unit: "pcs", quantity: 600 };
-  const shipment = {
-    slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
-    is_shipped: true, overdue_days: null, missing_eta: true, revision: 1, items: [shipmentItem],
-    created_by: "buyer@example.test", updated_by: "buyer@example.test",
-    created_at: "2026-11-18T10:00:00.000Z", updated_at: "2026-11-18T10:00:00.000Z",
-  };
-
-  test("a shipment item carries the paired FG, null, or nothing", () => {
-    const parse = (item: object) => ResponsePurchaseTrackingShipmentSchema.parse({ ...shipment, items: [item] }).items[0]?.paired_fg;
-    expect(parse(shipmentItem)).toBeUndefined();
-    expect(parse({ ...shipmentItem, paired_fg: null })).toBeNull();
-    expect(parse({ ...shipmentItem, paired_fg: pair })).toEqual(pair);
-    expect(ResponsePurchaseTrackingShipmentSchema.safeParse({ ...shipment, items: [{ ...shipmentItem, paired_fg: { slug: "x" } }] }).success).toBe(false);
-  });
-
-  test("a PO item carries the paired FG, null, or nothing", () => {
-    const item = ResponsePurchaseTrackingItemSchema.parse;
-    const base = {
-      slug: "poi-1", rm: { slug: "rm-1", code: "RM-1", name: "Kertas Tester", uom: "PCS" }, unit: "pcs",
-      ordered_qty: 10, cancelled_qty: 0, net_ordered_qty: 10, shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null,
-      received_qty: 0, supplier_open_qty: 10, shippable_qty: 10, production: null,
-    };
-    expect(item(base).paired_fg).toBeUndefined();
-    expect(item({ ...base, paired_fg: null }).paired_fg).toBeNull();
-    expect(item({ ...base, paired_fg: pair }).paired_fg).toEqual(pair);
-    expect(ResponsePurchaseTrackingItemSchema.safeParse({ ...base, paired_fg: { name: "x" } }).success).toBe(false);
+// The paired FG of part B (BR13) left the tracking rows in S4-1 T34 (BR18, N8): an item line names its item instead.
+describe("tracking paired FG removed (S4-1 BR18, N8)", () => {
+  test("the shipment item and the PO item have no paired_fg, rm, rm_code, or rm_name key", () => {
+    for (const shape of [ResponsePurchaseTrackingShipmentItemSchema.shape, ResponsePurchaseTrackingItemSchema.shape]) {
+      for (const key of ["paired_fg", "rm", "rm_code", "rm_name"]) expect(key in shape, key).toBe(false);
+    }
   });
 });
 
@@ -686,7 +668,7 @@ describe("shipment arrival in one form: response additions (N2)", () => {
   const shipment = {
     slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
     is_shipped: true, overdue_days: null, missing_eta: true, revision: 1,
-    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600 }],
+    items: [{ po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 600 }],
     created_by: "buyer@example.test", updated_by: "buyer@example.test",
     created_at: "2026-11-18T10:00:00.000Z", updated_at: "2026-11-18T10:00:00.000Z",
   };
@@ -752,7 +734,7 @@ describe("shipment arrival in one form: response additions (N2)", () => {
   });
 });
 
-// S4-1 (BR6, BR8, BR18, BR22, api.md): a tracking item and a shipment item of an item line add the optional item,
+// S4-1 (BR6, BR8, BR18, BR22, api.md): a tracking item and a shipment item of an item line carry the required item (T34),
 // the line unit id, the frozen line ratio, the item unit, and the quantity in the item unit. `unit` stays the line unit name.
 describe("S4-1: item identity on tracking rows", () => {
   const ITEM_ID = "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f";
@@ -764,21 +746,26 @@ describe("S4-1: item identity on tracking rows", () => {
     item_unit_qty: 1_500,
   };
   const trackingItem = {
-    slug: "poi-1", rm: { slug: ITEM_ID, code: "SHR-10", name: "Shrink 10", uom: "ROLL" }, unit: "ROLL",
+    slug: "poi-1", unit: "ROLL",
     ordered_qty: 3, cancelled_qty: 0, net_ordered_qty: 3, shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null,
     received_qty: 0, supplier_open_qty: 3, shippable_qty: 3, production: null,
   };
-  const shipmentItem = { po_item_slug: "poi-1", rm_code: "SHR-10", rm_name: "Shrink 10", unit: "ROLL", quantity: 1 };
+  const shipmentItem = { po_item_slug: "poi-1", unit: "ROLL", quantity: 1 };
+  const itemKeys = ["item", "unit_id", "item_unit_ratio", "item_unit", "item_unit_qty"] as const;
+  const withoutKey = (row: object, key: (typeof itemKeys)[number]) => {
+    const { [key]: _omitted, ...rest } = { ...row, ...itemFields };
+    return rest;
+  };
 
-  test("a tracking item parses the item fields and still parses without them", () => {
+  test("T34: a tracking item parses the item fields and is refused without one of them", () => {
     expect(ResponsePurchaseTrackingItemSchema.parse({ ...trackingItem, ...itemFields })).toMatchObject(itemFields);
-    expect(ResponsePurchaseTrackingItemSchema.safeParse(trackingItem).success).toBe(true);
+    for (const key of itemKeys) expect(ResponsePurchaseTrackingItemSchema.safeParse(withoutKey(trackingItem, key)).success, key).toBe(false);
   });
 
-  test("a shipment item parses the item fields and still parses without them", () => {
+  test("T34: a shipment item parses the item fields and is refused without one of them", () => {
     const shipmentFields = { ...itemFields, item_unit_qty: 500 };
     expect(ResponsePurchaseTrackingShipmentItemSchema.parse({ ...shipmentItem, ...shipmentFields })).toMatchObject(shipmentFields);
-    expect(ResponsePurchaseTrackingShipmentItemSchema.safeParse(shipmentItem).success).toBe(true);
+    for (const key of itemKeys) expect(ResponsePurchaseTrackingShipmentItemSchema.safeParse(withoutKey(shipmentItem, key)).success, key).toBe(false);
   });
 
   test("refuses a broken ratio or item type", () => {
@@ -786,30 +773,24 @@ describe("S4-1: item identity on tracking rows", () => {
     expect(ResponsePurchaseTrackingItemSchema.safeParse({ ...trackingItem, ...itemFields, item: { ...itemFields.item, type: "X" } }).success).toBe(false);
   });
 
-  test("a production item row (Delivery list) parses the item fields and still parses without them", () => {
+  test("T34: a production item row (Delivery list) parses the item fields and is refused without one of them", () => {
     const row = {
       po: { slug: "po-1", po_number: "PO-1", po_date: "2027-03-01", category: "IMPORT", supplier: { slug: "sup-1", name: "Supplier A" } },
-      po_item_slug: "poi-1", rm: { code: "SHR-10", name: "Shrink 10" }, unit: "ROLL",
+      po_item_slug: "poi-1", unit: "ROLL",
       net_ordered_qty: 3, shipped_qty: 0, outstanding_qty: -3,
       production: null, timeline_status: null, days_left: null, can_edit_production: true,
     };
     expect(ResponsePurchaseTrackingProductionItemSchema.parse({ ...row, ...itemFields })).toMatchObject(itemFields);
-    expect(ResponsePurchaseTrackingProductionItemSchema.safeParse(row).success).toBe(true);
+    for (const key of itemKeys) expect(ResponsePurchaseTrackingProductionItemSchema.safeParse(withoutKey(row, key)).success, key).toBe(false);
     expect(ResponsePurchaseTrackingProductionItemSchema.safeParse({ ...row, ...itemFields, item_unit_ratio: { n: "0", d: "1" } }).success).toBe(false);
+    expect(ResponsePurchaseTrackingShipmentItemSchema.safeParse({ ...shipmentItem, ...itemFields, item_unit_ratio: { n: "2", d: "x" } }).success).toBe(false);
   });
 
-  test("T33 (AC19, BR26, N8): each row parses the item fields without rm, rm_code, rm_name, paired_fg", () => {
-    const { rm: _trackingRm, ...trackingItemNoRm } = trackingItem;
-    const { rm_code: _code, rm_name: _name, ...shipmentItemNoRm } = shipmentItem;
-    expect(ResponsePurchaseTrackingItemSchema.parse({ ...trackingItemNoRm, ...itemFields })).toMatchObject(itemFields);
-    expect(ResponsePurchaseTrackingShipmentItemSchema.parse({ ...shipmentItemNoRm, ...itemFields })).toMatchObject(itemFields);
-    const production = {
-      po: { slug: "po-1", po_number: "PO-1", po_date: "2027-03-01", category: "IMPORT", supplier: { slug: "sup-1", name: "Supplier A" } },
-      po_item_slug: "poi-1", unit: "ROLL", net_ordered_qty: 3, shipped_qty: 0, outstanding_qty: -3,
-      production: null, timeline_status: null, days_left: null, can_edit_production: true,
-    };
-    expect(ResponsePurchaseTrackingProductionItemSchema.parse({ ...production, ...itemFields })).toMatchObject(itemFields);
-    expect(ResponsePurchaseTrackingShipmentItemSchema.safeParse({ ...shipmentItemNoRm, ...itemFields, item_unit_ratio: { n: "2", d: "x" } }).success).toBe(false);
+  test("T34 (AC19, BR26, N8): the rows drop rm, rm_code, rm_name, and paired_fg", () => {
+    const rm = { rm: { code: "SHR-10", name: "Shrink 10" }, rm_code: "SHR-10", rm_name: "Shrink 10", paired_fg: null };
+    expect(ResponsePurchaseTrackingItemSchema.parse({ ...trackingItem, ...itemFields, ...rm })).not.toHaveProperty("rm");
+    const shipment = ResponsePurchaseTrackingShipmentItemSchema.parse({ ...shipmentItem, ...itemFields, ...rm });
+    for (const key of ["rm_code", "rm_name", "paired_fg"]) expect(shipment).not.toHaveProperty(key);
   });
 
   test("names the BR22 error code QC_ITEM_FLOW_PENDING", () => {
@@ -926,7 +907,7 @@ describe("termin-tracking S2 and S3 contract lock", () => {
 
   const productionRow = {
     po: { slug: "po-1", po_number: "PO-1", po_date: "2027-03-01", category: "IMPORT", supplier: { slug: "sup-1", name: "Supplier A" } },
-    po_item_slug: "item-1", rm: { code: "RM-1", name: "RM 1" }, unit: "pcs",
+    po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs",
     net_ordered_qty: 900, shipped_qty: 600, outstanding_qty: -300,
     production: null, timeline_status: "IN_PRODUCTION", days_left: 21, can_edit_production: true,
   };

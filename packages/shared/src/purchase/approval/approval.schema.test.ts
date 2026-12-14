@@ -55,7 +55,6 @@ describe("Purchase approval shared contract", () => {
         id: "correction-1",
         scope: "PAYMENT_TERM",
         field: "due_date",
-        anchor_rm_slug: null,
         anchor_sort_order: 0,
         anchor_label: "Termin #1",
         previous_value: "2026-09-30",
@@ -194,7 +193,7 @@ describe("approve + preview + correction response", () => {
   });
 
   test("correction response requires the anchored keys and an enum field", () => {
-    const row = { id: "c1", scope: "PO_ITEM", field: "notes", anchor_rm_slug: "rm", anchor_sort_order: null, anchor_label: "RM", previous_value: 1, suggested_value: 2, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false, addressed_at: null, created_at: new Date() };
+    const row = { id: "c1", scope: "PO_ITEM", field: "notes", anchor_po_item_slug: "poi-1", anchor_sort_order: null, anchor_label: "SKU", previous_value: 1, suggested_value: 2, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false, addressed_at: null, created_at: new Date() };
     expect(ResponsePurchaseApprovalCorrectionSchema.safeParse(row).success).toBe(false);
     expect(ResponsePurchaseApprovalCorrectionSchema.safeParse({ ...row, field: "ordered_qty" }).success).toBe(true);
     const { is_legacy: _omitted, ...withoutLegacyFlag } = { ...row, field: "ordered_qty" };
@@ -204,7 +203,7 @@ describe("approve + preview + correction response", () => {
 
   test("correction response accepts a legacy row", () => {
     const parsed = ResponsePurchaseApprovalCorrectionSchema.safeParse({
-      id: "c1", scope: "PO_HEADER", field: null, anchor_rm_slug: null, anchor_sort_order: null, anchor_label: null,
+      id: "c1", scope: "PO_HEADER", field: null, anchor_sort_order: null, anchor_label: null,
       previous_value: null, suggested_value: null, reason: "Ubah jumlah menjadi 10", status: "ADDRESSED",
       outcome: null, outcome_value: null, is_legacy: true, addressed_at: null, created_at: new Date(),
     });
@@ -265,7 +264,7 @@ describe("S4-1: PO_ITEM correction on an item line (BR7, BR21)", () => {
 
   test("the correction response carries the optional anchor_po_item_slug", () => {
     const row = {
-      id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_rm_slug: null, anchor_sort_order: null, anchor_label: "SHR-10",
+      id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_sort_order: null, anchor_label: "SHR-10",
       previous_value: 1, suggested_value: 2, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false,
       addressed_at: null, created_at: new Date(),
     };
@@ -289,5 +288,15 @@ describe("S4-1: PO_ITEM correction on an item line (BR7, BR21)", () => {
     };
     expect(ResponsePurchaseApprovalCorrectionSchema.parse(row)).toMatchObject(itemFields);
     expect(ResponsePurchaseApprovalCorrectionSchema.safeParse({ ...row, item_unit_ratio: { n: "500", d: "0" } }).success).toBe(false);
+  });
+
+  test("T34: the correction row refuses anchor_rm_slug; the item fields stay optional for rows without a line (N8)", () => {
+    const row = {
+      id: "c1", scope: "PAYMENT_TERM", field: "due_date", anchor_sort_order: 0, anchor_label: "Termin #1",
+      previous_value: null, suggested_value: null, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false,
+      addressed_at: null, created_at: new Date(),
+    };
+    expect(ResponsePurchaseApprovalCorrectionSchema.safeParse(row).success).toBe(true);
+    expect(ResponsePurchaseApprovalCorrectionSchema.safeParse({ ...row, anchor_rm_slug: null }).success).toBe(false);
   });
 });

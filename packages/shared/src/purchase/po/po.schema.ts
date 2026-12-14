@@ -389,20 +389,11 @@ export type PurchaseOrderPaymentSummaryResponseDTO = z.infer<typeof PurchaseOrde
 
 const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
-  // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
-  rm: z.object({
-    slug: z.string(),
-    code: z.string().nullable(),
-    name: z.string(),
-    uom: z.string().nullable(),
-    // Additive: the paired FG (Kertas Tester); the editor offers FG warehouses when every item has one.
-    paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
-  }).optional(),
   // S4-1 (BR6, BR8, BR18, AC19): the item, the line unit (the unit of ordered_qty, cancelled_qty, manual_qty,
   // unit_price, and line_total), the frozen line ratio, the item unit, and ordered_qty in the item unit.
   ...purchaseItemLineFields,
   // True after the first shipment or receipt of the line: an amend cannot change the unit (BR24). UX only.
-  unit_locked: z.boolean().optional(),
+  unit_locked: z.boolean(),
   ordered_qty: z.number().positive(),
   net_received_qty: z.number().nonnegative(),
   missing_qty: z.number().nonnegative(),
@@ -475,11 +466,9 @@ export const PurchaseOrderAmendAuditSchema = z.object({
   // S4-1 (BR18): an item line names the SKU, the item name, and the line unit.
   items: z.array(z.object({
     item_slug: z.string(),
-    // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
-    rm_name: z.string().optional(),
-    sku: z.string().optional(),
-    item_name: z.string().optional(),
-    unit_name: z.string().optional(),
+    sku: z.string(),
+    item_name: z.string(),
+    unit_name: z.string(),
     unit_price: z.number().nonnegative(),
     ordered_qty: z.number().positive().optional(),
   }).strict()).optional(),
@@ -754,13 +743,6 @@ export const ResponsePurchaseOrderLineSchema = z.object({
   }).strict(),
   line: z.object({
     slug: z.string(),
-    // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
-    rm: z.object({
-      slug: z.string(),
-      code: z.string().nullable(),
-      name: z.string(),
-      uom: z.string().nullable(),
-    }).strict().optional(),
     // S4-1 (BR18, AC19): the item fields of the PO detail line, without the detail-only unit_locked.
     ...purchaseItemLineFields,
     ordered_qty: z.number().positive(),

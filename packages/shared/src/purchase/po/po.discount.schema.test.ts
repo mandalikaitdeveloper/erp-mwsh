@@ -6,8 +6,6 @@ import {
   PurchaseOrderChargeResponseSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
-import { ResponsePurchaseOrderSchema as PreDiscountResponsePurchaseOrderSchema } from "./compat-pre-discount/po.schema.frozen.js";
-import { ResponsePurchaseOrderSchema as DiscountEnumResponsePurchaseOrderSchema } from "./compat-pre-discount/po.schema.discount-enum.frozen.js";
 
 // docs/modules/purchase/po-discount/ (README BR2, BR7, H06, AB1, AC25, AC31; api.md).
 const listItem = {
@@ -108,20 +106,12 @@ describe("po-discount: PO response (BR7, H06)", () => {
 });
 
 describe("po-discount: compatibility with the pre-discount schema (AC25, AC31)", () => {
-  test("AC25: a list item and a detail without a discount pass the frozen pre-discount schema", () => {
-    expect(PreDiscountResponsePurchaseOrderSchema.safeParse(listItem).success).toBe(true);
-    expect(PreDiscountResponsePurchaseOrderSchema.safeParse(detailWithoutDiscount).success).toBe(true);
-  });
-
-  test("the frozen pre-discount schema refuses the value DISCOUNT (the H06 break that the Rollout reload covers)", () => {
-    expect(issuePaths(PreDiscountResponsePurchaseOrderSchema.safeParse(detailWithDiscount))).toEqual(["charges.0.treatment"]);
-  });
-
-  test("AC31: a detail with a discount passes the frozen schema with only DISCOUNT added; charge_discount is dropped", () => {
-    const parsed = DiscountEnumResponsePurchaseOrderSchema.parse(detailWithDiscount);
-    expect(parsed.charges?.[0]?.treatment).toBe("DISCOUNT");
-    expect("charge_discount" in parsed).toBe(false);
-  });
+  // AC25 parse case (list item and detail without a discount pass the frozen pre-discount schema):
+  // Retired by S4-1 BR18/H06: PO responses drop the rm object; the web reloads after deploy (flow.md Rollout)
+  // Frozen pre-discount schema refuses DISCOUNT (charges.0.treatment):
+  // Retired by S4-1 BR18/H06: PO responses drop the rm object; the web reloads after deploy (flow.md Rollout)
+  // AC31 parse case (a detail with a discount passes the discount-enum frozen schema):
+  // Retired by S4-1 BR18/H06: PO responses drop the rm object; the web reloads after deploy (flow.md Rollout)
 
   test("the two frozen copies differ only by the header and the charge treatment enum", async () => {
     const body = async (file: string): Promise<string[]> => {
