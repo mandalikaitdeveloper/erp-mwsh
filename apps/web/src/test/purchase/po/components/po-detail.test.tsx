@@ -467,8 +467,9 @@ describe("PurchaseOrderDetail", () => {
         const rows = within(table).getAllByRole("row");
         expect(within(rows[1]).getByText("770")).toBeDefined();
         expect(within(rows[1]).getByText("30")).toBeDefined();
-        expect(within(rows[1]).getByText("7200")).toBeDefined();
-        expect(within(rows[rows.length - 1]).getByText("30")).toBeDefined();
+        expect(within(rows[1]).getByText("7.200")).toBeDefined();
+        // The quantity totals are the row before the cash row (Total kuantitas, then Total kas keluar).
+        expect(within(rows[rows.length - 2]).getByText("30")).toBeDefined();
     });
 
     test("shows each RM's estimated arrival date or a dash", () => {
@@ -485,7 +486,8 @@ describe("PurchaseOrderDetail", () => {
         expect(within(table).getByRole("columnheader", { name: "Estimasi Tiba" })).toBeDefined();
         expect(within(table).getByText("18/8/2026")).toBeDefined();
         expect(within(table).getByText("-")).toBeDefined();
-        expect(within(table).getAllByRole("row").at(-1)?.children).toHaveLength(9);
+        expect(within(table).getAllByRole("row").at(-2)?.children).toHaveLength(7);
+        expect(within(table).getAllByRole("row").at(-1)?.children).toHaveLength(3);
     });
 
     // po-discount ui.md: the charge list shows a discount row with a minus amount; the sign comes from the row treatment.
@@ -531,6 +533,7 @@ describe("PurchaseOrderDetail", () => {
 
         expect(screen.getByText("Currency").nextSibling?.textContent).toBe("$");
         expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("Rp16.250");
+        // A locked rate with cents keeps them (QA 2026-12-14: 18.495,01 showed as Rp18.495).
         expect(screen.getByText("Tanggal Kurs").nextSibling?.textContent).toBe("10/8/2026");
         expect(screen.getByText("$100,00")).toBeDefined();
         expect(screen.getAllByText("$1.000,00").length).toBeGreaterThanOrEqual(2);
@@ -539,19 +542,19 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getAllByText("Rp16.250.000").length).toBeGreaterThanOrEqual(2);
 
         const rows = within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getAllByRole("row");
-        const footer = rows[rows.length - 1];
+        const footer = rows[rows.length - 2];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total kas keluar")).toBeDefined();
+        const cashCells = within(rows[rows.length - 1]).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(within(footer).getByText("Total kuantitas")).toBeDefined();
+        expect(within(rows[rows.length - 1]).getByText("Total kas keluar")).toBeDefined();
         expect(within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
         expect(footerCells[4]).toBe("0");
         expect(footerCells[5]).toBe("5");
-        expect(footerCells[7]).toBe("$1.000,00");
-        expect(footerCells[8]).toBe("Rp16.250.000");
-
-        expect(footerCells[7]).toBe("$1.000,00");
+        expect(cashCells[1]).toBe("$1.000,00");
+        expect(cashCells[2]).toBe("Rp16.250.000");
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
         // The draft rate is the negotiated rate that approve locks, not an estimate (2026-10-23).
         expect(screen.getByText("Kurs kesepakatan · dikunci saat approve")).toBeDefined();
@@ -569,16 +572,16 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.queryByText("Subtotal IDR")).toBeNull();
 
         const rows = within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getAllByRole("row");
-        const footer = rows[rows.length - 1];
+        const footer = rows[rows.length - 2];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(within(footer).getByText("Total kas keluar")).toBeDefined();
+        const cashCells = within(rows[rows.length - 1]).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(within(footer).getByText("Total kuantitas")).toBeDefined();
+        expect(within(rows[rows.length - 1]).getByText("Total kas keluar")).toBeDefined();
         expect(within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
-        expect(footerCells[7]).toBe("Rp1.000");
-
-        expect(footerCells[7]).toBe("Rp1.000");
+        expect(cashCells[1]).toBe("Rp1.000");
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 
@@ -974,6 +977,11 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         const facts = container.querySelector('[aria-label="Angka utama"]')!;
         expect(header.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(facts.contains(screen.getByRole("button", { name: "Ubah PO" }))).toBe(false);
+    });
+
+    test("the locked exchange rate keeps its cents: 18.495,01 does not read Rp18.495", () => {
+        render(<PurchaseOrderDetail po={{ ...po, currency: "USD", exchange_rate: 18495.01 }} />, { wrapper });
+        expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("Rp18.495,01");
     });
 
     test("every key-fact group shows at most five facts", () => {

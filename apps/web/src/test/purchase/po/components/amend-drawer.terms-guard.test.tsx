@@ -137,14 +137,14 @@ describe("AmendDrawer payment terms guard", () => {
         const section = screen.getByRole("region", { name: "Termin pembayaran" });
         expect(section.textContent).toContain(LOW_PAYABLE);
         expect(section.textContent).not.toMatch(/\d%/);
-        expect(section.textContent).toContain("- dari total PO");
+        expect(section.textContent).toContain("- dari tagihan supplier");
     });
 
     test("a valid payable keeps the percent of every term", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={poWithPaidTerm(400)} />, { wrapper });
         lowerQuantity();
         const section = screen.getByRole("region", { name: "Termin pembayaran" });
-        expect(section.textContent).toContain("66,67% dari total PO");
+        expect(section.textContent).toContain("66,67% dari tagihan supplier");
     });
 
     // Live QA rerun P2: an invalid save attempt must not leave a stale message once the value is valid again.

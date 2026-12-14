@@ -34,6 +34,11 @@ export function TrackingProgressBar({ item }: TrackingProgressBarProps) {
             </dl>
             <p className="text-xs text-muted-foreground">Dalam QC {formatOptionalTrackingQuantity(item.in_qc_qty ?? null, item.unit)}</p>
             {item.remaining_to_ship_qty !== null && <p className="text-xs text-muted-foreground">Sisa Kirim {formatTrackingQuantity(item.remaining_to_ship_qty, item.unit)}</p>}
+            {typeof item.shippable_qty === "number" && item.remaining_to_ship_qty !== null && item.shippable_qty < item.remaining_to_ship_qty && (
+                <p className="text-xs text-muted-foreground">
+                    {item.shippable_qty > 0 ? `Siap kirim ${formatTrackingQuantity(item.shippable_qty, item.unit)}, sisanya menunggu produksi selesai` : "Belum ada yang siap kirim: menunggu produksi selesai"}
+                </p>
+            )}
             {item.excess_shipped_qty !== null && item.excess_shipped_qty > 0 && <p className="text-xs font-bold text-warning">Lebih {formatTrackingQuantity(item.excess_shipped_qty, item.unit)}</p>}
         </div>
     );

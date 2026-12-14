@@ -41,6 +41,25 @@ export const production = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 });
 
+/** One production batch of the wire schema (production batches plan). */
+export const batch = (overrides: Record<string, unknown> = {}) => ({
+    slug: "pbt-a",
+    batch_no: 1,
+    quantity: 600,
+    stage: "IN_PRODUCTION",
+    planned_start_date: "2026-12-14T00:00:00.000Z",
+    planned_finish_date: "2026-12-21T00:00:00.000Z",
+    production_days: 7,
+    check_required: false,
+    actual_start_date: "2026-12-14T00:00:00.000Z",
+    actual_finish_date: null,
+    blocker_note: null,
+    revision: 2,
+    updated_by: "buyer@test.local",
+    updated_at: TS,
+    ...overrides,
+});
+
 export const total = (overrides: Record<string, unknown> = {}) => ({
     unit: "KG",
     ordered_qty: 100,
@@ -69,22 +88,40 @@ export const row = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 });
 
-export const trackingItem = (overrides: Record<string, unknown> = {}) => ({
-    slug: "item-a",
-    ...lineItem("rm-a", "RM-A", "Bahan A"),
-    unit: "KG",
-    ordered_qty: 100,
-    cancelled_qty: 0,
-    net_ordered_qty: 100,
-    shipped_qty: 40,
-    shippable_qty: 60,
-    remaining_to_ship_qty: 60,
-    excess_shipped_qty: 0,
-    received_qty: 10,
-    supplier_open_qty: 90,
-    production: production(),
-    ...overrides,
-});
+export const trackingItem = (overrides: Record<string, unknown> = {}) => {
+    const prod = "production" in overrides ? (overrides.production as ReturnType<typeof production> | null) : production();
+    const net = Number(overrides.net_ordered_qty ?? 100);
+    // Production batches: an item with a production record has batch 1 of the whole net quantity that mirrors it (the migration
+    // rule). An item without production has no batch. A test that needs several batches passes `batches` itself.
+    const batches = (overrides.batches as Array<Record<string, unknown>> | undefined) ?? (prod === null
+        ? []
+        : [batch({
+            slug: "pbt-a", batch_no: 1, quantity: net, stage: prod.stage, planned_start_date: prod.planned_start_date, planned_finish_date: prod.planned_finish_date,
+            production_days: prod.production_days, check_required: prod.check_required, actual_start_date: prod.actual_start_date,
+            actual_finish_date: prod.actual_finish_date, blocker_note: prod.blocker_note, revision: prod.revision,
+        })]);
+    const finished = batches.filter((row) => row.actual_finish_date).reduce((sum, row) => sum + Number(row.quantity), 0);
+    const allocated = batches.reduce((sum, row) => sum + Number(row.quantity), 0);
+    return {
+        slug: "item-a",
+        ...lineItem("rm-a", "RM-A", "Bahan A"),
+        unit: "KG",
+        ordered_qty: 100,
+        cancelled_qty: 0,
+        net_ordered_qty: 100,
+        shipped_qty: 40,
+        shippable_qty: 60,
+        remaining_to_ship_qty: 60,
+        excess_shipped_qty: 0,
+        received_qty: 10,
+        supplier_open_qty: 90,
+        production: prod,
+        batches,
+        finished_qty: finished,
+        unallocated_qty: Math.max(0, net - allocated),
+        ...overrides,
+    };
+};
 
 export const detail = (overrides: Record<string, unknown> = {}) => ({
     ...row(),

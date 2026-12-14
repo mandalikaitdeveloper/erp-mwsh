@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { StockBusinessDateSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
-import type { PurchaseTrackingProductionStageDTO } from "@erp/shared/enums";
 import {
     PurchaseTrackingQuantitySchema,
     RequestPurchaseTrackingProductionBaseSchema,
     RequestPurchaseTrackingShipmentCreateBaseSchema,
-    type RequestPurchaseTrackingProductionDTO,
+    type RequestPurchaseTrackingBatchCreateDTO,
+    type RequestPurchaseTrackingBatchUpdateDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingBatchDTO,
     type ResponsePurchaseTrackingItemDTO,
-    type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { QC_ARRIVAL_MAX_FILES } from "@erp/shared/qc/incoming/incoming.schema";
@@ -77,11 +77,6 @@ function parseProductionDays(text: string): number | null {
     return parsed.success ? (parsed.data ?? null) : null;
 }
 
-/** The start of the production the dialog shows: the stored start, or today (Asia/Jakarta) while the system has not set one. */
-export function productionStartDay(saved: ResponsePurchaseTrackingProductionDTO | null, today: string = todayInJakarta()): string {
-    return saved?.planned_start_date ? dateInputValue(saved.planned_start_date) : today;
-}
-
 /** BR17: the estimated finish is start + days. Returns "YYYY-MM-DD", or null when the start or the days are missing or invalid. */
 export function productionEstimatedFinish(start: string, days: string): string | null {
     const count = parseProductionDays(days);
@@ -91,50 +86,65 @@ export function productionEstimatedFinish(start: string, days: string): string |
     return finish.toISOString().slice(0, 10);
 }
 
-/**
- * BR35: the form holds no date. The system sets the start and the actual start; `Tandai Selesai` and `Batalkan Selesai`
- * send `finished` (not a form value: it is the action of a button).
- */
-export const productionFormSchema = ({ requireReason }: { requireReason: boolean }) =>
-    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true, finished: true })
-        .extend({
+/* ─── Production batches ────────────────────────────────────────────────── */
+
+const BATCH_QUANTITY_MESSAGE = "Isi kuantitas lebih dari 0, maksimal 2 angka desimal.";
+
+/** The batch dialog: the typed quantity, days, note, and (on a completed PO) the correction note. The stage and the dates are the server's. */
+export const batchFormSchema = ({ requireReason }: { requireReason: boolean }) =>
+    z
+        .object({
+            quantity: z.string().trim(),
             production_days: z.string().trim(),
             blocker_note: optionalTextFrom(production.blocker_note),
             reason: FormReasonSchema,
         })
-        .strip()
         .superRefine((value, ctx) => {
+            const quantity = parseQuantity(value.quantity);
+            if (quantity === null || !PurchaseTrackingQuantitySchema.safeParse(quantity).success) {
+                ctx.addIssue({ code: "custom", path: ["quantity"], message: BATCH_QUANTITY_MESSAGE });
+            }
             if (value.production_days !== "" && parseProductionDays(value.production_days) === null) {
                 ctx.addIssue({ code: "custom", path: ["production_days"], message: PRODUCTION_DAYS_MESSAGE });
             }
             if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Catatan koreksi wajib diisi" });
         });
-export type ProductionFormValues = z.input<ReturnType<typeof productionFormSchema>> & { stage: PurchaseTrackingProductionStageDTO };
+export type BatchFormValues = z.input<ReturnType<typeof batchFormSchema>>;
 
-export function productionFormDefaults(saved: ResponsePurchaseTrackingProductionDTO | null): ProductionFormValues {
+/** A new batch starts with the unallocated quantity (empty at 0); a saved batch fills the form from its values. */
+export function batchFormDefaults(saved: ResponsePurchaseTrackingBatchDTO | null, unallocated: number): BatchFormValues {
     return {
-        stage: saved?.stage ?? "WAITING",
+        quantity: saved === null ? (unallocated > 0 ? String(unallocated) : "") : String(saved.quantity),
         production_days: saved?.production_days == null ? "" : String(saved.production_days),
         blocker_note: saved?.blocker_note ?? "",
         reason: "",
     };
 }
 
-/**
- * A cleared note becomes null, so a saved value can be cleared. `expectedRevision` is 0 for the first save. `finished` is
- * `true` for `Tandai Selesai`, `false` for `Batalkan Selesai`, and left out for a plain save.
- */
-export function productionFormToRequest(values: ProductionFormValues, expectedRevision: number, finished?: boolean): WithoutKey<RequestPurchaseTrackingProductionDTO> {
+export function batchFormToCreateRequest(values: BatchFormValues): WithoutKey<RequestPurchaseTrackingBatchCreateDTO> {
+    return {
+        quantity: parseQuantity(values.quantity) ?? 0,
+        production_days: parseProductionDays(values.production_days),
+        blocker_note: trimmed(values.blocker_note),
+    };
+}
+
+/** `finished` is `true` for `Tandai Selesai`, `false` for `Batalkan Selesai`, and left out for a plain save (PB-BR2). */
+export function batchFormToUpdateRequest(values: BatchFormValues, expectedRevision: number, finished?: boolean): WithoutKey<RequestPurchaseTrackingBatchUpdateDTO> {
     const reason = trimmed(values.reason);
     return {
         expected_revision: expectedRevision,
-        stage: values.stage,
-        // BR17: the server computes the finish from the start and the days; the form sends no date at all (BR35).
+        quantity: parseQuantity(values.quantity) ?? 0,
         production_days: parseProductionDays(values.production_days),
         blocker_note: trimmed(values.blocker_note),
         ...(finished === undefined ? {} : { finished }),
         ...(reason === null ? {} : { reason }),
     };
+}
+
+/** The row buttons: the saved days and note stay, the revision of the batch goes with the request. The server derives the stage (PB-BR9). */
+export function finishBatchRequest(saved: ResponsePurchaseTrackingBatchDTO, finished: boolean): WithoutKey<RequestPurchaseTrackingBatchUpdateDTO> {
+    return { expected_revision: saved.revision, production_days: saved.production_days, blocker_note: saved.blocker_note, finished };
 }
 
 /* ─── Shipment ──────────────────────────────────────────────────────────── */
@@ -154,9 +164,12 @@ export function isShipmentItemFinished(item: ResponsePurchaseTrackingItemDTO): b
     return item.production?.actual_finish_date != null;
 }
 
-/** BR38: the item can start a shipment: production finished and quantity left to ship. */
+/**
+ * BR38 with production batches (PB-BR3, PB-AC17): the item can start a shipment when it has quantity left to ship. The server holds
+ * back the quantity whose batches are not finished, so `shippable_qty` above 0 already means a finished batch is waiting.
+ */
 export function canShipItem(item: ResponsePurchaseTrackingItemDTO): boolean {
-    return isShipmentItemFinished(item) && item.shippable_qty > 0;
+    return item.shippable_qty > 0;
 }
 
 /**
@@ -512,9 +525,6 @@ function pathParts(path: ApiPath): Array<string | number> {
 const SHIPMENT_FIELDS: readonly string[] = [
     "transport_method", "reference", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug", "documents",
 ];
-const PRODUCTION_FIELDS: readonly string[] = [
-    "stage", "production_days", "finished", "blocker_note", "reason",
-];
 
 /**
  * Form field for an API error path of a shipment write. The request only holds the populated rows, so an item index is
@@ -543,11 +553,4 @@ export function shipmentFieldForApiPath(
         return transportChoice === "OTHER" ? "other_transport_method" : "transport_choice";
     }
     return typeof head === "string" && SHIPMENT_FIELDS.includes(head) && pathParts(path).length === 1 ? head : null;
-}
-
-/** Form field for an API error path of a production write, or null when the path has no control. */
-export function productionFieldForApiPath(path: ApiPath): string | null {
-    const parts = pathParts(path);
-    const [head] = parts;
-    return parts.length === 1 && typeof head === "string" && PRODUCTION_FIELDS.includes(head) ? head : null;
 }

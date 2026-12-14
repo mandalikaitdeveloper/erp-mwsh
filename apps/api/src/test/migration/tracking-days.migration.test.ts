@@ -239,6 +239,11 @@ describe("Migration 20261211190000_tracking_days: change journal operation (L546
   });
 
   test("another operation is refused", async () => {
-    expect(await sqlState(change("DELETE"))).toBe(CHECK_VIOLATION);
+    expect(await sqlState(change("PURGE"))).toBe(CHECK_VIOLATION);
+  });
+
+  // The production batches migration adds DELETE (PB-BR12).
+  test("DELETE is accepted since the production batches migration", async () => {
+    expect(await sqlState(change("DELETE"))).toBeNull();
   });
 });

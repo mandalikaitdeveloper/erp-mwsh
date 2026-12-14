@@ -5,10 +5,12 @@ import type { RequestUser } from "../../../../types/index.js";
 import { derivePurchaseOrderCategory, lineItemIdentity } from "../internal/purchase-order.shared.js";
 import { jakartaDay, overdueDaysOf } from "../../../../lib/business-day.js";
 import { arrivalRoomQty, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
+import { batchNosInDelivery, shippableByBatches, summarizeBatches, type BatchFacts } from "./production-batch.shared.js";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_CHANGE_OPERATION,
     PURCHASE_TRACKING_CHANGE_TARGET,
+    type ResponsePurchaseTrackingBatchDTO,
     type ResponsePurchaseTrackingChangeDTO,
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingItemDTO,
@@ -136,6 +138,17 @@ export type TrackingProductionRow = {
     updated_at: Date;
 };
 
+/** One production batch row (production batches plan, PB-BR1). */
+export type TrackingBatchRow = BatchFacts & {
+    id: string;
+    slug: string;
+    po_item_id: string;
+    stage: ResponsePurchaseTrackingProductionDTO["stage"];
+    revision: number;
+    updated_by: string;
+    updated_at: Date;
+};
+
 export type TrackingRemarkRow = { remark: string; version: number; updated_by: string; updated_at: Date };
 
 export const toRemark = (row: TrackingRemarkRow): ResponsePurchaseTrackingRemarkDTO => ({
@@ -159,6 +172,8 @@ export type TrackingFacts = {
     // The PO remark (`Keterangan`, BR21); null when no row exists.
     remark: TrackingRemarkRow | null;
     productions: ReadonlyMap<string, TrackingProductionRow>;
+    // The batches of each PO Item by batch number (production batches plan).
+    batches: ReadonlyMap<string, readonly TrackingBatchRow[]>;
     coverage: ReadonlyMap<string, SupplierCoverageRow>;
 };
 
@@ -171,6 +186,7 @@ export const emptyFacts = (): TrackingFacts => ({
     latestArrivedOn: null,
     remark: null,
     productions: new Map(),
+    batches: new Map(),
     coverage: new Map(),
 });
 
@@ -205,6 +221,24 @@ export const toProduction = (poItemSlug: string, row: TrackingProductionRow): Re
     updated_at: row.updated_at,
 });
 
+export const toBatch = (row: Pick<TrackingBatchRow, "slug" | "batch_no" | "quantity" | "stage" | "planned_start_date" | "planned_finish_date" | "production_days" | "check_required" | "actual_start_date" | "actual_finish_date" | "blocker_note" | "revision" | "updated_by" | "updated_at">, inDelivery = false): ResponsePurchaseTrackingBatchDTO => ({
+    slug: row.slug,
+    batch_no: row.batch_no,
+    quantity: toQty(row.quantity),
+    stage: row.stage,
+    planned_start_date: row.planned_start_date,
+    planned_finish_date: row.planned_finish_date,
+    production_days: row.production_days,
+    check_required: row.check_required,
+    actual_start_date: row.actual_start_date,
+    actual_finish_date: row.actual_finish_date,
+    blocker_note: row.blocker_note,
+    in_delivery: inDelivery,
+    revision: row.revision,
+    updated_by: row.updated_by,
+    updated_at: row.updated_at,
+});
+
 type ItemQuantities = {
     net: Prisma.Decimal;
     shipped: Prisma.Decimal | null;
@@ -231,6 +265,12 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
     po.items.map((item) => {
         const quantities = quantitiesOf(po, item, facts);
         const production = facts.productions.get(item.id);
+        const batches = facts.batches.get(item.id) ?? [];
+        const totals = summarizeBatches(batches, quantities.net);
+        // PB-BR3: the BR31 room minus the quantity that is not finished yet.
+        const arrivalRoom = shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id));
+        // PB-BR7: the quantity that left production (net minus the BR31 room) fills the finished batches in batch number order.
+        const inDelivery = batchNosInDelivery(batches, positive(quantities.net.minus(arrivalRoom)));
         return {
             slug: item.slug,
             // BR18, N8: the item fields of the line; the RM object and the paired FG are not sent.
@@ -247,8 +287,11 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             // The other two of the four quantities, from the same coverage row (BR15).
             in_qc_qty: toQty(facts.coverage.get(item.id)?.hold_qty ?? ZERO),
             open_qty: toQty(quantities.open),
-            shippable_qty: toQty(shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id))),
+            shippable_qty: toQty(shippableByBatches({ room: arrivalRoom, net: quantities.net, finished: totals.finished_qty })),
             production: production ? toProduction(item.slug, production) : null,
+            batches: batches.map((batch) => toBatch(batch, inDelivery.has(batch.batch_no))),
+            finished_qty: toQty(totals.finished_qty),
+            unallocated_qty: toQty(totals.unallocated_qty),
         };
     });
 
@@ -528,6 +571,7 @@ const OPERATIONS_OF_TARGET: Record<ResponsePurchaseTrackingChangeDTO["target"], 
     PRODUCTION: ["SET", "AUTO_START"],
     SHIPMENT: ["CREATE", "UPDATE"],
     REMARK: ["SET"],
+    PRODUCTION_BATCH: ["CREATE", "SET", "DELETE"],
 };
 
 const eventOf = (row: Pick<TrackingChangeRow, "id" | "target" | "operation">): Pick<ResponsePurchaseTrackingChangeDTO, "target" | "operation"> => {

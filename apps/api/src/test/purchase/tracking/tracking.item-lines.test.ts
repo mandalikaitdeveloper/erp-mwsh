@@ -113,6 +113,8 @@ describe("detail items carry the item fields and no RM field (BR18, AC19, N8)", 
 describe("shippable quantity of an item line (BR32)", () => {
     test("the detail shows the arrival room minus the shipments that have not arrived, never below 0, in the line unit", async () => {
         const po = await seedItemTrackingPo({ quantities: [100], lines: [{ unit: "ROLL", ratio: 500, item_unit: "PCS" }] });
+        // PB-BR3: the detail holds back the quantity whose production is not finished; this case tests the BR31 room.
+        await finishProduction(po.po_slug);
         const shippable = async () => (await trackingService.detail(po.po_slug, TRACKING_WRITER, NOW)).items[0]?.shippable_qty;
         expect(await shippable()).toBe(100);
 

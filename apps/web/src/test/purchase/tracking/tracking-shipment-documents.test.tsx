@@ -105,10 +105,33 @@ describe("documents group access (AC5)", () => {
     });
 });
 
+describe("Packing List as the main document, Surat Jalan optional", () => {
+    test("the area is titled Packing List and says that a Surat Jalan is optional for the warehouse", () => {
+        view();
+        expect(screen.getAllByText("Packing List (min. 1 dokumen untuk dikirim ke QC)").length).toBeGreaterThan(0);
+        expect(screen.getByText("Surat Jalan opsional. Gudang dapat mengunggah SJ saat Terima Fisik.")).toBeTruthy();
+    });
+
+    test("the kind menu lists Packing List before Surat Jalan", async () => {
+        view();
+        choose(fileOf("pl.pdf"));
+        await screen.findByText("pl.pdf");
+        fireEvent.keyDown(screen.getByRole("combobox", { name: "Jenis pl.pdf" }), { key: "ArrowDown" });
+        const names = screen.getAllByRole("option").map((option) => option.textContent);
+        expect(names.indexOf("Packing List")).toBeGreaterThanOrEqual(0);
+        expect(names.indexOf("Packing List")).toBeLessThan(names.indexOf("Surat Jalan"));
+    });
+
+    test("the SJ number and date stay optional: a file of any kind is enough", () => {
+        view();
+        expect(screen.getByLabelText<HTMLInputElement>("Nomor SJ").required).toBe(false);
+    });
+});
+
 describe("new files (BR1)", () => {
     test("shows the hint before the first document", () => {
         view();
-        expect(screen.getByText("Simpan dengan minimal 1 dokumen untuk mengirim pengiriman ini ke QC.")).toBeTruthy();
+        expect(screen.getByText("Simpan dengan minimal 1 dokumen (Packing List) untuk mengirim pengiriman ini ke QC.")).toBeTruthy();
     });
 
     test("a chosen file is listed with its size and is a Packing List by default; Jenis moves it to Surat Jalan", async () => {
@@ -160,7 +183,7 @@ describe("saved SJ data and the incoming hint (AC19)", () => {
 
     test("after the incoming exists the hint names it with its status and links to it", () => {
         view(parse({ qc_incoming: INCOMING, documents: [storedDocument()] }), [...KEYS, PERMISSIONS.qc.incomingRead]);
-        expect(screen.queryByText("Simpan dengan minimal 1 dokumen untuk mengirim pengiriman ini ke QC.")).toBeNull();
+        expect(screen.queryByText("Simpan dengan minimal 1 dokumen (Packing List) untuk mengirim pengiriman ini ke QC.")).toBeNull();
         const link = screen.getByRole("link", { name: "Buka dokumen QC QCI-0001" });
         expect(link.getAttribute("data-to")).toBe("/qc/incoming/$slug");
         expect(link.getAttribute("data-params")).toBe(JSON.stringify({ slug: "qci-1" }));

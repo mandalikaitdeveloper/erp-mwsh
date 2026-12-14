@@ -282,3 +282,135 @@ Both lists use the control of the PO list (`Kategori PO`, one radio choice): `Fr
 `Semua kategori`. A URL without a category, or with a category the user may not read, uses the first readable category.
 A user who may read one category sees its name as text. The category is a view, not a filter: `Reset` keeps it and a
 list with only a category shows the normal empty text. The control is one shared component, `PurchaseOrderCategoryRadio`.
+
+## Change 2026-12-14 (implemented: inline production status, item cards, sidebar icons)
+
+Plan: [2026-12-14-purchase-tracking-inline-production](../../../plans/2026-12-14-purchase-tracking-inline-production.md)
+(IP-BR1–IP-BR11, IP-AC1–IP-AC15). This change replaces the `Item PO` table of the 2026-12-13 change with a list of item
+cards, and removes the stage field of the dialog `Progres Produksi Supplier`. The API, the shared contract, and the
+permission keys do not change.
+
+### Item cards
+
+Floorplan: the `Item PO` section of the object page holds one card per item, one under the other. A card has a header,
+a body, and a footer `Aksi` ([SAP Fiori Responsive Table: item actions](https://www.sap.com/design-system/fiori-design-web/v1-145/ui-elements/responsive-table),
+DS-G02 to DS-G04). A card needs no pop-in: its parts wrap on a narrow screen.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ BOX 10ML MAGNET BIRU TUA                  Dipesan  3.000 Pcs │
+│ PB10M-DB                                                     │
+│ Progres  ▓▓▓▓▓░░░░░  Diterima 0 · Dikirim 600 · Belum 2.400  │
+│ Produksi [Diproduksi supplier] [Lebih cepat 7 hari]          │
+│ Mulai 14 Des · 7 hari · ETA 21 Des · Aktual 14 Des – 21 Des  │
+│ Kendala: menunggu bahan                                      │
+├─────────────────────────────────────────────────────────────┤
+│ [Tandai Selesai] [Ubah Progres]              PO Delivery →   │
+└─────────────────────────────────────────────────────────────┘
+```
+
+| Part | Content | Rule |
+|---|---|---|
+| Header, left | Item name in bold above the code | DS-G02 |
+| Header, right | `Dipesan` with the net ordered quantity and unit. A cancelled quantity shows in a small line below | DS-G03 |
+| Body, `Progres` | The progress bar and its parts (existing `TrackingProgressBar`) | — |
+| Body, `Produksi` (PO Tracking only) | Line 1: stage pill, `Cek Produksi`, finish status pill. One text line: start, days, ETA, actual dates. A blocker line when set. No production: `Belum ada progres` | IP-BR8 |
+| Footer `Aksi` | At most two buttons on the left, then the link `PO Delivery` on the right | IP-BR1, DS-G04 |
+
+PO Delivery uses the same cards. A card there has no `Produksi` part. Its footer has the button `Kirim` (rules of BR38
+unchanged) and no `PO Delivery` link (IP-BR9).
+
+### Footer `Aksi` on PO Tracking
+
+| Item state | First button | Second button | Link |
+|---|---|---|---|
+| EDIT, no started production | `Atur Produksi` (opens the dialog) | none | `PO Delivery` |
+| EDIT, started, not finished | `Tandai Selesai` (saves at once, toast `Produksi <item> ditandai selesai.`) | `Ubah Progres` (opens the dialog) | `PO Delivery` |
+| EDIT, finished | `Batalkan Selesai` (`ConfirmDialog` `Batalkan status selesai <item>?`, text `Item tidak bisa dikirim sampai ditandai selesai lagi.`) | `Ubah Progres` | `PO Delivery` |
+| CORRECTION (completed PO), record exists | `Ubah Progres` (dialog with the required correction note) | none | `PO Delivery` |
+| No tracking write key, or read-only mode (cancelled PO) | none | none | `PO Delivery` |
+
+While a status request is pending, its button is disabled and shows `Menyimpan...` (IP-BR7). A stale revision shows
+the existing refresh notice. An unknown outcome shows the existing notice and not a failure. A server refusal (for
+example `Tanggal mulai produksi belum tiba`) shows as an `Alert` above the list.
+
+### Dialog `Progres Produksi Supplier`
+
+The field `Tahap produksi supplier` is removed (IP-BR6). The dialog keeps `Lama Produksi (hari)`, `Estimasi Selesai`
+(text), `Selesai Aktual` (text, with `Tandai Selesai` and `Batalkan Selesai`), `Catatan kendala supplier`, and
+`Catatan koreksi`. The stage of a save: `READY_TO_SHIP` for a finished item; otherwise `WAITING` when the days are empty
+and `IN_PRODUCTION` when they are set (IP-BR6, IP-AC14). The server sets the stage on `finished`.
+
+### Save and errors
+
+The inline action uses the same save hook as the dialog (IP-BR7). One request per card at a time. A stale revision
+(409 `STALE_VERSION`) reads the detail again and shows the `Alert` `Data item berubah. Periksa baris lalu ulangi.`
+A network error, a server error, or an answer without a body shows the `Alert` `Hasil belum pasti. Periksa baris item.`
+with the button `Muat ulang`. The status buttons stay disabled until `Muat ulang` succeeds. The retry sends the same payload and key.
+
+### Sidebar
+
+`PO Delivery` uses `Truck`. `PO Tracking` uses `Gauge`. No other sidebar entry uses these two icons (IP-BR10).
+
+### Elements
+
+| Element | Data | Action | Endpoint | Permission | AC |
+|---|---|---|---|---|---|
+| `Tandai Selesai` / `Batalkan Selesai` | `item.production` (revision, days, blocker) | Saves `finished: true \| false` | `PUT /api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` (existing) | tracking write + category | IP-AC1, IP-AC2, IP-AC6, IP-AC7, IP-AC12 |
+| `Atur Produksi`, `Ubah Progres` | `item.production` | Opens the dialog | same | tracking write + category | IP-AC3, IP-AC4, IP-AC5, IP-AC13, IP-AC14 |
+| Item card (name, code, `Dipesan`, `Progres`, `Produksi`) | detail item | Read | `GET /api/app/purchase/tracking/:poSlug` (existing) | tracking read + category | IP-AC9 |
+| `PO Delivery` link | `detail.slug`, item slug | Opens `/purchase/delivery/$poSlug` | — | tracking read + category | IP-AC8, IP-AC10, IP-AC15 |
+| `Kirim` (PO Delivery) | detail item | Opens the shipment sheet | existing | tracking write + document keys | IP-AC10 |
+| Sidebar entries | — | Navigate | — | tracking read | IP-AC11 |
+
+### Permission matrix (delta)
+
+| Actor | Status button | `Ubah Progres` | `PO Delivery` link |
+|---|---|---|---|
+| Tracking reader only | deny | deny | allow |
+| Tracking writer, active PO | allow | allow | allow |
+| Tracking writer, completed PO | deny | allow (correction note) | allow |
+| Tracking writer, cancelled PO | deny | deny | allow |
+
+## Change 2026-12-14 (implemented: production batches)
+
+Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-production-batch.md) (PB-BR1 to PB-BR12, PB-AC1 to PB-AC13). This extends the item cards of the change 2026-12-14 (inline production status). The `Produksi` part of a card lists the batches of the item. PO Delivery cards do not change.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│ BOX 10ML MAGNET BIRU TUA                  Dipesan  1.000 Pcs    │
+│ PB10M-DB                                                        │
+│ Progres  ▓▓▓▓▓▓░░░░                                             │
+│ Batch 1 · 600 Pcs  [Siap kirim] [Tepat waktu]                   │
+│   Mulai 14 Des · 7 hari · ETA 21 Des · Aktual 14 Des – 20 Des   │
+│   [Batalkan Selesai] [Ubah Progres]                             │
+│ Batch 2 · 400 Pcs  [Diproduksi supplier]                        │
+│   Mulai 20 Des · 7 hari · ETA 27 Des · Aktual 20 Des – —        │
+│   [Tandai Selesai] [Ubah Progres]                               │
+│ Belum dialokasikan 0 Pcs                                        │
+├─────────────────────────────────────────────────────────────────┤
+│ [Tambah Batch]                                  PO Delivery →   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+| Element | Data | Action | Endpoint | Permission | AC |
+|---|---|---|---|---|---|
+| Batch row | batch number, quantity, stage pill, finish pill, one date line, blocker | Read | `GET /:poSlug` | tracking read + category | PB-AC1, PB-AC7, PB-AC12 |
+| `Tandai Selesai` / `Batalkan Selesai` (per batch) | batch revision, days, note | Saves `finished` | `PUT .../batches/:batchSlug` | tracking write + category | PB-AC3, PB-AC9, PB-AC10 |
+| `Ubah Progres` (per batch) | batch | Opens the dialog: `Kuantitas`, `Lama Produksi (hari)`, `Catatan kendala supplier`, `Catatan koreksi` | same | tracking write + category | PB-AC1, PB-AC2 |
+| `Tambah Batch` (item footer) | net quantity, unallocated quantity | Opens the same dialog for a new batch; `Kuantitas` defaults to the unallocated quantity | `POST .../batches` | tracking write + category | PB-AC1, PB-AC2 |
+| `Hapus Batch` (in the dialog, unfinished batch only) | batch | `ConfirmDialog`, then removes | `DELETE .../batches/:batchSlug` | tracking write + category | PB-AC18 |
+| `Kirim` on PO Delivery cards | `shippable_qty` | Shows when `shippable_qty` is above 0 (not when the item is finished) | existing | tracking write + document keys | PB-AC17 |
+| `Belum dialokasikan` line | `unallocated_qty` | Read; hidden at 0 | `GET /:poSlug` | tracking read + category | PB-AC1 |
+
+Rules of the item card (tracking `IP-BR1` to `IP-BR11`) apply per batch: at most two buttons per batch row, `ConfirmDialog` for `Batalkan Selesai`, the notices for a stale or uncertain answer, and no inline status button in CORRECTION mode. An item with one batch shows it without the header `Batch 1` noise only when the item has never been split: it shows `Batch 1 · <quantity>` always, so the first split is not a surprise. A refused `Batalkan Selesai` (PB-AC9) shows the `Alert` `Kuantitas sudah dikirim. Batal selesai ditolak.` above the cards. The total of a new batch above the net quantity shows at the field `Kuantitas`: `Total batch melebihi jumlah pesanan.`
+
+Permission matrix: as the item card change; `Tambah Batch`, the batch buttons, and `Hapus Batch` need the tracking write key and an EDIT mode PO; a completed PO (CORRECTION) allows `Ubah Progres` with the correction note only: no `Tambah Batch` and no `Hapus Batch`.
+
+## Change 2026-12-14 (implemented: batch in delivery, QA fixes)
+
+- A batch row whose `in_delivery` is true shows the pill `Sudah masuk pengiriman` and no `Batalkan Selesai` and no `Ubah Progres` (PB-BR7, user rule: production that went into a PO Delivery shipment cannot change or be undone). The server refuses the same writes with 422 `QUANTITY_ALREADY_SHIPPED`.
+- The date line of a batch lists only what exists: `Belum dimulai`, or `Mulai <date>`, `<n> hari`, `ETA <date>`, `Aktual: <start> – <finish>`.
+- PO Delivery item card: `Siap kirim <n>, sisanya menunggu produksi selesai` under `Sisa Kirim` when the shippable quantity is below the remaining quantity; `Belum ada yang siap kirim: menunggu produksi selesai` when it is 0. A shipment without a reference reads `Tanpa referensi`.
+- History titles: `Batch ditandai selesai` and `Selesai batch dibatalkan` for a batch save that sets or clears the actual finish; `check_required` reads `Perlu cek produksi: Ya → Tidak`.
+

@@ -115,6 +115,15 @@ describe("RequestCorrectionDialog", () => {
         expect(requestCorrectionMock).not.toHaveBeenCalled();
     });
 
+    test("the due date suggestion of a term is a calendar picker, never a native date input (frontend-ui DS-N)", () => {
+        const po = { ...buildPurchaseOrder({ status: "PENDING_APPROVAL", items: [{ rmSlug: "rm-0", qty: 10, price: 1000 }], payment_terms: [{ percent_of_total: 100, due_date: "2026-12-21T00:00:00.000Z" }] }), version: 2 };
+        const { baseElement } = render(<RequestCorrectionDialog open onOpenChange={() => {}} po={po} />, { wrapper });
+        const buttons = screen.getAllByRole("button", { name: "Usulkan" });
+        fireEvent.click(buttons[buttons.length - 1]!);
+        expect(screen.getByRole("button", { name: "Jatuh tempo usulan" }).textContent).toContain("Pilih tanggal");
+        expect(baseElement.querySelector('input[type="date"]')).toBeNull();
+    });
+
     // A form error without a row (the 100 cap) must reach the user. The cap itself is logic and is
     // proven in po-corrections.test.ts; driving 153 jsdom events here timed out under full-suite load.
     test("shows a form error without a row as an alert and sends nothing", async () => {

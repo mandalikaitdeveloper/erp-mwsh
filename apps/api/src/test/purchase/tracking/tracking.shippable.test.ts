@@ -8,7 +8,7 @@ import * as trackingService from "../../../modules/application/purchase/tracking
 import { arriveShipmentOf, cleanupCoverage, countLot, lockWaiters, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { syncShipmentIncoming } from "../../../modules/application/qc/incoming/internal/incoming-arrival.shared.js";
 import { TRACKING_WRITER, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
-import { cleanupShipping, createShipmentDoc, updateShipmentDoc } from "./tracking.shipping.fixture.js";
+import { cleanupShipping, createShipmentDoc, finishProduction, updateShipmentDoc } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.shippable.test.ts
 // Tracking BR31, BR32 and AC44–AC47: a shipment quantity may not exceed the shippable quantity of its PO Item.
@@ -31,8 +31,11 @@ const patch = (po: TrackingPoFixture, shipmentSlug: string, revision: number, ov
  * The shippable quantity of one PO item (BR31, BR32): the formula of the detail read. The detail hides an old-row PO (BR3),
  * and this suite seeds old rows (BR22 refuses an item PO), so the helper reads the same two facts the detail reads: the
  * coverage of the item and the open shipments of the PO item. The item PO twin is in `tracking.item-lines.test.ts`.
+ * The detail holds back the quantity whose production is not finished (PB-BR3): these cases test the BR31 room, so the
+ * production is finished first.
  */
 const shippableOf = async (po: TrackingPoFixture, index = 0): Promise<number> => {
+    await finishProduction(po.po_slug);
     const itemId = po.po_item_ids[index]!;
     const [coverage] = await loadSupplierCoverageForItems(prisma, [itemId]);
     const open = await prisma.purchaseTrackingShipmentItem.aggregate({

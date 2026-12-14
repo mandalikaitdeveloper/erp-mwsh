@@ -29,6 +29,7 @@ async function cleanup() {
     if (supplierId) {
         // A first payment starts production (termin-tracking S2): its rows restrict the item delete.
         await prisma.purchaseTrackingChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseTrackingProductionBatch.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseTrackingProduction.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });

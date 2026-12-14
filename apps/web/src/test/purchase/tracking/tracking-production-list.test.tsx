@@ -28,8 +28,8 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useTrackingProductionFeed: (query: unknown) => feedMock(query),
     useTrackingDetail: () => detailState,
 }));
-vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", () => ({
-    TrackingProductionDialog: ({ poSlug, item, open }: { poSlug: string; item: { slug: string; item: { name: string } }; open: boolean }) =>
+vi.mock("@/features/purchase/tracking/components/tracking-batch-dialog", () => ({
+    TrackingBatchDialog: ({ poSlug, item, open }: { poSlug: string; item: { slug: string; item: { name: string } }; open: boolean }) =>
         open ? <div role="dialog" aria-label="Progres Produksi" data-po={poSlug} data-item={item.slug}>{item.item.name}</div> : null,
 }));
 vi.mock("@tanstack/react-router", () => ({

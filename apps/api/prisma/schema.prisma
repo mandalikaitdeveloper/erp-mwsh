@@ -273,13 +273,13 @@ model Account {
   actAsGrantDivisions ActAsGrantDivision[]
   notifications       Notification[]
 
-  stock_opnames_as_pj        StockOpname[]         @relation("StockOpnamePj")
-  stock_opnames_created      StockOpname[]         @relation("StockOpnameCreatedBy")
-  stock_opnames_started      StockOpname[]         @relation("StockOpnameStartedBy")
-  stock_opnames_posted       StockOpname[]         @relation("StockOpnamePostedBy")
-  stock_opnames_cancelled    StockOpname[]         @relation("StockOpnameCancelledBy")
-  stock_opname_items_counted StockOpnameItem[]     @relation("StockOpnameItemCountedBy")
-  stock_opname_decisions     StockOpnameDecision[] @relation("StockOpnameDecisionDecidedBy")
+  stock_opnames_as_pj            StockOpname[]                @relation("StockOpnamePj")
+  stock_opnames_created          StockOpname[]                @relation("StockOpnameCreatedBy")
+  stock_opnames_started          StockOpname[]                @relation("StockOpnameStartedBy")
+  stock_opnames_posted           StockOpname[]                @relation("StockOpnamePostedBy")
+  stock_opnames_cancelled        StockOpname[]                @relation("StockOpnameCancelledBy")
+  stock_opname_items_counted     StockOpnameItem[]            @relation("StockOpnameItemCountedBy")
+  stock_opname_decisions         StockOpnameDecision[]        @relation("StockOpnameDecisionDecidedBy")
   stock_opname_count_corrections StockOpnameCountCorrection[] @relation("StockOpnameCountCorrectionActor")
 
   @@index([role_id])
@@ -635,37 +635,37 @@ model FGSafetyStock {
 }
 
 model ForecastSetting {
-  id                    Int                @id @default(1)
-  use_lead_time         Boolean            @default(false)
-  forecast_method       ForecastMethod     @default(MODEL)
-  sales_history_months  Int                @default(3)
-  safety_window_months  Int                @default(4)
-  fg_forecast_active    Boolean            @default(true)
-  outlet_service_level  Decimal            @default(80) @db.Decimal(5, 2)
+  id                                          Int                @id @default(1)
+  use_lead_time                               Boolean            @default(false)
+  forecast_method                             ForecastMethod     @default(MODEL)
+  sales_history_months                        Int                @default(3)
+  safety_window_months                        Int                @default(4)
+  fg_forecast_active                          Boolean            @default(true)
+  outlet_service_level                        Decimal            @default(80) @db.Decimal(5, 2)
   // Warehouse safety stock per scope: Top 6 (group rank of Sales M-1) and Others (every other FG). 0 = off.
   // CHECK fs_wsafety_top6_pct_check: 0, 10, ..., 70 (migration).
-  warehouse_safety_top6_percentage Int @default(0) @db.SmallInt
+  warehouse_safety_top6_percentage            Int                @default(0) @db.SmallInt
   // CHECK fs_wsafety_top6_window_check: 1..12 (migration).
-  warehouse_safety_top6_sales_window_months Int @default(1) @db.SmallInt
+  warehouse_safety_top6_sales_window_months   Int                @default(1) @db.SmallInt
   // CHECK fs_wsafety_top6_months_check: 1..12 (migration).
-  warehouse_safety_top6_application_months Int @default(6) @db.SmallInt
+  warehouse_safety_top6_application_months    Int                @default(6) @db.SmallInt
   // CHECK fs_wsafety_others_pct_check: 0, 10, ..., 70 (migration).
-  warehouse_safety_others_percentage Int @default(0) @db.SmallInt
+  warehouse_safety_others_percentage          Int                @default(0) @db.SmallInt
   // CHECK fs_wsafety_others_window_check: 1..12 (migration).
-  warehouse_safety_others_sales_window_months Int @default(1) @db.SmallInt
+  warehouse_safety_others_sales_window_months Int                @default(1) @db.SmallInt
   // CHECK fs_wsafety_others_months_check: 1..12 (migration).
-  warehouse_safety_others_application_months Int @default(3) @db.SmallInt
+  warehouse_safety_others_application_months  Int                @default(3) @db.SmallInt
   // Shared horizon of the Forecast FG page: every viewer sees the same months. CHECK: 1..12 (migration).
-  fg_horizon_months     Int                @default(4) @db.SmallInt
-  auto_selection_metric ForecastAutoMetric @default(MAE)
-  auto_mape_threshold   Decimal?           @db.Decimal(7, 2)
+  fg_horizon_months                           Int                @default(4) @db.SmallInt
+  auto_selection_metric                       ForecastAutoMetric @default(MAE)
+  auto_mape_threshold                         Decimal?           @db.Decimal(7, 2)
   // Auto switch margin in percentage points; 0 = off (BR6, BR8). CHECK forecast_settings_auto_switch_margin_check: 0..100 (migration).
-  auto_switch_margin    Decimal            @default(2) @db.Decimal(5, 2)
+  auto_switch_margin                          Decimal            @default(2) @db.Decimal(5, 2)
   // Release time of the model switch margin: an rm_forecasts row written before it counts as a previous model (BR3).
-  model_decisions_since DateTime           @default(now())
-  use_size_calc_default Boolean            @default(false)
-  updated_by            String?            @db.VarChar(100)
-  updated_at            DateTime           @updatedAt
+  model_decisions_since                       DateTime           @default(now())
+  use_size_calc_default                       Boolean            @default(false)
+  updated_by                                  String?            @db.VarChar(100)
+  updated_at                                  DateTime           @updatedAt
 
   @@map("forecast_settings")
 }
@@ -906,20 +906,20 @@ model Warehouse {
   purchase_receipts PurchaseReceipt[]
   purchase_orders   PurchaseOrder[]
 
-  qc_incomings_as_qc          QCIncoming[]  @relation("QCIncomingQCWarehouse")
-  qc_incomings_as_destination QCIncoming[]  @relation("QCIncomingDestinationWarehouse")
+  qc_incomings_as_qc               QCIncoming[]     @relation("QCIncomingQCWarehouse")
+  qc_incomings_as_destination      QCIncoming[]     @relation("QCIncomingDestinationWarehouse")
   qc_incoming_items_as_destination QCIncomingItem[] @relation("QCIncomingItemDestinationWarehouse")
-  qc_issues                   QCIssue[]
-  stock_opnames               StockOpname[]
-  qc_handovers_as_source      QCHandover[]  @relation("QCHandoverSourceWarehouse")
-  qc_handovers_as_destination QCHandover[]  @relation("QCHandoverDestinationWarehouse")
+  qc_issues                        QCIssue[]
+  stock_opnames                    StockOpname[]
+  qc_handovers_as_source           QCHandover[]     @relation("QCHandoverSourceWarehouse")
+  qc_handovers_as_destination      QCHandover[]     @relation("QCHandoverDestinationWarehouse")
 
   stock_transfers_as_source      StockTransfer[] @relation("StockTransferSourceWarehouse")
   stock_transfers_as_destination StockTransfer[] @relation("StockTransferDestinationWarehouse")
 
   // Item stock (docs/modules/warehouse/item-stock/data.md). Restrict: a Warehouse with item stock history is never purged (BR19, BR48).
-  item_stock_balances  ItemStockBalance[]
-  item_stock_movements ItemStockMovement[]
+  item_stock_balances            ItemStockBalance[]
+  item_stock_movements           ItemStockMovement[]
   item_stock_condition_documents ItemStockConditionDocument[]
   item_stock_outlet_returns      ItemStockOutletReturn[]
   item_stock_disposals           ItemStockDisposal[]
@@ -961,15 +961,15 @@ model Outlet {
   updated_at DateTime   @updatedAt
   deleted_at DateTime?
 
-  supplies                    OutletWarehouse[]
-  integration_stock_locations IntegrationStockLocation[]
-  item_stock_outlet_returns   ItemStockOutletReturn[]
+  supplies                        OutletWarehouse[]
+  integration_stock_locations     IntegrationStockLocation[]
+  item_stock_outlet_returns       ItemStockOutletReturn[]
   // S7f (ADR 0028): an outlet is an item stock location. Restrict FKs keep outlets with item stock history.
-  item_stock_balances            ItemStockBalance[]
-  item_stock_movements           ItemStockMovement[]
-  item_stock_condition_documents ItemStockConditionDocument[]
-  stock_transfers_as_source      StockTransfer[]              @relation("StockTransferSourceOutlet")
-  stock_transfers_as_destination StockTransfer[]              @relation("StockTransferDestinationOutlet")
+  item_stock_balances             ItemStockBalance[]
+  item_stock_movements            ItemStockMovement[]
+  item_stock_condition_documents  ItemStockConditionDocument[]
+  stock_transfers_as_source       StockTransfer[]              @relation("StockTransferSourceOutlet")
+  stock_transfers_as_destination  StockTransfer[]              @relation("StockTransferDestinationOutlet")
   // S7g: an outlet with sales import rows stays in Trash (Restrict FK).
   item_stock_sales_import_outlets ItemStockSalesImportOutlet[]
 
@@ -1088,7 +1088,7 @@ model RMWorkOrder {
   rm_id                    String?           @db.VarChar(36)
   item_id                  String?           @db.VarChar(36)
   item_type                ItemType?
-  month                   Int               @db.SmallInt
+  month                    Int               @db.SmallInt
   year                     Int               @db.SmallInt
   quantity                 Decimal           @db.Decimal(18, 2)
   status                   RMWorkOrderStatus @default(DRAFT)
@@ -1183,15 +1183,15 @@ model RMRecommendationCorrection {
   rm_id      String?   @db.VarChar(36)
   item_id    String?   @db.VarChar(36)
   item_type  ItemType?
-  month     Int      @db.SmallInt
-  year       Int      @db.SmallInt
-  quantity   Decimal? @db.Decimal(18, 2)
-  reason     String?  @db.VarChar(500)
-  version    Int      @default(1)
-  created_by String   @db.VarChar(100)
-  updated_by String?  @db.VarChar(100)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  month      Int       @db.SmallInt
+  year       Int       @db.SmallInt
+  quantity   Decimal?  @db.Decimal(18, 2)
+  reason     String?   @db.VarChar(500)
+  version    Int       @default(1)
+  created_by String    @db.VarChar(100)
+  updated_by String?   @db.VarChar(100)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
 
   rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
@@ -1215,14 +1215,14 @@ model RmPlanningNote {
   rm_id      String?   @db.VarChar(36)
   item_id    String?   @db.VarChar(36)
   item_type  ItemType?
-  month     Int      @db.SmallInt
-  year       Int      @db.SmallInt
-  note       String   @db.VarChar(2000)
-  version    Int      @default(1)
-  created_by String   @db.VarChar(100)
-  updated_by String   @db.VarChar(100)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  month      Int       @db.SmallInt
+  year       Int       @db.SmallInt
+  note       String    @db.VarChar(2000)
+  version    Int       @default(1)
+  created_by String    @db.VarChar(100)
+  updated_by String    @db.VarChar(100)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
 
   rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
@@ -1243,15 +1243,15 @@ model RmPlanningNoteRevision {
   rm_id         String?   @db.VarChar(36)
   item_id       String?   @db.VarChar(36)
   item_type     ItemType?
-  month        Int      @db.SmallInt
-  year          Int      @db.SmallInt
-  note_before   String?  @db.VarChar(2000)
-  note_after    String?  @db.VarChar(2000)
+  month         Int       @db.SmallInt
+  year          Int       @db.SmallInt
+  note_before   String?   @db.VarChar(2000)
+  note_after    String?   @db.VarChar(2000)
   version_after Int
-  changed_by    String   @db.VarChar(100)
-  changed_at    DateTime @default(now())
+  changed_by    String    @db.VarChar(100)
+  changed_at    DateTime  @default(now())
   // Insert order: the tie-breaker when two revisions share one changed_at millisecond (L140).
-  seq           Int      @default(autoincrement())
+  seq           Int       @default(autoincrement())
 
   rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
@@ -1455,7 +1455,7 @@ model RMWorkOrderChange {
   rm_id         String?               @db.VarChar(36)
   item_id       String?               @db.VarChar(36)
   item_type     ItemType?
-  month        Int                   @db.SmallInt
+  month         Int                   @db.SmallInt
   year          Int                   @db.SmallInt
   work_order_id Int?
   type          RMWorkOrderChangeType
@@ -1907,19 +1907,19 @@ model StockTransferApprovalPolicyChange {
 }
 
 model SupplierMaterial {
-  id              Int      @id @default(autoincrement())
+  id              Int              @id @default(autoincrement())
   supplier_id     Int
   raw_material_id String
   // Unit price carries 4 decimals (e.g. 0.0035 USD/gram); precision 20 keeps the old 16 integer digits.
   // min_buy is a quantity and stays at 2.
-  unit_price      Decimal  @db.Decimal(20, 4)
+  unit_price      Decimal          @db.Decimal(20, 4)
   // Currency of unit_price. Every writer must supply it; NOT NULL rejects missing values.
   currency        SupplierCurrency
-  min_buy         Decimal? @db.Decimal(18, 2)
+  min_buy         Decimal?         @db.Decimal(18, 2)
   lead_time       Int?
-  is_preferred    Boolean  @default(false)
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  is_preferred    Boolean          @default(false)
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @updatedAt
 
   supplier     Supplier    @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
   raw_material RawMaterial @relation(fields: [raw_material_id], references: [id], onDelete: Cascade)
@@ -2003,28 +2003,29 @@ model PurchaseOrder {
   created_at                  DateTime                   @default(now())
   updated_at                  DateTime                   @updatedAt
 
-  supplier                 Supplier                           @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
-  destination_warehouse    Warehouse?                         @relation(fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
-  items                    PurchaseOrderItem[]
-  changes                  PurchaseOrderChange[]
-  approvals                PurchaseApproval[]
-  receipts                 PurchaseReceipt[]
-  charges                  PurchaseOrderCharge[]
-  payment_terms            PurchaseOrderPaymentTerm[]
-  term_documents           PurchaseOrderPaymentTermDocument[]
-  exchange_rate_history    ExchangeRateHistory?               @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
-  qc_incomings             QCIncoming[]
-  candidate_draft_requests PurchaseCandidateDraftRequest[]
-  decision_requests        PurchaseOrderDecisionRequest[]
-  tracking_shipments       PurchaseTrackingShipment[]
-  reject_followups         PurchaseRejectFollowup[]
-  tracking_productions     PurchaseTrackingProduction[]
-  tracking_shipment_items  PurchaseTrackingShipmentItem[]
-  tracking_changes         PurchaseTrackingChange[]
-  tracking_po_remark       PurchaseTrackingPoRemark?
-  numbers                  PurchaseOrderNumber[]
-  payments                 PurchaseOrderPayment[]
-  notifications            Notification[]
+  supplier                    Supplier                           @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  destination_warehouse       Warehouse?                         @relation(fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  items                       PurchaseOrderItem[]
+  changes                     PurchaseOrderChange[]
+  approvals                   PurchaseApproval[]
+  receipts                    PurchaseReceipt[]
+  charges                     PurchaseOrderCharge[]
+  payment_terms               PurchaseOrderPaymentTerm[]
+  term_documents              PurchaseOrderPaymentTermDocument[]
+  exchange_rate_history       ExchangeRateHistory?               @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
+  qc_incomings                QCIncoming[]
+  candidate_draft_requests    PurchaseCandidateDraftRequest[]
+  decision_requests           PurchaseOrderDecisionRequest[]
+  tracking_shipments          PurchaseTrackingShipment[]
+  reject_followups            PurchaseRejectFollowup[]
+  tracking_productions        PurchaseTrackingProduction[]
+  tracking_production_batches PurchaseTrackingProductionBatch[]
+  tracking_shipment_items     PurchaseTrackingShipmentItem[]
+  tracking_changes            PurchaseTrackingChange[]
+  tracking_po_remark          PurchaseTrackingPoRemark?
+  numbers                     PurchaseOrderNumber[]
+  payments                    PurchaseOrderPayment[]
+  notifications               Notification[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -2145,11 +2146,12 @@ model PurchaseOrderItem {
   receipts    PurchaseReceiptItem[]
   changes     PurchaseOrderChange[]
 
-  qc_incoming_items            QCIncomingItem[] @relation("QCIncomingItemPOItemRM")
-  qc_incoming_items_by_item    QCIncomingItem[] @relation("QCIncomingItemPOItemItem")
+  qc_incoming_items            QCIncomingItem[]                    @relation("QCIncomingItemPOItemRM")
+  qc_incoming_items_by_item    QCIncomingItem[]                    @relation("QCIncomingItemPOItemItem")
   receipt_quantity_corrections PurchaseReceiptQuantityCorrection[]
   reject_followups             PurchaseRejectFollowup[]
   tracking_production          PurchaseTrackingProduction?
+  tracking_production_batches  PurchaseTrackingProductionBatch[]
   tracking_shipment_items      PurchaseTrackingShipmentItem[]
 
   @@unique([po_id, rm_id])
@@ -2211,27 +2213,27 @@ model PurchaseOrderCharge {
 }
 
 model PurchaseOrderPaymentTerm {
-  id               String                         @id @default(uuid())
-  slug             String                         @unique
-  po_id            String
-  percent_of_total Decimal                        @db.Decimal(6, 2)
-  due_date         DateTime                       @db.Date
-  amount           Decimal                        @db.Decimal(18, 2)
-  amount_idr       Decimal                        @db.Decimal(18, 2)
-  status           PurchaseOrderPaymentTermStatus @default(UNPAID)
-  paid_at          DateTime?
-  paid_by          String?
-  sort_order       Int
+  id                 String                         @id @default(uuid())
+  slug               String                         @unique
+  po_id              String
+  percent_of_total   Decimal                        @db.Decimal(6, 2)
+  due_date           DateTime                       @db.Date
+  amount             Decimal                        @db.Decimal(18, 2)
+  amount_idr         Decimal                        @db.Decimal(18, 2)
+  status             PurchaseOrderPaymentTermStatus @default(UNPAID)
+  paid_at            DateTime?
+  paid_by            String?
+  sort_order         Int
   // Termin tracking S1: `planned_amount*` keep the approved or amended plan; `amount*` hold the
   // current allocation result; `paid_amount*` the part covered by active payments.
-  planned_amount     Decimal                      @default(0) @db.Decimal(18, 2)
-  planned_amount_idr Decimal                      @default(0) @db.Decimal(18, 2)
-  paid_amount        Decimal                      @default(0) @db.Decimal(18, 2)
-  paid_amount_idr    Decimal                      @default(0) @db.Decimal(18, 2)
-  created_at       DateTime                       @default(now())
-  updated_at       DateTime                       @updatedAt
-  po               PurchaseOrder                  @relation(fields: [po_id], references: [id], onDelete: Cascade)
-  legacy_payments  PurchaseOrderPayment[]
+  planned_amount     Decimal                        @default(0) @db.Decimal(18, 2)
+  planned_amount_idr Decimal                        @default(0) @db.Decimal(18, 2)
+  paid_amount        Decimal                        @default(0) @db.Decimal(18, 2)
+  paid_amount_idr    Decimal                        @default(0) @db.Decimal(18, 2)
+  created_at         DateTime                       @default(now())
+  updated_at         DateTime                       @updatedAt
+  po                 PurchaseOrder                  @relation(fields: [po_id], references: [id], onDelete: Cascade)
+  legacy_payments    PurchaseOrderPayment[]
 
   @@unique([po_id, sort_order])
   @@index([po_id, status])
@@ -2253,26 +2255,26 @@ enum PurchaseOrderPaymentSource {
 /// status ACTIVE <=> cancelled_at/cancelled_by/cancel_note null, source LEGACY <=>
 /// legacy_term_id set <=> idempotency_key null.
 model PurchaseOrderPayment {
-  id              String                           @id @default(uuid())
-  slug            String                           @unique @db.VarChar(255)
-  po_id           String
-  amount          Decimal                          @db.Decimal(18, 2)
-  amount_idr      Decimal                          @db.Decimal(18, 2)
-  paid_on         DateTime                         @db.Date
-  note            String?                          @db.VarChar(500)
-  status          PurchaseOrderPaymentRecordStatus @default(ACTIVE)
-  source          PurchaseOrderPaymentSource       @default(MANUAL)
-  legacy_term_id  String?
-  first_term_slug String?                          @db.VarChar(255)
-  idempotency_key String?                          @db.Uuid
-  request_hash    String?                          @db.VarChar(64)
-  created_by      String                           @db.VarChar(100)
-  created_at      DateTime                         @default(now())
-  cancel_note     String?                          @db.VarChar(500)
-  cancelled_by    String?                          @db.VarChar(100)
-  cancelled_at    DateTime?
-  cancel_idempotency_key String? @db.Uuid
-  cancel_request_hash    String? @db.VarChar(64)
+  id                     String                           @id @default(uuid())
+  slug                   String                           @unique @db.VarChar(255)
+  po_id                  String
+  amount                 Decimal                          @db.Decimal(18, 2)
+  amount_idr             Decimal                          @db.Decimal(18, 2)
+  paid_on                DateTime                         @db.Date
+  note                   String?                          @db.VarChar(500)
+  status                 PurchaseOrderPaymentRecordStatus @default(ACTIVE)
+  source                 PurchaseOrderPaymentSource       @default(MANUAL)
+  legacy_term_id         String?
+  first_term_slug        String?                          @db.VarChar(255)
+  idempotency_key        String?                          @db.Uuid
+  request_hash           String?                          @db.VarChar(64)
+  created_by             String                           @db.VarChar(100)
+  created_at             DateTime                         @default(now())
+  cancel_note            String?                          @db.VarChar(500)
+  cancelled_by           String?                          @db.VarChar(100)
+  cancelled_at           DateTime?
+  cancel_idempotency_key String?                          @db.Uuid
+  cancel_request_hash    String?                          @db.VarChar(64)
 
   po            PurchaseOrder             @relation(fields: [po_id], references: [id], onDelete: Restrict)
   legacy_term   PurchaseOrderPaymentTerm? @relation(fields: [legacy_term_id], references: [id], onDelete: Restrict)
@@ -2389,6 +2391,39 @@ model PurchaseTrackingProduction {
   @@unique([po_item_id, po_id])
   @@index([po_id])
   @@map("purchase_tracking_productions")
+}
+
+/// One slice of the supplier production of a PO Item (production batches plan, PB-BR1). `quantity` is a part of the net
+/// ordered quantity. The item level `PurchaseTrackingProduction` row stays as the summary that the batch command
+/// recomputes in its transaction (PB-BR5). CHECK constraints and the quantity sum trigger live in the migration SQL.
+model PurchaseTrackingProductionBatch {
+  id                  String                          @id @default(uuid())
+  slug                String                          @unique @db.VarChar(255)
+  po_id               String
+  po_item_id          String
+  batch_no            Int
+  quantity            Decimal                         @db.Decimal(18, 2)
+  stage               PurchaseTrackingProductionStage @default(WAITING)
+  planned_start_date  DateTime?                       @db.Date
+  planned_finish_date DateTime?                       @db.Date
+  actual_start_date   DateTime?                       @db.Date
+  actual_finish_date  DateTime?                       @db.Date
+  // Same bounds and rule as the summary row: days 1 to 999, finish = start + days (migration CHECKs).
+  production_days     Int?
+  check_required      Boolean                         @default(false)
+  blocker_note        String?                         @db.VarChar(500)
+  revision            Int                             @default(1)
+  created_by          String                          @db.VarChar(100)
+  updated_by          String                          @db.VarChar(100)
+  created_at          DateTime                        @default(now())
+  updated_at          DateTime                        @updatedAt
+
+  po      PurchaseOrder     @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  po_item PurchaseOrderItem @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict)
+
+  @@unique([po_item_id, batch_no])
+  @@index([po_id])
+  @@map("purchase_tracking_production_batches")
 }
 
 /// One physical shipment of one PO. A confirmation date (`shipped_on`) marks it shipped.
@@ -2785,30 +2820,30 @@ model RawMaterialForecastParam {
 // LEGACY: rm_id. ITEM (S3b-1): item_id and item_type. CHECKs rm_forecasts_owner_check
 // and rm_forecasts_item_pair_check are hand-written SQL in the migration (D13, ADR 0029).
 model RMForecast {
-  id               Int            @id @default(autoincrement())
-  rm_id            String?        @db.VarChar(36)
-  item_id          String?        @db.VarChar(36)
-  item_type        ItemType?
-  month           Int            @db.SmallInt
-  year             Int            @db.SmallInt
-  trend            ForecastTrend  @default(STABLE)
-  model_used       ForecastModel  @default(LINEAR_REGRESSION)
-  status           ForecastStatus @default(DRAFT)
-  base_forecast    Decimal        @db.Decimal(18, 2)
-  final_forecast   Decimal        @db.Decimal(18, 2)
-  system_ratio     Decimal?       @db.Decimal(7, 2)
-  additional_ratio Decimal?       @db.Decimal(7, 2)
-  absolute_error   Decimal?       @db.Decimal(18, 2)
-  mape             Decimal?       @db.Decimal(12, 4)
-  need_produce     Decimal        @default(0) @db.Decimal(18, 2)
-  buffer_percentage_snapshot Decimal? @db.Decimal(5, 2)
-  is_actionable    Boolean        @default(false)
-  forecast_for     DateTime       @db.Date
-  generated_in     DateTime       @db.Date
-  adjusted_at      DateTime?
-  updated_by       String?        @db.VarChar(100)
-  created_at       DateTime       @default(now())
-  updated_at       DateTime       @updatedAt
+  id                         Int            @id @default(autoincrement())
+  rm_id                      String?        @db.VarChar(36)
+  item_id                    String?        @db.VarChar(36)
+  item_type                  ItemType?
+  month                      Int            @db.SmallInt
+  year                       Int            @db.SmallInt
+  trend                      ForecastTrend  @default(STABLE)
+  model_used                 ForecastModel  @default(LINEAR_REGRESSION)
+  status                     ForecastStatus @default(DRAFT)
+  base_forecast              Decimal        @db.Decimal(18, 2)
+  final_forecast             Decimal        @db.Decimal(18, 2)
+  system_ratio               Decimal?       @db.Decimal(7, 2)
+  additional_ratio           Decimal?       @db.Decimal(7, 2)
+  absolute_error             Decimal?       @db.Decimal(18, 2)
+  mape                       Decimal?       @db.Decimal(12, 4)
+  need_produce               Decimal        @default(0) @db.Decimal(18, 2)
+  buffer_percentage_snapshot Decimal?       @db.Decimal(5, 2)
+  is_actionable              Boolean        @default(false)
+  forecast_for               DateTime       @db.Date
+  generated_in               DateTime       @db.Date
+  adjusted_at                DateTime?
+  updated_by                 String?        @db.VarChar(100)
+  created_at                 DateTime       @default(now())
+  updated_at                 DateTime       @updatedAt
 
   rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
@@ -2833,7 +2868,7 @@ model RmForecastModelDecision {
   rm_id          String?                     @db.VarChar(36)
   item_id        String?                     @db.VarChar(36)
   item_type      ItemType?
-  year          Int                         @db.SmallInt
+  year           Int                         @db.SmallInt
   month          Int                         @db.SmallInt
   previous_model ForecastModel?
   previous_mape  Decimal?                    @db.Decimal(14, 2)
@@ -2865,19 +2900,19 @@ model RMSafetyStock {
   rm_id                 String?   @db.VarChar(36)
   item_id               String?   @db.VarChar(36)
   item_type             ItemType?
-  month                Int      @db.SmallInt
-  year                  Int      @db.SmallInt
-  mean_absolute_error   Decimal  @db.Decimal(18, 2)
-  safety_stock_quantity Decimal  @db.Decimal(18, 2)
-  safety_stock_ratio    Decimal  @db.Decimal(18, 2)
-  z_value_used          Decimal  @db.Decimal(5, 2)
+  month                 Int       @db.SmallInt
+  year                  Int       @db.SmallInt
+  mean_absolute_error   Decimal   @db.Decimal(18, 2)
+  safety_stock_quantity Decimal   @db.Decimal(18, 2)
+  safety_stock_ratio    Decimal   @db.Decimal(18, 2)
+  z_value_used          Decimal   @db.Decimal(5, 2)
   lead_time_used        Int?
-  additional_ratio      Decimal  @default(0) @db.Decimal(7, 2)
-  avg_forecast          Decimal? @db.Decimal(18, 2)
-  total_forecast        Decimal? @db.Decimal(18, 2)
-  need_produce          Decimal  @default(0) @db.Decimal(18, 2)
-  created_at            DateTime @default(now())
-  updated_at            DateTime @updatedAt
+  additional_ratio      Decimal   @default(0) @db.Decimal(7, 2)
+  avg_forecast          Decimal?  @db.Decimal(18, 2)
+  total_forecast        Decimal?  @db.Decimal(18, 2)
+  need_produce          Decimal   @default(0) @db.Decimal(18, 2)
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @updatedAt
 
   rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
@@ -2895,13 +2930,13 @@ model RMNeedOverride {
   rm_id      String?   @db.VarChar(36)
   item_id    String?   @db.VarChar(36)
   item_type  ItemType?
-  month     Int      @db.SmallInt
-  year       Int      @db.SmallInt
-  quantity   Decimal  @db.Decimal(18, 2)
-  created_by String   @db.VarChar(100)
-  updated_by String?  @db.VarChar(100)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  month      Int       @db.SmallInt
+  year       Int       @db.SmallInt
+  quantity   Decimal   @db.Decimal(18, 2)
+  created_by String    @db.VarChar(100)
+  updated_by String?   @db.VarChar(100)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
 
   rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
@@ -2921,10 +2956,10 @@ model RMPlanningVisibility {
   rm_id     String?   @db.VarChar(36)
   item_id   String?   @db.VarChar(36)
   item_type ItemType?
-  month    Int      @db.SmallInt
-  year      Int      @db.SmallInt
-  hidden_by String   @db.VarChar(100)
-  hidden_at DateTime @default(now())
+  month     Int       @db.SmallInt
+  year      Int       @db.SmallInt
+  hidden_by String    @db.VarChar(100)
+  hidden_at DateTime  @default(now())
 
   rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Cascade)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
@@ -3089,12 +3124,12 @@ model IntegrationClient {
   updated_at  DateTime                @updatedAt
 
   // SSO provider. CHECK (sso_enabled needs sso_access_permission and one redirect URI) lives in the migration.
-  sso_enabled                Boolean  @default(false)
-  sso_access_permission      String?  @unique @db.VarChar(100)
-  sso_redirect_uris          String[] @default([])
-  sso_backchannel_logout_uri String?  @db.VarChar(500)
-  sso_launch_url             String?  @db.VarChar(500)
-  sso_catalog_version        Int      @default(0)
+  sso_enabled                Boolean   @default(false)
+  sso_access_permission      String?   @unique @db.VarChar(100)
+  sso_redirect_uris          String[]  @default([])
+  sso_backchannel_logout_uri String?   @db.VarChar(500)
+  sso_launch_url             String?   @db.VarChar(500)
+  sso_catalog_version        Int       @default(0)
   sso_catalog_updated_at     DateTime?
 
   api_keys        IntegrationApiKey[]
@@ -3498,33 +3533,33 @@ model QCIncoming {
 // and qc_incoming_items_item_pair_check ((item_id IS NULL) = (item_type IS NULL)) are hand-written SQL in the migration
 // (D13, ADR 0029).
 model QCIncomingItem {
-  id            String   @id @default(uuid()) @db.Uuid
-  slug          String   @unique @db.VarChar(255)
-  incoming_id   String   @db.Uuid
-  po_id         String
-  po_item_id    String
-  rm_id         String?  @db.VarChar(36)
-  item_id       String?  @db.VarChar(36)
-  item_type     ItemType?
-  uom_snapshot  String?  @db.VarChar(100)
-  sj_qty        Decimal  @db.Decimal(18, 2)
-  allocated_qty Decimal  @default(0) @db.Decimal(18, 2)
-  received_qty  Decimal  @default(0) @db.Decimal(18, 2)
+  id                       String             @id @default(uuid()) @db.Uuid
+  slug                     String             @unique @db.VarChar(255)
+  incoming_id              String             @db.Uuid
+  po_id                    String
+  po_item_id               String
+  rm_id                    String?            @db.VarChar(36)
+  item_id                  String?            @db.VarChar(36)
+  item_type                ItemType?
+  uom_snapshot             String?            @db.VarChar(100)
+  sj_qty                   Decimal            @db.Decimal(18, 2)
+  allocated_qty            Decimal            @default(0) @db.Decimal(18, 2)
+  received_qty             Decimal            @default(0) @db.Decimal(18, 2)
   // Part B: item destination of a DIRECT arrival; both null or both set (CHECK in SQL). Null for old rows.
-  destination_warehouse_id String?             @db.VarChar(255)
+  destination_warehouse_id String?            @db.VarChar(255)
   destination_kind         QCDestinationKind?
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  created_at               DateTime           @default(now())
+  updated_at               DateTime           @updatedAt
 
-  incoming QCIncoming        @relation(fields: [incoming_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incoming_items_incoming_po_id_fkey")
-  po_item  PurchaseOrderItem? @relation("QCIncomingItemPOItemRM", fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
+  incoming              QCIncoming         @relation(fields: [incoming_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incoming_items_incoming_po_id_fkey")
+  po_item               PurchaseOrderItem? @relation("QCIncomingItemPOItemRM", fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
   // Item rows: the incoming item carries the item of its PO line. MATCH SIMPLE: a NULL item_id skips it.
-  po_item_by_item PurchaseOrderItem? @relation("QCIncomingItemPOItemItem", fields: [po_item_id, po_id, item_id], references: [id, po_id, item_id], onDelete: Restrict, map: "qc_incoming_items_po_item_item_fkey")
+  po_item_by_item       PurchaseOrderItem? @relation("QCIncomingItemPOItemItem", fields: [po_item_id, po_id, item_id], references: [id, po_id, item_id], onDelete: Restrict, map: "qc_incoming_items_po_item_item_fkey")
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
-  item     Item?              @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  lots          QCLot[] @relation("QCLotIncomingItemRM")
-  lots_by_item  QCLot[] @relation("QCLotIncomingItemItem")
-  destination_warehouse Warehouse? @relation("QCIncomingItemDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  item                  Item?              @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  lots                  QCLot[]            @relation("QCLotIncomingItemRM")
+  lots_by_item          QCLot[]            @relation("QCLotIncomingItemItem")
+  destination_warehouse Warehouse?         @relation("QCIncomingItemDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
 
   @@unique([incoming_id, po_item_id])
   @@unique([id, incoming_id, po_item_id, rm_id])
@@ -3555,7 +3590,7 @@ model QCLot {
   qc_warehouse_id          String    @db.VarChar(255)
   // History of the handover; null while the lot has no destination.
   destination_warehouse_id String?   @db.VarChar(255)
-  supplier_batch          String?   @db.VarChar(100)
+  supplier_batch           String?   @db.VarChar(100)
   receipt_item_id          String    @unique
   received_qty             Decimal   @db.Decimal(18, 2)
   accepted_qty             Decimal   @db.Decimal(18, 2)
@@ -3572,13 +3607,13 @@ model QCLot {
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
 
-  incoming      QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
-  incoming_item QCIncomingItem?     @relation("QCLotIncomingItemRM", fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
+  incoming              QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
+  incoming_item         QCIncomingItem?     @relation("QCLotIncomingItemRM", fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
   // Item rows: the lot carries the item of its incoming item. MATCH SIMPLE: a NULL item_id skips it.
-  incoming_item_by_item QCIncomingItem? @relation("QCLotIncomingItemItem", fields: [incoming_item_id, incoming_id, po_item_id, item_id], references: [id, incoming_id, po_item_id, item_id], onDelete: Restrict, map: "qc_lots_incoming_item_item_fkey")
+  incoming_item_by_item QCIncomingItem?     @relation("QCLotIncomingItemItem", fields: [incoming_item_id, incoming_id, po_item_id, item_id], references: [id, incoming_id, po_item_id, item_id], onDelete: Restrict, map: "qc_lots_incoming_item_item_fkey")
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
-  item          Item?               @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  receipt_item  PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
+  item                  Item?               @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  receipt_item          PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
 
   counts              QCCount[]
   decisions           QCDecision[]
@@ -4006,27 +4041,27 @@ model QCApproval {
 
 // Optional evidence file of exactly one owner document; metadata stays after delete (tombstone).
 model QCAttachment {
-  id                     String                @id @default(uuid()) @db.Uuid
-  slug                   String                @unique @db.VarChar(255)
+  id                     String                   @id @default(uuid()) @db.Uuid
+  slug                   String                   @unique @db.VarChar(255)
   owner_type             QCAttachmentOwnerType
-  incoming_id            String?               @db.Uuid
-  issue_id               String?               @db.Uuid
-  handover_id            String?               @db.Uuid
+  incoming_id            String?                  @db.Uuid
+  issue_id               String?                  @db.Uuid
+  handover_id            String?                  @db.Uuid
   document_type          QCAttachmentDocumentType @default(OTHER)
-  title                  String                @db.VarChar(120)
-  file_key               String                @unique @db.VarChar(255)
-  original_name          String                @db.VarChar(255)
-  mime_type              String                @db.VarChar(100)
+  title                  String                   @db.VarChar(120)
+  file_key               String                   @unique @db.VarChar(255)
+  original_name          String                   @db.VarChar(255)
+  mime_type              String                   @db.VarChar(100)
   size_bytes             Int
-  uploaded_by            String                @db.VarChar(100)
-  idempotency_key        String                @db.Uuid
-  request_hash           String                @db.VarChar(64)
-  created_at             DateTime              @default(now())
+  uploaded_by            String                   @db.VarChar(100)
+  idempotency_key        String                   @db.Uuid
+  request_hash           String                   @db.VarChar(64)
+  created_at             DateTime                 @default(now())
   deleted_at             DateTime?
-  deleted_by             String?               @db.VarChar(100)
-  delete_reason          String?               @db.VarChar(500)
-  delete_idempotency_key String?               @db.Uuid
-  delete_request_hash    String?               @db.VarChar(64)
+  deleted_by             String?                  @db.VarChar(100)
+  delete_reason          String?                  @db.VarChar(500)
+  delete_idempotency_key String?                  @db.Uuid
+  delete_request_hash    String?                  @db.VarChar(64)
 
   incoming QCIncoming? @relation(fields: [incoming_id], references: [id], onDelete: Restrict)
   issue    QCIssue?    @relation(fields: [issue_id], references: [id], onDelete: Restrict)
@@ -4399,23 +4434,23 @@ model Item {
   // Composite FK (unit_conversion_id, unit_id) -> unit_conversions (id, base_unit_id): the item unit equals the base unit (BR7, BR11, BR12, BR14).
   unit_conversion UnitConversion? @relation(fields: [unit_conversion_id, unit_id], references: [id, base_unit_id], onDelete: Restrict, onUpdate: Restrict)
 
-  issuances            ItemIssuance[]
-  suppliers            ItemSupplier[]
-  recipes              ProductionRecipe[]
-  recipe_components    ProductionRecipeLine[]
-  recipe_import_groups ProductionRecipeImportGroup[]
-  stock_balances       ItemStockBalance[]
-  stock_movements      ItemStockMovement[]
-  stock_condition_documents ItemStockConditionDocument[]
-  stock_outlet_return_lines ItemStockOutletReturnLine[]
-  stock_disposal_lines      ItemStockDisposalLine[]
-  stock_sales_import_lines  ItemStockSalesImportLine[]
-  stock_transfer_items      StockTransferItem[]
-  stock_opname_items        StockOpnameItem[]
+  issuances                     ItemIssuance[]
+  suppliers                     ItemSupplier[]
+  recipes                       ProductionRecipe[]
+  recipe_components             ProductionRecipeLine[]
+  recipe_import_groups          ProductionRecipeImportGroup[]
+  stock_balances                ItemStockBalance[]
+  stock_movements               ItemStockMovement[]
+  stock_condition_documents     ItemStockConditionDocument[]
+  stock_outlet_return_lines     ItemStockOutletReturnLine[]
+  stock_disposal_lines          ItemStockDisposalLine[]
+  stock_sales_import_lines      ItemStockSalesImportLine[]
+  stock_transfer_items          StockTransferItem[]
+  stock_opname_items            StockOpnameItem[]
   // Prisma needs @@unique([item_id, item_type]) for a 1:1 composite relation. The DB holds one row per item through the unique on item_id, so this side is a list.
-  forecast_params           FinishGoodForecastParam[]
-  forecasts                 Forecast[]
-  fg_safety_stocks          FGSafetyStock[]
+  forecast_params               FinishGoodForecastParam[]
+  forecasts                     Forecast[]
+  fg_safety_stocks              FGSafetyStock[]
   // S3b-1: RM planning rows keyed by item (docs/modules/forecast/rm-items/data.md).
   rm_work_orders                RMWorkOrder[]
   rm_work_order_changes         RMWorkOrderChange[]
@@ -4568,14 +4603,14 @@ model ItemStockBalance {
   item_id         String
   item_type       ItemType
   warehouse_id    String?
-  outlet_id      String?
+  outlet_id       String?
   stock_condition StockCondition
   qty             Decimal        @default(0) @db.Decimal(18, 2)
   reserved_qty    Decimal        @default(0) @db.Decimal(18, 2)
   created_at      DateTime       @default(now())
   updated_at      DateTime       @updatedAt
 
-  item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  item      Item       @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
   warehouse Warehouse? @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
   outlet    Outlet?    @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
@@ -4597,37 +4632,37 @@ model ItemStockBalance {
 // S7f (ADR 0028): outlet_id is the second location kind. The T6 migration made warehouse_id nullable
 // and adds the CHECKs item_stock_movements_{one_location,outlet_condition}_check, hand-written SQL (D13).
 model ItemStockMovement {
-  id                Int            @id @default(autoincrement())
-  item_id           String
-  item_type         ItemType
-  warehouse_id      String?
-  outlet_id        String?
-  stock_condition   StockCondition
-  movement_type     MovementType
-  qty               Decimal        @db.Decimal(18, 2)
-  qty_before        Decimal        @db.Decimal(18, 2)
-  qty_after         Decimal        @db.Decimal(18, 2)
-  reason            String         @db.VarChar(500)
+  id                    Int            @id @default(autoincrement())
+  item_id               String
+  item_type             ItemType
+  warehouse_id          String?
+  outlet_id             String?
+  stock_condition       StockCondition
+  movement_type         MovementType
+  qty                   Decimal        @db.Decimal(18, 2)
+  qty_before            Decimal        @db.Decimal(18, 2)
+  qty_after             Decimal        @db.Decimal(18, 2)
+  reason                String         @db.VarChar(500)
   // The actor email, like StockMovement.created_by.
-  actor             String         @db.VarChar(100)
-  posting_group_id  String         @db.Uuid
-  condition_document_id String?    @db.Uuid
-  stock_transfer_id String?        @db.Uuid
-  stock_opname_id   String?        @db.Uuid
-  outlet_return_id  String?        @db.Uuid
-  disposal_id       String?        @db.Uuid
+  actor                 String         @db.VarChar(100)
+  posting_group_id      String         @db.Uuid
+  condition_document_id String?        @db.Uuid
+  stock_transfer_id     String?        @db.Uuid
+  stock_opname_id       String?        @db.Uuid
+  outlet_return_id      String?        @db.Uuid
+  disposal_id           String?        @db.Uuid
   // S7g: set by every movement of a sales import post or cancel. CHECKs item_stock_movements_one_document_check (changed)
   // and item_stock_movements_sales_import_check are hand-written SQL in the S7g migration (D13).
-  sales_import_id   String?        @db.Uuid
-  idempotency_scope String?        @db.VarChar(64)
-  idempotency_key   String?        @db.Uuid
-  request_hash      String?        @db.VarChar(64)
+  sales_import_id       String?        @db.Uuid
+  idempotency_scope     String?        @db.VarChar(64)
+  idempotency_key       String?        @db.Uuid
+  request_hash          String?        @db.VarChar(64)
   // Posting time on the server. clock_timestamp() is the insert time, not the transaction start (item-stock-live/data.md).
-  created_at        DateTime       @default(dbgenerated("(clock_timestamp() AT TIME ZONE 'UTC'::text)"))
+  created_at            DateTime       @default(dbgenerated("(clock_timestamp() AT TIME ZONE 'UTC'::text)"))
 
-  item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  warehouse Warehouse? @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
-  outlet    Outlet?    @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  item               Item                        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse          Warehouse?                  @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  outlet             Outlet?                     @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   condition_document ItemStockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   stock_transfer     StockTransfer?              @relation(fields: [stock_transfer_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   stock_opname       StockOpname?                @relation(fields: [stock_opname_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -4679,7 +4714,7 @@ model ItemStockConditionDocument {
   item_type         ItemType
   warehouse_id      String?
   outlet_id         String?
-  from_condition   StockCondition
+  from_condition    StockCondition
   to_condition      StockCondition
   qty               Decimal                    @db.Decimal(18, 2)
   occurred_on       DateTime                   @db.Date
@@ -4693,11 +4728,11 @@ model ItemStockConditionDocument {
   created_at        DateTime                   @default(now())
   updated_at        DateTime                   @updatedAt
 
-  item        Item                           @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  warehouse   Warehouse?                     @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
-  outlet      Outlet?                        @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  reversal_of ItemStockConditionDocument?    @relation("ItemStockConditionDocumentReversal", fields: [reversal_of_id], references: [id], onDelete: Restrict)
-  reversed_by ItemStockConditionDocument?    @relation("ItemStockConditionDocumentReversal")
+  item        Item                          @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse   Warehouse?                    @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  outlet      Outlet?                       @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal_of ItemStockConditionDocument?   @relation("ItemStockConditionDocumentReversal", fields: [reversal_of_id], references: [id], onDelete: Restrict)
+  reversed_by ItemStockConditionDocument?   @relation("ItemStockConditionDocumentReversal")
   movements   ItemStockMovement[]
   attachments ItemStockDocumentAttachment[]
 
@@ -4715,20 +4750,20 @@ model ItemStockConditionDocument {
 // File on a condition document, an outlet return receipt, or a disposal (item-stock data.md, S7b and S7e). Never deleted. CHECK item_stock_da_one_parent_check (migration 2) needs exactly one parent.
 // CHECKs item_stock_da_{size,mime,title}_check are hand-written SQL in the migration (D13).
 model ItemStockDocumentAttachment {
-  id              String   @id @default(uuid()) @db.Uuid
-  slug            String   @unique @db.VarChar(255)
-  document_id     String?  @db.Uuid
-  outlet_return_id String? @db.Uuid
-  disposal_id     String?  @db.Uuid
-  title           String   @db.VarChar(120)
-  file_key        String   @unique @db.VarChar(255)
-  original_name   String   @db.VarChar(255)
-  mime_type       String   @db.VarChar(100)
-  size_bytes      Int
-  uploaded_by     String   @db.VarChar(100)
-  idempotency_key String   @db.Uuid
-  request_hash    String   @db.VarChar(64)
-  created_at      DateTime @default(now())
+  id               String   @id @default(uuid()) @db.Uuid
+  slug             String   @unique @db.VarChar(255)
+  document_id      String?  @db.Uuid
+  outlet_return_id String?  @db.Uuid
+  disposal_id      String?  @db.Uuid
+  title            String   @db.VarChar(120)
+  file_key         String   @unique @db.VarChar(255)
+  original_name    String   @db.VarChar(255)
+  mime_type        String   @db.VarChar(100)
+  size_bytes       Int
+  uploaded_by      String   @db.VarChar(100)
+  idempotency_key  String   @db.Uuid
+  request_hash     String   @db.VarChar(64)
+  created_at       DateTime @default(now())
 
   document      ItemStockConditionDocument? @relation(fields: [document_id], references: [id], onDelete: Restrict)
   outlet_return ItemStockOutletReturn?      @relation(fields: [outlet_return_id], references: [id], onDelete: Restrict)

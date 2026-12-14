@@ -5,6 +5,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import {
+    ResponsePurchaseTrackingBatchSchema,
     ResponsePurchaseTrackingChangeListSchema,
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingListSchema,
@@ -770,5 +771,64 @@ describe("AC13, BR9: Tandai Tiba has no endpoint", () => {
         const arrivalRoutes = app.routes.filter((route) => route.path.endsWith("/arrival"));
 
         expect(arrivalRoutes).toEqual([]);
+    });
+});
+
+describe("production batches: POST, PUT, DELETE /:poSlug/items/:poItemSlug/batches (PB-AC1, PB-AC10, PB-AC11, PB-AC18)", () => {
+    afterEach(async () => {
+        await prisma.purchaseTrackingProductionBatch.deleteMany();
+    });
+    const batchPath = (po: TrackingPoFixture, batchSlug?: string) => `/${po.po_slug}/items/${po.po_item_slugs[0]}/batches${batchSlug ? `/${batchSlug}` : ""}`;
+    const batchBody = (over: Record<string, unknown> = {}) => ({ idempotency_key: key(), quantity: 600, production_days: 7, ...over });
+
+    test("401 without a token, 403 for a reader and for a PO read only user, 404 for a PO outside the category", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const importPo = await seedTrackingPo({ quantities: [1000], category: "IMPORT" });
+        for (const [method, path] of [["POST", batchPath(po)], ["PUT", batchPath(po, "pbt-x")], ["DELETE", batchPath(po, "pbt-x")]] as const) {
+            expect((await app.request(`${BASE}${path}`, { method, headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(401);
+            expect((await send(tokens.reader, method, path, { idempotency_key: key(), quantity: 1, expected_revision: 1 })).status).toBe(403);
+            expect((await send(tokens.poOnly, method, path, { idempotency_key: key(), quantity: 1, expected_revision: 1 })).status).toBe(403);
+        }
+        expect((await send(tokens.localWriter, "POST", batchPath(importPo), batchBody())).status).toBe(404);
+    });
+
+    test("POST creates the batch (201, shared schema), PUT finishes it (200), a stale PUT is 409, DELETE of a finished batch is 422", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const created = await send(tokens.writer, "POST", batchPath(po), batchBody());
+        expect(created.status).toBe(201);
+        const batch = ResponsePurchaseTrackingBatchSchema.parse(await body(created));
+        expect(batch).toMatchObject({ batch_no: 1, quantity: 600, revision: 1 });
+        const finished = await send(tokens.writer, "PUT", batchPath(po, batch.slug), { idempotency_key: key(), expected_revision: 1, finished: true });
+        expect(finished.status).toBe(200);
+        expect(ResponsePurchaseTrackingBatchSchema.parse(await body(finished))).toMatchObject({ stage: "READY_TO_SHIP", revision: 2 });
+        const stale = await send(tokens.writer, "PUT", batchPath(po, batch.slug), { idempotency_key: key(), expected_revision: 1, blocker_note: "Lain" });
+        expect(stale.status).toBe(409);
+        expect((await errorBody(stale)).code).toBe("STALE_VERSION");
+        expect((await send(tokens.writer, "DELETE", batchPath(po, batch.slug), { idempotency_key: key(), expected_revision: 2 })).status).toBe(422);
+    });
+
+    test("DELETE removes an unfinished batch; the detail then shows no batch and the full unallocated quantity", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const batch = ResponsePurchaseTrackingBatchSchema.parse(await body(await send(tokens.writer, "POST", batchPath(po), batchBody())));
+        const removed = await send(tokens.writer, "DELETE", batchPath(po, batch.slug), { idempotency_key: key(), expected_revision: 1 });
+        expect(removed.status).toBe(200);
+        expect(await body(removed)).toEqual({ slug: batch.slug, batch_no: 1 });
+        const detail = ResponsePurchaseTrackingDetailSchema.parse(await body(await get(tokens.writer, `/${po.po_slug}`)));
+        expect(detail.items[0]).toMatchObject({ batches: [], unallocated_qty: 1000, finished_qty: 0 });
+    });
+
+    test("422 for a body with a date or a stage, a zero quantity, or a missing key; 404 for an unknown batch", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        for (const bad of [{ planned_start_date: "2026-12-14" }, { stage: "WAITING" }, { quantity: 0 }, { idempotency_key: undefined }]) {
+            expect((await send(tokens.writer, "POST", batchPath(po), batchBody(bad))).status).toBe(422);
+        }
+        expect((await send(tokens.writer, "PUT", batchPath(po, "pbt-unknown"), { idempotency_key: key(), expected_revision: 1 })).status).toBe(404);
+        expect((await send(tokens.writer, "DELETE", batchPath(po, "pbt-unknown"), { idempotency_key: key(), expected_revision: 1 })).status).toBe(404);
+    });
+
+    test("PB-AC2: a total above the net quantity is 422", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        expect((await send(tokens.writer, "POST", batchPath(po), batchBody({ quantity: 600 }))).status).toBe(201);
+        expect((await send(tokens.writer, "POST", batchPath(po), batchBody({ quantity: 401 }))).status).toBe(422);
     });
 });

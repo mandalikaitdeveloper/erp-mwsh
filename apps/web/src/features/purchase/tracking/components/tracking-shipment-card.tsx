@@ -57,7 +57,7 @@ export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOp
         <article aria-label={`Pengiriman ${name}`} className="flex flex-col gap-3 rounded-md border border-border p-4">
             <header className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex flex-col items-start gap-0.5">
-                    <span className="text-sm font-bold">{shipment.reference ?? "—"}</span>
+                    <span className="text-sm font-bold">{shipment.reference ?? "Tanpa referensi"}</span>
                     <span className="text-xs text-muted-foreground">{shipment.transport_method}</span>
                 </div>
                 <ShipmentStatus shipment={shipment} />

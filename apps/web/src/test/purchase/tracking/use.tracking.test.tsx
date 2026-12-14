@@ -17,6 +17,9 @@ const shipmentsMock = vi.fn();
 const shipmentMock = vi.fn();
 const changesMock = vi.fn();
 const setProductionMock = vi.fn();
+const createBatchMock = vi.fn();
+const setBatchMock = vi.fn();
+const deleteBatchMock = vi.fn();
 const createShipmentMock = vi.fn();
 const updateShipmentMock = vi.fn();
 const setRemarkMock = vi.fn();
@@ -32,6 +35,9 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     shipment: (...args: unknown[]) => shipmentMock(...args),
     changes: (...args: unknown[]) => changesMock(...args),
     setProduction: (...args: unknown[]) => setProductionMock(...args),
+    createBatch: (...args: unknown[]) => createBatchMock(...args),
+    setBatch: (...args: unknown[]) => setBatchMock(...args),
+    deleteBatch: (...args: unknown[]) => deleteBatchMock(...args),
     createShipment: (...args: unknown[]) => createShipmentMock(...args),
     updateShipment: (...args: unknown[]) => updateShipmentMock(...args),
     setRemark: (...args: unknown[]) => setRemarkMock(...args),
@@ -42,7 +48,9 @@ import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/trackin
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import {
-    useFormTrackingProduction,
+    useActionTrackingBatchDelete,
+    useFormTrackingBatchCreate,
+    useFormTrackingBatchUpdate,
     useFormTrackingRemark,
     useFormTrackingShipment,
     useRefreshTracking,
@@ -104,7 +112,7 @@ beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     store = createStore();
     store.set(currentUserAtom, user("a"));
-    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock, setRemarkMock, productionItemsMock, deliveriesMock]) mock.mockReset();
+    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createBatchMock, setBatchMock, deleteBatchMock, createShipmentMock, updateShipmentMock, setRemarkMock, productionItemsMock, deliveriesMock]) mock.mockReset();
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
@@ -709,121 +717,6 @@ describe("S3 feed hooks (BR28, AC34)", () => {
         expect(trackingAuthScopeFromStore(store)).not.toBe(scopeA);
         expect(queryClient.getQueryCache().findAll({ queryKey: ["purchase-tracking", scopeA, "production-items"] })).toHaveLength(1);
     });
-
-    test("a production save invalidates the production feed, which loads again (AC36)", async () => {
-        productionItemsMock.mockResolvedValue(feedPage(1, 1));
-        setProductionMock.mockResolvedValueOnce({ revision: 1 });
-        const feed = renderHook(() => useTrackingProductionFeed({}), { wrapper });
-        await waitFor(() => expect(feed.result.current.isSuccess).toBe(true));
-        const save = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(() => save.result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body: { expected_revision: 0, stage: "WAITING" as const } }));
-        await waitFor(() => expect(productionItemsMock).toHaveBeenCalledTimes(2));
-    });
-});
-
-describe("useFormTrackingProduction", () => {
-    const body ={ expected_revision: 0, stage: "WAITING" as const };
-    const vars = { poSlug: "po-a", poItemSlug: "item-a", body };
-
-    test("sends a lazily created key and invalidates all tracking queries on success", async () => {
-        const uuid = vi.spyOn(crypto, "randomUUID");
-        setProductionMock.mockResolvedValueOnce({ revision: 1 });
-        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        renderHook(() => useFormTrackingProduction(), { wrapper });
-        expect(uuid).not.toHaveBeenCalled();
-        await act(() => result.current.mutateAsync(vars));
-        expect(uuid).toHaveBeenCalledTimes(1);
-        expect(setProductionMock.mock.calls).toEqual([["po-a", "item-a", { ...body, idempotency_key: expect.stringMatching(KEY_PATTERN) }]]);
-        expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchaseTrackingKeys.all }));
-    });
-
-    test("does not create a key on re-render", () => {
-        const uuid = vi.spyOn(crypto, "randomUUID");
-        const { rerender } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        rerender();
-        rerender();
-        expect(uuid).not.toHaveBeenCalled();
-    });
-
-    test("reuses the key for a retry of the same payload after a network error", async () => {
-        setProductionMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
-        setProductionMock.mockResolvedValueOnce({ revision: 1 });
-        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
-        await act(() => result.current.mutateAsync(vars));
-        const keys = keysOf(setProductionMock, 2);
-        expect(keys).toHaveLength(2);
-        expect(keys[0]).toBe(keys[1]);
-    });
-
-    test("keeps the key after a failed save with unchanged input, and rotates it when the revision changes", async () => {
-        setProductionMock.mockRejectedValue(new ApiClientError(500, "Gagal"));
-        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
-        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
-        await act(async () => { await result.current.mutateAsync({ ...vars, body: { ...body, expected_revision: 1 } }).catch(() => undefined); });
-        const keys = keysOf(setProductionMock, 2);
-        expect(keys[0]).toBe(keys[1]);
-        expect(keys[2]).not.toBe(keys[1]);
-    });
-
-    test("uses a new key when the payload changes", async () => {
-        setProductionMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
-        setProductionMock.mockResolvedValueOnce({ revision: 1 });
-        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
-        await act(() => result.current.mutateAsync({ ...vars, body: { ...body, stage: "IN_PRODUCTION" } }));
-        const keys = keysOf(setProductionMock, 2);
-        expect(keys[0]).not.toBe(keys[1]);
-    });
-
-    test("renews the key after success", async () => {
-        setProductionMock.mockResolvedValue({ revision: 1 });
-        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(() => result.current.mutateAsync(vars));
-        await act(() => result.current.mutateAsync(vars));
-        const keys = keysOf(setProductionMock, 2);
-        expect(keys[0]).not.toBe(keys[1]);
-    });
-
-    test("renews the key after IDEMPOTENCY_CONFLICT", async () => {
-        setProductionMock.mockRejectedValueOnce(new ApiClientError(409, "Konflik", { success: false, code: "IDEMPOTENCY_CONFLICT" }));
-        setProductionMock.mockResolvedValueOnce({ revision: 1 });
-        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
-        await act(() => result.current.mutateAsync(vars));
-        const keys = keysOf(setProductionMock, 2);
-        expect(keys[0]).not.toBe(keys[1]);
-    });
-
-    test("keeps the cache untouched on STALE_VERSION so the attempted input stays on screen", async () => {
-        setProductionMock.mockRejectedValueOnce(new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" }));
-        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
-        expect(invalidate).not.toHaveBeenCalled();
-    });
-
-    test("an older command that finishes after a newer one started does not release the newer key", async () => {
-        let resolveA: (value: unknown) => void = () => undefined;
-        setProductionMock.mockImplementationOnce(() => new Promise((resolve) => { resolveA = resolve; }));
-        setProductionMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
-        setProductionMock.mockResolvedValueOnce({ revision: 2 });
-        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        const a = { ...vars, body: { ...body, stage: "WAITING" as const } };
-        const b = { ...vars, body: { ...body, stage: "IN_PRODUCTION" as const } };
-        let pendingA: Promise<unknown> = Promise.resolve();
-        act(() => { pendingA = result.current.mutateAsync(a).catch(() => undefined); });
-        await act(async () => { await result.current.mutateAsync(b).catch(() => undefined); });
-        await act(async () => { resolveA({ revision: 1 }); await pendingA; });
-        await act(() => result.current.mutateAsync(b));
-        const keys = keysOf(setProductionMock, 2);
-        expect(keys).toHaveLength(3);
-        expect(keys[0]).not.toBe(keys[1]);
-        // B was sent twice with the same payload: the retry keeps B's key although A succeeded in between.
-        expect(keys[2]).toBe(keys[1]);
-    });
 });
 
 describe("useFormTrackingShipment", () => {
@@ -1329,5 +1222,52 @@ describe("useFormTrackingRemark (BR21, AC28, AC29, FS12)", () => {
         expect(error).toMatchObject({ status: 403 });
         expect(result.current.status).not.toBe("uncertain");
         expect(invalidate).not.toHaveBeenCalled();
+    });
+});
+
+describe("production batch hooks (production batches plan)", () => {
+    const createVars = { poSlug: "po-a", poItemSlug: "item-a", body: { quantity: 600, production_days: 7 } };
+    const updateVars = { poSlug: "po-a", poItemSlug: "item-a", batchSlug: "pbt-a", body: { expected_revision: 2, finished: true } };
+    const deleteVars = { poSlug: "po-a", poItemSlug: "item-a", batchSlug: "pbt-a", body: { expected_revision: 2 } };
+
+    test("useFormTrackingBatchCreate sends a lazily created key and invalidates all tracking queries on success", async () => {
+        const uuid = vi.spyOn(crypto, "randomUUID");
+        createBatchMock.mockResolvedValueOnce({ slug: "pbt-a" });
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useFormTrackingBatchCreate(), { wrapper });
+        expect(uuid).not.toHaveBeenCalled();
+        await act(() => result.current.mutateAsync(createVars));
+        expect(createBatchMock.mock.calls).toEqual([["po-a", "item-a", { ...createVars.body, idempotency_key: expect.stringMatching(KEY_PATTERN) }]]);
+        expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchaseTrackingKeys.all }));
+    });
+
+    test("useFormTrackingBatchUpdate reuses the key for a retry of the same payload and renews it after success (PB-AC10)", async () => {
+        setBatchMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
+        setBatchMock.mockResolvedValue({ slug: "pbt-a", revision: 3 });
+        const { result } = renderHook(() => useFormTrackingBatchUpdate(), { wrapper });
+        await act(async () => { await result.current.mutateAsync(updateVars).catch(() => undefined); });
+        await act(() => result.current.mutateAsync(updateVars));
+        await act(() => result.current.mutateAsync(updateVars));
+        const keys = setBatchMock.mock.calls.map((call) => (call[3] as { idempotency_key: string }).idempotency_key);
+        expect(keys[0]).toBe(keys[1]);
+        expect(keys[2]).not.toBe(keys[1]);
+        expect(setBatchMock.mock.calls[0]?.slice(0, 3)).toEqual(["po-a", "item-a", "pbt-a"]);
+    });
+
+    test("useFormTrackingBatchUpdate keeps the cache untouched on STALE_VERSION", async () => {
+        setBatchMock.mockRejectedValueOnce(new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" }));
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useFormTrackingBatchUpdate(), { wrapper });
+        await act(async () => { await result.current.mutateAsync(updateVars).catch(() => undefined); });
+        expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    test("useActionTrackingBatchDelete sends the key and the revision, and invalidates tracking on success", async () => {
+        deleteBatchMock.mockResolvedValueOnce({ slug: "pbt-a", batch_no: 2 });
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useActionTrackingBatchDelete(), { wrapper });
+        await act(() => result.current.mutateAsync(deleteVars));
+        expect(deleteBatchMock.mock.calls).toEqual([["po-a", "item-a", "pbt-a", { expected_revision: 2, idempotency_key: expect.stringMatching(KEY_PATTERN) }]]);
+        expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchaseTrackingKeys.all }));
     });
 });

@@ -1,0 +1,10 @@
+# CODE review round 1: production batches (Codex gpt-6-luna medium, slices be and fe)
+
+Reviewed commit 1f9e46d40 plus the security evidence. Both slices: REVISE. Raw outputs: /tmp/purchase-production-batch/out-code-be-r1.md and out-code-fe-r1.md
+
+## Dispositions
+
+- **BE F1 (medium, S11): a no-op batch save writes no journal row, so its key can be reused with another payload.** Rejected. This is the documented rule of the module: "A PUT or PATCH that changes no stored value returns the current resource. It keeps the revision and writes no change history row (BR21). It reserves no command key" (`docs/modules/purchase/tracking/api.md`). The batch update follows the production command it extends, and `tracking.batch.test.ts` ("a save that changes nothing ...") proves it. A key that reserved nothing cannot hide a committed write.
+- **FE F1 (medium, FS10, FS12, PB-BR10): after a lost answer the dialog stayed editable, so a changed quantity could send a second create under a new key.** Accepted. `TrackingBatchDialog` has an `uncertain` state for a lost answer, a server error, and a 4xx without a body (create, update, and delete). The fields, `Simpan`, and `Hapus Batch` lock; `Muat ulang` reads the item again and unlocks the form with the fresh unallocated quantity. Tests: `tracking-batch-dialog.test.tsx` → `uncertain answer`.
+- **FE F2 (low, accessibility): the production list dialog had no focus target.** Accepted. The row button is kept as `restoreFocusTo`.
+- **FE F3 (low, dead code after the dialog and status button were removed).** Accepted in part. Removed: `productionFormSchema`, `productionFormDefaults`, `productionFormToRequest`, `finishProductionRequest`, `productionStartDay`, `productionFieldForApiPath`, `useFormTrackingProduction`, and their tests (the batch hooks and form tests cover the same key and revision rules). Kept: `trackingService.setProduction`, the thin client of the legacy `PUT .../production` that the API keeps for older clients (PB-AC16); its exact-call service tests stay.

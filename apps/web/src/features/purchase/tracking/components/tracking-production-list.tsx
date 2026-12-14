@@ -17,14 +17,14 @@ import { TRACKING_ARRIVAL_TONE, TRACKING_CHECK_PRODUCTION_LABEL, TRACKING_STAGE_
 import { useTrackingDetail, useTrackingProductionFeed } from "../use.tracking";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingFeedState } from "./tracking-feed-state";
-import { TrackingProductionDialog } from "./tracking-production-dialog";
+import { TrackingBatchDialog } from "./tracking-batch-dialog";
 import { TrackingProductionTotals } from "./tracking-production-totals";
 
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 const EMPTY_CELL = "-";
 const RIGHT = { getCellClassName: () => "text-right tabular-nums", headerClassName: "text-right" } as const;
 
-type RowTarget = { poSlug: string; poItemSlug: string };
+type RowTarget = { poSlug: string; poItemSlug: string; opener: HTMLElement | null };
 
 type RowDialogProps = { target: RowTarget; onClose: () => void };
 
@@ -49,13 +49,26 @@ function TrackingProductionRowDialog({ target, onClose }: RowDialogProps) {
             </div>
         );
     }
+    // The list row has one action. An item with one batch (or none) opens its dialog here; with several batches the progress
+    // belongs to a batch, so the user goes to the detail (PB-AC16).
+    const batches = item.batches ?? [];
+    if (batches.length > 1) {
+        return (
+            <div role="alert" className="flex items-center gap-3 rounded-md border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
+                <span>Item ini punya lebih dari satu batch. Ubah progres lewat detail PO Tracking.</span>
+                <Button type="button" variant="outline" size="sm" onClick={onClose}>Tutup</Button>
+            </div>
+        );
+    }
     return (
-        <TrackingProductionDialog
+        <TrackingBatchDialog
             open
             onOpenChange={(open) => { if (!open) onClose(); }}
             poSlug={target.poSlug}
             item={item}
+            batch={batches[0] ?? null}
             liveItem={item}
+            restoreFocusTo={target.opener}
             capabilities={detail.capabilities}
             onReload={async (itemSlug) => {
                 const fresh = await query.refetch({ throwOnError: true });
@@ -157,7 +170,7 @@ export function TrackingProductionList({ search, filtered }: TrackingProductionL
                         const name = `${item.po.po_number ?? item.po.slug} ${trackingItemName(item)}`;
                         return (
                             <Can perm={TRACKING_WRITE}>
-                                <Button type="button" variant="outline" size="sm" aria-label={`Ubah Progres ${name}`} onClick={() => setEditing({ poSlug: item.po.slug, poItemSlug: item.po_item_slug })}>Ubah Progres</Button>
+                                <Button type="button" variant="outline" size="sm" aria-label={`Ubah Progres ${name}`} onClick={(event) => setEditing({ poSlug: item.po.slug, poItemSlug: item.po_item_slug, opener: event.currentTarget })}>Ubah Progres</Button>
                             </Can>
                         );
                     },

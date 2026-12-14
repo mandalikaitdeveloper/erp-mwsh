@@ -86,6 +86,7 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.qCIncoming.deleteMany({ where: { id: { in: incomingIds } } });
     await prisma.purchaseTrackingShipmentItem.deleteMany({ where: { po_id: inPos } });
     await prisma.purchaseTrackingShipment.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseTrackingProductionBatch.deleteMany({ where: { po_id: inPos } });
     await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: inPos } });
     // The remark row restricts its PO (L290).
     await prisma.purchaseTrackingPoRemark.deleteMany({ where: { po_id: inPos } });
@@ -323,8 +324,8 @@ export const seedProduction = async (
         production_days?: number | null;
         check_required?: boolean;
     } = {},
-) =>
-    prisma.purchaseTrackingProduction.create({
+) => {
+    const row = await prisma.purchaseTrackingProduction.create({
         data: {
             po_id: po.po_id,
             po_item_id: po.po_item_ids[index]!,
@@ -340,3 +341,20 @@ export const seedProduction = async (
             updated_by: "seed@test.local",
         },
     });
+    // Production batches (PB-BR3, PB-BR6): the summary row has one batch 1 of the whole net quantity, as the migration gives
+    // every legacy row. A fully cancelled item has none.
+    const item = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.po_item_ids[index]! }, select: { ordered_qty: true, cancelled_qty: true } });
+    const net = item.ordered_qty.minus(item.cancelled_qty);
+    if (net.greaterThan(0)) {
+        await prisma.purchaseTrackingProductionBatch.create({
+            data: {
+                slug: `pbt-${crypto.randomUUID()}`, po_id: po.po_id, po_item_id: po.po_item_ids[index]!, batch_no: 1, quantity: net,
+                stage: row.stage, planned_start_date: row.planned_start_date, planned_finish_date: row.planned_finish_date,
+                actual_start_date: row.actual_start_date, actual_finish_date: row.actual_finish_date, production_days: row.production_days,
+                check_required: row.check_required, blocker_note: row.blocker_note, revision: row.revision,
+                created_by: "seed@test.local", updated_by: "seed@test.local",
+            },
+        });
+    }
+    return row;
+};

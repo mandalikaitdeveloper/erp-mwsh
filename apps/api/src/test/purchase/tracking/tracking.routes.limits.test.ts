@@ -236,7 +236,7 @@ describe("request log omits tracking mutation bodies (S03)", () => {
 });
 
 describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
-    test("the application exposes exactly the twelve documented tracking routes and no export or report route on any method", () => {
+    test("the application exposes exactly the fifteen documented tracking routes and no export or report route on any method", () => {
         // Hono lists one entry per handler of a route (guards, validators, handler); the set is the distinct routes.
         const entries = app.routes
             .filter((route) => route.path.startsWith("/api/app/purchase/tracking"))
@@ -248,6 +248,7 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
         const tracking = [...new Set(entries.filter((entry) => !EXPECTED_MIDDLEWARE.includes(entry)))].sort();
 
         expect(tracking).toEqual([
+            "DELETE /:poSlug/items/:poItemSlug/batches/:batchSlug",
             "GET /",
             "GET /:poSlug",
             "GET /:poSlug/changes",
@@ -258,7 +259,9 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
             "GET /production-items",
             "PATCH /:poSlug/remark",
             "PATCH /:poSlug/shipments/:shipmentSlug",
+            "POST /:poSlug/items/:poItemSlug/batches",
             "POST /:poSlug/shipments",
+            "PUT /:poSlug/items/:poItemSlug/batches/:batchSlug",
             "PUT /:poSlug/items/:poItemSlug/production",
         ]);
         // The menu and the absence of an export action are frontend behavior and stay with the FE track.
@@ -275,12 +278,12 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
 });
 
 describe("route registration structure (BSEC001)", () => {
-    test("each of the twelve registrations names its own guards; writes order read, write, limit, then validation (a shipment save: param, upload guard, limit)", async () => {
+    test("each of the fifteen registrations names its own guards; writes order read, write, limit, then validation (a shipment save: param, upload guard, limit)", async () => {
         const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.route.ts", import.meta.url)).text();
         const chain = source.slice(source.indexOf("new Hono<"));
-        const registrations = chain.split(/\n\s*\.(?=(?:get|put|post|patch)\()/).slice(1);
+        const registrations = chain.split(/\n\s*\.(?=(?:get|put|post|patch|delete)\()/).slice(1);
 
-        expect(registrations).toHaveLength(12);
+        expect(registrations).toHaveLength(15);
         for (const registration of registrations) {
             const method = registration.slice(0, registration.indexOf("("));
             // The destination lookup is gated by the keys of a save with documents, not the tracking read key (BR12, AC29).

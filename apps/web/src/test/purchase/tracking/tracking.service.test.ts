@@ -4,7 +4,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeo
 
 import { ApiClientError, apiFetch } from "@/lib/api";
 import * as trackingService from "@/features/purchase/tracking/tracking.service";
-import { KEY, change, deliveryList, detail, production, productionItemList, row, shipment } from "./fixtures";
+import { KEY, batch, change, deliveryList, detail, production, productionItemList, row, shipment } from "./fixtures";
 
 const apiFetchMock = apiFetch as Mock<typeof apiFetch>;
 const calls = () => apiFetchMock.mock.calls;
@@ -168,6 +168,37 @@ describe("tracking.service writes", () => {
         const result = await trackingService.setProduction("po-a", "item-a", body);
         expect(calls()).toEqual([["/purchase/tracking/po-a/items/item-a/production", { method: "PUT", json: body }]]);
         expect(result.revision).toBe(3);
+    });
+
+    test("createBatch POSTs the batch body and returns the batch (production batches)", async () => {
+        apiFetchMock.mockResolvedValueOnce(batch({ revision: 1 }));
+        const body = { idempotency_key: KEY, quantity: 600, production_days: 7 };
+        const result = await trackingService.createBatch("po-a", "item-a", body);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/items/item-a/batches", { method: "POST", json: body }]]);
+        expect(result).toMatchObject({ slug: "pbt-a", batch_no: 1, quantity: 600 });
+    });
+
+    test("setBatch PUTs to the batch path with the revision and the finished flag", async () => {
+        apiFetchMock.mockResolvedValueOnce(batch({ revision: 3, stage: "READY_TO_SHIP", actual_finish_date: "2026-12-20T00:00:00.000Z" }));
+        const body = { idempotency_key: KEY, expected_revision: 2, finished: true };
+        const result = await trackingService.setBatch("po-a", "item-a", "pbt-a", body);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/items/item-a/batches/pbt-a", { method: "PUT", json: body }]]);
+        expect(result).toMatchObject({ revision: 3, stage: "READY_TO_SHIP" });
+        expect(result.actual_finish_date).toBeInstanceOf(Date);
+    });
+
+    test("deleteBatch sends DELETE with a JSON body and returns the removed batch", async () => {
+        apiFetchMock.mockResolvedValueOnce({ slug: "pbt-a", batch_no: 2 });
+        const body = { idempotency_key: KEY, expected_revision: 2 };
+        const result = await trackingService.deleteBatch("po-a", "item-a", "pbt-a", body);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/items/item-a/batches/pbt-a", { method: "DELETE", json: body }]]);
+        expect(result).toEqual({ slug: "pbt-a", batch_no: 2 });
+    });
+
+    test("the batch writes encode the slugs and map an invalid response to the generic error", async () => {
+        apiFetchMock.mockResolvedValueOnce({ unexpected: true });
+        await expect(trackingService.createBatch("po/a", "item b", { idempotency_key: KEY, quantity: 1 })).rejects.toMatchObject({ status: 500 });
+        expect(calls()[0]?.[0]).toBe("/purchase/tracking/po%2Fa/items/item%20b/batches");
     });
 
     const file = (name: string) => new File(["x"], name, { type: "application/pdf" });

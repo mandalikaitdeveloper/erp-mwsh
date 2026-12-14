@@ -28,6 +28,7 @@ const cleanup = async (): Promise<void> => {
     if (supplier) {
         const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier_id: supplier.id }, select: { id: true } })).map((row) => row.id);
         await prisma.purchaseTrackingChange.deleteMany({ where: { po_id: { in: poIds } } });
+        await prisma.purchaseTrackingProductionBatch.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: { in: poIds } } });
     }
     await cleanupPaymentFixtures(PREFIX);
@@ -132,6 +133,7 @@ describe("first payment starts production (BR15, BR16)", () => {
 
             expect((await productionOf(RM_A))?.production_days).toBe(20);
         } finally {
+            await prisma.purchaseTrackingProductionBatch.deleteMany({ where: { po: { supplier_id: otherSupplier.id } } });
             await prisma.purchaseTrackingProduction.deleteMany({ where: { po: { supplier_id: otherSupplier.id } } });
             await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: otherSupplier.id } } });
             await prisma.purchaseOrder.deleteMany({ where: { supplier_id: otherSupplier.id } });
@@ -371,6 +373,7 @@ describe("first payment starts production (BR15, BR16)", () => {
 
         const one = await countReads([RM_A]);
         await prisma.purchaseTrackingChange.deleteMany({ where: { po_id: po.id } });
+        await prisma.purchaseTrackingProductionBatch.deleteMany({ where: { po_id: po.id } });
         await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: po.id } });
         await addItem(RM_B);
         await addItem(RM_C);
