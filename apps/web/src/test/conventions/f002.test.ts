@@ -62,8 +62,8 @@ test("F002: a stale baseline entry fails when the hook no longer exists", () => 
     expect(v[0]!.message).toContain("Stale");
 });
 
-test("F002: the real baseline holds the 21 QC wrapper hooks and the 24 direct hooks, and is registered", () => {
-    expect(F002_BASELINE.size).toBe(45);
+test("F002: the real baseline holds the 12 QC wrapper hooks and the 24 direct hooks, and is registered", () => {
+    expect(F002_BASELINE.size).toBe(36);
     expect(rules).toContain(f002);
 });
 

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
@@ -9,6 +10,7 @@ import { TRACKING_WRITE } from "../tracking-access";
 import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import { canShipItem } from "../tracking-form.schema";
 import { trackingItemEquivalent, trackingItemName, trackingItemSku } from "../tracking-item-display";
+import { deliveryDetailSearchForItem } from "../tracking-search";
 import { arrivalOfDates, formatTrackingDate, formatTrackingQuantity } from "../tracking-format";
 import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TrackingDataTable } from "./tracking-data-table";
@@ -53,22 +55,32 @@ function ProductionCell({ item }: ProductionCellProps) {
 
 export type TrackingItemsTableProps = {
     detail: ResponsePurchaseTrackingDetailDTO;
+    /** `production` is the PO Tracking page (progress edit, `PO Delivery` link); `delivery` is the PO Delivery page (`Kirim`). */
+    view: "production" | "delivery";
     /** Tracking write grant and a writable PO state (`useTrackingWriteAccess`). */
     writable: boolean;
-    /** `opener` is the button that was used: the dialog returns focus to it when it closes. */
-    onEditProduction: (item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => void;
-    /** BR38: opens the shipment sheet for one item. Missing while a shipment save is pending: no `Kirim` shows. */
+    /** `opener` is the button that was used: the dialog returns focus to it when it closes. Only the `production` view uses it. */
+    onEditProduction?: (item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => void;
+    /** BR38: opens the shipment sheet for one item. Missing while a shipment save is pending: no `Kirim` shows. Only the `delivery` view uses it. */
     onShip?: (item: ResponsePurchaseTrackingItemDTO) => void;
+    /** The user may send a shipment (write grant and document keys): the `PO Delivery` link then opens the form of that item. */
+    canShip?: boolean;
 };
 
-/** PO items: name and code, ordered quantity, one progress bar, and supplier production. Production stays visible when shipment data is unavailable. */
-export function TrackingItemsTable({ detail, writable, onEditProduction, onShip }: TrackingItemsTableProps) {
+/**
+ * PO items: SKU and name, ordered quantity with its item-unit equivalent, one progress bar, then the action of the page. PO Tracking edits the
+ * supplier production and leads each item to PO Delivery; PO Delivery sends the shipment. Production stays visible
+ * when shipment data is unavailable.
+ */
+export function TrackingItemsTable({ detail, view, writable, onEditProduction, onShip, canShip = false }: TrackingItemsTableProps) {
     const mode = detail.capabilities.mode;
     const columns = useMemo<ColumnDef<ResponsePurchaseTrackingItemDTO>[]>(() => {
         // An active PO takes a first progress record. A completed PO only corrects a record that exists.
         const canEditItem = (item: ResponsePurchaseTrackingItemDTO): boolean =>
             writable && (mode === "EDIT" || (mode === "CORRECTION" && item.production !== null));
-        return [
+        // BR38: the shipment form opens for an item that may be shipped, in an editable PO, by a user who may send.
+        const canOpenShipment = (item: ResponsePurchaseTrackingItemDTO): boolean => writable && canShip && mode === "EDIT" && canShipItem(item);
+        const base: ColumnDef<ResponsePurchaseTrackingItemDTO>[] = [
             { id: "sku", header: "SKU", cell: ({ row }) => <span className="font-mono text-sm font-bold">{trackingItemSku(row.original)}</span> },
             {
                 id: "item",
@@ -93,36 +105,65 @@ export function TrackingItemsTable({ detail, writable, onEditProduction, onShip 
                 ),
             },
             { id: "progress", header: "Progres", cell: ({ row }) => <TrackingProgressBar item={row.original} /> },
+        ];
+        if (view === "delivery") {
+            return [
+                ...base,
+                {
+                    id: "shipment",
+                    header: "Pengiriman",
+                    cell: ({ row }) =>
+                        onShip && canOpenShipment(row.original) ? (
+                            <Can perm={TRACKING_WRITE}>
+                                <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" aria-label={`Kirim ${trackingItemName(row.original)}`} onClick={() => onShip(row.original)}>
+                                    Kirim
+                                </Button>
+                            </Can>
+                        ) : null,
+                },
+            ];
+        }
+        return [
+            ...base,
             {
                 id: "production",
                 header: "Produksi Supplier",
                 cell: ({ row }) => (
                     <div className="flex items-start gap-2">
                         <ProductionCell item={row.original} />
-                        {canEditItem(row.original) && (
+                        {onEditProduction && canEditItem(row.original) && (
                             <Can perm={TRACKING_WRITE}>
                                 <TrackingIconButton label={`Ubah progres ${trackingItemName(row.original)}`} className="size-7 shrink-0" onClick={(event) => onEditProduction(row.original, event.currentTarget)}>
                                     <Pencil className="size-3.5" />
                                 </TrackingIconButton>
                             </Can>
                         )}
-                        {onShip && writable && mode === "EDIT" && canShipItem(row.original) && (
-                            <Can perm={TRACKING_WRITE}>
-                                <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" aria-label={`Kirim ${trackingItemName(row.original)}`} onClick={() => onShip(row.original)}>
-                                    Kirim
-                                </Button>
-                            </Can>
-                        )}
                     </div>
                 ),
             },
+            {
+                id: "delivery",
+                header: "Pengiriman",
+                cell: ({ row }) => (
+                    <Button asChild variant="outline" size="sm" className="h-7 shrink-0">
+                        <Link
+                            to="/purchase/delivery/$poSlug"
+                            params={{ poSlug: detail.slug }}
+                            search={deliveryDetailSearchForItem(canOpenShipment(row.original) ? row.original.slug : undefined, detail.category)}
+                            aria-label={`PO Delivery ${trackingItemName(row.original)}`}
+                        >
+                            PO Delivery
+                        </Link>
+                    </Button>
+                ),
+            },
         ];
-    }, [writable, mode, onEditProduction, onShip]);
+    }, [view, writable, canShip, mode, detail.slug, detail.category, onEditProduction, onShip]);
     return (
         <Card className="rounded-md border-border shadow-none">
             <CardHeader><h2 className="text-sm font-bold text-foreground">Item PO</h2></CardHeader>
             <CardContent>
-                <TrackingDataTable tableId="purchase-tracking-items" columns={columns} data={detail.items} getRowId={(row) => row.slug} />
+                <TrackingDataTable tableId={view === "delivery" ? "purchase-delivery-items" : "purchase-tracking-items"} columns={columns} data={detail.items} getRowId={(row) => row.slug} />
             </CardContent>
         </Card>
     );

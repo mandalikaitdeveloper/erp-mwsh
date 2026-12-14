@@ -95,7 +95,7 @@ describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
 
 describe("renderDocumentPrintHtml (document print: metadata, items, watermark, signatures)", () => {
     const base = {
-        title: "Dokumen Penyerahan QC",
+        title: "Dokumen QC",
         documentNumber: "QCH-2026-0001",
         revision: 2,
         status: "Menunggu Kepala QC",

@@ -24,7 +24,7 @@ const CATALOG = {
     restore: { key: "supplier:restore", description: "Restore supplier dari trash" },
   },
   qc: {
-    handoverApproveQc: { key: "qc:handover:approve-qc", description: "Approval tahap Kepala QC", group: "QC — Penyerahan RM" },
+    incomingDecide: { key: "qc:incoming:decide", description: "Tetapkan jumlah GOOD dan REJECT lot", group: "QC — Incoming" },
   },
   // ...
 } as const;

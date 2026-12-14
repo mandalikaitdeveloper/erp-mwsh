@@ -1,6 +1,6 @@
 # QC — Handover to FG (Kertas Tester)
 
-Status: implemented ([2026-10-22-kt-receive-to-fg](../../../plans/2026-10-22-kt-receive-to-fg.md))
+Status: removed 2026-12-14 ([plan](../../../plans/2026-12-14-remove-qc-handover.md)); first implemented by [2026-10-22-kt-receive-to-fg](../../../plans/2026-10-22-kt-receive-to-fg.md). The handover code is gone; the forecast rules BR9 to BR12 ("Di QC") and the Kertas Tester pairing stay in force.
 Owner modules: purchase `apps/api/src/modules/application/purchase/po/`, qc `apps/api/src/modules/application/qc/handover/`, forecast `apps/api/src/modules/application/forecast/rm/`; contracts in `packages/shared/src/{purchase/po,qc/handover,forecast/rm}/`; web `apps/web/src/features/{purchase/po,qc/handover,forecast/rm}/`
 Related: [Kertas Tester anchor groups](../../forecast/anchor-group/README.md) (BR8)
 
@@ -102,3 +102,13 @@ Out of scope:
 ## Open questions
 
 - ASSUMPTION: FG received through a handover counts in the FG forecast opening stock at once (no location filter today). — owner: user
+
+## Change 2026-12-14 (implemented: [remove the QC handover](../../../plans/2026-12-14-remove-qc-handover.md))
+
+The QC handover (Penyerahan RM) is removed, including the handover to an FG warehouse described above. The user said it is no longer used.
+
+- Removed: the routes `/api/app/qc/handover/*`, the service, the shared contract `packages/shared/src/qc/handover/`, the web feature and routes, the permission keys `qc:handover:*`, and the sidebar entry. BR1 to BR12 of this document no longer apply to code.
+- Kept: the Kertas Tester pairing `resolvePairedFgs` (BR2). It moves from `qc/handover/internal/` to `qc/internal/`. `Terima Fisik` uses it to post FG GOOD on the FG destination (`qc/internal/direct-stock.shared.ts`), so a Kertas Tester is received by the normal rule.
+- Kept dormant (no migration of the schema): `QCHandover`, `QCHandoverItem`, `QCLot.handed_over_qty`, `qc_audit_events.handover_id`, and the handover enums in `schema.prisma`. A later change drops them after the production check.
+- Data change: one data-only migration removes the keys `qc:handover:*` from `roles.permissions`. The role save refuses a key that is not in the registry (`role.service.ts:56-64`), so a stale key would block the save of that role.
+- Rollout note for the deploy owner: before the deploy, check that production has no handover in a state other than `RECEIVED`, `REJECTED`, `CANCELLED`, or `REVERSED`, and no GOOD lot waiting in a QC warehouse. That stock has no exit path after the removal.

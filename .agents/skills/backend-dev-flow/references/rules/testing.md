@@ -174,7 +174,7 @@ says the abuse and the expected refusal.
 | Quantity `0` or `-5` | `"rejects a zero or negative quantity with 422"` (S12) |
 | Issue above the balance | `"issue above the balance returns STOCK_INSUFFICIENT and leaves stock unchanged"` (S12) |
 | Edit or delete a posted document | `"a posted reject document cannot be changed; reversal is the only path"` (S13) |
-| Creator approves own document | `"the creator cannot decide their own handover"` (S14) |
+| Creator approves own document | `"the QC decision maker cannot pick the follow-up of their own REJECT"` (S14) |
 | Retry with the same key and another payload | `"the same key with a different payload returns 409 IDEMPOTENCY_CONFLICT"` (S11) |
 | CSV cell `=HYPERLINK(...)` | `"report CSV prefixes formula cells with a quote"` (S18) |
 

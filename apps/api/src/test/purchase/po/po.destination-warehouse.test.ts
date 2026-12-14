@@ -6,7 +6,7 @@ import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
 
-// Purchase receipt flow BR7 (AC11): a PO has no destination warehouse. QC picks it at the handover; a sent slug is ignored (plan N5).
+// Purchase receipt flow BR7 (AC11): a PO has no destination warehouse. the shipment sets it; a sent slug is ignored (plan N5).
 const PREFIX = `PDW${Date.now().toString(36).slice(-6)}-`;
 const items = poItemFixture(PREFIX);
 let rmItem: PoItemRef;
@@ -99,7 +99,7 @@ describe("PO without destination warehouse (BR7, AC11)", () => {
         expect(replaced.destination_warehouse?.slug).toBe(fixture.standard);
     });
 
-    test("BR8 moved to the handover: a PO with two items still saves and submits without a destination", async () => {
+    test("BR8: a PO with two items still saves and submits without a destination", async () => {
         // The paired FG of a KT RM is an old-row concept (BR18, N8): an item line has no pair and the response sends none.
         const second = await items.createItem(`${PREFIX}RM2`);
         const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fixture.supplier } });

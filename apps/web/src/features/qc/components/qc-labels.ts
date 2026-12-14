@@ -4,7 +4,6 @@ import type {
   QCAttachmentDocumentTypeDTO,
   QCAuditEventTypeDTO,
   QCFullInspectionReasonDTO,
-  QCHandoverStatusDTO,
   QCIncomingCorrectionKindDTO,
   QCIncomingStatusDTO,
   QCIssueCorrectionKindDTO,
@@ -46,17 +45,6 @@ export const ISSUE_STATUS: Record<QCIssueStatusDTO, StatusLabel> = {
   PARTIALLY_RETURNED: { label: "Kembali Sebagian", tone: "warning" },
   RETURNED: { label: "Kembali", tone: "success" },
   SETTLED: { label: "Diselesaikan", tone: "success" },
-  REVERSED: { label: "Dibalik", tone: "destructive" },
-};
-
-export const HANDOVER_STATUS: Record<QCHandoverStatusDTO, StatusLabel> = {
-  DRAFT: { label: "Draft", tone: "neutral" },
-  PENDING_QC_APPROVAL: { label: "Menunggu Kepala QC", tone: "warning" },
-  PENDING_RM_APPROVAL: { label: "Menunggu Kepala Gudang RM", tone: "warning" },
-  APPROVED: { label: "Disetujui", tone: "info" },
-  RECEIVED: { label: "Diterima RM", tone: "success" },
-  REJECTED: { label: "Ditolak", tone: "destructive" },
-  CANCELLED: { label: "Dibatalkan", tone: "destructive" },
   REVERSED: { label: "Dibalik", tone: "destructive" },
 };
 

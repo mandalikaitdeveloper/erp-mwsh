@@ -90,7 +90,7 @@ const withLot = (counted: boolean, receiveCorrected = false): ResponseQCIncoming
         lots: [{
             slug: "lot-1", lot_code: "LOT-001", version: 2, supplier_batch: null, received_qty: 10, accepted_qty: 10,
             counted_at: counted ? "2026-10-17T11:00:00.000Z" : null, hold_qty: counted ? 10 : 0, good_qty: 0, reject_qty: 0,
-            allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
             counts: counted ? [{
                 slug: "count-1", matches_sj: false, expected_qty: 10, previous_qty: 10, actual_qty: 9, delta_qty: -1,
                 reason: "Hitung awal", occurred_on: "2026-10-17", created_by: "qc@example.com",
@@ -522,7 +522,7 @@ describe("IncomingDetailPage SJ before the receive (AC5)", () => {
     });
 });
 
-describe("Incoming detail navigation and handover", () => {
+describe("Incoming detail navigation", () => {
     it.each([true, false])("T23.7 Riwayat renders the decision snapshot (stored: %s)", (stored) => {
         incoming = withLot(true);
         const item = incoming.items![0]!;
@@ -628,47 +628,17 @@ describe("Incoming detail navigation and handover", () => {
         const link = screen.getByText("Kembali ke daftar Incoming").closest("a");
         expect(JSON.parse(link!.dataset.search!)).toEqual(query ?? QueryQCIncomingSchema.parse({}));
     });
-
-    it.each([[false, false], [true, false], [true, true]])("offers free GOOD according to the handover grants (read %s, write %s)", (read, write) => {
-        incoming = withLot(true);
-        const lot = incoming.items![0]!.lots[0]!;
-        Object.assign(lot, { hold_qty: 0, good_qty: 9, allocated_good_qty: 3, free_good_qty: 6 });
-        if (read) heldPermissions.add(PERMISSIONS.qc.handoverRead);
-        if (write) heldPermissions.add(PERMISSIONS.qc.handoverWrite);
-        renderDetail();
-        expect(screen.getByText("6 KG")).toBeDefined();
-        expect(Boolean(screen.queryByRole("button", { name: "Buat draft penyerahan" }))).toBe(read && write);
-        expect(Boolean(screen.queryByText("Lihat daftar penyerahan"))).toBe(read && !write);
-    });
 });
 
-describe("IncomingDetailPage Penyerahan RM by coverage rule (BR15)", () => {
-    // A received incoming with free GOOD and both handover grants: the only thing that decides the entry is the rule.
-    const withFreeGood = (coverage_rule: "LEGACY" | "COUNT" | "DIRECT"): ResponseQCIncomingDTO => {
-        const next = { ...withLot(true), coverage_rule };
-        Object.assign(next.items![0]!.lots[0]!, { hold_qty: 0, good_qty: 9, allocated_good_qty: 3, free_good_qty: 6 });
-        return next;
-    };
-    const grantHandover = () => {
-        heldPermissions.add(PERMISSIONS.qc.handoverRead);
-        heldPermissions.add(PERMISSIONS.qc.handoverWrite);
-    };
-
-    it("BR15: a DIRECT incoming shows no Penyerahan RM entry", () => {
-        incoming = withFreeGood("DIRECT");
-        grantHandover();
+describe("IncomingDetailPage has no handover entry (remove-qc-handover AC2)", () => {
+    // A received incoming with free GOOD: no coverage rule shows a Penyerahan RM card or its buttons any more.
+    it.each(["LEGACY", "COUNT", "DIRECT"] as const)("a %s incoming shows no Penyerahan ke gudang card", (coverage_rule) => {
+        incoming = { ...withLot(true), coverage_rule };
+        Object.assign(incoming.items![0]!.lots[0]!, { hold_qty: 0, good_qty: 9, allocated_good_qty: 3, free_good_qty: 6 });
         renderDetail();
         expect(screen.queryByText("Penyerahan ke gudang")).toBeNull();
         expect(screen.queryByRole("button", { name: "Buat draft penyerahan" })).toBeNull();
         expect(screen.queryByText("Lihat daftar penyerahan")).toBeNull();
-    });
-
-    it("BR15: an old COUNT incoming with free GOOD still shows the Penyerahan RM entry", () => {
-        incoming = withFreeGood("COUNT");
-        grantHandover();
-        renderDetail();
-        expect(screen.getByText("Penyerahan ke gudang")).toBeDefined();
-        expect(screen.getByRole("button", { name: "Buat draft penyerahan" })).toBeDefined();
     });
 });
 

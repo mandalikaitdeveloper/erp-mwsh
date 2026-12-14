@@ -3,24 +3,21 @@ import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { PackageCheck, RotateCcw } from "lucide-react";
 import { PURCHASE_TRACKING_DELIVERY_TAB, type ResponsePurchaseTrackingDeliveryDTO } from "@erp/shared/purchase/tracking/tracking.schema";
-import { PurchaseOrderCategory } from "@erp/shared/enums";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { usePageTitle } from "@/components/providers/page-title";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
+import { PurchaseOrderCategoryRadio } from "@/features/purchase/po/components/po-category-radio";
 import { formatNumber } from "@/lib/utils";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingNumericDate, formatTransitDays } from "../tracking-format";
-import { trackingDeliveryQuery, trackingDetailSearchFromDelivery, type TrackingDeliverySearch } from "../tracking-search";
+import { trackingDeliveryQuery, type TrackingDeliverySearch } from "../tracking-search";
 import { TRACKING_ARRIVAL_TONE, TRACKING_DELIVERY_STATUS, TRACKING_DELIVERY_TAB_LABELS, TRACKING_MISSING_ETA_LABEL, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
-import { useTrackingDeliveryFeed, useTrackingDeliveryTableState } from "../use.tracking";
+import { useTrackingCategories, useTrackingDeliveryFeed, useTrackingDeliveryTableState } from "../use.tracking";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingFeedState } from "./tracking-feed-state";
 
-const ALL = "ALL";
 const EMPTY_CELL = "-";
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 
@@ -38,13 +35,13 @@ function PunctualityCell({ row }: { row: ResponsePurchaseTrackingDeliveryDTO }) 
     return <span className="text-sm">{EMPTY_CELL}</span>;
 }
 
-// The PO number opens the tracking detail with the origin (this list, its tab and filters): the back button returns here.
+// The PO number opens the PO Delivery detail with this list (its tab and filters): the back button returns here.
 const columnsFor = (origin: TrackingDeliverySearch): ColumnDef<ResponsePurchaseTrackingDeliveryDTO>[] => [
     {
         id: "po_number",
         header: "Nomor PO",
         cell: ({ row }) => (
-            <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/tracking/$poSlug" params={{ poSlug: row.original.po.slug }} search={trackingDetailSearchFromDelivery(origin)}>
+            <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/delivery/$poSlug" params={{ poSlug: row.original.po.slug }} search={origin}>
                 {row.original.po.po_number ?? row.original.po.slug}
             </Link>
         ),
@@ -73,18 +70,21 @@ const columnsFor = (origin: TrackingDeliverySearch): ColumnDef<ResponsePurchaseT
 
 /**
  * PO Delivery (BR25): one row per shipment, tabs `Dalam Perjalanan` and `Semua`, loaded page by page (BR28). A list report
- * (DS-F02) without a primary action: the PO number opens the tracking detail, where the shipment is changed.
+ * (DS-F02) without a primary action: the PO number opens the PO Delivery detail, where the shipment is changed.
  */
 export function TrackingDeliveryList() {
     usePageTitle("PO Delivery");
     const table = useTrackingDeliveryTableState();
-    const search = table.query;
+    // One category at a time, like the PO list: the feed reads the category in use, not only the one in the URL.
+    const categories = useTrackingCategories(table.query.category);
+    const search = { ...table.query, category: categories.active };
     const feed = useTrackingDeliveryFeed(trackingDeliveryQuery(search));
     const rows = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data]);
     const total = feed.data?.pages[0]?.total ?? 0;
     const terminal = feed.isError && isTerminalTrackingError(feed.error);
     const columns = useMemo(() => columnsFor(search), [search]);
-    const filtered = Boolean(search.search || search.category || table.search);
+    // The category is a view, not a filter: Reset leaves it as it is.
+    const filtered = Boolean(search.search || table.search);
     const emptyText = filtered ? "Tidak ada pengiriman yang cocok dengan filter." : search.tab === "in_transit" ? "Tidak ada pengiriman dalam perjalanan." : "Belum ada pengiriman.";
 
     return (
@@ -96,6 +96,8 @@ export function TrackingDeliveryList() {
                     <p className="mt-1 text-sm text-muted-foreground">Pantau setiap pengiriman PO: tanggal kirim, ETA, kedatangan, dan keterlambatan.</p>
                 </div>
             </div>
+
+            <PurchaseOrderCategoryRadio category={categories.active} categories={categories.options} onCategoryChange={(category) => table.patch({ category })} />
 
             <Tabs value={search.tab} onValueChange={(next) => table.setTab(PURCHASE_TRACKING_DELIVERY_TAB.find((candidate) => candidate === next) ?? "in_transit")}>
                 <TabsList>
@@ -115,13 +117,6 @@ export function TrackingDeliveryList() {
                         className="h-9 bg-card text-xs sm:w-72"
                     />
                 </div>
-                <Select value={search.category ?? ALL} onValueChange={(value) => table.patch({ category: value === ALL ? undefined : PurchaseOrderCategory.find((item) => item === value) })}>
-                    <SelectTrigger aria-label="Kategori" className="h-9 w-full bg-card text-xs md:w-40"><SelectValue placeholder="Kategori" /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL}>Semua kategori</SelectItem>
-                        {PurchaseOrderCategory.map((category) => <SelectItem key={category} value={category}>{PURCHASE_ORDER_CATEGORY_LABELS[category]}</SelectItem>)}
-                    </SelectContent>
-                </Select>
                 {filtered && <Button variant="outline" className="h-9 text-xs" onClick={table.reset}><RotateCcw className="size-4" />Reset</Button>}
             </div>
 

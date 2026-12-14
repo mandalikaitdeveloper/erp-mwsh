@@ -2,20 +2,11 @@
 // `useForm*` or `useAction*` (F002, FD10).
 // Entry format: "<path under apps/web>#<hook name>". A stale entry fails the check: delete it when the
 // hook is renamed or removed. Never add a new entry; name a new hook `useForm*` or `useAction*`.
-// The first 21 entries are the QC hooks that wrap `useQCMutation`. The rest are the direct `useMutation` hooks
+// The first 12 entries are the QC hooks that wrap `useQCMutation` (9 handover hooks left with the handover, 2026-12-14). The rest are the direct `useMutation` hooks
 // (T8; the plan expected nine, the checker finds 24). Renaming is a non-goal of the stock refactor.
 export const F002_BASELINE: ReadonlySet<string> = new Set([
     "src/features/qc/attachment/use.attachment.ts#useAttachmentUpload",
     "src/features/qc/attachment/use.attachment.ts#useAttachmentDelete",
-    "src/features/qc/handover/use.handover.ts#useHandoverCreate",
-    "src/features/qc/handover/use.handover.ts#useHandoverEdit",
-    "src/features/qc/handover/use.handover.ts#useHandoverSubmit",
-    "src/features/qc/handover/use.handover.ts#useHandoverApproveQC",
-    "src/features/qc/handover/use.handover.ts#useHandoverApproveRM",
-    "src/features/qc/handover/use.handover.ts#useHandoverReject",
-    "src/features/qc/handover/use.handover.ts#useHandoverReceive",
-    "src/features/qc/handover/use.handover.ts#useHandoverCancel",
-    "src/features/qc/handover/use.handover.ts#useHandoverReverse",
     "src/features/qc/incoming/use.incoming.ts#useIncomingEdit",
     "src/features/qc/incoming/use.incoming.ts#useIncomingCount",
     "src/features/qc/incoming/use.incoming.ts#useIncomingCorrect",

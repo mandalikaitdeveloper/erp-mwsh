@@ -9,7 +9,7 @@ and `src/lib/s3.ts` with the same order (checks → S3 → transaction → clean
 
 | Feature | Backend | Frontend | Key prefix |
 |---|---|---|---|
-| QC attachments (incoming, issue, handover) | `qc/attachment/` | `features/qc/attachment/` | `qc-attachments/<type>/<owner id>/` |
+| QC attachments (incoming, issue) | `qc/attachment/` | `features/qc/attachment/` | `qc-attachments/<type>/<owner id>/` |
 | PO payment-term documents | `purchase/po/term-document/` | `features/purchase/po/{term-document-files.ts,components/term-documents/}` | `purchase-term-documents/<po id>/` |
 | FG reject attachments | `inventory/fg/stock/reject/` (`uploadAttachment`) | `features/inventory/fg/stock/reject/` | `stock-condition-documents/<document id>/` |
 | Profile photo, signature (images) | `me/me.service.ts`, `me/signature/` | `features/me/` | `accounts/<account id>/` (`generateKey`) |

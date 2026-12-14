@@ -1,5 +1,7 @@
 # QC Goods Issue — Frontend Integration
 
+> 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history. The tables stay dormant until a later cleanup.
+
 Shared contract, imported directly (no local wire mirror): `@erp/shared/qc/issue/issue.schema`.
 
 Permissions: `PERMISSIONS.qc.issueRead`, `issueWrite`, `issueReturn`, `issueSettle`, `issueReverse` from `@erp/shared/rbac/permissions` (FE import `@/shared/permissions`).

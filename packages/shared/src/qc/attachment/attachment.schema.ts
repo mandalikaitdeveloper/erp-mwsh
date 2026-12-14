@@ -17,7 +17,7 @@ export const QC_ATTACHMENT_MIME_TYPES = DOCUMENT_ATTACHMENT_MIME_TYPES;
 // delete (JSON: expected_version, idempotency_key, reason). Routes pick and require fields.
 // The owner comes from the path (owner_type + owner_slug); the request has no owner id.
 // expected_version is the version of the owner document; it accepts a multipart string.
-// document_type: the upload route requires it for owner INCOMING; ISSUE and HANDOVER accept only OTHER (service check).
+// document_type: the upload route requires it for owner INCOMING; ISSUE accepts only OTHER (service check).
 export const RequestQCAttachmentSchema = z.strictObject({
   document_type: QCAttachmentDocumentTypeEnumSchema.optional(),
   title: z.string().trim().min(1, "Judul lampiran wajib diisi").max(120, "Judul maksimal 120 karakter").optional(),

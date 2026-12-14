@@ -14,6 +14,11 @@ type StaleDraftReloadOptions = {
     /** Item names ("SKU - name") by item id; the reload adds the names of the saved version. */
     itemLabels: Map<string, string>;
     labels: () => Omit<DraftDiffLabels, "item">;
+    /**
+     * The form cannot edit charges, terms, and flags (the wizard has no step for them), so the saved ones win: another buyer may have
+     * changed them in the financials sheet, and "Pakai perubahan saya" must not put the old ones back (BR10).
+     */
+    savedFinancialsWin?: boolean;
     onReloaded: (fresh: ResponsePurchaseOrderDTO) => void;
 };
 
@@ -21,7 +26,7 @@ type StaleDraftReloadOptions = {
  * After a stale-version conflict: load the saved draft into the form, and keep what the buyer had typed for review.
  * A reload that finishes after the editor is gone, or after a newer reload started, changes nothing.
  */
-export function useStaleDraftReload({ form, slug, itemLabels, labels, onReloaded }: StaleDraftReloadOptions) {
+export function useStaleDraftReload({ form, slug, itemLabels, labels, savedFinancialsWin = false, onReloaded }: StaleDraftReloadOptions) {
     const queryClient = useQueryClient();
     const [reloading, setReloading] = useState(false);
     const [unsaved, setUnsaved] = useState<{ mine: PurchaseOrderFormValues; differences: DraftDifference[] } | null>(null);
@@ -38,8 +43,11 @@ export function useStaleDraftReload({ form, slug, itemLabels, labels, onReloaded
             const fresh = await queryClient.query({ ...poQueries.detail(slug), staleTime: 0 });
             if (mine !== request.current) return;
             for (const line of fresh.items ?? []) if (line.item) itemLabels.set(line.item.id, itemLabel(line.item));
-            const current = form.getValues();
             const saved = buildDefaultValues(fresh);
+            const typed = form.getValues();
+            const current = savedFinancialsWin
+                ? { ...typed, charges: saved.charges, payment_terms: saved.payment_terms, no_additional_charges: saved.no_additional_charges, vat_exempt: saved.vat_exempt }
+                : typed;
             const differences = diffDraftValues(current, saved, { ...labels(), item: Object.fromEntries(itemLabels) });
             form.reset(saved);
             setUnsaved(differences.length > 0 ? { mine: current, differences } : null);

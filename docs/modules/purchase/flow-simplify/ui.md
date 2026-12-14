@@ -138,3 +138,42 @@ Apply category permissions to the record's category. “Allow” means the actor
 | Decide pending PO | Deny | Deny | Allow | Deny |
 | Record arrival | Deny | Allow with QC create and PO receive | Deny | Deny |
 | View and change system setting | Deny | Deny | Deny | Allow |
+
+## Change 2026-12-14: charges and terms leave the draft wizard
+
+Plan: [2026-12-14-purchase-po-draft-submit-form](../../../plans/2026-12-14-purchase-po-draft-submit-form.md). It replaces the step table of `Formulir Draf PO` and the `Ajukan / Terbitkan` row of `Detail PO` above.
+
+```mermaid
+flowchart LR
+  New["Formulir Draf PO (3 langkah)"] -->|Buat Draf| Detail["Detail PO (DRAFT)"]
+  Detail -->|Kelola Biaya dan Termin| Form["Form Biaya dan Termin"]
+  Form -->|Simpan| Detail
+  Detail -->|Ajukan Persetujuan, biaya dan termin kosong| Form
+  Form -->|Simpan dan Lanjut| Recap["Ringkasan pengajuan"]
+  Detail -->|Ajukan Persetujuan, ada data| Recap
+  Recap -->|Ajukan approval| Detail
+```
+
+### Formulir Draf PO
+
+The wizard summary only saves the draft ("Buat Draf" or "Simpan Perubahan"), as before. The submit is a separate command on `Detail PO` with its own recap dialog (ERP decision on DS-F05). Three steps for a manual draft, a WO draft, and an edit of a draft: 1 Supplier dan Tujuan, 2 Material, 3 Ringkasan. The step "Biaya dan Termin" is gone. The field "Catatan" moves to step 1. The form keeps the charges, terms, and flags of an existing draft in its state, so a save from the wizard never clears them. A new draft sends none.
+
+### Form Biaya dan Termin
+
+A side sheet (`Sheet`, like the Amend drawer). It holds the switches "Tanpa biaya tambahan" and "Non-PPN", the charge editor, and the term editor, with the supplier payable shown under the charges. Every field can stay empty. Given terms must total 100%. The sheet shows the gap and blocks the save otherwise.
+
+| Element | Data and action | Endpoint | Permission | AC |
+|---|---|---|---|---|
+| Kelola Biaya dan Termin | Opens the sheet. A menu item "Aksi lainnya" of a `DRAFT` PO (one item, it replaces "Kelola Biaya" and "Kelola Termin"). The button "Lengkapi" of a financial gap in "Yang perlu dilengkapi sebelum terbit" opens it too. Not shown for any other status. | none | Category PO write | AC8, AC12 |
+| Simpan | Saves charges, terms, and flags. Closes the sheet. | PATCH /purchase/po/{slug}/financials | Category PO write | AC10 |
+| Simpan dan Lanjut | Shown when the sheet opened from "Ajukan Persetujuan". Saves, then opens the recap with the PO of the save response. A lost answer is checked by a refetch (BR8); while the state is unknown the sheet is locked and "Periksa Data" repeats the check. | PATCH /purchase/po/{slug}/financials | Category PO write and order | AC4, AC5, AC6 |
+
+### Ringkasan pengajuan (SubmitDialog)
+
+"Ajukan Persetujuan" first checks the draft. If charges, terms, and both flags are all unset, it opens the sheet in the "Simpan dan Lanjut" mode. Otherwise the recap opens at once. The recap adds a block "Biaya dan Termin": each charge, the VAT choice, each term with its amount and due date, and the supplier payable. With no terms, the block shows this warning: "Tanpa termin, pembayaran belum bisa dicatat. Tambahkan termin lewat Ubah PO setelah PO disetujui." If the save passes and the submit fails, the dialog says that the submit failed and that the saved values stay.
+
+The card "Termin Pembayaran" of an approved PO without terms says "Pembayaran belum bisa dicatat. Tambahkan termin lewat Ubah PO." and shows no payment button (live QA 2026-12-14).
+
+After a stale-version reload in the wizard, the saved charges, terms, and flags stay, and the review lists only what the buyer typed (BR10). A link with `step=charges` opens step 1 (BR11). A problem in charges or terms on the wizard summary shows as text, because no step owns it.
+
+Verification: unit tests per [plan](../../../plans/2026-12-14-purchase-po-draft-submit-form.md); live QA of the updated screens.

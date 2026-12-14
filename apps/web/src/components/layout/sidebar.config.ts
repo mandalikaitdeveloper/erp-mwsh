@@ -32,7 +32,6 @@ import {
   Package,
   Coins,
   ClipboardCheck,
-  HandHelping,
   Container,
   PackageCheck,
   PackageMinus,
@@ -426,12 +425,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/qc/issue",
         icon: PackageSearch,
         perm: PERMISSIONS.qc.issueRead,
-      },
-      {
-        title: "Penyerahan RM",
-        url: "/qc/handover",
-        icon: HandHelping,
-        perm: PERMISSIONS.qc.handoverRead,
       },
       {
         title: "Standar Sampling",

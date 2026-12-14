@@ -61,7 +61,7 @@ const incoming = (holds: number[] = [10]): ResponseQCIncomingDTO => ResponseQCIn
     lots: holds.map((hold_qty, index) => ({
       slug: `lot-${index + 1}`, lot_code: `LOT-00${index + 1}`, version: 2, supplier_batch: null, receipt_item_slug: `receipt-${index + 1}`, received_qty: 10, sampling_plan: reasonPlan("KG", hold_qty === 88 ? nextKey : planKey),
       accepted_qty: 10, counted_at: "2026-10-17T11:00:00.000Z", good_qty: 0, hold_qty, reject_qty: 0,
-      allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+      allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
       counts: [], decisions: [], corrections: [],
     })),
   }],

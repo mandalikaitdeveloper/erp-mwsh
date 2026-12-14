@@ -1,5 +1,7 @@
 # Module: Warehouse
 
+> 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history. The tables stay dormant until a later cleanup.
+
 ## 0. Meta
 
 |                  |                                                              |

@@ -67,7 +67,7 @@ import {
     samplingStandardInclude,
     toSamplingPlanStandard,
 } from "../internal/sampling-standard.shared.js";
-import { resolvePairedFgs } from "../handover/internal/fg-pair.shared.js";
+import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
 import { directEntry, directTargets, postDirectStock } from "../internal/direct-stock.shared.js";
 import {
     assertReceivablePo,
@@ -212,7 +212,7 @@ const incomingListSelect = {
             lots: {
                 select: {
                     received_qty: true, accepted_qty: true, good_qty: true, hold_qty: true, reject_qty: true, allocated_good_qty: true,
-                    issued_permanent_qty: true, loan_outstanding_qty: true, handed_over_qty: true, counted_at: true,
+                    issued_permanent_qty: true, loan_outstanding_qty: true, counted_at: true,
                     receive_corrections: { select: { id: true } },
                 },
             },
@@ -339,7 +339,6 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
             allocated_good_qty: toQty(sumDecimal(lots, (lot) => lot.allocated_good_qty)),
             permanent_issue_qty: toQty(sumDecimal(lots, (lot) => lot.issued_permanent_qty)),
             outstanding_loan_qty: toQty(sumDecimal(lots, (lot) => lot.loan_outstanding_qty)),
-            handed_over_qty: toQty(sumDecimal(lots, (lot) => lot.handed_over_qty)),
             supplier_open_qty: toQty(supplierOpen),
             lot_count: lots.length,
             counted_lot_count: lots.filter((lot) => lot.counted_at !== null).length,
@@ -371,7 +370,6 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
         free_good_qty: toQty(lot.good_qty.minus(lot.allocated_good_qty)),
         permanent_issue_qty: toQty(lot.issued_permanent_qty),
         outstanding_loan_qty: toQty(lot.loan_outstanding_qty),
-        handed_over_qty: toQty(lot.handed_over_qty),
         counts: lot.counts.map((count) => ({
             slug: count.slug,
             matches_sj: count.matches_sj,
@@ -1312,8 +1310,8 @@ async function postCounts(
     const reasonIssues: Array<{ path: Array<string | number>; message: string }> = [];
     const counts = rows.map((row, index) => {
         const lot = lots.get(row.lot_slug)!;
-        // A count needs the whole custody in HOLD; decisions, issues, loans, and handovers block it.
-        if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan, pengeluaran, atau penyerahan`);
+        // A count needs the whole custody in HOLD; decisions, issues, and loans block it.
+        if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan atau pengeluaran`);
         const sjQty = sjReference.get(lot.incoming_item_id) ?? null;
         if (row.matches_sj && sjQty === null) {
             throw quantityMismatch(`Item lot ${lot.lot_code} memiliki beberapa batch; isi jumlah aktual per lot`);
@@ -1460,7 +1458,7 @@ async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idemp
     if (!lotIdentity) throw qcNotFound("Lot sumber koreksi tidak ditemukan pada Incoming ini");
     const [lot] = await lockLots(tx, [lotIdentity.id]);
     if (!lot || lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
-    if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan, pengeluaran, atau penyerahan; selesaikan dokumen terkait");
+    if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
     if (!lot.accepted_qty.equals(lot.received_qty)) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
     // A counted COUNT lot holds supplier coverage; the count correction reverses it before the receipt can be reversed.
     if (incoming.coverage_rule === "COUNT" && lot.counted_at !== null) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
@@ -1575,8 +1573,8 @@ async function correctCount({ tx, incoming, po, data, actor, occurredOn, idempot
         select: { id: true },
     });
     if (active[0]?.id !== count.id) throw stateInvalid("Hanya hitung terakhir lot yang dapat dikoreksi");
-    // Dependency guard before any ledger posting (R3-F6): decisions, issues, loans, and handovers block the reversal.
-    if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan, pengeluaran, atau penyerahan; selesaikan dokumen terkait");
+    // Dependency guard before any ledger posting (R3-F6): decisions, issues, and loans block the reversal.
+    if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
 
     // The HOLD balance reverses the count delta. The coverage reverses what the count posted: the same delta for a
@@ -1719,7 +1717,7 @@ async function correctDecision({ tx, incoming, po, data, actor, occurredOn, idem
     const [lot] = await lockLots(tx, [decision.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
     if (decision.corrections.length > 0) throw stateInvalid("Keputusan sudah dikoreksi");
-    // GOOD reserved by a handover or consumed downstream blocks an unsafe reversal.
+    // GOOD that is allocated or consumed downstream blocks an unsafe reversal.
     if (lot.good_qty.minus(lot.allocated_good_qty).lt(decision.good_qty) || lot.reject_qty.lt(decision.reject_qty)) {
         throw downstreamExists("Saldo keputusan sudah dialokasikan atau dipakai dokumen lain; selesaikan dokumen terkait");
     }

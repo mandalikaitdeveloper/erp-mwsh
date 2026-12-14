@@ -253,7 +253,7 @@ describe("BR3 boundary (CODE be r2 F4): the business month is Asia/Jakarta", () 
     });
 });
 
-// BR7, BR8: the PO has no destination, so the FG destination check moved to the QC handover.
+// BR7, BR8: the PO has no destination, so the FG destination check moved to the shipment and Terima Fisik.
 describe("AC42 (BR7): approve no longer checks an FG destination", () => {
     test("a pending PO whose RM lost its FG pair is approved", async () => {
         const slug = await gateReadyDraft(100, "fg");

@@ -53,6 +53,13 @@ export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputS
     due_date: z.string().min(1, "Tanggal jatuh tempo wajib diisi"),
 });
 
+/** Given terms must total exactly 100%. A term with a text that is not a number is left to the converter. */
+export function refineTermsTotal(terms: z.input<typeof PurchaseOrderFormPaymentTermSchema>[] | undefined, ctx: z.RefinementCtx): void {
+    if (!terms?.length || !terms.every((term) => completeNumericText.test(term.percent_of_total))) return;
+    const total = terms.reduce((sum, term) => sum + Math.round(Number(term.percent_of_total) * 100), 0);
+    if (total !== 10000) ctx.addIssue({ code: "custom", path: ["payment_terms"], message: "Total persentase termin pembayaran harus tepat 100%" });
+}
+
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
     supplier_slug: z.string().trim().min(1, "Supplier wajib dipilih").max(255).optional(),
     po_date: z.string().min(1, "Tanggal PO wajib diisi"),
@@ -82,10 +89,10 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
         if (!value.exchange_rate || !completeNumericText.test(value.exchange_rate)) ctx.addIssue({ code: "custom", path: ["exchange_rate"], message: "Kurs wajib diisi untuk supplier non-IDR" });
         if (!value.exchange_rate_date) ctx.addIssue({ code: "custom", path: ["exchange_rate_date"], message: "Tanggal kurs wajib diisi untuk supplier non-IDR" });
     }
-    if (value.payment_terms?.length && value.payment_terms.every((term) => completeNumericText.test(term.percent_of_total))) {
-        const total = value.payment_terms.reduce((sum, term) => sum + Math.round(Number(term.percent_of_total) * 100), 0);
-        if (total !== 10000) ctx.addIssue({ code: "custom", path: ["payment_terms"], message: "Total persentase termin pembayaran harus tepat 100%" });
-    }
+    refineTermsTotal(value.payment_terms, ctx);
 });
 
 export type PurchaseOrderFormValues = z.input<typeof PurchaseOrderFormSchema>;
+
+/** The fields of the financials sheet. The charge and term editors read only these, so they work in a form of this shape too. */
+export type PoFinancialsFormValues = Pick<PurchaseOrderFormValues, "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">;

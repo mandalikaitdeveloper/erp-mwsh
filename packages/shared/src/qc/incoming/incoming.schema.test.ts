@@ -7,7 +7,6 @@ import {
   QCApprovalStage,
   QCAttachmentOwnerType,
   QCAuditEventType,
-  QCHandoverStatus,
   QCIncomingCorrectionKind,
   QCIncomingCoverageRule,
   QCIncomingCoverageRuleEnumSchema,
@@ -80,7 +79,6 @@ describe("QC enums", () => {
     expect(QCIssuePurpose).toEqual(["SAMPLING", "CUSTOMS", "OTHER"]);
     expect(QCIssueStatus).toEqual(["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"]);
     expect(QCIssueCorrectionKind).toEqual(["ISSUE", "RETURN", "SETTLEMENT"]);
-    expect(QCHandoverStatus).toEqual(["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"]);
     expect(QCApprovalStage).toEqual(["QC", "RM"]);
     expect(QCApprovalDecision).toEqual(["APPROVED", "REJECTED"]);
     expect(QCAttachmentOwnerType).toEqual(["INCOMING", "ISSUE", "HANDOVER"]);
@@ -252,7 +250,7 @@ const lot = {
   slug: "lot-a", lot_code: "LOT-202610-0001", version: 3, supplier_batch: null, receipt_item_slug: "receipt-item-a",
   received_qty: 100, accepted_qty: 98, counted_at: "2026-10-06T02:00:00.000Z",
   good_qty: 80, hold_qty: 3, reject_qty: 10, allocated_good_qty: 20, free_good_qty: 60,
-  permanent_issue_qty: 5, outstanding_loan_qty: 0, handed_over_qty: 0,
+  permanent_issue_qty: 5, outstanding_loan_qty: 0,
   counts: [{
     slug: "count-a", matches_sj: false, expected_qty: 100, previous_qty: 100, actual_qty: 98, delta_qty: -2,
     reason: "Kurang 2", occurred_on: "2026-10-06", created_by: "qc@test.local", created_at: "2026-10-06T02:00:00.000Z", reversed: false,
@@ -277,12 +275,24 @@ const incoming = {
   summary: {
     sj_qty: 100, received_qty: 100, accepted_qty: 98, count_adjustment_qty: -2,
     good_qty: 80, hold_qty: 3, reject_qty: 10, allocated_good_qty: 20,
-    permanent_issue_qty: 5, outstanding_loan_qty: 0, handed_over_qty: 0, supplier_open_qty: 2,
+    permanent_issue_qty: 5, outstanding_loan_qty: 0, supplier_open_qty: 2,
     lot_count: 1, counted_lot_count: 1,
   },
 };
 
 describe("ResponseQCIncomingSchema", () => {
+  test("BR5 (remove-qc-handover): a lot and the summary carry no handed_over_qty, even when a payload sends it", () => {
+    const parsed = ResponseQCIncomingSchema.parse({
+      ...incoming,
+      summary: { ...incoming.summary, handed_over_qty: 5 },
+      items: [{
+        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [{ ...lot, handed_over_qty: 5 }],
+      }],
+    });
+    expect(JSON.stringify(parsed)).not.toContain("handed_over_qty");
+  });
+
   test("parses a list projection and a detail with items, lots, and events", () => {
     expect(ResponseQCIncomingSchema.safeParse(incoming).success).toBe(true);
     const detail = ResponseQCIncomingSchema.parse({

@@ -174,7 +174,7 @@ describe("token endpoint: app_permissions (BR18)", () => {
     };
 
     test("AC23: only the active catalog keys of the audience reach the token", async () => {
-        const mixed = await createOidcAccount(PREFIX, "mixed", false, [drp.accessKey, drp.key("integration:read"), "qc:handover:write"]);
+        const mixed = await createOidcAccount(PREFIX, "mixed", false, [drp.accessKey, drp.key("integration:read"), "qc:incoming:create"]);
 
         expect(await claimFor(mixed)).toEqual([drp.key("integration:read")]);
     });
@@ -223,7 +223,7 @@ describe("token endpoint: app_permissions (BR18)", () => {
     });
 
     test("T21: a different audience omits the key of this app", async () => {
-        const qcApp = await createOidcClient("qc", {}, ["handover:read"]);
+        const qcApp = await createOidcClient("qc", {}, ["incoming:read"]);
         const holder = await createOidcAccount(PREFIX, "fgother", false, [drp.accessKey, qcApp.accessKey, drp.key("finished-goods:read")]);
 
         expect(await claimFor(holder, qcApp)).toEqual([]);

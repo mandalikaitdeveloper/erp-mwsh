@@ -22,7 +22,7 @@ describe("QCReasonDialog with a confirmation", () => {
             <QCReasonDialog
                 open
                 onOpenChange={vi.fn()}
-                title="Balik Penyerahan"
+                title="Balik Dokumen"
                 description="GOOD kembali ke lot QC asal."
                 confirmLabel="Balik"
                 confirmation="Barang sudah kembali secara fisik"

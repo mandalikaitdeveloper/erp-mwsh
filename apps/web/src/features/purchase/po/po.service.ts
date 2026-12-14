@@ -22,6 +22,7 @@ import {
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderLineDTO,
     type RequestPurchaseOrderDTO,
+    type RequestPurchaseOrderFinancialsDTO,
     type RequestPurchaseOrderPaymentCancelDTO,
     type RequestPurchaseOrderPaymentCreateDTO,
     type ResponsePurchaseOrderDTO,
@@ -190,9 +191,9 @@ export const replaceDraft = (slug: string, body: RequestPurchaseOrderDTO): Promi
 
 export const updateDraftFinancials = (
     slug: string,
-    body: Pick<RequestPurchaseOrderDTO, "expected_version" | "charges" | "payment_terms">,
+    body: RequestPurchaseOrderFinancialsDTO,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/financials`, { method: "PATCH", json: body })
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/financials`, { method: "PATCH", json: body, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 export const deleteDraft = (

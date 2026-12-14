@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
     WIZARD_STEPS,
+    WIZARD_STEP_FIELDS,
     nextWizardStep,
     previousWizardStep,
     wizardStepForIncompleteKey,
@@ -9,15 +10,20 @@ import {
 } from "@/features/purchase/po/components/form/po-wizard-steps";
 
 describe("wizard steps (DS-F05)", () => {
-    test("has the four steps in design order", () => {
-        expect(WIZARD_STEPS.map((step) => step.label)).toEqual(["Supplier dan Tujuan", "Item", "Biaya dan Termin", "Ringkasan"]);
+    test("has the three steps in design order, without charges and terms (BR1)", () => {
+        expect(WIZARD_STEPS.map((step) => step.label)).toEqual(["Supplier dan Tujuan", "Item", "Ringkasan"]);
+    });
+
+    test("the supplier step checks the notes, and no step checks charges or terms", () => {
+        expect(WIZARD_STEP_FIELDS.supplier).toContain("notes");
+        expect(Object.keys(WIZARD_STEP_FIELDS).sort()).toEqual(["material", "supplier"]);
     });
 
     test("moves forward and back, and stops at both ends", () => {
         expect(nextWizardStep("supplier")).toBe("material");
-        expect(nextWizardStep("charges")).toBe("summary");
+        expect(nextWizardStep("material")).toBe("summary");
         expect(nextWizardStep("summary")).toBe("summary");
-        expect(previousWizardStep("summary")).toBe("charges");
+        expect(previousWizardStep("summary")).toBe("material");
         expect(previousWizardStep("supplier")).toBeNull();
     });
 
@@ -25,8 +31,10 @@ describe("wizard steps (DS-F05)", () => {
         ["supplier_slug", "supplier"], ["currency", "supplier"], ["po_date", "supplier"], ["expected_delivery_date", "supplier"],
         ["exchange_rate", "supplier"], ["exchange_rate_date", "supplier"],
         ["items", "material"], ["items.0.ordered_qty", "material"], ["items.2.item_id", "material"],
-        ["charges", "charges"], ["charges.1.label", "charges"], ["payment_terms", "charges"], ["payment_terms.0.due_date", "charges"],
-        ["notes", "charges"], ["no_additional_charges", "charges"], ["vat_exempt", "charges"],
+        ["notes", "supplier"],
+        // The saved charges and terms ride along in a wizard save; an error on them has no step, so the summary shows it.
+        ["charges", "summary"], ["charges.1.label", "summary"], ["payment_terms", "summary"], ["payment_terms.0.due_date", "summary"],
+        ["no_additional_charges", "summary"], ["vat_exempt", "summary"],
         ["something_new", "supplier"],
     ] as const)("path %s belongs to the %s step", (path, step) => {
         expect(wizardStepForPath(path)).toBe(step);
@@ -35,7 +43,8 @@ describe("wizard steps (DS-F05)", () => {
     test.each([
         ["supplier", "supplier"], ["expected_delivery_date", "supplier"], ["exchange_rate", "supplier"],
         ["items", "material"], ["items[poi-1].manual_reason", "material"], ["items[poi-1].override_reason", "material"],
-        ["payment_terms", "charges"], ["charges", "charges"], ["vat", "charges"],
+        // Charges and terms are filled in the financials sheet now (BR3), so the wizard has no step for them.
+        ["payment_terms", "summary"], ["charges", "summary"], ["vat", "summary"],
         // A key of the removed destination gate (BR7) is unknown now: the summary lists every issue.
         ["destination_warehouse", "summary"], ["a_key_the_web_does_not_know", "summary"],
     ] as const)("server completeness key %s opens the %s step (AC27)", (key, step) => {
@@ -43,7 +52,8 @@ describe("wizard steps (DS-F05)", () => {
     });
 
     test("reads the step from a URL value and falls back to the first step", () => {
-        expect(wizardStepFromSearch("charges")).toBe("charges");
+        // An old link with `step=charges` falls back to the first step.
+        expect(wizardStepFromSearch("charges")).toBe("supplier");
         expect(wizardStepFromSearch("summary")).toBe("summary");
         expect(wizardStepFromSearch("bogus")).toBe("supplier");
         expect(wizardStepFromSearch(undefined)).toBe("supplier");

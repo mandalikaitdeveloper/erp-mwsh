@@ -1,5 +1,7 @@
 # QC Incoming — arrival with Surat Jalan document
 
+> 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history.
+
 Status: implemented ([2026-11-20-arrival-sj-document](../../../plans/2026-11-20-arrival-sj-document.md), rework 2026-11-22 after the [receipt flow](../../purchase/receipt-flow/README.md))
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`) and `apps/api/src/modules/application/purchase/tracking/` (arrival command); contract `packages/shared/src/qc/`, `packages/shared/src/purchase/tracking/`; frontend `apps/web/src/features/qc/` and `apps/web/src/features/purchase/tracking/` (entry: `Tandai Tiba`)
 Base path: `/api/app/qc`, `/api/app/purchase/tracking`

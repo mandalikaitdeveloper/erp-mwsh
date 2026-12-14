@@ -55,7 +55,7 @@ export const PurchasePositiveMoneySchema = PurchaseNonnegativeDecimalSchema.refi
 // QC Incoming supplier coverage (additive, optional on PO responses until the QC readers fill it).
 // supplier_received = net receipts + net count corrections;
 // supplier_open = max(ordered − cancelled − supplier_received − legacy_settled_missing, 0).
-// Goods Issue, loans, quality decisions, and handovers do not change supplier coverage.
+// Goods Issue, loans, and quality decisions do not change supplier coverage.
 const PurchaseCoverageQuantitySchema = z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER)
   .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export const PurchaseOrderQCSummarySchema = z.object({

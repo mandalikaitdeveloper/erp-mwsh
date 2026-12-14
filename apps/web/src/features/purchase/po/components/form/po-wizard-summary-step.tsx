@@ -12,7 +12,7 @@ type PoWizardSummaryStepProps = {
     onEditStep: (step: PurchaseOrderWizardStep) => void;
 };
 
-/** Step 4: checks the current values, and lists only the gaps of the last save that those values still have. */
+/** Step 3: checks the current values, and lists only the gaps of the last save that those values still have. */
 export function PoWizardSummaryStep({ values, initial, supplierLabel, itemLabels, totals, onEditStep }: PoWizardSummaryStepProps) {
     const check = PurchaseOrderFormSchema.safeParse(values);
     return (

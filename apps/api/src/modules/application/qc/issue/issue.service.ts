@@ -275,7 +275,7 @@ const conditionChange = (condition: StockCondition, delta: Prisma.Decimal) =>
 /** Part B: the lot of a DIRECT incoming; its GOOD sits at the destination (BR15). */
 const isDirect = (lot: LockedLot): boolean => lot.incoming.coverage_rule === "DIRECT";
 
-/** Free quantity of one condition: GOOD reserved by an active handover is not free (QC-14). */
+/** Free quantity of one condition: GOOD that is allocated (reserved) is not free (QC-14). */
 const freeOf = (lot: LockedLot, condition: StockCondition): Prisma.Decimal =>
     condition === "GOOD" ? lot.good_qty.minus(lot.allocated_good_qty) : condition === "HOLD" ? lot.hold_qty : lot.reject_qty;
 
@@ -419,7 +419,7 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
             if (lot.version !== item.expected_lot_version) throw staleVersion();
             const qty = new Prisma.Decimal(item.qty);
-            // README handover-to-fg BR6: an FG lot moves in whole units only.
+            // Kertas Tester (FG lot) rule: an FG lot moves in whole units only.
             assertFgWholeQuantities(target ? target.kind : lot.incoming.destination_kind, [qty]);
             if (qty.gt(freeOf(lot, item.source_condition))) {
                 throw insufficientBalance(target ? DIRECT_STOCK_SHORT_MESSAGE : `Saldo ${item.source_condition} bebas lot ${lot.lot_code} tidak mencukupi`);

@@ -34,7 +34,7 @@ const hasText = (value: string | null): boolean => value !== null && value.trim(
 
 // Hotfix 2026-11-04 (user decision): these keys are temporarily optional at submit and approve.
 // The checks stay in place; remove a key from this set to require it again.
-// The PO has no destination warehouse (receipt flow BR7): QC picks it at the handover.
+// The PO has no destination warehouse (receipt flow BR7): the shipment sets it.
 const TEMPORARILY_OPTIONAL_KEYS: ReadonlySet<string> = new Set([
     "expected_delivery_date", "payment_terms", "charges", "vat", "manual_reason", "override_reason",
 ]);
