@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { supplierCoverageCtes, uncountedReceiptsCte } from "../../../../../lib/purchase-coverage/coverage.js";
+import { itemUnitQuantitySql, supplierCoverageCtes, uncountedReceiptsCte } from "../../../../../lib/purchase-coverage/coverage.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
 type OpenPoAggregateRow = {
@@ -46,6 +46,44 @@ export const fetchOpenPoQuantityMap = async (
     return new Map(
         rows.map((row) => [row.rm_id, Number(row.open_po_quantity)]),
     );
+};
+
+type ItemOpenPoAggregateRow = {
+    item_id: string;
+    open_po_quantity: Prisma.Decimal;
+};
+
+/**
+ * Total outstanding open PO per item in the item unit, with no period filter (BR17). The open quantity of a line
+ * follows the RM rules (status, coverage, uncounted receipts) in the line unit; the sum takes it in the item unit
+ * through the line factor frozen at save (BR8). An old RM line has no `item_id` and never matches.
+ */
+export const fetchItemOpenPoQuantityMap = async (
+    db: ForecastRmReadDb,
+    itemIds: string[],
+): Promise<Map<string, number>> => {
+    if (itemIds.length === 0) return new Map();
+
+    const rows = await db.$queryRaw<ItemOpenPoAggregateRow[]>(Prisma.sql`
+        WITH scoped_items AS (
+            SELECT poi.id, poi.item_id, poi.ordered_qty, poi.cancelled_qty, poi.item_unit_ratio_n, poi.item_unit_ratio_d
+            FROM purchase_order_items poi
+            JOIN purchase_orders po ON po.id = poi.po_id
+            WHERE poi.item_id = ANY(${itemIds}::text[])
+              AND ${OPEN_PO_STATUS}
+        ),
+        ${OPEN_PO_COVERAGE},
+        ${OPEN_PO_UNCOUNTED}
+        SELECT
+            si.item_id,
+            COALESCE(SUM(${itemUnitQuantitySql(FORECAST_OPEN_QTY, Prisma.raw("si"))}), 0) AS open_po_quantity
+        FROM scoped_items si
+        JOIN supplier_coverage sc ON sc.po_item_id = si.id
+        LEFT JOIN uncounted_receipts ur ON ur.po_item_id = si.id
+        GROUP BY si.item_id
+    `);
+
+    return new Map(rows.map((row) => [row.item_id, Number(row.open_po_quantity)]));
 };
 
 /**

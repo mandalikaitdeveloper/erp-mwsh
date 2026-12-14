@@ -114,6 +114,24 @@ describe("tracking.service S3 lists (BR23, BR25)", () => {
         expect(result.summary).toEqual({ po_count: 2, item_count: 3, supplier_count: 2, outstanding_by_unit: [{ unit: "pcs", qty: "350" }, { unit: "L", qty: "2" }] });
     });
 
+    test("productionItems keeps the item fields of an item row and searches by SKU (BR18, BR26, AC32)", async () => {
+        const itemRow = {
+            ...productionItemList().items[0]!,
+            rm: undefined,
+            item: { id: "3f2b8a10-6c1d-4e55-9a7b-0d4c2e1f8a90", sku: "SKU-A", name: "Item A", type: "RM" },
+            item_unit: { id: 4, name: "PCS" },
+            item_unit_ratio: { n: "500", d: "1" },
+            item_unit_qty: 450000,
+            unit_id: 5,
+            unit: "ROLL",
+        };
+        apiFetchMock.mockResolvedValueOnce({ ...productionItemList(), items: [itemRow] });
+        const result = await trackingService.productionItems({ search: "SKU-A", page: 1, take: 50 });
+        expect(calls()).toEqual([["/purchase/tracking/production-items", { searchParams: { search: "SKU-A", page: 1, take: 50 } }]]);
+        expect(result.items[0]).toMatchObject({ item: { sku: "SKU-A" }, item_unit: { name: "PCS" }, item_unit_qty: 450000, unit_id: 5, unit: "ROLL" });
+        expect(result.items[0]).not.toHaveProperty("rm");
+    });
+
     test("deliveries sends the tab and the canonical query to GET /purchase/tracking/deliveries", async () => {
         apiFetchMock.mockResolvedValueOnce(deliveryList());
         const result = await trackingService.deliveries({ tab: "all", search: "BL-778", page: 1, take: 50 });

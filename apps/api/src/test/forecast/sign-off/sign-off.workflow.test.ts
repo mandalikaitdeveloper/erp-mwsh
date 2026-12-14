@@ -19,7 +19,6 @@ spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test
 // Workflow change (2026-11-24): stages, approver sign-off, revoke guards, lock helper, legacy helper (BR21-BR27, BR30).
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
-const DISC: SignOffUnit = { scope: "DISCONTINUE", ...PERIOD };
 const KEY = { fragrance: "purchase:po:fragrance:candidate-approve", local: "purchase:po:local:candidate-approve", import: "purchase:po:import:candidate-approve" };
 
 beforeEach(cleanupSignOff);
@@ -216,20 +215,20 @@ describe("approver revoke (BR27) and maker revoke (BR23)", () => {
   test("AC45: 409 RECOMMENDATION_HAS_PO while a WO of the unit has a PO allocation", async () => {
     const maker = await createSigner("MakerA");
     const approver = await createSigner("ApproverC");
-    // Item Work Orders cannot join a PO until S4 (BR15): the allocation is on an old Discontinue Work Order.
-    const rm = await createRm("HASPO", "FP_LOCAL");
-    const wo = await approve((await createWorkOrder(rm.id, 100, { source: "DISCONTINUE" })).id, approver);
-    await makerSign(DISC, maker);
-    await approverSign(DISC, approver, [KEY.local]);
-    const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
+    // "Tambah ke PO" takes item Work Orders only (BR4, T12): the allocation is on an item Work Order of the FP_LOCAL unit.
+    const rm = await createItemRm("HASPO", "FP_LOCAL");
+    const wo = await approve((await createWorkOrder(rm.id, 100)).id, approver);
+    await makerSign(LOCAL, maker);
+    await approverSign(LOCAL, approver, [KEY.local]);
+    const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
     const system: RequestUser = { id: "system", role: "staff", perms: [], email: "wosg.po@wosg.test", is_system: true };
-    await addToDraft("LOCAL", rm.slug, {
+    await addToDraft("LOCAL", rm.id, {
       supplier_slug: link.supplier.slug, qty: 40, unit_price: 1000, currency: "IDR",
       work_order_id: wo.id, expected_work_order_version: wo.version, ...PERIOD, idempotency_key: randomUUID(),
     }, system, system.email);
 
-    await expect(approverRevoke(prisma, DISC, approverActor(approver, [KEY.local]))).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_HAS_PO" });
-    expect((await computeUnitStage(prisma, DISC)).stage).toBe("DIRILIS");
+    await expect(approverRevoke(prisma, LOCAL, approverActor(approver, [KEY.local]))).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_HAS_PO" });
+    expect((await computeUnitStage(prisma, LOCAL)).stage).toBe("DIRILIS");
   });
 });
 
@@ -315,13 +314,13 @@ describe("legacy Work Orders (BR30)", () => {
   test("a WO with a PO allocation created before released_at is legacy", async () => {
     const maker = await createSigner("MakerA");
     const approver = await createSigner("ApproverC");
-    const rm = await createRm("LEGPO", "FP_LOCAL");
-    const wo = await approve((await createWorkOrder(rm.id, 100, { source: "DISCONTINUE" })).id, approver);
-    await makerSign(DISC, maker);
-    await approverSign(DISC, approver, [KEY.local]);
-    const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
+    const rm = await createItemRm("LEGPO", "FP_LOCAL");
+    const wo = await approve((await createWorkOrder(rm.id, 100)).id, approver);
+    await makerSign(LOCAL, maker);
+    await approverSign(LOCAL, approver, [KEY.local]);
+    const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
     const system: RequestUser = { id: "system", role: "staff", perms: [], email: "wosg.po@wosg.test", is_system: true };
-    await addToDraft("LOCAL", rm.slug, {
+    await addToDraft("LOCAL", rm.id, {
       supplier_slug: link.supplier.slug, qty: 40, unit_price: 1000, currency: "IDR",
       work_order_id: wo.id, expected_work_order_version: wo.version, ...PERIOD, idempotency_key: randomUUID(),
     }, system, system.email);

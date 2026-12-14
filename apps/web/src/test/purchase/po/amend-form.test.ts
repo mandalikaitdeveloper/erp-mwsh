@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { amendStateFromDetail, amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, chargesFromState, poNumberChange, previewAmendCharges, snapshotFromState, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
 import { isPoNumberTakenError } from "@/features/purchase/po/po-amend-payload";
-import { buildLedgerPurchaseOrder } from "./fixtures";
+import { buildLedgerPurchaseOrder, buildPurchaseOrder, ITEM_SHR10, UNIT_PCS, UNIT_ROLL } from "./fixtures";
 
 describe("number format preview (AC40)", () => {
     it("shows the automatic preview when a fragrance value is retired", () => {
@@ -19,6 +19,25 @@ describe("number format preview (AC40)", () => {
     it("maps number request validation paths to the sequence field", () => {
         expect(amendFieldPath(["po_number_change"])).toBe("po_number_change");
         expect(amendFieldPath(["po_number_change", "sequence"])).toBe("po_number_change.sequence");
+    });
+});
+
+describe("amendStateFromDetail item lines (BR18, BR24, AC27)", () => {
+    const po = buildPurchaseOrder({ itemLines: [{ slug: "poi-1", qty: 3, price: 100000 }, { slug: "poi-2", qty: 1, price: 5, unitLocked: true }] });
+
+    it("names a line by SKU and item name and keeps its unit, its item unit, and its lock", () => {
+        const [open, locked] = amendStateFromDetail(po).lines;
+        expect(open).toMatchObject({ label: "SHR-10 Sachet Shrink 10", itemId: ITEM_SHR10, sku: "SHR-10", unitId: UNIT_ROLL, initialUnitId: UNIT_ROLL, unitName: "ROLL", itemUnitId: UNIT_PCS, unitLocked: false });
+        expect(locked).toMatchObject({ unitLocked: true });
+        expect(open).not.toHaveProperty("uom");
+    });
+
+    it("sends the unit of each line in the snapshot", () => {
+        expect(snapshotFromState(amendStateFromDetail(po), null).items.map((item) => item.unitId)).toEqual([UNIT_ROLL, UNIT_ROLL]);
+    });
+
+    it("maps a unit error path onto the unit field of the drawer", () => {
+        expect(amendFieldPath("items.0.unit_id")).toBe("items.0.unit_id");
     });
 });
 

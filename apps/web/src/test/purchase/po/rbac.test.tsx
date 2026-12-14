@@ -106,7 +106,8 @@ const basePo: ResponsePurchaseOrderDTO = {
     open_qty: 0,
     items: [{
         slug: "item-1",
-        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        item: { id: "00000000-0000-4000-8000-0000000000a1", sku: "RM-A", name: "RM A", type: "RM" },
+        unit: { id: 1, name: "KG" }, item_unit: { id: 1, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 10, unit_locked: false,
         ordered_qty: 10,
         net_received_qty: 0,
         missing_qty: 0,

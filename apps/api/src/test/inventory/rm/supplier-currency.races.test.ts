@@ -4,21 +4,25 @@ import prisma from "../../../config/prisma.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
 import { bulkUpsertSupplierMaterials } from "../../../modules/application/inventory/rm/import/bulk/bulk.upsert.js";
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
+import { updateItem } from "../../../modules/application/item/item.service.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import { approveAndClearChoices, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "../../purchase/po/po-gate.fixture.js";
+import { poItemFixture, type PoItemRef } from "../../purchase/po/po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 
 // flow.md → Lock order: one held-lock test per row of the race table, in both lock orders (AB5, D14).
 const ACTOR = "rm-currency-race@test.local";
 const SUPPLIER = { code: "RM-RACE-SUP", slug: "rm-race-supplier" };
 const RM = { id: "rm-race-cur-001", slug: "rm-race-cur-001", barcode: "RM-RACE-CUR-1" };
+const fixture = poItemFixture("RMRACE-");
 const FFO_SUPPLIER_SLUG = "rm-race-ffo-supplier";
 const system: RequestUser = { id: "rm-race-system", role: "superadmin", perms: [], is_system: true, email: ACTOR };
 const today = new Date();
 const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11));
 let supplierId = 0;
 let warehouseId = "";
+let item: PoItemRef;
 
 async function cleanup() {
     const po = { supplier: { slug: SUPPLIER.slug } };
@@ -29,6 +33,7 @@ async function cleanup() {
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po } });
     await prisma.purchaseOrder.deleteMany({ where: po });
+    await fixture.cleanup();
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM.id } });
     await prisma.rawMaterial.deleteMany({ where: { id: RM.id } });
     await prisma.supplier.deleteMany({ where: { slug: { in: [SUPPLIER.slug, FFO_SUPPLIER_SLUG] } } });
@@ -39,6 +44,7 @@ beforeEach(async () => {
     await cleanup();
     supplierId = (await prisma.supplier.create({ data: { ...SUPPLIER, name: "RM Race Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } })).id;
     await prisma.rawMaterial.create({ data: { ...RM, name: "RM Race Currency", is_others: false, updated_by: ACTOR } });
+    item = await fixture.createItem("RMRACE-ITEM");
     warehouseId = (await prisma.warehouse.create({ data: { slug: `rm-race-wh-${Date.now()}`, name: "RM Race WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;
 });
 afterEach(cleanup);
@@ -86,33 +92,53 @@ async function raceInOrder(query: Prisma.Sql, writers: ReadonlyArray<() => Promi
 
 const lockRm = Prisma.sql`SELECT id FROM raw_materials WHERE id = ${RM.id} FOR UPDATE`;
 const lockSupplier = () => Prisma.sql`SELECT id FROM suppliers WHERE id = ${supplierId} FOR UPDATE`;
-const lockLink = () => Prisma.sql`SELECT id FROM supplier_materials WHERE supplier_id = ${supplierId} AND raw_material_id = ${RM.id} FOR UPDATE`;
+const lockLink = () => Prisma.sql`SELECT id FROM item_suppliers WHERE supplier_id = ${supplierId} AND item_id = ${item.id} FOR UPDATE`;
 
 const formWrite = (unitPrice: number, currency: "IDR" | "USD") => () =>
     rmService.update(RM.slug, { suppliers: [{ supplier_slug: SUPPLIER.slug, unit_price: unitPrice, currency, is_preferred: true }] }, ACTOR);
 const formDelete = () => rmService.update(RM.slug, { suppliers: [] }, ACTOR);
+// The item form (BR12 counterpart of the RM form): it replaces the `item_suppliers` rows of the item.
+const itemFormWrite = (unitPrice: number, currency: "IDR" | "USD", suppliers = true) => async () => {
+    const row = await prisma.item.findUniqueOrThrow({ where: { id: item.id }, include: { category: true, unit: true } });
+    return updateItem({
+        type: "RM", id: item.id,
+        data: {
+            name: row.name, category: row.category.name, // The unit slug normalizes to itself, so the save finds the fixture unit instead of creating one.
+            unit: row.unit.slug, version: row.version,
+            suppliers: suppliers ? [{ supplier_slug: SUPPLIER.slug, unit_price: unitPrice, currency, is_preferred: true }] : [],
+        },
+    } as Parameters<typeof updateItem>[0], ACTOR);
+};
+const itemFormDelete = itemFormWrite(0, "IDR", false);
 const importWrite = (price: number) => () => prisma.$transaction((tx) => bulkUpsertSupplierMaterials(
     tx,
     [{ id: RM.id, barcode: RM.barcode, op: "update" }],
     [{ slug: RM.slug, barcode: RM.barcode, supplier: SUPPLIER.code, price, min_buy: null, lead_time: null } as unknown as RMImportPreviewRow], // reason: preview row fixture with only the fields the bulk write reads
     { [SUPPLIER.code]: supplierId },
 ));
-const draftSync = (unitPrice: number) => () => createDraft({
+// An item draft on the item unit (T9): the PO price sync writes `item_suppliers` (BR12).
+const itemDraft = (line: Record<string, unknown>) => ({
     supplier_slug: SUPPLIER.slug, po_date: poDate,
-    items: [{ rm_slug: RM.slug, ordered_qty: 1, manual_qty: 1, unit_price: unitPrice, sync_master_price: true, allocations: [] }],
-}, system, undefined, ACTOR);
+    items: [fixture.itemLine(item, line)],
+}) as Parameters<typeof createDraft>[0];
+
+const draftSync = (unitPrice: number) => () => createDraft(
+    itemDraft({ ordered_qty: 1, manual_qty: 1, unit_price: unitPrice, sync_master_price: true, allocations: [] }),
+    system, undefined, ACTOR);
 
 const createLink = (unitPrice: number, currency: "IDR" | "USD") =>
     prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: RM.id, unit_price: unitPrice, currency, is_preferred: true } });
+const createItemLink = (unitPrice: number, currency: "IDR" | "USD") => fixture.linkSupplier(item.id, supplierId, unitPrice, currency);
+const itemLinks = async () => (await prisma.itemSupplier.findMany({ where: { item_id: item.id } }))
+    .map((link) => [link.currency, Number(link.unit_price)]);
 const links = async () => (await prisma.supplierMaterial.findMany({ where: { raw_material_id: RM.id } }))
     .map((link) => [link.currency, Number(link.unit_price)]);
 const statuses = (results: PromiseSettledResult<unknown>[]) => results.map((result) => result.status);
 
 async function orderedPo() {
-    const draft = await createDraft({
-        supplier_slug: SUPPLIER.slug, po_date: poDate,
-        items: [{ rm_slug: RM.slug, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
-    }, system, undefined, ACTOR);
+    const draft = await createDraft(
+        itemDraft({ ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }),
+        system, undefined, ACTOR);
     await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
     const submitted = await submitCompleteDraft(draft.slug, { expected_version: draft.version }, system, ACTOR);
     // A seeded system approver account (src/test/setup.ts → LEGACY_PO_APPROVER_EMAILS).
@@ -125,7 +151,7 @@ async function orderedPo() {
     }, system, ACTOR);
 }
 
-const MISSING_LINK = { statusCode: 422, message: "Supplier belum terdaftar untuk RM ini" };
+const MISSING_LINK = { statusCode: 422, message: "Supplier belum terdaftar untuk item ini" };
 
 describe("race 1: two creators on the same link are serialized by the RM row lock", () => {
     test("form first, import second: one link; the import keeps the USD the form wrote", async () => {
@@ -145,76 +171,75 @@ describe("race 1: two creators on the same link are serialized by the RM row loc
 
 describe("race 2: a creator and an updater on an existing link are serialized by the link row lock", () => {
     test("form first, PO draft sync second: the stored pair is the draft's IDR price", async () => {
-        await createLink(1000, "IDR");
+        await createItemLink(1000, "IDR");
 
-        const results = await raceInOrder(lockLink(), [formWrite(12, "USD"), draftSync(1100)]);
+        const results = await raceInOrder(lockLink(), [itemFormWrite(12, "USD"), draftSync(1100)]);
 
         expect(statuses(results)).toEqual(["fulfilled", "fulfilled"]);
-        expect(await links()).toEqual([["IDR", 1100]]);
+        expect(await itemLinks()).toEqual([["IDR", 1100]]);
     });
 
     test("PO draft sync first, form second: the stored pair is the form's USD price", async () => {
-        await createLink(1000, "IDR");
+        await createItemLink(1000, "IDR");
 
-        const results = await raceInOrder(lockLink(), [draftSync(1100), formWrite(12, "USD")]);
+        const results = await raceInOrder(lockLink(), [draftSync(1100), itemFormWrite(12, "USD")]);
 
         expect(statuses(results)).toEqual(["fulfilled", "fulfilled"]);
-        expect(await links()).toEqual([["USD", 12]]);
+        expect(await itemLinks()).toEqual([["USD", 12]]);
     });
 });
 
 describe("race 3: an amend sync while a creator inserts the missing link", () => {
     test("amend first: the amend does not see the uncommitted link and fails; the creator's link stays", async () => {
-        await createLink(1000, "IDR");
+        await createItemLink(1000, "IDR");
         const amend = await orderedPo();
-        await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM.id } });
+        await prisma.itemSupplier.deleteMany({ where: { item_id: item.id } });
 
-        const [amended, created] = await raceInOrder(lockSupplier(), [amend, formWrite(12, "USD")]);
+        const [amended, created] = await raceInOrder(lockSupplier(), [amend, itemFormWrite(12, "USD")]);
 
         expect(amended).toMatchObject({ status: "rejected", reason: MISSING_LINK });
         expect(created?.status).toBe("fulfilled");
-        expect(await links()).toEqual([["USD", 12]]);
+        expect(await itemLinks()).toEqual([["USD", 12]]);
     });
 
     test("creator first: the amend reads the committed link and writes the PO currency with its price", async () => {
-        await createLink(1000, "IDR");
+        await createItemLink(1000, "IDR");
         const amend = await orderedPo();
-        await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM.id } });
+        await prisma.itemSupplier.deleteMany({ where: { item_id: item.id } });
 
-        const results = await raceInOrder(lockSupplier(), [formWrite(12, "USD"), amend]);
+        const results = await raceInOrder(lockSupplier(), [itemFormWrite(12, "USD"), amend]);
 
         expect(statuses(results)).toEqual(["fulfilled", "fulfilled"]);
-        expect(await links()).toEqual([["IDR", 1300]]);
+        expect(await itemLinks()).toEqual([["IDR", 1300]]);
     });
 });
 
 describe("race 4: an amend sync while a creator deletes the link", () => {
     test("amend first: the amend writes the link, then the delete removes it", async () => {
-        await createLink(1000, "IDR");
+        await createItemLink(1000, "IDR");
         const amend = await orderedPo();
 
-        const results = await raceInOrder(lockLink(), [amend, formDelete]);
+        const results = await raceInOrder(lockLink(), [amend, itemFormDelete]);
 
         expect(statuses(results)).toEqual(["fulfilled", "fulfilled"]);
-        expect(await links()).toEqual([]);
+        expect(await itemLinks()).toEqual([]);
     });
 
     test("delete first: the amend finds no link and fails with the missing-link error", async () => {
-        await createLink(1000, "IDR");
+        await createItemLink(1000, "IDR");
         const amend = await orderedPo();
 
-        const [deleted, amended] = await raceInOrder(lockLink(), [formDelete, amend]);
+        const [deleted, amended] = await raceInOrder(lockLink(), [itemFormDelete, amend]);
 
         expect(deleted?.status).toBe("fulfilled");
         expect(amended).toMatchObject({ status: "rejected", reason: MISSING_LINK });
-        expect(await links()).toEqual([]);
+        expect(await itemLinks()).toEqual([]);
     });
 });
 
-const draftCreate = () => createDraft({
-    supplier_slug: SUPPLIER.slug, po_date: poDate,
-    items: [{ rm_slug: RM.slug, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }],
-}, system, undefined, ACTOR);
+const draftCreate = () => createDraft(
+    itemDraft({ ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }),
+    system, undefined, ACTOR);
 
 async function draftToSubmit() {
     const draft = await draftCreate();
@@ -229,36 +254,36 @@ const BOTH_COMMIT = [{ status: "fulfilled" }, { status: "fulfilled" }];
 describe("race 5: a PO writer of (S, R) while the RM form adds the new link (S, R)", () => {
     // The draft create and the form both take SUPPLIER_CATEGORY first (BR18), so they run one after the other.
     test("draft create first, form second: both commit", async () => {
-        const results = await raceInOrder(lockSupplier(), [draftCreate, formWrite(12, "USD")]);
+        const results = await raceInOrder(lockSupplier(), [draftCreate, itemFormWrite(12, "USD")]);
 
         expect(results).toMatchObject(BOTH_COMMIT);
-        expect(await links()).toEqual([["USD", 12]]);
+        expect(await itemLinks()).toEqual([["USD", 12]]);
     });
 
     test("form first, draft create second: both commit", async () => {
-        const results = await raceInOrder(lockSupplier(), [formWrite(12, "USD"), draftCreate]);
+        const results = await raceInOrder(lockSupplier(), [itemFormWrite(12, "USD"), draftCreate]);
 
         expect(results).toMatchObject(BOTH_COMMIT);
-        expect(await links()).toEqual([["USD", 12]]);
+        expect(await itemLinks()).toEqual([["USD", 12]]);
     });
 
     // Submit locks the supplier, then the RM rows, without SUPPLIER_CATEGORY: the form must take the supplier first (D14).
     test("submit first, form second: both commit, no deadlock", async () => {
         const submit = await draftToSubmit();
 
-        const results = await raceInOrder(lockSupplier(), [submit, formWrite(12, "USD")]);
+        const results = await raceInOrder(lockSupplier(), [submit, itemFormWrite(12, "USD")]);
 
         expect(results).toMatchObject(BOTH_COMMIT);
-        expect(await links()).toEqual([["USD", 12]]);
+        expect(await itemLinks()).toEqual([["USD", 12]]);
     });
 
     test("form first, submit second: both commit, no deadlock", async () => {
         const submit = await draftToSubmit();
 
-        const results = await raceInOrder(lockSupplier(), [formWrite(12, "USD"), submit]);
+        const results = await raceInOrder(lockSupplier(), [itemFormWrite(12, "USD"), submit]);
 
         expect(results).toMatchObject(BOTH_COMMIT);
-        expect(await links()).toEqual([["USD", 12]]);
+        expect(await itemLinks()).toEqual([["USD", 12]]);
     });
 });
 

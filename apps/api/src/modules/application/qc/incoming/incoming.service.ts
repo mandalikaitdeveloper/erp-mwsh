@@ -33,6 +33,7 @@ import {
     findQcReplay,
     isConcurrentUniqueViolation,
     nextQcNumbers,
+    oldRowOf,
     postingConflict,
     purchaseCategoryOf,
     qcNotFound,
@@ -417,14 +418,17 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
             const destination = item.destination_warehouse && item.destination_kind
                 ? { slug: item.destination_warehouse.slug, name: item.destination_warehouse.name, kind: item.destination_kind }
                 : null;
-            const pairedFg = item.po_item.rm.paired_fg;
+            // N4: the legacy detail serves old rows (RM link set) only.
+            const poItem = oldRowOf(item.po_item);
+            const rmRow = oldRowOf(poItem.rm);
+            const pairedFg = rmRow.paired_fg;
             return {
                 slug: item.slug,
-                po_item_slug: item.po_item.slug,
+                po_item_slug: poItem.slug,
                 rm: {
-                    slug: item.po_item.rm.slug,
-                    code: item.po_item.rm_code_snapshot ?? item.po_item.rm.barcode,
-                    name: item.po_item.rm_name_snapshot || item.po_item.rm.name,
+                    slug: rmRow.slug,
+                    code: poItem.rm_code_snapshot ?? rmRow.barcode,
+                    name: poItem.rm_name_snapshot || rmRow.name,
                     uom: unit,
                 },
                 sj_qty: toQty(item.sj_qty),
@@ -441,8 +445,8 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 lots: item.lots.map((lot) => ({
                     ...mapLot(lot, unit),
                     // A DIRECT item carries its own destination kind (BR15); a legacy lot uses the incoming kind.
-                    fg: (row.coverage_rule === "DIRECT" ? item.destination_kind : row.destination_kind) === "FG" && item.po_item.rm.paired_fg
-                        ? { code: item.po_item.rm.paired_fg.code, name: item.po_item.rm.paired_fg.name }
+                    fg: (row.coverage_rule === "DIRECT" ? item.destination_kind : row.destination_kind) === "FG" && rmRow.paired_fg
+                        ? { code: rmRow.paired_fg.code, name: rmRow.paired_fg.name }
                         : null,
                     // The destination of a DIRECT lot is the destination of its item (BR14).
                     destination_warehouse: lot.destination_warehouse_id ? destination : null,
@@ -1002,13 +1006,17 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             throw new ValidationError(message, [{ path: ["sj_files"], message }], 400, "QC_SJ_DOCUMENT_REQUIRED");
         }
 
-        const incomingItems = await tx.qCIncomingItem.findMany({
-            where: { incoming_id: incoming.id },
+        // N4: the legacy receive serves old rows (rm_id set) only.
+        const incomingItemRows = await tx.qCIncomingItem.findMany({
+            where: { incoming_id: incoming.id, rm_id: { not: null } },
             select: {
                 id: true, po_item_id: true, rm_id: true, allocated_qty: true, received_qty: true,
                 destination_warehouse_id: true, destination_kind: true, po_item: { select: { slug: true } },
             },
         });
+        const incomingItems = incomingItemRows.flatMap(({ rm_id, po_item, ...item }) => (
+            rm_id === null || po_item === null ? [] : [{ ...item, rm_id, po_item }]
+        ));
         const itemBySlug = new Map(incomingItems.map((item) => [item.po_item.slug, item]));
         if (data.items.some((row) => !itemBySlug.has(row.po_item_slug))) {
             throw quantityMismatch("Item penerimaan tidak terdapat pada Incoming ini");

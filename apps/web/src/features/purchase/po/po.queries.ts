@@ -5,6 +5,7 @@ import type {
     QueryPurchaseOrderLineDTO,
     QueryPurchaseOrderApprovalDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type { QueryPurchaseOrderItemOptionsDTO } from "@erp/shared/purchase/po/item-options.schema";
 import * as poService from "./po.service";
 
 /** Rows per fetched page of the lines feed; the "Termasuk Prodev" lookup asks once per page of this size. */
@@ -13,6 +14,7 @@ export const PO_LINES_PAGE_SIZE = 25;
 export const purchasePoKeys = {
     all: ["purchase-po"] as const,
     prodevSources: (slugs: readonly string[]) => [...purchasePoKeys.all, "prodev-sources", slugs] as const,
+    itemOptions: (query: QueryPurchaseOrderItemOptionsDTO) => [...purchasePoKeys.all, "item-options", query] as const,
     list: (query: QueryPurchaseOrderDTO) => [...purchasePoKeys.all, "list", query] as const,
     feed: (query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) => [...purchasePoKeys.all, "feed", query] as const,
     lines: (query: QueryPurchaseOrderLineDTO) => [...purchasePoKeys.all, "lines", query] as const,
@@ -31,6 +33,13 @@ export const poQueries = {
         queryOptions({
             queryKey: purchasePoKeys.prodevSources(slugs),
             queryFn: () => poService.prodevSources(slugs),
+            staleTime: 30_000,
+        }),
+    // The units and the master price of one supplier change rarely; the editor keeps the options while it is open.
+    itemOptions: (query: QueryPurchaseOrderItemOptionsDTO) =>
+        queryOptions({
+            queryKey: purchasePoKeys.itemOptions(query),
+            queryFn: () => poService.itemOptions(query),
             staleTime: 30_000,
         }),
     // The rate to lock can change any minute; always refetch when the approve dialog opens.

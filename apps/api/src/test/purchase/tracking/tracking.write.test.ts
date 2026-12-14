@@ -14,13 +14,32 @@ import {
     TRACKING_WRITER,
     cleanupTracking,
     day,
+    readAsItemPo,
+    seedItemTrackingPo,
     seedProduction,
     seedShipment,
-    seedTrackingPo,
+    seedTrackingPo as seedOldRowPo,
     trackingActor,
-    type TrackingPoFixture,
+    type TrackingPoCommon as TrackingPoFixture,
 } from "./tracking.fixture.js";
 import { cleanupShipping, createShipmentDoc, updateShipmentDoc } from "./tracking.shipping.fixture.js";
+import { trackingCapabilities } from "../../../modules/application/purchase/tracking/tracking.shared.js";
+
+// Two PO flavors (S4-1 T13): the production and remark writes use item POs (BR3 hides an old-row PO from them); the shipment
+// save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO), so the shipment suites below seed old rows.
+// A `describe` of shipment saves sets the flavor in its own `beforeEach`.
+let seedFlavor: "item" | "old" = "item";
+const seedTrackingPo = (input: Parameters<typeof seedOldRowPo>[0]): Promise<TrackingPoFixture> => (seedFlavor === "item" ? seedItemTrackingPo(input) : seedOldRowPo(input));
+beforeEach(() => { seedFlavor = "item"; });
+const oldRowShipments = () => beforeEach(() => { seedFlavor = "old"; });
+
+/** The shipped quantities of one PO item without the detail read: the detail hides an old-row PO (BR3). */
+const quantitiesOf = async (po: TrackingPoFixture, index = 0) => {
+    const item = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.po_item_ids[index]! } });
+    const shipped = Number((await prisma.purchaseTrackingShipmentItem.aggregate({ _sum: { quantity: true }, where: { po_item_id: item.id, shipment: { shipped_on: { not: null } } } }))._sum.quantity ?? 0);
+    const net = Number(item.ordered_qty.minus(item.cancelled_qty));
+    return { net_ordered_qty: net, shipped_qty: shipped, excess_shipped_qty: Math.max(shipped - net, 0) };
+};
 
 // bun test --serial src/test/purchase/tracking/tracking.write.test.ts
 // Covers AC2–AC3, AC11–AC13, AC18–AC19, AC21–AC24, AC28–AC30, AC32–AC34, AC38, AC41–AC42 and AB1–AB3, AB6–AB7 (T8).
@@ -393,6 +412,16 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         const version = await poVersion(po.po_id);
 
         await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production(), WRITER);
+
+        expect(await poVersion(po.po_id)).toBe(version);
+        expect(await loadSupplierCoverage(prisma, [po.po_id])).toEqual(before);
+    });
+
+    test("the PO version and supplier coverage stay unchanged by a shipment save (old-row PO, the legacy path)", async () => {
+        const po = await seedOldRowPo({ quantities: [100] });
+        const before = await loadSupplierCoverage(prisma, [po.po_id]);
+        const version = await poVersion(po.po_id);
+
         await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 40 }]), WRITER);
 
         expect(await poVersion(po.po_id)).toBe(version);
@@ -520,6 +549,16 @@ describe("production with days (S2): BR17, BR19, BR30", () => {
         expect(await changes(po.po_id)).toHaveLength(1);
     });
 
+    test("S4: the journal names the PO Item of a production save", async () => {
+        const po = await seedTrackingPo({ quantities: [100, 100] });
+        await trackingService.setProduction(po.po_slug, po.po_item_slugs[1]!, production({ stage: "WAITING" }), WRITER);
+
+        const page = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
+
+        expect(page.items.find((item) => item.operation === "SET" && item.actor_email === WRITER.email))
+            .toMatchObject({ after: expect.objectContaining({ po_item_slug: po.po_item_slugs[1] }) });
+    });
+
     test("detail returns production_days and check_required", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         await seedProduction(po, 0, { planned_start_date: day("2027-03-05"), planned_finish_date: day("2027-04-04"), production_days: 30, check_required: true });
@@ -546,6 +585,7 @@ describe("production with days (S2): BR17, BR19, BR30", () => {
 });
 
 describe("shipment create: POST /:poSlug/shipments", () => {
+    oldRowShipments();
     test("AC3 and AC11: split shipments of 600 and 400 add up, and one shipment carries two items", async () => {
         const po = await seedTrackingPo({ quantities: [1000, 50] });
 
@@ -556,8 +596,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         expect(first.shipment).toMatchObject({ po_slug: po.po_slug, revision: 1, is_shipped: true, created_by: WRITER.email, updated_by: WRITER.email });
         expect(first.shipment.items.map((item) => [item.po_item_slug, item.quantity]).sort()).toEqual([[po.po_item_slugs[0]!, 600], [po.po_item_slugs[1]!, 20]].sort());
         expect(second.shipment.slug).not.toBe(first.shipment.slug);
-        const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
-        expect(detail.items.find((item) => item.slug === po.po_item_slugs[0])).toMatchObject({ shipped_qty: 1000, remaining_to_ship_qty: 0, excess_shipped_qty: 0 });
+        expect(await quantitiesOf(po, 0)).toEqual({ net_ordered_qty: 1000, shipped_qty: 1000, excess_shipped_qty: 0 });
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(2);
         expect((await changes(po.po_id)).map((row) => [row.target, row.operation])).toEqual([["SHIPMENT", "CREATE"], ["SHIPMENT", "CREATE"]]);
     });
@@ -606,8 +645,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         const exact = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 1000 }]), WRITER);
 
         expect(exact.shipment.items[0]?.quantity).toBe(1000);
-        const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
-        expect(detail.items[0]).toMatchObject({ shipped_qty: 1000, excess_shipped_qty: 0, remaining_to_ship_qty: 0, shippable_qty: 0 });
+        expect(await quantitiesOf(po)).toEqual({ net_ordered_qty: 1000, shipped_qty: 1000, excess_shipped_qty: 0 });
     });
 
     test("the open shipments across the PO count against the net ordered quantity (BR31)", async () => {
@@ -678,7 +716,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         expect(later).toEqual({ shipment: a.shipment, replayed: true, changed: false });
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(1);
         expect(await changes(po.po_id)).toHaveLength(1);
-        expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]?.shipped_qty).toBe(600);
+        expect((await quantitiesOf(po)).shipped_qty).toBe(600);
         await expect(createShipmentDoc(po.po_slug, { ...body, transport_method: "AIR" }, WRITER)).rejects.toMatchObject(status(409, "IDEMPOTENCY_CONFLICT"));
     });
 
@@ -791,11 +829,13 @@ describe("shipment create: POST /:poSlug/shipments", () => {
 
         await seedShipment(po, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 100 }] });
 
-        expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]).toMatchObject({ received_qty: 0, supplier_open_qty: 100 });
+        const [coverage] = await loadSupplierCoverage(prisma, [po.po_id]);
+        expect({ received: coverage?.supplier_received_qty.toNumber(), open: coverage?.open_qty.toNumber() }).toEqual({ received: 0, open: 100 });
     });
 });
 
 describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
+    oldRowShipments();
     const seeded = async (over: Partial<Parameters<typeof seedShipment>[1]> = {}, poOver: Partial<Parameters<typeof seedTrackingPo>[0]> = {}) => {
         const po = await seedTrackingPo({ quantities: [1000], ...poOver });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), transit_days: 18, items: [{ index: 0, qty: 600 }], ...over });
@@ -853,7 +893,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const corrected = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { reference: "BL-2", note: "Salah input referensi" }), WRITER);
 
         expect(corrected.shipment).toMatchObject({ reference: "BL-2", arrived_on: day("2026-01-09"), revision: 2 });
-        const page = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
+        const page = await readAsItemPo(po, () => trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER));
         expect(page.items).toHaveLength(1);
         expect(page.items[0]).toMatchObject({
             operation: "UPDATE", target: "SHIPMENT", actor_email: WRITER.email, reason: "Salah input referensi",
@@ -870,9 +910,10 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(2, { transit_days: 21, note: "x" }), WRITER))
             .rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
 
-        expect((await trackingService.getShipment(po.po_slug, shipment.slug, WRITER, NOW))).toMatchObject({ revision: 2, eta_date: day("2026-01-22"), arrived_on: null });
-        expect((await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER)).total).toBe(1);
-        expect((await trackingService.detail(po.po_slug, WRITER, NOW)).capabilities).toEqual({ mode: "READ_ONLY", can_write: false });
+        // BR3 hides the shipment reads of an old-row PO (N14): the history is read from the rows.
+        expect(await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: shipment.slug } })).toMatchObject({ revision: 2, eta_date: day("2026-01-22"), arrived_on: null });
+        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(1);
+        expect(trackingCapabilities("CANCELLED", WRITER)).toEqual({ mode: "READ_ONLY", can_write: false });
     });
 
     test("AB2: a stale revision answers 409 STALE_VERSION; two writers with one revision produce one winner", async () => {
@@ -939,7 +980,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const result = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 1000 }] }), WRITER);
 
         expect(result.shipment.items[0]?.quantity).toBe(1000);
-        expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]?.excess_shipped_qty).toBe(0);
+        expect((await quantitiesOf(po)).excess_shipped_qty).toBe(0);
     });
 
     test("raising the quantity of a planned shipment above the room is refused (BR31); the ship date never changes (BR35)", async () => {
@@ -967,7 +1008,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
         expect(result.shipment).toMatchObject({ eta_date: day("2026-02-01") });
         expect(result.shipment.items[0]?.quantity).toBe(900);
-        expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]).toMatchObject({ net_ordered_qty: 600, shipped_qty: 900, excess_shipped_qty: 300 });
+        expect(await quantitiesOf(po)).toEqual({ net_ordered_qty: 600, shipped_qty: 900, excess_shipped_qty: 300 });
     });
 
     test("S2 (BR31): removing an allocation or clearing the confirmation of an old excess needs no reason and is saved", async () => {
@@ -998,7 +1039,6 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
     test("S4: the journal names the shipment and the PO Item, and older rows without those names stay readable", async () => {
         const po = await seedTrackingPo({ quantities: [100, 100] });
-        await trackingService.setProduction(po.po_slug, po.po_item_slugs[1]!, production({ stage: "WAITING" }), WRITER);
         const created = await createShipmentDoc(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER);
         await updateShipmentDoc(po.po_slug, created.shipment.slug, update(1, { note: "Jadwal berubah", transit_days: 30 }), WRITER);
         await prisma.purchaseTrackingChange.create({
@@ -1008,10 +1048,11 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
             },
         });
 
-        const page = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
+        // BR3 hides the journal read of an old-row PO (N14): the journal rows are read directly.
+        const rows = await prisma.purchaseTrackingChange.findMany({ where: { po_id: po.po_id } });
+        const page = { items: rows.map((row) => ({ ...row, actor_email: row.created_by })) };
         const byOperation = (operation: string) => page.items.find((item) => item.operation === operation && item.actor_email === WRITER.email);
 
-        expect(byOperation("SET")).toMatchObject({ after: expect.objectContaining({ po_item_slug: po.po_item_slugs[1] }) });
         expect(byOperation("CREATE")).toMatchObject({ after: expect.objectContaining({ shipment_slug: created.shipment.slug }) });
         const updated = page.items.find((item) => item.operation === "UPDATE" && item.actor_email === WRITER.email);
         expect(updated).toMatchObject({
@@ -1126,6 +1167,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
 // resource write before it. The journal column `actor_id` is VARCHAR(36); an actor whose id is longer than that, with a
 // normal audit email, fails exactly that insert (SQLSTATE 22001) and nothing else. No trigger or schema change is used.
 describe("rollback when the journal insert fails", () => {
+    oldRowShipments();
     const LONG_ID_ACTOR: RequestUser = { ...WRITER, id: `long-${"x".repeat(60)}` };
     const failure = (run: () => Promise<unknown>) => run().then(() => null, (error: unknown) => error);
 

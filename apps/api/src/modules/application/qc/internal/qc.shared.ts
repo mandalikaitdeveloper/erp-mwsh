@@ -281,11 +281,24 @@ export async function lockLots(tx: QCClient, ids: readonly string[]) {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return [];
     await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
-    return tx.qCLot.findMany({
-        where: { id: { in: unique } },
+    // N4: the legacy QC path serves old rows (rm_id set) only; the guard keeps rm_id non-null in the type.
+    const lots = await tx.qCLot.findMany({
+        where: { id: { in: unique }, rm_id: { not: null } },
         include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true, coverage_rule: true } } },
         orderBy: { id: "asc" },
     });
+    return lots.flatMap((lot) => (lot.rm_id === null ? [] : [{ ...lot, rm_id: lot.rm_id }]));
+}
+
+/**
+ * N4: the legacy QC path serves old rows only. A row of an item (no RM link) cannot exist before S4-2 (BR22),
+ * so a null here breaks that rule: throw a plain Error. errorHandler logs it once and answers the generic 500.
+ */
+export function oldRowOf<T>(value: T | null | undefined): T {
+    if (value === null || value === undefined) {
+        throw new Error("QC_OLD_ROW_EXPECTED: legacy QC path reached a row without an RM link");
+    }
+    return value;
 }
 
 /**
@@ -408,29 +421,34 @@ export const lotReferenceSelect = {
 } satisfies Prisma.QCLotSelect;
 export type LotReferenceRow = Prisma.QCLotGetPayload<{ select: typeof lotReferenceSelect }>;
 
-export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
-    slug: lot.slug,
-    lot_code: lot.lot_code,
-    supplier_batch: lot.supplier_batch,
-    version: lot.version,
-    incoming_slug: lot.incoming.slug,
-    incoming_number: lot.incoming.incoming_number,
-    po_slug: lot.incoming.po.slug,
-    po_number: lot.incoming.po.po_number,
-    sj_number: receivedSjOf(lot.incoming).sj_number,
-    rm: {
-        slug: lot.incoming_item.po_item.rm.slug,
-        code: lot.incoming_item.po_item.rm_code_snapshot ?? lot.incoming_item.po_item.rm.barcode,
-        name: lot.incoming_item.po_item.rm_name_snapshot || lot.incoming_item.po_item.rm.name,
-        uom: lot.incoming_item.uom_snapshot ?? lot.incoming_item.po_item.rm.unit?.name ?? null,
-    },
-    qc_warehouse: lot.incoming.qc_warehouse,
-    destination_warehouse: lot.incoming.destination_warehouse,
-    destination_kind: lot.incoming.destination_kind ?? undefined,
-    fg: lot.incoming.destination_kind === "FG" && lot.incoming_item.po_item.rm.paired_fg
-        ? { code: lot.incoming_item.po_item.rm.paired_fg.code, name: lot.incoming_item.po_item.rm.paired_fg.name }
-        : null,
-});
+export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
+    const incomingItem = oldRowOf(lot.incoming_item);
+    const poItem = oldRowOf(incomingItem.po_item);
+    const rmRow = oldRowOf(poItem.rm);
+    return {
+        slug: lot.slug,
+        lot_code: lot.lot_code,
+        supplier_batch: lot.supplier_batch,
+        version: lot.version,
+        incoming_slug: lot.incoming.slug,
+        incoming_number: lot.incoming.incoming_number,
+        po_slug: lot.incoming.po.slug,
+        po_number: lot.incoming.po.po_number,
+        sj_number: receivedSjOf(lot.incoming).sj_number,
+        rm: {
+            slug: rmRow.slug,
+            code: poItem.rm_code_snapshot ?? rmRow.barcode,
+            name: poItem.rm_name_snapshot || rmRow.name,
+            uom: incomingItem.uom_snapshot ?? rmRow.unit?.name ?? null,
+        },
+        qc_warehouse: lot.incoming.qc_warehouse,
+        destination_warehouse: lot.incoming.destination_warehouse,
+        destination_kind: lot.incoming.destination_kind ?? undefined,
+        fg: lot.incoming.destination_kind === "FG" && rmRow.paired_fg
+            ? { code: rmRow.paired_fg.code, name: rmRow.paired_fg.name }
+            : null,
+    };
+};
 
 /** Category read for every PO behind the given lots (QC access that shows PO references, contract §5). */
 export function assertLotCategories(actor: QCActor, lots: ReadonlyArray<{ incoming: { po: { supplier: SupplierCategory } } }>, action: PurchaseCategoryAction = "read"): void {

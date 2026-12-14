@@ -62,13 +62,13 @@ describe("IntegrationClientFormDialog (review M8)", () => {
         </QueryClientProvider></Provider>);
 
         const boxes = screen.getAllByRole("checkbox");
-        expect(boxes).toHaveLength(7);
+        expect(boxes).toHaveLength(6);
         expect(screen.getByRole("checkbox", { name: /Gudang \(baca\)/ }).getAttribute("aria-checked")).toBe("false");
         expect(screen.getByRole("checkbox", { name: /^Outlet \(baca\)/ }).getAttribute("aria-checked")).toBe("false");
         expect(screen.getByRole("checkbox", { name: /Grup forecast FG \(baca\)/ }).getAttribute("aria-checked")).toBe("false");
         const write = screen.getByRole("checkbox", { name: /Dokumen stok \(tulis\)/ });
         expect(write.getAttribute("aria-checked")).toBe("false");
-        expect(screen.getByRole("checkbox", { name: /Purchase order \(baca\)/ }).getAttribute("aria-checked")).toBe("false");
+        expect(screen.queryByRole("checkbox", { name: /Purchase order/ })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: "Fragrance" })).toBeNull();
     });
 
@@ -126,41 +126,11 @@ describe("IntegrationClientFormDialog (review M8)", () => {
         expect(updateMock.mock.calls[0]?.[1]).toMatchObject({ stock_outlet_codes: ["MKG"] });
     });
 
-    describe("purchase order group (BR11)", () => {
-        const category = (name: string) => screen.getByRole("checkbox", { name });
-
-        test("AC5: ticking the group ticks Fragrance, Import, and Local, and Simpan sends the three scopes", async () => {
-            updateMock.mockResolvedValue({ ...baseClient, scopes: ["integration:catalog:read"] });
+    describe("removed purchase order scopes (BR19)", () => {
+        test("the dialog offers no purchase order scope", () => {
             renderDialog(baseClient);
 
-            fireEvent.click(screen.getByRole("checkbox", { name: /Purchase order \(baca\)/ }));
-
-            for (const name of ["Fragrance", "Import", "Local"]) expect(category(name).getAttribute("aria-checked")).toBe("true");
-            fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-            await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
-            expect(updateMock.mock.calls[0]?.[1]).toMatchObject({
-                scopes: ["integration:catalog:read", "integration:purchase-order:fragrance:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read"],
-            });
-        });
-
-        test("AC7: a ticked group with no category shows 'Pilih minimal 1 jenis PO' and sends nothing", async () => {
-            renderDialog(baseClient);
-
-            fireEvent.click(screen.getByRole("checkbox", { name: /Purchase order \(baca\)/ }));
-            for (const name of ["Fragrance", "Import", "Local"]) fireEvent.click(category(name));
-            fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-
-            expect(await screen.findByText("Pilih minimal 1 jenis PO")).toBeTruthy();
-            expect(updateMock).not.toHaveBeenCalled();
-        });
-
-        test("AC8: a client with two PO categories opens with the group and exactly those categories ticked", () => {
-            renderDialog({ ...baseClient, scopes: ["integration:catalog:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read"] });
-
-            expect(screen.getByRole("checkbox", { name: /Purchase order \(baca\)/ }).getAttribute("aria-checked")).toBe("true");
-            expect(category("Fragrance").getAttribute("aria-checked")).toBe("false");
-            expect(category("Import").getAttribute("aria-checked")).toBe("true");
-            expect(category("Local").getAttribute("aria-checked")).toBe("true");
+            expect(screen.queryByRole("checkbox", { name: /Purchase order/ })).toBeNull();
         });
     });
 });

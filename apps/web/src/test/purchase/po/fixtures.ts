@@ -45,7 +45,8 @@ export const emptyEditorDataHooks = {
     supplierOptions: () => ({ options: [], isLoading: false, isError: false, refetch: () => undefined }),
     warehouseQuery: () => ({ data: [], isLoading: false, isError: false, refetch: () => undefined }),
     exchangeRates: () => ({ rates: { id: "r", base: "IDR", rates: {}, fetched_at: new Date(), stale: false }, isLoading: false, isFetching: false, error: null }),
-    inventoryRmQuery: () => ({ data: [], isLoading: false, isFetching: false, isError: false, refetch: () => undefined }),
+    // `usePurchaseOrderItemOptions` of the line editor: no item options (the editor reads the items of the PO supplier, not `/inventory/rm`).
+    itemOptions: () => ({ options: [], isSuccess: true, isLoading: false, isFetching: false, isError: false, error: null, refetch: () => undefined }),
 };
 
 export const bulkApproveResponse = (results: BulkApproveResponse["results"]): BulkApproveResponse => ({
@@ -101,11 +102,66 @@ import type { ResponsePurchaseApprovalCorrectionDTO, ResponsePurchaseApprovalDTO
 type ItemSeed = { rmSlug: string; code?: string; name?: string; qty: number; price: number };
 type ApprovalSeed = { submission_no: number; decision: ResponsePurchaseApprovalDTO["decision"]; reason?: string | null; corrections: ResponsePurchaseApprovalCorrectionDTO[] };
 
+// T34 (BR18, N8): a PO line carries the required item fields and no `rm`. The seed key names the line and the SKU.
+const seedItemId = (key: string): string =>
+    `00000000-0000-4000-8000-${Array.from(key).map((ch) => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("").padEnd(12, "0").slice(0, 12)}`;
+
 export const buildItem = ({ rmSlug, code = rmSlug.toUpperCase(), name = rmSlug, qty, price }: ItemSeed) => ({
-    slug: `poi-${rmSlug}`, rm: { slug: rmSlug, code, name, uom: "kg" },
+    slug: `poi-${rmSlug}`, item: { id: seedItemId(rmSlug), sku: code, name, type: "RM" as const },
+    unit: { id: 13, name: "kg" }, item_unit: { id: 13, name: "kg" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: qty, unit_locked: false,
     ordered_qty: qty, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: qty, manual_qty: qty, manual_reason: null,
     unit_price: price, unit_price_idr: price, line_total: qty * price, line_total_idr: qty * price,
     expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
+});
+
+/** Item ids of the S4-1 editor tests: real UUID text, as the wire schema requires (L275). */
+export const ITEM_SHR10 = "00000000-0000-4000-8000-0000000000a1";
+export const ITEM_KA06 = "00000000-0000-4000-8000-0000000000a2";
+export const UNIT_PCS = 11;
+export const UNIT_ROLL = 12;
+export const UNIT_KG = 13;
+
+type ItemLineSeed = {
+    slug?: string; itemId?: string; sku?: string; name?: string; type?: "FG" | "RM";
+    unitId?: number; unitName?: string; itemUnitId?: number; itemUnitName?: string; ratio?: { n: string; d: string };
+    qty: number; price: number; unitLocked?: boolean;
+};
+
+/** S4-1 PO line (BR18): the item fields only, no `rm`. Default: SHR-10 in ROLL (= 500 PCS). */
+export const buildItemLine = ({
+    slug = "poi-shr10", itemId = ITEM_SHR10, sku = "SHR-10", name = "Sachet Shrink 10", type = "FG",
+    unitId = UNIT_ROLL, unitName = "ROLL", itemUnitId = UNIT_PCS, itemUnitName = "PCS", ratio = { n: "500", d: "1" }, qty, price, unitLocked = false,
+}: ItemLineSeed) => ({
+    slug, item: { id: itemId, sku, name, type }, unit: { id: unitId, name: unitName }, item_unit: { id: itemUnitId, name: itemUnitName },
+    item_unit_ratio: ratio, item_unit_qty: qty * Number(ratio.n) / Number(ratio.d), unit_locked: unitLocked,
+    ordered_qty: qty, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: qty, manual_qty: qty, manual_reason: null,
+    unit_price: price, unit_price_idr: price, line_total: qty * price, line_total_idr: qty * price,
+    expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
+});
+
+/** The item fields (BR18) that replace `rm` on a hand-written PO line: SHR-10 in ROLL (= 500 PCS), no shipment yet. */
+export const SHR10_ROLL_LINE_FIELDS = {
+    item: { id: ITEM_SHR10, sku: "SHR-10", name: "Sachet Shrink 10", type: "FG" as const },
+    unit: { id: UNIT_ROLL, name: "ROLL" },
+    item_unit: { id: UNIT_PCS, name: "PCS" },
+    item_unit_ratio: { n: "500", d: "1" },
+    item_unit_qty: 5000,
+    unit_locked: false,
+};
+
+const RM_LINE_ITEM_IDS = { "rm-a": "00000000-0000-4000-8000-0000000000b1", "rm-b": "00000000-0000-4000-8000-0000000000b2" } as const;
+
+/** A stored line of RM-A or RM-B in KG (item unit KG), slug `poi-<rm>`: the S4-1 form of `buildItem({ rmSlug })`. */
+export const rmLineSeed = (rm: keyof typeof RM_LINE_ITEM_IDS, qty: number, price: number): ItemLineSeed => ({
+    slug: `poi-${rm}`, itemId: RM_LINE_ITEM_IDS[rm], sku: rm.toUpperCase(), name: rm.toUpperCase().replace("-", " "), type: "RM",
+    unitId: UNIT_KG, unitName: "KG", itemUnitId: UNIT_KG, itemUnitName: "KG", ratio: { n: "1", d: "1" }, qty, price,
+});
+
+/** One item option of RM-A or RM-B as `GET /purchase/po/item-options` sends it: item unit KG only, a master price when given. */
+export const rmItemOption = (rm: keyof typeof RM_LINE_ITEM_IDS, over: { master_price?: number; master_currency?: "IDR" | "USD" } = {}) => ({
+    item_id: RM_LINE_ITEM_IDS[rm], sku: rm.toUpperCase(), name: rm.toUpperCase().replace("-", " "), item_type: "RM" as const,
+    unit: { id: UNIT_KG, name: "KG" }, units: [{ unit_id: UNIT_KG, name: "KG", ratio: { n: "1", d: "1" } }],
+    master_price: over.master_price ?? null, master_currency: over.master_currency ?? null,
 });
 
 export const buildApproval = ({ submission_no, decision, reason = null, corrections }: ApprovalSeed) => ({
@@ -119,6 +175,8 @@ export const buildPurchaseOrder = (overrides: {
     status?: ResponsePurchaseOrderDTO["status"];
     currency?: ResponsePurchaseOrderDTO["currency"];
     items?: ItemSeed[];
+    /** S4-1 item lines (BR18); they follow `items`. */
+    itemLines?: ItemLineSeed[];
     payment_terms?: Array<{ percent_of_total: number; due_date: string }>;
     charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number;
         category?: { slug: string; name: string }; treatment?: "LANDED_COST" | "INPUT_VAT" | "PREPAID_TAX" | "PERIOD_EXPENSE" | "DISCOUNT"; billed_by?: "SUPPLIER" | "THIRD_PARTY" }>;
@@ -131,7 +189,7 @@ export const buildPurchaseOrder = (overrides: {
     ...fullDraftPoFixture,
     status: overrides.status ?? "DRAFT",
     currency: overrides.currency ?? "IDR",
-    items: (overrides.items ?? []).map(buildItem),
+    items: [...(overrides.items ?? []).map(buildItem), ...(overrides.itemLines ?? []).map(buildItemLine)],
     payment_terms: (overrides.payment_terms ?? []).map((term, index) => ({
         slug: `pot-${index}`, percent_of_total: term.percent_of_total, due_date: term.due_date, amount: 0, amount_idr: 0, status: "UNPAID", paid_at: null,
     })),

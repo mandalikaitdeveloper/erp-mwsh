@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import type { ReactNode } from "react";
 import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, rmLineSeed } from "../fixtures";
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = ResizeObserverMock;
@@ -58,7 +58,7 @@ import { poQueries } from "@/features/purchase/po/po.queries";
 const WRITE_KEYS = ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "warehouse:read", "inventory:rm:read", "master:charge_category:read"];
 
 const draft = (over: Partial<ResponsePurchaseOrderDTO> = {}, seed: Parameters<typeof buildPurchaseOrder>[0] = {}): ResponsePurchaseOrderDTO =>
-    ({ ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 10, price: 1000 }], ...seed }), slug: "po-a", version: 4, ...over }) as ResponsePurchaseOrderDTO;
+    ({ ...buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1000)], ...seed }), slug: "po-a", version: 4, ...over }) as ResponsePurchaseOrderDTO;
 
 let serverPo: ResponsePurchaseOrderDTO;
 

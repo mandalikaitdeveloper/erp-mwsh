@@ -1,7 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseApproversUnitDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { RequestUser } from "../../../../../types/index.js";
-import { hasKey } from "../../../../../lib/utils/has-key.js";
 import { approverKeysFor } from "../../../forecast/internal/sign-off/sign-off.approver.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import {
@@ -53,11 +52,11 @@ export const classifyOpenWorkOrders = async (
   actor: RequestUser,
 ): Promise<OpenWorkOrderUnits> => {
   if (openIds.length === 0) return { visibleIds: [], releasedIds: new Set(), units: [] };
-  // Old rows only (BR21, N4): an item Work Order (S3b) has no unit here and is not a candidate until S4.
-  const refs = (await db.rMWorkOrder.findMany({
-    where: { id: { in: [...openIds] }, item_id: null },
-    select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true },
-  })).filter(hasKey("rm_id"));
+  // Item Work Orders only (BR4): an old RM Work Order (`rm_id`) is not a candidate and cannot be allocated until S9.
+  const refs = await db.rMWorkOrder.findMany({
+    where: { id: { in: [...openIds] }, item_id: { not: null } },
+    select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+  });
   const unitOfRef = await unitsOfWorkOrders(db, refs);
   const legacy = await findLegacyWorkOrderIds(db, refs.map((ref) => ref.id));
   const distinct = new Map<string, SignOffUnit>();

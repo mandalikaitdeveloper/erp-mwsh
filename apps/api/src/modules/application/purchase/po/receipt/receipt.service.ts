@@ -121,6 +121,14 @@ type ReceiptResponseRow = Prisma.PurchaseReceiptGetPayload<{
   include: typeof receiptResponseInclude;
 }>;
 
+// Receipts exist only for old rows (rm_id set) until S4-2; an item row here breaks that rule.
+const oldRowRm = <T extends { slug: string }>(rm: T | null): T => {
+  if (rm === null) {
+    throw new Error("Purchase receipt item is not an old RM row");
+  }
+  return rm;
+};
+
 const mapReceiptResponse = (
   row: ReceiptResponseRow,
   poVersion: number,
@@ -140,7 +148,7 @@ const mapReceiptResponse = (
     slug: item.slug,
     po_item_slug: item.po_item.slug,
     rm: {
-      slug: item.po_item.rm.slug,
+      slug: oldRowRm(item.po_item.rm).slug,
       code: item.po_item.rm_code_snapshot,
       name: item.po_item.rm_name_snapshot,
       uom: item.po_item.rm_uom_snapshot,
@@ -550,6 +558,7 @@ export const reverseReceiptWithReplayInfo = async (
     where: {
       slug: data.receipt_item_slug,
       receipt: { slug: receiptSlug },
+      po_item: { rm_id: { not: null } },
     },
     select: {
       id: true,
@@ -557,7 +566,8 @@ export const reverseReceiptWithReplayInfo = async (
       po_item: { select: { rm_id: true } },
     },
   });
-  if (!reversalTarget) {
+  const oldRowRmId = reversalTarget?.po_item.rm_id;
+  if (!reversalTarget || oldRowRmId == null) {
     throw new NotFoundError(
       "Receipt item tidak ditemukan pada receipt tersebut",
       "PURCHASE_RECEIPT_ITEM_NOT_FOUND",
@@ -568,7 +578,7 @@ export const reverseReceiptWithReplayInfo = async (
     (tx) => postReversalTransaction(
       tx,
       receiptSlug,
-      reversalTarget,
+      { ...reversalTarget, po_item: { rm_id: oldRowRmId } },
       requestHash,
       data,
       actorEmail,

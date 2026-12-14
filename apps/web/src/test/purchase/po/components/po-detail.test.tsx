@@ -111,7 +111,8 @@ const po: ResponsePurchaseOrderDTO = {
     open_qty: 5,
     items: [{
         slug: "item-1",
-        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        item: { id: "00000000-0000-4000-8000-0000000000b1", sku: "RM-A", name: "RM A", type: "RM" },
+        unit: { id: 13, name: "KG" }, item_unit: { id: 13, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 10, unit_locked: false,
         ordered_qty: 10,
         net_received_qty: 5,
         missing_qty: 2,
@@ -387,7 +388,7 @@ describe("PurchaseOrderDetail", () => {
                     id: "correction-1",
                     scope: "PO_ITEM",
                     field: "ordered_qty",
-                    anchor_rm_slug: "rm-1",
+                    anchor_po_item_slug: "item-1",
                     anchor_sort_order: null,
                     anchor_label: "RM-1 · Bahan Uji",
                     previous_value: 10,
@@ -476,7 +477,7 @@ describe("PurchaseOrderDetail", () => {
             ...po,
             items: [
                 po.items![0]!,
-                { ...po.items![0]!, slug: "item-2", rm: { ...po.items![0]!.rm, slug: "rm-b", name: "RM B" }, estimated_arrival_date: null },
+                { ...po.items![0]!, slug: "item-2", item: { ...po.items![0]!.item!, id: "00000000-0000-4000-8000-0000000000b2", sku: "RM-B", name: "RM B" }, estimated_arrival_date: null },
             ],
         };
         render(<PurchaseOrderDetail po={mixedArrivalPo} />, { wrapper });

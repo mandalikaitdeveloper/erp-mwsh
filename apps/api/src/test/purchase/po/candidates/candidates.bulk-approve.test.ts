@@ -7,7 +7,6 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { SUPPLIER_CATEGORY, takeDomainLock, takeSharedDomainLock } from "../../../../lib/locks.js";
 import * as SupplierService from "../../../../modules/application/suppliers/supplier.service.js";
-import * as rmService from "../../../../modules/application/inventory/rm/rm.service.js";
 import { processSupplierImportJob } from "../../../../modules/application/suppliers/import/queue/supplier-import.worker.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { redisClient } from "../../../../config/redis.js";
@@ -44,13 +43,13 @@ async function cleanup(): Promise<void> {
     // S3b-1: an item Work Order restricts its item (L290); it goes first.
     await prisma.rMWorkOrderChange.deleteMany({ where: { item: { sku: { startsWith: ITEM_SKU_PREFIX } } } });
     await prisma.rMWorkOrder.deleteMany({ where: { item: { sku: { startsWith: ITEM_SKU_PREFIX } } } });
+    await prisma.rMForecast.deleteMany({ where: { item: { sku: { startsWith: ITEM_SKU_PREFIX } } } });
+    await prisma.itemSupplier.deleteMany({ where: { item: { sku: { startsWith: ITEM_SKU_PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: ITEM_SKU_PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: ITEM_SKU_PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: { startsWith: ITEM_SKU_PREFIX } } });
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.rMForecast.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
     await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
@@ -68,22 +67,24 @@ beforeEach(async () => {
 afterEach(cleanup);
 afterAll(cleanup);
 
-/** An RM with one preferred supplier and a WO of the test period; returns the WO. */
+/** An RM item with one preferred supplier and a WO of the test period; returns the WO with the item id and its unit id. */
 async function workOrderFor(key: string, supplierId = localSupplierId, status: "DRAFT" | "APPROVED" = "DRAFT") {
-    const rmId = `${PREFIX}${key}`;
-    await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplierId === importSupplierId ? "USD" : "IDR", raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    const item = await createItem(
+      { type: "RM", data: { sku: `${ITEM_SKU_PREFIX}${key}`, name: `Bulk ${key}`, category: `${ITEM_SKU_PREFIX}CAT`, unit: `${ITEM_SKU_PREFIX}UNIT` } },
+      ACTOR,
+    );
+    await prisma.itemSupplier.create({ data: { supplier_id: supplierId, currency: supplierId === importSupplierId ? "USD" : "IDR", item_id: item.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     const created = await prisma.rMWorkOrder.create({
-        data: { rm_id: rmId, month: MONTH, year: YEAR, quantity: 100, status, created_by: ACTOR, ...(status === "APPROVED" ? { approved_by: ACTOR, approved_at: new Date() } : {}) },
+        data: { item_id: item.id, item_type: "RM", month: MONTH, year: YEAR, quantity: 100, status, created_by: ACTOR, ...(status === "APPROVED" ? { approved_by: ACTOR, approved_at: new Date() } : {}) },
     });
     // BR25: only a DIAJUKAN unit approves. Each new WO re-signs the unit, so the maker row never goes stale.
     await submitUnitsOf([created.id]);
-    // The row is an old RM row: rm_id is set (ADR 0029 made the column nullable).
-    return { ...created, rm_id: rmId };
+    const unit = await prisma.item.findUniqueOrThrow({ where: { id: item.id }, select: { unit_id: true } });
+    return { ...created, item_id: item.id, unit_id: unit.unit_id };
 }
-async function forecastFor(rmId: string, status: "DRAFT" | "FINALIZED" = "DRAFT"): Promise<void> {
+async function forecastFor(itemId: string, status: "DRAFT" | "FINALIZED" = "DRAFT"): Promise<void> {
     await prisma.rMForecast.create({
-        data: { rm_id: rmId, month: MONTH, year: YEAR, status, base_forecast: 10, final_forecast: 10, forecast_for: new Date(Date.UTC(YEAR, MONTH - 1, 1)), generated_in: new Date() },
+        data: { item_id: itemId, item_type: "RM", month: MONTH, year: YEAR, status, base_forecast: 10, final_forecast: 10, forecast_for: new Date(Date.UTC(YEAR, MONTH - 1, 1)), generated_in: new Date() },
     });
 }
 const row = (wo: { id: number; version: number }) => ({ work_order_id: wo.id, expected_version: wo.version });
@@ -133,9 +134,9 @@ describe("BR2: set-based bulk approval", () => {
     test("AC13: one row per code and one valid row", async () => {
         const valid = await workOrderFor("a");
         const deletedRm = await workOrderFor("b");
-        await prisma.rawMaterial.update({ where: { id: deletedRm.rm_id }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: deletedRm.item_id }, data: { deleted_at: new Date() } });
         const finalized = await workOrderFor("c");
-        await forecastFor(finalized.rm_id, "FINALIZED");
+        await forecastFor(finalized.item_id, "FINALIZED");
         const stale = await workOrderFor("d");
         const approved = await workOrderFor("e", localSupplierId, "APPROVED");
 
@@ -158,27 +159,24 @@ describe("BR2: set-based bulk approval", () => {
     });
 });
 
-describe("BR21: an item Work Order of the same month", () => {
-  test("is not listed, not approved, and not changed; the old Work Order lists and approves as before", async () => {
-    const old = await workOrderFor("old");
-    const item = await createItem(
-      { type: "RM", data: { sku: `${ITEM_SKU_PREFIX}1`, name: "Item WO RM", category: `${ITEM_SKU_PREFIX}CAT`, unit: `${ITEM_SKU_PREFIX}UNIT` } },
-      ACTOR,
-    );
-    const itemOrder = await prisma.rMWorkOrder.create({ data: { item_id: item.id, item_type: "RM", month: MONTH, year: YEAR, quantity: 70, created_by: ACTOR } });
+describe("BR4: an old RM Work Order of the same month", () => {
+  test("is not listed, not approved, and not changed; the item Work Order lists and approves", async () => {
+    const itemOrder = await workOrderFor("itm");
+    const rm = await prisma.rawMaterial.create({ data: { id: `${PREFIX}old`, slug: `${PREFIX}old`, barcode: `${PREFIX}old`, name: "Old RM", is_others: false } });
+    const old = await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: MONTH, year: YEAR, quantity: 70, created_by: ACTOR } });
 
     const listed = JSON.stringify(await listCandidates("LOCAL", { month: MONTH, year: YEAR }, system));
-    expect(listed).toContain(`"work_order_id":${old.id}`);
-    expect(listed).not.toContain(`"work_order_id":${itemOrder.id}`);
+    expect(listed).toContain(`"work_order_id":${itemOrder.id}`);
+    expect(listed).not.toContain(`"work_order_id":${old.id}`);
 
-    const result = await bulk([row(old), row(itemOrder)]);
+    const result = await bulk([row(itemOrder), row(old)]);
 
     expect(result).toMatchObject({ approved_count: 1, failed_count: 1 });
-    expect(result.results.find((entry) => entry.work_order_id === old.id)).toMatchObject({ status: "APPROVED" });
-    expect(result.results.find((entry) => entry.work_order_id === itemOrder.id)).toMatchObject({ status: "FAILED", code: "NOT_FOUND" });
-    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemOrder.id } })).toMatchObject({ status: "DRAFT", version: 1 });
-    expect(await prisma.rMWorkOrderChange.count({ where: { work_order_id: itemOrder.id } })).toBe(0);
-    expect(await changeCount(old.id)).toBe(1);
+    expect(result.results.find((entry) => entry.work_order_id === itemOrder.id)).toMatchObject({ status: "APPROVED" });
+    expect(result.results.find((entry) => entry.work_order_id === old.id)).toMatchObject({ status: "FAILED", code: "NOT_FOUND" });
+    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ status: "DRAFT", version: 1 });
+    expect(await prisma.rMWorkOrderChange.count({ where: { work_order_id: old.id } })).toBe(0);
+    expect(await changeCount(itemOrder.id)).toBe(1);
   });
 });
 
@@ -199,7 +197,7 @@ describe("AC37: races, no deadlock", () => {
         const wo = await workOrderFor("a");
 
         const [single, many] = await Promise.allSettled([
-            approveWorkOrder("LOCAL", wo.rm_id, { month: MONTH, year: YEAR, work_order_id: wo.id, expected_version: wo.version }, system, ACTOR),
+            approveWorkOrder("LOCAL", wo.item_id, { month: MONTH, year: YEAR, work_order_id: wo.id, expected_version: wo.version }, system, ACTOR),
             bulk([row(wo)]),
         ]);
 
@@ -222,7 +220,7 @@ describe("AC37: races, no deadlock", () => {
     test("finalize first, then bulk: RM_PERIOD_FINALIZED and no approval", async () => {
         const wo = await workOrderFor("a");
         // Finalize writes item rows only (BR3); the old RM row keeps its period lock, so the test freezes it directly.
-        await forecastFor(wo.rm_id, "FINALIZED");
+        await forecastFor(wo.item_id, "FINALIZED");
 
         const result = await bulk([row(wo)]);
 
@@ -232,10 +230,10 @@ describe("AC37: races, no deadlock", () => {
 
     test("bulk first, then finalize: one approval, and the finalize succeeds", async () => {
         const wo = await workOrderFor("a");
-        await forecastFor(wo.rm_id);
+        await forecastFor(wo.item_id);
 
         await bulk([row(wo)]);
-        const finalized = await prisma.rMForecast.updateMany({ where: { rm_id: wo.rm_id, month: MONTH, year: YEAR }, data: { status: "FINALIZED" } });
+        const finalized = await prisma.rMForecast.updateMany({ where: { item_id: wo.item_id, month: MONTH, year: YEAR }, data: { status: "FINALIZED" } });
 
         expect(finalized.count).toBeGreaterThanOrEqual(1);
         expect(await changeCount(wo.id)).toBe(1);
@@ -245,8 +243,8 @@ describe("AC37: races, no deadlock", () => {
         const first = await workOrderFor("a");
         const second = await workOrderFor("b");
         // Forecast of the higher rm_id gets the lower id.
-        await forecastFor(second.rm_id);
-        await forecastFor(first.rm_id);
+        await forecastFor(second.item_id);
+        await forecastFor(first.item_id);
 
         const [result] = await Promise.all([bulk([row(second), row(first)]), finalizeForecastRmPeriod(prisma, { month: MONTH, year: YEAR }, ACTOR)]);
 
@@ -361,9 +359,8 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
         "supplier update of source to IMPORT": () => SupplierService.update(`${PREFIX}sup-l`, { source: "IMPORT", currency: "USD" }, ACTOR),
         "supplier deactivation": () => SupplierService.softDelete(`${PREFIX}sup-l`, ACTOR),
         "supplier import chunk that changes source": () => importChunkOfLocalSupplier(),
-        "preferred-link change of the RM": (rmSlug: string) => rmService.update(rmSlug, {
-            suppliers: [{ supplier_slug: `${PREFIX}sup-i`, unit_price: 1000, currency: "IDR", is_preferred: true }],
-        }, ACTOR),
+        // S4-1: the preferred-link change of an item (item supplier write) takes the item row lock, not SUPPLIER_CATEGORY
+        // (item-supplier.service.ts, D14); the old RM writer kind of this list retires with the RM candidates (BR4).
     } as const;
     for (const [kind, write] of Object.entries(writers)) {
         // CODE be r2 F2: the writer takes SUPPLIER_CATEGORY exclusive. Held shared (as bulk holds it), the writer must
@@ -381,10 +378,10 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
             }, { timeout: 30_000 });
             await lockTaken;
             const before = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${PREFIX}sup-l` }, select: { source: true, deleted_at: true } });
-            const preferredBefore = await prisma.supplierMaterial.findMany({ where: { raw_material_id: wo.rm_id, is_preferred: true }, select: { supplier_id: true } });
+            const preferredBefore = await prisma.itemSupplier.findMany({ where: { item_id: wo.item_id, is_preferred: true }, select: { supplier_id: true } });
             let writer: Promise<unknown> = Promise.resolve();
             try {
-                writer = write(wo.rm_id);
+                writer = write();
                 // CODE be r2/r3 F2: the writer is seen waiting on SUPPLIER_CATEGORY in ExclusiveLock mode while the
                 // shared holder is open, and nothing it writes is visible yet. A writer that took the lock shared would
                 // never appear as a waiter.
@@ -400,7 +397,7 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
                 }
                 expect(seen.map((row) => row.mode)).toEqual(["ExclusiveLock"]);
                 expect(await prisma.supplier.findUniqueOrThrow({ where: { slug: `${PREFIX}sup-l` }, select: { source: true, deleted_at: true } })).toEqual(before);
-                expect(await prisma.supplierMaterial.findMany({ where: { raw_material_id: wo.rm_id, is_preferred: true }, select: { supplier_id: true } })).toEqual(preferredBefore);
+                expect(await prisma.itemSupplier.findMany({ where: { item_id: wo.item_id, is_preferred: true }, select: { supplier_id: true } })).toEqual(preferredBefore);
             } finally {
                 release();
                 await holder.catch(() => undefined);
@@ -419,7 +416,7 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
             let barrierError: unknown = null;
             try {
                 // Postgres grants the advisory lock in queue order: the writer queues first, then bulk.
-                writer = write(wo.rm_id);
+                writer = write();
                 await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
                 pending = bulk([row(wo)]);
                 await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
@@ -443,7 +440,7 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
             let barrierError: unknown = null;
             try {
                 await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
-                writer = write(wo.rm_id);
+                writer = write();
                 await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
             } catch (error) {
                 barrierError = error;
@@ -478,9 +475,9 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
         await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
         await prisma.warehouse.deleteMany({ where: { slug: WAREHOUSE } });
     });
-    const manualDraft = (supplierSlug: string, rmIds: string[]) => ({
+    const manualDraft = (supplierSlug: string, lines: Array<{ item_id: string; unit_id: number }>) => ({
         supplier_slug: supplierSlug, destination_warehouse_slug: WAREHOUSE, po_date: new Date(),
-        items: rmIds.map((rmId) => ({ rm_slug: rmId, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok", unit_price: 1000, allocations: [] })),
+        items: lines.map((line) => ({ item_id: line.item_id, unit_id: line.unit_id, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok", unit_price: 1000, allocations: [] })),
     });
     const isDeadlock = (outcome: PromiseSettledResult<unknown>): boolean =>
         outcome.status === "rejected" && /deadlock|40P01/i.test(String((outcome.reason as { message?: string })?.message ?? outcome.reason));
@@ -488,15 +485,15 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
     test("a bulk call over WOs of two suppliers against a draft create, a replace, and a submit of those suppliers and RMs", async () => {
         const a = await workOrderFor("a");
         const b = await workOrderFor("b", secondSupplierId);
-        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: "IDR", raw_material_id: a.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: localSupplierId, currency: "IDR", raw_material_id: b.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
-        const toReplace = await createDraft(manualDraft(`${PREFIX}sup-l2`, [a.rm_id]) as never, system, undefined, ACTOR);
-        const toSubmit = await createDraft(manualDraft(`${PREFIX}sup-l`, [a.rm_id, b.rm_id]) as never, system, undefined, ACTOR);
+        await prisma.itemSupplier.create({ data: { supplier_id: secondSupplierId, currency: "IDR", item_id: a.item_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        await prisma.itemSupplier.create({ data: { supplier_id: localSupplierId, currency: "IDR", item_id: b.item_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        const toReplace = await createDraft(manualDraft(`${PREFIX}sup-l2`, [a]) as never, system, undefined, ACTOR);
+        const toSubmit = await createDraft(manualDraft(`${PREFIX}sup-l`, [a, b]) as never, system, undefined, ACTOR);
 
         const outcomes = await Promise.allSettled([
             bulk([row(a), row(b)]),
-            createDraft(manualDraft(`${PREFIX}sup-l`, [b.rm_id, a.rm_id]) as never, system, undefined, ACTOR),
-            replaceDraft(toReplace.slug, { ...manualDraft(`${PREFIX}sup-l2`, [b.rm_id, a.rm_id]), expected_version: toReplace.version } as never, system, undefined, ACTOR),
+            createDraft(manualDraft(`${PREFIX}sup-l`, [b, a]) as never, system, undefined, ACTOR),
+            replaceDraft(toReplace.slug, { ...manualDraft(`${PREFIX}sup-l2`, [b, a]), expected_version: toReplace.version } as never, system, undefined, ACTOR),
             submitCompleteDraft(toSubmit.slug, { expected_version: toSubmit.version }, system, "submitter@test.local"),
         ]);
 
@@ -507,14 +504,14 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
 
     test("a submit of supplier B against a draft create and a replace of supplier A that share an RM and a warehouse", async () => {
         const shared = await workOrderFor("a");
-        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: "IDR", raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
-        const ofB = await createDraft(manualDraft(`${PREFIX}sup-l2`, [shared.rm_id]) as never, system, undefined, ACTOR);
-        const ofA = await createDraft(manualDraft(`${PREFIX}sup-l`, [shared.rm_id]) as never, system, undefined, ACTOR);
+        await prisma.itemSupplier.create({ data: { supplier_id: secondSupplierId, currency: "IDR", item_id: shared.item_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        const ofB = await createDraft(manualDraft(`${PREFIX}sup-l2`, [shared]) as never, system, undefined, ACTOR);
+        const ofA = await createDraft(manualDraft(`${PREFIX}sup-l`, [shared]) as never, system, undefined, ACTOR);
 
         const outcomes = await Promise.allSettled([
             submitCompleteDraft(ofB.slug, { expected_version: ofB.version }, system, "submitter@test.local"),
-            createDraft(manualDraft(`${PREFIX}sup-l`, [shared.rm_id]) as never, system, undefined, ACTOR),
-            replaceDraft(ofA.slug, { ...manualDraft(`${PREFIX}sup-l`, [shared.rm_id]), expected_version: ofA.version } as never, system, undefined, ACTOR),
+            createDraft(manualDraft(`${PREFIX}sup-l`, [shared]) as never, system, undefined, ACTOR),
+            replaceDraft(ofA.slug, { ...manualDraft(`${PREFIX}sup-l`, [shared]), expected_version: ofA.version } as never, system, undefined, ACTOR),
         ]);
 
         expect(outcomes.filter(isDeadlock)).toEqual([]);
@@ -526,11 +523,11 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
     test("draft create and draft replace take SUPPLIER_CATEGORY shared before any row lock", async () => {
         const shared = await workOrderFor("a");
         // Same master price as the line, so the create of supplier l2 needs no override reason.
-        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: "IDR", raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
-        const draft = await createDraft(manualDraft(`${PREFIX}sup-l`, [shared.rm_id]) as never, system, undefined, ACTOR);
+        await prisma.itemSupplier.create({ data: { supplier_id: secondSupplierId, currency: "IDR", item_id: shared.item_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        const draft = await createDraft(manualDraft(`${PREFIX}sup-l`, [shared]) as never, system, undefined, ACTOR);
 
-        const created = await runBehindSupplierCategoryLock(() => createDraft(manualDraft(`${PREFIX}sup-l2`, [shared.rm_id]) as never, system, undefined, ACTOR));
-        const replaced = await runBehindSupplierCategoryLock(() => replaceDraft(draft.slug, { ...manualDraft(`${PREFIX}sup-l`, [shared.rm_id]), expected_version: draft.version } as never, system, undefined, ACTOR));
+        const created = await runBehindSupplierCategoryLock(() => createDraft(manualDraft(`${PREFIX}sup-l2`, [shared]) as never, system, undefined, ACTOR));
+        const replaced = await runBehindSupplierCategoryLock(() => replaceDraft(draft.slug, { ...manualDraft(`${PREFIX}sup-l`, [shared]), expected_version: draft.version } as never, system, undefined, ACTOR));
 
         expect(created.rowLocksWhileWaiting).toBe(0);
         expect(replaced.rowLocksWhileWaiting).toBe(0);
@@ -541,8 +538,8 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
     // writer holding supplier l made replace wait while holding l2, the half of the create–replace cycle.
     test("draft replace of one supplier does not wait on another supplier's row that sells the same RM", async () => {
         const shared = await workOrderFor("a");
-        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: "IDR", raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
-        const draft = await createDraft(manualDraft(`${PREFIX}sup-l2`, [shared.rm_id]) as never, system, undefined, ACTOR);
+        await prisma.itemSupplier.create({ data: { supplier_id: secondSupplierId, currency: "IDR", item_id: shared.item_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        const draft = await createDraft(manualDraft(`${PREFIX}sup-l2`, [shared]) as never, system, undefined, ACTOR);
         const holder = new Client({ connectionString: process.env.DATABASE_URL });
         await holder.connect();
         try {
@@ -550,7 +547,7 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
             await holder.query("SELECT id FROM suppliers WHERE id = $1 FOR UPDATE", [localSupplierId]);
 
             const replaced = await Promise.race([
-                replaceDraft(draft.slug, { ...manualDraft(`${PREFIX}sup-l2`, [shared.rm_id]), expected_version: draft.version } as never, system, undefined, ACTOR).then(() => "done" as const),
+                replaceDraft(draft.slug, { ...manualDraft(`${PREFIX}sup-l2`, [shared]), expected_version: draft.version } as never, system, undefined, ACTOR).then(() => "done" as const),
                 Bun.sleep(3_000).then(() => "waited" as const),
             ]);
 

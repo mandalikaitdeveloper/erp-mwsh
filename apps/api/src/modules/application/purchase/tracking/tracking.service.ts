@@ -18,7 +18,7 @@ import {
     supplierFromLockedPo,
     addDays,
 } from "../internal/purchase-order.shared.js";
-import { readProductionItemPage, readProductionItemTotals } from "./production-items.shared.js";
+import { productionRowItemFields, readProductionItemPage, readProductionItemTotals } from "./production-items.shared.js";
 import {
     assertBatchTotal,
     assertBatchNotInDelivery,
@@ -54,7 +54,7 @@ import {
     ResponsePurchaseTrackingBatchSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkSchema,
-    ResponsePurchaseTrackingShipmentSchema,
+    TrackingShipmentSaveResultSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
@@ -81,6 +81,7 @@ import {
     type ResponsePurchaseTrackingRemarkDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
+    type TrackingShipmentSaveResultDTO,
 } from "./tracking.schema.js";
 import {
     arrivalRoomBySlug,
@@ -89,6 +90,8 @@ import {
     dayOrNull,
     emptyFacts,
     isActiveStatus,
+    lineIdentitySelect,
+    lineItemFields,
     productionSnapshot,
     toBatch,
     type TrackingBatchRow,
@@ -98,6 +101,7 @@ import {
     toProduction,
     toQty,
     trackingCapabilities,
+    toSavedShipment,
     toShipment,
     type ShipmentAllocation,
     type TrackingFacts,
@@ -128,12 +132,9 @@ const poSelect = {
         select: {
             id: true,
             slug: true,
-            rm_code_snapshot: true,
-            rm_name_snapshot: true,
-            rm_uom_snapshot: true,
+            ...lineIdentitySelect,
             ordered_qty: true,
             cancelled_qty: true,
-            rm: { select: { slug: true, paired_fg: { select: { slug: true, name: true, deleted_at: true } } } },
         },
     },
 } satisfies Prisma.PurchaseOrderSelect;
@@ -180,9 +181,8 @@ const shipmentSelect = {
             po_item: {
                 select: {
                     slug: true,
-                    rm_code_snapshot: true,
-                    rm_name_snapshot: true,
-                    rm_uom_snapshot: true,
+                    ...lineIdentitySelect,
+                    // An old row (the legacy path) keeps its paired FG; an item line has no `rm`.
                     rm: { select: { paired_fg: { select: { slug: true, name: true, deleted_at: true } } } },
                 },
             },
@@ -194,6 +194,13 @@ const isTrackedStatus = (status: string): status is TrackingPoRow["status"] =>
     (PURCHASE_TRACKING_STATUS as readonly string[]).includes(status);
 
 const poNotFound = (): NotFoundError => new NotFoundError("Purchase Order tidak ditemukan");
+
+/**
+ * BR3: a PO with one old line (`item_id` null) never shows, counts, or changes in PO Tracking until S12. The detail, the
+ * shipment reads, and the change journal answer 404 for it. N14 (ARC): the shipment save keeps the old row until S4-2,
+ * because it is the legacy entry of the old QC flow (flow.md → Legacy paths kept).
+ */
+const itemPoOnly: Prisma.PurchaseOrderWhereInput = { items: { none: { item_id: null } } };
 
 /** The PO categories the actor can read. Without any, tracking data stays closed (BR6). */
 const readableCategories = (actor: Actor): PurchaseOrderCategoryDTO[] => {
@@ -218,10 +225,15 @@ const readSnapshot = <T>(read: (db: Db) => Promise<T>): Promise<T> =>
     prisma.$transaction(read, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 30_000 });
 
 /** A tracked PO of a readable category. A draft, a PO outside the scope and a missing PO all answer 404. */
-const findScopedPo = async (db: Db, poSlug: string, actor: Actor): Promise<PoRecord> => {
+const findScopedPo = async (db: Db, poSlug: string, actor: Actor, scope: { itemLinesOnly: boolean }): Promise<PoRecord> => {
     const categories = readableCategories(actor);
     const po = await db.purchaseOrder.findFirst({
-        where: { slug: poSlug, status: { in: [...PURCHASE_TRACKING_STATUS] }, supplier: supplierCategoryWhere(categories) },
+        where: {
+            slug: poSlug,
+            status: { in: [...PURCHASE_TRACKING_STATUS] },
+            supplier: supplierCategoryWhere(categories),
+            ...(scope.itemLinesOnly && itemPoOnly),
+        },
         select: poSelect,
     });
     if (!po) throw poNotFound();
@@ -344,6 +356,7 @@ export const list = async (
     const where: Prisma.PurchaseOrderWhereInput = {
         status: { in: statuses },
         supplier: supplierCategoryWhere(scoped),
+        ...itemPoOnly,
         ...(query.search && { po_number: { contains: query.search, mode: "insensitive" } }),
     };
     return readSnapshot(async (db) => {
@@ -403,8 +416,9 @@ export const listProductionItems = async (
                     supplier: { slug: row.supplier_slug, name: row.supplier_name },
                 },
                 po_item_slug: row.item_slug,
-                rm: { code: row.rm_code, name: row.rm_name },
                 unit: row.unit,
+                // BR26: the item fields of the line, as a PO Tracking item has them (BR18); no RM object.
+                ...productionRowItemFields(row),
                 net_ordered_qty: toQty(new Prisma.Decimal(row.net_qty)),
                 shipped_qty: toQty(new Prisma.Decimal(row.shipped_qty)),
                 outstanding_qty: toQty(new Prisma.Decimal(row.outstanding_qty)),
@@ -477,8 +491,8 @@ export const listDeliveries = async (
     if (scoped.length === 0) return { items: [], total: 0, page: query.page, take };
     const inTransit = query.tab === "in_transit";
     const where: Prisma.PurchaseTrackingShipmentWhereInput = {
-        po: { status: { in: [...PURCHASE_TRACKING_STATUS] }, supplier: supplierCategoryWhere(scoped) },
-        ...(inTransit && { shipped_on: { not: null }, arrived_on: null }),
+        po: { status: { in: [...PURCHASE_TRACKING_STATUS] }, supplier: supplierCategoryWhere(scoped), ...itemPoOnly },
+        ...(inTransit &&{ shipped_on: { not: null }, arrived_on: null }),
         // Prisma `contains` does not escape `%` and `_`: the term is escaped so it matches as plain text.
         ...(query.search && {
             OR: [
@@ -544,7 +558,7 @@ export const listDestinationWarehouses = (): Promise<ResponsePurchaseTrackingDes
 // ─── Detail ──────────────────────────────────────────────────────────────────
 export const detail = async (poSlug: string, actor: Actor, now: Date = new Date()): Promise<ResponsePurchaseTrackingDetailDTO> => {
     return readSnapshot(async (db) => {
-        const po = await findScopedPo(db, poSlug, actor);
+        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const facts = await loadFacts(db, [po.id]);
         return buildDetail(toPoRow(po), facts.get(po.id) ?? emptyFacts(), actor, now);
     });
@@ -559,7 +573,7 @@ export const listShipments = async (
 ): Promise<ResponsePurchaseTrackingShipmentListDTO> => {
     const { skip, take } = GetPagination(query.page, query.take);
     return readSnapshot(async (db) => {
-        const po = await findScopedPo(db, poSlug, actor);
+        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const where: Prisma.PurchaseTrackingShipmentWhereInput = { po_id: po.id };
         const rows = await db.purchaseTrackingShipment.findMany({
             where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
@@ -577,7 +591,7 @@ export const getShipment = async (
     now: Date = new Date(),
 ): Promise<ResponsePurchaseTrackingShipmentDTO> => {
     return readSnapshot(async (db) => {
-        const po = await findScopedPo(db, poSlug, actor);
+        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
         if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
         return toShipment(po.slug, po.status, row, now, arrivalRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id])));
@@ -592,7 +606,7 @@ export const listChanges = async (
 ): Promise<ResponsePurchaseTrackingChangeListDTO> => {
     const { skip, take } = GetPagination(query.page, query.take);
     return readSnapshot(async (db) => {
-        const po = await findScopedPo(db, poSlug, actor);
+        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const where: Prisma.PurchaseTrackingChangeWhereInput = { po_id: po.id };
         const rows = await db.purchaseTrackingChange.findMany({
             where,
@@ -617,7 +631,8 @@ export const listChanges = async (
 
 export type ProductionResult = { production: ResponsePurchaseTrackingProductionDTO; replayed: boolean };
 /** `changed` is true when the save wrote a journal row; the activity log follows it (BE-SEC-03). */
-export type ShipmentResult = { shipment: ResponsePurchaseTrackingShipmentDTO; replayed: boolean; changed: boolean };
+/** The save result may hold old-row lines of the legacy save (N14) until S4-2. */
+export type ShipmentResult = { shipment: TrackingShipmentSaveResultDTO; replayed: boolean; changed: boolean };
 
 // Local codes: the shared PURCHASE_TRACKING_ERROR_CODE has no arrival entry yet (the contract lock owns that file).
 const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
@@ -626,6 +641,8 @@ const staleRevision = (): ConflictError =>
     new ConflictError("Data PO Tracking sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
 const notEditable = (): ConflictError =>
     new ConflictError("Status Purchase Order tidak mengizinkan perubahan PO Tracking", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
+const itemFlowPending = (): ConflictError =>
+    new ConflictError("Pengiriman PO item belum bisa disimpan sampai alur QC item tersedia (S4-2).", PURCHASE_TRACKING_ERROR_CODE.QC_ITEM_FLOW_PENDING);
 const reasonRequired = (message: string): ValidationError =>
     new ValidationError(message, undefined, 422, PURCHASE_TRACKING_ERROR_CODE.REASON_REQUIRED);
 
@@ -652,6 +669,8 @@ type Command<T> = {
     actor: Actor;
     idempotencyKey: string;
     hash: string;
+    /** BR3: the command refuses a PO with an old line (404). The shipment save does not set it (N14). */
+    itemLinesOnly?: boolean;
     /** Extra grants of the command, checked after the category scope and before a replay is returned. */
     authorize?: (category: PurchaseOrderCategoryDTO) => void;
     parse: (stored: unknown) => T;
@@ -683,7 +702,7 @@ async function executeCommand<T>(command: Command<T>): Promise<{ result: T; repl
     assertWriteAccess(command.actor);
     const categories = readableCategories(command.actor);
     const known = await prisma.purchaseOrder.findFirst({
-        where: { slug: command.poSlug, supplier: supplierCategoryWhere(categories) },
+        where: { slug: command.poSlug, supplier: supplierCategoryWhere(categories), ...(command.itemLinesOnly && itemPoOnly) },
         select: { id: true },
     });
     if (!known) throw poNotFound();
@@ -747,6 +766,7 @@ const runSetProduction = async (
     const blockerNote = body.blocker_note?.trim() || null;
     const outcome = await executeCommand<ResponsePurchaseTrackingProductionDTO>({
         poSlug,
+        itemLinesOnly: true,
         actor,
         idempotencyKey: body.idempotency_key,
         hash: hashRequest({
@@ -932,6 +952,8 @@ const runCreateBatch = async (
     const blockerNote = body.blocker_note?.trim() || null;
     const outcome = await executeCommand<ResponsePurchaseTrackingBatchDTO>({
         poSlug,
+        // BR3: a batch belongs to an item line; a PO with an old line answers 404.
+        itemLinesOnly: true,
         actor,
         idempotencyKey: body.idempotency_key,
         hash: hashRequest({ action: "BATCH_CREATE", po_slug: poSlug, po_item_slug: poItemSlug, quantity: body.quantity, production_days: days, blocker_note: blockerNote }),
@@ -984,6 +1006,8 @@ const runSetBatch = async (
     const today = jakartaDay(now);
     const outcome = await executeCommand<ResponsePurchaseTrackingBatchDTO>({
         poSlug,
+        // BR3: a batch belongs to an item line; a PO with an old line answers 404.
+        itemLinesOnly: true,
         actor,
         idempotencyKey: body.idempotency_key,
         hash: hashRequest({
@@ -1033,6 +1057,8 @@ const runDeleteBatch = async (
     const reason = body.reason?.trim() || undefined;
     const outcome = await executeCommand<ResponsePurchaseTrackingBatchDeleteDTO>({
         poSlug,
+        // BR3: a batch belongs to an item line; a PO with an old line answers 404.
+        itemLinesOnly: true,
         actor,
         idempotencyKey: body.idempotency_key,
         hash: hashRequest({ action: "BATCH_DELETE", po_slug: poSlug, po_item_slug: poItemSlug, batch_slug: batchSlug, expected_revision: body.expected_revision, reason: reason ?? null }),
@@ -1249,7 +1275,7 @@ const prepareShipmentFiles = async (
     }
     const known = await prisma.purchaseOrder.findFirst({
         where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)) },
-        select: { id: true, supplier: { select: { source: true, is_fragrance: true } } },
+        select: { id: true, supplier: { select: { source: true, is_fragrance: true } }, items: { where: { item_id: { not: null } }, take: 1, select: { id: true } } },
     });
     if (!known) throw poNotFound();
     const direct = touchesIncoming(body, entries.length);
@@ -1257,6 +1283,9 @@ const prepareShipmentFiles = async (
         ? await prisma.qCIncoming.findFirst({ where: { po_id: known.id, tracking_shipment: { slug: shipmentSlug } }, select: { id: true } })
         : null;
     if (direct || linked) assertArrivalAccess(actor, derivePurchaseOrderCategory(known.supplier));
+    // BR22 (S4-1): a save that creates or changes the QC incoming of a PO with item lines waits for S4-2. It runs before the
+    // termin-tracking document checks and before any object is stored: the files below are read and hashed, never stored.
+    if (direct && known.items.length > 0) throw itemFlowPending();
     return { known, read: await readArrivalFiles(entries) };
 };
 
@@ -1275,13 +1304,13 @@ const executeShipmentSave = async (input: {
     read: readonly ArrivalFile[];
     /** Refuses, without locks, what the current state already refuses; the transaction repeats every check (BE-SEC-02). */
     precheck: () => Promise<void>;
-    command: (files: SaveCommandInput) => Command<ResponsePurchaseTrackingShipmentDTO>;
-}): Promise<{ result: ResponsePurchaseTrackingShipmentDTO; replayed: boolean; changed: boolean }> => {
+    command: (files: SaveCommandInput) => Command<TrackingShipmentSaveResultDTO>;
+}): Promise<{ result: TrackingShipmentSaveResultDTO; replayed: boolean; changed: boolean }> => {
     const incomingId = crypto.randomUUID();
     if (input.read.length === 0) return executeCommand(input.command({ stored: [], incomingId }));
     const lookup = async () => {
         const replay = await findStoredResponse(prisma, input.known.id, { actor: input.actor, idempotencyKey: input.idempotencyKey, hash: input.hash });
-        return replay.found ? { result: ResponsePurchaseTrackingShipmentSchema.parse(replay.response), replayed: true, changed: false } : undefined;
+        return replay.found ? { result: TrackingShipmentSaveResultSchema.parse(replay.response), replayed: true, changed: false } : undefined;
     };
     return withArrivalLock(arrivalLockKey(input.known.id, input.actor.id, input.idempotencyKey), {
         settled: lookup,
@@ -1334,7 +1363,9 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         },
     });
     if (!row) return null;
-    const warehouseOf = new Map(row.items.map((item) => [item.po_item.slug, item.destination_warehouse?.slug]));
+    // The incoming of a shipment save is a legacy-flow row (BR22): every item names its PO item.
+    const items = row.items.flatMap(({ po_item, ...item }) => (po_item === null ? [] : [{ ...item, po_item }]));
+    const warehouseOf = new Map(items.map((item) => [item.po_item.slug, item.destination_warehouse?.slug]));
     return {
         id: row.id,
         status: row.status,
@@ -1342,11 +1373,11 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         sj_date: row.sj_date,
         documents: row._count.attachments,
         // The shipment default: the warehouse of the RM items. A Kertas Tester item keeps its own FG warehouse (BR13).
-        defaultDestination: row.items.find((item) => item.destination_kind === "RM")?.destination_warehouse?.slug,
+        defaultDestination: items.find((item) => item.destination_kind === "RM")?.destination_warehouse?.slug,
         warehouseOf,
-        fgOverrides: row.items.flatMap((item) =>
+        fgOverrides: items.flatMap((item) =>
             item.destination_kind === "FG" && item.destination_warehouse ? [{ po_item_slug: item.po_item.slug, destination_warehouse_slug: item.destination_warehouse.slug }] : []),
-        quantityOf: new Map(row.items.map((item) => [item.po_item.slug, item.sj_qty])),
+        quantityOf: new Map(items.map((item) => [item.po_item.slug, item.sj_qty])),
     };
 };
 
@@ -1388,7 +1419,7 @@ const runCreateShipment = async (
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
+            parse: (value) => TrackingShipmentSaveResultSchema.parse(value),
             run: async (tx, po, identity) => {
                 // New entries need an active PO; a completed PO only corrects existing entries.
                 assertEditable(po, { allowCompleted: false, reason: note });
@@ -1451,8 +1482,8 @@ const runCreateShipment = async (
 };
 
 /** The save response: the shipment DTO plus whether this save created the incoming (api.md). */
-const saveResult = (po: LockedPo, row: TrackingShipmentRow, now: Date, incomingCreated: boolean): ResponsePurchaseTrackingShipmentDTO => ({
-    ...toShipment(po.slug, po.status, row, now),
+const saveResult = (po: LockedPo, row: TrackingShipmentRow, now: Date, incomingCreated: boolean): TrackingShipmentSaveResultDTO => ({
+    ...toSavedShipment(po.slug, po.status, row, now),
     incoming_created: incomingCreated,
 });
 
@@ -1528,7 +1559,7 @@ const runUpdateShipment = async (
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
+            parse: (value) => TrackingShipmentSaveResultSchema.parse(value),
             run: async (tx, po, identity) => {
                 if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
                 const found = await tx.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: { id: true } });
@@ -1685,6 +1716,7 @@ const runSetRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkD
     const note = body.note?.trim() || undefined;
     const outcome = await executeCommand<ResponsePurchaseTrackingRemarkDTO>({
         poSlug,
+        itemLinesOnly: true,
         actor,
         idempotencyKey: body.idempotency_key,
         hash: hashRequest({ action: "REMARK_SET", po_slug: poSlug, expected_version: body.expected_version, remark: text, note: note ?? null }),

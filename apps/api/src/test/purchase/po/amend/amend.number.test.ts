@@ -7,7 +7,8 @@ import { createDraft, replaceDraft } from "../../../../modules/application/purch
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
 
 // po-number-format T8 (BR9–BR15): the change action of Ubah PO and its number step (flow.md → Change
 // action). The PO date rule (BR2, BR3) and the change block (BR15) stay. The clock is fixed, so the
@@ -15,10 +16,13 @@ import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/
 
 const RUN = Date.now().toString(36).slice(-6);
 const PREFIX = `an-${RUN}-`;
-const RM_OCT = `${PREFIX}oct`;
-const RM_OCT2 = `${PREFIX}oct2`;
-const RM_NOV = `${PREFIX}nov`;
-const RM_MIX = `${PREFIX}mix`;
+// S4-1 plan T11: the PO lines are items (BR18); the SKU starts with the suite prefix, so the fixture cleanup is scoped.
+const fixture = poItemFixture(PREFIX);
+const itemRef = (): PoItemRef => ({ id: "", sku: "", unitId: 0 });
+let RM_OCT = itemRef();
+let RM_OCT2 = itemRef();
+let RM_NOV = itemRef();
+let RM_MIX = itemRef();
 const CODE = `AN${RUN}`.slice(0, 12);
 const ACTOR = "number-fixture@test.local";
 const EDITOR = "number-editor@test.local";
@@ -55,10 +59,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     // The registry rows go with their PO (cascade); the delete guard refuses a direct delete (L290).
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     if (warehouseId) {
         await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
@@ -76,22 +77,20 @@ beforeEach(async () => {
     supplierIds.set("LOCAL", local.id);
     supplierIds.set("IMPORT", (await prisma.supplier.create({ data: { code: `${CODE}I`, slug: `${PREFIX}imp`, name: `AN I ${RUN}`, source: "IMPORT", currency: "IDR" } })).id);
     supplierIds.set("FRAGRANCE", (await prisma.supplier.create({ data: { code: `${CODE}F`, slug: `${PREFIX}frag`, name: `AN F ${RUN}`, source: "IMPORT", currency: "IDR", is_fragrance: true } })).id);
-    for (const id of [RM_OCT, RM_OCT2, RM_NOV, RM_MIX]) {
-        await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: `RM ${id}`, is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: local.id, currency: "IDR", raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    }
+    RM_OCT = await fixture.createItem(`${PREFIX}oct`);
+    RM_OCT2 = await fixture.createItem(`${PREFIX}oct2`);
+    RM_NOV = await fixture.createItem(`${PREFIX}nov`);
+    RM_MIX = await fixture.createItem(`${PREFIX}mix`);
+    for (const item of [RM_OCT, RM_OCT2, RM_NOV, RM_MIX]) await fixture.linkSupplier(item.id, local.id, 1000);
     const warehouse = await prisma.warehouse.create({ data: { slug: `${PREFIX}wh`, name: `AN ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
-    const workOrder = async (rmId: string, month: number, year: number): Promise<number> => (await prisma.rMWorkOrder.create({
-        data: { rm_id: rmId, month, year, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
-    })).id;
+    const workOrder = async (item: PoItemRef, month: number, year: number): Promise<number> => (await fixture.createWorkOrder(item.id, month, year, 100)).id;
     woOct = await workOrder(RM_OCT, 10, 2026);
     woOct2 = await workOrder(RM_OCT2, 10, 2026);
     woNov = await workOrder(RM_NOV, 11, 2026);
     woMixSep = await workOrder(RM_MIX, 9, 2026);
     woMixOct = await workOrder(RM_MIX, 10, 2026);
     woMixNov = await workOrder(RM_MIX, 11, 2026);
-    await releaseUnitsOf([woOct, woOct2, woNov, woMixSep, woMixOct, woMixNov]);
 });
 
 afterEach(async () => {
@@ -105,17 +104,17 @@ afterAll(() => {
     setSystemTime();
 });
 
-const woLine = (rm: string, workOrder: number, qty = 60) => ({
-    rm_slug: rm, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
+const woLine = (item: PoItemRef, workOrder: number, qty = 60) => ({
+    item_id: item.id, unit_id: item.unitId, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
     allocations: [{ work_order_id: workOrder, allocated_qty: qty }],
 });
-/** One PO line draws from several Work Orders (one item per RM, so the months live on the allocations). */
-const mixLine = (rm: string, allocations: Array<[number, number]>) => ({
-    rm_slug: rm, ordered_qty: allocations.reduce((sum, [, qty]) => sum + qty, 0), manual_qty: 0, unit_price: 1000,
+/** One PO line draws from several Work Orders (one line per item, so the months live on the allocations). */
+const mixLine = (item: PoItemRef, allocations: Array<[number, number]>) => ({
+    item_id: item.id, unit_id: item.unitId, ordered_qty: allocations.reduce((sum, [, qty]) => sum + qty, 0), manual_qty: 0, unit_price: 1000,
     allocations: allocations.map(([work_order_id, allocated_qty]) => ({ work_order_id, allocated_qty })),
 });
-const manualLine = (rm: string, qty = 5) => ({
-    rm_slug: rm, ordered_qty: qty, manual_qty: qty, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [],
+const manualLine = (item: PoItemRef, qty = 5) => ({
+    item_id: item.id, unit_id: item.unitId, ordered_qty: qty, manual_qty: qty, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [],
 });
 type DraftLine = ReturnType<typeof woLine> | ReturnType<typeof mixLine> | ReturnType<typeof manualLine>;
 const draftBody = (poDate: Date, items: DraftLine[]) => ({ supplier_slug: `${PREFIX}sup`, po_date: poDate, items });
@@ -230,7 +229,8 @@ describe("amendPurchaseOrder — PO date rule (BR2, BR3)", () => {
         const error = await amendError(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
 
         expect(error?.statusCode).toBe(422);
-        expect(error?.message).toContain(otherPo.slug);
+        // AC11: the message names the active PO by its number (the slug of a PO without one).
+        expect(error?.message).toContain(otherPo.po_number ?? otherPo.slug);
         expect(error?.details).toEqual([{ path: ["po_date"], message: error?.message }]);
         const stored = await storedOf(po.slug);
         expect([dayOf(stored.po_date), stored.po_number]).toEqual(["2026-11-03", po.po_number]);
@@ -682,9 +682,9 @@ describe("amendPurchaseOrder — abuse cases and races (AB1, BR5, BR14)", () => 
     });
 });
 
-// D14 (CODE whole r1 F1): the BR13 lock of the raw material rows must follow one order, so two amends with
-// overlapping RM sets cannot deadlock. The ids sort A < B; B is inserted first, so a plain scan meets B first.
-describe("amendPurchaseOrder — raw material lock order (D14)", () => {
+// D14 (CODE whole r1 F1): the BR11 lock of the item rows must follow one order, so two amends with
+// overlapping item sets cannot deadlock. The ids sort A < B; the PO lists B first, so a plain scan meets B first.
+describe("amendPurchaseOrder — item lock order (D14)", () => {
     const withTimeout = <T>(promise: Promise<T>, milliseconds = 5_000): Promise<T> =>
         Promise.race([
             promise,
@@ -708,21 +708,20 @@ describe("amendPurchaseOrder — raw material lock order (D14)", () => {
         throw new Error(`the amend never waited on the lock held by backend ${blockingPid}`);
     };
 
-    test("the amend waits on the lowest RM id first, so a second holder takes the other RM at once", async () => {
-        const rmB = `${PREFIX}z-lock-b`;
-        const rmA = `${PREFIX}a-lock-a`;
-        const seedRm = async (id: string, month: number): Promise<number> => {
-            await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: `RM ${id}`, is_others: false } });
-            await prisma.supplierMaterial.create({ data: { supplier_id: supplierIds.get("LOCAL") ?? 0, currency: "IDR", raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-            return (await prisma.rMWorkOrder.create({
-                data: { rm_id: id, month, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
-            })).id;
+    test("the amend waits on the lowest item id first, so a second holder takes the other item at once", async () => {
+        const seedItem = async (sku: string, month: number): Promise<{ item: PoItemRef; workOrder: number }> => {
+            const item = await fixture.createItem(sku);
+            await fixture.linkSupplier(item.id, supplierIds.get("LOCAL") ?? 0, 1000);
+            return { item, workOrder: (await fixture.createWorkOrder(item.id, month, 2026, 100)).id };
         };
-        // Two WO months keep the PO date free (BR3) and the source off MANUAL, so a move to October reaches BR13.
-        const woB = await seedRm(rmB, 11);
-        const woA = await seedRm(rmA, 10);
-        await releaseUnitsOf([woB, woA]);
-        const po = await orderedPo(isoDate("2026-11-03"), [woLine(rmB, woB), woLine(rmA, woA)]);
+        // Two WO months keep the PO date free (BR3) and the source off MANUAL, so a move to October reaches BR11.
+        // The ids are UUIDs, so the order of the two ids is read after the insert.
+        const first = await seedItem(`${PREFIX}lock-1`, 11);
+        const second = await seedItem(`${PREFIX}lock-2`, 10);
+        const [low, high] = first.item.id < second.item.id ? [first, second] : [second, first];
+        const rmA = low.item.id;
+        const rmB = high.item.id;
+        const po = await orderedPo(isoDate("2026-11-03"), [woLine(high.item, high.workOrder), woLine(low.item, low.workOrder)]);
         expect(rmA < rmB).toBe(true);
 
         const observer = new Client({ connectionString: process.env.DATABASE_URL });
@@ -733,14 +732,14 @@ describe("amendPurchaseOrder — raw material lock order (D14)", () => {
         let pending: Promise<{ data: { po_date: Date | null; po_number: string | null } }> | null = null;
         try {
             await holder.query("BEGIN");
-            await holder.query('SELECT id FROM "raw_materials" WHERE id = $1 FOR UPDATE', [rmA]);
+            await holder.query('SELECT id FROM "items" WHERE id = $1 FOR UPDATE', [rmA]);
             const holderPid = (await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
             pending = amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
             await waitForLockWaiter(observer, holderPid);
 
             // The amend holds nothing on B: it waits on A first and only then asks for B.
             await holder.query("SET LOCAL lock_timeout = '2s'");
-            await withTimeout(holder.query('SELECT id FROM "raw_materials" WHERE id = $1 FOR UPDATE', [rmB]));
+            await withTimeout(holder.query('SELECT id FROM "items" WHERE id = $1 FOR UPDATE', [rmB]));
             await holder.query("COMMIT");
             held = false;
 

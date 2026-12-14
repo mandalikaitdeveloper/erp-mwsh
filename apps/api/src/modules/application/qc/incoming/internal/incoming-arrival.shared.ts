@@ -60,12 +60,15 @@ export type ResolvedPoItem = { id: string; slug: string; rm_id: string; rm_uom_s
 
 export async function resolvePoItems(tx: QCClient, poId: string, slugs: readonly string[]): Promise<ResolvedPoItem[]> {
     const items = await tx.purchaseOrderItem.findMany({
-        where: { po_id: poId, slug: { in: [...slugs] } },
+        // N4: the legacy arrival path serves old rows (rm_id set) only.
+        where: { po_id: poId, slug: { in: [...slugs] }, rm_id: { not: null } },
         select: { id: true, slug: true, rm_id: true, rm_uom_snapshot: true, rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { deleted_at: true } } },
     });
     if (items.length !== new Set(slugs).size) throw qcNotFound("Item PO tidak ditemukan pada PO ini");
-    if (items.some((item) => item.rm.deleted_at !== null)) throw stateInvalid("Raw Material PO sudah tidak aktif");
-    return items.map(({ id, slug, rm_id, rm_uom_snapshot, rm_code_snapshot, rm_name_snapshot }) => ({ id, slug, rm_id, rm_uom_snapshot, rm_code_snapshot, rm_name_snapshot }));
+    if (items.some((item) => item.rm !== null && item.rm.deleted_at !== null)) throw stateInvalid("Raw Material PO sudah tidak aktif");
+    return items.flatMap(({ id, slug, rm_id, rm_uom_snapshot, rm_code_snapshot, rm_name_snapshot }) => (
+        rm_id === null ? [] : [{ id, slug, rm_id, rm_uom_snapshot, rm_code_snapshot, rm_name_snapshot }]
+    ));
 }
 
 // ─── Shipment lock ───────────────────────────────────────────────────────────

@@ -1,19 +1,43 @@
 import type { SupplierCurrencyDTO } from "@erp/shared/enums";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { ResponseSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { formatRatio, quantityInItemUnit, type RatioText } from "@erp/shared/lib/unit-ratio";
+import { formatQuantity } from "@/lib/utils";
 import { localDay } from "@/lib/utils/local-day";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
-// The RM–supplier link of a PO line, as the RM detail response gives it. A response link always has `currency`.
-type MasterLink = Pick<ResponseSupplierMaterialDTO, "unit_price" | "supplier_currency" | "currency">;
+// The master price of an item at the PO supplier (`item_suppliers`), as the item options give it: per item unit (BR12).
+type MasterLink = { unit_price: number; currency: SupplierCurrencyDTO };
 
-// BR6: a line uses its master price only when the link currency equals the PO currency.
+// BR12: a line uses its master price only when the link currency equals the PO currency, and only in the item unit.
 // Compared per line, never against the supplier currency. A line without a loaded link has no mismatch.
 export const linkCurrencyMismatch = (link: MasterLink | undefined, poCurrency: SupplierCurrencyDTO): boolean =>
     link !== undefined && link.currency !== poCurrency;
 
 export const lineMasterPrice = (link: MasterLink | undefined, poCurrency: SupplierCurrencyDTO): string | null =>
     link && !linkCurrencyMismatch(link, poCurrency) && Number.isFinite(link.unit_price) ? String(link.unit_price) : null;
+
+// The factor of a conversion unit as muted text under the "Satuan" Select ("= 500 PCS"); null for the item unit.
+export const unitEquivalenceText = (unit: { ratio: RatioText }, itemUnitName: string, isItemUnit: boolean): string | null => {
+    if (isItemUnit) return null;
+    const factor = itemQuantityText(1, unit.ratio, 4);
+    return factor === null ? null : `= ${factor} ${itemUnitName}`;
+};
+
+// One entry of the "Satuan" Select: the item unit by name, a conversion unit with its factor ("ROLL (= 500 PCS)").
+export const unitOptionLabel = (unit: { name: string; ratio: RatioText }, itemUnitName: string, isItemUnit: boolean): string => {
+    if (isItemUnit) return unit.name;
+    const factor = itemQuantityText(1, unit.ratio, 4);
+    return factor === null ? unit.name : `${unit.name} (= ${factor} ${itemUnitName})`;
+};
+
+// The quantity of a line in the item unit as text ("1.500"), exact through the ratio (BR8). Null for a quantity that is not a number.
+export const itemQuantityText = (quantity: number | string, ratio: RatioText, decimals = 2): string | null => {
+    try {
+        return formatQuantity(Number(formatRatio(quantityInItemUnit(quantity, ratio))), decimals);
+    } catch {
+        return null;
+    }
+};
 
 // BR9: a new PO starts in the currency of its supplier. `supplier_currency` is the FE-only baseline of the notice.
 export const supplierCurrencyDefaults = (supplier: { currency: SupplierCurrencyDTO }) => ({
@@ -22,7 +46,10 @@ export const supplierCurrencyDefaults = (supplier: { currency: SupplierCurrencyD
 });
 
 export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
-    rm_slug: "",
+    item_id: "",
+    // 0 = no unit yet; the line editor sets the item unit when the item is chosen (AC10).
+    unit_id: 0,
+    unit_name: null,
     // Empty on purpose: the user types the quantity and the master price fills an empty price (user decision 2026-11-23).
     ordered_qty: "",
     manual_qty: "0",
@@ -33,7 +60,6 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     override_reason: null,
     sync_master_price: false,
     allocations: [],
-    paired_fg: null,
 });
 export const defaultCharge = () => ({ label: "", charge_type: "PERCENT" as const, percent_value: "", fixed_amount: "", category_slug: "" });
 export const defaultPaymentTerm = () => ({ percent_of_total: "", due_date: "" });
@@ -58,8 +84,9 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
             vat_exempt: initial.vat_exempt ?? false,
             items: (initial.items ?? []).map((item) => ({
                 item_slug: item.slug,
-                rm_slug: item.rm.slug,
-                paired_fg: item.rm.paired_fg ?? null,
+                item_id: item.item?.id ?? "",
+                unit_id: item.unit?.id ?? 0,
+                unit_name: item.unit?.name ?? null,
                 ordered_qty: String(item.ordered_qty),
                 manual_qty: String(item.manual_qty),
                 // The item schema is strict and carries no reason; `item_extras` does (AC36). Without it the

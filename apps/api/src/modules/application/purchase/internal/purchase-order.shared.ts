@@ -2,6 +2,7 @@ import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } fro
 import { PurchaseOrderChangeType, PurchaseOrderSource, PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
+import { compareRatio, formatRatio, parseRatio, quantityInItemUnit, unitOptionsFor, type ConversionTreeInput, type Ratio, type RatioText } from "@erp/shared/lib/unit-ratio";
 import { isPurchaseOrderDateAllowed, resolvePurchaseOrderDateRule, type PurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { PURCHASE_ORDER_ERROR_CODE, type PurchaseOrderChargeBreakdownDTO, type PurchaseOrderChargeInputSchema } from "@erp/shared/purchase/po/po.schema";
@@ -344,6 +345,156 @@ export const lineSnapshot = (orderedQty: Prisma.Decimal, unitPrice: Prisma.Decim
     return { unit_price_idr: roundUnitPrice(unitPrice.mul(rate)), line_total: lineTotal, line_total_idr: round2(lineTotal.mul(rate)) };
 };
 
+/** BR1 (S4-1): an RM item, or an FG item with "Rencanakan Pembelian", not in Trash. */
+export const purchasableItemWhere: Prisma.ItemWhereInput = {
+    deleted_at: null,
+    OR: [{ type: "RM" }, { type: "FG", plan_purchase: true }],
+};
+
+/** The item of a PO line with the conversion tree that gives the units of the line (BR6). */
+export type PurchasableItem = {
+    id: string;
+    sku: string;
+    name: string;
+    type: "FG" | "RM";
+    unit: { id: number; name: string };
+    conversion: ConversionTreeInput | null;
+};
+
+type PurchasableItemRow = {
+    id: string;
+    sku: string;
+    name: string;
+    type: "FG" | "RM";
+    unit: { id: number; name: string };
+    unit_conversion: {
+        levels: ReadonlyArray<{
+            parent_quantity: Prisma.Decimal;
+            child_quantity: Prisma.Decimal;
+            parent_unit: { id: number; name: string };
+            child_unit: { id: number; name: string };
+        }>;
+    } | null;
+};
+
+/** The `select` that `toPurchasableItem` reads. */
+export const purchasableItemSelect = {
+    id: true,
+    sku: true,
+    name: true,
+    type: true,
+    unit: { select: { id: true, name: true } },
+    unit_conversion: {
+        select: {
+            levels: {
+                orderBy: { id: "asc" as const },
+                select: {
+                    parent_quantity: true,
+                    child_quantity: true,
+                    parent_unit: { select: { id: true, name: true } },
+                    child_unit: { select: { id: true, name: true } },
+                },
+            },
+        },
+    },
+} satisfies Prisma.ItemSelect;
+
+export const toPurchasableItem = (row: PurchasableItemRow): PurchasableItem => ({
+    id: row.id,
+    sku: row.sku,
+    name: row.name,
+    type: row.type,
+    unit: row.unit,
+    conversion: row.unit_conversion === null ? null : {
+        base_unit: row.unit,
+        levels: row.unit_conversion.levels.map((level) => ({
+            parent_unit: level.parent_unit,
+            parent_quantity: level.parent_quantity.toFixed(),
+            child_unit: level.child_unit,
+            child_quantity: level.child_quantity.toFixed(),
+        })),
+    },
+});
+
+/**
+ * BR6, BR8: the exact item-unit quantity of 1 line unit. A line that keeps its stored unit keeps its stored ratio
+ * (`keptRatio`, also after a conversion edit); any other unit must be the item unit or a unit of the conversion.
+ * Returns `null` for a unit outside the conversion, so the caller can name the field.
+ */
+export const resolveLineRatio = (item: PurchasableItem, unitId: number, keptRatio?: RatioText): RatioText | null => {
+    if (keptRatio) return keptRatio;
+    return unitOptionsFor(item.unit, item.conversion).find((option) => option.unit_id === unitId)?.ratio ?? null;
+};
+
+/**
+ * BR24: the PO lines that hold a shipment item or a receipt item. The unit of such a line cannot change. An amend
+ * calls it inside its transaction after the PO row lock, so a shipment save that committed first is seen (L381).
+ */
+export async function findUnitLockedLineIds(
+    db: Pick<Prisma.TransactionClient, "purchaseTrackingShipmentItem" | "purchaseReceiptItem">,
+    poItemIds: readonly string[],
+): Promise<Set<string>> {
+    if (poItemIds.length === 0) return new Set();
+    const where = { po_item_id: { in: [...poItemIds] } };
+    const shipped = await db.purchaseTrackingShipmentItem.findMany({ where, select: { po_item_id: true }, distinct: ["po_item_id"] });
+    const received = await db.purchaseReceiptItem.findMany({ where, select: { po_item_id: true }, distinct: ["po_item_id"] });
+    return new Set([...shipped, ...received].map((row) => row.po_item_id));
+}
+
+/**
+ * BR18: the item fields of one PO line (item, line unit, frozen ratio, item unit, quantity in the item unit).
+ * Read from a stored row, so the quantity is divided without the BR15 check and kept at 2 decimals.
+ */
+export const lineItemIdentity = (
+    item: { id: string; sku: string; name: string; type: "FG" | "RM"; unit: { id: number; name: string } },
+    unit: { id: number; name: string },
+    ratio: RatioText,
+    orderedQty: Prisma.Decimal,
+) => ({
+    item: { id: item.id, sku: item.sku, name: item.name, type: item.type },
+    unit: { id: unit.id, name: unit.name },
+    item_unit_ratio: ratio,
+    item_unit: { id: item.unit.id, name: item.unit.name },
+    item_unit_qty: orderedQty.mul(ratio.n).div(ratio.d).toDecimalPlaces(2),
+});
+
+const addRatios = (a: Ratio, b: Ratio): Ratio => ({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });
+
+/** An exact decimal of a ratio; call it only after the BR15 scale check of `itemUnitQuantity`. */
+const toDecimal = (ratio: Ratio): Prisma.Decimal => new Prisma.Decimal(ratio.n.toString()).div(ratio.d.toString());
+
+/**
+ * BR15: the item-unit quantity (quantity × n ÷ d) is whole for an FG item and has at most 2 decimals for an RM
+ * item. A quantity whose conversion breaks this is refused with 422; nothing is rounded. Returns the exact value.
+ */
+export const itemUnitQuantity = (
+    item: Pick<PurchasableItem, "type" | "unit">,
+    quantity: number | string,
+    ratio: RatioText,
+    lineUnitName: string,
+    path: Array<string | number>,
+): Prisma.Decimal => {
+    const exact = quantityInItemUnit(quantity, ratio);
+    const scale = item.type === "FG" ? 1n : 100n;
+    if ((exact.n * scale) % exact.d !== 0n) {
+        const rule = item.type === "FG" ? "bilangan bulat" : "paling banyak 2 desimal";
+        const message = `Jumlah ${quantity} ${lineUnitName} = ${formatRatio(exact)} ${item.unit.name}; jumlah dalam satuan item harus ${rule}`;
+        throw new ValidationError(message, [{ path, message }]);
+    }
+    return toDecimal(exact);
+};
+
+/** BR6, BR8: ordered quantity = manual quantity (line unit) + allocated quantity (item unit), compared exactly in the item unit. */
+export const orderedEqualsManualPlusAllocated = (
+    ratio: RatioText,
+    orderedQty: number | string,
+    manualQty: number | string,
+    allocatedQty: Prisma.Decimal,
+): boolean => {
+    const allocated = parseRatio(allocatedQty.toFixed());
+    return compareRatio(quantityInItemUnit(orderedQty, ratio), addRatios(quantityInItemUnit(manualQty, ratio), allocated)) === 0;
+};
+
 // Amounts are estimates until approval locks the rate.
 export const isRateLocked = (status: PurchaseOrderStatus): boolean => status !== "DRAFT" && status !== "PENDING_APPROVAL";
 
@@ -611,7 +762,9 @@ export type LockedPurchaseOrderRow = {
 
 export type LockedWorkOrderRow = {
     id: number;
-    rm_id: string;
+    // An old Work Order has `rm_id`; an item Work Order (S3b) has `item_id`.
+    rm_id: string | null;
+    item_id: string | null;
     month: number;
     year: number;
     quantity: Prisma.Decimal;
@@ -622,7 +775,10 @@ export type LockedPurchaseOrderItemRow = {
     id: string;
     slug: string;
     po_id: string;
-    rm_id: string;
+    // An old row has `rm_id`; an item row has `item_id` and `unit_id` (exactly one owner, S4-1 data.md).
+    rm_id: string | null;
+    item_id: string | null;
+    unit_id: number | null;
     ordered_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     manual_qty: Prisma.Decimal;
@@ -659,18 +815,20 @@ export async function lockPurchaseOrder(
 export async function lockWorkOrders(
     tx: Prisma.TransactionClient,
     workOrderIds: readonly number[],
+    // "OLD" (default): old RM Work Orders only (BR21, N4). "ANY": an item Work Order (S3b) too; the PO draft
+    // and publish paths of S4-1 use it, and the later S4-1 tasks move the other callers.
+    scope: "OLD" | "ANY" = "OLD",
 ): Promise<LockedWorkOrderRow[]> {
     const ids = [...new Set(workOrderIds)].sort((a, b) => a - b);
     if (ids.length === 0) return [];
 
     const rows = await tx.$queryRaw<LockedWorkOrderRow[]>(Prisma.sql`
-        SELECT id, rm_id, month, year, quantity, status
+        SELECT id, rm_id, item_id, month, year, quantity, status
         FROM "rm_work_orders"
-        WHERE id IN (${Prisma.join(ids)}) AND item_id IS NULL
+        WHERE id IN (${Prisma.join(ids)}) ${scope === "OLD" ? Prisma.sql`AND item_id IS NULL` : Prisma.empty}
         ORDER BY id
         FOR UPDATE
     `);
-    // Old rows only (BR21, N4): an item Work Order (S3b) cannot take a PO allocation until S4.
     if (rows.length !== ids.length)
         throw new NotFoundError("Work Order tidak ditemukan");
     return rows;
@@ -703,7 +861,7 @@ export async function lockAllocatedWorkOrders(
 }
 
 const PURCHASE_ORDER_ITEM_COLUMNS = `
-    id, slug, po_id, rm_id, ordered_qty, cancelled_qty, manual_qty, manual_reason, unit_price
+    id, slug, po_id, rm_id, item_id, unit_id, ordered_qty, cancelled_qty, manual_qty, manual_reason, unit_price
 `;
 
 export async function lockPurchaseOrderItems(

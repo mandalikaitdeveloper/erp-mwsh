@@ -11,6 +11,7 @@ import { bulkApproveResponse, bulkApproveResult } from "../../fixtures";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { itemFields } from "../item-fixtures";
 
 // wo-single-approval AC24, AC25, AC46 through the real hooks and the shared dialog; only the service below them is mocked (FQ03).
 vi.mock("@/features/purchase/po/candidates/candidates.service");
@@ -27,7 +28,7 @@ function Wrapper({ children }: { children: ReactNode }) {
 }
 
 const candidate = (id: number, patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}): ResponsePurchaseRmCandidateBucketDTO => ({
-    rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id}`, uom: "KG",
+    ...itemFields(`rm-${id}`, `RM ${id}`, `RM-${id}`),
     month: 8, year: 2026, approved_qty: 100,
     work_order_id: id, work_order_version: 1,
     work_order_released: true, work_order_status: "DRAFT", work_order_quantity: 100, correction: null,

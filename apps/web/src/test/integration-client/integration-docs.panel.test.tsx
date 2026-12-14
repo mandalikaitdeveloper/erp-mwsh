@@ -25,7 +25,7 @@ const headingOf = (path: string) => {
 };
 
 describe("integration docs panel with the generated OpenAPI document (plan N4, AC6)", () => {
-    test("the document lists every GET endpoint, the purchase order, warehouse, outlet, and forecast group endpoints included", () => {
+    test("the document lists every GET endpoint; the purchase order endpoints are gone (BR19)", () => {
         expect(integrationApiDoc.endpoints.map((e) => [e.operationId, e.tag, e.itemSchema, e.response])).toEqual([
             ["listCatalogFinishedGoods", "catalog", "IntegrationFG", "page"],
             ["listCatalogFinishedGoodsPage", "catalog", "IntegrationFGPageRow", "page"],
@@ -35,30 +35,18 @@ describe("integration docs panel with the generated OpenAPI document (plan N4, A
             ["getOutlet", "outlet", "IntegrationOutletDetail", "object"],
             ["listForecastGroups", "forecast-group", "IntegrationForecastGroupSection", "page"],
             ["getOutletStock", "outlet-stock", "IntegrationOutletStockItem", "page"],
-            ["listPurchaseOrders", "purchase-order", "IntegrationPurchaseOrder", "page"],
-            ["getPurchaseOrder", "purchase-order", "IntegrationPurchaseOrder", "object"],
             ["listWarehouses", "warehouse", "IntegrationWarehousePageRow", "page"],
             ["getWarehouse", "warehouse", "IntegrationWarehouse", "object"],
         ]);
     });
 
-    test("renders both purchase order endpoints with the three PO scope labels", () => {
+    test("the panel renders no purchase order endpoint, path, or scope label (BR19)", () => {
         renderEndpoints([]);
 
-        for (const path of ["/purchase-orders", "/purchase-orders/{po_number}"]) {
-            const heading = headingOf(path);
-            for (const label of ["Purchase order fragrance (baca)", "Purchase order import (baca)", "Purchase order local (baca)"]) {
-                expect(heading.getByText(label)).toBeTruthy();
-            }
-        }
-    });
-
-    test("a client without any PO scope sees the warning on both purchase order endpoints", () => {
-        renderEndpoints(["integration:catalog:read"]);
-
-        expect(headingOf("/purchase-orders").getByText(NO_ACCESS)).toBeTruthy();
-        expect(headingOf("/purchase-orders/{po_number}").getByText(NO_ACCESS)).toBeTruthy();
-        expect(headingOf("/catalog/outlets").queryByText(NO_ACCESS)).toBeNull();
+        expect(screen.queryByText("/purchase-orders", { exact: true })).toBeNull();
+        expect(screen.queryByText("/purchase-orders/{po_number}", { exact: true })).toBeNull();
+        expect(screen.queryByText(/Purchase order/)).toBeNull();
+        expect(headingOf("/catalog/outlets").getByText(NO_ACCESS)).toBeTruthy();
     });
 
     test("both warehouse endpoints show the warehouse scope label, and only that scope clears the warning", () => {
@@ -104,11 +92,7 @@ describe("integration docs panel with the generated OpenAPI document (plan N4, A
         expect(curl).toContain("https://erp.test/api/integration/v1/outlets/<code-outlet>\"");
     });
 
-    test("one PO category scope is enough: neither purchase order endpoint shows the warning", () => {
-        renderEndpoints(["integration:purchase-order:local:read"]);
-
-        expect(headingOf("/purchase-orders").queryByText(NO_ACCESS)).toBeNull();
-        expect(headingOf("/purchase-orders/{po_number}").queryByText(NO_ACCESS)).toBeNull();
-        expect(headingOf("/catalog/outlets").getByText(NO_ACCESS)).toBeTruthy();
+    test("the scope labels hold no purchase order entry (BR19)", () => {
+        expect(Object.keys(INTEGRATION_SCOPE_LABELS).filter((scope) => scope.startsWith("integration:purchase-order:"))).toEqual([]);
     });
 });

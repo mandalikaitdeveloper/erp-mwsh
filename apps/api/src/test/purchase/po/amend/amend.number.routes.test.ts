@@ -8,6 +8,7 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
 
 // po-number-format T8: PATCH /:slug/amend with the number change (api.md → Request, Error cases). 401,
 // 403, AB5 (S05), AC23, AC26, AC29–AC35, AC41–AC43, AC50, AC53, AC56, AB4, the route refusal of a root
@@ -15,7 +16,9 @@ import type { RequestUser } from "../../../../types/index.js";
 
 const RUN = Date.now().toString(36).slice(-6);
 const PREFIX = `anr-${RUN}-`;
-const RM_ID = `${PREFIX}rm`;
+// S4-1 plan T11: the draft line of the AB5 case is an item (BR18); the SKU starts with the suite prefix.
+const fixture = poItemFixture(PREFIX);
+let itemLine: PoItemRef = { id: "", sku: "", unitId: 0 };
 const CODE = `ANR${RUN}`.slice(0, 12);
 const ACTOR = "number-route@test.local";
 const AMENDER = "number-route-amend@test.local";
@@ -51,8 +54,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     if (warehouseId) {
         await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
@@ -76,8 +78,8 @@ beforeEach(async () => {
     await create("IMPORT", "IMPORT", false);
     await create("FRAGRANCE", "IMPORT", true);
     await create("FRAGRANCE_B", "LOCAL", true);
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: `RM ${RM_ID}`, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierIds.get("LOCAL") ?? 0, currency: "IDR", raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    itemLine = await fixture.createItem(`${PREFIX}item`);
+    await fixture.linkSupplier(itemLine.id, supplierIds.get("LOCAL") ?? 0, 1000);
     warehouseId = (await prisma.warehouse.create({ data: { slug: `${PREFIX}wh`, name: `ANR ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;
     tokens.localAmend = await staff(["purchase:po:local:amend", "purchase:po:local:read"], AMENDER);
     tokens.importAmend = await staff(["purchase:po:import:amend", "purchase:po:import:read"], "number-route-import@test.local");
@@ -505,7 +507,7 @@ describe("PATCH /:slug/amend — races", () => {
     });
 
     test("AB5 (po-number-edit): a po_number in the draft replace body does not write it", async () => {
-        const manualLine = { rm_slug: RM_ID, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] };
+        const manualLine = { item_id: itemLine.id, unit_id: itemLine.unitId, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] };
         const draft = await createDraft({ supplier_slug: `${PREFIX}local`, po_date: isoDate("2026-12-03"), items: [manualLine] } as never, system, undefined, ACTOR);
 
         const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {

@@ -5,7 +5,9 @@ import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import type { ResponsePurchaseTrackingBatchDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { TRACKING_WRITE } from "../tracking-access";
+import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import { canShipItem } from "../tracking-form.schema";
+import { trackingItemEquivalent, trackingItemName, trackingItemSku } from "../tracking-item-display";
 import { deliveryDetailSearchForItem } from "../tracking-search";
 import { arrivalOfDates, formatTrackingDate, formatTrackingQuantity } from "../tracking-format";
 import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
@@ -58,12 +60,14 @@ export type TrackingItemCardProps = {
 };
 
 /**
- * One PO item (IP-BR8). Header: name, code, and `Dipesan`. Body: progress and, on PO Tracking, the production. Footer `Aksi`:
+ * One PO item (IP-BR8). Header: SKU, name with the item type, and `Dipesan` in the line unit with its item-unit
+ * equivalent (BR18). Body: progress and, on PO Tracking, the production. Footer `Aksi`:
  * at most two buttons and, on PO Tracking, the link `PO Delivery` (IP-BR1). PO Delivery has the button `Kirim` (IP-BR9).
  */
 export function TrackingItemCard({ detail, item, view, writable, canShip, onEditBatch, onShip, onNotice, onReload, blocked }: TrackingItemCardProps) {
     const mode = detail.capabilities.mode;
-    const name = item.rm.name;
+    const name = trackingItemName(item);
+    const equivalent = trackingItemEquivalent(item);
     const batches = item.batches ?? [];
     const unallocated = item.unallocated_qty ?? 0;
     // Item level button (PB-BR11): `Atur Produksi` while the item has no batch, `Tambah Batch` while a quantity is unallocated.
@@ -79,12 +83,16 @@ export function TrackingItemCard({ detail, item, view, writable, canShip, onEdit
         <li className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
             <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col">
-                    <span className="text-sm font-bold text-foreground">{name}</span>
-                    {item.rm.code && <span className="font-mono text-[11px] text-muted-foreground">{item.rm.code}</span>}
+                    <span className="font-mono text-[11px] font-bold text-muted-foreground">{trackingItemSku(item)}</span>
+                    <span className="text-sm font-bold text-foreground">
+                        {name}
+                        <PoItemTypeChip type={item.item?.type} />
+                    </span>
                 </div>
                 <div className="flex shrink-0 flex-col items-end text-right">
                     <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Dipesan</span>
                     <span className="text-sm font-bold tabular-nums">{formatTrackingQuantity(item.net_ordered_qty, item.unit)}</span>
+                    {equivalent !== null && <span className="text-[11px] text-muted-foreground">{equivalent}</span>}
                     {item.cancelled_qty > 0 && <span className="text-[11px] text-muted-foreground">Dibatalkan {formatTrackingQuantity(item.cancelled_qty, item.unit)}</span>}
                 </div>
             </div>

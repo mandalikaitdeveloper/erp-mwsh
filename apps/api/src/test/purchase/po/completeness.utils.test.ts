@@ -61,3 +61,11 @@ describe("findMissingFields temporarily optional reasons", () => {
         expect("destinationWarehouse" in complete()).toBe(false);
     });
 });
+
+describe("findMissingFields inactive line target (item 3 of N10)", () => {
+    const line = { slug: "poi-a", orderedQty: d(10), unitPrice: d(100), masterPrice: d(100), overrideReason: null, manualReason: null, woOpenQty: null };
+
+    test("an inactive item line is listed as items[<slug>].item, never .rm (T34)", () => {
+        expect(findMissingFields(complete({ items: [{ ...line, rmActive: false }] }))).toEqual(["items[poi-a].item"]);
+    });
+});

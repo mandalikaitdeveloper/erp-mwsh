@@ -9,7 +9,6 @@ import catalogOutletRoute from "./catalog/outlet/outlet.route.js";
 import outletRoute from "./outlet/outlet.route.js";
 import forecastGroupRoute from "./forecast-group/forecast-group.route.js";
 import outletStockRoute from "./outlet-stock/outlet-stock.route.js";
-import purchaseOrderRoute from "./purchase-order/purchase-order.route.js";
 import stockDocumentRoute from "./stock-document/stock-document.route.js";
 import warehouseRoute from "./warehouse/warehouse.route.js";
 
@@ -33,7 +32,6 @@ integrationRoutes.route("/catalog/outlets", catalogOutletRoute);
 integrationRoutes.route("/outlets", outletRoute);
 integrationRoutes.route("/forecast-groups", forecastGroupRoute);
 integrationRoutes.route("/outlets", outletStockRoute);
-integrationRoutes.route("/purchase-orders", purchaseOrderRoute);
 integrationRoutes.route("/stock-documents", stockDocumentRoute);
 integrationRoutes.route("/warehouses", warehouseRoute);
 

@@ -26,10 +26,16 @@ const AmendItemSchema = z.object({
   item_slug: z.string().trim().min(1).max(255),
   unit_price: UnitPriceSchema.optional(),
   ordered_qty: PurchaseQuantitySchema.optional(),
+  // S4-1 (BR6, BR24): a new line unit while the line has no shipment or receipt; the service checks both.
+  unit_id: z.number().int().positive().optional(),
   sync_master_price: z.boolean().optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.unit_price === undefined && value.ordered_qty === undefined) {
     ctx.addIssue({ code: "custom", path: ["unit_price"], message: "Harga atau qty baru wajib diisi" });
+  }
+  // A unit change re-states the quantity and the price in the new unit, so the line total keeps one meaning.
+  if (value.unit_id !== undefined && (value.ordered_qty === undefined || value.unit_price === undefined)) {
+    ctx.addIssue({ code: "custom", path: ["unit_id"], message: "Qty dan harga wajib diisi saat satuan diganti" });
   }
   if (value.sync_master_price === true && value.unit_price === undefined) {
     ctx.addIssue({ code: "custom", path: ["sync_master_price"], message: "Harga master hanya disimpan bersama harga baru" });

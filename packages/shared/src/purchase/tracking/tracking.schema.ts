@@ -15,6 +15,7 @@ import {
   StockReasonSchema,
   StockSlugSchema,
 } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { purchaseItemIdentityFields } from "../po/item-options.schema.js";
 
 // Purchase Order Tracking wire contract (docs/modules/purchase/tracking/api.md).
 // Base path /api/app/purchase/tracking. Requests use YYYY-MM-DD calendar dates; responses carry dates through zDate.
@@ -47,6 +48,8 @@ export const PURCHASE_TRACKING_ERROR_CODE = {
   IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
   PO_NOT_EDITABLE: "PO_NOT_EDITABLE",
   REASON_REQUIRED: "REASON_REQUIRED",
+  // S4-1 BR22: 409 for a shipment save with a file, a destination, or SJ data on a PO with item lines, until S4-2.
+  QC_ITEM_FLOW_PENDING: "QC_ITEM_FLOW_PENDING",
   // Production batches (PB-BR3, PB-BR7, PB-AC16): the legacy production PUT on an item with several batches; an undo
   // after the quantity shipped; a shipment above the finished batch quantity.
   BATCH_REQUIRED: "BATCH_REQUIRED",
@@ -354,6 +357,13 @@ export const ResponsePurchaseTrackingProductionSchema = z.object({
 });
 export type ResponsePurchaseTrackingProductionDTO = z.infer<typeof ResponsePurchaseTrackingProductionSchema>;
 
+// S4-1 (BR6, BR8, BR9, BR18, AC19): the item field set of an item line, with no RM or FG identity (N8). `unit` stays
+// the line unit name; unit_id is the line unit id.
+const trackingItemLineFields = {
+  ...purchaseItemIdentityFields,
+  unit_id: z.number().int().positive(),
+};
+
 // One production batch (PB-BR1). The item level `production` object stays as the summary of the item.
 export const ResponsePurchaseTrackingBatchSchema = z.object({
   slug: z.string(),
@@ -380,16 +390,14 @@ export type ResponsePurchaseTrackingBatchDeleteDTO = z.infer<typeof ResponsePurc
 
 export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   po_item_slug: z.string(),
-  rm_code: z.string().nullable(),
-  rm_name: z.string(),
   unit: z.string().nullable(),
   quantity: z.number().positive(),
   // Additive: the room the Tandai Tiba dialog offers for this PO item (receipt flow BR5).
   arrival_room_qty: z.number().nonnegative().optional(),
-  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
-  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
   // Additive (single form): the destination of this item; null when the shipment destination applies.
   destination: z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema }).nullable().optional(),
+  // S4-1: `quantity` is in the line unit; item_unit_qty is that quantity in the item unit.
+  ...trackingItemLineFields,
 });
 export type ResponsePurchaseTrackingShipmentItemDTO = z.infer<typeof ResponsePurchaseTrackingShipmentItemSchema>;
 
@@ -541,7 +549,6 @@ export type ResponsePurchaseTrackingListDTO = z.infer<typeof ResponsePurchaseTra
 
 export const ResponsePurchaseTrackingItemSchema = z.object({
   slug: z.string(),
-  rm: z.object({ slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable() }),
   unit: z.string().nullable(),
   ordered_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
@@ -558,8 +565,8 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   // Shippable quantity (BR31): arrival room minus the other shipments that have not arrived.
   shippable_qty: z.number().nonnegative(),
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
-  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
-  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
+  // S4-1: quantities are in the line unit; item_unit_qty is net_ordered_qty in the item unit.
+  ...trackingItemLineFields,
   // Additive (production batches): the batches of the item by number, the finished quantity, and the net quantity not
   // yet in a batch. The `production` object above is the summary of the batches (PB-BR5).
   batches: z.array(ResponsePurchaseTrackingBatchSchema).optional(),
@@ -590,7 +597,6 @@ export const ResponsePurchaseTrackingProductionItemSchema = z.object({
     supplier: z.object({ slug: z.string(), name: z.string() }),
   }),
   po_item_slug: z.string(),
-  rm: z.object({ code: z.string().nullable(), name: z.string() }),
   unit: z.string().nullable(),
   net_ordered_qty: z.number().nonnegative(),
   shipped_qty: z.number().nonnegative(),
@@ -603,6 +609,8 @@ export const ResponsePurchaseTrackingProductionItemSchema = z.object({
   finish_deviation_days: z.number().int().nullable().optional(),
   finish_status: z.enum(PURCHASE_TRACKING_ARRIVAL_STATUS).nullable().optional(),
   can_edit_production: z.boolean(),
+  // S4-1 (Delivery list on items): quantities are in the line unit; item_unit_qty is net_ordered_qty in the item unit.
+  ...trackingItemLineFields,
 });
 export type ResponsePurchaseTrackingProductionItemDTO = z.infer<typeof ResponsePurchaseTrackingProductionItemSchema>;
 

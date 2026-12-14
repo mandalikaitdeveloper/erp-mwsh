@@ -9,13 +9,15 @@ import { PURCHASE_APPROVAL_POLICY_CONFLICT_CODE } from "@erp/shared/purchase/po/
 import type { RequestUser } from "../../../types/index.js";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { completeDraftForGate } from "./po-gate.fixture.js";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T8: submit reads the effective policy under the shared policy lock (BR17-BR19, D12, D14).
 // AC9-AC12, AC22-AC24, AC31, AC32, AB3, AB6.
 
 const RUN = Date.now().toString(36).slice(-6);
-const RM_ID = `rm-pap-${RUN}`;
+const fixture = poItemFixture(`PAP${RUN}-`);
+let rm: PoItemRef;
 const CODE = `PAP${RUN}`;
 const CREATOR = "pap-creator@test.local";
 const SUBMITTER = "pap-submitter@test.local";
@@ -41,7 +43,6 @@ let workOrderId = 0;
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
@@ -51,9 +52,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: CODE } });
     await prisma.warehouse.deleteMany({ where: { slug: `pap-${RUN}` } });
     await prisma.purchaseOrderApprovalPolicyChange.deleteMany();
@@ -69,10 +68,9 @@ beforeEach(async () => {
     setFlag(true);
     setWrites(true);
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `pap-${RUN}`, name: `PAP ${RUN}`, source: "LOCAL", currency: "IDR" } });
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR } })).id;
-    await releaseUnitsOf([workOrderId]);
+    rm = await fixture.createItem(`PAP${RUN}-RM`);
+    await fixture.linkSupplier(rm.id, supplier.id, 1000);
+    workOrderId = (await fixture.createWorkOrder(rm.id, BUSINESS_MONTH, BUSINESS_YEAR, 100)).id;
     await prisma.warehouse.create({ data: { slug: `pap-${RUN}`, name: `PAP ${RUN}`, type: ["RAW_MATERIAL"], updated_by: CREATOR } });
 });
 afterEach(async () => {
@@ -84,7 +82,7 @@ afterEach(async () => {
 async function completeDraft(): Promise<string> {
     const draft = await createDraft({
         supplier_slug: `pap-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `pap-${RUN}`,
-        items: [{ rm_slug: RM_ID, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
+        items: [{ item_id: rm.id, unit_id: rm.unitId, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
     } as never, system, undefined, CREATOR);
     await completeDraftForGate(draft.slug);
     return draft.slug;
@@ -300,7 +298,7 @@ describe("held-lock race (D12, D14)", () => {
         const first = await completeDraft();
         const second = await createDraft({
             supplier_slug: `pap-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `pap-${RUN}`,
-            items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: rm.id, unit_id: rm.unitId, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         } as never, system, undefined, CREATOR);
         await completeDraftForGate(second.slug);
         let release: () => void = () => undefined;

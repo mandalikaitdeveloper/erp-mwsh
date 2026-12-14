@@ -4,17 +4,21 @@ import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
 import { PurchaseOrderStatus, RMWorkOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
 import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
+import { PurchaseItemRefSchema, PurchaseUnitRefSchema, purchaseItemLineFields } from "../item-options.schema.js";
 
 export const QueryPurchaseRmCandidateSchema = z.object({
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
 });
 export type QueryPurchaseRmCandidateDTO = z.infer<typeof QueryPurchaseRmCandidateSchema>;
-export const ParamPurchaseRmCandidateSchema = z.object({ rm_slug: z.string().trim().min(1).max(255) });
+// S4-1 (BR4, BR18, api.md): the candidate paths name the item Work Order's item by id; replaces `:rm_slug`.
+export const ParamPurchaseRmCandidateSchema = z.object({ item_id: z.guid() });
 export type ParamPurchaseRmCandidateDTO = z.infer<typeof ParamPurchaseRmCandidateSchema>;
+// S4-1 (BR18, AC19): a candidate row carries `purchaseItemLineFields` and no RM identity (N8). The item unit is the
+// unit of every quantity of a candidate row.
 export const ResponsePurchaseRmCandidateSchema = z.object({
-  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
+  ...purchaseItemLineFields,
 });
 export type ResponsePurchaseRmCandidateDTO = z.infer<typeof ResponsePurchaseRmCandidateSchema>;
 export const ResponsePurchaseRmCandidateCorrectionSchema = z.object({
@@ -41,8 +45,8 @@ export const ResponsePurchaseRmCandidateWorkOrderSourceSchema = z.discriminatedU
 export type ResponsePurchaseRmCandidateWorkOrderSourceDTO = z.infer<typeof ResponsePurchaseRmCandidateWorkOrderSourceSchema>;
 
 export const ResponsePurchaseRmCandidateBucketSchema = z.object({
-  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
+  ...purchaseItemLineFields,
   work_order_id: z.number().int().positive(), work_order_version: z.number().int().positive(),
   work_order_status: z.enum(RMWorkOrderStatus), work_order_quantity: z.number().nonnegative(),
   // True when the unit of the Work Order is DIRILIS or the Work Order is legacy (BR28, BR30): "Tambah ke PO" is allowed.
@@ -124,8 +128,10 @@ export const RequestPurchaseRmCandidateCorrectionDeleteSchema = z.object({
 export type RequestPurchaseRmCandidateCorrectionDeleteDTO = z.input<typeof RequestPurchaseRmCandidateCorrectionDeleteSchema>;
 export const ResponsePurchaseRmCandidateCorrectionDeleteSchema = z.object({ message: z.string() });
 export type ResponsePurchaseRmCandidateCorrectionDeleteDTO = z.infer<typeof ResponsePurchaseRmCandidateCorrectionDeleteSchema>;
+// The compare names one item and its unit (the unit of unit_price); it has no line, so no line unit, ratio, or quantity.
 export const ResponsePurchaseRmSupplierCompareSchema = z.object({
-  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
+  item: PurchaseItemRefSchema,
+  item_unit: PurchaseUnitRefSchema,
   suppliers: z.array(z.object({
     supplier_slug: z.string(), supplier_code: z.string(), supplier_name: z.string(), currency: z.enum(SupplierCurrency),
     unit_price: z.number(), min_buy: z.number().nullable(), lead_time: z.number().nullable(), is_preferred: z.boolean(),

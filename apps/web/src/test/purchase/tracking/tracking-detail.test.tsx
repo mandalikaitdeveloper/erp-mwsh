@@ -14,7 +14,7 @@ import type { TrackingShipmentAttemptSlot, TrackingShipmentCommandAttempt } from
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { change, detail, production, shipment, trackingItem as baseTrackingItem } from "./fixtures";
+import { change, detail, lineItem, production, shipment, trackingItem as baseTrackingItem } from "./fixtures";
 
 // BR37, BR38: `Kirim` shows on a finished item, so the items of these tests have a finished production unless a test says otherwise.
 const trackingItem = (overrides: Record<string, unknown> = {}) =>
@@ -108,12 +108,12 @@ const productionMutate = vi.hoisted(() => vi.fn<(variables: unknown, options: { 
 vi.mock("@/features/purchase/tracking/components/tracking-batch-dialog", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/features/purchase/tracking/components/tracking-batch-dialog")>();
     return {
-        TrackingBatchDialog: (props: { item: { slug: string; rm: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> } & Record<string, unknown>) => {
+        TrackingBatchDialog: (props: { item: { slug: string; item: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> } & Record<string, unknown>) => {
             const { item, liveItem, capabilities, onReload } = props;
             if (realDialogMode.enabled) return <actual.TrackingBatchDialog {...(props as unknown as React.ComponentProps<typeof actual.TrackingBatchDialog>)} />;
             return (
                 <div role="dialog" aria-label="Progres Produksi" data-live-item={liveItem?.slug ?? "none"}>
-                    {item.rm.name}{capabilities.mode === "CORRECTION" ? " koreksi" : ""}
+                    {item.item.name}{capabilities.mode === "CORRECTION" ? " koreksi" : ""}
                     <button type="button" onClick={() => { reloadSpy(onReload(item.slug)); }}>Muat ulang item</button>
                 </div>
             );
@@ -307,7 +307,7 @@ describe("TrackingDetail header and actions", () => {
         detailState = ok(parseDetail({
             items: [
                 trackingItem({ shippable_qty: 5000 }),
-                trackingItem({ slug: "item-b", rm: { slug: "rm-b", code: "RM-B", name: "Bahan B", uom: "KG" }, production: production({ po_item_slug: "item-b", actual_finish_date: null }), shippable_qty: 0 }),
+                trackingItem({ slug: "item-b", ...lineItem("rm-b", "RM-B", "Bahan B"), production: production({ po_item_slug: "item-b", actual_finish_date: null }), shippable_qty: 0 }),
             ],
         }));
         render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);
@@ -856,7 +856,7 @@ describe("TrackingDetail items", () => {
     test("a completed PO corrects stored progress only and offers no first record", () => {
         detailState = ok(parseDetail({
             capabilities: { mode: "CORRECTION", can_write: true },
-            items: [trackingItem(), trackingItem({ slug: "item-b", rm: { slug: "rm-b", code: "RM-B", name: "Bahan B", uom: "KG" }, production: null })],
+            items: [trackingItem(), trackingItem({ slug: "item-b", ...lineItem("rm-b", "RM-B", "Bahan B"), production: null })],
         }));
         render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.getByRole("button", { name: "Ubah progres batch 1 Bahan A" })).toBeTruthy();
@@ -1015,7 +1015,7 @@ describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", ()
     });
 
     test("keeps fractions in the shipment item quantities", () => {
-        shipmentsState = shipments([shipment({ items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 0.25 }] })]);
+        shipmentsState = shipments([shipment({ items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 0.25 }] })]);
         render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(within(screen.getByRole("region", { name: "Pengiriman" })).getByText("Bahan A × 0,25 KG")).toBeTruthy();
     });

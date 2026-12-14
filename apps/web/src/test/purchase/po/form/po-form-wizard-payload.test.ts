@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildDefaultValues } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, rmItemOption, rmLineSeed } from "../fixtures";
 
 const ongkir = { label: "Ongkir", charge_type: "FIXED" as const, percent_value: null, amount: 5000, category: { slug: "ongkir", name: "Ongkos kirim" } };
 
@@ -10,7 +10,7 @@ const ongkir = { label: "Ongkir", charge_type: "FIXED" as const, percent_value: 
 describe("a wizard save keeps the stored charges, terms, and flags", () => {
     const draft = (source: ResponsePurchaseOrderDTO["source"]): ResponsePurchaseOrderDTO => ({
         ...buildPurchaseOrder({
-            items: [{ rmSlug: "rm-a", qty: 100, price: 5 }],
+            itemLines: [rmLineSeed("rm-a", 100, 5)],
             charges: [ongkir],
             payment_terms: [{ percent_of_total: 40, due_date: "2026-12-21T00:00:00.000Z" }, { percent_of_total: 60, due_date: "2027-01-13T00:00:00.000Z" }],
         }),
@@ -34,7 +34,8 @@ describe("a wizard save keeps the stored charges, terms, and flags", () => {
     test("a new manual draft sends no charge, no term, and no flag (AC2)", () => {
         const values = buildDefaultValues();
         values.supplier_slug = "sup-a";
-        values.items = [{ ...values.items[0]!, rm_slug: "rm-a", ordered_qty: "10", unit_price: "5" }];
+        const rmA = rmItemOption("rm-a");
+        values.items = [{ ...values.items[0]!, item_id: rmA.item_id, unit_id: rmA.unit.id, ordered_qty: "10", unit_price: "5" }];
         const body = toPurchaseOrderRequest(values);
         expect(body.charges).toEqual([]);
         expect(body.payment_terms).toEqual([]);

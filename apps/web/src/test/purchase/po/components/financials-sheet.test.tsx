@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, rmLineSeed } from "../fixtures";
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = ResizeObserverMock;
@@ -36,7 +36,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const draft = (patch: Partial<Parameters<typeof buildPurchaseOrder>[0]> = {}, over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO =>
-    ({ ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 10, price: 1000 }], ...patch }), slug: "po-a", version: 4, ...over }) as ResponsePurchaseOrderDTO;
+    ({ ...buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1000)], ...patch }), slug: "po-a", version: 4, ...over }) as ResponsePurchaseOrderDTO;
 
 const renderSheet = (po: ResponsePurchaseOrderDTO, mode: "submit" | "edit" = "submit") => {
     const onSaved = vi.fn();

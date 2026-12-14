@@ -6,19 +6,22 @@ import { startProductionOnFirstPayment } from "../../../../modules/application/p
 import {
     PAYMENT_FIXTURE_ACTOR as ACTOR, cleanupPaymentFixtures, dayOf, paymentFixtureSystem as system, seedPaymentPo, type PaymentPoFixture,
 } from "./payment.fixture.js";
+import { poItemFixture } from "../po-item.fixture.js";
 
 // bun test --serial src/test/purchase/po/payment/payment.auto-start.test.ts
 // Termin tracking S2 (T8): BR15, BR16, BR20, BR30. The ACs name 2027 dates; a payment may not be dated in the future, so the
 // fixtures pay on 2026-03-05 (the rules do not depend on the year).
 const PREFIX = "ptt-as";
 const PAID_ON = "2026-03-05";
-const RM_A = `rm-${PREFIX}`;
-const RM_B = `rm-${PREFIX}-b`;
-const RM_C = `rm-${PREFIX}-c`;
-const EXTRA_RMS = [RM_B, RM_C];
+// S4-1 (BR25): the lines are item lines; the history is grouped by `item_id`. RM_A/B/C hold the ITEM ids of the three items.
+let RM_A = "";
+let RM_B = "";
+let RM_C = "";
 let po: PaymentPoFixture;
 let supplierId: number;
 let historySeq = 0;
+const items = poItemFixture(PREFIX);
+const EXTRA_SKUS = [`${PREFIX}-b`, `${PREFIX}-c`];
 
 const cleanup = async (): Promise<void> => {
     const supplier = await prisma.supplier.findFirst({ where: { slug: `${PREFIX}-supplier` }, select: { id: true } });
@@ -29,33 +32,39 @@ const cleanup = async (): Promise<void> => {
         await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: { in: poIds } } });
     }
     await cleanupPaymentFixtures(PREFIX);
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: EXTRA_RMS } } });
+    await prisma.item.deleteMany({ where: { sku: { in: EXTRA_SKUS } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: `rm-${PREFIX}-old` } });
 };
 
 beforeEach(async () => {
     await cleanup();
     po = await seedPaymentPo(PREFIX);
     supplierId = (await prisma.supplier.findFirstOrThrow({ where: { slug: `${PREFIX}-supplier` }, select: { id: true } })).id;
+    RM_A = (await prisma.item.findFirstOrThrow({ where: { sku: `${PREFIX}-rm` }, select: { id: true } })).id;
+    RM_B = (await items.createItem(EXTRA_SKUS[0]!)).id;
+    RM_C = (await items.createItem(EXTRA_SKUS[1]!)).id;
     historySeq = 0;
 });
 afterAll(cleanup);
 
-const addItem = async (rmId: string, quantities: { ordered: number; cancelled?: number } = { ordered: 1 }) => {
-    if (EXTRA_RMS.includes(rmId)) {
-        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${rmId}`, name: `RM ${rmId}`, is_others: false, updated_by: ACTOR } });
-    }
-    return prisma.purchaseOrderItem.create({
+/** The item keys of a line in the item unit (ratio 1/1): item, item type, line unit, and ratio (BR6, BR8). */
+const lineKeys = async (itemId: string) => ({
+    item_id: itemId, item_type: "RM" as const, unit_id: (await prisma.item.findUniqueOrThrow({ where: { id: itemId }, select: { unit_id: true } })).unit_id,
+    item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+});
+
+const addItem = async (itemId: string, quantities: { ordered: number; cancelled?: number } = { ordered: 1 }) =>
+    prisma.purchaseOrderItem.create({
         data: {
-            slug: `${PREFIX}-item-${rmId}`, po_id: po.id, rm_id: rmId, rm_name_snapshot: `RM ${rmId}`,
+            slug: `${PREFIX}-item-${itemId}`, po_id: po.id, ...(await lineKeys(itemId)), rm_name_snapshot: `Item ${itemId}`,
             ordered_qty: quantities.ordered, cancelled_qty: quantities.cancelled ?? 0, unit_price: 1,
         },
     });
-};
 
-const itemOf = (rmId: string) => prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.id, rm_id: rmId } });
+const itemOf = (itemId: string) => prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.id, item_id: itemId } });
 
-/** One finished production row of this supplier and RM on another PO (the BR16 history). */
-const seedHistory = async (rmId: string, days: number): Promise<void> => {
+/** One finished production row of this supplier and item on another PO (the BR16 history). */
+const seedHistory = async (itemId: string, days: number): Promise<void> => {
     historySeq += 1;
     const past = await prisma.purchaseOrder.create({
         data: {
@@ -65,7 +74,7 @@ const seedHistory = async (rmId: string, days: number): Promise<void> => {
         },
     });
     const item = await prisma.purchaseOrderItem.create({
-        data: { slug: `${PREFIX}-hist-item-${historySeq}`, po_id: past.id, rm_id: rmId, rm_name_snapshot: rmId, ordered_qty: 1, unit_price: 1 },
+        data: { slug: `${PREFIX}-hist-item-${historySeq}`, po_id: past.id, ...(await lineKeys(itemId)), rm_name_snapshot: itemId, ordered_qty: 1, unit_price: 1 },
     });
     const start = dayOf("2025-01-01");
     await prisma.purchaseTrackingProduction.create({
@@ -81,8 +90,8 @@ const pay = async (amount = "100", extra: { paid_on?: string; key?: string } = {
     recordPurchaseOrderPayment(po.slug, {
         amount, paid_on: dayOf(extra.paid_on ?? PAID_ON), expected_version: await currentVersion(), idempotency_key: extra.key ?? randomUUID(),
     }, system, ACTOR);
-const productions = () => prisma.purchaseTrackingProduction.findMany({ where: { po_id: po.id }, include: { po_item: { select: { rm_id: true } } } });
-const productionOf = async (rmId: string) => (await productions()).find((row) => row.po_item.rm_id === rmId);
+const productions = () => prisma.purchaseTrackingProduction.findMany({ where: { po_id: po.id }, include: { po_item: { select: { item_id: true } } } });
+const productionOf = async (itemId: string) => (await productions()).find((row) => row.po_item.item_id === itemId);
 const autoStarts = () => prisma.purchaseTrackingChange.findMany({ where: { po_id: po.id, operation: "AUTO_START" }, orderBy: { created_at: "asc" } });
 const ms = (value: string): number => dayOf(value).getTime();
 
@@ -115,7 +124,7 @@ describe("first payment starts production (BR15, BR16)", () => {
                     total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: ACTOR, updated_by: ACTOR,
                 },
             });
-            const item = await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}-foreign-item`, po_id: foreign.id, rm_id: RM_A, rm_name_snapshot: "x", ordered_qty: 1, unit_price: 1 } });
+            const item = await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}-foreign-item`, po_id: foreign.id, ...(await lineKeys(RM_A)), rm_name_snapshot: "x", ordered_qty: 1, unit_price: 1 } });
             await prisma.purchaseTrackingProduction.create({
                 data: { po_id: foreign.id, po_item_id: item.id, stage: "READY_TO_SHIP", actual_start_date: dayOf("2025-01-01"), actual_finish_date: dayOf("2025-04-11"), created_by: ACTOR, updated_by: ACTOR },
             });
@@ -130,6 +139,56 @@ describe("first payment starts production (BR15, BR16)", () => {
             await prisma.purchaseOrder.deleteMany({ where: { supplier_id: otherSupplier.id } });
             await prisma.supplier.delete({ where: { id: otherSupplier.id } });
         }
+    });
+
+    test("AC31 (BR25, BR3): the days come from item-line history only; an old `rm_id` line of the same code is ignored", async () => {
+        await seedHistory(RM_A, 20);
+        // An old line (rm_id, no item_id) of the same supplier with a finished production of 40 days: it must not enter the average.
+        const rmId = `rm-${PREFIX}-old`;
+        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${PREFIX}-old`, name: `RM ${PREFIX} old`, is_others: false, updated_by: ACTOR } });
+        const oldPo = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${PREFIX}-old-row`, supplier_id: supplierId, source: "MANUAL", status: "RECEIVED", currency: "IDR", exchange_rate: 1, po_date: dayOf("2025-01-01"),
+                total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: ACTOR, updated_by: ACTOR,
+            },
+        });
+        const oldLine = await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}-old-row-item`, po_id: oldPo.id, rm_id: rmId, rm_name_snapshot: "x", ordered_qty: 1, unit_price: 1 } });
+        await prisma.purchaseTrackingProduction.create({
+            data: { po_id: oldPo.id, po_item_id: oldLine.id, stage: "READY_TO_SHIP", actual_start_date: dayOf("2025-01-01"), actual_finish_date: dayOf("2025-02-10"), created_by: ACTOR, updated_by: ACTOR },
+        });
+
+        await pay();
+
+        expect((await productionOf(RM_A))?.production_days).toBe(20);
+        expect(await prisma.purchaseTrackingProduction.count({ where: { po_item_id: oldLine.id } })).toBe(1);
+        await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: oldPo.id } });
+    });
+
+    test("BR25: an old-row line of the PO is neither started nor read: the start helper takes item lines only", async () => {
+        // The payment service refuses an old-row PO (404, N9); the helper itself also selects `item_id IS NOT NULL` lines only.
+        const rmId = `rm-${PREFIX}-old`;
+        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${PREFIX}-old`, name: `RM ${PREFIX} old`, is_others: false, updated_by: ACTOR } });
+        const oldLine = await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}-old-line`, po_id: po.id, rm_id: rmId, rm_name_snapshot: "x", ordered_qty: 1, unit_price: 1 } });
+
+        const started = await prisma.$transaction(async (tx) => startProductionOnFirstPayment(
+            tx,
+            { po: { id: po.id, supplier_id: supplierId, status: "ORDERED" }, payment: { slug: "pay-x", paid_on: dayOf(PAID_ON) }, actor: { id: system.id, email: ACTOR } },
+        ));
+
+        expect(started).toBe(1);
+        expect(await prisma.purchaseTrackingProduction.count({ where: { po_item_id: oldLine.id } })).toBe(0);
+        expect((await productionOf(RM_A))?.stage).toBe("IN_PRODUCTION");
+    });
+
+    test("N9 (BR3): a payment on an old-row PO answers 404 and stores nothing", async () => {
+        const rmId = `rm-${PREFIX}-old`;
+        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: `BC-${PREFIX}-old`, name: `RM ${PREFIX} old`, is_others: false, updated_by: ACTOR } });
+        await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}-old-line`, po_id: po.id, rm_id: rmId, rm_name_snapshot: "x", ordered_qty: 1, unit_price: 1 } });
+
+        await expect(pay()).rejects.toMatchObject({ statusCode: 404 });
+
+        expect(await prisma.purchaseOrderPayment.count({ where: { po_id: po.id } })).toBe(0);
+        expect(await productions()).toHaveLength(0);
     });
 
     test("BR16: a history average that rounds to 0 days gives empty days", async () => {
@@ -220,7 +279,7 @@ describe("first payment starts production (BR15, BR16)", () => {
         await pay("100", { paid_on: "2026-03-10" });
 
         const rows = await productions();
-        expect(rows.filter((row) => row.po_item.rm_id !== RM_C)).toEqual(startedBefore);
+        expect(rows.filter((row) => row.po_item.item_id !== RM_C)).toEqual(startedBefore);
         const c = await productionOf(RM_C);
         expect(c).toMatchObject({ stage: "IN_PRODUCTION", revision: 2, check_required: true });
         expect(c?.actual_start_date?.getTime()).toBe(ms("2026-03-10"));

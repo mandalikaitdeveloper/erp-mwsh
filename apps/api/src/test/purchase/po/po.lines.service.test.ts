@@ -2,32 +2,38 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { listLines } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 
+// S4-1 T10: the PO line list reads item lines only (BR3, BR18). The PO rows are written directly, like a seed of
+// the line list; the unit snapshot and the ratio columns are the ones a draft save writes (BR6, BR8).
 const PREFIX = "po-lines-svc-";
 const ACTOR = "po-lines@test.local";
-const RM_A = `${PREFIX}rm-a`;
-const RM_B = `${PREFIX}rm-b`;
-const RM_C = `${PREFIX}rm-c`;
 const LOCAL_SUP = `${PREFIX}local`;
+const fixture = poItemFixture(PREFIX);
 const actorWith = (...perms: string[]): RequestUser => ({ id: "po-lines-actor", role: "staff", perms, email: ACTOR, is_system: false });
 const systemActor: RequestUser = { ...actorWith(), is_system: true };
 
 let localSupplierId = 0;
 let importSupplierId = 0;
 let warehouseId = "";
+let RM_A: PoItemRef;
+let RM_B: PoItemRef;
+let RM_C: PoItemRef;
+let unitName = "";
 
 async function cleanup() {
-    await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: { in: [RM_A, RM_B, RM_C] } } } });
+    await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { slug: { startsWith: PREFIX } } } } });
     await prisma.purchaseReceipt.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: { in: [RM_A, RM_B, RM_C] } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_A, RM_B, RM_C] } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await prisma.itemSupplier.deleteMany({ where: { supplier: { slug: { startsWith: PREFIX } } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_A, RM_B, RM_C] } } });
+    await fixture.cleanup();
 }
 
-type Line = { rm: string; ordered: number; cancelled?: number; price: number; snapshots?: boolean; notes?: string };
+type Line = { rm: PoItemRef; ordered: number; cancelled?: number; price: number; snapshots?: boolean; notes?: string; unit?: { id: number; name: string; n: number; d: number } };
 async function seedPo(slug: string, poNumber: string | null, status: "DRAFT" | "ORDERED" | "PARTIALLY_RECEIVED", poDate: string, supplierId: number, lines: Line[]) {
     const po = await prisma.purchaseOrder.create({ data: {
         slug: `${PREFIX}${slug}`, po_number: poNumber, supplier_id: supplierId, source: "MANUAL", status,
@@ -36,10 +42,11 @@ async function seedPo(slug: string, poNumber: string | null, status: "DRAFT" | "
     } });
     const items = [];
     for (const [index, line] of lines.entries()) {
-        const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { id: line.rm } });
+        const item = await prisma.item.findUniqueOrThrow({ where: { id: line.rm.id } });
         items.push(await prisma.purchaseOrderItem.create({ data: {
-            slug: `${PREFIX}${slug}-${index}`, po_id: po.id, rm_id: rm.id,
-            rm_code_snapshot: rm.barcode, rm_name_snapshot: rm.name,
+            slug: `${PREFIX}${slug}-${index}`, po_id: po.id, item_id: item.id, item_type: item.type, unit_id: line.unit?.id ?? item.unit_id,
+            item_unit_ratio_n: line.unit?.n ?? 1, item_unit_ratio_d: line.unit?.d ?? 1, rm_uom_snapshot: line.unit?.name ?? unitName,
+            rm_code_snapshot: item.sku, rm_name_snapshot: item.name,
             ordered_qty: line.ordered, cancelled_qty: line.cancelled ?? 0, manual_qty: 0, unit_price: line.price,
             ...(line.snapshots === false ? {} : {
                 unit_price_idr: line.price, line_total: line.ordered * line.price, line_total_idr: line.ordered * line.price,
@@ -56,11 +63,12 @@ beforeEach(async () => {
     await cleanup();
     localSupplierId = (await prisma.supplier.create({ data: { code: "PO-LINES-L", slug: `${PREFIX}local`, name: "Lines Local", source: "LOCAL", currency: "IDR", updated_by: ACTOR } })).id;
     importSupplierId = (await prisma.supplier.create({ data: { code: "PO-LINES-I", slug: `${PREFIX}import`, name: "Lines Import", source: "IMPORT", currency: "IDR", updated_by: ACTOR } })).id;
-    await prisma.rawMaterial.create({ data: { id: RM_A, slug: RM_A, barcode: "PLS-RM-A", name: "Lines Alcohol", is_others: false, updated_by: ACTOR } });
-    await prisma.rawMaterial.create({ data: { id: RM_B, slug: RM_B, barcode: "PLS-RM-B", name: "Lines Bottle", is_others: false, updated_by: ACTOR } });
-    await prisma.rawMaterial.create({ data: { id: RM_C, slug: RM_C, barcode: "PLS-RM-C", name: "Lines Cap", is_others: false, updated_by: ACTOR } });
-    // Only RM A has a lead time for the local supplier, so RM B's ETA is null.
-    await prisma.supplierMaterial.create({ data: { supplier_id: localSupplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: localSupplierId } })).currency, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    RM_A = await fixture.createItem(`${PREFIX}rm-a`);
+    RM_B = await fixture.createItem(`${PREFIX}rm-b`);
+    RM_C = await fixture.createItem(`${PREFIX}rm-c`);
+    unitName = (await prisma.unit.findUniqueOrThrow({ where: { id: RM_A.unitId } })).name;
+    // Only item A has a lead time for the local supplier (`item_suppliers`, 7 days), so item B's ETA is null.
+    await fixture.linkSupplier(RM_A.id, localSupplierId, 1000);
     warehouseId = (await prisma.warehouse.create({ data: { slug: `${PREFIX}wh`, name: "Lines WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;
 });
 afterEach(cleanup);
@@ -85,13 +93,13 @@ describe("listLines", () => {
         const result = await listLines({ status: "ORDERED", category: "LOCAL", supplier_slug: LOCAL_SUP, sort_by: "po_date", sort_order: "desc", page: 1, take: 25 }, systemActor);
 
         expect(result.total).toBe(4);
-        expect(result.items.map((row) => [row.po.po_number, row.line.rm.slug])).toEqual([
-            ["PO-LINES-0001", RM_A], ["PO-LINES-0001", RM_B],
-            ["PO-LINES-0002", RM_A], ["PO-LINES-0002", RM_B],
+        expect(result.items.map((row) => [row.po.po_number, row.line.item?.id])).toEqual([
+            ["PO-LINES-0001", RM_A.id], ["PO-LINES-0001", RM_B.id],
+            ["PO-LINES-0002", RM_A.id], ["PO-LINES-0002", RM_B.id],
         ]);
         expect(result.items[0]).toMatchObject({
             po: { category: "LOCAL", status: "ORDERED", currency: "IDR", supplier: { slug: `${PREFIX}local`, code: "PO-LINES-L", name: "Lines Local" } },
-            line: { rm: { code: "PLS-RM-A", name: "Lines Alcohol", uom: null }, notes: "Kirim pagi" },
+            line: { item: { sku: RM_A.sku, type: "RM" }, unit: { id: RM_A.unitId, name: unitName }, notes: "Kirim pagi" },
         });
 
         const asc = await listLines({ status: "ORDERED", category: "LOCAL", supplier_slug: LOCAL_SUP, sort_by: "po_date", sort_order: "asc", page: 1, take: 25 }, systemActor);
@@ -156,7 +164,7 @@ describe("listLines", () => {
         const middle = await listLines({ ...query, page: 2 }, systemActor);
         expect(middle.total).toBe(3);
         expect(middle.items).toHaveLength(1);
-        expect(middle.items[0]).toMatchObject({ line: { rm: { slug: RM_B } }, continues_from_previous: true, continues_on_next: true });
+        expect(middle.items[0]).toMatchObject({ line: { item: { id: RM_B.id } }, continues_from_previous: true, continues_on_next: true });
     });
 
     test("returns an empty page with the real total past the last page", async () => {
@@ -165,19 +173,19 @@ describe("listLines", () => {
         expect(result).toMatchObject({ items: [], total: 4, page: 10, take: 25 });
     });
 
-    test("filters rows by RM and by search on RM or PO number", async () => {
+    test("filters rows by item and by search on SKU or PO number", async () => {
         await seedTwoOrderedPos();
         const base = { status: "ORDERED", category: "LOCAL", supplier_slug: LOCAL_SUP, page: 1, take: 25 } as const;
 
-        const byRm = await listLines({ ...base, rm_slug: RM_B }, systemActor);
-        expect(byRm.items.map((row) => row.line.rm.slug)).toEqual([RM_B, RM_B]);
+        const byItem = await listLines({ ...base, item_id: RM_B.id }, systemActor);
+        expect(byItem.items.map((row) => row.line.item?.id)).toEqual([RM_B.id, RM_B.id]);
 
-        const byRmName = await listLines({ ...base, search: "bottle" }, systemActor);
-        expect(byRmName.items.map((row) => row.line.rm.slug)).toEqual([RM_B, RM_B]);
+        const bySku = await listLines({ ...base, search: "rm-b" }, systemActor);
+        expect(bySku.items.map((row) => row.line.item?.id)).toEqual([RM_B.id, RM_B.id]);
 
         const byPoNumber = await listLines({ ...base, search: "lines-0002" }, systemActor);
-        expect(byPoNumber.items.map((row) => [row.po.po_number, row.line.rm.slug])).toEqual([
-            ["PO-LINES-0002", RM_A], ["PO-LINES-0002", RM_B],
+        expect(byPoNumber.items.map((row) => [row.po.po_number, row.line.item?.id])).toEqual([
+            ["PO-LINES-0002", RM_A.id], ["PO-LINES-0002", RM_B.id],
         ]);
     });
 
@@ -232,6 +240,50 @@ describe("listLines", () => {
         expect(result.items[0]!.line.estimated_arrival_date?.toISOString()).toBe("2026-09-17T00:00:00.000Z");
         expect(result.items[1]!.line.estimated_arrival_date).toBeNull();
         expect(result.items[1]!.line).toMatchObject({ unit_price: 2000, unit_price_idr: 2000, line_total: 100000, line_total_idr: 100000 });
+    });
+
+    // AC4 (BR3): a PO with an old `rm_id` line never shows; the item PO of the same supplier does.
+    test("AC4: an old PO line is absent from the line list; only the item PO lines show", async () => {
+        await seedTwoOrderedPos();
+        const oldPo = await prisma.purchaseOrder.create({ data: {
+            slug: `${PREFIX}old`, po_number: "PO-LINES-OLD", supplier_id: localSupplierId, source: "MANUAL", status: "ORDERED",
+            currency: "IDR", exchange_rate: 1, po_date: new Date("2026-09-10T00:00:00.000Z"),
+            total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: ACTOR, updated_by: ACTOR,
+        } });
+        const rm = await prisma.rawMaterial.create({ data: { id: `${PREFIX}old-rm`, slug: `${PREFIX}old-rm`, barcode: "PLS-OLD", name: "Old RM", is_others: false, updated_by: ACTOR } });
+        await prisma.purchaseOrderItem.create({ data: { slug: `${PREFIX}old-0`, po_id: oldPo.id, rm_id: rm.id, rm_code_snapshot: rm.barcode, rm_name_snapshot: rm.name, ordered_qty: 7, manual_qty: 0, unit_price: 1 } });
+
+        const result = await listLines({ status: "ORDERED", supplier_slug: LOCAL_SUP, page: 1, take: 25 }, systemActor);
+
+        expect(result.total).toBe(4);
+        expect(result.items.some((row) => row.po.po_number === "PO-LINES-OLD")).toBe(false);
+        await prisma.purchaseOrderItem.deleteMany({ where: { po_id: oldPo.id } });
+        await prisma.purchaseOrder.delete({ where: { id: oldPo.id } });
+        await prisma.rawMaterial.delete({ where: { id: rm.id } });
+    });
+
+    // AC19 (BR18, N8): the line list row carries the item fields of the line and no RM field.
+    test("AC19: a 3 ROLL line shows the item, the line unit, 500/1, the item unit, and 1500; no RM field", async () => {
+        const conversion = await fixture.createConversion("SHR", "PCS", [["PCS", 500, "ROLL", 1]]);
+        const shr = await fixture.createRm({ sku: `${PREFIX}shr-10`, unit: "PCS", conversionId: conversion.conversionId });
+        const pcs = { id: conversion.units.PCS!, name: (await prisma.unit.findUniqueOrThrow({ where: { id: conversion.units.PCS! } })).name };
+        const roll = { id: conversion.units.ROLL!, name: (await prisma.unit.findUniqueOrThrow({ where: { id: conversion.units.ROLL! } })).name, n: 500, d: 1 };
+        await seedPo("roll", "PO-LINES-ROLL", "ORDERED", "2026-09-10", localSupplierId, [{ rm: { id: shr.id, sku: shr.sku, unitId: pcs.id }, ordered: 3, price: 100000, unit: roll }]);
+
+        const result = await listLines({ status: "ORDERED", supplier_slug: LOCAL_SUP, search: "shr-10", page: 1, take: 25 }, systemActor);
+
+        expect(result.items).toHaveLength(1);
+        const line = result.items[0]!.line;
+        expect(line).toMatchObject({
+            item: { id: shr.id, sku: shr.sku, type: "RM" },
+            unit: { id: roll.id, name: roll.name },
+            item_unit_ratio: { n: "500", d: "1" },
+            item_unit: pcs,
+            item_unit_qty: 1500,
+            ordered_qty: 3,
+        });
+        expect(Object.keys(line)).not.toContain("rm");
+        expect(Object.keys(line)).not.toContain("uom");
     });
 
     test("only returns readable categories", async () => {

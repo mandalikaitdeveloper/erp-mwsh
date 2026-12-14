@@ -12,12 +12,21 @@ import {
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingShipmentListSchema,
     ResponsePurchaseTrackingShipmentSchema,
+    TrackingShipmentSaveResultSchema,
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { pdfFile } from "../../qc/incoming/incoming.fixture.js";
 import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
-import { cleanupTracking, day, seedProduction, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupTracking, day, seedItemTrackingPo, seedProduction, seedShipment, seedTrackingPo as seedOldRowPo, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
+
+// Two PO flavors (S4-1 T13): the reads and the production route use item POs (BR3 hides an old-row PO from them); the shipment
+// save of the old QC flow is the only shipment path in S4-1 (BR22 refuses an item PO), so a `describe` of shipment saves sets the
+// old-row flavor in its own `beforeEach`.
+let seedFlavor: "item" | "old" = "item";
+const seedTrackingPo = (input: Parameters<typeof seedOldRowPo>[0]): Promise<TrackingPoFixture> => (seedFlavor === "item" ? seedItemTrackingPo(input) : seedOldRowPo(input));
+beforeEach(() => { seedFlavor = "item"; });
+const oldRowShipments = () => beforeEach(() => { seedFlavor = "old"; });
 import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.routes.test.ts
@@ -384,6 +393,7 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
 });
 
 describe("POST /:poSlug/shipments", () => {
+    oldRowShipments();
     test("AC3: 201 once, 200 on an identical retry with one activity log, 409 for another body", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const payload = shipmentBody(po, 600, { transit_days: 18, reference: "RAHASIA-REF-1" });
@@ -391,7 +401,8 @@ describe("POST /:poSlug/shipments", () => {
         const first = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(first.status).toBe(201);
         const firstBody = await body<unknown>(first);
-        const created = ResponsePurchaseTrackingShipmentSchema.parse(firstBody);
+        // The save of an old-row PO returns the legacy save result (N14): its items keep the RM snapshot.
+        const created = TrackingShipmentSaveResultSchema.parse(firstBody);
         expect(created).toMatchObject({ po_slug: po.po_slug, revision: 1, is_shipped: true, reference: "RAHASIA-REF-1" });
         const retry = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(retry.status).toBe(200);
@@ -479,6 +490,7 @@ describe("POST /:poSlug/shipments", () => {
 });
 
 describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
+    oldRowShipments();
     test("AC13, AC19: 200 with the new revision, activity log once, 409 STALE_VERSION on the old revision", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), transit_days: 18, items: [{ index: 0, qty: 600 }] });
@@ -488,7 +500,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const first = await send(tokens.writer, "PATCH", path, payload);
         expect(first.status).toBe(200);
         const firstBody = await body<unknown>(first);
-        expect(ResponsePurchaseTrackingShipmentSchema.parse(firstBody)).toMatchObject({ revision: 2, arrived_on: null });
+        expect(TrackingShipmentSaveResultSchema.parse(firstBody)).toMatchObject({ revision: 2, arrived_on: null });
         const replay = await send(tokens.writer, "PATCH", path, payload);
         expect(replay.status).toBe(200);
         // L3: the replay returns the first DTO unchanged.
@@ -504,6 +516,8 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
     test("M7 (F6): the activity events are minimal, name the actor, and replays and rejections add none", async () => {
         const active = await seedTrackingPo({ quantities: [100, 100] });
+        // The production save runs on an item PO (BR3); the shipment saves run on the old-row POs of the legacy path (BR22).
+        const itemPo = await seedItemTrackingPo({ quantities: [100] });
         const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
         const done = await seedShipment(completed, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 100 }] });
         const secrets = ["NOTE-RAHASIA-1", "REF-RAHASIA-2", "REASON-RAHASIA-3", "2026-01-20"];
@@ -515,13 +529,13 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const events = async () => (await prisma.loggingActivity.findMany({
             where: {
                 id: { gt: baseline },
-                OR: [{ email: actor }, { description: { contains: active.po_slug } }, { description: { contains: completed.po_slug } }],
+                OR: [{ email: actor }, { description: { contains: active.po_slug } }, { description: { contains: itemPo.po_slug } }, { description: { contains: completed.po_slug } }],
             },
             orderBy: { id: "asc" },
         })).map((row) => ({ email: row.email, activity: row.activity, description: row.description }));
 
         const productionPayload = productionBody({ blocker_note: secrets[0], production_days: 18 });
-        const productionPath = `/${active.po_slug}/items/${active.po_item_slugs[0]}/production`;
+        const productionPath = `/${itemPo.po_slug}/items/${itemPo.po_item_slugs[0]}/production`;
         expect((await send(tokens.writer, "PUT", productionPath, productionPayload)).status).toBe(200);
         const shipmentPayload = shipmentBody(active, 10, { reference: secrets[1] });
         const created = await body<{ slug: string }>(await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, shipmentPayload));
@@ -532,7 +546,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await send(tokens.writer, "PATCH", correctionPath, correctionPayload)).status).toBe(200);
 
         expect(await events()).toEqual([
-            { email: "staff@test.local", activity: "UPDATE", description: `Set tracking production of PO ${active.po_slug} item ${active.po_item_slugs[0]}: IN_PRODUCTION` },
+            { email: "staff@test.local", activity: "UPDATE", description: `Set tracking production of PO ${itemPo.po_slug} item ${itemPo.po_item_slugs[0]}: IN_PRODUCTION` },
             { email: "staff@test.local", activity: "CREATE", description: `Created tracking shipment ${created.slug} for PO ${active.po_slug}, created QC Incoming ${incomingNumber}` },
             { email: "staff@test.local", activity: "UPDATE", description: `Updated tracking shipment ${done.slug} for PO ${completed.po_slug}` },
         ]);

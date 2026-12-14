@@ -14,6 +14,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import { useActionPurchaseOrder } from "@/features/purchase/po/use.po";
 import { RequestPurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 
@@ -102,6 +103,7 @@ export function CancelDialog({
         refreshAfterConflict,
     });
     const effective = (currentPo.items ?? []).filter((item) => item.open_qty > 0);
+    const cancelLine = (slug: string | undefined) => (currentPo.items ?? []).find((line) => line.slug === slug) ?? {};
 
     const form = useForm<CancelForm>({
         resolver: zodResolver(cancelSchema),
@@ -226,7 +228,7 @@ export function CancelDialog({
                         return (
                             <div key={field.item_slug ?? index} className="rounded-md border border-border p-3">
                                 <p className="text-sm font-semibold">
-                                    {(currentPo.items ?? []).find((i) => i.slug === field.item_slug)?.rm.name ?? ""}
+                                    {[lineSku(cancelLine(field.item_slug)), lineItemName(cancelLine(field.item_slug))].join(" · ")}
                                 </p>
                                 <Label className="mt-2 flex items-center gap-2 text-xs">
                                     <Checkbox

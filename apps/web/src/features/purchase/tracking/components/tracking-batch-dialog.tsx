@@ -23,6 +23,7 @@ import { Can } from "@/components/auth/can";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import { formatDayText, formatTrackingDate, formatTrackingQuantity } from "../tracking-format";
+import { trackingItemName, trackingItemSku } from "../tracking-item-display";
 import {
     batchFormDefaults,
     batchFormSchema,
@@ -90,7 +91,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
         defaultValues: batchFormDefaults(base.batch, unallocated),
     });
     const days = form.watch("production_days");
-    const label = base.batch === null ? `batch baru ${base.item.rm.name}` : `batch ${base.batch.batch_no} ${base.item.rm.name}`;
+    const label = base.batch === null ? `batch baru ${trackingItemName(base.item)}` : `batch ${base.batch.batch_no} ${trackingItemName(base.item)}`;
 
     const onError = (error: unknown) => {
         if (!(error instanceof ApiClientError)) {
@@ -119,7 +120,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
         }
         const settle = { onSettled: () => { submitting.current = false; }, onError };
         if (base.batch === null) {
-            create.mutate({ poSlug, poItemSlug: base.item.slug, body: batchFormToCreateRequest(values) }, { ...settle, onSuccess: () => done(`Batch produksi ${base.item.rm.name} ditambahkan.`) });
+            create.mutate({ poSlug, poItemSlug: base.item.slug, body: batchFormToCreateRequest(values) }, { ...settle, onSuccess: () => done(`Batch produksi ${trackingItemName(base.item)} ditambahkan.`) });
             return;
         }
         update.mutate(
@@ -140,7 +141,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
         try {
             await remove.mutateAsync({ poSlug, poItemSlug: base.item.slug, batchSlug: base.batch.slug, body: { expected_revision: base.batch.revision } });
             setConfirmingDelete(false);
-            done(`Batch ${base.batch.batch_no} ${base.item.rm.name} dihapus.`);
+            done(`Batch ${base.batch.batch_no} ${trackingItemName(base.item)} dihapus.`);
         } catch (error) {
             setConfirmingDelete(false);
             onError(error);
@@ -193,7 +194,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">{adding ? "Tambah Batch Produksi" : "Progres Produksi Supplier"}</DialogTitle>
                         <DialogDescription className="text-[11px] text-muted-foreground">
-                            {base.item.rm.name}{base.item.rm.code ? ` · ${base.item.rm.code}` : ""}{base.batch ? ` · Batch ${base.batch.batch_no}` : ""}
+                            {trackingItemName(base.item)}{base.item.item ? ` · ${trackingItemSku(base.item)}` : ""}{base.batch ? ` · Batch ${base.batch.batch_no}` : ""}
                         </DialogDescription>
                         <p className="text-[11px] text-muted-foreground">Diisi dari kabar supplier. Bukan produksi internal perusahaan.</p>
                     </div>

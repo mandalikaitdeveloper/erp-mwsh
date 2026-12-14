@@ -4,6 +4,7 @@ import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { approvePurchaseOrderData as approvePurchaseOrder, requestCorrectionData as requestPurchaseOrderCorrection, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { createDraft, detail, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
+import { poItemFixture } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupRbacFixtures } from "../../fixtures/rbac.js";
 
@@ -15,6 +16,7 @@ const email = (key: string) => `${P}-${key}@test.local`;
 const ids: Record<string, string> = {};
 const APPROVE = "purchase:po:local:approve";
 const created = { po: [] as string[], supplier: [] as number[], rm: [] as string[], wh: [] as string[] };
+const items = poItemFixture(SUP);
 
 async function division(key: string, parentKey?: string) {
     ids[`div:${key}`] = (await prisma.division.create({ data: { name: `${P} ${key}`, slug: `${P}-${key}`, parent_id: parentKey ? ids[`div:${parentKey}`]! : null }, select: { id: true } })).id;
@@ -71,9 +73,8 @@ async function cleanupPurchase() {
         await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     }
-    await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
+    await items.cleanup();
     await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: created.rm } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: created.wh } } });
     created.rm.length = 0;
     created.wh.length = 0;
@@ -89,14 +90,12 @@ async function pendingPo(submitterKey: string, creatorKey = submitterKey): Promi
     const creatorEmail = ids[`acc:${creatorKey}`] ? email(creatorKey) : creatorKey;
     const submitterEmail = ids[`acc:${submitterKey}`] ? email(submitterKey) : submitterKey;
     const supplier = await prisma.supplier.create({ data: { code, slug: code.toLowerCase(), name: code, source: "LOCAL", currency: "IDR", updated_by: creatorEmail } });
-    const rmId = `${code}-RM`;
-    await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId.toLowerCase(), barcode: rmId, name: rmId, is_others: false, updated_by: creatorEmail } });
-    created.rm.push(rmId);
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    const rm = await items.createItem(`${code}-RM`);
+    await items.linkSupplier(rm.id, supplier.id, 1000);
     const maker: RequestUser = { id: "seed", role: "staff", perms: [], email: creatorEmail, is_system: true };
     const draft = await createDraft({
         supplier_slug: supplier.slug, po_date: new Date(),
-        items: [{ rm_slug: rmId.toLowerCase(), ordered_qty: 1, manual_qty: 1, manual_reason: "Hierarchy fixture", unit_price: 1000, allocations: [] }],
+        items: [items.itemLine(rm, { ordered_qty: 1, manual_qty: 1, manual_reason: "Hierarchy fixture", unit_price: 1000, allocations: [] })],
     }, maker, undefined, creatorEmail);
     const wh = await prisma.warehouse.create({ data: { slug: `${code}-wh`.toLowerCase(), name: `${code} wh`, type: ["RAW_MATERIAL"], updated_by: creatorEmail } });
     created.wh.push(wh.id);

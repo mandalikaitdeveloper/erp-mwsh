@@ -3,6 +3,28 @@ const TS = "2026-11-18T03:00:00.000Z";
 
 export const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
 
+/** A guid the response schema accepts, stable per key. */
+const guidOf = (key: string): string =>
+    `00000000-0000-4000-8000-${Array.from(key).map((ch) => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("").padEnd(12, "0").slice(0, 12)}`;
+
+/**
+ * The item fields of a tracking line row (BR18, required since T34): the item, the line unit id, the frozen ratio, the item
+ * unit, and the row quantity in the item unit. `unit` of the row stays the line unit name. A row in a bigger unit than the
+ * item unit passes `lineUnitId`, `ratio`, and `itemUnitQty`.
+ */
+export const lineItem = (
+    key: string,
+    sku: string,
+    name: string,
+    extra: { type?: "FG" | "RM"; itemUnit?: string; lineUnitId?: number; ratio?: { n: string; d: string }; itemUnitQty?: number } = {},
+) => ({
+    item: { id: guidOf(key), sku, name, type: extra.type ?? "RM" },
+    unit_id: extra.lineUnitId ?? 1,
+    item_unit_ratio: extra.ratio ?? { n: "1", d: "1" },
+    item_unit: { id: 1, name: extra.itemUnit ?? "KG" },
+    item_unit_qty: extra.itemUnitQty ?? 0,
+});
+
 export const production = (overrides: Record<string, unknown> = {}) => ({
     po_item_slug: "item-a",
     stage: "IN_PRODUCTION",
@@ -82,7 +104,7 @@ export const trackingItem = (overrides: Record<string, unknown> = {}) => {
     const allocated = batches.reduce((sum, row) => sum + Number(row.quantity), 0);
     return {
         slug: "item-a",
-        rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
+        ...lineItem("rm-a", "RM-A", "Bahan A"),
         unit: "KG",
         ordered_qty: 100,
         cancelled_qty: 0,
@@ -123,7 +145,7 @@ export const shipment = (overrides: Record<string, unknown> = {}) => ({
     overdue_days: null,
     missing_eta: false,
     revision: 1,
-    items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40 }],
+    items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 40 }],
     created_by: "buyer@test.local",
     updated_by: "buyer@test.local",
     created_at: TS,
@@ -155,7 +177,7 @@ export const productionItem = (overrides: Record<string, unknown> = {}) => ({
         supplier: { slug: "sup-a", name: "Supplier A" },
     },
     po_item_slug: "item-a",
-    rm: { code: "RM-01", name: "Bahan A" },
+    ...lineItem("rm-01", "RM-01", "Bahan A"),
     unit: "KG",
     net_ordered_qty: 900,
     shipped_qty: 600,

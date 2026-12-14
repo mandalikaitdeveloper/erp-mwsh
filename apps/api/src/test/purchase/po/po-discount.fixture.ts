@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { createDraft, replaceDraft, updateDraftFinancials } from "../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../types/index.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import { approvePurchaseOrderData, clearChargeChoices, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
 
 /**
@@ -15,6 +16,8 @@ export function makeDiscountFixture(prefix: string) {
     const code = run.replaceAll("-", "").toUpperCase();
     const actor = `${prefix}@test.local`;
     const slugs = { discount: `${run}-diskon`, vat: `${run}-vat`, freight: `${run}-freight`, thirdParty: `${run}-bea` };
+    const items = poItemFixture(`${run}-`);
+    let rm: PoItemRef = { id: "", sku: "", unitId: 0 };
     const system: RequestUser = { id: "system", role: "staff", perms: [], email: actor, is_system: true };
 
     async function cleanup(): Promise<void> {
@@ -30,8 +33,7 @@ export function makeDiscountFixture(prefix: string) {
         await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-        await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: run } });
-        await prisma.rawMaterial.deleteMany({ where: { id: run } });
+        await items.cleanup();
         await prisma.supplier.deleteMany({ where: { code } });
         await prisma.warehouse.deleteMany({ where: { slug: run } });
         await prisma.purchaseChargeCategory.deleteMany({ where: { slug: { in: Object.values(slugs) } } });
@@ -41,8 +43,8 @@ export function makeDiscountFixture(prefix: string) {
     async function setup(): Promise<void> {
         await cleanup();
         const supplier = await prisma.supplier.create({ data: { code, slug: run, name: `Diskon ${run}`, source: "LOCAL", currency: "IDR" } });
-        await prisma.rawMaterial.create({ data: { id: run, slug: run, barcode: run, name: run, is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: run, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+        rm = await items.createItem(`${run}-RM`);
+        await items.linkSupplier(rm.id, supplier.id, 1000);
         await prisma.warehouse.create({ data: { slug: run, name: `Diskon ${run}`, type: ["RAW_MATERIAL"], updated_by: actor } });
         await prisma.purchaseChargeCategory.createMany({
             data: [
@@ -65,7 +67,7 @@ export function makeDiscountFixture(prefix: string) {
     /** Goods = qty × 1,000 (default qty 1,000 → subtotal 1,000,000). */
     const draftBody = (extra: Record<string, unknown> = {}, qty = 1000) => ({
         supplier_slug: run, po_date: new Date(), destination_warehouse_slug: run,
-        items: [{ rm_slug: run, ordered_qty: qty, manual_qty: qty, manual_reason: "Stok", unit_price: 1000, allocations: [] }],
+        items: [items.itemLine(rm, { ordered_qty: qty, manual_qty: qty, manual_reason: "Stok", unit_price: 1000, allocations: [] })],
         ...extra,
     });
     const create = (extra: Record<string, unknown> = {}, qty?: number) => createDraft(draftBody(extra, qty) as never, system, undefined, actor);
@@ -97,7 +99,7 @@ export function makeDiscountFixture(prefix: string) {
     });
 
     return {
-        run, code, actor, slugs, system, cleanup, setup, setMaster, discount, discountPercent, vat, thirdParty, terms,
+        run, code, actor, item: () => rm, slugs, system, cleanup, setup, setMaster, discount, discountPercent, vat, thirdParty, terms,
         draftBody, create, replace, financials, amend, orderedPo, stored,
     };
 }

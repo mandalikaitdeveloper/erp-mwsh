@@ -116,7 +116,8 @@ async function actualPoList(query: QueryPurchaseOrderDTO, legacy = false,
   const helpers = ["PURCHASE_ORDER_PERMISSIONS", "purchaseOrderCategoriesForAction", "supplierCategoryFilter", "supplierCategoryWhere"]
     .map((name) => `const ${shared.getVariableDeclarationOrThrow(name).getText()};`)
     // The list status scope (T9) lives in po.service.ts beside the builder; inject the real declarations, not copies.
-    .concat(["DRAFT_LIST_STATUSES", "OPEN_LIST_STATUSES", "listStatusFilter", "listStatusSql"]
+    // noOldLines (BR3, T10) is the item-only filter of the builder; inject the real declaration too.
+    .concat(["noOldLines", "DRAFT_LIST_STATUSES", "OPEN_LIST_STATUSES", "listStatusFilter", "listStatusSql"]
       .map((name) => `const ${file.getVariableDeclarationOrThrow(name).getText()};`))
     // The list filter moved to a function declaration in d510ebea.
     .concat(file.getFunctionOrThrow("buildPurchaseOrderListWhere").getText()).join("\n");
@@ -194,9 +195,12 @@ describe("Purchase hardening: measured normal-planner access", () => {
         1, date '2026-01-01'+(i%240), 100, 100, 100, 100, 100, 100, 'plan@test.local', 'plan@test.local',
         timestamp '2026-01-01'+i*interval '1 minute', timestamp '2026-01-01'
       FROM generate_series(1, ${ROWS}) i;
-      INSERT INTO purchase_order_items (id, slug, po_id, rm_id, rm_code_snapshot, rm_name_snapshot,
-        rm_uom_snapshot, ordered_qty, manual_qty, unit_price, updated_at)
-      SELECT 'item-'||i, 'item-'||i, 'po-'||i, rm.id, rm.barcode, rm.name, 'kg', 10, 10, 10,
+      -- Item lines (S4-1, BR3): the list reads item POs only, so every line carries item_id, item_type, unit_id and ratio 1/1.
+      -- The owner check allows exactly one of rm_id and item_id, so rm_id stays NULL; the RM master only supplies names here.
+      INSERT INTO purchase_order_items (id, slug, po_id, item_id, item_type, unit_id, item_unit_ratio_n, item_unit_ratio_d,
+        rm_code_snapshot, rm_name_snapshot, rm_uom_snapshot, ordered_qty, manual_qty, unit_price, updated_at)
+      SELECT 'item-'||i, 'item-'||i, 'po-'||i, '00000000-0000-4000-8000-'||lpad(i::text, 12, '0'), 'RM', 1, 1, 1,
+        rm.barcode, rm.name, 'kg', 10, 10, 10,
         timestamp '2026-01-01' FROM generate_series(1, ${ROWS}) i JOIN raw_materials rm ON rm.id='rm-'||i;
       INSERT INTO supplier_materials (id, supplier_id, raw_material_id, unit_price, currency, lead_time, updated_at)
       SELECT i, 1+(i%100), 'rm-'||i, 10, 'IDR', 7, timestamp '2026-01-01' FROM generate_series(1, ${ROWS}) i;
@@ -259,8 +263,12 @@ describe("Purchase hardening: measured normal-planner access", () => {
   }
 
   const prefixes = [
-    ["purchase_order_items", "rm_id", "rm-5000", ["purchase_order_items_rm_id_po_id_idx"]],
-    ["purchase_order_items", "po_id", "po-5000", ["purchase_order_items_po_id_rm_id_key"]],
+    // Item lines keep rm_id NULL (owner check), so the item_id prefix index is measured on the fixture lines.
+    ["purchase_order_items", "item_id", "00000000-0000-4000-8000-000000005000", ["purchase_order_items_item_id_po_id_idx"]],
+    // S4-1 (T30): both unique keys start with po_id. The planner now picks the new key (po_id, item_id, unit_id)
+    // for a po_id lookup (measured in this fixture). The old key stays listed first: `uses` throws when its copy
+    // is missing, so the old index must still exist. Either key keeps the FK prefix indexed.
+    ["purchase_order_items", "po_id", "po-5000", ["purchase_order_items_po_id_rm_id_key", "purchase_order_items_po_id_item_id_unit_id_key"]],
     ["purchase_order_charges", "po_id", "po-5000", ["purchase_order_charges_po_id_sort_order_key"]],
     ["purchase_order_payment_terms", "po_id", "po-5000", ["purchase_order_payment_terms_po_id_sort_order_key", "purchase_order_payment_terms_po_id_status_idx"]],
     ["po_work_order_allocations", "work_order_id", 5000, ["po_work_order_allocations_work_order_id_po_item_id_key"]],
@@ -275,6 +283,19 @@ describe("Purchase hardening: measured normal-planner access", () => {
       expect(indexes.some((index) => uses(plan, index))).toBe(true);
     });
   }
+
+  // The old rm_id key stays indexed for legacy lines until S12. The fixture has none, so one legacy line is added and rolled back.
+  test("FK prefix purchase_order_items.rm_id remains indexed", async () => {
+    await db.query("SAVEPOINT po_legacy_line");
+    try {
+      await db.query(`INSERT INTO purchase_order_items (id, slug, po_id, rm_id, rm_name_snapshot, ordered_qty, unit_price, updated_at)
+        VALUES ('legacy-line', 'legacy-line', 'po-5000', 'rm-5000', 'Legacy', 1, 1, timestamp '2026-01-01')`);
+      await db.query(`ANALYZE ${quote(schema)}.purchase_order_items`);
+      const plan = await explain("purchase_order_items.rm_id", `SELECT * FROM purchase_order_items WHERE rm_id = $1`, ["rm-5000"]);
+      expect(plan["Actual Rows"]).toBe(1);
+      expect(uses(plan, "purchase_order_items_rm_id_po_id_idx")).toBe(true);
+    } finally { await db.query("ROLLBACK TO SAVEPOINT po_legacy_line"); }
+  });
 
   test("actual Prisma PO list selective search has no large scans", async () => {
     captured.length = 0;
@@ -395,7 +416,8 @@ describe("Purchase hardening: measured normal-planner access", () => {
         { search: "qzxneedle", category: "LOCAL", supplier_slug: "supplier-1" },
         { search: "qzxneedle", category: "IMPORT" }, { search: "qzxneedle", category: "FRAGRANCE" },
         { search: "qzxneedle", supplier_slug: "supplier-2" },
-        { search: "qzxneedle", rm_slug: "rm-5000" },
+        // S4-1: the contract replaced the rm_slug filter by item_id (BR18). T10 moves the service to it.
+        { search: "qzxneedle", item_id: "00000000-0000-4000-8000-000000005000" },
         { search: "qzxneedle", status: "DRAFT" }, { search: "qzxneedle", status: "ORDERED" },
         { search: "qzxneedle", payment_status: "PAID" }, { search: "qzxneedle", payment_status: "UNPAID" },
         { search: "qzxneedle", po_month: 1 }, { search: "qzxneedle", po_year: 2025 },

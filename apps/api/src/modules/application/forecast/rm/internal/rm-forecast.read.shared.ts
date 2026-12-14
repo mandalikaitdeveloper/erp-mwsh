@@ -20,6 +20,7 @@ import { fetchItemPlanningScope, splitRmCategorySlugs } from "./rm-planning.scop
 import { loadItemPlanningSource, needOfMonth, type ItemPlanningNeed } from "./rm-planning.source.shared.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadLiveStockOfItems } from "../../internal/forecast.stock.shared.js";
+import { fetchItemOpenPoQuantityMap } from "./rm-open-po.shared.js";
 import {
     PLAN_ITEM_SELECT,
     toSelectedPlanItem,
@@ -77,8 +78,8 @@ const loadEngineUsage = async (
 
 /**
  * One batched read per table for a page of items, then one response row per item (D09, BR3). Every table is read with
- * `item_id`, so old RM rows never match. Open PO and the Prodev supply adjustment are 0 for items until S4 and S9 (BR9),
- * so they are not read.
+ * `item_id`, so old RM rows never match. Open PO of an item is the open quantity of its PO lines in the item unit
+ * (po-qc-items BR17, one read per page). The Prodev supply adjustment is 0 for items until S9 (BR9), so it is not read.
  */
 const buildItemRows = async (
     db: ForecastRmReadDb,
@@ -91,7 +92,7 @@ const buildItemRows = async (
     const { anchor } = ctx;
     const anchorPeriod = { month: anchor.month, year: anchor.year };
 
-    const [forecasts, safetyStocks, stockById, suppliers, workOrders, corrections, visibilities, notes, overrides, locked, groups] =
+    const [forecasts, safetyStocks, stockById, suppliers, workOrders, corrections, visibilities, notes, overrides, locked, groups, openPoById] =
         await Promise.all([
             db.rMForecast.findMany({ where: { item_id: { in: ids }, OR: readPeriods } }),
             db.rMSafetyStock.findMany({ where: { item_id: { in: ids }, OR: readPeriods } }),
@@ -115,6 +116,7 @@ const buildItemRows = async (
             fetchPlanningOverrideMap(db, ids, readPeriods),
             fetchPlanningFinalizedKeys(db, ids, readPeriods),
             resolveItemPlanningGroups(db, items.map((item) => ({ id: item.id, sku: item.sku, type: item.type, plan_purchase: item.plan_purchase }))),
+            fetchItemOpenPoQuantityMap(db, ids),
         ]);
 
     const forecastsByItem = new Map<string, typeof forecasts>();
@@ -165,7 +167,7 @@ const buildItemRows = async (
             engineUsage?.averages.get(item.id) ?? 0,
             workOrder,
             engineUsage === null,
-            0,
+            openPoById.get(item.id) ?? 0,
             [],
             correctionByItem.get(item.id) ?? null,
             ctx.buffer,

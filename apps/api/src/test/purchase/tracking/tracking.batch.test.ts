@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
-import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, seedShipment, seedTrackingPo } from "./tracking.fixture.js";
+import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, seedItemTrackingPo, seedShipment, seedTrackingPo } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.batch.test.ts
 // Production batches: POST, PUT, DELETE /:poSlug/items/:poItemSlug/batches (PB-BR1 to PB-BR12, PB-AC1 to PB-AC18).
@@ -37,9 +37,35 @@ const rejects = async (run: () => Promise<unknown>, expected: { statusCode: numb
 };
 const detailItem = async (po: { po_slug: string }) => (await trackingService.detail(po.po_slug, WRITER)).items[0]!;
 
+describe("BR3: a PO with an old line has no batches", () => {
+    test("add a batch on an old-row PO answers 404 and writes nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const { po: slug, item: itemSlug } = item(po);
+        await rejects(() => trackingService.createBatch(slug, itemSlug, add(), WRITER), { statusCode: 404 });
+        expect(await prisma.purchaseTrackingProductionBatch.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await changes(po.po_id)).toHaveLength(0);
+    });
+
+    test("set a batch on an old-row PO answers 404 and writes nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const { po: slug, item: itemSlug } = item(po);
+        await rejects(() => trackingService.setBatch(slug, itemSlug, "batch-unknown", put(1, { quantity: 500 }), WRITER), { statusCode: 404 });
+        expect(await prisma.purchaseTrackingProductionBatch.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await changes(po.po_id)).toHaveLength(0);
+    });
+
+    test("delete a batch on an old-row PO answers 404 and writes nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const { po: slug, item: itemSlug } = item(po);
+        await rejects(() => trackingService.deleteBatch(slug, itemSlug, "batch-unknown", del(1), WRITER), { statusCode: 404 });
+        expect(await prisma.purchaseTrackingProductionBatch.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await changes(po.po_id)).toHaveLength(0);
+    });
+});
+
 describe("add a batch (POST)", () => {
     test("PB-AC1: the first batch is number 1, starts today with days, and writes the summary row and one journal row", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         const result = await trackingService.createBatch(slug, itemSlug, add({ quantity: 600, production_days: 7 }), WRITER);
         expect(result.replayed).toBe(false);
@@ -54,7 +80,7 @@ describe("add a batch (POST)", () => {
     });
 
     test("PB-AC1: a second batch is number 2; the detail lists both with finished 0 and unallocated 0", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         await trackingService.createBatch(slug, itemSlug, add({ quantity: 600, production_days: 7 }), WRITER);
         const second = await trackingService.createBatch(slug, itemSlug, add({ quantity: 400 }), WRITER);
@@ -66,7 +92,7 @@ describe("add a batch (POST)", () => {
     });
 
     test("PB-AC2: a total above the net quantity is refused with the field message and creates nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         await trackingService.createBatch(slug, itemSlug, add({ quantity: 600 }), WRITER);
         await rejects(() => trackingService.createBatch(slug, itemSlug, add({ quantity: 401 }), WRITER), { statusCode: 422 });
@@ -74,7 +100,7 @@ describe("add a batch (POST)", () => {
     });
 
     test("PB-AC13: the net quantity is ordered minus cancelled, also after an amendment", async () => {
-        const po = await seedTrackingPo({ quantities: [1000], cancelled: [300] });
+        const po = await seedItemTrackingPo({ quantities: [1000], cancelled: [300] });
         const { po: slug, item: itemSlug } = item(po);
         await rejects(() => trackingService.createBatch(slug, itemSlug, add({ quantity: 701 }), WRITER), { statusCode: 422 });
         await trackingService.createBatch(slug, itemSlug, add({ quantity: 700 }), WRITER);
@@ -84,7 +110,7 @@ describe("add a batch (POST)", () => {
     });
 
     test("PB-AC16: the same key and body replay the first answer; the same key with another body is a conflict", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         const body = add({ quantity: 600 });
         const first = await trackingService.createBatch(slug, itemSlug, body, WRITER);
@@ -96,13 +122,13 @@ describe("add a batch (POST)", () => {
     });
 
     test("PB-AC16: a completed PO refuses a new batch with PO_NOT_EDITABLE", async () => {
-        const po = await seedTrackingPo({ quantities: [1000], status: "RECEIVED" });
+        const po = await seedItemTrackingPo({ quantities: [1000], status: "RECEIVED" });
         const { po: slug, item: itemSlug } = item(po);
         await rejects(() => trackingService.createBatch(slug, itemSlug, add(), WRITER), { statusCode: 409, code: "PO_NOT_EDITABLE" });
     });
 
     test("PB-AC11: a reader is refused (403) and an unknown item is 404", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         await rejects(() => trackingService.createBatch(po.po_slug, po.po_item_slugs[0]!, add(), TRACKING_READER), { statusCode: 403 });
         await rejects(() => trackingService.createBatch(po.po_slug, "item-unknown", add(), WRITER), { statusCode: 404 });
     });
@@ -110,7 +136,7 @@ describe("add a batch (POST)", () => {
 
 describe("set the progress of a batch (PUT)", () => {
     const seeded = async (quantities = [1000]) => {
-        const po = await seedTrackingPo({ quantities });
+        const po = await seedItemTrackingPo({ quantities });
         const { po: slug, item: itemSlug } = item(po);
         const created = await trackingService.createBatch(slug, itemSlug, add({ quantity: 600, production_days: 7 }), WRITER);
         return { po, slug, itemSlug, batch: created.batch };
@@ -129,7 +155,7 @@ describe("set the progress of a batch (PUT)", () => {
     });
 
     test("PB-AC12: saving days 10 gives IN_PRODUCTION and a start of today; no days gives WAITING", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         const created = await trackingService.createBatch(slug, itemSlug, add({ quantity: 1000 }), WRITER);
         expect(created.batch.stage).toBe("WAITING");
@@ -264,7 +290,7 @@ describe("set the progress of a batch (PUT)", () => {
     });
 
     test("PB-AC16: a completed PO accepts a correction with a reason and refuses it without", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         const created = await trackingService.createBatch(slug, itemSlug, add({ quantity: 1000, production_days: 7 }), WRITER);
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "RECEIVED" } });
@@ -281,7 +307,7 @@ describe("set the progress of a batch (PUT)", () => {
 
 describe("remove a batch (DELETE)", () => {
     test("PB-AC18: an unfinished batch is removed, the unallocated quantity grows, and the journal has DELETE; the last batch removes the summary row", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         const created = await trackingService.createBatch(slug, itemSlug, add({ quantity: 600, production_days: 7 }), WRITER);
         const removed = await trackingService.deleteBatch(slug, itemSlug, created.batch.slug, del(1), WRITER);
@@ -295,7 +321,7 @@ describe("remove a batch (DELETE)", () => {
     });
 
     test("PB-AC18: a finished batch cannot be removed", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         const created = await trackingService.createBatch(slug, itemSlug, add({ quantity: 600, production_days: 7 }), WRITER);
         const finished = await trackingService.setBatch(slug, itemSlug, created.batch.slug, put(1, { finished: true }), WRITER);
@@ -303,7 +329,7 @@ describe("remove a batch (DELETE)", () => {
     });
 
     test("a stale revision is 409 STALE_VERSION; a repeat with the same key replays; a completed PO refuses with PO_NOT_EDITABLE", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         const created = await trackingService.createBatch(slug, itemSlug, add({ quantity: 600 }), WRITER);
         await rejects(() => trackingService.deleteBatch(slug, itemSlug, created.batch.slug, del(5), WRITER), { statusCode: 409, code: "STALE_VERSION" });
@@ -312,7 +338,7 @@ describe("remove a batch (DELETE)", () => {
         const again = await trackingService.deleteBatch(slug, itemSlug, created.batch.slug, body, WRITER);
         expect(first.replayed).toBe(false);
         expect(again.replayed).toBe(true);
-        const other = await seedTrackingPo({ quantities: [1000], status: "RECEIVED" });
+        const other = await seedItemTrackingPo({ quantities: [1000], status: "RECEIVED" });
         await rejects(() => trackingService.deleteBatch(other.po_slug, other.po_item_slugs[0]!, "pbt-x", del(1), WRITER), { statusCode: 409, code: "PO_NOT_EDITABLE" });
     });
 });
@@ -321,7 +347,7 @@ describe("legacy PUT /:poSlug/items/:poItemSlug/production on an item with batch
     const legacy = (revision: number, over: Record<string, unknown> = {}) => ({ idempotency_key: key(), expected_revision: revision, stage: "IN_PRODUCTION" as const, ...over });
 
     test("the first save creates batch 1 of the whole net quantity, and the summary row matches it", async () => {
-        const po = await seedTrackingPo({ quantities: [1000], cancelled: [100] });
+        const po = await seedItemTrackingPo({ quantities: [1000], cancelled: [100] });
         const { po: slug, item: itemSlug } = item(po);
         const result = await trackingService.setProduction(slug, itemSlug, legacy(0, { production_days: 7 }), WRITER);
         expect(result.production).toMatchObject({ revision: 1, production_days: 7, stage: "IN_PRODUCTION" });
@@ -332,7 +358,7 @@ describe("legacy PUT /:poSlug/items/:poItemSlug/production on an item with batch
     });
 
     test("with one batch it acts on that batch: Tandai Selesai finishes it and the next save keeps the revisions in step", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         await trackingService.setProduction(slug, itemSlug, legacy(0, { production_days: 7 }), WRITER);
         const finished = await trackingService.setProduction(slug, itemSlug, legacy(1, { stage: "READY_TO_SHIP", production_days: 7, finished: true }), WRITER);
@@ -344,7 +370,7 @@ describe("legacy PUT /:poSlug/items/:poItemSlug/production on an item with batch
     });
 
     test("with two batches it answers 409 BATCH_REQUIRED and changes nothing", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const { po: slug, item: itemSlug } = item(po);
         await trackingService.createBatch(slug, itemSlug, add({ quantity: 600 }), WRITER);
         await trackingService.createBatch(slug, itemSlug, add({ quantity: 400 }), WRITER);

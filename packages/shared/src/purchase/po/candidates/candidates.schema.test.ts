@@ -16,17 +16,81 @@ import {
 } from "./candidates.schema.js";
 
 const KEY = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
+const ITEM_ID = "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f";
+// T34 (BR18, N8): the required item fields of a candidate row; the row carries no rm_slug, rm_code, rm_name, or uom.
+const ITEM_FIELDS = {
+  item: { id: ITEM_ID, sku: "RM-A", name: "RM A", type: "RM" as const },
+  unit: { id: 1, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit: { id: 1, name: "KG" }, item_unit_qty: 10,
+};
+// The supplier compare names the item and its unit only: it has no line (no line unit, ratio, or quantity).
+const COMPARE_FIELDS = { item: ITEM_FIELDS.item, item_unit: ITEM_FIELDS.item_unit };
+
+// S4-1 (BR4, BR5, BR10, BR18, api.md): candidate paths take `:item_id`.
+describe("S4-1: item candidates", () => {
+  const candidate = { month: 1, year: 2027, approved_qty: 1_500, ...ITEM_FIELDS };
+
+  test("the path param is a UUID item_id", () => {
+    expect(ParamPurchaseRmCandidateSchema.safeParse({ item_id: "rm-a" }).success).toBe(false);
+    expect(ParamPurchaseRmCandidateSchema.safeParse({ rm_slug: "rm-a" }).success).toBe(false);
+  });
+
+  test("refuses an item reference without a UUID id", () => {
+    expect(ResponsePurchaseRmCandidateSchema.safeParse({ ...candidate, item: { ...ITEM_FIELDS.item, id: "shr-10" } }).success).toBe(false);
+  });
+});
+
+// S4-1 T33 and T34 (BR18, AC19, N8): items replace RM. Rows carry the full item field set, required since T34.
+describe("T33: candidate rows without RM fields", () => {
+  const fullItemFields = {
+    item: { id: ITEM_ID, sku: "SHR-10", name: "Shrink 10", type: "RM" as const },
+    unit: { id: 1, name: "PCS" },
+    item_unit_ratio: { n: "1", d: "1" },
+    item_unit: { id: 1, name: "PCS" },
+    item_unit_qty: 1_500,
+  };
+  const candidate = { month: 1, year: 2027, approved_qty: 1_500, ...fullItemFields };
+  const bucket = {
+    ...candidate, work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED",
+    work_order_quantity: 1_500, work_order_released: true, correction: null,
+    supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+    unit_price: 250, currency: "IDR", min_buy: null, locked_rate: null,
+  };
+
+  test("candidate, bucket, and supplier compare rows parse the item fields without rm_slug, rm_code, rm_name, uom", () => {
+    expect(ResponsePurchaseRmCandidateSchema.parse(candidate)).toMatchObject(fullItemFields);
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse(bucket)).toMatchObject(fullItemFields);
+    const compare = { item: fullItemFields.item, item_unit: fullItemFields.item_unit };
+    expect(ResponsePurchaseRmSupplierCompareSchema.parse({ suppliers: [], ...compare })).toEqual({ suppliers: [], ...compare });
+  });
+
+  test("T34: candidate, bucket, and supplier compare rows are refused without an item field; the RM fields are dropped", () => {
+    for (const key of ["item", "unit", "item_unit_ratio", "item_unit", "item_unit_qty"] as const) {
+      expect(ResponsePurchaseRmCandidateSchema.safeParse({ ...candidate, [key]: undefined }).success, key).toBe(false);
+      expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...bucket, [key]: undefined }).success, key).toBe(false);
+    }
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({ suppliers: [], item_unit: fullItemFields.item_unit }).success).toBe(false);
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({ suppliers: [], item: fullItemFields.item }).success).toBe(false);
+    const parsed = ResponsePurchaseRmCandidateSchema.parse({ ...candidate, rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG" });
+    for (const key of ["rm_slug", "rm_code", "rm_name", "uom"]) expect(parsed).not.toHaveProperty(key);
+  });
+
+  test("refuses a broken ratio", () => {
+    const broken = { item_unit_ratio: { n: "0", d: "1" } };
+    expect(ResponsePurchaseRmCandidateSchema.safeParse({ ...candidate, ...broken }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...bucket, ...broken }).success).toBe(false);
+  });
+});
 
 describe("canonical purchase RM candidate contract", () => {
   test("candidate contract is available from one canonical module", () => {
     expect(QueryPurchaseRmCandidateSchema.parse({ month: "9", year: "2026" })).toEqual({ month: 9, year: 2026 });
-    expect(ParamPurchaseRmCandidateSchema.parse({ rm_slug: "rm-a" })).toEqual({ rm_slug: "rm-a" });
+    expect(ParamPurchaseRmCandidateSchema.parse({ item_id: ITEM_ID })).toEqual({ item_id: ITEM_ID });
     expect(ResponsePurchaseRmCandidateSchema.safeParse({
-      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      ...ITEM_FIELDS,
       month: 9, year: 2026, approved_qty: 10,
     }).success).toBe(true);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({
-      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      ...ITEM_FIELDS,
       month: 9, year: 2026, approved_qty: 10,
       work_order_id: 1, work_order_version: 1,
       work_order_status: "APPROVED", work_order_quantity: 10, work_order_released: true, correction: null,
@@ -34,13 +98,13 @@ describe("canonical purchase RM candidate contract", () => {
       unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
     }).success).toBe(true);
     expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({
-      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [],
+      ...COMPARE_FIELDS, suppliers: [],
     }).success).toBe(true);
   });
 
   test("bucket work_order_released is a required boolean (BR28, BR30)", () => {
     const row = {
-      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      ...ITEM_FIELDS,
       month: 9, year: 2026, approved_qty: 10,
       work_order_id: 1, work_order_version: 1,
       work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
@@ -55,7 +119,7 @@ describe("canonical purchase RM candidate contract", () => {
 
   test("bucket remaining_qty is optional and nonnegative (audit #5, #6)", () => {
     const row = {
-      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      ...ITEM_FIELDS,
       month: 9, year: 2026, approved_qty: 10,
       work_order_id: 1, work_order_version: 1,
       work_order_status: "APPROVED", work_order_quantity: 10, work_order_released: true, correction: null,
@@ -131,10 +195,10 @@ describe("canonical purchase RM candidate contract", () => {
       unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true, merge_draft: null,
     };
     expect(ResponsePurchaseRmSupplierCompareSchema.parse({
-      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [supplier],
-    })).toEqual({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [supplier] });
+      ...COMPARE_FIELDS, suppliers: [supplier],
+    })).toEqual({ ...COMPARE_FIELDS, suppliers: [supplier] });
     expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({
-      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      ...COMPARE_FIELDS,
       suppliers: [{ ...supplier, supplier_code: null }],
     }).success).toBe(false);
   });
@@ -144,7 +208,7 @@ describe("canonical purchase RM candidate contract", () => {
       supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "USD" as const,
       unit_price: 2, min_buy: null, lead_time: null, is_preferred: true,
     };
-    const payload = (row: object) => ({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [row] });
+    const payload = (row: object) => ({ ...COMPARE_FIELDS, suppliers: [row] });
     expect(ResponsePurchaseRmSupplierCompareSchema.safeParse(payload(supplier)).success).toBe(false);
     expect(ResponsePurchaseRmSupplierCompareSchema.parse(payload({ ...supplier, merge_draft: { slug: "po-1", exchange_rate: 15800 } }))
       .suppliers[0]?.merge_draft).toEqual({ slug: "po-1", exchange_rate: 15800 });
@@ -153,7 +217,7 @@ describe("canonical purchase RM candidate contract", () => {
 
   test("validates bucket supplier fields and source", () => {
     const base = {
-      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 100,
+      ...ITEM_FIELDS, month: 8, year: 2026, approved_qty: 100,
       work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED" as const, work_order_quantity: 100, work_order_released: true,
       correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" as const,
@@ -203,7 +267,7 @@ describe("canonical purchase RM candidate contract", () => {
 
 describe("prodev: work_order_source on the bucket (BR11, H06)", () => {
   const row = {
-    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+    ...ITEM_FIELDS,
     month: 9, year: 2026, approved_qty: 10,
     work_order_id: 1, work_order_version: 1,
     work_order_status: "APPROVED", work_order_quantity: 10, work_order_released: true, correction: null,
@@ -259,7 +323,7 @@ describe("prodev: work_order_source on the bucket (BR11, H06)", () => {
 
 describe("forecast-discontinue: DISCONTINUE work_order_source (BR11, H06)", () => {
   const row = {
-    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+    ...ITEM_FIELDS,
     month: 9, year: 2026, approved_qty: 10,
     work_order_id: 1, work_order_version: 1,
     work_order_status: "DRAFT", work_order_quantity: 10, work_order_released: true, correction: null,

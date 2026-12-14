@@ -40,18 +40,14 @@ beforeEach(async () => {
 afterAll(cleanup);
 
 let counter = 0;
-// The list shows old RM Work Orders (the Purchase candidate endpoints stay on RM until S4, BR15), but a unit holds item Work
-// Orders only (BR3, BR14). So each call makes an old Work Order for the list and an item Work Order of the same unit for the
-// unit content (stage, count, staleness). The result is the old Work Order, with the id of its item twin.
+// S4-1 BR4: the list shows item Work Orders, and a unit holds item Work Orders (BR3, BR14). `itemWorkOrderId` is the
+// Work Order itself, kept so the assertions below read as before.
 async function ffoWorkOrder(options: { approver?: SignerFixture } = {}) {
   counter += 1;
-  const rm = await createRm(`UN${counter}`, "FFO");
   const item = await createItemRm(`UI${counter}`, "FFO");
-  const wo = await createWorkOrder(rm.id, 100);
-  const twin = await createWorkOrder(item.id, 100);
-  if (options.approver) await approve(twin.id, options.approver);
+  const wo = await createWorkOrder(item.id, 100);
   const listed = options.approver ? await approve(wo.id, options.approver) : wo;
-  return Object.assign(listed, { itemWorkOrderId: twin.id });
+  return Object.assign(listed, { itemWorkOrderId: listed.id });
 }
 const list = async (perms = READ) => getJson(`${BASE}/fragrance?${QUERY}`, await tokenFor(reader, perms));
 const approvers = async (perms = READ) => getJson(`${BASE}/fragrance/approvers?${QUERY}`, await tokenFor(reader, perms));
@@ -138,7 +134,7 @@ describe("units[] per stage", () => {
     expect((await parsedApprovers(READ)).units[0]).toMatchObject({ can_revoke: false });
   });
 
-  test("Discontinue and Prodev units of the category appear next to the main group", async () => {
+  test("BR4: Discontinue and Prodev Work Orders of old RM make no unit and no row in Kandidat WO", async () => {
     const rm = await createRm("UND", "FFO");
     const discontinue = await approve((await createWorkOrder(rm.id, 20, { source: "DISCONTINUE" })).id, legacyApprover);
     const prodevRm = await createProdevRm("un-p1");
@@ -151,16 +147,15 @@ describe("units[] per stage", () => {
 
     const data = await parsedApprovers();
 
-    expect(data.units.map((unit) => unit.kind).sort()).toEqual(["DISCONTINUE", "PRODEV"]);
-    expect(data.units.find((unit) => unit.kind === "DISCONTINUE")).toMatchObject({ label: "Discontinue Juli 2037", stage: "DIAJUKAN", wo_count: 1 });
-    expect(data.units.find((unit) => unit.kind === "PRODEV")).toMatchObject({ key: projection.id, stage: "DIAJUKAN" });
-    expect(data.units.find((unit) => unit.kind === "DISCONTINUE")?.key).toBe("DISCONTINUE");
+    expect(data.units).toEqual([]);
+    expect(await listedIds()).toEqual([]);
+    expect(projection.id).toBeDefined();
   });
 });
 
 describe("units[].key is the natural key (api.md)", () => {
   test("an FP_LOCAL unit of the local category has the key FP_LOCAL, not the internal map key", async () => {
-    const rm = await createRm("UNL", "FP_LOCAL");
+    const rm = await createItemRm("UNL", "FP_LOCAL");
     const wo = await approve((await createWorkOrder(rm.id, 10)).id, legacyApprover);
     await submitUnitsOf([wo.id]);
 
@@ -198,16 +193,18 @@ describe("work_order_released per bucket row (BR28, BR30, AC48)", () => {
 
 describe("the 500-row cap counts visible WOs only (D10, BR24)", () => {
   test("more than 500 hidden DRAFT WOs ahead of a DIRILIS WO: the DIRILIS WO is listed, and no hidden WO is", async () => {
-    const releasedRm = await createRm("CAPZ", "FFO");
-    await prisma.rawMaterial.update({ where: { id: releasedRm.id }, data: { name: "ZZZ last by name" } });
-    const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: releasedRm.id, is_preferred: true } });
-    const ids = Array.from({ length: 510 }, (_, index) => `wosg-cap-${String(index).padStart(4, "0")}`);
-    await prisma.rawMaterial.createMany({ data: ids.map((id) => ({ id, slug: id, barcode: id.toUpperCase(), name: `AAA ${id}`, is_others: false })) });
-    await prisma.supplierMaterial.createMany({ data: ids.map((id) => ({ raw_material_id: id, supplier_id: link.supplier_id, currency: "IDR" as const, unit_price: 1000, is_preferred: true })) });
-    await prisma.rMWorkOrder.createMany({ data: ids.map((id) => ({ rm_id: id, month: PERIOD.month, year: PERIOD.year, quantity: 1, status: "DRAFT" as const, created_by: "wosg.cap@wosg.test" })) });
-    // The DIRILIS WO belongs to the Discontinue unit, so the 510 General WOs of the FFO unit stay DRAFT.
-    const released = await approve((await createWorkOrder(releasedRm.id, 20, { source: "DISCONTINUE" })).id, legacyApprover);
-    await releaseUnitsOf([released.id]);
+    // The visible WO is a legacy WO (approved before the release date) of the DRAFT FFO unit; the 510 DRAFT WOs sort ahead of it.
+    const visibleItem = await createItemRm("CAPZ", "FFO");
+    const visibleRow = await prisma.item.update({ where: { id: visibleItem.id }, data: { name: "ZZZ last by name" }, select: { category_id: true, unit_id: true } });
+    const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: visibleItem.id, is_preferred: true } });
+    const skus = Array.from({ length: 510 }, (_, index) => `WOSG-CAP-${String(index).padStart(4, "0")}`);
+    await prisma.item.createMany({ data: skus.map((sku) => ({ sku, type: "RM" as const, name: `AAA ${sku}`, category_id: visibleRow.category_id, unit_id: visibleRow.unit_id, updated_by: "wosg.cap@wosg.test" })) });
+    const hidden = await prisma.item.findMany({ where: { sku: { in: skus } }, select: { id: true } });
+    await prisma.itemSupplier.createMany({ data: hidden.map((row) => ({ item_id: row.id, supplier_id: link.supplier_id, currency: "IDR" as const, unit_price: 1000, is_preferred: true })) });
+    await prisma.rMWorkOrder.createMany({ data: hidden.map((row) => ({ item_id: row.id, item_type: "RM" as const, month: PERIOD.month, year: PERIOD.year, quantity: 1, status: "DRAFT" as const, created_by: "wosg.cap@wosg.test" })) });
+    const released = await approve((await createWorkOrder(visibleItem.id, 20)).id, legacyApprover);
+    const releasedAt = (await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).released_at;
+    await prisma.rMWorkOrder.update({ where: { id: released.id }, data: { approved_at: new Date(releasedAt.getTime() - 86_400_000) } });
 
     const listed = await dataOf<Array<{ work_order_id: number }>>(await list());
 

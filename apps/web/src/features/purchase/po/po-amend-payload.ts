@@ -14,7 +14,9 @@ export type AmendSnapshot = {
     exchangeRate?: number;
     exchangeRateHistoryId: string | null;
     // orderedQty: new line quantity (hotfix 2026-11-04); undefined keeps the stored quantity.
-    items: Array<{ slug: string; unitPrice: number; orderedQty?: number; syncMasterPrice: boolean }>;
+    // unitId: the line unit (BR6); a changed unit sends the unit with the quantity and the price (BR24).
+    // initialUnitId: the stored line unit of the response; it stands in when the initial snapshot has no unitId.
+    items: Array<{ slug: string; unitPrice: number; orderedQty?: number; syncMasterPrice: boolean; unitId?: number; initialUnitId?: number }>;
     charges: AmendCharge[];
     terms: Array<{ slug?: string; amount: number; due_date: string }>;
     // "Tanpa biaya tambahan" and "Non-PPN" (BR14). Optional so an older caller sends none.
@@ -61,11 +63,14 @@ export function buildPurchaseOrderAmendPayload(input: {
         const before = initialBySlug.get(item.slug);
         const priceChanged = currencyChanged || before?.unitPrice !== item.unitPrice;
         const qtyChanged = item.orderedQty !== undefined && before?.orderedQty !== item.orderedQty;
-        if (!priceChanged && !qtyChanged) return [];
+        const storedUnitId = before?.unitId ?? item.initialUnitId;
+        const unitChanged = item.unitId !== undefined && storedUnitId !== undefined && storedUnitId !== item.unitId;
+        if (!priceChanged && !qtyChanged && !unitChanged) return [];
         return [{
             item_slug: item.slug,
-            ...(priceChanged ? { unit_price: item.unitPrice } : {}),
-            ...(qtyChanged ? { ordered_qty: item.orderedQty } : {}),
+            ...(unitChanged ? { unit_id: item.unitId } : {}),
+            ...(priceChanged || unitChanged ? { unit_price: item.unitPrice } : {}),
+            ...(qtyChanged || unitChanged ? { ordered_qty: item.orderedQty } : {}),
             ...(priceChanged && item.syncMasterPrice ? { sync_master_price: true } : {}),
         }];
     });

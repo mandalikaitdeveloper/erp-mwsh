@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError } from "../../../../../lib/errors.js";
+import { formatRatio, quantityInItemUnit } from "@erp/shared/lib/unit-ratio";
+import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
 import { round2 } from "../../internal/purchase-order.shared.js";
 
 const ZERO = new Prisma.Decimal(0);
@@ -120,6 +121,26 @@ export type AmendQtyPlan = {
 };
 
 /**
+ * BR8, BR15: the part of a cut that comes from the allocations, moved from the line unit to the item unit in exact
+ * fraction math (no Decimal division). The result must keep the item precision, or the cut is refused with 422 before any write.
+ */
+function restInItemUnit(
+    rest: Prisma.Decimal,
+    ratio: { n: Prisma.Decimal; d: Prisma.Decimal },
+    precision: NonNullable<Parameters<typeof planAmendLineQuantity>[0]["precision"]> | undefined,
+): Prisma.Decimal {
+    if (precision === undefined) throw new Error("planAmendLineQuantity: a ratio needs the item precision");
+    const exact = quantityInItemUnit(rest.toFixed(), { n: ratio.n.toFixed(), d: ratio.d.toFixed() });
+    const scale = precision.itemType === "FG" ? 1n : 100n;
+    if ((exact.n * scale) % exact.d !== 0n) {
+        const rule = precision.itemType === "FG" ? "bilangan bulat" : "paling banyak 2 desimal";
+        const message = `Pengurangan qty mengambil ${rest.toFixed()} dari alokasi Work Order = ${formatRatio(exact)} ${precision.itemUnitName}; jumlah dalam satuan item harus ${rule}`;
+        throw new ValidationError(message, [{ path: precision.path, message }]);
+    }
+    return new Prisma.Decimal(exact.n.toString()).div(exact.d.toString());
+}
+
+/**
  * Split a new ordered quantity of an open PO line (hotfix 2026-11-04). A raise goes to the manual
  * quantity. A cut takes the uncancelled manual quantity first, then the PO allocations from the newest
  * Work Order. The Work Order rows themselves never change. The caller checks the lower bound first.
@@ -130,6 +151,11 @@ export function planAmendLineQuantity(input: {
     manual: Prisma.Decimal;
     allocations: readonly AmendQtyAllocation[];
     next: Prisma.Decimal;
+    // BR8: the frozen line ratio n/d (item-unit quantity of 1 line unit). The ordered and manual quantities are in the
+    // line unit; the allocations are in the item unit. Without it the line unit is the item unit.
+    ratio?: { n: Prisma.Decimal; d: Prisma.Decimal };
+    // BR15: the precision of the item-unit quantity (FG whole, RM 2 decimals). Required with `ratio`; the refusal names `path`.
+    precision?: { itemType: "FG" | "RM"; itemUnitName: string; path: Array<string | number> };
 }): AmendQtyPlan {
     const delta = input.next.minus(input.ordered);
     if (delta.greaterThanOrEqualTo(0)) return { manualQty: input.manual.plus(delta), allocations: [], removed: [] };
@@ -139,6 +165,8 @@ export function planAmendLineQuantity(input: {
     let rest = delta.negated();
     const fromManual = Prisma.Decimal.min(rest, Prisma.Decimal.max(manualActive, ZERO));
     rest = rest.minus(fromManual);
+    // What is left is cut from the allocations, so it moves to the item unit.
+    if (input.ratio !== undefined && rest.greaterThan(0)) rest = restInItemUnit(rest, input.ratio, input.precision);
 
     const allocations: AmendQtyPlan["allocations"] = [];
     const removed: string[] = [];

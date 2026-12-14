@@ -7,10 +7,11 @@ import { setNotificationAtom } from "@/shared/store";
 import { finishBatchRequest } from "../tracking-form.schema";
 import { useFormTrackingBatchUpdate } from "../use.tracking";
 import { trackingStatusFailureNotice, type TrackingStatusNotice } from "./tracking-status-notice";
+import { trackingItemName } from "../tracking-item-display";
 
 export type TrackingBatchStatusButtonProps = {
     poSlug: string;
-    item: Pick<ResponsePurchaseTrackingItemDTO, "slug" | "rm">;
+    item: Pick<ResponsePurchaseTrackingItemDTO, "slug" | "item">;
     batch: ResponsePurchaseTrackingBatchDTO;
     onNotice: (notice: TrackingStatusNotice | null) => void;
     /** Reads the detail again. A rejection is ignored: the notice already tells the user to check the row. */
@@ -33,7 +34,7 @@ export function TrackingBatchStatusButton({ poSlug, item, batch, onNotice, onRel
     const started = batch.planned_start_date !== null;
     const isFinished = batch.actual_finish_date !== null;
     const locked = save.isPending || blocked;
-    const label = `batch ${batch.batch_no} ${item.rm.name}`;
+    const label = `batch ${batch.batch_no} ${trackingItemName(item)}`;
 
     const send = (finished: boolean): Promise<void> => {
         if (submitting.current || locked) return Promise.resolve();

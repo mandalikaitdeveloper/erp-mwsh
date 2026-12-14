@@ -12,6 +12,7 @@ import { RmCandidatesList } from "@/features/purchase/po/candidates/components/c
 import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { itemFields, itemIdOf } from "../item-fixtures";
 
 class ResizeObserverMock {
     observe() {}
@@ -47,7 +48,7 @@ const DISCONTINUE_LABEL = "Discontinue";
 const PRODEV_LABEL = "Prodev · Grup Aurora · AURORA 100, AURORA 2";
 
 const bucket = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO>): ResponsePurchaseRmCandidateBucketDTO => ({
-    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+    ...itemFields("rm-a", "RM A", "RM-A"),
     month: 8, year: 2026, approved_qty: 100,
     work_order_id: 11, work_order_version: 2,
     work_order_released: true, work_order_status: "DRAFT", work_order_quantity: 100, correction: null,
@@ -81,7 +82,7 @@ beforeEach(() => {
 
 describe("PO Candidate bucket source", () => {
     test("labels a General, a Prodev, and a finished Prodev bucket, under a Sumber column", () => {
-        render(<Screen rows={[generalRow(), prodevRow(), prodevRow({ work_order_id: 33, rm_slug: "rm-b", rm_name: "RM B", work_order_source: PRODEV_FINISHED })]} />, { wrapper: Wrapper });
+        render(<Screen rows={[generalRow(), prodevRow(), prodevRow({ work_order_id: 33, ...itemFields("rm-b", "RM B", "RM-B"), work_order_source: PRODEV_FINISHED })]} />, { wrapper: Wrapper });
 
         expect(screen.getByRole("columnheader", { name: "Sumber" })).toBeDefined();
         expect(screen.getByText(GENERAL_LABEL)).toBeDefined();
@@ -90,14 +91,14 @@ describe("PO Candidate bucket source", () => {
     });
 
     test("labels both buckets of an RM that has a Prodev bucket, and no other RM", () => {
-        render(<Screen rows={[generalRow(), prodevRow(), generalRow({ work_order_id: 12, rm_slug: "rm-c", rm_name: "RM C" })]} />, { wrapper: Wrapper });
+        render(<Screen rows={[generalRow(), prodevRow(), generalRow({ work_order_id: 12, ...itemFields("rm-c", "RM C", "RM-C") })]} />, { wrapper: Wrapper });
 
         expect(screen.getAllByText(GENERAL_LABEL)).toHaveLength(1);
         expect(within(rowOf(GENERAL_LABEL)).getByText("RM A")).toBeDefined();
     });
 
     test("shows nothing extra without a Prodev bucket, also when the server sent no source", () => {
-        render(<Screen rows={[generalRow(), bucket({ work_order_id: 12, rm_slug: "rm-c", rm_name: "RM C", work_order_source: undefined })]} />, { wrapper: Wrapper });
+        render(<Screen rows={[generalRow(), bucket({ work_order_id: 12, ...itemFields("rm-c", "RM C", "RM-C"), work_order_source: undefined })]} />, { wrapper: Wrapper });
 
         expect(screen.queryByRole("columnheader", { name: "Sumber" })).toBeNull();
         expect(screen.queryByText(GENERAL_LABEL)).toBeNull();
@@ -147,7 +148,7 @@ describe("PO Candidate rows keyed by Work Order", () => {
         view.rerender(<Screen rows={[prodevRow({ work_order_version: 4 }), generalRow({ work_order_version: 5 })]} />);
         fireEvent.click(await screen.findByRole("button", { name: "Setujui WO" }));
 
-        await waitFor(() => expect(approveMock.mock.calls).toEqual([["LOCAL", "rm-a", { work_order_id: 22, expected_version: 4, month: 8, year: 2026 }]]));
+        await waitFor(() => expect(approveMock.mock.calls).toEqual([["LOCAL", itemIdOf("rm-a"), { work_order_id: 22, expected_version: 4, month: 8, year: 2026 }]]));
     });
 
     test("approve on the General row sends the General Work Order", async () => {
@@ -156,7 +157,7 @@ describe("PO Candidate rows keyed by Work Order", () => {
         fireEvent.click(detailOf(GENERAL_LABEL));
         fireEvent.click(await screen.findByRole("button", { name: "Setujui WO" }));
 
-        await waitFor(() => expect(approveMock.mock.calls).toEqual([["LOCAL", "rm-a", { work_order_id: 11, expected_version: 2, month: 8, year: 2026 }]]));
+        await waitFor(() => expect(approveMock.mock.calls).toEqual([["LOCAL", itemIdOf("rm-a"), { work_order_id: 11, expected_version: 2, month: 8, year: 2026 }]]));
     });
 });
 
@@ -164,7 +165,7 @@ describe("PO Candidate add-to-draft", () => {
     test("adds the opened Work Order of an RM that has a General and a Prodev one, also after a refetch", async () => {
         apiFetchMock.mockResolvedValue({ id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-08-31T00:00:00.000Z", stale: false });
         vi.mocked(candidatesService.listCandidateSuppliers).mockResolvedValue({
-            rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+            ...itemFields("rm-a", "RM A", "RM-A"),
             suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }],
         });
         vi.mocked(candidatesService.addCandidateToDraft).mockResolvedValue(fullDraftPoFixture as never);
@@ -176,8 +177,8 @@ describe("PO Candidate add-to-draft", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" }));
 
         await waitFor(() => expect(candidatesService.addCandidateToDraft).toHaveBeenCalledTimes(1));
-        const [scope, rmSlug, body] = vi.mocked(candidatesService.addCandidateToDraft).mock.calls[0]!;
-        expect([scope, rmSlug]).toEqual(["LOCAL", "rm-a"]);
+        const [scope, itemId, body] = vi.mocked(candidatesService.addCandidateToDraft).mock.calls[0]!;
+        expect([scope, itemId]).toEqual(["LOCAL", itemIdOf("rm-a")]);
         expect(body).toMatchObject({ work_order_id: 22, expected_work_order_version: 6, qty: 40, supplier_slug: "sup-a", month: 8, year: 2026 });
     });
 });
@@ -241,7 +242,7 @@ describe("PO Candidate Discontinue bucket", () => {
     });
 
     test("labels both buckets of an RM that has a General and a Discontinue one, and no other RM", () => {
-        render(<Screen rows={[generalRow(), discontinueRow(), generalRow({ work_order_id: 12, rm_slug: "rm-c", rm_name: "RM C" })]} />, { wrapper: Wrapper });
+        render(<Screen rows={[generalRow(), discontinueRow(), generalRow({ work_order_id: 12, ...itemFields("rm-c", "RM C", "RM-C") })]} />, { wrapper: Wrapper });
 
         expect(screen.getAllByText(GENERAL_LABEL)).toHaveLength(1);
         expect(screen.getByText(DISCONTINUE_LABEL)).toBeDefined();

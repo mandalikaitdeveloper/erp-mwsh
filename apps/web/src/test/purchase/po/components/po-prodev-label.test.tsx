@@ -46,9 +46,9 @@ function renderWithClient(ui: ReactNode) {
 // A strictly parsed PO detail: the lines carry `items[].slug`.
 const detail = buildPurchaseOrder({
     status: "ORDERED",
-    items: [
-        { rmSlug: "botol", name: "Botol 100", qty: 100, price: 500 },
-        { rmSlug: "parfum", name: "Parfum", qty: 20, price: 9000 },
+    itemLines: [
+        { slug: "poi-botol", sku: "BTL-100", name: "Botol 100", qty: 100, price: 500 },
+        { slug: "poi-parfum", sku: "PRF-01", name: "Parfum", qty: 20, price: 9000 },
     ],
 });
 
@@ -72,7 +72,8 @@ const lineRow = (index: number): ResponsePurchaseOrderLineDTO =>
         },
         line: {
             slug: `line-${index}`,
-            rm: { slug: `rm-${index}`, code: null, name: `Bahan ${index}`, uom: "KG" },
+            item: { id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, sku: `SKU-${index}`, name: `Bahan ${index}`, type: "RM" }, unit: { id: 13, name: "KG" },
+            item_unit: { id: 13, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 100,
             ordered_qty: 100, net_received_qty: 40, missing_qty: 10, cancelled_qty: 0, open_qty: 50,
             unit_price: 1000, unit_price_idr: 1000, line_total: 100000, line_total_idr: 100000,
             expected_delivery_date: null, estimated_arrival_date: null, notes: null,

@@ -13,8 +13,6 @@ export const ENDPOINT_PURPOSE: Record<string, string> = {
     getOutlet: "Satu outlet aktif menurut code, termasuk gudang aktif yang memasoknya.",
     getOutletStock: "Stok finished goods saat ini di satu outlet. Isi fg_codes untuk cek produk tertentu.",
     postStockDocument: "Kirim satu dokumen stok FG di outlet: penjualan, refund, transfer, penerimaan, opname, atau saldo awal.",
-    listPurchaseOrders: "Daftar PO terbuka (ORDERED, PARTIALLY_RECEIVED) dari jenis PO yang dicentang: supplier, baris RM, dan qty sisa.",
-    getPurchaseOrder: "Satu PO menurut nomor PO, termasuk yang sudah RECEIVED atau CANCELLED. Pakai untuk PO yang hilang dari daftar.",
 };
 
 export const PARAM_HINTS: Record<string, { use: string; example: string }> = {
@@ -25,7 +23,6 @@ export const PARAM_HINTS: Record<string, { use: string; example: string }> = {
     search: { use: "Cari berdasarkan kode atau nama.", example: "search=tuberose" },
     code: { use: "Code outlet di path URL. URL-encode karakter khusus.", example: "/outlets/KMG/stock" },
     fg_codes: { use: "Cek produk tertentu, dipisah koma. Semua produk yang diminta muncul, termasuk qty 0. Jangan kirim bersama take atau cursor.", example: "fg_codes=FG-001,FG-002" },
-    po_number: { use: "Nomor PO di path URL. URL-encode karakter khusus.", example: "/purchase-orders/PO-202611-0142" },
     page: { use: "Nomor halaman, mulai dari 1. Halaman di luar data memberi items kosong dan total yang sama.", example: "page=2" },
     category_slug: { use: "Tampilkan produk dari satu kategori saja. Ambil slug dari filter-options.", example: "category_slug=eau-de-parfum" },
     size: { use: "Tampilkan produk dengan ukuran tertentu, dalam angka. Ambil nilainya dari filter-options.", example: "size=30" },
@@ -42,7 +39,7 @@ export type ErrorGuideRow = { statuses: string[]; meaning: string; action: strin
 export const ERROR_GUIDE: ErrorGuideRow[] = [
     { statuses: ["401"], meaning: "API key salah, sudah dicabut, atau kedaluwarsa.", action: "Cek nilai ERP_API_KEY di server. Bila perlu, buat key baru." },
     { statuses: ["403"], meaning: "Client ditangguhkan, atau tidak punya izin (scope) untuk endpoint ini.", action: "Hubungi admin ERP untuk mengaktifkan client atau menambah scope." },
-    { statuses: ["404"], meaning: "Code outlet tidak ada atau sudah dihapus, nomor PO tidak ada atau di luar jenis PO client, atau slug gudang tidak ada atau sudah dihapus.", action: "Outlet: cari di katalog dengan slug yang Anda simpan, lalu pakai code terbaru. PO: anggap PO tidak bisa dibaca lagi oleh client ini. Gudang: ambil ulang daftar gudang, lalu pakai slug yang ada." },
+    { statuses: ["404"], meaning: "Code outlet tidak ada atau sudah dihapus, atau slug gudang tidak ada atau sudah dihapus.", action: "Outlet: cari di katalog dengan slug yang Anda simpan, lalu pakai code terbaru. Gudang: ambil ulang daftar gudang, lalu pakai slug yang ada." },
     { statuses: ["400", "422"], meaning: "Parameter tidak valid, terlalu panjang, atau code FG tidak dikenal.", action: "Perbaiki parameter. Pada 422, details menunjukkan field yang salah." },
     { statuses: ["429"], meaning: "Terlalu banyak request.", action: "Tunggu sesuai header Retry-After (detik), lalu ulangi." },
     { statuses: ["503"], meaning: "ERP sedang sibuk karena koneksi database penuh.", action: "Tunggu sesuai header Retry-After (detik), lalu ulangi request." },

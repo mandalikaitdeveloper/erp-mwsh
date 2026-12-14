@@ -1,5 +1,7 @@
 # Integration — Purchase orders — Flows
 
+> **Removed** (item slice S4-1, BR19): these flows no longer run. See [PO and QC on items](../../purchase/po-qc-items/README.md). This file stays as history.
+
 ## Read flow
 
 ```mermaid

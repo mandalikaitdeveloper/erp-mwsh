@@ -1,5 +1,7 @@
 # Integration — Purchase orders — API
 
+> **Removed** (item slice S4-1, BR19): every endpoint below answers 404. See [PO and QC on items](../../purchase/po-qc-items/README.md). This file stays as history.
+
 After the contract lock, the source of truth is `@erp/shared`
 (`packages/shared/src/integration/purchase-order/`, `packages/shared/src/integration/scope.ts`)
 and the route files in `apps/api/src/modules/integration/purchase-order/`. This file lists

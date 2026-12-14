@@ -2,6 +2,8 @@ import { formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from
 import { usePurchaseOrderProdevSources } from "../use.po";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
 import { formatDeduction } from "../po-discount";
+import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
+import { PoItemTypeChip } from "./po-item-type-chip";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderChargeResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -23,7 +25,7 @@ type PurchaseOrderLinesTableProps = {
     };
     charges?: PurchaseOrderChargeResponseDTO[];
     /** Rows carrying an active approver correction. */
-    corrected?: { rmSlugs: string[]; chargeIndexes: number[] };
+    corrected?: { lineSlugs: string[]; chargeIndexes: number[] };
     /** Per-line extras keyed by item slug (manual-quantity reason). */
     itemExtras?: ResponsePurchaseOrderDTO["item_extras"];
 };
@@ -42,23 +44,25 @@ export function PurchaseOrderLinesTable({
         const thirdParty = charge.billed_by === "THIRD_PARTY";
         // The amount of a discount row is positive on the wire; the screen shows a deduction (po-discount BR2, N6).
         const discount = charge.treatment === "DISCOUNT";
-        return <tr key={charge.slug} className="border-t border-border/60 bg-muted/10"><td colSpan={8} className={`px-3 py-2 text-right text-[10px] font-bold ${thirdParty ? "text-warning" : "text-muted-foreground"}`}><span className="mr-1 font-normal">{charge.category.name} ·</span>{charge.label}{charge.percent_value !== null ? ` (${charge.percent_value}%)` : ""}{thirdParty && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Pihak ketiga</span>}{corrected?.chargeIndexes.includes(chargeIndex) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}</td><td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{discount ? formatDeduction(charge.amount, currency) : formatCurrencyAmount(charge.amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{discount ? formatDeduction(charge.amount_idr, "IDR") : formatIdr(charge.amount_idr)}</td>}<td /></tr>;
+        return <tr key={charge.slug} className="border-t border-border/60 bg-muted/10"><td colSpan={10} className={`px-3 py-2 text-right text-[10px] font-bold ${thirdParty ? "text-warning" : "text-muted-foreground"}`}><span className="mr-1 font-normal">{charge.category.name} ·</span>{charge.label}{charge.percent_value !== null ? ` (${charge.percent_value}%)` : ""}{thirdParty && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Pihak ketiga</span>}{corrected?.chargeIndexes.includes(chargeIndex) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}</td><td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{discount ? formatDeduction(charge.amount, currency) : formatCurrencyAmount(charge.amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{discount ? formatDeduction(charge.amount_idr, "IDR") : formatIdr(charge.amount_idr)}</td>}<td /></tr>;
     };
     return (
         <div className="overflow-x-auto rounded-md border border-border">
-            <table className="min-w-[980px] w-full table-fixed text-left text-sm">
+            <table className="min-w-[1100px] w-full table-fixed text-left text-sm">
                 <caption className="sr-only">Rincian baris Pesanan Pembelian (PO)</caption>
                 <colgroup>
-                    <col className="w-[17%]" /><col className="w-[13%]" />
-                    <col className="w-[6%]" /><col className="w-[7%]" /><col className="w-[7%]" />
-                    <col className="w-[6%]" /><col className="w-[6%]" /><col className="w-[12%]" />
-                    <col className="w-[12%]" />
-                    {currency !== "IDR" && <col className="w-[12%]" />}
-                    <col className="w-[8%]" />
+                    <col className="w-[9%]" /><col className="w-[13%]" /><col className="w-[6%]" /><col className="w-[8%]" />
+                    <col className="w-[7%]" /><col className="w-[6%]" /><col className="w-[6%]" />
+                    <col className="w-[6%]" /><col className="w-[6%]" /><col className="w-[9%]" />
+                    <col className="w-[10%]" />
+                    {currency !== "IDR" && <col className="w-[10%]" />}
+                    <col className="w-[7%]" />
                 </colgroup>
                 <thead className="bg-muted/50">
                     <tr className="border-b border-border text-[10px] uppercase tracking-wide text-muted-foreground">
-                        <th className="px-3 py-2.5 font-semibold">Bahan Baku</th>
+                        <th className="px-3 py-2.5 font-semibold">SKU</th>
+                        <th className="px-3 py-2.5 font-semibold">Nama</th>
+                        <th className="px-3 py-2.5 font-semibold">Satuan</th>
                         <th className="px-3 py-2.5 font-semibold">Estimasi Tiba</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Pesan</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Diterima</th>
@@ -79,13 +83,17 @@ export function PurchaseOrderLinesTable({
                         const extraReason = itemExtras?.[item.slug]?.manual_reason;
 
                         return <tr key={item.slug} className="border-b border-border/60 last:border-b-0">
+                            <td className="px-3 py-3 align-top font-mono text-xs font-bold">{lineSku(item)}</td>
                             <td className="px-3 py-3 align-top">
-                                <span className="text-sm font-bold text-foreground">{item.rm.name}</span>{corrected?.rmSlugs.includes(item.rm.slug) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}
-                                <span className="block text-[10px] text-muted-foreground">{item.rm.code}{item.rm.uom && ` · ${item.rm.uom}`}</span>
+                                <span className="text-sm font-bold text-foreground">{lineItemName(item)}</span><PoItemTypeChip type={item.item?.type} />{corrected?.lineSlugs.includes(item.slug) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}
                                 <PurchaseOrderProdevNote projections={prodevSources.get(item.slug)} />
                             </td>
+                            <td className="px-3 py-3 align-top text-xs">{lineUnitName(item)}</td>
                             <td className="px-3 py-3 align-top text-xs text-muted-foreground">{item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}</td>
-                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.ordered_qty)}</td>
+                            <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
+                                <span>{formatQuantity(item.ordered_qty)}</span>
+                                {itemUnitEquivalent(item) && <span className="block text-[10px] text-muted-foreground">{itemUnitEquivalent(item)}</span>}
+                            </td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.net_received_qty)}</td>
                             <td className={`px-3 py-3 text-right align-top font-mono text-xs tabular-nums${missingQty > 0 ? " font-semibold text-warning" : " text-muted-foreground"}`}>{formatQuantity(missingQty)}</td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.cancelled_qty)}</td>
@@ -112,7 +120,7 @@ export function PurchaseOrderLinesTable({
                 </tbody>
                 <tfoot>
                     <tr className="border-t border-border bg-muted/30">
-                        <td colSpan={8} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Subtotal</td>
+                        <td colSpan={10} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Subtotal</td>
                         <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.subtotal_amount, currency)}</td>
                         {currency !== "IDR" && (
                             <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.subtotal_amount_idr)}</td>
@@ -120,10 +128,10 @@ export function PurchaseOrderLinesTable({
                         <td className="px-3 py-2.5" />
                     </tr>
                     {supplierCharges.map(({ charge, index }) => chargeRow(charge, index))}
-                    <tr className="border-t border-border bg-muted/30"><td colSpan={8} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Tagihan supplier</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.supplier_payable_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.supplier_payable_amount_idr)}</td>}<td /></tr>
+                    <tr className="border-t border-border bg-muted/30"><td colSpan={10} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Tagihan supplier</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.supplier_payable_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.supplier_payable_amount_idr)}</td>}<td /></tr>
                     {thirdPartyCharges.map(({ charge, index }) => chargeRow(charge, index))}
-                    <tr className="border-t-2 border-border bg-muted/40"><td colSpan={2} className="px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kuantitas</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.ordered_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.net_received_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.missing_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.cancelled_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.open_qty)}</td><td colSpan={currency !== "IDR" ? 4 : 3} /></tr>
-                    <tr className="border-t border-border bg-muted/40"><td colSpan={8} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kas keluar</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.total_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.total_amount_idr)}</td>}<td /></tr>
+                    <tr className="border-t-2 border-border bg-muted/40"><td colSpan={4} className="px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kuantitas</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.ordered_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.net_received_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.missing_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.cancelled_qty)}</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatQuantity(totals.open_qty)}</td><td colSpan={currency !== "IDR" ? 4 : 3} /></tr>
+                    <tr className="border-t border-border bg-muted/40"><td colSpan={10} className="px-3 py-2.5 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total kas keluar</td><td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(totals.total_amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2.5 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(totals.total_amount_idr)}</td>}<td /></tr>
                 </tfoot>
             </table>
         </div>

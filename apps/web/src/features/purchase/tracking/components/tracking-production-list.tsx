@@ -9,7 +9,9 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { formatNumber } from "@/lib/utils";
 import { TRACKING_WRITE } from "../tracking-access";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
+import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import { formatTrackingNumericDate, formatTrackingQuantity } from "../tracking-format";
+import { trackingItemEquivalent, trackingItemName, trackingItemSku } from "../tracking-item-display";
 import { trackingProductionQuery, type TrackingListSearch } from "../tracking-search";
 import { TRACKING_ARRIVAL_TONE, TRACKING_CHECK_PRODUCTION_LABEL, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, TRACKING_TIMELINE_STATUS, trackingArrivalLabel } from "../tracking.labels";
 import { useTrackingDetail, useTrackingProductionFeed } from "../use.tracking";
@@ -106,9 +108,24 @@ export function TrackingProductionList({ search, filtered }: TrackingProductionL
             },
             { id: "po_date", header: "Tanggal PO", cell: ({ row }) => <span className="text-sm tabular-nums">{formatTrackingNumericDate(row.original.po.po_date)}</span> },
             { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="text-sm font-medium">{row.original.po.supplier.name}</span> },
-            { id: "rm_code", header: "Kode RM", cell: ({ row }) => <span className="font-mono text-sm">{row.original.rm.code ?? EMPTY_CELL}</span> },
-            { id: "rm_name", header: "Nama RM", cell: ({ row }) => <span className="text-sm">{row.original.rm.name}</span> },
-            { id: "ordered", header: "Qty Order", meta: RIGHT, cell: ({ row }) => <span className="text-sm">{formatTrackingQuantity(row.original.net_ordered_qty, row.original.unit)}</span> },
+            { id: "sku", header: "SKU", cell: ({ row }) => <span className="font-mono text-sm font-bold">{trackingItemSku(row.original)}</span> },
+            {
+                id: "item_name",
+                header: "Nama",
+                cell: ({ row }) => <span className="text-sm">{trackingItemName(row.original)}<PoItemTypeChip type={row.original.item?.type} /></span>,
+            },
+            {
+                id: "ordered",
+                header: "Qty Order",
+                meta: RIGHT,
+                cell: ({ row }) => (
+                    <span className="text-sm">
+                        {formatTrackingQuantity(row.original.net_ordered_qty, row.original.unit)}
+                        {/* BR26: the quantities stay in the line unit; the item unit follows as "= n PCS". */}
+                        {trackingItemEquivalent(row.original) !== null && <span className="block text-[11px] text-muted-foreground">{trackingItemEquivalent(row.original)}</span>}
+                    </span>
+                ),
+            },
             { id: "shipped", header: "Qty Dikirim", meta: RIGHT, cell: ({ row }) => <span className="text-sm">{formatTrackingQuantity(row.original.shipped_qty, row.original.unit)}</span> },
             { id: "outstanding", header: "Outstanding", meta: RIGHT, cell: ({ row }) => <span className="text-sm font-bold text-warning">{formatTrackingQuantity(row.original.outstanding_qty, row.original.unit)}</span> },
             {
@@ -150,7 +167,7 @@ export function TrackingProductionList({ search, filtered }: TrackingProductionL
                     cell: ({ row }: { row: { original: ResponsePurchaseTrackingProductionItemDTO } }) => {
                         const item = row.original;
                         if (!item.can_edit_production) return null;
-                        const name = `${item.po.po_number ?? item.po.slug} ${item.rm.name}`;
+                        const name = `${item.po.po_number ?? item.po.slug} ${trackingItemName(item)}`;
                         return (
                             <Can perm={TRACKING_WRITE}>
                                 <Button type="button" variant="outline" size="sm" aria-label={`Ubah Progres ${name}`} onClick={(event) => setEditing({ poSlug: item.po.slug, poItemSlug: item.po_item_slug, opener: event.currentTarget })}>Ubah Progres</Button>

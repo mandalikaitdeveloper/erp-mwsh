@@ -63,7 +63,7 @@ async function publishLockedPurchaseOrder(
     const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { slug: true } });
     const allocations = await tx.pOWorkOrderAllocation.findMany({
         where: { po_item: { po_id: po.id } },
-        include: { work_order: true, po_item: { include: { rm: { select: { slug: true } } } } },
+        include: { work_order: true, po_item: { select: { item_id: true, rm: { select: { slug: true } } } } },
     });
     // BR2, BR3 (T7): approve and the flag-off submit check the date rule before the number is allocated.
     assertPurchaseOrderDateAllowed(allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)), po.po_date);
@@ -88,16 +88,19 @@ async function publishLockedPurchaseOrder(
     if (allocations.length > 0) {
         await tx.rMWorkOrderChange.createMany({
             data: allocations.map((allocation) => ({
-                rm_id: allocation.work_order.rm_id,
+                // An item Work Order keys its history by item (BR3); an old row keeps `rm_id` (N4).
+                ...(allocation.work_order.item_id !== null
+                    ? { item_id: allocation.work_order.item_id, item_type: allocation.work_order.item_type }
+                    : { rm_id: allocation.work_order.rm_id }),
                 month: allocation.work_order.month,
                 year: allocation.work_order.year,
                 work_order_id: allocation.work_order_id,
-                type: "PO_ALLOCATED",
+                type: "PO_ALLOCATED" as const,
                 before: Prisma.DbNull,
                 after: {
                     po_slug: po.slug,
                     supplier_slug: supplier.slug,
-                    rm_slug: allocation.po_item.rm.slug,
+                    ...(allocation.po_item.item_id !== null ? { item_id: allocation.po_item.item_id } : { rm_slug: allocation.po_item.rm?.slug ?? null }),
                     allocated_qty: allocation.allocated_qty.toNumber(),
                 },
                 created_by: actorEmail,
@@ -329,16 +332,15 @@ export const requestPurchaseOrderCorrection = async (
 async function freezeCorrectionOutcomes(tx: Prisma.TransactionClient, poId: string): Promise<void> {
     const open = await tx.purchaseApprovalCorrection.findMany({
         where: { status: "OPEN", approval: { purchase_order_id: poId } },
-        include: { anchor_rm: { select: { slug: true } } },
     });
     if (open.length === 0) return;
     const [items, terms, charges] = await Promise.all([
-        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { ordered_qty: true, unit_price: true, rm: { select: { slug: true } } } }),
+        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { slug: true, ordered_qty: true, unit_price: true } }),
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { percent_of_total: true, due_date: true } }),
         tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { charge_type: true, percent_value: true, amount: true } }),
     ]);
     const rows: CorrectionRowsSnapshot = {
-        items: items.map((item) => ({ rm_slug: item.rm.slug, ordered_qty: toMoneyNumber(item.ordered_qty), unit_price: toUnitPriceNumber(item.unit_price) })),
+        items: items.map((item) => ({ po_item_slug: item.slug, ordered_qty: toMoneyNumber(item.ordered_qty), unit_price: toUnitPriceNumber(item.unit_price) })),
         payment_terms: terms.map((term) => ({ percent_of_total: toMoneyNumber(term.percent_of_total), due_date: toCorrectionDay(term.due_date) })),
         charges: charges.map((charge) => ({
             charge_type: charge.charge_type,
@@ -398,11 +400,12 @@ const correctionScalar = (value: Prisma.JsonValue): number | string | null =>
 function toCorrectionTarget(correction: {
     scope: "PO_HEADER" | "PO_ITEM" | "PAYMENT_TERM" | "CHARGE";
     field: string | null;
+    target_id: string | null;
     anchor_sort_order: number | null;
-    anchor_rm: { slug: string } | null;
 }): CorrectionTarget | null {
-    if (correction.scope === "PO_ITEM" && correction.anchor_rm && (correction.field === "ordered_qty" || correction.field === "unit_price")) {
-        return { scope: "PO_ITEM", rm_slug: correction.anchor_rm.slug, field: correction.field };
+    // BR21: an item line is named by its PO line slug in `target_id`; the row has no RM anchor.
+    if (correction.scope === "PO_ITEM" && correction.target_id !== null && (correction.field === "ordered_qty" || correction.field === "unit_price")) {
+        return { scope: "PO_ITEM", po_item_slug: correction.target_id, field: correction.field };
     }
     if (correction.anchor_sort_order === null) return null;
     if (correction.scope === "PAYMENT_TERM" && (correction.field === "percent_of_total" || correction.field === "due_date")) {
@@ -421,7 +424,7 @@ async function buildCorrectionRows(
 ): Promise<Prisma.PurchaseApprovalCorrectionCreateManyInput[]> {
     if (corrections.length === 0) return [];
     const [items, terms, charges] = await Promise.all([
-        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { rm_id: true, ordered_qty: true, unit_price: true, rm: { select: { slug: true } } } }),
+        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { slug: true, ordered_qty: true, unit_price: true } }),
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, select: { sort_order: true, percent_of_total: true, due_date: true } }),
         tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, select: { sort_order: true, charge_type: true, percent_value: true, amount: true } }),
     ]);
@@ -430,21 +433,22 @@ async function buildCorrectionRows(
     };
     return corrections.map((correction) => {
         let previous: number | string;
-        let anchor: { anchor_rm_id: string | null; anchor_sort_order: number | null };
+        let anchor: { target_id?: string; anchor_sort_order: number | null };
         if (correction.scope === "PO_ITEM") {
-            const item = items.find((row) => row.rm.slug === correction.rm_slug) ?? anchorMissing();
+            const item = items.find((row) => row.slug === correction.po_item_slug) ?? anchorMissing();
             previous = correction.field === "ordered_qty" ? toMoneyNumber(item.ordered_qty) : toUnitPriceNumber(item.unit_price);
-            anchor = { anchor_rm_id: item.rm_id, anchor_sort_order: null };
+            // BR21 (AC22): the PO line slug is the anchor; `anchor_rm_id` stays empty.
+            anchor = { target_id: item.slug, anchor_sort_order: null };
         } else if (correction.scope === "PAYMENT_TERM") {
             const term = terms.find((row) => row.sort_order === correction.sort_order) ?? anchorMissing();
             previous = correction.field === "due_date" ? toCorrectionDay(term.due_date) : toMoneyNumber(term.percent_of_total);
-            anchor = { anchor_rm_id: null, anchor_sort_order: term.sort_order };
+            anchor = { anchor_sort_order: term.sort_order };
         } else {
             const charge = charges.find((row) => row.sort_order === correction.sort_order) ?? anchorMissing();
             const fits = correction.field === "fixed_amount" ? charge.charge_type === "FIXED" : charge.charge_type === "PERCENT";
             if (!fits) throw new BadRequestError("Field koreksi tidak sesuai tipe biaya", "PURCHASE_CORRECTION_FIELD_MISMATCH");
             previous = toMoneyNumber(correction.field === "fixed_amount" ? charge.amount : (charge.percent_value ?? new Prisma.Decimal(0)));
-            anchor = { anchor_rm_id: null, anchor_sort_order: charge.sort_order };
+            anchor = { anchor_sort_order: charge.sort_order };
         }
         if (correctionValuesEqual(correction.field, previous, correction.suggested_value)) {
             throw new BadRequestError("Usulan koreksi sama dengan nilai saat ini", "PURCHASE_CORRECTION_NO_CHANGE");

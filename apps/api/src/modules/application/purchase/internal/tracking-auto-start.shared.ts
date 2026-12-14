@@ -39,20 +39,23 @@ export const productionSnapshot = (row: ProductionSnapshotRow, poItemSlug: strin
     revision: row.revision,
 });
 
-/** BR16: round_half_up(avg(actual finish − actual start)) per RM for this supplier. One grouped query over the RM ids. */
-const historicalDaysByRm = async (tx: Prisma.TransactionClient, supplierId: number, rmIds: readonly string[]): Promise<Map<string, number>> => {
-    const rows = await tx.$queryRaw<Array<{ rm_id: string; days: number }>>(Prisma.sql`
-        SELECT poi.rm_id AS rm_id, ROUND(AVG(tp.actual_finish_date - tp.actual_start_date))::int AS days
+/**
+ * BR16, BR25: round_half_up(avg(actual finish − actual start)) per item for this supplier, over the earlier productions of
+ * item lines of the same `item_id`. An old `rm_id` line is never read (BR3). One grouped query over the item ids.
+ */
+const historicalDaysByItem = async (tx: Prisma.TransactionClient, supplierId: number, itemIds: readonly string[]): Promise<Map<string, number>> => {
+    const rows = await tx.$queryRaw<Array<{ item_id: string; days: number }>>(Prisma.sql`
+        SELECT poi.item_id AS item_id, ROUND(AVG(tp.actual_finish_date - tp.actual_start_date))::int AS days
         FROM purchase_tracking_productions tp
         JOIN purchase_order_items poi ON poi.id = tp.po_item_id
         JOIN purchase_orders po ON po.id = tp.po_id
         WHERE po.supplier_id = ${supplierId}
-          AND poi.rm_id IN (${Prisma.join(rmIds)})
+          AND poi.item_id IN (${Prisma.join(itemIds)})
           AND tp.actual_start_date IS NOT NULL
           AND tp.actual_finish_date IS NOT NULL
-        GROUP BY poi.rm_id
+        GROUP BY poi.item_id
     `);
-    return new Map(rows.filter((row) => row.days >= MIN_DAYS && row.days <= MAX_DAYS).map((row) => [row.rm_id, row.days]));
+    return new Map(rows.filter((row) => row.days >= MIN_DAYS && row.days <= MAX_DAYS).map((row) => [row.item_id, row.days]));
 };
 
 /**
@@ -73,11 +76,12 @@ export async function startProductionOnFirstPayment(
 ): Promise<number> {
     const { po, payment, actor } = input;
     if (!STARTABLE_PO_STATUSES.includes(po.status)) return 0;
-    const items = await tx.purchaseOrderItem.findMany({
-        where: { po_id: po.id },
-        select: { id: true, slug: true, rm_id: true, ordered_qty: true, cancelled_qty: true, tracking_production: true, tracking_production_batches: { orderBy: { batch_no: "asc" } } },
+    // BR25: item lines only; an old `rm_id` line is neither started nor read (BR3).
+    const items = (await tx.purchaseOrderItem.findMany({
+        where: { po_id: po.id, item_id: { not: null } },
+        select: { id: true, slug: true, item_id: true, ordered_qty: true, cancelled_qty: true, tracking_production: true, tracking_production_batches: { orderBy: { batch_no: "asc" } } },
         orderBy: { id: "asc" },
-    });
+    })).flatMap(({ item_id, ...line }) => (item_id === null ? [] : [{ ...line, item_id }]));
     // A18: net quantity above 0. BR15: no row, or a WAITING row with no actual start. A row that already has an actual
     // finish is not waiting: an actual start on the payment date could pass its finish and break the CHECK (D13).
     const candidates = items.filter((item) => {
@@ -89,10 +93,10 @@ export async function startProductionOnFirstPayment(
         return row === null || (row.stage === "WAITING" && row.actual_start_date === null && row.actual_finish_date === null);
     });
     if (candidates.length === 0) return 0;
-    const history = await historicalDaysByRm(tx, po.supplier_id, [...new Set(candidates.map((item) => item.rm_id))]);
+    const history = await historicalDaysByItem(tx, po.supplier_id, [...new Set(candidates.map((item) => item.item_id))]);
 
     const started = candidates.map((item) => {
-        const days = history.get(item.rm_id) ?? null;
+        const days = history.get(item.item_id) ?? null;
         return {
             item,
             values: {

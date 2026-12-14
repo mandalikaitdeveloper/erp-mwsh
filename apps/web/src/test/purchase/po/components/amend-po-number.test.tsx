@@ -36,7 +36,7 @@ vi.mock("jotai", async () => {
 });
 
 import { AmendDrawer } from "@/features/purchase/po/components/actions/amend-drawer";
-import { WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
+import { SHR10_ROLL_LINE_FIELDS, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -58,7 +58,7 @@ const numberedPo = (overrides: Partial<ResponsePurchaseOrderDTO> = {}): Response
     created_at: new Date("2026-11-03T00:00:00.000Z"), updated_at: new Date("2026-11-03T00:00:00.000Z"),
     item_count: 1, ordered_qty: 0, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
     items: [{
-        slug: "item-1", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "item-1", ...SHR10_ROLL_LINE_FIELDS,
         ordered_qty: 10, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 10, manual_qty: 10,
         unit_price: 100, unit_price_idr: 100, line_total: 1000, line_total_idr: 1000,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],

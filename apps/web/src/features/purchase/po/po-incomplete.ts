@@ -18,6 +18,9 @@ const itemKey = (key: string): { slug: string; field: string } | null => {
     return match ? { slug: match[1]!, field: match[2]! } : null;
 };
 
+// The gate names an inactive item `items[<slug>].item` (completeness.utils.ts, T34).
+const isItemIdentityField = (field: string | undefined): boolean => field === "item";
+
 type ChecklistRow = { label: string; done: boolean };
 type ChecklistSpec = { label: string; matches: (key: string) => boolean; always: boolean };
 
@@ -25,7 +28,7 @@ type ChecklistSpec = { label: string; matches: (key: string) => boolean; always:
 // Hotfix 2026-11-04: warehouse, delivery date, terms, charges, and VAT are temporarily optional on the server gate, so their rows
 // are hidden (`always: false`) and show only if the server lists the key again. Set `always: true` to restore them.
 const CHECKLIST: readonly ChecklistSpec[] = [
-    { label: "Supplier dan item", always: true, matches: (key) => key === "supplier" || key === "items" || itemKey(key)?.field === "rm" },
+    { label: "Supplier dan item", always: true, matches: (key) => key === "supplier" || key === "items" || isItemIdentityField(itemKey(key)?.field) },
     { label: "Tanggal kirim", always: false, matches: (key) => key === "expected_delivery_date" },
     { label: "Termin pembayaran", always: false, matches: (key) => key === "payment_terms" },
     { label: "Biaya tambahan", always: false, matches: (key) => key === "charges" },
@@ -55,7 +58,7 @@ const HEADER_FIELDS: Readonly<Record<string, string>> = {
     items: "items",
     payment_terms: "payment_terms",
 };
-const ITEM_FIELDS: Readonly<Record<string, string>> = { rm: "rm_slug", manual_reason: "manual_reason", override_reason: "override_reason" };
+const ITEM_FIELDS: Readonly<Record<string, string>> = { item: "item_id", manual_reason: "manual_reason", override_reason: "override_reason" };
 
 /**
  * Form field path of a gate key. An item key names the item by slug, never by index, because the detail, the gate,
@@ -81,7 +84,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
     vat: "Pilih biaya PPN atau aktifkan Non-PPN",
 };
 const ITEM_MESSAGES: Readonly<Record<string, string>> = {
-    rm: "Bahan baku tidak aktif atau sudah dihapus",
+    item: "Item tidak aktif atau sudah dihapus",
     manual_reason: "Catatan qty beda WO wajib diisi",
     override_reason: "Catatan override harga wajib diisi",
 };

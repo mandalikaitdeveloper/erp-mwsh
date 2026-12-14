@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import type { ReactNode } from "react";
 import { ResponsePurchaseTrackingDetailSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { TrackingItemList } from "@/features/purchase/tracking/components/tracking-item-list";
-import { batch as batchFx, detail, production, trackingItem } from "./fixtures";
+import { batch as batchFx, detail, lineItem, production, trackingItem } from "./fixtures";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 const onEditBatch = vi.fn();
@@ -91,13 +91,35 @@ describe("IP-AC9: PO Tracking item cards", () => {
         expect(screen.getAllByRole("listitem")).toHaveLength(1);
     });
 
-    test("IP-AC9: the card names the item in bold above its code, and shows Dipesan with the quantity", () => {
+    test("IP-AC9, T21: the card shows the SKU above the item name in bold with its type chip, and Dipesan with the quantity", () => {
         const data = parseDetail({ items: [bankItem()] });
         render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
         const name = screen.getByText("Bahan A");
         expect(name.className).toContain("font-bold");
-        expect(name.nextElementSibling?.textContent).toBe("RM-A");
+        expect(name.previousElementSibling?.textContent).toBe("RM-A");
+        expect(within(name).getByText("RM")).toBeTruthy();
         expect(screen.getByText("Dipesan").nextElementSibling?.textContent).toBe("1.000 KG");
+    });
+
+    test("T21 (AC19 screen part): an FG line in another unit shows the FG chip, the line unit, and the item unit under it", () => {
+        const data = parseDetail({
+            items: [trackingItem({
+                ...lineItem("shr-10", "SHR-10", "Shirt Ten", { type: "FG", itemUnit: "PCS", lineUnitId: 2, itemUnitQty: 1500 }),
+                unit: "ROLL", net_ordered_qty: 3, ordered_qty: 3, shipped_qty: 0, shippable_qty: 3, remaining_to_ship_qty: 3, received_qty: 0, supplier_open_qty: 3,
+            })],
+        });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
+        const card = screen.getByText("SHR-10").closest("li") as HTMLElement;
+        expect(within(within(card).getByText("Shirt Ten")).getByText("FG")).toBeTruthy();
+        const ordered = within(card).getByText("Dipesan");
+        expect(ordered.nextElementSibling?.textContent).toBe("3 ROLL");
+        expect(ordered.nextElementSibling?.nextElementSibling?.textContent).toBe("= 1.500 PCS");
+    });
+
+    test("T21: a line in the item unit shows no item-unit equivalent", () => {
+        const data = parseDetail({ items: [bankItem()] });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.queryByText(/^= /)).toBeNull();
     });
 
     test("IP-AC9: the Produksi part shows stage, the finish status, ETA and actual dates on one line, and the blocker", () => {

@@ -12,26 +12,26 @@ import {
     scopesOfSlice,
     type CorrectionFormSlice,
 } from "@/features/purchase/po/po-corrections";
-import { buildPurchaseOrder } from "./fixtures";
+import { buildPurchaseOrder, rmLineSeed } from "./fixtures";
 
 const created = new Date("2026-10-02T00:00:00.000Z");
 const correction = (overrides: Partial<ResponsePurchaseApprovalCorrectionDTO>): ResponsePurchaseApprovalCorrectionDTO => ({
-    id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_rm_slug: "rm-a", anchor_sort_order: null, anchor_label: "RM-A · Ethanol",
+    id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_po_item_slug: "poi-rm-a", anchor_sort_order: null, anchor_label: "RM-A · Ethanol",
     previous_value: 100, suggested_value: 80, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false,
     addressed_at: null, created_at: created, ...overrides,
 });
 const itemQty = correction({});
 const itemPrice = correction({ id: "c2", field: "unit_price", previous_value: 2.5, suggested_value: 2.3 });
-const termDue = correction({ id: "t", scope: "PAYMENT_TERM", field: "due_date", anchor_rm_slug: null, anchor_sort_order: 0, previous_value: "2026-11-01", suggested_value: "2026-12-01" });
-const chargeFixed = correction({ id: "ch", scope: "CHARGE", field: "fixed_amount", anchor_rm_slug: null, anchor_sort_order: 0, previous_value: 120, suggested_value: 90 });
+const termDue = correction({ id: "t", scope: "PAYMENT_TERM", field: "due_date", anchor_sort_order: 0, previous_value: "2026-11-01", suggested_value: "2026-12-01" });
+const chargeFixed = correction({ id: "ch", scope: "CHARGE", field: "fixed_amount", anchor_sort_order: 0, previous_value: 120, suggested_value: 90 });
 
 const savedPo = () => buildPurchaseOrder({
     currency: "USD",
-    items: [{ rmSlug: "rm-a", qty: 100, price: 2.5 }],
+    itemLines: [rmLineSeed("rm-a", 100, 2.5)],
     payment_terms: [{ percent_of_total: 100, due_date: "2026-11-01T00:00:00.000Z" }],
 });
 const itemSlice = (overrides: Record<string, string> = {}): CorrectionFormSlice => ({
-    items: [{ rm_slug: "rm-a", ordered_qty: "100", unit_price: "2.5", override_reason: "", ...overrides }],
+    items: [{ item_slug: "poi-rm-a", ordered_qty: "100", unit_price: "2.5", override_reason: "", ...overrides }],
 });
 
 describe("po-corrections", () => {
@@ -98,11 +98,11 @@ describe("po-corrections", () => {
 describe("buildCorrectionRequest", () => {
     const po = buildPurchaseOrder({
         currency: "USD",
-        items: [{ rmSlug: "rm-a", qty: 100, price: 2.5 }],
+        itemLines: [rmLineSeed("rm-a", 100, 2.5)],
         payment_terms: [{ percent_of_total: 100, due_date: "2026-11-01T00:00:00.000Z" }],
         charges: [{ label: "Ongkir", charge_type: "FIXED", percent_value: null, amount: 120 }],
     });
-    const key = { qty: "PO_ITEM:rm-a:ordered_qty", price: "PO_ITEM:rm-a:unit_price", due: "PAYMENT_TERM:0:due_date", charge: "CHARGE:0:fixed_amount" };
+    const key = { qty: "PO_ITEM:poi-rm-a:ordered_qty", price: "PO_ITEM:poi-rm-a:unit_price", due: "PAYMENT_TERM:0:due_date", charge: "CHARGE:0:fixed_amount" };
 
     it("builds anchored rows from filled drafts and carries the row note", () => {
         const result = buildCorrectionRequest(po, { [key.qty]: { value: "80", reason: "" }, [key.price]: { value: "", reason: "nego" }, [key.due]: { value: "2026-12-01", reason: "" }, [key.charge]: { value: "90", reason: "" } }, " Nego ulang ", 3);
@@ -110,7 +110,7 @@ describe("buildCorrectionRequest", () => {
         expect(result.body).toEqual({
             expected_version: 3, reason: "Nego ulang",
             corrections: [
-                { scope: "PO_ITEM", rm_slug: "rm-a", field: "ordered_qty", suggested_value: 80, reason: "nego" },
+                { scope: "PO_ITEM", po_item_slug: "poi-rm-a", field: "ordered_qty", suggested_value: 80, reason: "nego" },
                 { scope: "PAYMENT_TERM", sort_order: 0, field: "due_date", suggested_value: "2026-12-01", reason: null },
                 { scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 90, reason: null },
             ],
@@ -143,17 +143,17 @@ describe("buildCorrectionRequest", () => {
 
 describe("correctedAnchors", () => {
     it("lists anchors of active structured corrections only", () => {
-        const po = buildPurchaseOrder({ approvals: [{ submission_no: 1, decision: "CORRECTION_REQUESTED", corrections: [itemQty, termDue, chargeFixed, correction({ id: "l", is_legacy: true, field: null, anchor_rm_slug: null })] }] });
-        expect(correctedAnchors(po)).toEqual({ rmSlugs: ["rm-a"], termIndexes: [0], chargeIndexes: [0] });
-        expect(correctedAnchors({ ...po, status: "ORDERED" })).toEqual({ rmSlugs: [], termIndexes: [], chargeIndexes: [] });
+        const po = buildPurchaseOrder({ approvals: [{ submission_no: 1, decision: "CORRECTION_REQUESTED", corrections: [itemQty, termDue, chargeFixed, correction({ id: "l", is_legacy: true, field: null })] }] });
+        expect(correctedAnchors(po)).toEqual({ lineSlugs: ["poi-rm-a"], termIndexes: [0], chargeIndexes: [0] });
+        expect(correctedAnchors({ ...po, status: "ORDERED" })).toEqual({ lineSlugs: [], termIndexes: [], chargeIndexes: [] });
     });
 });
 
 describe("buildCorrectionRequest limits", () => {
-    const poWith = (count: number) => buildPurchaseOrder({ items: Array.from({ length: count }, (_, i) => ({ rmSlug: `rm-${i}`, qty: 10, price: 1000 })) });
+    const poWith = (count: number) => buildPurchaseOrder({ itemLines: Array.from({ length: count }, (_, i) => ({ slug: `poi-${i}`, qty: 10, price: 1000 })) });
     const draftsFor = (count: number) => Object.fromEntries(Array.from({ length: count }).flatMap((_, i) => [
-        [`PO_ITEM:rm-${i}:ordered_qty`, { value: "11", reason: "" }],
-        [`PO_ITEM:rm-${i}:unit_price`, { value: "999", reason: "" }],
+        [`PO_ITEM:poi-${i}:ordered_qty`, { value: "11", reason: "" }],
+        [`PO_ITEM:poi-${i}:unit_price`, { value: "999", reason: "" }],
     ]));
 
     it("accepts exactly 100 suggestions", () => {

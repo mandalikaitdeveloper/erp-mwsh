@@ -4,11 +4,13 @@ import { previewPurchaseOrderApproval } from "../../../modules/application/purch
 import { approveAndClearChoices as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { cancelPurchaseOrder, createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { payTermFixture } from "./payment/payment.fixture.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 
 const ACTOR = "po-payable@test.local";
-const RM_ID = "rm-po-payable-001";
+const fixture = poItemFixture("PAYB-");
+let rm: PoItemRef;
 const system: RequestUser = { id: "po-payable-system", role: "superadmin", perms: [], is_system: true, email: ACTOR };
 let supplierId = 0;
 let warehouseId = "";
@@ -26,11 +28,10 @@ async function cleanup() {
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });
-        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplierId } });
+        await fixture.cleanup();
         await prisma.supplier.delete({ where: { id: supplierId } });
         supplierId = 0;
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
     if (warehouseId) { await prisma.warehouse.deleteMany({ where: { id: warehouseId } }); warehouseId = ""; }
     await prisma.purchaseChargeCategory.deleteMany({ where: { slug: { in: ["payable-bea-masuk", "payable-ppn"] } } });
 }
@@ -39,8 +40,8 @@ beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: "PO-PAY-SUP", slug: "po-payable-supplier", name: "PO Payable Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
     supplierId = supplier.id;
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: "RM-PO-PAY-1", name: "RM Payable 1", is_others: false, updated_by: ACTOR } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true } });
+    rm = await fixture.createItem("PAYB-RM-1");
+    await fixture.linkSupplier(rm.id, supplierId, 1000);
     const warehouse = await prisma.warehouse.create({ data: { slug: `po-payable-wh-${Date.now()}`, name: "PO Payable WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
     thirdPartyId = (await prisma.purchaseChargeCategory.create({ data: { slug: "payable-bea-masuk", name: "Payable Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" } })).id;
@@ -53,7 +54,7 @@ afterEach(cleanup);
 async function submitted() {
     const draft = await createDraft({
         supplier_slug: "po-payable-supplier", po_date: poDate,
-        items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        items: [fixture.itemLine(rm, { ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] })],
         charges: [
             { label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: "payable-ppn" },
             { label: "Bea Masuk", charge_type: "FIXED", fixed_amount: 500, category_slug: "payable-bea-masuk" },
@@ -130,7 +131,7 @@ describe("supplier payable across the PO lifecycle", () => {
     test("fractional rate: Σ term IDR equals supplier payable IDR (per-part rounding)", async () => {
         const draft = await createDraft({
             supplier_slug: "po-payable-supplier", po_date: poDate, currency: "USD", exchange_rate: 1.5, exchange_rate_date: poDate,
-            items: [{ rm_slug: RM_ID, ordered_qty: 1, manual_qty: 1, unit_price: 1.01, allocations: [], override_reason: "Harga USD" }],
+            items: [fixture.itemLine(rm, { ordered_qty: 1, manual_qty: 1, unit_price: 1.01, allocations: [], override_reason: "Harga USD" })],
             charges: [{ label: "Admin", charge_type: "FIXED", fixed_amount: 0.01, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
             payment_terms: [{ percent_of_total: 50, due_date: new Date("2026-12-01T00:00:00.000Z") }, { percent_of_total: 50, due_date: new Date("2027-01-01T00:00:00.000Z") }],
         }, system, undefined, ACTOR);

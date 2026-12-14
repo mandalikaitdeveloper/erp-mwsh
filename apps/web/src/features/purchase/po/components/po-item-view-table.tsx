@@ -14,6 +14,8 @@ import { PO_LINES_PAGE_SIZE } from "../po.queries";
 import { usePurchaseOrderProdevSources } from "../use.po";
 import { formatPoNumberLabel } from "../po-number-label";
 import { getPurchaseOrderLineGroups } from "../po-line-groups";
+import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
+import { PoItemTypeChip } from "./po-item-type-chip";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 
@@ -96,19 +98,29 @@ export function PurchaseOrderItemViewTable({
                 cell: ({ row }) => isStart(row.original) ? <PurchaseOrderStatusBadge status={row.original.po.status} /> : null,
             },
             {
-                id: "rm",
-                header: "Material",
+                id: "sku",
+                header: "SKU",
+                cell: ({ row }) => <span className="font-mono text-xs font-bold text-foreground">{lineSku(row.original.line)}</span>,
+            },
+            {
+                id: "item_name",
+                header: "Nama",
                 cell: ({ row }) => (
                     <div className="flex min-w-40 flex-col">
-                        <span className="text-sm font-bold text-foreground">{row.original.line.rm.name}</span>
-                        <span className="text-[9px] text-muted-foreground">
-                            {[row.original.line.rm.code, row.original.line.rm.uom].filter(Boolean).join(" · ") || "—"}
-                        </span>
+                        <span className="text-sm font-bold text-foreground">{lineItemName(row.original.line)}<PoItemTypeChip type={row.original.line.item?.type} /></span>
                         <PurchaseOrderProdevNote projections={prodevSources.get(row.original.line.slug)} />
                     </div>
                 ),
             },
-            { id: "ordered_qty", header: "Pesan", cell: ({ row }) => qty(row.original.line.ordered_qty) },
+            { id: "unit", header: "Satuan", cell: ({ row }) => <span className="text-xs text-foreground">{lineUnitName(row.original.line)}</span> },
+            {
+                id: "ordered_qty",
+                header: "Pesan",
+                cell: ({ row }) => {
+                    const equivalent = itemUnitEquivalent(row.original.line);
+                    return <>{qty(row.original.line.ordered_qty)}{equivalent && <span className="block text-right text-[10px] text-muted-foreground">{equivalent}</span>}</>;
+                },
+            },
             { id: "net_received_qty", header: "Diterima", cell: ({ row }) => qty(row.original.line.net_received_qty) },
             { id: "missing_qty", header: "Qty Kurang", cell: ({ row }) => qty(row.original.line.missing_qty) },
             { id: "cancelled_qty", header: "Dibatalkan", cell: ({ row }) => qty(row.original.line.cancelled_qty) },

@@ -75,7 +75,7 @@ const DocumentSchema = z.object({
 export type DocField = { name: string; type: string; required: boolean; description?: string; enumValues?: string[] };
 export type DocParam = { name: string; in: "query" | "path"; type: string; required: boolean; description?: string; constraints: string };
 export type DocResponse = { status: string; description: string };
-// page = { items, next_cursor, server_time }; object = one record in data (a detail such as one purchase order).
+// page = { items, next_cursor, server_time }; object = one record in data (a detail such as one warehouse).
 export type DocResponseKind = "page" | "object";
 export type DocEndpoint = {
     method: "GET"; path: string; operationId: string; summary: string; tag: string;

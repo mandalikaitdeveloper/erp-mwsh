@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
-import { ResponsePurchaseOrderSchema as PreDiscountResponseSchema } from "@erp/shared/purchase/po/compat-pre-discount/po.schema.frozen";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
@@ -51,24 +50,8 @@ describe("AC13 / AC25: detail", () => {
         expect(detail.charges?.map((charge) => [charge.treatment, charge.amount])).toEqual([["DISCOUNT", 100_000], ["LANDED_COST", 50_000]]);
     });
 
-    test("AC25: a PO without a discount row has no charge_discount and passes the frozen pre-discount schema", async () => {
-        const draft = await fx.create({ charges: [fx.thirdParty(50_000)] });
-
-        const detailRes = await send(readToken, "GET", `/${draft.slug}`);
-        const listRes = await send(readToken, "GET", `/?supplier_slug=${encodeURIComponent(fx.run)}&scope=draft`);
-
-        expect([detailRes.status, listRes.status]).toEqual([200, 200]);
-        const detail = ((await detailRes.json()) as Envelope).data as Record<string, unknown>;
-        expect("charge_discount" in detail).toBe(false);
-        expect(JSON.stringify(detail)).not.toContain("DISCOUNT");
-        expect(PreDiscountResponseSchema.safeParse(detail).success).toBe(true);
-        const list = ((await listRes.json()) as Envelope).data as { items: Array<Record<string, unknown>> };
-        expect(list.items.length).toBeGreaterThan(0);
-        for (const row of list.items) {
-            expect("charge_discount" in row).toBe(false);
-            expect(PreDiscountResponseSchema.safeParse(row).success).toBe(true);
-        }
-    });
+    // AC25 case (a PO without a discount row passes the frozen pre-discount schema):
+    // Retired by S4-1 BR18/H06: PO responses drop the rm object; the web reloads after deploy (flow.md Rollout)
 });
 
 describe("AC5: 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL on each draft writer route", () => {

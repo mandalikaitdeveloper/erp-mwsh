@@ -29,11 +29,14 @@ export type WorkOrderAllocationPayload = {
 
 export type PurchaseOrderItemPayload = {
     slug: string;
-    rm_slug: string;
-    rm_code: string | null;
-    rm_name: string;
-    rm_uom: string | null;
-    rm_paired_fg: { code: string; name: string } | null;
+    // S4-1 (BR18, T34): the item fields of an item line; the detail shows no old row (BR3), so no RM field.
+    item: { id: string; sku: string; name: string; type: "FG" | "RM" };
+    unit: { id: number; name: string };
+    item_unit_ratio: { n: string; d: string };
+    item_unit: { id: number; name: string };
+    item_unit_qty: Prisma.Decimal;
+    // BR24: true after the first shipment or receipt of the item line.
+    unit_locked: boolean;
     ordered_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     manual_qty: Prisma.Decimal;
@@ -137,7 +140,7 @@ export type PurchaseOrderDetailPayload = {
         cancel_note: string | null; cancelled_by: string | null; cancelled_at: Date | null;
         legacy_term: { sort_order: number } | null;
     }>;
-    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: { include: { anchor_rm: { select: { slug: true; barcode: true; name: true } } } } } }>[];
+    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: true } }>[];
 };
 
 export type TimelinePayload = Array<{
@@ -155,20 +158,38 @@ type CorrectionWithAnchor = PurchaseOrderDetailPayload["approvals"][number]["cor
 // Prisma's JsonValue and Zod's JSON type differ structurally; validate instead of casting.
 const CorrectionJsonSchema = z.json().nullable();
 
+// The line of an item correction is `target_id`, the PO line slug (BR21). It carries no RM anchor (BR18, N8).
+const correctionLineSlug = (correction: CorrectionWithAnchor): string | null =>
+    correction.scope === "PO_ITEM" ? correction.target_id : null;
+
 // Legacy rows (free text, orphan target_id, field outside the enum) stay readable but carry no anchor.
-const mapApprovalCorrection = (correction: CorrectionWithAnchor): ResponsePurchaseApprovalCorrectionDTO => {
+const mapApprovalCorrection = (
+    correction: CorrectionWithAnchor,
+    lines: ReadonlyMap<string, PurchaseOrderItemPayload>,
+): ResponsePurchaseApprovalCorrectionDTO => {
     const parsedField = PurchaseApprovalCorrectionFieldEnumSchema.safeParse(correction.field);
     const field = parsedField.success ? parsedField.data : null;
-    const isLegacy = field === null || (correction.anchor_rm_id === null && correction.anchor_sort_order === null);
+    const lineSlug = correctionLineSlug(correction);
+    const isLegacy = field === null || (lineSlug === null && correction.anchor_sort_order === null);
+    const line = lineSlug === null ? undefined : lines.get(lineSlug);
     const anchorLabel = isLegacy ? null
-        : correction.anchor_rm ? [correction.anchor_rm.barcode, correction.anchor_rm.name].filter(Boolean).join(" · ")
+        : lineSlug !== null ? (line ? `${line.item.sku} · ${line.item.name}` : null)
         : correction.scope === "PAYMENT_TERM" ? `Termin #${(correction.anchor_sort_order ?? 0) + 1}`
         : `Biaya #${(correction.anchor_sort_order ?? 0) + 1}`;
     return {
         id: correction.id,
         scope: correction.scope,
         field: isLegacy ? null : field,
-        anchor_rm_slug: correction.anchor_rm?.slug ?? null,
+        // BR21, BR18 (AC19): an item correction names its line and shows the item fields of that line.
+        ...(isLegacy || lineSlug === null ? {} : { anchor_po_item_slug: lineSlug }),
+        // A correction whose line a later draft save removed has no line and no item fields.
+        ...(line === undefined ? {} : {
+            item: line.item,
+            unit: line.unit,
+            item_unit_ratio: line.item_unit_ratio,
+            item_unit: line.item_unit,
+            item_unit_qty: toNumber(line.item_unit_qty),
+        }),
         anchor_sort_order: correction.anchor_sort_order,
         anchor_label: anchorLabel,
         previous_value: CorrectionJsonSchema.parse(correction.previous_value),
@@ -208,6 +229,7 @@ export function mapPurchaseOrderDetail(
         zero,
     );
     const chargeDiscount = chargeDiscountFromRows(payload.charges);
+    const linesBySlug = new Map(payload.items.map((item) => [item.slug, item] as const));
     const raw = {
         slug: payload.po.slug,
         po_number: payload.po.po_number,
@@ -242,13 +264,12 @@ export function mapPurchaseOrderDetail(
         updated_at: payload.po.updated_at,
         items: payload.items.map((item) => ({
             slug: item.slug,
-            rm: {
-                slug: item.rm_slug,
-                code: item.rm_code,
-                name: item.rm_name,
-                uom: item.rm_uom,
-                paired_fg: item.rm_paired_fg,
-            },
+            item: item.item,
+            unit: item.unit,
+            item_unit_ratio: item.item_unit_ratio,
+            item_unit: item.item_unit,
+            item_unit_qty: toNumber(item.item_unit_qty),
+            unit_locked: item.unit_locked,
             ordered_qty: toNumber(item.ordered_qty),
             net_received_qty: toNumber(item.net_received_qty),
             missing_qty: toNumber(item.missing_qty),
@@ -344,7 +365,7 @@ export function mapPurchaseOrderDetail(
             decided_at: toDate(approval.decided_at),
             reason: approval.reason,
             created_at: approval.created_at,
-            corrections: approval.corrections.map(mapApprovalCorrection),
+            corrections: approval.corrections.map((correction) => mapApprovalCorrection(correction, linesBySlug)),
         })),
         pending_submission: payload.approvals.find((approval) => approval.decision === "PENDING")
             ? (() => {

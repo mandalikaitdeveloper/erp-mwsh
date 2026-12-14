@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { ApiClientError } from "@/lib/api";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, rmLineSeed } from "../fixtures";
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = ResizeObserverMock;
@@ -22,6 +22,7 @@ const setAtomMock = vi.fn();
 vi.mock("@/features/purchase/po/po.service", () => ({
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     createDraft: vi.fn(),
+    itemOptions: vi.fn().mockResolvedValue({ items: [] }),
     detail: (...args: unknown[]) => detailMock(...args),
     listSupplierOptions: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }),
 }));
@@ -46,7 +47,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 // Two lines; the detail lists B first and A second (AC35). Line A has a Work Order allocation.
-const base = buildPurchaseOrder({ items: [{ rmSlug: "rm-b", qty: 10, price: 5 }, { rmSlug: "rm-a", qty: 80, price: 5 }] });
+const base = buildPurchaseOrder({ itemLines: [rmLineSeed("rm-b", 10, 5), rmLineSeed("rm-a", 80, 5)] });
 const withAllocation = (): ResponsePurchaseOrderDTO => ({
     ...base,
     destination_warehouse: { slug: "wh-rm", name: "Gudang RM" },
@@ -141,7 +142,7 @@ describe("slug error mapping through the real hook (AC35, BR11)", () => {
             { slug: "bea-masuk", name: "Bea masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" },
         ], total: 2, page: 1, take: 500, query: {} });
         const po = buildPurchaseOrder({
-            items: [{ rmSlug: "rm-a", qty: 100, price: 10_000 }],
+            itemLines: [rmLineSeed("rm-a", 100, 10_000)],
             payment_terms: [{ percent_of_total: 100, due_date: "2026-12-01" }],
             charges: [
                 { label: "Diskon", charge_type: "FIXED", percent_value: null, amount: 100_000, category: { slug: "diskon", name: "Diskon" }, treatment: "DISCOUNT" },

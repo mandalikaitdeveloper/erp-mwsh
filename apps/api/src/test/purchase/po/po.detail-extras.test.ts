@@ -13,7 +13,8 @@ import type { RequestUser } from "../../../types/index.js";
 import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "./po-gate.fixture.js";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T9: the detail read path of the new response fields (N3): item_extras with wo_open_qty (AC28, D09),
 // completeness_missing, amend_choice_changes (AC34), manual_reason kept by the candidate rebuild
@@ -25,7 +26,8 @@ const SLUG = `pdx-${RUN}`;
 const ACTOR = "pdx@test.local";
 // A seeded approver (setup.ts LEGACY_PO_APPROVER_EMAILS) passes the Position hierarchy.
 const APPROVER = "approver@test.local";
-const RM_IDS = [0, 1, 2].map((index) => `rm-pdx-${RUN}-${index}`);
+const fixture = poItemFixture(`PDX${RUN}-`);
+const RM_ITEMS: PoItemRef[] = [];
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
 // CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
 const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
@@ -53,10 +55,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: RM_IDS } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: RM_IDS } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: RM_IDS } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: RM_IDS } } });
+    await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: CODE } });
     await prisma.warehouse.deleteMany({ where: { slug: SLUG } });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, APPROVER] } } });
@@ -78,11 +77,12 @@ beforeEach(async () => {
     workOrderIds.length = 0;
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: SLUG, name: `PDX ${RUN}`, source: "LOCAL", currency: "IDR" } });
     supplierId = supplier.id;
-    for (const rmId of RM_IDS) {
-        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-        const wo = await prisma.rMWorkOrder.create({ data: { rm_id: rmId, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
-        await releaseUnitsOf([wo.id]);
+    RM_ITEMS.length = 0;
+    for (const index of [0, 1, 2]) {
+        const item = await fixture.createItem(`PDX${RUN}-${index}`);
+        RM_ITEMS.push(item);
+        await fixture.linkSupplier(item.id, supplier.id, 1000);
+        const wo = await fixture.createWorkOrder(item.id, BUSINESS_MONTH, BUSINESS_YEAR, 100);
         workOrderIds.push(wo.id);
     }
     await prisma.warehouse.create({ data: { slug: SLUG, name: `PDX ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
@@ -92,7 +92,7 @@ afterAll(async () => { setSystemTime(); await cleanup(); });
 
 const nextMonth = () => new Date(`${addPeriodMonths(BUSINESS_PERIOD, 1)}-15T00:00:00.000Z`);
 const woLine = (index: number, qty: number, extra: Record<string, unknown> = {}) => ({
-    rm_slug: RM_IDS[index]!, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
+    item_id: RM_ITEMS[index]!.id, unit_id: RM_ITEMS[index]!.unitId, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
     allocations: [{ work_order_id: workOrderIds[index]!, allocated_qty: qty }], ...extra,
 });
 const draftOf = (lines: ReturnType<typeof woLine>[], poDate = FIXED_NOW) =>
@@ -114,8 +114,9 @@ async function legacyAllocatingDraft(index: number, qty: number, poDate: Date): 
     });
     const item = await prisma.purchaseOrderItem.create({
         data: {
-            slug: `${po.slug}-item`, po_id: po.id, rm_id: RM_IDS[index]!,
-            rm_name_snapshot: RM_IDS[index]!, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
+            slug: `${po.slug}-item`, po_id: po.id, item_id: RM_ITEMS[index]!.id, item_type: "RM",
+            unit_id: RM_ITEMS[index]!.unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+            rm_code_snapshot: RM_ITEMS[index]!.sku, rm_name_snapshot: RM_ITEMS[index]!.sku, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
         },
     });
     await prisma.pOWorkOrderAllocation.create({
@@ -212,13 +213,13 @@ describe("AC30: the candidate add-to-draft rebuild keeps manual_reason", () => {
         const draft = await draftOf([woLine(0, 80, { manual_qty: 0, manual_reason: "Sisa stok gudang" })]);
         const wo = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrderIds[1]! } });
 
-        await addToDraft("LOCAL", RM_IDS[1]!, {
+        await addToDraft("LOCAL", RM_ITEMS[1]!.id, {
             supplier_slug: SLUG, qty: 10, unit_price: 1000, currency: "IDR",
             work_order_id: wo.id, expected_work_order_version: wo.version, month: wo.month, year: wo.year, idempotency_key: randomUUID(),
         }, system, ACTOR);
 
         const response = await detail(draft.slug, system);
-        const kept = response.items?.find((item) => item.rm.slug === RM_IDS[0]);
+        const kept = response.items?.find((item) => item.item?.sku === RM_ITEMS[0]?.sku);
         expect(response.items).toHaveLength(2);
         expect(response.item_extras?.[kept?.slug ?? ""]?.manual_reason).toBe("Sisa stok gudang");
     });

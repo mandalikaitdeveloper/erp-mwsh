@@ -9,7 +9,10 @@ import { buildPurchaseOrderNumber, parsePurchaseOrderNumber, purchaseOrderNumber
 
 // Hotfix 2026-11-04: `qty` is the new ordered quantity as typed; `minQty` is the server floor.
 export type AmendLine = {
-    slug: string; label: string; uom: string | null; effectiveQty: number; initialPrice: number; price: string; syncMasterPrice: boolean;
+    // `label` is "SKU name" (BR18). The line unit (BR6): `unitId` is the chosen unit, `initialUnitId` the stored one.
+    // `unitLocked` is true after the first shipment or receipt: the unit cannot change (BR24).
+    itemId: string | null; sku: string | null; unitId: number; initialUnitId: number; unitName: string; itemUnitId: number | null; unitLocked: boolean;
+    slug: string; label: string; effectiveQty: number; initialPrice: number; price: string; syncMasterPrice: boolean;
     cancelledQty: number; initialQty: number; qty: string; minQty: number;
 };
 export type AmendState = {
@@ -84,7 +87,9 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
         currency: po.currency,
         exchangeRate: String(po.exchange_rate),
         lines: (po.items ?? []).map((item) => ({
-            slug: item.slug, label: `${item.rm.code ?? ""} ${item.rm.name}`.trim(), uom: item.rm.uom,
+            slug: item.slug, label: item.item ? `${item.item.sku} ${item.item.name}`.trim() : item.slug,
+            itemId: item.item?.id ?? null, sku: item.item?.sku ?? null, unitId: item.unit?.id ?? 0, initialUnitId: item.unit?.id ?? 0,
+            unitName: item.unit?.name ?? "", itemUnitId: item.item_unit?.id ?? null, unitLocked: item.unit_locked ?? false,
             effectiveQty: item.ordered_qty - item.cancelled_qty, initialPrice: item.unit_price, price: String(item.unit_price), syncMasterPrice: false,
             cancelledQty: item.cancelled_qty, initialQty: item.ordered_qty, qty: String(item.ordered_qty), minQty: amendLineMinQty(item),
         })),
@@ -139,7 +144,7 @@ export function snapshotFromState(state: AmendState, exchangeRateHistoryId: stri
         currency: state.currency,
         exchangeRate: state.currency === "IDR" ? 1 : Number(state.exchangeRate),
         exchangeRateHistoryId,
-        items: state.lines.map((line) => ({ slug: line.slug, unitPrice: Number(line.price), orderedQty: Number(line.qty), syncMasterPrice: line.syncMasterPrice })),
+        items: state.lines.map((line) => ({ slug: line.slug, unitPrice: Number(line.price), orderedQty: Number(line.qty), syncMasterPrice: line.syncMasterPrice, unitId: line.unitId, initialUnitId: line.initialUnitId })),
         charges: chargesFromState(state.charges),
         terms: state.terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: term.due_date })),
         flags: state.flags,
@@ -152,7 +157,7 @@ export function amendSnapshotId(input: { currencyChanged: boolean; targetCurrenc
     return input.targetCurrency === "IDR" ? null : input.ratesId;
 }
 
-const RENDERED_FIELD = /^(reason|po_date|expected_delivery_date|po_number_change(?:\.sequence)?|items\.\d+\.(item_slug|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
+const RENDERED_FIELD = /^(reason|po_date|expected_delivery_date|po_number_change(?:\.sequence)?|items\.\d+\.(item_slug|unit_id|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
 
 // Only paths the drawer renders become field errors; everything else must surface as a global message.
 // The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.

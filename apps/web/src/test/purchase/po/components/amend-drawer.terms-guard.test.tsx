@@ -28,7 +28,7 @@ vi.mock("jotai", async () => {
 });
 
 import { AmendDrawer } from "@/features/purchase/po/components/actions/amend-drawer";
-import { WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
+import { SHR10_ROLL_LINE_FIELDS, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -53,7 +53,7 @@ const poWithPaidTerm = (paid: number): ResponsePurchaseOrderDTO => ResponsePurch
     created_at: "2026-08-11T00:00:00.000Z", updated_at: "2026-08-11T00:00:00.000Z",
     item_count: 1, ordered_qty: 0, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
     items: [{
-        slug: "item-1", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "item-1", ...SHR10_ROLL_LINE_FIELDS,
         ordered_qty: 10, net_received_qty: 5, missing_qty: 0, cancelled_qty: 0, open_qty: 5, manual_qty: 10,
         unit_price: 100, unit_price_idr: 100, line_total: 1000, line_total_idr: 1000,
         qc: { active_incoming_qty: 1, received_qc_qty: 5, count_adjustment_qty: 0, in_qc_qty: 0, supplier_received_qty: 5, legacy_settled_missing_qty: 0, supplier_open_qty: 5 },
@@ -67,7 +67,7 @@ const poWithPaidTerm = (paid: number): ResponsePurchaseOrderDTO => ResponsePurch
 });
 
 const lowerQuantity = () => {
-    fireEvent.change(screen.getByLabelText("Qty pesan RM-A RM A"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Qty pesan SHR-10 Sachet Shrink 10"), { target: { value: "6" } });
     fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Kurangi" } });
 };
 
@@ -156,7 +156,7 @@ describe("AmendDrawer payment terms guard", () => {
         // The live message and the save-attempt message are two alerts.
         await waitFor(() => expect(screen.getAllByText(LOW_PAYABLE).length).toBeGreaterThan(0));
         expect(amendMock).not.toHaveBeenCalled();
-        fireEvent.change(screen.getByLabelText("Qty pesan RM-A RM A"), { target: { value: "9" } });
+        fireEvent.change(screen.getByLabelText("Qty pesan SHR-10 Sachet Shrink 10"), { target: { value: "9" } });
         expect(document.body.textContent).not.toContain(LOW_PAYABLE);
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));

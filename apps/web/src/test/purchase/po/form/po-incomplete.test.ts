@@ -38,7 +38,7 @@ describe("buildSubmitChecklist (AC10)", () => {
     });
 
     test("marks a row missing from its gate keys, including every item key", () => {
-        const rows = buildSubmitChecklist(["expected_delivery_date", "vat", "items[poi-a].rm", "supplier"]);
+        const rows = buildSubmitChecklist(["expected_delivery_date", "vat", "items[poi-a].item", "supplier"]);
         const byLabel = Object.fromEntries(rows.map((row) => [row.label, row.done]));
         expect(byLabel).toEqual({
             "Supplier dan item": false,
@@ -68,7 +68,9 @@ describe("incompleteKeyToFormPath (AC35)", () => {
     test("finds the row by item slug, not by position", () => {
         expect(incompleteKeyToFormPath("items[poi-a].manual_reason", items)).toBe("items.1.manual_reason");
         expect(incompleteKeyToFormPath("items[poi-b].override_reason", items)).toBe("items.0.override_reason");
-        expect(incompleteKeyToFormPath("items[poi-a].rm", items)).toBe("items.1.rm_slug");
+        // The gate key ends in `.item` (completeness.utils.ts, T34); the form field is the item picker `item_id` (BR18).
+        expect(incompleteKeyToFormPath("items[poi-a].item", items)).toBe("items.1.item_id");
+        expect(incompleteKeyToFormPath("items[poi-a].rm", items)).toBeNull();
     });
 
     test("an item slug that is not in the form maps to nothing", () => {
@@ -95,6 +97,7 @@ describe("incompleteKeyToFormPath (AC35)", () => {
 describe("incompleteKeyMessage", () => {
     test("is Indonesian and names the missing thing", () => {
         expect(incompleteKeyMessage("items[poi-a].manual_reason")).toBe("Catatan qty beda WO wajib diisi");
+        expect(incompleteKeyMessage("items[poi-a].item")).toBe("Item tidak aktif atau sudah dihapus");
         expect(incompleteKeyMessage("vat")).toBe("Pilih biaya PPN atau aktifkan Non-PPN");
         expect(incompleteKeyMessage("charges")).toBe("Tambah biaya atau aktifkan Tanpa biaya tambahan");
         expect(incompleteKeyMessage("something_new")).toBe("Data PO belum lengkap");

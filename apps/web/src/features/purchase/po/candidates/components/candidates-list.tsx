@@ -17,7 +17,7 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { CANDIDATE_RATE_ESTIMATE_NOTE, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
 import { candidateRowKey } from "../candidates.bulk";
-import { candidateRowSourceLabel, isNonGeneralBucket, sourcedRmSlugs } from "../candidates.source";
+import { candidateRowSourceLabel, candidateUnitName, isNonGeneralBucket, sourcedItemIds } from "../candidates.source";
 import { useDraftBulkApprove } from "../use.candidates";
 import { BulkApproveDialog } from "./bulk-approve-dialog";
 import { workOrderAddBlockedReason } from "../candidates-units";
@@ -77,7 +77,7 @@ export function RmCandidatesList({
     // Discontinue Work Order in the same month, so the RM slug picks the wrong one.
     const [selectedWorkOrderId, setSelectedWorkOrderId] = useState<number | null>(null);
     const selectedCandidate = selectedWorkOrderId === null ? null : candidates.find((row) => row.work_order_id === selectedWorkOrderId) ?? null;
-    const sourcedRms = useMemo(() => sourcedRmSlugs(candidates), [candidates]);
+    const sourcedItems = useMemo(() => sourcedItemIds(candidates), [candidates]);
     // Only foreign-currency buckets need the rate snapshot for the IDR approximation.
     // Locked rows carry their own snapshot; the live rate is fetched only when an unlocked foreign row needs it.
     const needsLiveRate = candidatesNeedLiveRate(candidates);
@@ -92,7 +92,7 @@ export function RmCandidatesList({
         const q = search.trim().toLowerCase();
         return candidates.filter((row) =>
             (status === "ALL" || row.work_order_status === status)
-            && (q === "" || [row.rm_name, row.rm_code ?? "", row.supplier_name].some((v) => v.toLowerCase().includes(q))),
+            && (q === "" || [row.item?.name ?? "", row.item?.sku ?? "", row.supplier_name].some((v) => v.toLowerCase().includes(q))),
         );
     }, [candidates, search, status]);
     // Totals follow the filter so a narrowed list (e.g. one supplier) shows its own estimate.
@@ -120,8 +120,8 @@ export function RmCandidatesList({
     const approvalViewKey = JSON.stringify(selectionQuery);
     const approval = useDraftBulkApprove({ rows: selectedRows, category: scope, viewKey: approvalViewKey, onApproved: dropApproved });
     const columns = useMemo(
-        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedWorkOrderId, sourcedRms, approvalFailures: approval.failures }),
-        [rateSnapshot, showDetail, sourcedRms, approval.failures],
+        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedWorkOrderId, sourcedItems, approvalFailures: approval.failures }),
+        [rateSnapshot, showDetail, sourcedItems, approval.failures],
     );
 
     if (!has(readPerm)) return null;
@@ -159,7 +159,7 @@ export function RmCandidatesList({
                                         <Search className="h-4 w-4 text-muted-foreground" />
                                     </InputGroupAddon>
                                     <InputGroupInput
-                                        placeholder="Cari bahan baku, barcode, atau supplier..."
+                                        placeholder="Cari SKU, nama item, atau supplier..."
                                         aria-label="Cari kebutuhan dari WO"
                                         value={search}
                                         className="h-full text-xs font-medium"
@@ -256,7 +256,7 @@ export function RmCandidatesList({
             </Card>
             <RmSupplierCompareDialog
                 scope={scope}
-                rmSlug={selectedCandidate?.rm_slug ?? null}
+                itemId={selectedCandidate?.item?.id ?? null}
                 defaultQty={selectedCandidate?.remaining_qty ?? selectedCandidate?.work_order_quantity ?? selectedCandidate?.approved_qty ?? 0}
                 workOrderId={selectedCandidate?.work_order_id}
                 workOrderVersion={selectedCandidate?.work_order_version}
@@ -267,8 +267,9 @@ export function RmCandidatesList({
                 correction={selectedCandidate?.correction ?? null}
                 // A Prodev or Discontinue bucket has no candidate correction (BR21, BR11).
                 canCorrect={selectedCandidate === null || !isNonGeneralBucket(selectedCandidate)}
-                sourceLabel={selectedCandidate ? candidateRowSourceLabel(selectedCandidate, sourcedRms) : null}
-                uom={selectedCandidate?.uom}
+                sourceLabel={selectedCandidate ? candidateRowSourceLabel(selectedCandidate, sourcedItems) : null}
+                uom={selectedCandidate ? candidateUnitName(selectedCandidate) : undefined}
+                itemSku={selectedCandidate?.item?.sku}
                 month={selectedCandidate?.month}
                 year={selectedCandidate?.year}
                 createPerm={createPerm}

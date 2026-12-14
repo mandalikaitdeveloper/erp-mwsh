@@ -4,6 +4,9 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { getDefaultStore } from "jotai";
+import { itemIdOf } from "../item-fixtures";
+
+const ITEM_ID = itemIdOf("rm-a");
 
 vi.mock("@/lib/api", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -25,7 +28,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 const draft = { id: 7, version: 1, status: "DRAFT" as const, quantity: 120 };
 const renderPanel = (props: Partial<Parameters<typeof CandidateWorkOrderPanel>[0]> = {}) => render(
-    <CandidateWorkOrderPanel scope="LOCAL" rmSlug="rm-a" month={8} year={2026} workOrder={draft} correction={null} uom="KG" {...props} />,
+    <CandidateWorkOrderPanel scope="LOCAL" itemId={ITEM_ID} month={8} year={2026} workOrder={draft} correction={null} uom="KG" {...props} />,
     { wrapper },
 );
 
@@ -96,7 +99,7 @@ describe("CandidateWorkOrderPanel", () => {
         renderPanel();
         fireEvent.click(screen.getByRole("button", { name: /Setujui WO/ }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/candidates/general/local/rm-a/work-order/approve",
+            `/purchase/po/candidates/general/local/${ITEM_ID}/work-order/approve`,
             expect.objectContaining({ method: "POST", json: { work_order_id: 7, expected_version: 1, month: 8, year: 2026 } }),
         ));
     });
@@ -118,7 +121,7 @@ describe("CandidateWorkOrderPanel", () => {
         fireEvent.change(screen.getByLabelText(/Catatan/), { target: { value: "Buffer" } });
         fireEvent.click(screen.getByRole("button", { name: /Simpan koreksi/ }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/candidates/general/local/rm-a/correction",
+            `/purchase/po/candidates/general/local/${ITEM_ID}/correction`,
             expect.objectContaining({ method: "PUT", json: { month: 8, year: 2026, quantity: 140, reason: "Buffer", expected_version: 1 } }),
         ));
 
@@ -131,11 +134,13 @@ describe("CandidateWorkOrderPanel", () => {
         expect(apiFetchMock).not.toHaveBeenCalled();
         const dialog = await screen.findByRole("dialog");
         expect(dialog.textContent).toMatch(/tidak bisa dibatalkan/i);
+        expect(dialog.textContent).toContain("akan dihapus dari Rekomendasi.");
+        expect(dialog.textContent).not.toContain("rekomendasi RM");
 
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "Correction berubah"));
         fireEvent.click(screen.getByRole("button", { name: /^Hapus$/ }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/candidates/general/local/rm-a/correction",
+            `/purchase/po/candidates/general/local/${ITEM_ID}/correction`,
             expect.objectContaining({ method: "DELETE", json: { month: 8, year: 2026, expected_version: 1 } }),
         ));
         await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toMatch(/Muat ulang Kebutuhan dari WO/));

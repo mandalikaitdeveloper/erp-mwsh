@@ -19,6 +19,7 @@ import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: vi.fn() }));
 const apiFetchMock = vi.mocked(apiFetch);
+const ITEM_ID = "3f2b8a10-6c1d-4e55-9a7b-0d4c2e1f8a90";
 // Each test queues its own responses; a leftover queued value must not leak into the next test.
 beforeEach(() => apiFetchMock.mockReset());
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -29,17 +30,17 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 describe("category-scoped candidate hooks", () => {
     test("supplier comparison uses the exact category endpoint", async () => {
-        apiFetchMock.mockResolvedValueOnce({ rm_slug: "rm-a", rm_code: null, rm_name: "RM A", uom: "KG", suppliers: [] });
-        const { result } = renderHook(() => useRmCandidateSuppliers("IMPORT", "rm-a"), { wrapper });
+        apiFetchMock.mockResolvedValueOnce({ item: { id: ITEM_ID, sku: "SKU-A", name: "Item A", type: "RM" }, item_unit: { id: 4, name: "KG" }, suppliers: [] });
+        const { result } = renderHook(() => useRmCandidateSuppliers("IMPORT", ITEM_ID), { wrapper });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/import/rm-a/suppliers");
+        expect(apiFetchMock).toHaveBeenCalledWith(`/purchase/po/candidates/general/import/${ITEM_ID}/suppliers`);
     });
 
     test("add-to-draft keeps existing PO and candidate cache roots", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
         const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper });
         result.current.mutate({
-            rmSlug: "rm-a",
+            itemId: ITEM_ID,
             body: {
                 supplier_slug: "sup-a",
                 qty: 1,
@@ -53,7 +54,7 @@ describe("category-scoped candidate hooks", () => {
         });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/candidates/fragrance/rm-a/add-to-draft",
+            `/purchase/po/candidates/fragrance/${ITEM_ID}/add-to-draft`,
             expect.objectContaining({ method: "POST", json: expect.objectContaining({ idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/) }) }),
         );
     });
@@ -63,10 +64,10 @@ describe("category-scoped candidate hooks", () => {
         apiFetchMock.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" }).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
         const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper });
         const keyOf = (call: number) => (apiFetchMock.mock.calls[call]?.[1] as { json: { idempotency_key: string } }).json.idempotency_key;
-        await result.current.mutateAsync({ rmSlug: "rm-a", body }).catch(() => undefined);
-        await result.current.mutateAsync({ rmSlug: "rm-a", body });
+        await result.current.mutateAsync({ itemId: ITEM_ID, body }).catch(() => undefined);
+        await result.current.mutateAsync({ itemId: ITEM_ID, body });
         expect(keyOf(1)).toBe(keyOf(0));
-        await result.current.mutateAsync({ rmSlug: "rm-a", body });
+        await result.current.mutateAsync({ itemId: ITEM_ID, body });
         expect(keyOf(2)).not.toBe(keyOf(1));
     });
 });
@@ -76,7 +77,7 @@ describe("add-to-draft conflicts refresh what the buyer confirmed against", () =
     const seeded = () => {
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         qc.setQueryData(candidatesKeys.list("FRAGRANCE", { month: 8, year: 2026 }), { items: [] });
-        qc.setQueryData(candidatesKeys.suppliers("FRAGRANCE", "rm-a"), { suppliers: [] });
+        qc.setQueryData(candidatesKeys.suppliers("FRAGRANCE", ITEM_ID), { suppliers: [] });
         qc.setQueryData(purchasePoKeys.list({}), { items: [] });
         const client = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
         return { qc, client };
@@ -89,9 +90,9 @@ describe("add-to-draft conflicts refresh what the buyer confirmed against", () =
         const { qc, client } = seeded();
         apiFetchMock.mockRejectedValueOnce(error);
         const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper: client });
-        await result.current.mutateAsync({ rmSlug: "rm-a", body }).catch(() => undefined);
+        await result.current.mutateAsync({ itemId: ITEM_ID, body }).catch(() => undefined);
         await waitFor(() => expect(qc.getQueryState(candidatesKeys.list("FRAGRANCE", { month: 8, year: 2026 }))?.isInvalidated).toBe(true));
-        expect(qc.getQueryState(candidatesKeys.suppliers("FRAGRANCE", "rm-a"))?.isInvalidated).toBe(true);
+        expect(qc.getQueryState(candidatesKeys.suppliers("FRAGRANCE", ITEM_ID))?.isInvalidated).toBe(true);
         expect(qc.getQueryState(purchasePoKeys.list({}))?.isInvalidated).toBe(false);
     });
 
@@ -99,9 +100,9 @@ describe("add-to-draft conflicts refresh what the buyer confirmed against", () =
         const { qc, client } = seeded();
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal")).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
         const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper: client });
-        await result.current.mutateAsync({ rmSlug: "rm-a", body }).catch(() => undefined);
+        await result.current.mutateAsync({ itemId: ITEM_ID, body }).catch(() => undefined);
         expect(qc.getQueryState(candidatesKeys.list("FRAGRANCE", { month: 8, year: 2026 }))?.isInvalidated).toBe(false);
-        await result.current.mutateAsync({ rmSlug: "rm-a", body });
+        await result.current.mutateAsync({ itemId: ITEM_ID, body });
         const keyOf = (call: number) => (apiFetchMock.mock.calls[call]?.[1] as { json: { idempotency_key: string } }).json.idempotency_key;
         expect(keyOf(1)).toBe(keyOf(0));
     });
@@ -120,8 +121,8 @@ describe("candidate Work Order approval and correction hooks", () => {
         apiFetchMock.mockResolvedValueOnce({ id: 1, version: 2, status: "APPROVED", quantity: 10, approved_by: "a@b.c", approved_at: null });
         const { qc, qcWrapper } = seededClient();
         const { result } = renderHook(() => useActionApproveCandidateWorkOrder("LOCAL"), { wrapper: qcWrapper });
-        await result.current.mutateAsync({ rmSlug: "rm-a", body: { work_order_id: 1, expected_version: 1, month: 8, year: 2026 } });
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/rm-a/work-order/approve", expect.objectContaining({ method: "POST" }));
+        await result.current.mutateAsync({ itemId: ITEM_ID, body: { work_order_id: 1, expected_version: 1, month: 8, year: 2026 } });
+        expect(apiFetchMock).toHaveBeenCalledWith(`/purchase/po/candidates/general/local/${ITEM_ID}/work-order/approve`, expect.objectContaining({ method: "POST" }));
         await waitFor(() => {
             expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(true);
             expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(true);
@@ -132,8 +133,8 @@ describe("candidate Work Order approval and correction hooks", () => {
         apiFetchMock.mockResolvedValueOnce({ quantity: 12, reason: null, version: 1, updated_by: "a@b.c", updated_at: null });
         const { qc, qcWrapper } = seededClient();
         const { result } = renderHook(() => useFormCandidateCorrection("FRAGRANCE"), { wrapper: qcWrapper });
-        await result.current.mutateAsync({ rmSlug: "rm-a", body: { month: 8, year: 2026, quantity: 12, expected_version: 0 } });
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/rm-a/correction", expect.objectContaining({ method: "PUT" }));
+        await result.current.mutateAsync({ itemId: ITEM_ID, body: { month: 8, year: 2026, quantity: 12, expected_version: 0 } });
+        expect(apiFetchMock).toHaveBeenCalledWith(`/purchase/po/candidates/fragrance/${ITEM_ID}/correction`, expect.objectContaining({ method: "PUT" }));
         await waitFor(() => {
             expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(true);
             expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(true);
@@ -144,8 +145,8 @@ describe("candidate Work Order approval and correction hooks", () => {
         apiFetchMock.mockResolvedValueOnce({ message: "Usulan koreksi dihapus" });
         const { qc, qcWrapper } = seededClient();
         const { result } = renderHook(() => useActionDeleteCandidateCorrection("LOCAL"), { wrapper: qcWrapper });
-        await result.current.mutateAsync({ rmSlug: "rm-a", body: { month: 8, year: 2026, expected_version: 1 } });
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/rm-a/correction", expect.objectContaining({ method: "DELETE" }));
+        await result.current.mutateAsync({ itemId: ITEM_ID, body: { month: 8, year: 2026, expected_version: 1 } });
+        expect(apiFetchMock).toHaveBeenCalledWith(`/purchase/po/candidates/general/local/${ITEM_ID}/correction`, expect.objectContaining({ method: "DELETE" }));
         await waitFor(() => {
             expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(true);
             expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(true);

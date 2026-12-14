@@ -6,6 +6,7 @@ import { arrivalOfDates, formatTrackingDate, formatTrackingQuantity } from "../t
 import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TrackingBatchStatusButton } from "./tracking-batch-status-button";
 import type { TrackingStatusNotice } from "./tracking-status-notice";
+import { trackingItemName } from "../tracking-item-display";
 
 const PILL = "w-fit rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest";
 
@@ -36,7 +37,7 @@ export function TrackingBatchRow({ poSlug, item, batch, mode, writable, onEditBa
         batch.planned_finish_date ? `ETA ${formatTrackingDate(batch.planned_finish_date)}` : null,
         batch.actual_start_date ? `Aktual: ${formatTrackingDate(batch.actual_start_date)}${batch.actual_finish_date ? ` – ${formatTrackingDate(batch.actual_finish_date)}` : ""}` : null,
     ].filter((part): part is string => part !== null).join(" · ");
-    const label = `batch ${batch.batch_no} ${item.rm.name}`;
+    const label = `batch ${batch.batch_no} ${trackingItemName(item)}`;
     return (
         <div className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/60 p-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">

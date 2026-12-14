@@ -28,7 +28,8 @@ const line = (
     },
     line: {
         slug: lineSlug,
-        rm: { slug: `${lineSlug}-rm`, code: null, name: rmName, uom: "KG" },
+        item: { id: `00000000-0000-4000-8000-${lineSlug.padStart(12, "0")}`, sku: `SKU-${lineSlug}`, name: rmName, type: "RM" },
+        unit: { id: 13, name: "KG" }, item_unit: { id: 13, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 100,
         ordered_qty: 100, net_received_qty: 40, missing_qty: 10, cancelled_qty: 0, open_qty: 50,
         unit_price: 1000, unit_price_idr: 1000, line_total: 100000, line_total_idr: 100000,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null,
@@ -84,6 +85,28 @@ describe("PurchaseOrderItemViewTable", () => {
 
         expect(screen.queryByText(new Date("2026-09-30T00:00:00.000Z").toLocaleDateString("id-ID"))).toBeNull();
         expect(screen.getByText(new Date("2026-09-17T00:00:00.000Z").toLocaleDateString("id-ID"))).toBeTruthy();
+    });
+
+    // AC19 (PO line list): SKU, then Nama with the type chip, then Satuan with the item-unit equivalent; no "Material" column.
+    test("AC19: shows the SKU, the name with the type chip, the line unit, and the item-unit quantity", () => {
+        const roll = line(poA, "a1", "Sachet Shrink 10");
+        roll.line.item = { id: "00000000-0000-4000-8000-0000000000a1", sku: "SHR-10", name: "Sachet Shrink 10", type: "FG" };
+        roll.line.unit = { id: 12, name: "ROLL" };
+        roll.line.item_unit = { id: 11, name: "PCS" };
+        roll.line.item_unit_ratio = { n: "500", d: "1" };
+        roll.line.item_unit_qty = 1500;
+        renderTable([roll]);
+
+        const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+        expect(headers).not.toContain("Material");
+        const sku = headers.indexOf("SKU");
+        expect(sku).toBeGreaterThanOrEqual(0);
+        expect(headers.slice(sku, sku + 3)).toEqual(["SKU", "Nama", "Satuan"]);
+        const row = screen.getByText("SHR-10").closest("tr")!;
+        expect(row.textContent).toContain("Sachet Shrink 10");
+        expect(row.textContent).toContain("FG");
+        expect(row.textContent).toContain("ROLL");
+        expect(row.textContent).toContain("= 1.500 PCS");
     });
 
     test("hides PO links and detail actions without read permission", () => {

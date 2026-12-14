@@ -283,7 +283,7 @@ describe("per-item view rows and count (D)", () => {
         lineRows = [{
             po: { slug: "po-a", po_number: "PO-A", category: "LOCAL", status: "ORDERED", currency: "IDR", po_date: new Date("2026-08-11T00:00:00.000Z"), supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" } },
             line: {
-                slug: "line-a", rm: { slug: "bergamot", code: "RM-A", name: "Bergamot", uom: "KG" },
+                slug: "line-a", item: { id: "00000000-0000-4000-8000-0000000000d1", sku: "RM-A", name: "Bergamot", type: "RM" }, unit: { id: 13, name: "KG" },
                 ordered_qty: 10, net_received_qty: 4, missing_qty: 0, cancelled_qty: 0, open_qty: 6,
                 unit_price: 1000, unit_price_idr: 1000, line_total: 10000, line_total_idr: 10000,
                 expected_delivery_date: null, estimated_arrival_date: null, notes: null,

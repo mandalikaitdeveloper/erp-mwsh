@@ -4,7 +4,7 @@ import {
     candidateRowSourceLabel,
     candidateSourceLabel,
     isNonGeneralBucket,
-    sourcedRmSlugs,
+    sourcedItemIds,
 } from "@/features/purchase/po/candidates/candidates.source";
 
 type Source = NonNullable<ResponsePurchaseRmCandidateBucketDTO["work_order_source"]>;
@@ -15,7 +15,12 @@ const discontinue: Source = { kind: "DISCONTINUE" };
 const prodev: Source = { kind: "PRODEV", projection_id: PROJECTION_ID, name: "Grup Aurora", fg_names: ["AURORA 100", "AURORA 2"], finished: false };
 const finished: Source = { ...prodev, finished: true };
 
-const bucket = (rm_slug: string, work_order_source?: Source) => ({ rm_slug, work_order_source });
+// A row names its item by `item.id` (BR18, N8); an item id here is any string, the helper never parses it.
+const bucket = (itemId: string, work_order_source?: Source) => ({
+    item: { id: itemId, sku: itemId.toUpperCase(), name: itemId, type: "RM" as const },
+    work_order_source,
+});
+
 
 describe("candidateSourceLabel", () => {
     test("names a General bucket", () => {
@@ -39,21 +44,21 @@ describe("candidateSourceLabel", () => {
     });
 });
 
-describe("sourcedRmSlugs", () => {
+describe("sourcedItemIds", () => {
     test("lists the RM that have a Prodev or a Discontinue bucket, finished or not", () => {
         const rows = [bucket("rm-a", general), bucket("rm-a", prodev), bucket("rm-b", general), bucket("rm-c", finished), bucket("rm-d"), bucket("rm-e", discontinue)];
 
-        expect([...sourcedRmSlugs(rows)].sort()).toEqual(["rm-a", "rm-c", "rm-e"]);
+        expect([...sourcedItemIds(rows)].sort()).toEqual(["rm-a", "rm-c", "rm-e"]);
     });
 
     test("is empty without a non-General bucket", () => {
-        expect(sourcedRmSlugs([bucket("rm-a", general), bucket("rm-b")]).size).toBe(0);
+        expect(sourcedItemIds([bucket("rm-a", general), bucket("rm-b")]).size).toBe(0);
     });
 });
 
 describe("candidateRowSourceLabel", () => {
     const rows = [bucket("rm-a", general), bucket("rm-a", prodev), bucket("rm-b", general), bucket("rm-c"), bucket("rm-d", discontinue), bucket("rm-e", general), bucket("rm-e", discontinue)];
-    const withSource = sourcedRmSlugs(rows);
+    const withSource = sourcedItemIds(rows);
 
     test("labels both buckets of an RM that has a Prodev bucket", () => {
         expect(candidateRowSourceLabel(rows[0]!, withSource)).toBe("General");
@@ -76,7 +81,7 @@ describe("candidateRowSourceLabel", () => {
 
     test("a General-only list still shows no label", () => {
         const generalOnly = [bucket("rm-a", general), bucket("rm-b", general), bucket("rm-c")];
-        const none = sourcedRmSlugs(generalOnly);
+        const none = sourcedItemIds(generalOnly);
 
         expect(generalOnly.map((row) => candidateRowSourceLabel(row, none))).toEqual([null, null, null]);
     });
@@ -84,7 +89,7 @@ describe("candidateRowSourceLabel", () => {
     test("names a missing source of a labelled RM as General", () => {
         const mixed = [bucket("rm-a"), bucket("rm-a", discontinue)];
 
-        expect(candidateRowSourceLabel(mixed[0]!, sourcedRmSlugs(mixed))).toBe("General");
+        expect(candidateRowSourceLabel(mixed[0]!, sourcedItemIds(mixed))).toBe("General");
     });
 });
 

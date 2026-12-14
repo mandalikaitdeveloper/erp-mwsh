@@ -3,7 +3,7 @@ import { ApiClientError } from "@/lib/api";
 import type { ResponseIntegrationClientDetailDTO } from "@erp/shared/integration/client/client.schema";
 import {
     ApiKeyFormSchema, IntegrationClientFormSchema, formErrorMessage, mapApiKeyErrorPath, stockOutletErrorMessage, toApiKeyRequest,
-    toIntegrationClientFormValues, toIntegrationClientRequest, withPurchaseOrderGroup,
+    toIntegrationClientFormValues, toIntegrationClientRequest,
 } from "@/features/integration-client/integration-client-form.schema";
 
 const PO_SCOPES = ["integration:purchase-order:fragrance:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read"] as const;
@@ -41,7 +41,7 @@ describe("integration client form", () => {
     });
 
     test("the converter always sends the full stock_outlet_codes set, the empty array included (BR5)", () => {
-        const base = { code: "pos", name: "POS", domain: "", description: "", scopes: ["integration:stock:write" as const], purchase_order_enabled: false };
+        const base = { code: "pos", name: "POS", domain: "", description: "", scopes: ["integration:stock:write" as const] };
         const withOutlets = IntegrationClientFormSchema.parse({ ...base, stock_outlet_codes: ["MKG", "BSD"] });
         const renamed = IntegrationClientFormSchema.parse({ ...base, name: "POS Baru", stock_outlet_codes: ["MKG", "BSD"] });
 
@@ -53,7 +53,6 @@ describe("integration client form", () => {
     test("without the stock write scope the converter sends no outlets", () => {
         const values = IntegrationClientFormSchema.parse({
             code: "pos", name: "POS", domain: "", description: "", scopes: ["integration:catalog:read"], stock_outlet_codes: ["MKG"],
-            purchase_order_enabled: false,
         });
         expect(toIntegrationClientRequest(values).stock_outlet_codes).toEqual([]);
     });
@@ -66,8 +65,7 @@ describe("integration client form", () => {
         expect(stockOutletErrorMessage(new Error("network"))).toBeNull();
     });
 
-    describe("purchase order group (BR11)", () => {
-        const base = { code: "qc", name: "QC", domain: "", description: "", stock_outlet_codes: [] };
+    describe("removed purchase order scopes (BR19)", () => {
         const client: ResponseIntegrationClientDetailDTO = {
             code: "qc", name: "QC", domain: null, description: null, scopes: ["integration:catalog:read"], status: "ACTIVE",
             active_key_count: 1, last_used_at: null, created_by: "a@test.local", updated_by: null,
@@ -76,57 +74,17 @@ describe("integration client form", () => {
             sso_launch_url: null, sso_secrets: [],
         };
 
-        test("ticking the group ticks all three PO categories; unticking removes them and keeps the other scopes", () => {
-            expect(withPurchaseOrderGroup(["integration:catalog:read"], true)).toEqual(["integration:catalog:read", ...PO_SCOPES]);
-            expect(withPurchaseOrderGroup(["integration:catalog:read", "integration:purchase-order:local:read"], true))
-                .toEqual(["integration:catalog:read", ...PO_SCOPES]);
-            expect(withPurchaseOrderGroup(["integration:purchase-order:import:read", "integration:catalog:read"], false))
-                .toEqual(["integration:catalog:read"]);
-        });
-
-        test("AC5: the group with every category saves the three PO scopes", () => {
-            const values = IntegrationClientFormSchema.parse({
-                ...base, scopes: withPurchaseOrderGroup(["integration:catalog:read"], true), purchase_order_enabled: true,
-            });
-            expect(toIntegrationClientRequest(values).scopes).toEqual(["integration:catalog:read", ...PO_SCOPES]);
-        });
-
-        test("more than one category may stay ticked, and the request keeps exactly those", () => {
-            const values = IntegrationClientFormSchema.parse({
-                ...base, scopes: ["integration:purchase-order:fragrance:read", "integration:purchase-order:local:read"], purchase_order_enabled: true,
-            });
-            expect(toIntegrationClientRequest(values).scopes).toEqual(["integration:purchase-order:fragrance:read", "integration:purchase-order:local:read"]);
-        });
-
-        test("AC7: a ticked group with no category is refused under the group", () => {
-            const result = IntegrationClientFormSchema.safeParse({ ...base, scopes: ["integration:catalog:read"], purchase_order_enabled: true });
-            expect(result.success).toBe(false);
-            expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([["purchase_order_enabled", "Pilih minimal 1 jenis PO"]]);
-        });
-
-        test("AC8: edit values tick the group only when the client holds a PO scope, with exactly its categories", () => {
-            expect(toIntegrationClientFormValues(client).purchase_order_enabled).toBe(false);
-            const twoCategories = { ...client, scopes: ["integration:catalog:read" as const, "integration:purchase-order:import:read" as const, "integration:purchase-order:local:read" as const] };
-            expect(toIntegrationClientFormValues(twoCategories)).toMatchObject({
-                purchase_order_enabled: true,
-                scopes: ["integration:catalog:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read"],
-            });
+        test("the form has no purchase order group field", () => {
             expect(toIntegrationClientFormValues(null)).toEqual({
-                code: "", name: "", domain: "", description: "", scopes: ["integration:catalog:read"], stock_outlet_codes: [], purchase_order_enabled: false,
+                code: "", name: "", domain: "", description: "", scopes: ["integration:catalog:read"], stock_outlet_codes: [],
             });
         });
 
-        test("AC8: unticking the group of a client that also reads the catalog saves only the catalog scope", () => {
-            const edited = toIntegrationClientFormValues({ ...client, scopes: ["integration:catalog:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read"] });
-            const values = IntegrationClientFormSchema.parse({ ...edited, scopes: withPurchaseOrderGroup(edited.scopes, false), purchase_order_enabled: false });
-            expect(toIntegrationClientRequest(values).scopes).toEqual(["integration:catalog:read"]);
-        });
-
-        test("AC9: a client with only PO scopes cannot save after unticking the group", () => {
-            const edited = toIntegrationClientFormValues({ ...client, scopes: [...PO_SCOPES] });
-            const result = IntegrationClientFormSchema.safeParse({ ...edited, scopes: withPurchaseOrderGroup(edited.scopes, false), purchase_order_enabled: false });
-            expect(result.success).toBe(false);
-            expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([["scopes", "Pilih minimal 1 scope"]]);
+        test("the form refuses each removed purchase order scope (BR19, T25)", () => {
+            for (const scope of PO_SCOPES) {
+                const result = IntegrationClientFormSchema.safeParse({ ...toIntegrationClientFormValues(client), scopes: ["integration:catalog:read", scope] });
+                expect(result.success, scope).toBe(false);
+            }
         });
     });
 });

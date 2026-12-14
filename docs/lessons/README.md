@@ -594,3 +594,5 @@ Lesson ids on staging differ from main for these lessons:
 | L554 | 2026-12-12 | frontend | When a list gains a column, add the value to its narrow-screen card view too, and test both. | list, column, card, mobile, narrow, responsive, DataTable | active |
 | L555 | 2026-12-12 | tooling | Give a worktree's development REDIS_DB an index above the parallel test worker indexes, even on another Redis port. | REDIS_DB, parallel, worker, benchmark, guard, worktree, env | active |
 | L556 | 2026-12-14 | frontend | After a form stops editing a field, a stale reload keeps the saved value, not the buyer's old copy. | wizard, stale, reload, diff, charges, terms, financials | active |
+| L557 | 2026-12-14 | process | Run Codex CODE review slices at high effort, and tell the reviewer that reading any repo file is allowed. | codex, review, effort, medium, high, slice, blocked | active |
+| L558 | 2026-12-14 | backend | Before you report a missing validation, send the same body through the route; a direct service call skips validate(). | validate, route, service, schema, 400, defect, test | active |

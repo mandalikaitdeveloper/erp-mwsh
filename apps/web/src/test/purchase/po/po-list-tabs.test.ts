@@ -16,6 +16,12 @@ describe("purchase list tabs", () => {
     test("preserves the category and number sorting from the all-scope URL", () => {
         expect(purchaseOrderFeedQuery({ category: "LOCAL", scope: "all", sort_by: "po_number", sort_order: "asc" })).toEqual({ category: "LOCAL", scope: "all", sort_by: "po_number", sort_order: "asc" });
     });
+    // AC4 (list): the item filter is `item_id` (BR18); the old `rm_slug` filter is gone from the feed query.
+    test("sends the item filter as item_id", () => {
+        const itemId = "00000000-0000-4000-8000-0000000000a1";
+        expect(purchaseOrderFeedQuery({ scope: "all", item_id: itemId })).toMatchObject({ scope: "all", item_id: itemId });
+        expect(purchaseOrderFeedQuery({ scope: "all", item_id: itemId })).not.toHaveProperty("rm_slug");
+    });
     test("lists the seven tabs in purchase flow order (bugfix 2026-12-02)", () => {
         expect(PO_LIST_TABS.map((tab) => tab.label)).toEqual([
             "Kebutuhan WO", "Draf", "Menunggu Persetujuan", "Terbuka", "Selesai", "Dibatalkan", "Semua",

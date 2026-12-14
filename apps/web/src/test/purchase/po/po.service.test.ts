@@ -11,6 +11,48 @@ import { WO_SINGLE_APPROVAL_FIELDS } from "./fixtures";
 const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
 
 const apiFetchMock = apiFetch as Mock<typeof apiFetch>;
+const ITEM_ID = "3f2b8a10-6c1d-4e55-9a7b-0d4c2e1f8a90";
+
+describe("item options and the item filter (S4-1, BR18)", () => {
+    const option = {
+        item_id: ITEM_ID, sku: "SKU-A", name: "Item A", item_type: "RM", unit: { id: 4, name: "PCS" },
+        units: [{ unit_id: 4, name: "PCS", ratio: { n: "1", d: "1" } }, { unit_id: 5, name: "ROLL", ratio: { n: "500", d: "1" } }],
+        master_price: 120, master_currency: "IDR",
+    };
+
+    beforeEach(() => apiFetchMock.mockReset());
+
+    test("itemOptions() GETs /purchase/po/item-options with supplier_slug, search and take", async () => {
+        apiFetchMock.mockResolvedValue({ items: [option] } as never);
+        const result = await poService.itemOptions({ supplier_slug: "sup-a", search: "SKU", take: 20 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/item-options", {
+            searchParams: { supplier_slug: "sup-a", search: "SKU", take: 20 },
+        });
+        expect(result.items[0]!.units[1]!.ratio).toEqual({ n: "500", d: "1" });
+    });
+
+    test("itemOptions() sends the default take and no search key when the search is empty", async () => {
+        apiFetchMock.mockResolvedValue({ items: [] } as never);
+        await poService.itemOptions({ supplier_slug: "sup-a" });
+        const [path, options] = apiFetchMock.mock.lastCall!;
+        expect(path).toBe("/purchase/po/item-options");
+        expect(options?.searchParams).toEqual({ supplier_slug: "sup-a", take: 50 });
+        expect(options?.searchParams).not.toHaveProperty("search");
+    });
+
+    test("itemOptions() rejects a malformed option", async () => {
+        apiFetchMock.mockResolvedValue({ items: [{ item_id: "x" }] } as never);
+        await expect(poService.itemOptions({ supplier_slug: "sup-a" })).rejects.toThrow();
+    });
+
+    test("list() sends item_id and never rm_slug", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await poService.list({ item_id: ITEM_ID, scope: "open", page: 1, take: 25 });
+        const [, options] = apiFetchMock.mock.lastCall!;
+        expect(options?.searchParams).toMatchObject({ item_id: ITEM_ID });
+        expect(options?.searchParams).not.toHaveProperty("rm_slug");
+    });
+});
 
 const listRow = {
     ...WO_SINGLE_APPROVAL_FIELDS,
@@ -238,12 +280,16 @@ describe("purchasePoService", () => {
         await poService.createDraft({
             supplier_slug: "sup-a",
             po_date: "2026-08-11T00:00:00.000Z",
-            items: [{ rm_slug: "rm-a", ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+            items: [{ item_id: ITEM_ID, unit_id: 5, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         });
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po",
             expect.objectContaining({ method: "POST", json: expect.any(Object) }),
         );
+        const [, options] = apiFetchMock.mock.lastCall!;
+        const line = (options as { json: { items: Record<string, unknown>[] } }).json.items[0]!;
+        expect(line).toMatchObject({ item_id: ITEM_ID, unit_id: 5 });
+        expect(line).not.toHaveProperty("rm_slug");
     });
 
     test("replaceDraft() PUTs to /purchase/po/:slug", async () => {
@@ -252,12 +298,14 @@ describe("purchasePoService", () => {
             supplier_slug: "sup-a",
             po_date: "2026-08-11T00:00:00.000Z",
             expected_version: 1,
-            items: [{ item_slug: "item-1", rm_slug: "rm-a", ordered_qty: 12, manual_qty: 12, unit_price: 1000, allocations: [] }],
+            items: [{ item_slug: "item-1", item_id: ITEM_ID, unit_id: 5, ordered_qty: 12, manual_qty: 12, unit_price: 1000, allocations: [] }],
         });
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/po-a",
             expect.objectContaining({ method: "PUT", json: expect.any(Object) }),
         );
+        const [, options] = apiFetchMock.mock.lastCall!;
+        expect((options as { json: { items: unknown[] } }).json.items[0]).toMatchObject({ item_id: ITEM_ID, unit_id: 5 });
     });
 
     test("updateDraftFinancials() PATCHes the charges, terms, and both flags to the encoded financials endpoint and opts into lost-answer handling (BR4, BR8)", async () => {
@@ -383,7 +431,8 @@ describe("approval preview", () => {
             po_date: "2026-09-10T00:00:00.000Z", supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
         },
         line: {
-            slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+            slug: "poi-a", item: { id: ITEM_ID, sku: "SKU-A", name: "Item A", type: "RM" },
+            unit: { id: 5, name: "ROLL" }, item_unit: { id: 4, name: "PCS" }, item_unit_ratio: { n: "500", d: "1" }, item_unit_qty: 50000,
             ordered_qty: 100, net_received_qty: 40, missing_qty: 10, cancelled_qty: 0, open_qty: 50,
             unit_price: 1000, unit_price_idr: 1000, line_total: 100000, line_total_idr: 100000,
             expected_delivery_date: null, estimated_arrival_date: null, notes: null,
@@ -395,13 +444,15 @@ describe("approval preview", () => {
     test("listLines() calls GET /purchase/po/lines with the strict line query", async () => {
         apiFetchMock.mockResolvedValue({ items: [lineRow], total: 1, page: 1, take: 25, query: {} } as never);
 
-        const result = await poService.listLines({ status: "ORDERED", category: "LOCAL", rm_slug: "rm-a", page: 1, take: 25, sort_by: "po_date", sort_order: "desc" });
+        const result = await poService.listLines({ status: "ORDERED", category: "LOCAL", item_id: ITEM_ID, page: 1, take: 25, sort_by: "po_date", sort_order: "desc" });
 
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/lines", {
-            searchParams: expect.objectContaining({ status: "ORDERED", category: "LOCAL", rm_slug: "rm-a", sort_by: "po_date", sort_order: "desc" }),
+            searchParams: expect.objectContaining({ status: "ORDERED", category: "LOCAL", item_id: ITEM_ID, sort_by: "po_date", sort_order: "desc" }),
         });
         const [, options] = apiFetchMock.mock.lastCall!;
         expect(options?.searchParams).not.toHaveProperty("scope");
+        expect(options?.searchParams).not.toHaveProperty("rm_slug");
+        expect(result.items[0]!.line.item?.sku).toBe("SKU-A");
         expect(result.items[0]!.po.po_date).toBeInstanceOf(Date);
     });
 

@@ -276,7 +276,7 @@ export const seedSecondPoForSameStock = async (
     po_number: po.po_number!,
     po_item_ids: [po.items[0]!.id],
     po_item_slugs: [po.items[0]!.slug],
-    rm_ids: [po.items[0]!.rm_id],
+    rm_ids: [base.rm_ids[0]!],
     rm_slugs: [base.rm_slugs[0]!],
     warehouse_id: base.warehouse_id,
     warehouse_slug: base.warehouse_slug,

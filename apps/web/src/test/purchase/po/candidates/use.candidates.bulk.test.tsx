@@ -66,7 +66,8 @@ describe("useActionBulkApproveWorkOrders (AC25)", () => {
 // wo-single-approval AC24, AC25, AB8: the Purchase Draft review of the shared selection (one category per panel).
 describe("useDraftBulkApprove", () => {
     const candidate = (id: number, patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}): ResponsePurchaseRmCandidateBucketDTO => ({
-        rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id}`, uom: "KG", month: 8, year: 2026, approved_qty: 0,
+        item: { id: `item-${id}`, sku: `SKU-${id}`, name: `Item ${id}`, type: "RM" }, item_unit: { id: 4, name: "KG" },
+        unit: { id: 4, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 0, month: 8, year: 2026, approved_qty: 0,
         work_order_id: id, work_order_version: 1, work_order_released: true, work_order_status: "DRAFT", work_order_quantity: id * 10, correction: null,
         supplier_slug: "sup", supplier_name: "Sup", source: "LOCAL", unit_price: 1, currency: "IDR", min_buy: null, locked_rate: null,
         ...patch,
@@ -93,7 +94,8 @@ describe("useDraftBulkApprove", () => {
             candidate(2, { work_order_status: "APPROVED" }),
             candidate(3, { correction: { quantity: 5, reason: null, version: 1, updated_by: null, updated_at: null } }),
         ]);
-        expect(result.current.eligible).toEqual([{ key: "1", workOrderId: 1, version: 1, category: "LOCAL", name: "RM 1", code: "RM-1", quantity: 10 }]);
+        expect(result.current.eligible).toEqual([{ key: "1", workOrderId: 1, version: 1, category: "LOCAL", name: "Item 1", code: "SKU-1", quantity: 10 }]);
+        expect(result.current.eligible[0]).not.toHaveProperty("rm_name");
         expect(result.current.skipped.map((row) => [row.key, row.reason])).toEqual([
             ["2", "Work Order sudah disetujui"],
             ["3", "Work Order masih dalam koreksi"],

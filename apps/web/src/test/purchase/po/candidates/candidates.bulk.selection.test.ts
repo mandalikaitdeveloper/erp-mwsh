@@ -17,7 +17,7 @@ describe("toBulkRequest", () => {
 
 describe("candidateBulkCandidate", () => {
     const base = {
-        rm_slug: "rm-a", work_order_id: 7, work_order_version: 3, work_order_status: "DRAFT" as const, correction: null,
+        work_order_id: 7, work_order_version: 3, work_order_status: "DRAFT" as const, correction: null,
     };
 
     test("a DRAFT Work Order without a correction is eligible in the screen's category", () => {

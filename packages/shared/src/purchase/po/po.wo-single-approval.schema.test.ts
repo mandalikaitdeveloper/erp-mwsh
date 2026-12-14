@@ -5,13 +5,12 @@ import {
   RequestPurchaseOrderSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
-import { ResponsePurchaseOrderSchema as MainResponsePurchaseOrderSchema } from "./compat-main/po.schema.frozen.js";
 
 const draft = {
   supplier_slug: "supplier-idr",
   destination_warehouse_slug: "gudang-rm",
   po_date: "2026-10-28",
-  items: [{ rm_slug: "rm-1", ordered_qty: 10, manual_qty: 10, manual_reason: "Stok", unit_price: 1_000, allocations: [] }],
+  items: [{ item_id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f", unit_id: 3, ordered_qty: 10, manual_qty: 10, manual_reason: "Stok", unit_price: 1_000, allocations: [] }],
 };
 
 const listItem = {
@@ -39,7 +38,9 @@ const detail = {
   po_number: null,
   items: [{
     slug: "po-item-a",
-    rm: { slug: "rm-1", code: "RM00001", name: "Alcohol", uom: "L" },
+    item: { id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f", sku: "RM00001", name: "Alcohol", type: "RM" },
+    unit: { id: 3, name: "L" }, item_unit_ratio: { n: "1", d: "1" }, item_unit: { id: 3, name: "L" }, item_unit_qty: 10,
+    unit_locked: false,
     ordered_qty: 10, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 10,
     manual_qty: 0, unit_price: 1_000, unit_price_idr: 1_000, line_total: 10_000, line_total_idr: 10_000,
     expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null,
@@ -142,17 +143,11 @@ describe("wo-single-approval: ResponsePurchaseOrderSchema PO-level fields (N3)",
   });
 });
 
-describe("wo-single-approval: compatibility with the main schemas (AC32)", () => {
-  test("a deployed web build parses the new detail and list responses with the main schema", () => {
-    expect(MainResponsePurchaseOrderSchema.safeParse(detail).success).toBe(true);
-    expect(MainResponsePurchaseOrderSchema.safeParse({ ...listItem, ...newListFields }).success).toBe(true);
-  });
+// wo-single-approval AC32 compat cases (main schema parses the detail and list; strict item refuses an item-level field):
+// Retired by S4-1 BR18/H06: PO responses drop the rm object; the web reloads after deploy (flow.md Rollout)
 
-  test("the frozen main schema still refuses an item-level field (the item schema is strict)", () => {
-    const withItemField = { ...detail, items: [{ ...detail.items[0], wo_open_qty: 12 }] };
-    expect(MainResponsePurchaseOrderSchema.safeParse(withItemField).success).toBe(false);
-  });
-});
+// S4-1 T33 (BR18, N8): the `item_lines` map of the lock is removed; the item fields sit on the line
+// (po.item-line.schema.test.ts).
 
 describe("wo-single-approval: error codes (api.md)", () => {
   // po.discount.schema.test.ts asserts the full code list since po-discount added PO_DISCOUNT_EXCEEDS_SUBTOTAL.

@@ -8,15 +8,19 @@ import { recordPurchaseOrderPayment } from "../../../../modules/application/purc
 import { payTermFixture, todayFixture } from "../payment/payment.fixture.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { seedLegacyReceipt } from "../../receipt/receipt.fixtures.js";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
+import { cleanupItemShipments, seedItemReceipt } from "./amend-item.fixture.js";
 
+// S4-1 plan T11: the amend suite runs on item lines (BR18): the lines are items with a line unit, the master price
+// is the `item_suppliers` row (BR12), and the audit line names the SKU, the item, and the unit (N8).
 const ACTOR = "po-amend@test.local";
-const RM_ID = "rm-po-amend-001";
-const RM2_ID = "rm-po-amend-002";
+const fixture = poItemFixture("POAMD-");
 const system: RequestUser = { id: "po-amend-system", role: "superadmin", perms: [], is_system: true, email: ACTOR };
 let supplierId = 0;
 let warehouseId = "";
+let item1: PoItemRef = { id: "", sku: "", unitId: 0 };
+let item2: PoItemRef = { id: "", sku: "", unitId: 0 };
 const snapshotIds: string[] = [];
 const today = new Date();
 const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11));
@@ -37,17 +41,13 @@ async function cleanup() {
         await prisma.purchaseReceiptItem.deleteMany({ where: { receipt_id: { in: receipts.map((row) => row.id) } } });
         await prisma.purchaseReceipt.deleteMany({ where: { id: { in: receipts.map((row) => row.id) } } });
         await prisma.stockMovement.deleteMany({ where: { id: { in: receipts.flatMap((row) => row.items.flatMap((item) => item.stock_movement_id === null ? [] : [item.stock_movement_id])) } } });
+        await cleanupItemShipments(supplierId);
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });
-        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplierId } });
-        await prisma.supplier.delete({ where: { id: supplierId } });
         supplierId = 0;
     }
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: [RM_ID, RM2_ID] } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: [RM_ID, RM2_ID] } } });
-    if (warehouseId) await prisma.rMStock.deleteMany({ where: { location_id: warehouseId } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
+    await fixture.cleanup();
     if (warehouseId) { await prisma.warehouse.deleteMany({ where: { id: warehouseId } }); warehouseId = ""; }
     if (snapshotIds.length) { await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: snapshotIds.splice(0) } } }); }
 }
@@ -55,16 +55,13 @@ async function cleanup() {
 afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanup();
-    const supplier = await prisma.supplier.create({ data: { code: "PO-AMD-SUP", slug: "po-amend-supplier", name: "PO Amend Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
+    const supplier = await fixture.createSupplier("AMD");
     supplierId = supplier.id;
-    await prisma.rawMaterial.createMany({ data: [
-        { id: RM_ID, slug: RM_ID, barcode: "RM-PO-AMD-1", name: "RM Amend 1", is_others: false, updated_by: ACTOR },
-        { id: RM2_ID, slug: RM2_ID, barcode: "RM-PO-AMD-2", name: "RM Amend 2", is_others: false, updated_by: ACTOR },
-    ] });
-    await prisma.supplierMaterial.createMany({ data: [
-        { supplier_id: supplierId, currency: "IDR", raw_material_id: RM_ID, unit_price: 1000, is_preferred: true },
-        { supplier_id: supplierId, currency: "IDR", raw_material_id: RM2_ID, unit_price: 2000, is_preferred: true },
-    ] });
+    // Two RM items; the SKU order is the line order of the tests (`orderBy: rm_code_snapshot`).
+    item1 = await fixture.createItem("POAMD-A1");
+    item2 = await fixture.createItem("POAMD-A2");
+    await fixture.linkSupplier(item1.id, supplierId, 1000);
+    await fixture.linkSupplier(item2.id, supplierId, 2000);
     const warehouse = await prisma.warehouse.create({ data: { slug: `po-amend-wh-${Date.now()}`, name: "PO Amend WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
 });
@@ -72,18 +69,18 @@ afterEach(cleanup);
 
 async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_date: Date }>; charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number; category_slug: string }> } = {}) {
     const draft = await createDraft({
-        supplier_slug: "po-amend-supplier", po_date: poDate,
+        supplier_slug: supplierSlug(), po_date: poDate,
         items: [
-            { rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] },
-            { rm_slug: RM2_ID, ordered_qty: 5, manual_qty: 5, unit_price: 2000, allocations: [] },
+            fixture.itemLine(item1, { ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }),
+            fixture.itemLine(item2, { ordered_qty: 5, manual_qty: 5, unit_price: 2000, allocations: [] }),
         ],
         ...(opts.terms ? { payment_terms: opts.terms } : {}),
         ...(opts.charges ? { charges: opts.charges } : {}),
-    }, system, undefined, ACTOR);
+    } as unknown as Parameters<typeof createDraft>[0], system, undefined, ACTOR);
     await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
     const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
     const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
-    const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, orderBy: { rm_id: "asc" } });
+    const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, orderBy: { rm_code_snapshot: "asc" } });
     const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: draft.slug } }, orderBy: { sort_order: "asc" } });
     return { slug: draft.slug, version: approved.version, items, terms };
 }
@@ -91,6 +88,8 @@ async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_dat
 // po-number-format N6 (BR17): every amend call sends an idempotency key; the helper adds it (T16: required).
 const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) => amendPurchaseOrder(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
 const due = (v: string) => new Date(`${v}T00:00:00.000Z`);
+const supplierSlug = (): string => "poamd-supplier-amd";
+const masterOf = (itemId: string) => prisma.itemSupplier.findFirstOrThrow({ where: { supplier_id: supplierId, item_id: itemId } });
 
 describe("amendPurchaseOrder — ETA", () => {
     test("changes ETA only and writes an ETA-only AMENDED audit", async () => {
@@ -137,8 +136,13 @@ describe("amendPurchaseOrder — price & charges", () => {
         expect(terms.map((t) => t.amount.toFixed(2))).toEqual(["24200.00"]);
         expect(terms[0]!.slug).toBe(po.terms[0]!.slug);
         const audit = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
-        expect(audit.before).toMatchObject({ items: [{ item_slug: po.items[0]!.slug, rm_name: "RM Amend 1", unit_price: 1000 }], total_amount: 22000 });
-        expect(audit.after).toMatchObject({ items: [{ item_slug: po.items[0]!.slug, unit_price: 1200 }], total_amount: 24200 });
+        // BR18, N8: the audit line names the SKU, the item, and the line unit; it carries no `rm_name`.
+        const itemName = (await prisma.item.findUniqueOrThrow({ where: { id: item1.id }, select: { name: true } })).name;
+        expect(audit.before).toMatchObject({ items: [{ item_slug: po.items[0]!.slug, sku: item1.sku, item_name: itemName, unit_name: "POAMD-KG", unit_price: 1000 }], total_amount: 22000 });
+        expect(audit.after).toMatchObject({ items: [{ item_slug: po.items[0]!.slug, sku: item1.sku, item_name: itemName, unit_name: "POAMD-KG", unit_price: 1200 }], total_amount: 24200 });
+        for (const side of [audit.before, audit.after] as Array<{ items: Array<Record<string, unknown>> }>) {
+            expect(side.items[0]).not.toHaveProperty("rm_name");
+        }
     });
 
     test("records the currency on every financial audit snapshot (Codex F2)", async () => {
@@ -186,20 +190,20 @@ describe("amendPurchaseOrder — price & charges", () => {
         await amend(po.slug, { expected_version: po.version, reason: "Harga per gram", items: [{ item_slug: po.items[0]!.slug, unit_price: 0.1234, sync_master_price: true }] });
         const item = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.items[0]!.id } });
         expect([item.unit_price.toFixed(4), item.unit_price_idr?.toFixed(4), item.line_total?.toFixed(2)]).toEqual(["0.1234", "0.1234", "1.23"]);
-        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: item.rm_id } });
+        const master = await masterOf(item1.id);
         expect(master.unit_price.toFixed(4)).toBe("0.1234");
     });
 
     test("sync_master_price updates supplier master price in the same transaction", async () => {
         const po = await ordered();
         await amend(po.slug, { expected_version: po.version, reason: "Harga baru", items: [{ item_slug: po.items[0]!.slug, unit_price: 1300, sync_master_price: true }] });
-        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        const master = await masterOf(item1.id);
         expect(master.unit_price.toFixed(2)).toBe("1300.00");
     });
 
-    test("sync_master_price without supplier material → 422 at the row", async () => {
+    test("BR12: sync_master_price without an item_suppliers row of the supplier → 422 at the row", async () => {
         const po = await ordered();
-        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        await prisma.itemSupplier.deleteMany({ where: { supplier_id: supplierId, item_id: item1.id } });
         await expect(amend(po.slug, { expected_version: po.version, reason: "x", items: [{ item_slug: po.items[0]!.slug, unit_price: 1300, sync_master_price: true }] }))
             .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "sync_master_price"] }] });
     });
@@ -349,17 +353,17 @@ describe("amendPurchaseOrder — currency", () => {
             items: [{ item_slug: po.items[0]!.slug, unit_price: 1.25, sync_master_price: true }, { item_slug: po.items[1]!.slug, unit_price: 1 }], charges: [],
         });
 
-        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        const master = await masterOf(item1.id);
         expect([master.currency, master.unit_price.toFixed(2)]).toEqual(["USD", "1.25"]);
     });
 
     test("AC9: sync_master_price on an IDR amend makes a USD link IDR with the new price", async () => {
         const po = await ordered();
-        await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: RM_ID }, data: { currency: "USD", unit_price: 0.08 } });
+        await prisma.itemSupplier.updateMany({ where: { supplier_id: supplierId, item_id: item1.id }, data: { currency: "USD", unit_price: 0.08 } });
 
         await amend(po.slug, { expected_version: po.version, reason: "Harga IDR", items: [{ item_slug: po.items[0]!.slug, unit_price: 1300, sync_master_price: true }] });
 
-        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        const master = await masterOf(item1.id);
         expect([master.currency, master.unit_price.toFixed(2)]).toEqual(["IDR", "1300.00"]);
     });
 });
@@ -368,21 +372,21 @@ describe("amendPurchaseOrder — negotiated rate", () => {
     // An ORDERED USD PO at 15.800 (draft rate locked at approve): 10×0.07 + 5×0.13 = 1.35 USD.
     async function orderedUsd(opts: { rate?: number; terms?: Array<{ percent_of_total: number; due_date: Date }> } = {}) {
         await prisma.supplier.update({ where: { id: supplierId }, data: { currency: "USD" } });
-        await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: RM_ID }, data: { unit_price: 0.07 } });
-        await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: RM2_ID }, data: { unit_price: 0.13 } });
+        await prisma.itemSupplier.updateMany({ where: { supplier_id: supplierId, item_id: item1.id }, data: { unit_price: 0.07 } });
+        await prisma.itemSupplier.updateMany({ where: { supplier_id: supplierId, item_id: item2.id }, data: { unit_price: 0.13 } });
         const draft = await createDraft({
-            supplier_slug: "po-amend-supplier", po_date: poDate, exchange_rate: opts.rate ?? 15800, exchange_rate_date: poDate,
+            supplier_slug: supplierSlug(), po_date: poDate, exchange_rate: opts.rate ?? 15800, exchange_rate_date: poDate,
             items: [
-                { rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 0.07, allocations: [] },
-                { rm_slug: RM2_ID, ordered_qty: 5, manual_qty: 5, unit_price: 0.13, allocations: [] },
+                fixture.itemLine(item1, { ordered_qty: 10, manual_qty: 10, unit_price: 0.07, allocations: [] }),
+                fixture.itemLine(item2, { ordered_qty: 5, manual_qty: 5, unit_price: 0.13, allocations: [] }),
             ],
             charges: [{ label: "Freight", charge_type: "FIXED", fixed_amount: 0.15, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
             ...(opts.terms ? { payment_terms: opts.terms } : {}),
-        }, system, undefined, ACTOR);
+        } as unknown as Parameters<typeof createDraft>[0], system, undefined, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
         const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
         const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, `${ACTOR}.approver`);
-        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, orderBy: { rm_id: "asc" } });
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, orderBy: { rm_code_snapshot: "asc" } });
         const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: draft.slug } }, orderBy: { sort_order: "asc" } });
         return { slug: draft.slug, version: approved.version, items, terms, historyId: approved.exchange_rate_history_id };
     }
@@ -396,7 +400,7 @@ describe("amendPurchaseOrder — negotiated rate", () => {
         // total 1.35 + 0.15 = 1.50 USD → IDR 24.000
         expect(data).toMatchObject({ currency: "USD", exchange_rate: 16000, exchange_rate_history_id: po.historyId, total_amount: 1.5, total_amount_idr: 24000, supplier_payable_amount_idr: 24000 });
         expect(activity).toBe(`Purchase Order di-amend ${po.slug}: kurs 15800→16000, biaya, termin`);
-        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: po.slug } }, orderBy: { rm_id: "asc" } });
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: po.slug } }, orderBy: { rm_code_snapshot: "asc" } });
         expect(items.map((item) => [item.unit_price.toFixed(2), item.unit_price_idr?.toFixed(2), item.line_total_idr?.toFixed(2)])).toEqual([
             ["0.07", "1120.00", "11200.00"], ["0.13", "2080.00", "10400.00"],
         ]);
@@ -606,9 +610,8 @@ describe("amendPurchaseOrder — term documents", () => {
 // Hotfix 2026-11-04 (user decision): an open PO (ORDERED, PARTIALLY_RECEIVED) can change a line quantity.
 describe("amendPurchaseOrder — ordered quantity", () => {
     const receive = async (slug: string, qty: number) => {
-        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { id: true, items: { select: { id: true, rm_id: true }, orderBy: { rm_id: "asc" } } } });
-        await seedLegacyReceipt({ po_id: po.id, po_item_ids: [po.items[0]!.id], rm_ids: [po.items[0]!.rm_id], warehouse_id: warehouseId }, [{ item_index: 0, qty }], { actor: ACTOR });
-        return (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).version;
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { id: true, items: { select: { id: true }, orderBy: { rm_code_snapshot: "asc" } } } });
+        return seedItemReceipt({ poId: po.id, poItemId: po.items[0]!.id, warehouseId }, qty);
     };
 
     test("raises a manual line quantity and recomputes line, charges, totals, and terms", async () => {
@@ -668,16 +671,14 @@ describe("amendPurchaseOrder — ordered quantity", () => {
     });
 
     test("a WO line lowers manual quantity first, then its PO allocations from the newest WO; the Work Order itself is unchanged", async () => {
-        const woA = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
-        await releaseUnitsOf([woA.id]);
-        const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 9, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
-        await releaseUnitsOf([woB.id]);
+        const woA = await fixture.createWorkOrder(item1.id, 8, 2026, 100);
+        const woB = await fixture.createWorkOrder(item1.id, 9, 2026, 100);
         const draft = await createDraft({
-            supplier_slug: "po-amend-supplier", po_date: poDate,
-            items: [{ rm_slug: RM_ID, ordered_qty: 12, manual_qty: 2, manual_reason: "Extra", unit_price: 1000, allocations: [
+            supplier_slug: supplierSlug(), po_date: poDate,
+            items: [fixture.itemLine(item1, { ordered_qty: 12, manual_qty: 2, manual_reason: "Extra", unit_price: 1000, allocations: [
                 { work_order_id: woA.id, allocated_qty: 6 }, { work_order_id: woB.id, allocated_qty: 4 },
-            ] }],
-        }, system, undefined, ACTOR);
+            ] })],
+        } as unknown as Parameters<typeof createDraft>[0], system, undefined, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
         const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
         const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
@@ -698,7 +699,7 @@ describe("amendPurchaseOrder — ordered quantity", () => {
     });
 
     test("refuses a quantity change on a DRAFT and a CANCELLED PO", async () => {
-        const draft = await createDraft({ supplier_slug: "po-amend-supplier", po_date: poDate, items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }] }, system, undefined, ACTOR);
+        const draft = await createDraft({ supplier_slug: supplierSlug(), po_date: poDate, items: [fixture.itemLine(item1, { ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] })] } as unknown as Parameters<typeof createDraft>[0], system, undefined, ACTOR);
         await expect(amend(draft.slug, { expected_version: draft.version, reason: "x", items: [{ item_slug: draft.items![0]!.slug, ordered_qty: 3 }] }))
             .rejects.toMatchObject({ statusCode: 422 });
     });

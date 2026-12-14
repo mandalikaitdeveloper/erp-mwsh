@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ResponsePurchaseOrderProdevSourceDTO } from "@erp/shared/purchase/po/po-prodev-source.schema";
+import type { QueryPurchaseOrderItemOptionsDTO } from "@erp/shared/purchase/po/item-options.schema";
 import { useAtomValue, useStore } from "jotai";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import {
@@ -155,6 +156,37 @@ export function usePurchaseOrderLinesInfinite(query: Omit<QueryPurchaseOrderLine
     return useInfiniteQuery(poQueries.linesFeed(query));
 }
 
+/**
+ * The item options of the PO line picker (BR1, BR6, BR12). It stays idle until a supplier is chosen. The search is
+ * debounced by the caller; this hook sends what it gets.
+ */
+export function usePurchaseOrderItemOptions({ supplierSlug, search, take, enabled = true }: {
+    supplierSlug: string | undefined;
+    search?: string;
+    take?: number;
+    enabled?: boolean;
+}) {
+    const query: QueryPurchaseOrderItemOptionsDTO = {
+        supplier_slug: supplierSlug ?? "",
+        take: take ?? 50,
+        ...(search ? { search } : {}),
+    };
+    const options = poQueries.itemOptions(query);
+    const result = useQuery({
+        ...options,
+        queryFn: enabled && supplierSlug ? options.queryFn : skipToken,
+    });
+    return {
+        options: result.data?.items ?? [],
+        isSuccess: result.isSuccess,
+        isLoading: result.isLoading,
+        isFetching: result.isFetching,
+        isError: result.isError,
+        error: result.error,
+        refetch: result.refetch,
+    };
+}
+
 /** Rows + pagination envelope for a PO list page. */
 export function usePurchaseOrderQuery(query: QueryPurchaseOrderDTO) {
     const queryResult = useQuery(poQueries.list(query));
@@ -266,7 +298,7 @@ export const toPurchaseOrderLineQuery = (
     status,
     ...(query.category === undefined ? {} : { category: query.category }),
     ...(query.supplier_slug === undefined ? {} : { supplier_slug: query.supplier_slug }),
-    ...(query.rm_slug === undefined ? {} : { rm_slug: query.rm_slug }),
+    ...(query.item_id === undefined ? {} : { item_id: query.item_id }),
     ...(query.po_month === undefined ? {} : { po_month: query.po_month }),
     ...(query.po_year === undefined ? {} : { po_year: query.po_year }),
     ...(query.page === undefined ? {} : { page: query.page }),
