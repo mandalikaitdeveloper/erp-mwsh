@@ -130,6 +130,8 @@ describe("IP-AC9: PO Tracking item cards", () => {
             const data = withBatches([batchFx({ ...finished, in_delivery: true })]);
             render(<TrackingItemList view="production" detail={data} writable onEditBatch={onEditBatch} />, { store: signInWith(WRITER_PERMISSIONS) });
             expect(screen.getByText("Sudah masuk pengiriman")).toBeTruthy();
+            // The stage pill "Siap kirim" would mislead next to it.
+            expect(screen.queryByText("Siap kirim")).toBeNull();
             expect(screen.queryByRole("button", { name: /Batalkan Selesai/ })).toBeNull();
             expect(screen.queryByRole("button", { name: /Ubah progres/i })).toBeNull();
         });

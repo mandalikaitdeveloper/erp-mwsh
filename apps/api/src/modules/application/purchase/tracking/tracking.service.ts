@@ -1045,7 +1045,12 @@ const runDeleteBatch = async (
             const batch = await tx.purchaseTrackingProductionBatch.findFirst({ where: { slug: batchSlug, po_item_id: item.id } });
             if (!batch) throw new NotFoundError("Batch tidak ditemukan pada item ini");
             if (body.expected_revision !== batch.revision) throw staleRevision();
-            if (batch.actual_finish_date !== null) throw fieldRefused([{ path: ["finished"], message: "Batch yang sudah selesai tidak dapat dihapus. Batalkan selesai dulu." }]);
+            if (batch.actual_finish_date !== null) {
+                // A batch in a shipment answers with that reason first: "cancel the finish" would be refused too (PB-BR7).
+                const batches = await tx.purchaseTrackingProductionBatch.findMany({ where: { po_item_id: item.id }, orderBy: { batch_no: "asc" } });
+                assertBatchNotInDelivery(batch.batch_no, batchNosInDelivery(batches, await usedByShipments(tx, po.id, item)));
+                throw fieldRefused([{ path: ["finished"], message: "Batch yang sudah selesai tidak dapat dihapus. Batalkan selesai dulu." }]);
+            }
             await tx.purchaseTrackingProductionBatch.delete({ where: { id: batch.id } });
             await recomputeItemSummary(tx, { po_id: po.id, po_item_id: item.id, email: identity.email });
             return {

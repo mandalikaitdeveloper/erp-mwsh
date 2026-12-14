@@ -42,7 +42,7 @@ export function TrackingBatchRow({ poSlug, item, batch, mode, writable, onEditBa
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs font-bold text-foreground">Batch {batch.batch_no} · {formatTrackingQuantity(batch.quantity, item.unit)}</span>
-                    <span className={`${PILL} border-info/25 bg-info/10 text-info`}>{TRACKING_STAGE_LABELS[batch.stage]}</span>
+                    {!inDelivery && <span className={`${PILL} border-info/25 bg-info/10 text-info`}>{TRACKING_STAGE_LABELS[batch.stage]}</span>}
                     {inDelivery && <span className={`${PILL} border-border bg-muted text-muted-foreground`}>Sudah masuk pengiriman</span>}
                     {batch.check_required && <span className={`${PILL} border-warning/25 bg-warning/10 text-warning`}>Cek Produksi</span>}
                     {finish !== null && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[finish.status]]}`}>{trackingArrivalLabel(finish.status, finish.days)}</span>}

@@ -207,6 +207,17 @@ describe("set the progress of a batch (PUT)", () => {
             expect(row.actual_finish_date).not.toBeNull();
         };
 
+        test("deleting a batch in delivery names the shipment as the reason, not the undo that is refused too", async () => {
+            const { slug, itemSlug, first } = await finishedPair(400);
+            await rejects(() => trackingService.deleteBatch(slug, itemSlug, first.slug, del(first.revision), WRITER), { statusCode: 422, code: "QUANTITY_ALREADY_SHIPPED" });
+            await unchanged(first.slug, first.revision);
+        });
+
+        test("deleting a finished batch that is not in delivery still asks to undo the finish first", async () => {
+            const { slug, itemSlug, second } = await finishedPair(400);
+            await rejects(() => trackingService.deleteBatch(slug, itemSlug, second.slug, del(second.revision), WRITER), { statusCode: 422, code: "VALIDATION_ERROR" });
+        });
+
         test("the undo of batch 1 is refused although batch 2 is finished too, because the shipped 400 sits in batch 1", async () => {
             const { slug, itemSlug, first } = await finishedPair(400);
             await rejects(() => trackingService.setBatch(slug, itemSlug, first.slug, put(first.revision, { finished: false }), WRITER), { statusCode: 422, code: "QUANTITY_ALREADY_SHIPPED" });
