@@ -150,3 +150,10 @@ Gates after T3: FE security review with evidence file, CODE review Codex `gpt-6-
 |---|---|---|---|---|---|---|
 | review-PLAN | r1, r2 | codex:gpt-6-luna medium | dcc8a44eb, 1f4ce05fb | `codex exec -s read-only` | 0 | r1 REVISE (3 high, 2 medium, 1 low, all fixed), r2 APPROVED: [r1](../reviews/2026-12-14-purchase-po-draft-submit-form-plan-r1.md), [r2](../reviews/2026-12-14-purchase-po-draft-submit-form-plan-r2.md) |
 | task | T1 | claude:sonnet-5-5 | bf0e23130 → 98ddf84a6 | `test:logic` on the five T1 files | 1 → 0 | RED first: steps and financials files failed. The payload test (BR9, AC14) passed at once, as a guard of existing behavior |
+| task | T2 | claude:sonnet-5-5 | 98ddf84a6 → 42c9728b9 | `test:ui -- src/test/purchase/po`; `gate` | 1 → 0 | Code first, tests after: 16 old UI tests broke on the 4-step assumption (RED by breakage), then were updated. New tests: financials-sheet (12), po-detail.financials-flow (7), AC16 integration, summary. Process slip: no new-test RED run for the sheet and the flow (written after the code) |
+| task | T3 | claude:sonnet-5-5 | 42c9728b9 | `check:workflow` | 0 | ui.md delta, prd row |
+| security | FE | claude:sonnet-5-5 | 42c9728b9 | `check:security -- --base 0f476e92f --head HEAD` | 0 | PASS (38 changed files); evidence [fe-security](../reviews/2026-12-14-purchase-po-draft-submit-form-fe-security.md) |
+| review-CODE | r1 | codex:gpt-6-luna medium | 7f14bf257 | two parallel slices | 0 | REVISE: c1 (1 medium, 2 low), c2 (3 medium, 1 low), all fixed: [r1](../reviews/2026-12-14-purchase-po-draft-submit-form-code-branch-r1.md) |
+| review-CODE | r2 | codex:gpt-6-luna medium | 23b1586b9 | delta | 0 | APPROVED: [r2](../reviews/2026-12-14-purchase-po-draft-submit-form-code-branch-r2.md) |
+| verify | final | claude:sonnet-5-5 | 23b1586b9 | `gate`; `test:ui` (all); `build`; `check:security`; `check:workflow`; `check-parity --strict` | 0 | logic 4921 pass; UI 4232 pass; build 0, route tree unchanged; security PASS; workflow 0 error; parity 0 error |
+
