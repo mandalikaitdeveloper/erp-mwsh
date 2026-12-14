@@ -3,7 +3,7 @@ import type {
     ResponsePurchaseRmCandidateWorkOrderSourceDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 
-type SourcedBucket = Pick<ResponsePurchaseRmCandidateBucketDTO, "rm_slug" | "work_order_source">;
+type SourcedBucket = Pick<ResponsePurchaseRmCandidateBucketDTO, "item" | "work_order_source">;
 
 /** "General", "Discontinue", "Prodev · <name> · <FG names>", or "Prodev (selesai) · <name>" (BR11, BR16). Null without a source. */
 export function candidateSourceLabel(source: ResponsePurchaseRmCandidateWorkOrderSourceDTO | undefined): string | null {
@@ -19,12 +19,15 @@ export function candidateSourceLabel(source: ResponsePurchaseRmCandidateWorkOrde
 export const isNonGeneralBucket = (row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_source">): boolean =>
     row.work_order_source !== undefined && row.work_order_source.kind !== "GENERAL";
 
-/** The RM that have a Prodev or Discontinue bucket in the list. Only these show a source label (BR11). */
-export const sourcedRmSlugs = (rows: readonly SourcedBucket[]): ReadonlySet<string> =>
-    new Set(rows.filter(isNonGeneralBucket).map((row) => row.rm_slug));
+/** The ids of the items that have a Prodev or Discontinue bucket in the list. Only these show a source label (BR11). */
+export const sourcedItemIds = (rows: readonly SourcedBucket[]): ReadonlySet<string> => {
+    const ids = new Set<string>();
+    for (const row of rows) if (row.item !== undefined && isNonGeneralBucket(row)) ids.add(row.item.id);
+    return ids;
+};
 
-/** The label of one row; null when its RM has no Prodev or Discontinue bucket, so a General-only list shows nothing extra. */
-export function candidateRowSourceLabel(row: SourcedBucket, sourcedRms: ReadonlySet<string>): string | null {
-    if (!sourcedRms.has(row.rm_slug)) return null;
+/** The label of one row; null when its item has no Prodev or Discontinue bucket, so a General-only list shows nothing extra. */
+export function candidateRowSourceLabel(row: SourcedBucket, sourcedItems: ReadonlySet<string>): string | null {
+    if (row.item === undefined || !sourcedItems.has(row.item.id)) return null;
     return candidateSourceLabel(row.work_order_source ?? { kind: "GENERAL" });
 }

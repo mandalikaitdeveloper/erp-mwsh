@@ -48,7 +48,31 @@ import {
     type ResponsePurchaseOrderProdevSourceDTO,
 } from "@erp/shared/purchase/po/po-prodev-source.schema";
 
+import {
+    QueryPurchaseOrderItemOptionsSchema,
+    ResponsePurchaseOrderItemOptionsSchema,
+    type QueryPurchaseOrderItemOptionsDTO,
+    type ResponsePurchaseOrderItemOptionsDTO,
+} from "@erp/shared/purchase/po/item-options.schema";
+
 const BASE = "/purchase/po";
+
+/**
+ * The items a PO line can use for one supplier, with the units and the master price (BR1, BR6, BR12). The line picker
+ * calls this; it never reads the RM list. `search` matches the SKU or the name.
+ */
+export const itemOptions = (
+    query: Omit<QueryPurchaseOrderItemOptionsDTO, "take"> & { take?: number },
+): Promise<ResponsePurchaseOrderItemOptionsDTO> => {
+    const parsed = QueryPurchaseOrderItemOptionsSchema.parse(query);
+    return apiFetch<ResponsePurchaseOrderItemOptionsDTO>(`${BASE}/item-options`, {
+        searchParams: {
+            supplier_slug: parsed.supplier_slug,
+            ...(parsed.search ? { search: parsed.search } : {}),
+            take: parsed.take,
+        },
+    }).then((response) => ResponsePurchaseOrderItemOptionsSchema.parse(response));
+};
 
 /** The Projections behind the PO lines, for the "Termasuk Prodev" label (BR11). The endpoint accepts up to 100 line slugs; the hook sends at most 50. */
 export const prodevSources = (slugs: readonly string[]): Promise<ResponsePurchaseOrderProdevSourceDTO> =>
@@ -65,7 +89,7 @@ const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {
         ...(parsed.status === undefined ? {} : { status: parsed.status }),
         category: parsed.category,
         supplier_slug: parsed.supplier_slug,
-        rm_slug: parsed.rm_slug,
+        item_id: parsed.item_id,
         po_month: parsed.po_month,
         po_year: parsed.po_year,
         page: parsed.page,
@@ -93,7 +117,7 @@ const toLineParams = (query: QueryPurchaseOrderLineDTO): QueryParams => {
         status: parsed.status,
         category: parsed.category,
         supplier_slug: parsed.supplier_slug,
-        rm_slug: parsed.rm_slug,
+        item_id: parsed.item_id,
         po_month: parsed.po_month,
         po_year: parsed.po_year,
         page: parsed.page,

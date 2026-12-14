@@ -7,7 +7,7 @@ export const candidatesKeys = {
     all: ["purchase-po-candidates"] as const,
     list: (category: PurchaseOrderCategoryDTO, query: QueryPurchaseRmCandidateDTO) =>
         [...candidatesKeys.all, "list", category, query] as const,
-    suppliers: (category: PurchaseOrderCategoryDTO, rmSlug: string) => [...candidatesKeys.all, "suppliers", category, rmSlug] as const,
+    suppliers: (category: PurchaseOrderCategoryDTO, itemId: string) => [...candidatesKeys.all, "suppliers", category, itemId] as const,
 };
 
 export const candidatesQueries = {
@@ -16,9 +16,9 @@ export const candidatesQueries = {
             queryKey: candidatesKeys.list(category, query),
             queryFn: () => candidatesService.listCandidateByCategory(category, query),
         }),
-    suppliers: (category: PurchaseOrderCategoryDTO, rmSlug: string) =>
+    suppliers: (category: PurchaseOrderCategoryDTO, itemId: string) =>
         queryOptions({
-            queryKey: candidatesKeys.suppliers(category, rmSlug),
-            queryFn: () => candidatesService.listCandidateSuppliers(category, rmSlug),
+            queryKey: candidatesKeys.suppliers(category, itemId),
+            queryFn: () => candidatesService.listCandidateSuppliers(category, itemId),
         }),
 };

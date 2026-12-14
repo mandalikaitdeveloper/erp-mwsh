@@ -38,12 +38,12 @@ import type {
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 
-/** Supplier comparison for one RM; disabled until an `rmSlug` is selected. */
-export function useRmCandidateSuppliers(scope: PurchaseOrderCategoryDTO, rmSlug: string | null) {
-    const options = candidatesQueries.suppliers(scope, rmSlug ?? "");
+/** Supplier comparison for one item; disabled until an `itemId` is selected. */
+export function useRmCandidateSuppliers(scope: PurchaseOrderCategoryDTO, itemId: string | null) {
+    const options = candidatesQueries.suppliers(scope, itemId ?? "");
     return useQuery({
         queryKey: options.queryKey,
-        queryFn: rmSlug === null ? skipToken : options.queryFn,
+        queryFn: itemId === null ? skipToken : options.queryFn,
     });
 }
 
@@ -67,12 +67,12 @@ export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO, ope
     useEffect(() => {
         if (open) resetKey();
     }, [open, resetKey]);
-    return useMutation<ResponsePurchaseOrderDTO, ApiClientError, { rmSlug: string; body: AddToPoBody }>({
-        mutationFn: ({ rmSlug, body }) => {
-            const payload = JSON.stringify({ rmSlug, body });
+    return useMutation<ResponsePurchaseOrderDTO, ApiClientError, { itemId: string; body: AddToPoBody }>({
+        mutationFn: ({ itemId, body }) => {
+            const payload = JSON.stringify({ itemId, body });
             if (lastPayloadRef.current !== null && lastPayloadRef.current !== payload) keyRef.current = crypto.randomUUID();
             lastPayloadRef.current = payload;
-            return candidatesService.addCandidateToDraft(scope, rmSlug, { ...body, idempotency_key: keyRef.current });
+            return candidatesService.addCandidateToDraft(scope, itemId, { ...body, idempotency_key: keyRef.current });
         },
         onSuccess: () => {
             resetKey();
@@ -102,8 +102,8 @@ function useInvalidateCandidateWorkOrder() {
 
 export function useActionApproveCandidateWorkOrder(scope: PurchaseOrderCategoryDTO) {
     const invalidate = useInvalidateCandidateWorkOrder();
-    return useMutation<ResponsePurchaseRmCandidateWorkOrderDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateApproveDTO }>({
-        mutationFn: ({ rmSlug, body }) => candidatesService.approveCandidateWorkOrder(scope, rmSlug, body),
+    return useMutation<ResponsePurchaseRmCandidateWorkOrderDTO, ApiClientError, { itemId: string; body: RequestPurchaseRmCandidateApproveDTO }>({
+        mutationFn: ({ itemId, body }) => candidatesService.approveCandidateWorkOrder(scope, itemId, body),
         onSuccess: invalidate,
     });
 }
@@ -180,10 +180,10 @@ export function useDraftBulkApprove({ rows, category, viewKey, onApproved }: {
     for (const row of rows) {
         const candidate = candidateBulkCandidate(row, category);
         if (candidate && canApprove) {
-            eligible.push({ ...candidate, name: row.rm_name, code: row.rm_code, quantity: row.work_order_quantity });
+            eligible.push({ ...candidate, name: row.item?.name ?? "-", code: row.item?.sku ?? null, quantity: row.work_order_quantity });
             continue;
         }
-        skipped.push({ key: candidateRowKey(row), name: row.rm_name, reason: candidate ? "Anda tidak memiliki izin approve kategori ini" : draftSkipReason(row) });
+        skipped.push({ key: candidateRowKey(row), name: row.item?.name ?? "-", reason: candidate ? "Anda tidak memiliki izin approve kategori ini" : draftSkipReason(row) });
     }
 
     /** Resolves true when the dialog may close. */
@@ -199,16 +199,16 @@ export function useDraftBulkApprove({ rows, category, viewKey, onApproved }: {
 
 export function useActionDeleteCandidateCorrection(scope: PurchaseOrderCategoryDTO) {
     const invalidate = useInvalidateCandidateWorkOrder();
-    return useMutation<ResponsePurchaseRmCandidateCorrectionDeleteDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateCorrectionDeleteDTO }>({
-        mutationFn: ({ rmSlug, body }) => candidatesService.deleteCandidateCorrection(scope, rmSlug, body),
+    return useMutation<ResponsePurchaseRmCandidateCorrectionDeleteDTO, ApiClientError, { itemId: string; body: RequestPurchaseRmCandidateCorrectionDeleteDTO }>({
+        mutationFn: ({ itemId, body }) => candidatesService.deleteCandidateCorrection(scope, itemId, body),
         onSuccess: invalidate,
     });
 }
 
 export function useFormCandidateCorrection(scope: PurchaseOrderCategoryDTO) {
     const invalidate = useInvalidateCandidateWorkOrder();
-    return useMutation<ResponsePurchaseRmCandidateCorrectionDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateCorrectionDTO }>({
-        mutationFn: ({ rmSlug, body }) => candidatesService.saveCandidateCorrection(scope, rmSlug, body),
+    return useMutation<ResponsePurchaseRmCandidateCorrectionDTO, ApiClientError, { itemId: string; body: RequestPurchaseRmCandidateCorrectionDTO }>({
+        mutationFn: ({ itemId, body }) => candidatesService.saveCandidateCorrection(scope, itemId, body),
         onSuccess: invalidate,
     });
 }
