@@ -46,15 +46,30 @@ export const shippableByBatches = (input: { room: Prisma.Decimal; net: Prisma.De
     return left.isNegative() ? ZERO : left;
 };
 
-/** PB-BR7: the finished quantity after an undo must still cover the quantity already used by shipments (`shipped`: net minus the BR31 room). */
-export const assertUndoAllowed = (input: { finished_after: Prisma.Decimal; shipped: Prisma.Decimal }): void => {
-    if (input.finished_after.lessThan(input.shipped)) {
-        throw new ValidationError(
-            "Kuantitas sudah dikirim. Batal selesai ditolak.",
-            [{ code: "custom", path: ["finished"], message: "Kuantitas sudah dikirim. Batal selesai ditolak." }],
-            422,
-            PURCHASE_TRACKING_ERROR_CODE.QUANTITY_ALREADY_SHIPPED,
-        );
+/**
+ * PB-BR7 (user rule 2026-12-14): a shipment does not choose a batch, so the quantity that left production (`shipped`: net minus
+ * the BR31 room) fills the finished batches in batch number order. A finished batch that holds any of it is in delivery.
+ * An unfinished batch is never in delivery.
+ */
+export const batchNosInDelivery = (
+    batches: readonly Pick<BatchFacts, "batch_no" | "quantity" | "actual_finish_date">[],
+    shipped: Prisma.Decimal,
+): ReadonlySet<number> => {
+    const locked = new Set<number>();
+    let left = shipped;
+    for (const batch of [...batches].filter((row) => row.actual_finish_date !== null).sort((a, b) => a.batch_no - b.batch_no)) {
+        if (!left.greaterThan(ZERO)) break;
+        locked.add(batch.batch_no);
+        left = left.minus(batch.quantity);
+    }
+    return locked;
+};
+
+/** PB-BR7: a batch in delivery refuses every change of its production: days, quantity, note, and Batalkan Selesai. */
+export const assertBatchNotInDelivery = (batchNo: number, inDelivery: ReadonlySet<number>): void => {
+    if (inDelivery.has(batchNo)) {
+        const message = "Batch ini sudah masuk pengiriman. Produksinya tidak dapat diubah atau dibatalkan.";
+        throw new ValidationError(message, [{ code: "custom", path: ["finished"], message }], 422, PURCHASE_TRACKING_ERROR_CODE.QUANTITY_ALREADY_SHIPPED);
     }
 };
 

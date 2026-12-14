@@ -23,6 +23,20 @@ describe("describeTrackingChange", () => {
         expect(describeTrackingChange(parse({ target: "PRODUCTION", operation: "AUTO_START" })).title).toBe("Produksi dimulai otomatis dari pembayaran");
     });
 
+    it("tells the finish of a batch apart from a plain progress save (the same SET command writes both)", () => {
+        const base = { target: "PRODUCTION_BATCH", operation: "SET" };
+        const open = { actual_finish_date: null };
+        const done = { actual_finish_date: "2026-12-14T00:00:00.000Z" };
+        expect(describeTrackingChange(parse({ ...base, before: open, after: done })).title).toBe("Batch ditandai selesai");
+        expect(describeTrackingChange(parse({ ...base, before: done, after: open })).title).toBe("Selesai batch dibatalkan");
+        expect(describeTrackingChange(parse({ ...base, before: open, after: { ...open, production_days: 9 } })).title).toBe("Progres batch diatur");
+    });
+
+    it("writes check_required with its label and Ya or Tidak, never the raw key", () => {
+        const result = describeTrackingChange(parse({ target: "PRODUCTION_BATCH", operation: "SET", before: { check_required: true }, after: { check_required: false } }));
+        expect(result.lines).toEqual(["Perlu cek produksi: Ya → Tidak"]);
+    });
+
     it("labels production days in a change line", () => {
         const result = describeTrackingChange(parse({ target: "PRODUCTION", operation: "UPDATE", before: { production_days: 20 }, after: { production_days: 31 } }));
         expect(result.lines).toEqual(["Lama produksi (hari): 20 → 31"]);

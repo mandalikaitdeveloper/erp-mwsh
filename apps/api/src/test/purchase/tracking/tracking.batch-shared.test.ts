@@ -4,7 +4,8 @@ import prisma from "../../../config/prisma.js";
 import { ValidationError } from "../../../lib/errors.js";
 import {
     assertBatchTotal,
-    assertUndoAllowed,
+    assertBatchNotInDelivery,
+    batchNosInDelivery,
     deriveBatchStage,
     recomputeItemSummary,
     shippableByBatches,
@@ -81,18 +82,31 @@ describe("shippable quantity by batches (PB-BR3, PB-AC3 to PB-AC5)", () => {
     });
 });
 
-describe("undo of a finish (PB-BR7, PB-AC9)", () => {
-    test("refused when the finished quantity after the undo is below the shipped quantity", () => {
-        for (const shipped of [600, 500, 1]) {
-            expect(() => assertUndoAllowed({ finished_after: dec(0), shipped: dec(shipped) })).toThrow();
-        }
-        expect(() => assertUndoAllowed({ finished_after: dec(0), shipped: dec(0) })).not.toThrow();
-        expect(() => assertUndoAllowed({ finished_after: dec(600), shipped: dec(600) })).not.toThrow();
+describe("batches in delivery (PB-BR7, user rule 2026-12-14)", () => {
+    const finished = (batch_no: number, quantity: number): Pick<BatchFacts, "batch_no" | "quantity" | "actual_finish_date"> => ({ batch_no, quantity: dec(quantity), actual_finish_date: new Date("2026-01-02") });
+    const unfinished = (batch_no: number, quantity: number): Pick<BatchFacts, "batch_no" | "quantity" | "actual_finish_date"> => ({ batch_no, quantity: dec(quantity), actual_finish_date: null });
+    const nos = (rows: ReturnType<typeof finished>[], shipped: number) => [...batchNosInDelivery(rows, dec(shipped))];
+
+    test("the shipped quantity fills the finished batches in batch number order", () => {
+        const rows = [finished(2, 400), finished(1, 600), finished(3, 500)];
+        expect(nos(rows, 0)).toEqual([]);
+        expect(nos(rows, 1)).toEqual([1]);
+        expect(nos(rows, 600)).toEqual([1]);
+        expect(nos(rows, 601)).toEqual([1, 2]);
+        expect(nos(rows, 1000)).toEqual([1, 2]);
+        expect(nos(rows, 1500)).toEqual([1, 2, 3]);
     });
 
-    test("the refusal is a 422 with the code QUANTITY_ALREADY_SHIPPED", () => {
+    test("an unfinished batch is never in delivery, and it holds no shipped quantity", () => {
+        expect(nos([finished(1, 600), unfinished(2, 400)], 900)).toEqual([1]);
+        expect(nos([unfinished(1, 600)], 100)).toEqual([]);
+    });
+
+    test("a batch in delivery is refused with 422 QUANTITY_ALREADY_SHIPPED; any other batch passes", () => {
+        const locked = batchNosInDelivery([finished(1, 600), finished(2, 400)], dec(400));
+        expect(() => assertBatchNotInDelivery(2, locked)).not.toThrow();
         try {
-            assertUndoAllowed({ finished_after: dec(0), shipped: dec(600) });
+            assertBatchNotInDelivery(1, locked);
             throw new Error("not refused");
         } catch (caught) {
             expect(caught).toBeInstanceOf(ValidationError);

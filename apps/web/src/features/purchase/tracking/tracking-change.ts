@@ -37,6 +37,7 @@ const FIELD_LABELS: Record<string, string> = {
     batch_no: "Nomor batch",
     quantity: "Kuantitas",
     deleted: "Dihapus",
+    check_required: "Perlu cek produksi",
 };
 
 // Only these fields hold calendar days. Any other text, such as a reference or a note, is shown as written.
@@ -84,6 +85,7 @@ function formatValue(field: string, value: unknown, labels?: TrackingChangeLabel
         return isValid(date) ? format(date, "d MMM yyyy", { locale: id }) : value;
     }
     if (typeof value === "string") return value;
+    if (typeof value === "boolean") return value ? "Ya" : "Tidak";
     return String(value);
 }
 
@@ -116,6 +118,20 @@ function allocationLines(before: unknown, after: unknown, firstSave: boolean, la
     return lines;
 }
 
+/**
+ * The title of a batch save tells the finish apart from a plain progress save: the same command writes both, so the journal row
+ * is read for the actual finish date (`Tandai Selesai` sets it, `Batalkan Selesai` clears it).
+ */
+function titleOf(change: ResponsePurchaseTrackingChangeDTO): string {
+    if (change.target === "PRODUCTION_BATCH" && change.operation === "SET" && change.before !== null) {
+        const wasFinished = change.before["actual_finish_date"] != null;
+        const isFinished = change.after["actual_finish_date"] != null;
+        if (!wasFinished && isFinished) return "Batch ditandai selesai";
+        if (wasFinished && !isFinished) return "Selesai batch dibatalkan";
+    }
+    return TITLES[change.target][change.operation];
+}
+
 /** One readable line per field that changed. A first save lists the values that were set. */
 export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO, labels?: TrackingChangeLabels): TrackingChangeDescription {
     const before = change.before;
@@ -135,5 +151,5 @@ export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO
         if (JSON.stringify(previous) === JSON.stringify(next)) continue;
         lines.push(`${label}: ${formatValue(field, previous, labels)} → ${formatValue(field, next, labels)}`);
     }
-    return { title: TITLES[change.target][change.operation], subject: subjectOf(change, labels), lines };
+    return { title: titleOf(change), subject: subjectOf(change, labels), lines };
 }

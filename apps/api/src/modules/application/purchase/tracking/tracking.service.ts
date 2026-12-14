@@ -21,7 +21,8 @@ import {
 import { readProductionItemPage, readProductionItemTotals } from "./internal/production-items.shared.js";
 import {
     assertBatchTotal,
-    assertUndoAllowed,
+    assertBatchNotInDelivery,
+    batchNosInDelivery,
     deriveBatchStage,
     loadBatchFacts,
     netQuantityOf,
@@ -781,7 +782,7 @@ const runSetProduction = async (
             const stage = body.finished === true && (batch?.actual_finish_date ?? null) === null ? "READY_TO_SHIP" : body.finished === false ? "IN_PRODUCTION" : body.stage;
             const data = { ...derived, stage };
             if (batch) {
-                await assertFinishedCoversShipped(tx, { poId: po.id, item, batches, batchId: batch.id, next: data });
+                await assertBatchWritable(tx, { poId: po.id, item, batches, batch, next: data });
                 if (sameBatchValues(batch, data) && existing) return { result: toProduction(item.slug, existing), change: null };
                 await tx.purchaseTrackingProductionBatch.update({
                     where: { id: batch.id },
@@ -908,15 +909,16 @@ const sameBatchValues = (batch: Pick<TrackingBatchRow, "check_required" | "stage
     sameDay(batch.actual_start_date, next.actual_start_date) &&
     sameDay(batch.actual_finish_date, next.actual_finish_date);
 
-/** PB-BR7: after a write the finished quantity of the item must still cover the quantity already shipped (undo, lowered quantity). */
-const assertFinishedCoversShipped = async (
+/**
+ * PB-BR7 (user rule 2026-12-14): a finished batch whose quantity is in a shipment is read only. Days, quantity, the blocker note, and
+ * Batalkan Selesai are refused with 422 QUANTITY_ALREADY_SHIPPED. A save that changes nothing is still answered (the caller returns it).
+ */
+const assertBatchWritable = async (
     tx: Prisma.TransactionClient,
-    input: { poId: string; item: { id: string; ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal }; batches: readonly TrackingBatchRow[]; batchId: string; next: BatchValues },
+    input: { poId: string; item: { id: string; ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal }; batches: readonly TrackingBatchRow[]; batch: TrackingBatchRow; next: BatchValues },
 ): Promise<void> => {
-    const others = input.batches.filter((row) => row.id !== input.batchId);
-    const finishedBefore = sumQuantity(input.batches.filter((row) => row.actual_finish_date !== null));
-    const finishedAfter = sumQuantity(others.filter((row) => row.actual_finish_date !== null)).plus(input.next.actual_finish_date === null ? ZERO_QTY : input.next.quantity);
-    if (finishedAfter.lessThan(finishedBefore)) assertUndoAllowed({ finished_after: finishedAfter, shipped: await usedByShipments(tx, input.poId, input.item) });
+    if (input.batch.actual_finish_date === null || sameBatchValues(input.batch, input.next)) return;
+    assertBatchNotInDelivery(input.batch.batch_no, batchNosInDelivery(input.batches, await usedByShipments(tx, input.poId, input.item)));
 };
 
 const runCreateBatch = async (
@@ -1006,7 +1008,7 @@ const runSetBatch = async (
             // PB-BR2: checked on every write, so an amendment that lowered the net quantity is fixed before the next save.
             assertBatchTotal({ others: sumQuantity(others), quantity, net: netQuantityOf(item) });
             const data = deriveBatchValues(batch, { quantity, production_days: body.production_days, blocker_note: body.blocker_note, finished: body.finished }, today);
-            await assertFinishedCoversShipped(tx, { poId: po.id, item, batches, batchId: batch.id, next: data });
+            await assertBatchWritable(tx, { poId: po.id, item, batches, batch, next: data });
             if (sameBatchValues(batch, data)) return { result: toBatch(batch), change: null };
             const row = await tx.purchaseTrackingProductionBatch.update({
                 where: { id: batch.id },

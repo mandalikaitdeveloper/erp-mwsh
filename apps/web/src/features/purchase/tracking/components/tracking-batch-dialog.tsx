@@ -290,7 +290,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
 
                             {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
 
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="mt-2 flex items-center justify-between gap-2">
                                 <div>
                                     {canRemove && (
                                         <Can perm={TRACKING_WRITE}>

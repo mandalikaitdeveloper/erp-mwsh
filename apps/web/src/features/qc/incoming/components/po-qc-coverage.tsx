@@ -28,7 +28,7 @@ function PurchaseOrderIncomingList({ poSlug }: { poSlug: string }) {
               <Link to="/qc/incoming/$slug" params={{ slug: incoming.slug }} className="font-mono font-bold text-info hover:underline">
                 {incoming.incoming_number}
               </Link>{" "}
-              · SJ {formatSjNumber(incoming.sj_number)} ({formatSjDate(incoming.sj_date)}) · terverifikasi {qty(incoming.summary.accepted_qty)}
+              · {incoming.sj_number ? `SJ ${formatSjNumber(incoming.sj_number)} (${formatSjDate(incoming.sj_date)})` : "SJ belum diisi"} · terverifikasi {qty(incoming.summary.accepted_qty)}
               {incoming.summary.count_adjustment_qty !== 0 && <> · koreksi hitung {qty(incoming.summary.count_adjustment_qty)}</>}
             </span>
             <QCStatusBadge label={status.label} tone={status.tone} />

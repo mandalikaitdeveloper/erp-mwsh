@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { QueryPurchaseOrderDeletionAuditDTO, ResponsePurchaseOrderDeletionAuditDTO } from "@erp/shared/purchase/po/po-deletion-audit.schema";
+import { usePageTitle } from "@/components/providers/page-title";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -32,6 +33,7 @@ const columns: ColumnDef<ResponsePurchaseOrderDeletionAuditDTO>[] = [
 ];
 
 export function PurchaseOrderDeletionAuditPage({ search }: { search: QueryPurchaseOrderDeletionAuditDTO }) {
+    usePageTitle("Draft Logs");
     const query = useQuery(deletionAuditQueries.list(search));
     const navigate = useNavigate({ from: "/purchase/po/deleted-drafts/" });
     const [input, setInput] = useState(search.search ?? "");
@@ -82,6 +84,7 @@ function SnapshotValue({ value }: { value: Snapshot }) {
 }
 
 export function PurchaseOrderDeletionAuditDetail({ id }: { id: string }) {
+    usePageTitle("Detail Draft Terhapus");
     const query = useQuery(deletionAuditQueries.detail(id));
     if (query.isPending) return <TableSkeleton />;
     if (query.isError) return <p role="alert" className="text-destructive">Riwayat tidak tersedia atau Anda tidak memiliki akses.</p>;

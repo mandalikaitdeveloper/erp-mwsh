@@ -4,7 +4,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { MS_PER_DAY, derivePurchaseOrderCategory, jakartaDay } from "../internal/purchase-order.shared.js";
 import { arrivalRoomQty, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
-import { shippableByBatches, summarizeBatches, type BatchFacts } from "./internal/production-batch.shared.js";
+import { batchNosInDelivery, shippableByBatches, summarizeBatches, type BatchFacts } from "./internal/production-batch.shared.js";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_CHANGE_OPERATION,
@@ -193,7 +193,7 @@ export const toProduction = (poItemSlug: string, row: TrackingProductionRow): Re
     updated_at: row.updated_at,
 });
 
-export const toBatch = (row: Pick<TrackingBatchRow, "slug" | "batch_no" | "quantity" | "stage" | "planned_start_date" | "planned_finish_date" | "production_days" | "check_required" | "actual_start_date" | "actual_finish_date" | "blocker_note" | "revision" | "updated_by" | "updated_at">): ResponsePurchaseTrackingBatchDTO => ({
+export const toBatch = (row: Pick<TrackingBatchRow, "slug" | "batch_no" | "quantity" | "stage" | "planned_start_date" | "planned_finish_date" | "production_days" | "check_required" | "actual_start_date" | "actual_finish_date" | "blocker_note" | "revision" | "updated_by" | "updated_at">, inDelivery = false): ResponsePurchaseTrackingBatchDTO => ({
     slug: row.slug,
     batch_no: row.batch_no,
     quantity: toQty(row.quantity),
@@ -205,6 +205,7 @@ export const toBatch = (row: Pick<TrackingBatchRow, "slug" | "batch_no" | "quant
     actual_start_date: row.actual_start_date,
     actual_finish_date: row.actual_finish_date,
     blocker_note: row.blocker_note,
+    in_delivery: inDelivery,
     revision: row.revision,
     updated_by: row.updated_by,
     updated_at: row.updated_at,
@@ -240,6 +241,8 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
         const totals = summarizeBatches(batches, quantities.net);
         // PB-BR3: the BR31 room minus the quantity that is not finished yet.
         const arrivalRoom = shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id));
+        // PB-BR7: the quantity that left production (net minus the BR31 room) fills the finished batches in batch number order.
+        const inDelivery = batchNosInDelivery(batches, positive(quantities.net.minus(arrivalRoom)));
         return {
             slug: item.slug,
             rm: { slug: item.rm.slug, code: item.rm_code_snapshot, name: item.rm_name_snapshot, uom: item.rm_uom_snapshot },
@@ -258,7 +261,7 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             shippable_qty: toQty(shippableByBatches({ room: arrivalRoom, net: quantities.net, finished: totals.finished_qty })),
             production: production ? toProduction(item.slug, production) : null,
             paired_fg: pairedFgOf(item.rm),
-            batches: batches.map((batch) => toBatch(batch)),
+            batches: batches.map((batch) => toBatch(batch, inDelivery.has(batch.batch_no))),
             finished_qty: toQty(totals.finished_qty),
             unallocated_qty: toQty(totals.unallocated_qty),
         };

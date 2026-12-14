@@ -190,13 +190,66 @@ describe("set the progress of a batch (PUT)", () => {
         expect(undone.batch).toMatchObject({ stage: "IN_PRODUCTION", actual_finish_date: null });
     });
 
-    test("PB-AC9: with another finished batch covering the shipped quantity the undo is accepted", async () => {
-        const { po, slug, itemSlug, batch } = await seeded();
-        const second = await trackingService.createBatch(slug, itemSlug, add({ quantity: 400, production_days: 5 }), WRITER);
-        const f1 = await trackingService.setBatch(slug, itemSlug, batch.slug, put(1, { finished: true }), WRITER);
-        await trackingService.setBatch(slug, itemSlug, second.batch.slug, put(1, { finished: true }), WRITER);
-        await seedShipment(po, { items: [{ index: 0, qty: 400 }] });
-        await expect(trackingService.setBatch(slug, itemSlug, batch.slug, put(f1.batch.revision, { finished: false }), WRITER)).resolves.toBeTruthy();
+    describe("a batch in delivery is read only (PB-BR7, user rule 2026-12-14)", () => {
+        // Batch 1 = 600 and batch 2 = 400, both finished. A shipment does not choose a batch: its quantity fills the finished
+        // batches in batch number order. 400 shipped therefore sits in batch 1.
+        const finishedPair = async (shipped: number) => {
+            const { po, slug, itemSlug, batch } = await seeded();
+            const second = await trackingService.createBatch(slug, itemSlug, add({ quantity: 400, production_days: 5 }), WRITER);
+            const f1 = await trackingService.setBatch(slug, itemSlug, batch.slug, put(1, { finished: true }), WRITER);
+            const f2 = await trackingService.setBatch(slug, itemSlug, second.batch.slug, put(1, { finished: true }), WRITER);
+            if (shipped > 0) await seedShipment(po, { items: [{ index: 0, qty: shipped }] });
+            return { po, slug, itemSlug, first: f1.batch, second: f2.batch };
+        };
+        const unchanged = async (batchSlug: string, revision: number) => {
+            const row = await prisma.purchaseTrackingProductionBatch.findFirstOrThrow({ where: { slug: batchSlug } });
+            expect(row.revision).toBe(revision);
+            expect(row.actual_finish_date).not.toBeNull();
+        };
+
+        test("the undo of batch 1 is refused although batch 2 is finished too, because the shipped 400 sits in batch 1", async () => {
+            const { slug, itemSlug, first } = await finishedPair(400);
+            await rejects(() => trackingService.setBatch(slug, itemSlug, first.slug, put(first.revision, { finished: false }), WRITER), { statusCode: 422, code: "QUANTITY_ALREADY_SHIPPED" });
+            await unchanged(first.slug, first.revision);
+        });
+
+        test("days, quantity, and the blocker note of a batch in delivery are refused; nothing changes", async () => {
+            const { slug, itemSlug, first } = await finishedPair(400);
+            for (const change of [{ production_days: 9 }, { quantity: 500 }, { blocker_note: "Tunggu cat" }]) {
+                await rejects(() => trackingService.setBatch(slug, itemSlug, first.slug, put(first.revision, change), WRITER), { statusCode: 422, code: "QUANTITY_ALREADY_SHIPPED" });
+            }
+            await unchanged(first.slug, first.revision);
+        });
+
+        test("a save that changes nothing on a batch in delivery is still answered and writes nothing", async () => {
+            const { slug, itemSlug, first } = await finishedPair(400);
+            const same = await trackingService.setBatch(slug, itemSlug, first.slug, put(first.revision, { production_days: 7 }), WRITER);
+            expect(same.batch.revision).toBe(first.revision);
+        });
+
+        test("batch 2 holds no shipped quantity: its undo is accepted and batch 1 stays locked", async () => {
+            const { slug, itemSlug, first, second } = await finishedPair(400);
+            const undone = await trackingService.setBatch(slug, itemSlug, second.slug, put(second.revision, { finished: false }), WRITER);
+            expect(undone.batch).toMatchObject({ stage: "IN_PRODUCTION", actual_finish_date: null });
+            await unchanged(first.slug, first.revision);
+        });
+
+        test("a shipped quantity above batch 1 locks batch 2 too (700 = 600 + 100)", async () => {
+            const { slug, itemSlug, second } = await finishedPair(700);
+            await rejects(() => trackingService.setBatch(slug, itemSlug, second.slug, put(second.revision, { finished: false }), WRITER), { statusCode: 422, code: "QUANTITY_ALREADY_SHIPPED" });
+        });
+
+        test("the detail flags the batches in delivery with in_delivery", async () => {
+            const { po } = await finishedPair(400);
+            const detail = await detailItem(po);
+            expect((detail.batches ?? []).map((row) => [row.batch_no, row.in_delivery])).toEqual([[1, true], [2, false]]);
+        });
+
+        test("with nothing shipped no batch is in delivery and the undo works", async () => {
+            const { po, slug, itemSlug, first } = await finishedPair(0);
+            expect(((await detailItem(po)).batches ?? []).every((row) => row.in_delivery === false)).toBe(true);
+            await expect(trackingService.setBatch(slug, itemSlug, first.slug, put(first.revision, { finished: false }), WRITER)).resolves.toBeTruthy();
+        });
     });
 
     test("PB-AC16: a completed PO accepts a correction with a reason and refuses it without", async () => {

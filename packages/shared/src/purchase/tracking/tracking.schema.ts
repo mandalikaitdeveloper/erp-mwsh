@@ -371,6 +371,8 @@ export const ResponsePurchaseTrackingBatchSchema = z.object({
   actual_start_date: zDate.nullable(),
   actual_finish_date: zDate.nullable(),
   blocker_note: z.string().nullable(),
+  /** The finished quantity of this batch is (partly) in a shipment: its production cannot change any more (PB-BR7). */
+  in_delivery: z.boolean().default(false),
   revision: PurchaseTrackingRevisionSchema,
   updated_by: z.string(),
   updated_at: zDate,
