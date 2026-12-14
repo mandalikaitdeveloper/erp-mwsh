@@ -9,7 +9,7 @@ export type CountedLot = { ctx: QcContext; incoming: ResponseQCIncomingDTO; lotS
 
 /**
  * `viaArrival` makes the incoming through the arrival command, so it holds a Surat Jalan file (plan N11). The default is the
- * LEGACY fixture path of `incomingService.create` (with a destination warehouse), which the handover suites need.
+ * LEGACY fixture path of `incomingService.create` (with a destination warehouse), which the legacy-flow suites need.
  */
 export const receiveAndCount = async (
     ctx: QcContext,
