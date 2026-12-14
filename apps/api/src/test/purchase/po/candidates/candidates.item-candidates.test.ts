@@ -194,6 +194,33 @@ describe("AC10, BR10: Add To PO creates a line in the item unit", () => {
     expect(line.map((row) => [row.unit_id, row.ordered_qty.toNumber()])).toEqual([[shr.pcs, 1234]]);
   });
 
+  test("Q1, AC10, BR15: 3 ROLL with the allocation kept at 1,234 PCS (manual 0.532 ROLL) is refused with 400 at items.0.manual_qty and nothing is saved", async () => {
+    const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 1234);
+    const added = await postAs(superToken, `/general/local/${shr.id}/add-to-draft`, addBody(itemWo, 1234));
+    expect(added.status).toBe(201);
+    const created = await detail(((await added.json()) as { data: { slug: string } }).data.slug, system);
+
+    // The request schema refuses a manual quantity with more than 2 decimals (hasMaxDecimals(2)) before the service runs.
+    const response = await app.request(`/api/app/purchase/po/${created.slug}`, {
+      method: "PUT", headers: { Authorization: `Bearer ${superToken}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        supplier_slug: supplier.slug, po_date: new Date(created.po_date).toISOString().slice(0, 10), expected_version: created.version,
+        items: [{ item_slug: created.items![0]!.slug, item_id: shr.id, unit_id: shr.roll, ordered_qty: 3, manual_qty: 0.532, unit_price: 100_000,
+          manual_reason: "Tambahan", allocations: [{ work_order_id: itemWo.id, allocated_qty: 1234 }] }],
+      }),
+    });
+
+    expect(response.status).toBe(400);
+    const text = JSON.stringify(await response.json());
+    expect(text).toMatch(/"items",\s*0,\s*"manual_qty"|items\.0\.manual_qty/);
+    expect(text).toContain("Maksimal 2 angka desimal");
+    const stored = await prisma.pOWorkOrderAllocation.findMany({ where: { work_order_id: itemWo.id } });
+    expect(stored.map((row) => row.allocated_qty.toNumber())).toEqual([1234]);
+    const lines = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: created.slug } } });
+    expect(lines.map((row) => [row.unit_id, row.ordered_qty.toNumber(), row.manual_qty.toNumber()])).toEqual([[shr.pcs, 1234, 0]]);
+    expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } })).version).toBe(created.version);
+  });
+
   test("the cap is on the item Work Order: a second add beyond the open quantity is refused; a part leaves the rest listed", async () => {
     const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 1000);
 
