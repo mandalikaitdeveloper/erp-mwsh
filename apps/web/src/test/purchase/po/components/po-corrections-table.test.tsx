@@ -3,10 +3,10 @@ import { describe, expect, test } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ResponsePurchaseApprovalCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { PurchaseOrderCorrectionsTable } from "@/features/purchase/po/components/po-corrections-table";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, rmLineSeed } from "../fixtures";
 
 const correction = (overrides: Partial<ResponsePurchaseApprovalCorrectionDTO>): ResponsePurchaseApprovalCorrectionDTO => ({
-    id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_rm_slug: "rm-a", anchor_sort_order: null, anchor_label: "RM-A · RM A",
+    id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_po_item_slug: "poi-rm-a", anchor_sort_order: null, anchor_label: "RM-A · RM A",
     previous_value: 10, suggested_value: 12, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false,
     addressed_at: null, created_at: new Date("2026-10-02T00:00:00.000Z"), ...overrides,
 });
@@ -22,7 +22,7 @@ describe("PurchaseOrderCorrectionsTable", () => {
 
     test("shows the state of each suggestion against the saved PO", () => {
         const po = buildPurchaseOrder({
-            items: [{ rmSlug: "rm-a", code: "RM-A", name: "RM A", qty: 12, price: 1000 }],
+            itemLines: [rmLineSeed("rm-a", 12, 1000)],
             payment_terms: [{ percent_of_total: 100, due_date: "2026-11-01T00:00:00.000Z" }],
             approvals: [{ submission_no: 1, decision: "CORRECTION_REQUESTED", reason: "Cek", corrections: [
                 correction({}),

@@ -1,5 +1,6 @@
 import type { ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { formatOptionalTrackingQuantity, formatTrackingQuantity } from "../tracking-format";
+import { trackingItemName } from "../tracking-item-display";
 import { itemProgressSegments, type ProgressSegment } from "../tracking-progress";
 
 const SEGMENT_CLASS: Record<ProgressSegment["key"], string> = {
@@ -15,7 +16,7 @@ export type TrackingProgressBarProps = { item: ResponsePurchaseTrackingItemDTO }
 /** Stacked progress of one item. The bar has an accessible name; the numbers under it are text. */
 export function TrackingProgressBar({ item }: TrackingProgressBarProps) {
     const segments = itemProgressSegments(item);
-    const name = `Progres ${item.rm.name}: ${segments.map((segment) => segmentText(segment, item.unit)).join(", ")}`;
+    const name = `Progres ${trackingItemName(item)}: ${segments.map((segment) => segmentText(segment, item.unit)).join(", ")}`;
     return (
         <div className="flex min-w-48 flex-col gap-1.5">
             <div role="img" aria-label={name} className="flex h-2 w-full overflow-hidden rounded-full bg-muted">

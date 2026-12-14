@@ -44,7 +44,8 @@ const mockPo: ResponsePurchaseOrderDTO = {
     open_qty: 5,
     items: [{
         slug: "item-1",
-        rm: { slug: "rm-a", code: "RM-A", name: "Rose Absolute", uom: "KG" },
+        item: { id: "00000000-0000-4000-8000-0000000000b1", sku: "RM-A", name: "Rose Absolute", type: "RM" },
+        unit: { id: 13, name: "KG" }, item_unit: { id: 13, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 5,
         ordered_qty: 5,
         net_received_qty: 0,
         missing_qty: 0,
@@ -111,6 +112,22 @@ describe("po-print (Purchase Order document print)", () => {
         await expect(printPurchaseOrder(mockPo)).rejects.toThrow("Pop-up diblokir browser.");
     });
 
+    // T21 (BR18, AC19 print part): the print shows SKU, name, quantity, and the line unit, never the RM code or uom.
+    test("prints the SKU and the line unit of an item line, with the item-unit quantity when the units differ", async () => {
+        const { getHtml } = mockPopup();
+        const roll = buildPurchaseOrder({ status: "ORDERED", itemLines: [{ qty: 3, price: 1000 }] });
+
+        await printPurchaseOrder(roll);
+
+        const html = await getHtml();
+        expect(html).toContain("<th scope=\"col\">SKU</th>");
+        expect(html).toContain("<th scope=\"col\">Unit</th>");
+        expect(html).not.toContain("UoM");
+        expect(html).toMatch(/<td>SHR-10<\/td>\s*<td>Sachet Shrink 10/);
+        expect(html).toContain("<td>ROLL</td>");
+        expect(html).toContain("= 1.500 PCS");
+    });
+
     test("writes the PO document with header, items, total, and signatures", async () => {
         const { getHtml, restore } = mockPopup();
 
@@ -167,7 +184,7 @@ describe("po-print (Purchase Order document print)", () => {
         const html = await getHtml();
         expect(html).toContain("Expected Shipping Date: 10 September 2026");
         expect(html).toContain("<dt>Estimated Arrival Date</dt><dd></dd>");
-        expect(html).toContain("RM-A · 12 September 2026");
+        expect(html).toContain("<small>12 September 2026</small>");
     });
 
     test("prints a 4-decimal unit price in full", async () => {
@@ -212,7 +229,7 @@ describe("po-print (Purchase Order document print)", () => {
         const discountPo = (currency: "IDR" | "USD" = "IDR") => {
             const rate = currency === "IDR" ? 1 : 16_000;
             const po = buildPurchaseOrder({
-                status: "ORDERED", currency, items: [{ rmSlug: "a", qty: 1, price: 1000 }],
+                status: "ORDERED", currency, itemLines: [{ slug: "poi-a", qty: 1, price: 1000 }],
                 payment_terms: [{ percent_of_total: 100, due_date: "2026-12-01" }],
                 charges: [
                     { label: "Diskon <promo>", charge_type: "PERCENT", percent_value: 10, amount: 100, billed_by: "SUPPLIER", treatment: "DISCOUNT", category: { slug: "diskon", name: "Diskon" } },
@@ -284,7 +301,7 @@ describe("po-print (Purchase Order document print)", () => {
     });
     test("prints supplier payable as TOTAL and third-party charges in their own section", async () => {
         const { getHtml, restore } = mockPopup();
-        const po = buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "a", qty: 1, price: 1000 }],
+        const po = buildPurchaseOrder({ status: "ORDERED", itemLines: [{ slug: "poi-a", qty: 1, price: 1000 }],
             payment_terms: [{ percent_of_total: 100, due_date: "2026-12-01" }],
             charges: [{ label: "Bea Masuk", charge_type: "FIXED", percent_value: null, amount: 200, billed_by: "THIRD_PARTY", treatment: "LANDED_COST", category: { slug: "bea-masuk", name: "Bea Masuk" } }],
             supplier_payable_amount: 1000 });

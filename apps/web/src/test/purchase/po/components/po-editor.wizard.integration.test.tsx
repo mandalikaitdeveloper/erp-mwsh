@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, rmItemOption, rmLineSeed } from "../fixtures";
 
 class ResizeObserverMock {
     observe() {}
@@ -23,7 +23,7 @@ const detailMock = vi.fn();
 const listSuppliersMock = vi.fn();
 const listSupplierOptionsMock = vi.fn();
 const listFragranceSuppliersMock = vi.fn();
-const listRmMock = vi.fn();
+const itemOptionsMock = vi.fn();
 const listWarehousesMock = vi.fn();
 const getRatesMock = vi.fn();
 const setAtomMock = vi.fn();
@@ -33,15 +33,13 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     listSupplierOptions: (...args: unknown[]) => listSupplierOptionsMock(...args),
+    itemOptions: (...args: unknown[]) => itemOptionsMock(...args),
 }));
 vi.mock("@/features/suppliers/supplier.service", () => ({
     list: (...args: unknown[]) => listSuppliersMock(...args),
 }));
 vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({
     list: (...args: unknown[]) => listFragranceSuppliersMock(...args),
-}));
-vi.mock("@/features/inventory/rm/rm.service", () => ({
-    list: (...args: unknown[]) => listRmMock(...args),
 }));
 vi.mock("@/features/warehouse/warehouse.service", () => ({
     list: (...args: unknown[]) => listWarehousesMock(...args),
@@ -85,7 +83,7 @@ function Harness({ initial, start }: { initial?: ResponsePurchaseOrderDTO; start
 }
 
 const draft = (over: Partial<ResponsePurchaseOrderDTO> = {}) => ({
-    ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", name: "RM A", qty: 10, price: 1250 }] }),
+    ...buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1250)] }),
     slug: "po-edit", version: 1, ...over,
 }) as ResponsePurchaseOrderDTO;
 
@@ -98,7 +96,7 @@ beforeEach(() => {
     listSuppliersMock.mockReset();
     listSupplierOptionsMock.mockReset();
     listFragranceSuppliersMock.mockReset();
-    listRmMock.mockReset();
+    itemOptionsMock.mockReset();
     listWarehousesMock.mockReset();
     getRatesMock.mockReset();
     setAtomMock.mockReset();
@@ -127,16 +125,10 @@ beforeEach(() => {
         IMPORT: [{ slug: "sup-import", code: "SUP-I", name: "Supplier Import", source: "IMPORT", is_fragrance: false, currency: "USD" }],
         LOCAL: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A", source: "LOCAL", is_fragrance: false, currency: "IDR" }],
     }[category]));
-    listRmMock.mockResolvedValue({
+    itemOptionsMock.mockResolvedValue({
         items: [
-            {
-                slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG",
-                suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "IDR", unit_price: 1250 }],
-            },
-            {
-                slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG",
-                suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "IDR", unit_price: 2400 }],
-            },
+            rmItemOption("rm-a", { master_price: 1250, master_currency: "IDR" }),
+            rmItemOption("rm-b", { master_price: 2400, master_currency: "IDR" }),
         ],
         total: 2,
         page: 1,
@@ -192,7 +184,7 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         // The first step has no required field now that the PO holds no destination warehouse (BR7): the material step does.
         render(<Harness start="material" />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
-        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).getAttribute("aria-invalid")).toBe("true"));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^item baris 1$/i }).getAttribute("aria-invalid")).toBe("true"));
         expect(stepChange).not.toHaveBeenCalled();
     });
 
@@ -211,7 +203,7 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
     test("a failed Lanjut on the material step shows the RM error once", async () => {
         const { container } = render(<Harness start="material" />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
-        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).getAttribute("aria-invalid")).toBe("true"));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^item baris 1$/i }).getAttribute("aria-invalid")).toBe("true"));
         const texts = errorTexts(container);
         expect(texts.length).toBeGreaterThan(0);
         expect(new Set(texts).size).toBe(texts.length);
@@ -246,10 +238,10 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
             fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
             expect(await screen.findByText("Qty Pesan wajib diisi")).toBeDefined();
             expect(screen.getByText("Harga Satuan wajib diisi")).toBeDefined();
-            expect(screen.getByText("Bahan baku wajib dipilih")).toBeDefined();
+            expect(screen.getByText("Item wajib dipilih")).toBeDefined();
 
-            await pick(/^rm baris 1$/i, /RM A/i);
-            await waitFor(() => expect(screen.queryByText("Bahan baku wajib dipilih")).toBeNull());
+            await pick(/^item baris 1$/i, /RM A/i);
+            await waitFor(() => expect(screen.queryByText("Item wajib dipilih")).toBeNull());
             // The master price (1250) filled the empty price with setValue, not with typing.
             await waitFor(() => expect(screen.queryByText("Harga Satuan wajib diisi")).toBeNull());
             expect(screen.getByText("Qty Pesan wajib diisi")).toBeDefined();
@@ -259,17 +251,18 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
             expect(errorTexts(container)).toEqual([]);
         });
 
-        test("a duplicate-RM error on line 2 clears when line 1 changes its RM, without a new Lanjut (form-level issue)", async () => {
+        test("a duplicate item-and-unit error on line 2 clears when line 1 changes its item, without a new Lanjut (form-level issue)", async () => {
+            const duplicateMessage = "Item dengan satuan yang sama tidak boleh duplikat dalam satu PO";
             const initial = draft({
-                ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", name: "RM A", qty: 10, price: 1250 }, { rmSlug: "rm-a", name: "RM A", qty: 5, price: 1250 }] }),
+                ...buildPurchaseOrder({ itemLines: [{ ...rmLineSeed("rm-a", 10, 1250), slug: "poi-1" }, { ...rmLineSeed("rm-a", 5, 1250), slug: "poi-2" }] }),
                 slug: "po-edit", version: 1,
             } as Partial<ResponsePurchaseOrderDTO>);
             const { container } = render(<Harness initial={initial} start="material" />, { wrapper });
             fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
-            expect(await screen.findByText("Raw Material tidak boleh duplikat dalam satu PO")).toBeDefined();
+            expect(await screen.findByText(duplicateMessage)).toBeDefined();
 
-            await pick(/^rm baris 1$/i, /RM B/i);
-            await waitFor(() => expect(screen.queryByText("Raw Material tidak boleh duplikat dalam satu PO")).toBeNull());
+            await pick(/^item baris 1$/i, /RM B/i);
+            await waitFor(() => expect(screen.queryByText(duplicateMessage)).toBeNull());
             expect(errorTexts(container)).toEqual([]);
         });
 
@@ -293,7 +286,7 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
     test("saves only from the summary and hands the saved draft to onSaved", async () => {
         replaceDraftMock.mockResolvedValueOnce({ slug: "po-edit" });
         render(<Harness initial={draft()} start="summary" />, { wrapper });
-        expect(screen.getByRole("region", { name: "Ringkasan Material" })).toBeDefined();
+        expect(screen.getByRole("region", { name: "Ringkasan Item" })).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
         expect((replaceDraftMock.mock.calls[0] as [string, { expected_version: number }])[1].expected_version).toBe(1);
@@ -372,13 +365,13 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         expect((await screen.findAllByText("Tanggal kurs wajib diisi untuk supplier non-IDR")).length).toBeGreaterThan(0);
     });
 
-    test("a mapped server 400 on a line field opens the Material step, keeps the values, and shows the server message", async () => {
+    test("a mapped server 400 on a line field opens the Item step, keeps the values, and shows the server message", async () => {
         replaceDraftMock.mockRejectedValueOnce(new ApiClientError(400, "Tidak valid", { success: false, details: [{ path: ["items", 0, "unit_price"], message: "Harga dari server tidak valid" }] }));
         render(<Harness initial={draft()} start="summary" />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(stepChange).toHaveBeenCalledWith("material"));
         expect((await screen.findAllByText("Harga dari server tidak valid")).length).toBeGreaterThan(0);
-        expect((screen.getAllByLabelText(/harga satuan/i)[0] as HTMLInputElement).value).toBe("1250");
+        expect((screen.getAllByLabelText(/harga \/ kg/i)[0] as HTMLInputElement).value).toBe("1250");
     });
 
     test("a mapped server 422 on a header field opens the Supplier step", async () => {
@@ -391,7 +384,7 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
 
     test("a stale reload names a material that only the saved version has", async () => {
         const fresh = draft({ version: 2 });
-        const twoLines = buildPurchaseOrder({ items: [{ rmSlug: "rm-a", name: "RM A", qty: 10, price: 1250 }, { rmSlug: "rm-b", name: "RM B Baru", qty: 4, price: 900 }] });
+        const twoLines = buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1250), { ...rmLineSeed("rm-b", 4, 900), name: "RM B Baru" }] });
         detailMock.mockResolvedValue({ ...fresh, items: twoLines.items });
         replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
         render(<Harness initial={draft()} start="charges" />, { wrapper });
@@ -400,8 +393,8 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
-        expect(review.textContent).toContain("Material dihapus · RM B Baru");
-        expect(review.textContent).not.toContain("rm-b");
+        expect(review.textContent).toContain("Item dihapus · RM-B - RM B Baru");
+        expect(review.textContent).not.toContain("00000000-0000-4000-8000-0000000000b2");
     });
 
     test("a manual draft walks the four steps and saves through createDraft with the entered payload and one key (D)", async () => {
@@ -414,9 +407,9 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
         await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("material"));
         // Step 2: one material with its master price, and a quantity.
-        await waitFor(() => expect(listRmMock).toHaveBeenCalled());
-        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i })).toHaveProperty("disabled", false));
-        fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
+        await waitFor(() => expect(itemOptionsMock).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^item baris 1$/i })).toHaveProperty("disabled", false));
+        fireEvent.click(screen.getByRole("combobox", { name: /^item baris 1$/i }));
         fireEvent.click(await screen.findByRole("option", { name: /RM A/i }));
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
@@ -424,14 +417,15 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         // Step 3 and the summary.
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
         await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("summary"));
-        const summary = await screen.findByRole("region", { name: "Ringkasan Material" });
+        const summary = await screen.findByRole("region", { name: "Ringkasan Item" });
         expect(summary.textContent).toContain("RM-A - RM A");
+        expect(summary.textContent).toContain("Qty 10 KG");
         fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
-        const body = createDraftMock.mock.calls[0]?.[0] as { supplier_slug: string; items: { rm_slug: string; ordered_qty: number; unit_price: number }[]; idempotency_key: string };
+        const body = createDraftMock.mock.calls[0]?.[0] as { supplier_slug: string; items: { item_id: string; unit_id: number; ordered_qty: number; unit_price: number }[]; idempotency_key: string };
         expect(body.supplier_slug).toBe("sup-a");
         expect(body.items).toHaveLength(1);
-        expect(body.items[0]).toMatchObject({ rm_slug: "rm-a", ordered_qty: 10, unit_price: 1250 });
+        expect(body.items[0]).toMatchObject({ item_id: rmItemOption("rm-a").item_id, unit_id: rmItemOption("rm-a").unit.id, ordered_qty: 10, unit_price: 1250 });
         expect(body.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
         await waitFor(() => expect(saved).toHaveBeenCalledWith({ slug: "po-manual" }));
         expect(replaceDraftMock).not.toHaveBeenCalled();

@@ -12,7 +12,7 @@ import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import type { TrackingShipmentAttemptSlot, TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { UNAVAILABLE } from "@/features/purchase/tracking/tracking-format";
-import { detail, production, shipment, trackingItem as baseTrackingItem } from "./fixtures";
+import { detail, lineItem, production, shipment, trackingItem as baseTrackingItem } from "./fixtures";
 
 // BR37: a shipment carries finished items only, so the items of these tests have a finished production unless a test says otherwise.
 const trackingItem = (overrides: Record<string, unknown> = {}) =>
@@ -199,6 +199,7 @@ const render = (ui: ReactElement) => {
 };
 
 import { TrackingShipmentSheet } from "@/features/purchase/tracking/components/tracking-shipment-sheet";
+import { QC_ITEM_FLOW_PENDING_MESSAGE } from "@/features/purchase/tracking/tracking-errors";
 
 const parseDetail = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingDetailSchema.parse(detail({ items: [trackingItem()], ...overrides }));
 // BR36: a saved shipment holds a document and a destination, so an edit of these tests needs neither again.
@@ -208,7 +209,7 @@ const query = (data: unknown, refetch: ReturnType<typeof vi.fn>): Query => ({ da
 const idle = (): Query => ({ isPending: false, isError: false, refetch: shipmentRefetch });
 const STALE = new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" });
 const STALE_TEXT = "Data sudah berubah. Muat ulang sebelum menyimpan lagi.";
-const itemB = (overrides: Record<string, unknown> = {}) => trackingItem({ slug: "item-b", rm: { slug: "rm-b", code: "RM-B", name: "Bahan B", uom: "KG" }, ...overrides });
+const itemB = (overrides: Record<string, unknown> = {}) => trackingItem({ slug: "item-b", ...lineItem("rm-b", "RM-B", "Bahan B"), ...overrides });
 
 const fill = (label: string | RegExp, value: string) => {
     if (label === "Metode" || (label instanceof RegExp && label.test("Metode"))) {
@@ -750,7 +751,7 @@ describe("server shipment quantity validation (AC48)", () => {
     test("lets a long item name and the quantity message wrap inside the sheet", async () => {
         const longName = "Bahan Baku Dengan Nama Yang Sangat Panjang Sekali Untuk Menguji Lebar Tabel Item Pengiriman";
         const message = "Kuantitas melebihi sisa yang dapat dikirim (0)";
-        setDetail({ items: [trackingItem({ rm: { slug: "rm-a", code: "RM-A", name: longName, uom: "KG" } })] });
+        setDetail({ items: [trackingItem({ ...lineItem("rm-a", "RM-A", longName) })] });
         createMutate.mockImplementationOnce((_variables, options) => {
             options.onError?.(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR", details: [{ path: ["items", 0, "quantity"], message }] }));
         });
@@ -788,7 +789,7 @@ describe("existing shipment", () => {
 
     test("adds the saved allocation back to Sisa dapat dikirim while editing", () => {
         setDetail({ items: [trackingItem({ shippable_qty: 0 })] });
-        setShipment({ items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40 }] });
+        setShipment({ items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 40 }] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("40 KG")).toBeTruthy();
     });
@@ -1379,7 +1380,7 @@ describe("read-only summary shows the latest records (BR28)", () => {
         expect(items().getByRole("columnheader", { name: "Sisa Kirim" })).toBeTruthy();
         expect(items().getByText("60")).toBeTruthy();
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: 12.5 })] });
-        setShipment({ eta_date: "2026-12-30T00:00:00.000Z", transit_days: 48, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 45 }] });
+        setShipment({ eta_date: "2026-12-30T00:00:00.000Z", transit_days: 48, items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 45 }] });
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("30 Des 2026")).toBeTruthy();
         expect(items().getByText("45")).toBeTruthy();
@@ -1664,7 +1665,7 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
     });
 
     test("AC7: with an incoming, a quantity change is one update; the hint names the QC document", async () => {
-        setShipment({ qc_incoming: INCOMING, documents: [STORED], destination: { slug: "gudang-rm-a", name: "Gudang RM A" }, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 60 }] });
+        setShipment({ qc_incoming: INCOMING, documents: [STORED], destination: { slug: "gudang-rm-a", name: "Gudang RM A" }, items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 60 }] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText(/Dokumen QC QCI-0001/)).toBeTruthy();
         fill("Kuantitas Bahan A", "50");
@@ -1681,7 +1682,7 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
     });
 
     test("a saved shipment without a ship date and with a stored document still saves: the date is not a form field (BR35)", async () => {
-        setShipment({ shipped_on: null, eta_date: null, transit_days: null, qc_incoming: INCOMING, documents: [STORED], destination: { slug: "gudang-rm-a", name: "Gudang RM A" }, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 60 }] });
+        setShipment({ shipped_on: null, eta_date: null, transit_days: null, qc_incoming: INCOMING, documents: [STORED], destination: { slug: "gudang-rm-a", name: "Gudang RM A" }, items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 60 }] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByTestId("shipment-ship-date").textContent).toBe("—");
         fill("Kuantitas Bahan A", "50");
@@ -1700,7 +1701,7 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         qc_incoming: { ...INCOMING, status: "QUANTITY_CHECK" },
         documents: [STORED],
         destination: { slug: "gudang-rm-a", name: "Gudang RM A" },
-        items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 60 }],
+        items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 60 }],
     });
     beforeEach(() => { qcGrant = true; received(); });
 
@@ -1748,6 +1749,37 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         fill("Referensi", "BL-2");
         save();
         expect(await screen.findByText("Pengiriman sudah diterima. Item dikunci.")).toBeTruthy();
+    });
+});
+
+describe("BR22 (AC23 screen part): a save for an item PO is refused until S4-2", () => {
+    test("a 409 QC_ITEM_FLOW_PENDING on an update shows the message in the sheet and keeps it open", async () => {
+        updateMutate.mockImplementationOnce((_variables, options) => options.onError?.(new ApiClientError(409, "pesan server", { success: false, code: "QC_ITEM_FLOW_PENDING" })));
+        qcGrant = true;
+        setShipment({ destination: { slug: "gudang-rm-a", name: "Gudang RM A" } });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        choose(pdf("packing-list.pdf"));
+        await screen.findByText("packing-list.pdf");
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        expect(await screen.findByText(QC_ITEM_FLOW_PENDING_MESSAGE)).toBeTruthy();
+        expect(screen.queryByText("pesan server")).toBeNull();
+        expect(onOpenChangeMock).not.toHaveBeenCalledWith(false);
+        // The sheet is no stale notice: the chosen file stays for a later try.
+        expect(screen.queryByText(STALE_TEXT)).toBeNull();
+        expect(screen.getByText("packing-list.pdf")).toBeTruthy();
+    });
+
+    test("a 409 QC_ITEM_FLOW_PENDING on a new shipment shows the same message and keeps the sheet open", async () => {
+        createMutate.mockImplementationOnce((_variables, options) => options.onError?.(new ApiClientError(409, "pesan server", { success: false, code: "QC_ITEM_FLOW_PENDING" })));
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill(/Metode/, "AIR");
+        fill("Referensi", "BL-3");
+        fill("Kuantitas Bahan A", "20,5");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        expect(await screen.findByText(QC_ITEM_FLOW_PENDING_MESSAGE)).toBeTruthy();
+        expect(onOpenChangeMock).not.toHaveBeenCalledWith(false);
     });
 });
 

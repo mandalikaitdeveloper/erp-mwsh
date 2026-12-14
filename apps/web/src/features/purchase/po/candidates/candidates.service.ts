@@ -51,27 +51,27 @@ const scopePath = categoryPath;
 
 export const listCandidateSuppliers = (
     scope: PurchaseOrderCategoryDTO,
-    rmSlug: string,
+    itemId: string,
 ): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
-    apiFetch<ResponsePurchaseRmSupplierCompareDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(rmSlug)}/suppliers`)
+    apiFetch<ResponsePurchaseRmSupplierCompareDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(itemId)}/suppliers`)
         .then((response) => ResponsePurchaseRmSupplierCompareSchema.parse(response));
 
 export const addCandidateToDraft = (
     scope: PurchaseOrderCategoryDTO,
-    rmSlug: string,
+    itemId: string,
     body: RequestPurchaseRmCandidateDraftActionDTO,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(rmSlug)}/add-to-draft`, {
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(itemId)}/add-to-draft`, {
         method: "POST",
         json: RequestPurchaseRmCandidateDraftActionSchema.parse(body),
     }).then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 export const approveCandidateWorkOrder = (
     scope: PurchaseOrderCategoryDTO,
-    rmSlug: string,
+    itemId: string,
     body: RequestPurchaseRmCandidateApproveDTO,
 ): Promise<ResponsePurchaseRmCandidateWorkOrderDTO> =>
-    apiFetch<ResponsePurchaseRmCandidateWorkOrderDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(rmSlug)}/work-order/approve`, {
+    apiFetch<ResponsePurchaseRmCandidateWorkOrderDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(itemId)}/work-order/approve`, {
         method: "POST",
         json: RequestPurchaseRmCandidateApproveSchema.parse(body),
     }).then((response) => ResponsePurchaseRmCandidateWorkOrderSchema.parse(response));
@@ -87,20 +87,20 @@ export const approveCandidateWorkOrderBulk = (
 
 export const saveCandidateCorrection = (
     scope: PurchaseOrderCategoryDTO,
-    rmSlug: string,
+    itemId: string,
     body: RequestPurchaseRmCandidateCorrectionDTO,
 ): Promise<ResponsePurchaseRmCandidateCorrectionDTO> =>
-    apiFetch<ResponsePurchaseRmCandidateCorrectionDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(rmSlug)}/correction`, {
+    apiFetch<ResponsePurchaseRmCandidateCorrectionDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(itemId)}/correction`, {
         method: "PUT",
         json: RequestPurchaseRmCandidateCorrectionSchema.parse(body),
     }).then((response) => ResponsePurchaseRmCandidateCorrectionSchema.parse(response));
 
 export const deleteCandidateCorrection = (
     scope: PurchaseOrderCategoryDTO,
-    rmSlug: string,
+    itemId: string,
     body: RequestPurchaseRmCandidateCorrectionDeleteDTO,
 ): Promise<ResponsePurchaseRmCandidateCorrectionDeleteDTO> =>
-    apiFetch<ResponsePurchaseRmCandidateCorrectionDeleteDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(rmSlug)}/correction`, {
+    apiFetch<ResponsePurchaseRmCandidateCorrectionDeleteDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(itemId)}/correction`, {
         method: "DELETE",
         json: RequestPurchaseRmCandidateCorrectionDeleteSchema.parse(body),
     }).then((response) => ResponsePurchaseRmCandidateCorrectionDeleteSchema.parse(response));

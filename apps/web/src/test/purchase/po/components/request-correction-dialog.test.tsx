@@ -28,7 +28,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const keyOfCall = (index: number): string => (requestCorrectionMock.mock.calls[index][1] as { idempotency_key: string }).idempotency_key;
 
 const pendingWith = (itemCount: number) => ({
-    ...buildPurchaseOrder({ status: "PENDING_APPROVAL", items: Array.from({ length: itemCount }, (_, i) => ({ rmSlug: `rm-${i}`, qty: 10, price: 1000 })) }),
+    ...buildPurchaseOrder({ status: "PENDING_APPROVAL", itemLines: Array.from({ length: itemCount }, (_, i) => ({ slug: `poi-${i}`, sku: `SKU-${i}`, qty: 10, price: 1000 })) }),
     version: 2,
 });
 

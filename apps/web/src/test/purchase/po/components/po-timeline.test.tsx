@@ -28,11 +28,12 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
     test("renders price, currency and total changes of an AMENDED entry", () => {
         render(<PurchaseOrderTimeline timeline={[{
             type: "AMENDED", reason: "Revisi", actor: "a@x.id", created_at: new Date("2026-10-13"),
-            before: { version: 2, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 1000 }], total_amount: 22000 },
-            after: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 0.07 }], total_amount: 1.35 },
+            before: { version: 2, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 1000 }], total_amount: 22000 },
+            after: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 0.07 }], total_amount: 1.35 },
         }]} />);
         expect(screen.getByText(/Mata uang: IDR → USD/)).toBeDefined();
-        expect(screen.getByText("Ethanol: Rp1.000 → $0,07")).toBeDefined();
+        // AC19 (change history): the audit line shows the SKU, the item name, and the line unit, never `rm_name`.
+        expect(screen.getByText("ETH-01 · Ethanol (KG): Rp1.000 → $0,07")).toBeDefined();
         expect(screen.getByText("Total: Rp22.000 → $1,35")).toBeDefined();
         expect(screen.queryByText(/Estimasi Tiba:/)).toBeNull();
     });
@@ -59,24 +60,24 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
     test("each AMENDED entry keeps its own currency across a later currency switch (Codex F2)", () => {
         render(<PurchaseOrderTimeline currency="IDR" timeline={[
             { type: "AMENDED", reason: "Harga USD", actor: "a@x.id", created_at: new Date("2026-10-13"),
-              before: { version: 2, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 10 }] },
-              after: { version: 3, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 12 }] } },
+              before: { version: 2, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 10 }] },
+              after: { version: 3, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 12 }] } },
             { type: "AMENDED", reason: "Ke IDR", actor: "a@x.id", created_at: new Date("2026-10-14"),
-              before: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 12 }] },
-              after: { version: 4, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 192000 }] } },
+              before: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 12 }] },
+              after: { version: 4, expected_delivery_date: null, currency: "IDR", exchange_rate: 1, items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 192000 }] } },
         ]} />);
-        expect(screen.getByText("Ethanol: $10,00 → $12,00")).toBeDefined();
-        expect(screen.getByText("Ethanol: $12,00 → Rp192.000")).toBeDefined();
+        expect(screen.getByText("ETH-01 · Ethanol (KG): $10,00 → $12,00")).toBeDefined();
+        expect(screen.getByText("ETH-01 · Ethanol (KG): $12,00 → Rp192.000")).toBeDefined();
     });
 
     test("a price-only amend does not show a currency line when the currency is unchanged (Codex F5)", () => {
         render(<PurchaseOrderTimeline currency="USD" timeline={[{
             type: "AMENDED", reason: "Harga", actor: "a@x.id", created_at: new Date("2026-10-13"),
-            before: { version: 2, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 10 }] },
-            after: { version: 3, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", rm_name: "Ethanol", unit_price: 12 }] },
+            before: { version: 2, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 10 }] },
+            after: { version: 3, expected_delivery_date: null, currency: "USD", items: [{ item_slug: "poi-1", sku: "ETH-01", item_name: "Ethanol", unit_name: "KG", unit_price: 12 }] },
         }]} />);
         expect(screen.queryByText(/Mata uang:/)).toBeNull();
-        expect(screen.getByText("Ethanol: $10,00 → $12,00")).toBeDefined();
+        expect(screen.getByText("ETH-01 · Ethanol (KG): $10,00 → $12,00")).toBeDefined();
     });
 
 describe("PurchaseOrderTimeline charge categories", () => {

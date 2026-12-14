@@ -5,7 +5,9 @@ import { SelectForm } from "@/components/ui/form/select";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
+import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import { UNAVAILABLE } from "../tracking-format";
+import { isFinishedGoodsLine, trackingItemName, trackingItemSku } from "../tracking-item-display";
 import { shipmentItemShippableQty, type ShipmentFormValues } from "../tracking-form.schema";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 
@@ -31,8 +33,8 @@ export type TrackingShipmentItemsProps = {
 
 /** One row per PO item. An empty quantity leaves the item out of the shipment. */
 export function TrackingShipmentItems({ control, items, liveItems, savedShipment, rowSlugs, isStale, disabled, destinations }: TrackingShipmentItemsProps) {
-    // Only a row with an active Kertas Tester pair has a destination of its own; the column shows when one exists.
-    const showDestination = destinations !== null && items.some((item) => item.paired_fg);
+    // Only an FG item line has a destination of its own (BR13); the column shows when one exists.
+    const showDestination = destinations !== null && items.some(isFinishedGoodsLine);
     const rowOptions = destinations === null ? [] : [...destinations.rmOptions.filter((option) => option.value === destinations.shipmentDestination), ...destinations.fgOptions];
     return (
         <Table>
@@ -55,8 +57,11 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                             {/* Cells are nowrap by default; the name and the field message wrap so the table fits the sheet. */}
                             <TableCell className="whitespace-normal">
                                 <div className="flex flex-col">
-                                    <span className="text-sm font-bold break-words">{item.rm.name}</span>
-                                    {item.rm.code && <span className="font-mono text-[11px] text-muted-foreground break-words">{item.rm.code}</span>}
+                                    <span className="text-sm font-bold break-words">
+                                        {trackingItemName(item)}
+                                        <PoItemTypeChip type={item.item?.type} />
+                                    </span>
+                                    {item.item && <span className="font-mono text-[11px] text-muted-foreground break-words">{trackingItemSku(item)}</span>}
                                 </div>
                             </TableCell>
                             <TableCell className="whitespace-normal text-right">
@@ -66,7 +71,7 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                                     render={({ field }) => (
                                         <FormItem>
                                             <FormControl>
-                                                <Input {...field} inputMode="decimal" disabled={disabled} aria-label={`Kuantitas ${item.rm.name}`} className="ml-auto w-32 text-right tabular-nums" />
+                                                <Input {...field} inputMode="decimal" disabled={disabled} aria-label={`Kuantitas ${trackingItemName(item)}`} className="ml-auto w-32 text-right tabular-nums" />
                                             </FormControl>
                                             <FormMessage className="break-words" />
                                         </FormItem>
@@ -77,8 +82,8 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                             <TableCell className="text-right tabular-nums">{isStale ? UNAVAILABLE : `${formatQuantity(shipmentItemShippableQty(live, savedShipment))}${item.unit ? ` ${item.unit}` : ""}`}</TableCell>
                             {showDestination && (
                                 <TableCell className="whitespace-normal">
-                                    {item.paired_fg ? (
-                                        <SelectForm control={control} name={`item_destinations.${item.slug}`} label={`Tujuan ${item.rm.name}`} disabled={disabled} options={rowOptions} placeholder="Sama dengan Gudang tujuan" />
+                                    {isFinishedGoodsLine(item) ? (
+                                        <SelectForm control={control} name={`item_destinations.${item.slug}`} label={`Tujuan ${trackingItemName(item)}`} disabled={disabled} options={rowOptions} placeholder="Sama dengan Gudang tujuan" />
                                     ) : <span className="text-muted-foreground">—</span>}
                                 </TableCell>
                             )}

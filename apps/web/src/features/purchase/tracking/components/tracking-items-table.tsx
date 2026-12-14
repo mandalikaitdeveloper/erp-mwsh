@@ -6,7 +6,9 @@ import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { TRACKING_WRITE } from "../tracking-access";
+import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import { canShipItem } from "../tracking-form.schema";
+import { trackingItemEquivalent, trackingItemName, trackingItemSku } from "../tracking-item-display";
 import { arrivalOfDates, formatTrackingDate, formatTrackingQuantity } from "../tracking-format";
 import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TrackingDataTable } from "./tracking-data-table";
@@ -67,14 +69,15 @@ export function TrackingItemsTable({ detail, writable, onEditProduction, onShip 
         const canEditItem = (item: ResponsePurchaseTrackingItemDTO): boolean =>
             writable && (mode === "EDIT" || (mode === "CORRECTION" && item.production !== null));
         return [
+            { id: "sku", header: "SKU", cell: ({ row }) => <span className="font-mono text-sm font-bold">{trackingItemSku(row.original)}</span> },
             {
                 id: "item",
-                header: "Item PO",
+                header: "Nama",
                 cell: ({ row }) => (
-                    <div className="flex flex-col">
-                        <span className="text-sm font-bold">{row.original.rm.name}</span>
-                        {row.original.rm.code && <span className="font-mono text-[11px] text-muted-foreground">{row.original.rm.code}</span>}
-                    </div>
+                    <span className="text-sm font-bold">
+                        {trackingItemName(row.original)}
+                        <PoItemTypeChip type={row.original.item?.type} />
+                    </span>
                 ),
             },
             {
@@ -84,6 +87,7 @@ export function TrackingItemsTable({ detail, writable, onEditProduction, onShip 
                 cell: ({ row }) => (
                     <>
                         {formatTrackingQuantity(row.original.net_ordered_qty, row.original.unit)}
+                        {trackingItemEquivalent(row.original) !== null && <span className="block text-[11px] text-muted-foreground">{trackingItemEquivalent(row.original)}</span>}
                         {row.original.cancelled_qty > 0 && <span className="block text-[11px] text-muted-foreground">Dibatalkan {formatTrackingQuantity(row.original.cancelled_qty, row.original.unit)}</span>}
                     </>
                 ),
@@ -97,14 +101,14 @@ export function TrackingItemsTable({ detail, writable, onEditProduction, onShip 
                         <ProductionCell item={row.original} />
                         {canEditItem(row.original) && (
                             <Can perm={TRACKING_WRITE}>
-                                <TrackingIconButton label={`Ubah progres ${row.original.rm.name}`} className="size-7 shrink-0" onClick={(event) => onEditProduction(row.original, event.currentTarget)}>
+                                <TrackingIconButton label={`Ubah progres ${trackingItemName(row.original)}`} className="size-7 shrink-0" onClick={(event) => onEditProduction(row.original, event.currentTarget)}>
                                     <Pencil className="size-3.5" />
                                 </TrackingIconButton>
                             </Can>
                         )}
                         {onShip && writable && mode === "EDIT" && canShipItem(row.original) && (
                             <Can perm={TRACKING_WRITE}>
-                                <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" aria-label={`Kirim ${row.original.rm.name}`} onClick={() => onShip(row.original)}>
+                                <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" aria-label={`Kirim ${trackingItemName(row.original)}`} onClick={() => onShip(row.original)}>
                                     Kirim
                                 </Button>
                             </Can>

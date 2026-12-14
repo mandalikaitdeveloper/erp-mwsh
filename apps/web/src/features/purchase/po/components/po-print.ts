@@ -5,6 +5,7 @@ import { brand } from "@/lib/brand";
 import type { PurchaseOrderChargeResponseDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatPoNumberLabel } from "../po-number-label";
 import { formatDeduction } from "../po-discount";
+import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { purchaseOrderStatusLabel } from "../po.labels";
 
 type Currency = ResponsePurchaseOrderDTO["currency"];
@@ -27,22 +28,23 @@ function renderProducts(po: ResponsePurchaseOrderDTO): string {
   const rows = items.map((item, index) => {
     const manualReason = po.item_extras?.[item.slug]?.manual_reason;
     const details = [
-      item.rm.code,
       formatPrintDate(item.estimated_arrival_date),
       manualReason ? `Catatan qty: ${manualReason}` : null,
     ].filter(Boolean).join(" · ");
     const equivalent = po.currency === "IDR" ? "" : `<small>${escapeHtml(formatIdr(item.line_total_idr))}</small>`;
+    const itemUnitQuantity = itemUnitEquivalent(item);
     return `<tr>
       <td class="num">${index + 1}</td>
-      <td>${escapeHtml(item.rm.name)}<small>${escapeHtml(details)}</small></td>
-      <td class="num">${escapeHtml(String(item.ordered_qty))}</td>
-      <td>${escapeHtml(item.rm.uom ?? "")}</td>
+      <td>${escapeHtml(lineSku(item))}</td>
+      <td>${escapeHtml(lineItemName(item))}<small>${escapeHtml(details)}</small></td>
+      <td class="num">${escapeHtml(String(item.ordered_qty))}${itemUnitQuantity ? `<small>${escapeHtml(itemUnitQuantity)}</small>` : ""}</td>
+      <td>${escapeHtml(lineUnitName(item))}</td>
       <td class="num">${escapeHtml(formatUnitPrice(item.unit_price, po.currency))}</td>
       <td class="num">${escapeHtml(formatCurrencyAmount(item.line_total, po.currency))}${equivalent}</td>
     </tr>`;
   });
 
-  return rows.join("") || '<tr><td colspan="6">Belum ada baris PO.</td></tr>';
+  return rows.join("") || '<tr><td colspan="7">Belum ada baris PO.</td></tr>';
 }
 
 function renderPaymentTerms(po: ResponsePurchaseOrderDTO): string {
@@ -205,10 +207,10 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
   </section>
   <dl class="shipping">${shippingFields}</dl>
   <table class="products" aria-label="Products">
-    <colgroup><col style="width:7%"><col style="width:38%"><col style="width:11%">
-      <col style="width:8%"><col style="width:17%"><col style="width:19%"></colgroup>
-    <thead><tr><th scope="col">No.</th><th scope="col">Product Description</th>
-      <th scope="col" class="num">Quantity</th><th scope="col">UoM</th>
+    <colgroup><col style="width:6%"><col style="width:13%"><col style="width:27%"><col style="width:11%">
+      <col style="width:8%"><col style="width:16%"><col style="width:19%"></colgroup>
+    <thead><tr><th scope="col">No.</th><th scope="col">SKU</th><th scope="col">Product Description</th>
+      <th scope="col" class="num">Quantity</th><th scope="col">Unit</th>
       <th scope="col" class="num">Unit Price</th><th scope="col" class="num">Amount</th></tr></thead>
     <tbody>${renderProducts(po)}</tbody>
   </table>

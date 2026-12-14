@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { PurchaseOrderFormSchema } from "@/features/purchase/po/components/form/po.form.schema";
 import { toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
+import { ITEM_SHR10, UNIT_PCS } from "./fixtures";
 
 const base = {
     supplier_slug: "sup", po_date: "2026-10-13",
     currency: "USD" as const, supplier_currency: "IDR" as const, exchange_rate: "16000", exchange_rate_date: "2026-10-13",
-    items: [{ rm_slug: "rm-1", ordered_qty: "1", manual_qty: "1", unit_price: "0.07", master_unit_price: "1000", allocations: [], sync_master_price: false, override_reason: "" }],
+    items: [{ item_id: ITEM_SHR10, unit_id: UNIT_PCS, ordered_qty: "1", manual_qty: "1", unit_price: "0.07", master_unit_price: "1000", allocations: [], sync_master_price: false, override_reason: "" }],
 };
 
 describe("draft currency rules", () => {
@@ -22,7 +23,7 @@ describe("draft currency rules", () => {
     });
     it("sends sync_master_price on a currency mismatch", () => {
         const parsed = PurchaseOrderFormSchema.parse({ ...base, items: [{ ...base.items[0], override_reason: "USD", sync_master_price: true }] });
-        expect(toPurchaseOrderRequest(parsed)).toMatchObject({ currency: "USD", items: [{ rm_slug: "rm-1", sync_master_price: true }] });
+        expect(toPurchaseOrderRequest(parsed)).toMatchObject({ currency: "USD", items: [{ item_id: ITEM_SHR10, unit_id: UNIT_PCS, sync_master_price: true }] });
     });
     it("passes with reasons and no sync", () => {
         expect(PurchaseOrderFormSchema.safeParse({ ...base, items: [{ ...base.items[0], override_reason: "Harga USD" }] }).success).toBe(true);

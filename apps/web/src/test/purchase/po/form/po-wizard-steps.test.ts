@@ -10,7 +10,7 @@ import {
 
 describe("wizard steps (DS-F05)", () => {
     test("has the four steps in design order", () => {
-        expect(WIZARD_STEPS.map((step) => step.label)).toEqual(["Supplier dan Tujuan", "Material", "Biaya dan Termin", "Ringkasan"]);
+        expect(WIZARD_STEPS.map((step) => step.label)).toEqual(["Supplier dan Tujuan", "Item", "Biaya dan Termin", "Ringkasan"]);
     });
 
     test("moves forward and back, and stops at both ends", () => {
@@ -24,7 +24,7 @@ describe("wizard steps (DS-F05)", () => {
     test.each([
         ["supplier_slug", "supplier"], ["currency", "supplier"], ["po_date", "supplier"], ["expected_delivery_date", "supplier"],
         ["exchange_rate", "supplier"], ["exchange_rate_date", "supplier"],
-        ["items", "material"], ["items.0.ordered_qty", "material"], ["items.2.rm_slug", "material"],
+        ["items", "material"], ["items.0.ordered_qty", "material"], ["items.2.item_id", "material"],
         ["charges", "charges"], ["charges.1.label", "charges"], ["payment_terms", "charges"], ["payment_terms.0.due_date", "charges"],
         ["notes", "charges"], ["no_additional_charges", "charges"], ["vat_exempt", "charges"],
         ["something_new", "supplier"],
@@ -68,9 +68,9 @@ describe("serverGapsStillOpen: the last saved gaps that the current form still h
     });
 
     test("items and the rate drop out once the form answers them", () => {
-        const line = { rm_slug: "kertas", ordered_qty: "1", manual_qty: "0", unit_price: "1", sync_master_price: false, allocations: [] };
+        const line = { item_id: "item-kertas", unit_id: 11, ordered_qty: "1", manual_qty: "0", unit_price: "1", sync_master_price: false, allocations: [] };
         expect(serverGapsStillOpen(["items", "exchange_rate"], form({ items: [line], currency: "USD", exchange_rate: "16000" } as Partial<PurchaseOrderFormValues>))).toEqual([]);
-        expect(serverGapsStillOpen(["items", "exchange_rate"], form({ items: [{ ...line, rm_slug: "" }], currency: "USD" } as Partial<PurchaseOrderFormValues>))).toEqual(["items", "exchange_rate"]);
+        expect(serverGapsStillOpen(["items", "exchange_rate"], form({ items: [{ ...line, item_id: "" }], currency: "USD" } as Partial<PurchaseOrderFormValues>))).toEqual(["items", "exchange_rate"]);
         expect(serverGapsStillOpen(["exchange_rate"], form({ currency: "IDR" } as Partial<PurchaseOrderFormValues>))).toEqual([]);
     });
 });

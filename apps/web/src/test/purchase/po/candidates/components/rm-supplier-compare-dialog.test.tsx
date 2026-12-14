@@ -25,6 +25,11 @@ vi.mock("@/features/auth/use.permissions", () => ({
 import { apiFetch } from "@/lib/api";
 import { RmSupplierCompareDialog } from "@/features/purchase/po/candidates/components/rm-supplier-compare-dialog";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
+import { itemFields, itemIdOf } from "../item-fixtures";
+
+// The path literals below hold `itemIdOf("rm-a")`.
+const ITEM_ID = itemIdOf("rm-a");
+const A_FIELDS = itemFields("rm-a", "RM A", "RM-A");
 import { notificationAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -53,8 +58,8 @@ type MockSupplier = {
 /** Route-aware mock for the dialog's two read queries (suppliers + rates). */
 function mockCompareData(suppliers: MockSupplier[], rates: typeof currentRates | Error = currentRates) {
     apiFetchMock.mockImplementation((path) => {
-        if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") {
-            return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: suppliers.map((supplier) => ({ merge_draft: null, ...supplier })) });
+        if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/suppliers") {
+            return Promise.resolve({ ...A_FIELDS, suppliers: suppliers.map((supplier) => ({ merge_draft: null, ...supplier })) });
         }
         if (path === "/master/exchange-rates") {
             return rates instanceof Error ? Promise.reject(rates) : Promise.resolve(rates);
@@ -85,7 +90,7 @@ describe("RmSupplierCompareDialog", () => {
 
         render(
             <RmSupplierCompareDialog
-                rmSlug="rm-a"
+                itemId={ITEM_ID}
                 defaultQty={30}
                 workOrderId={10}
                 workOrderVersion={1}
@@ -111,34 +116,34 @@ describe("RmSupplierCompareDialog", () => {
     test("hides Tambah ke PO without the configured create permission", async () => {
         grantedPermissions.clear();
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
         expect(await screen.findByText("Supplier A")).toBeDefined();
         expect(screen.queryByRole("button", { name: /tambah ke po/i })).toBeNull();
     });
     test("keeps Tambah ke PO visible with create permission but without PO read", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
 
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
 
         expect(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" })).toBeDefined();
     });
     test("disables Tambah ke PO with the release hint while the unit is not released (AC46)", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} addBlockedReason="Menunggu rilis (TTD approver)" />, { wrapper });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} addBlockedReason="Menunggu rilis (TTD approver)" />, { wrapper });
 
         const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
         expect((add as HTMLButtonElement).disabled).toBe(true);
@@ -147,12 +152,12 @@ describe("RmSupplierCompareDialog", () => {
     test("notifies a fragrance creator without PO read using plain draft text", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/fragrance/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.resolve(fullDraftPoFixture);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
@@ -160,7 +165,7 @@ describe("RmSupplierCompareDialog", () => {
     });
     test("audit #5: a quantity above the Work Order remainder blocks Tambah ke PO and says why", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={784.74} remainingQty={784.74} uom="KG" open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={784.74} remainingQty={784.74} uom="KG" open onOpenChange={() => {}} />, { wrapper });
 
         const button = await screen.findByRole("button", { name: /tambah ke po/i });
         expect(screen.getByText(/Maksimal 784,74 KG/)).toBeTruthy();
@@ -171,7 +176,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("audit review F3: an ordered PO of this month blocks Tambah ke PO and names it (BR-1)", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: "PO/2026/10/001", status: "ORDERED", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: "PO/2026/10/001", status: "ORDERED", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
 
         const button = await screen.findByRole("button", { name: /tambah ke po/i });
         expect(screen.getByText(/sudah ada di PO\/2026\/10\/001 \(ORDERED\)/)).toBeTruthy();
@@ -181,7 +186,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("security: an active PO of an unreadable category shows no number and still blocks", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: null, po_number: null, status: "DRAFT", supplier_slug: null }} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={6} remainingQty={6} activePo={{ slug: null, po_number: null, status: "DRAFT", supplier_slug: null }} open onOpenChange={() => {}} />, { wrapper });
 
         const button = await screen.findByRole("button", { name: /tambah ke po/i });
         expect(screen.getByText(/sudah ada di PO kategori lain \(DRAFT\)/)).toBeTruthy();
@@ -190,7 +195,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("audit review F3: an active draft of the same supplier still accepts the rest", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: null, status: "DRAFT", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: null, status: "DRAFT", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
 
         const button = await screen.findByRole("button", { name: /tambah ke po/i });
         expect(button.hasAttribute("disabled")).toBe(false);
@@ -199,15 +204,15 @@ describe("RmSupplierCompareDialog", () => {
     test("audit #5: a 409 allocation overflow shows the server reason, not the generic stale message", async () => {
         const { ApiClientError } = await import("@/lib/api");
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") {
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft") {
                 return Promise.reject(new ApiClientError(409, "Jumlah alokasi melebihi Work Order yang disetujui", { success: false, code: "WORK_ORDER_ALLOCATION_OVERFLOW", message: "Jumlah alokasi melebihi Work Order yang disetujui" }));
             }
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
         const { errorAtom } = await import("@/shared/store");
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
@@ -218,20 +223,20 @@ describe("RmSupplierCompareDialog", () => {
         const { ApiClientError } = await import("@/lib/api");
         let supplierCalls = 0;
         let releaseRefresh: (() => void) | undefined;
-        const quote = (price: number) => ({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: price, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+        const quote = (price: number) => ({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: price, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") {
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/suppliers") {
                 supplierCalls += 1;
                 if (supplierCalls === 1) return Promise.resolve(quote(1000));
                 return new Promise((resolve) => { releaseRefresh = () => resolve(quote(1200)); });
             }
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") {
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft") {
                 return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
             }
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} open onOpenChange={() => {}} />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
@@ -250,19 +255,19 @@ describe("RmSupplierCompareDialog", () => {
     test("a failed refresh keeps Tambah ke PO blocked, offers a retry, and recovers when the retry works", async () => {
         const { ApiClientError } = await import("@/lib/api");
         let supplierCalls = 0;
-        const quote = (price: number) => ({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: price, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+        const quote = (price: number) => ({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: price, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") {
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/suppliers") {
                 supplierCalls += 1;
                 if (supplierCalls === 1) return Promise.resolve(quote(1000));
                 if (supplierCalls === 2) return Promise.reject(new ApiClientError(500, "Gagal"));
                 return Promise.resolve(quote(1200));
             }
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} open onOpenChange={() => {}} />, { wrapper });
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
         // The refetch failed: the old quote is not offered for confirmation, and the existing retry reloads it.
         const retry = await screen.findByRole("button", { name: "Coba lagi" });
@@ -276,12 +281,12 @@ describe("RmSupplierCompareDialog", () => {
         const { ApiClientError } = await import("@/lib/api");
         const onRefresh = vi.fn();
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        const ui = (failed: boolean) => <RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshFailed={failed} onRefresh={onRefresh} open onOpenChange={() => {}} />;
+        const ui = (failed: boolean) => <RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshFailed={failed} onRefresh={onRefresh} open onOpenChange={() => {}} />;
         const view = render(ui(false), { wrapper });
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
         await screen.findByText(/Data WO atau harga supplier berubah/);
@@ -293,14 +298,14 @@ describe("RmSupplierCompareDialog", () => {
 
     test("without a conflict, a failed background refresh does not block a confirmation", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshFailed open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshFailed open onOpenChange={() => {}} />, { wrapper });
         expect((await screen.findByRole("button", { name: /tambah ke po/i }) as HTMLButtonElement).disabled).toBe(false);
     });
 
     test("a newer quantity or version of the same WO keeps the typed rate, clamps a quantity above the new remainder, and a different WO starts clean (G)", async () => {
         mockCompareData([{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true }]);
         const ui = (over: { qty: number; version: number; wo?: number }) => (
-            <RmSupplierCompareDialog rmSlug="rm-a" defaultQty={over.qty} remainingQty={over.qty} workOrderId={over.wo ?? 7} workOrderVersion={over.version} month={11} year={2026} open onOpenChange={() => {}} />
+            <RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={over.qty} remainingQty={over.qty} workOrderId={over.wo ?? 7} workOrderVersion={over.version} month={11} year={2026} open onOpenChange={() => {}} />
         );
         const view = render(ui({ qty: 10, version: 1 }), { wrapper });
         const rate = () => screen.getByRole("spinbutton", { name: "Kurs kesepakatan USD" }) as HTMLInputElement;
@@ -322,9 +327,9 @@ describe("RmSupplierCompareDialog", () => {
         const { ApiClientError } = await import("@/lib/api");
         let attempts = 0;
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") {
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft") {
                 attempts += 1;
                 if (attempts === 1) return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
                 if (attempts === 2) return Promise.reject(new ApiClientError(500, "Gagal"));
@@ -332,7 +337,7 @@ describe("RmSupplierCompareDialog", () => {
             }
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        const ui = (version: number, qty: number) => <RmSupplierCompareDialog rmSlug="rm-a" defaultQty={qty} remainingQty={qty} workOrderId={7} workOrderVersion={version} month={11} year={2026} open onOpenChange={() => {}} />;
+        const ui = (version: number, qty: number) => <RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={qty} remainingQty={qty} workOrderId={7} workOrderVersion={version} month={11} year={2026} open onOpenChange={() => {}} />;
         const view = render(ui(1, 10), { wrapper });
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(addCalls()).toHaveLength(1));
@@ -353,14 +358,14 @@ describe("RmSupplierCompareDialog", () => {
 
     test("a reader without the draft capability still compares suppliers, but cannot add (G)", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} canDraft={false} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} canDraft={false} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText("Supplier A")).toBeDefined();
         expect(screen.queryByRole("button", { name: /tambah ke po/i })).toBeNull();
     });
 
     test("the Work Order refresh from the page also blocks Tambah ke PO", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshing open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshing open onOpenChange={() => {}} />, { wrapper });
         const button = await screen.findByRole("button", { name: /tambah ke po/i });
         expect((button as HTMLButtonElement).disabled).toBe(true);
     });
@@ -368,12 +373,12 @@ describe("RmSupplierCompareDialog", () => {
     test("links the created draft when the user can read POs", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceRead]);
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/fragrance/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.resolve(fullDraftPoFixture);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
@@ -385,14 +390,14 @@ describe("RmSupplierCompareDialog", () => {
     });
     test("fragrance mode adds through the scoped action without PO list/detail", async () => {
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/fragrance/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.resolve(fullDraftPoFixture);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
-        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/rm-a/add-to-draft", expect.objectContaining({ method: "POST" })));
+        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/add-to-draft", expect.objectContaining({ method: "POST" })));
         expect(apiFetchMock.mock.calls.some(([path]) => path === "/purchase/po")).toBe(false);
         expect(apiFetchMock.mock.calls.some(([path]) => path === "/purchase/po/po-existing")).toBe(false);
     });
@@ -401,7 +406,7 @@ describe("RmSupplierCompareDialog", () => {
             { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1500, min_buy: 20, lead_time: 10, is_preferred: true, merge_draft: null },
             { supplier_slug: "sup-b", supplier_code: "SUP-B", supplier_name: "Supplier B", currency: "IDR", unit_price: 1200, min_buy: 5, lead_time: 3, is_preferred: false, merge_draft: null },
         ]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={50} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={50} open onOpenChange={() => {}} />, { wrapper });
         const rows = await screen.findAllByRole("row");
         expect(rows[1]?.textContent).toContain("Supplier B");
         expect(rows[2]?.textContent).toContain("Supplier A");
@@ -410,7 +415,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("renders empty state when the RM has no suppliers", async () => {
         mockCompareData([]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={50} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={50} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText(/belum ada supplier/i)).toBeDefined();
     });
 
@@ -419,7 +424,7 @@ describe("RmSupplierCompareDialog", () => {
             { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false, merge_draft: null },
         ]);
 
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
         expect(await screen.findByText("$5,00 USD")).toBeDefined();
         expect(screen.getByText("$50,00")).toBeDefined();
@@ -432,7 +437,7 @@ describe("RmSupplierCompareDialog", () => {
         mockCompareData([
             { supplier_slug: "sup-ml", supplier_code: "SUP-ML", supplier_name: "Supplier ML", currency: "IDR", unit_price: 0.09, min_buy: null, lead_time: null, is_preferred: true, merge_draft: null },
         ]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={150_000} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={150_000} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText("Rp0,09")).toBeDefined();
         expect(screen.getByText("Rp13.500")).toBeDefined();
     });
@@ -443,7 +448,7 @@ describe("RmSupplierCompareDialog", () => {
             { ...currentRates, stale: true },
         );
 
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
         expect(await screen.findByText(/kurs terakhir diperbarui/i)).toBeDefined();
         expect(screen.getByRole("button", { name: /tambah ke po/i })).not.toHaveProperty("disabled", true);
@@ -453,7 +458,7 @@ describe("RmSupplierCompareDialog", () => {
         mockCompareData([
             { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false },
         ]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
         const rate = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
         await waitFor(() => expect((rate as HTMLInputElement).value).toBe("16000"));
         fireEvent.change(rate, { target: { value: "15800" } });
@@ -462,7 +467,7 @@ describe("RmSupplierCompareDialog", () => {
         apiFetchMock.mockImplementationOnce(() => Promise.resolve(fullDraftPoFixture));
         fireEvent.click(screen.getByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/candidates/general/local/rm-a/add-to-draft",
+            "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft",
             expect.objectContaining({ json: expect.objectContaining({ currency: "USD", exchange_rate: 15800 }) }),
         ));
     });
@@ -475,7 +480,7 @@ describe("RmSupplierCompareDialog", () => {
             { supplier_slug: "sup-c", supplier_code: "SUP-C", supplier_name: "Supplier C", currency: "USD", unit_price: 7, min_buy: null, lead_time: null, is_preferred: false,
                 merge_draft: { slug: "po-draft-c", exchange_rate: 15900 } },
         ]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText("Masuk ke draft po-draft-a · kurs draft 15.500")).toBeDefined();
         expect(screen.getByText("Masuk ke draft po-draft-c · kurs draft 15.900")).toBeDefined();
         // A: 10 × 5 × 15.500; B (new draft) uses the shared input (master 16.000): 10 × 6 × 16.000.
@@ -490,14 +495,14 @@ describe("RmSupplierCompareDialog", () => {
             { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true },
         ]);
         const lockedRate = { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") };
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}}
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}}
             estimate={{ unit_price: 5, currency: "USD", supplier_name: "Supplier USD", lockedRate }} />, { wrapper });
         const shared = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
         await waitFor(() => expect((shared as HTMLInputElement).value).toBe("15000"));
 
         apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
         fireEvent.click(screen.getByRole("button", { name: /tambah ke po/i }));
-        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/rm-a/add-to-draft", expect.anything()));
+        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft", expect.anything()));
         const firstBody = (addCalls().at(-1)?.[1] as { json: { exchange_rate: number; exchange_rate_date: Date | string; idempotency_key: string } }).json;
         expect([firstBody.exchange_rate, new Date(firstBody.exchange_rate_date).toISOString()]).toEqual([15000, "2026-10-09T01:00:00.000Z"]);
         expect(firstBody.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
@@ -519,7 +524,7 @@ describe("RmSupplierCompareDialog", () => {
                 { supplier_slug: "sup-merge", supplier_code: "SUP-M", supplier_name: "Supplier Merge", currency: "USD", unit_price: 6, min_buy: null, lead_time: null, is_preferred: false,
                     merge_draft: { slug: "po-draft-m", exchange_rate: 15500 } },
             ]);
-            render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+            render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
             const shared = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
             await waitFor(() => expect((shared as HTMLInputElement).value).toBe("16000"));
             fireEvent.change(shared, { target: { value: "15800" } });
@@ -547,7 +552,7 @@ describe("RmSupplierCompareDialog", () => {
         mockCompareData([
             { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true },
         ]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
         const shared = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
         await waitFor(() => expect((shared as HTMLInputElement).value).toBe("16000"));
         apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
@@ -571,7 +576,7 @@ describe("RmSupplierCompareDialog", () => {
             [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
             new Error("rate service unavailable"),
         );
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
         const add = await screen.findByRole("button", { name: /tambah ke po/i });
         await waitFor(() => expect(add).toHaveProperty("disabled", true));
         fireEvent.change(screen.getByRole("spinbutton", { name: "Kurs kesepakatan USD" }), { target: { value: "15900" } });
@@ -584,7 +589,7 @@ describe("RmSupplierCompareDialog", () => {
             new Error("rate service unavailable"),
         );
 
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
         expect(await screen.findByText("Kurs tidak tersedia. Isi kurs kesepakatan.")).toBeDefined();
         expect(screen.getByRole("button", { name: /tambah ke po/i })).toHaveProperty("disabled", true);
@@ -595,7 +600,7 @@ describe("RmSupplierCompareDialog", () => {
             { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null },
         ]);
 
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
 
         expect(await screen.findByText("Rp1.000")).toBeDefined();
         expect(screen.getByText("Rp30.000")).toBeDefined();
@@ -606,20 +611,20 @@ describe("RmSupplierCompareDialog", () => {
         mockCompareData([
             { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null },
         ]);
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" })).toBeDefined();
     });
 
     test("Tambah ke PO uses the edited quantity", async () => {
         apiFetchMock
             .mockResolvedValueOnce({
-                rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+                ...A_FIELDS,
                 suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }],
             })
             .mockResolvedValueOnce(currentRates)
             .mockResolvedValueOnce(fullDraftPoFixture);
 
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText("Rp1.000")).toBeDefined();
         expect(screen.getByText("Rp30.000")).toBeDefined();
 
@@ -631,7 +636,7 @@ describe("RmSupplierCompareDialog", () => {
         await waitFor(() => expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(3));
         expect(apiFetchMock).toHaveBeenNthCalledWith(
             3,
-            "/purchase/po/candidates/general/local/rm-a/add-to-draft",
+            "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft",
             expect.objectContaining({
                 method: "POST",
                 json: expect.objectContaining({
@@ -645,13 +650,13 @@ describe("RmSupplierCompareDialog", () => {
         const onOpenChange = vi.fn();
         apiFetchMock
             .mockResolvedValueOnce({
-                rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+                ...A_FIELDS,
                 suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }],
             })
             .mockResolvedValueOnce(currentRates)
             .mockResolvedValueOnce(fullDraftPoFixture);
 
-        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={onOpenChange} />, { wrapper });
+        render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={30} open onOpenChange={onOpenChange} />, { wrapper });
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
@@ -659,13 +664,13 @@ describe("RmSupplierCompareDialog", () => {
 
     test("a success renews the key in the same open, and a reopen renews it again (FS10)", async () => {
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.resolve(fullDraftPoFixture);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
         const onOpenChange = vi.fn();
-        const dialog = (open: boolean) => <RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open={open} onOpenChange={onOpenChange} />;
+        const dialog = (open: boolean) => <RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open={open} onOpenChange={onOpenChange} />;
         const { rerender } = render(dialog(true), { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
@@ -688,12 +693,12 @@ describe("RmSupplierCompareDialog", () => {
 
     test("a failed add, a close, and a reopen send the same payload with a new key (FS10)", async () => {
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") return Promise.reject(new Error("network"));
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.reject(new Error("network"));
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
-        const dialog = (open: boolean) => <RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open={open} onOpenChange={() => {}} />;
+        const dialog = (open: boolean) => <RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open={open} onOpenChange={() => {}} />;
         const { rerender } = render(dialog(true), { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));

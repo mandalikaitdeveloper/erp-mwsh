@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { itemFields } from "./item-fixtures";
 import { candidateLineTotal, candidatesNeedLiveRate, formatCandidateAmount, formatCandidateUnitPrice, formatRateSourceLabel, lockStatusLabel, rateForRow, summarizeCandidateTotals } from "@/features/purchase/po/candidates/candidates.totals";
 
 const base: ResponsePurchaseRmCandidateBucketDTO = {
-    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+    ...itemFields("rm-a", "RM A", "RM-A"),
     month: 8, year: 2026, approved_qty: 120,
     work_order_id: 1, work_order_version: 1,
     work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
@@ -12,7 +13,7 @@ const base: ResponsePurchaseRmCandidateBucketDTO = {
     unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
 };
 const usdRow: ResponsePurchaseRmCandidateBucketDTO = {
-    ...base, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD", source: "IMPORT",
+    ...base, ...itemFields("rm-b", "RM B", "RM-B"), work_order_quantity: 10, unit_price: 2.5, currency: "USD", source: "IMPORT",
 };
 const rates: ResponseExchangeRateDTO = {
     id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR",
@@ -27,7 +28,7 @@ describe("candidate totals", () => {
     });
 
     test("IDR-only rows sum into one IDR bucket without needing a rate", () => {
-        const summary = summarizeCandidateTotals([base, { ...base, rm_slug: "rm-c", work_order_quantity: 2, unit_price: 100 }], undefined);
+        const summary = summarizeCandidateTotals([base, { ...base, ...itemFields("rm-c", "RM C", "RM-C"), work_order_quantity: 2, unit_price: 100 }], undefined);
         expect(summary.byCurrency).toEqual([{ currency: "IDR", amount: 180_200 }]);
         expect(summary.hasForeign).toBe(false);
         expect(summary.missingRates).toEqual([]);
@@ -70,9 +71,9 @@ describe("candidate totals", () => {
     });
 
     // `base`/`usdRow` in this file are APPROVED without a lock → "live-unlocked"; use explicit DRAFT and locked variants.
-    const usdDraftRow: ResponsePurchaseRmCandidateBucketDTO = { ...usdRow, rm_slug: "rm-draft", work_order_status: "DRAFT" };
+    const usdDraftRow: ResponsePurchaseRmCandidateBucketDTO = { ...usdRow, ...itemFields("rm-draft", "RM Draft", "RM-DRAFT"), work_order_status: "DRAFT" };
     const lockedUsdRow: ResponsePurchaseRmCandidateBucketDTO = {
-        ...usdRow, rm_slug: "rm-locked", work_order_status: "APPROVED",
+        ...usdRow, ...itemFields("rm-locked", "RM Locked", "RM-LOCKED"), work_order_status: "APPROVED",
         locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") },
     };
 

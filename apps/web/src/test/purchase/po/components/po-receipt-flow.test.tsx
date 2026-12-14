@@ -50,7 +50,10 @@ const po = (overrides: Record<string, unknown> = {}) => ({
     category: "LOCAL",
     status: "PARTIALLY_RECEIVED",
     version: 5,
-    items: [{ slug: "item-1", rm: { slug: "rm-a", code: "TS110E-GOR", name: "TS110E-GOR", uom: "PCS" }, ordered_qty: 500, open_qty: 210 }],
+    items: [{
+      slug: "item-1", item: { id: "00000000-0000-4000-8000-0000000000c1", sku: "TS110E-GOR", name: "Tester GOR", type: "FG" },
+      unit: { id: 11, name: "PCS" }, item_unit: { id: 11, name: "PCS" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 500, ordered_qty: 500, open_qty: 210,
+    }],
     item_quantities: { "item-1": { shipped_qty: 300, in_qc_qty: 290, received_qty: 290, open_qty: 210 } },
     reject_followups: [followup()],
     ...overrides,
@@ -78,10 +81,12 @@ describe("PurchaseOrderQCCoverage four quantities (AC20)", () => {
         const store = createStore();
         render(<Provider store={store}><PurchaseOrderQCCoverage po={po()} /></Provider>);
         const table = screen.getByRole("table");
-        expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Material", "Dipesan", "Dikirim", "Dalam QC", "Diterima", "Open"]);
+        expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["SKU", "Nama", "Dipesan", "Dikirim", "Dalam QC", "Diterima", "Open"]);
         const cells = within(within(table).getAllByRole("row")[1]!).getAllByRole("cell").map((cell) => cell.textContent?.replace(/\s/g, " ").trim());
         expect(cells[0]).toBe("TS110E-GOR");
-        expect(cells.slice(2).map((text) => text?.match(/[\d.,]+/)?.[0])).toEqual(["300", "290", "290", "210"]);
+        expect(cells[1]).toContain("Tester GOR");
+        expect(cells[1]).toContain("FG");
+        expect(cells.slice(3).map((text) => text?.match(/[\d.,]+/)?.[0])).toEqual(["300", "290", "290", "210"]);
     });
 
     test("keeps the earlier QC table for a PO without item_quantities", () => {

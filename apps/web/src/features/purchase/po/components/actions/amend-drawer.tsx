@@ -281,7 +281,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                         <TriangleAlert aria-hidden="true" />
                         <AlertDescription className="text-xs font-bold text-warning">Semua harga wajib diisi ulang dalam mata uang baru. Periksa biaya nominal.</AlertDescription>
                     </Alert>}
-                    <AmendPriceLines lines={state.lines} currency={state.currency} syncHint={syncHint} fieldErrors={fieldErrors}
+                    <AmendPriceLines lines={state.lines} currency={state.currency} supplierSlug={source.supplier.slug} syncHint={syncHint} fieldErrors={fieldErrors}
                         onChange={(index, next) => patch({ lines: state.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) })} />
                     <PoChargeFlagSwitches idPrefix="amend" flags={state.flags} charges={state.charges} onChange={(flags) => patch({ flags })} />
                     <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors}

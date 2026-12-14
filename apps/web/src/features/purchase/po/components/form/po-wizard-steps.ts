@@ -3,7 +3,7 @@ import type { PurchaseOrderFormValues as FormValues } from "./po.form.schema";
 /** The four steps of the draft wizard (DS-F05). One form state spans all of them. */
 export const WIZARD_STEPS = [
     { id: "supplier", label: "Supplier dan Tujuan" },
-    { id: "material", label: "Material" },
+    { id: "material", label: "Item" },
     { id: "charges", label: "Biaya dan Termin" },
     { id: "summary", label: "Ringkasan" },
 ] as const;
@@ -57,7 +57,7 @@ export function serverGapsStillOpen(keys: readonly string[], values: FormValues)
     const answered: Record<string, boolean> = {
         supplier: Boolean(values.supplier_slug),
         expected_delivery_date: Boolean(values.expected_delivery_date),
-        items: (values.items ?? []).length > 0 && (values.items ?? []).every((line) => line.rm_slug !== ""),
+        items: (values.items ?? []).length > 0 && (values.items ?? []).every((line) => line.item_id !== ""),
         exchange_rate: (values.currency ?? "IDR") === "IDR" || Boolean(values.exchange_rate),
         payment_terms: (values.payment_terms ?? []).length > 0,
         charges: values.no_additional_charges === true || (values.charges ?? []).length > 0,

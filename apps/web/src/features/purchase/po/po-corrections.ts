@@ -25,7 +25,7 @@ import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
 // The parts of a PO form this module reads. Main editor forms hold all three; the subform
 // drawers hold only `charges` or `payment_terms`, so every helper works on a slice merged
 // over the saved PO and only applies suggestions to scopes the slice owns.
-type FormItemSlice = { rm_slug: string; ordered_qty: string; unit_price: string; override_reason?: string | null };
+type FormItemSlice = { item_slug?: string | undefined; ordered_qty: string; unit_price: string; override_reason?: string | null };
 type FormTermSlice = { percent_of_total: string; due_date: string };
 type FormChargeSlice = { charge_type: "PERCENT" | "FIXED"; percent_value?: string; fixed_amount?: string };
 export type CorrectionFormSlice = {
@@ -106,8 +106,9 @@ export function toCorrectionTargetFromResponse(c: ResponsePurchaseApprovalCorrec
     const parsed = PurchaseApprovalCorrectionFieldEnumSchema.safeParse(c.field);
     if (!parsed.success) return null;
     const field = parsed.data;
-    if (c.scope === "PO_ITEM" && c.anchor_rm_slug && (field === "ordered_qty" || field === "unit_price")) {
-        return { scope: "PO_ITEM", rm_slug: c.anchor_rm_slug, field };
+    // An item line has no RM anchor: the response names the line by `anchor_po_item_slug` (BR21).
+    if (c.scope === "PO_ITEM" && c.anchor_po_item_slug && (field === "ordered_qty" || field === "unit_price")) {
+        return { scope: "PO_ITEM", po_item_slug: c.anchor_po_item_slug, field };
     }
     if (c.anchor_sort_order == null) return null;
     if (c.scope === "PAYMENT_TERM" && (field === "percent_of_total" || field === "due_date")) {
@@ -121,7 +122,7 @@ export function toCorrectionTargetFromResponse(c: ResponsePurchaseApprovalCorrec
 
 export function savedRowsSnapshot(po: ResponsePurchaseOrderDTO): CorrectionRowsSnapshot {
     return {
-        items: (po.items ?? []).map((item) => ({ rm_slug: item.rm.slug, ordered_qty: item.ordered_qty, unit_price: item.unit_price })),
+        items: (po.items ?? []).map((item) => ({ po_item_slug: item.slug, ordered_qty: item.ordered_qty, unit_price: item.unit_price })),
         payment_terms: (po.payment_terms ?? []).map((term) => ({ percent_of_total: term.percent_of_total, due_date: toCorrectionDay(term.due_date) })),
         charges: (po.charges ?? []).map((charge) => ({
             charge_type: charge.charge_type,
@@ -136,7 +137,8 @@ export function mergedRowsSnapshot(po: ResponsePurchaseOrderDTO, slice: Correcti
     const saved = savedRowsSnapshot(po);
     return {
         items: slice.items
-            ? slice.items.map((item) => ({ rm_slug: item.rm_slug, ordered_qty: Number(item.ordered_qty), unit_price: Number(item.unit_price) }))
+            // A row added in the form has no line slug yet, so no correction can name it.
+            ? slice.items.flatMap((item) => item.item_slug ? [{ po_item_slug: item.item_slug, ordered_qty: Number(item.ordered_qty), unit_price: Number(item.unit_price) }] : [])
             : saved.items,
         payment_terms: slice.payment_terms
             ? slice.payment_terms.map((term) => ({ percent_of_total: Number(term.percent_of_total), due_date: term.due_date }))
@@ -166,7 +168,7 @@ export function applyCorrectionPatch(c: ResponsePurchaseApprovalCorrectionDTO, s
     if (!target || suggested === null || !scopesOfSlice(slice).includes(target.scope)) return [];
     const value = String(suggested);
     if (target.scope === "PO_ITEM") {
-        const index = (slice.items ?? []).findIndex((item) => item.rm_slug === target.rm_slug);
+        const index = (slice.items ?? []).findIndex((item) => item.item_slug === target.po_item_slug);
         const item = slice.items?.[index];
         if (!item) return [];
         const patch: CorrectionFormPatch = [{ path: `items.${index}.${target.field}`, value }];
@@ -223,11 +225,11 @@ export function buildCorrectionRequest(
     };
 
     for (const item of po.items ?? []) {
-        const noteKey = correctionAnchorKey({ scope: "PO_ITEM", rm_slug: item.rm.slug, field: "unit_price" });
+        const noteKey = correctionAnchorKey({ scope: "PO_ITEM", po_item_slug: item.slug, field: "unit_price" });
         for (const [field, current] of [["ordered_qty", item.ordered_qty], ["unit_price", item.unit_price]] as const) {
-            const key = correctionAnchorKey({ scope: "PO_ITEM", rm_slug: item.rm.slug, field });
+            const key = correctionAnchorKey({ scope: "PO_ITEM", po_item_slug: item.slug, field });
             const value = numberOf(key);
-            if (value !== null) candidates.push({ key, current, correction: { scope: "PO_ITEM", rm_slug: item.rm.slug, field, suggested_value: value, reason: note(noteKey) } });
+            if (value !== null) candidates.push({ key, current, correction: { scope: "PO_ITEM", po_item_slug: item.slug, field, suggested_value: value, reason: note(noteKey) } });
         }
     }
     (po.payment_terms ?? []).forEach((term, sortOrder) => {
@@ -279,14 +281,14 @@ export function buildCorrectionRequest(
 }
 
 /** Rows of the saved PO that carry an active correction (detail tables mark them). */
-export function correctedAnchors(po: ResponsePurchaseOrderDTO): { rmSlugs: string[]; termIndexes: number[]; chargeIndexes: number[] } {
+export function correctedAnchors(po: ResponsePurchaseOrderDTO): { lineSlugs: string[]; termIndexes: number[]; chargeIndexes: number[] } {
     const targets = (getActiveCorrections(po)?.corrections ?? []).flatMap((c) => {
         const target = toCorrectionTargetFromResponse(c);
         return target ? [target] : [];
     });
     const unique = <T,>(values: T[]): T[] => [...new Set(values)];
     return {
-        rmSlugs: unique(targets.flatMap((t) => (t.scope === "PO_ITEM" ? [t.rm_slug] : []))),
+        lineSlugs: unique(targets.flatMap((t) => (t.scope === "PO_ITEM" ? [t.po_item_slug] : []))),
         termIndexes: unique(targets.flatMap((t) => (t.scope === "PAYMENT_TERM" ? [t.sort_order] : []))),
         chargeIndexes: unique(targets.flatMap((t) => (t.scope === "CHARGE" ? [t.sort_order] : []))),
     };

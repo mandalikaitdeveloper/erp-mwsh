@@ -3,7 +3,9 @@ import { Button } from "@/components/ui/button";
 import { cn, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateRowSourceLabel } from "@/features/purchase/po/candidates/candidates.source";
+import { candidateRowSourceLabel, candidateUnitName } from "@/features/purchase/po/candidates/candidates.source";
+import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
+import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import {
     candidateLineTotal,
     formatCandidateAmount,
@@ -20,8 +22,8 @@ interface Props {
     showDetail: boolean;
     /** By Work Order id: one RM can have a General, a Prodev, and a Discontinue bucket in the same month. */
     onDetail: (workOrderId: number) => void;
-    /** RM that have a Prodev or Discontinue bucket in the list. Only they show a source label, under the "Sumber" column (BR11). */
-    sourcedRms: ReadonlySet<string>;
+    /** Item ids that have a Prodev or Discontinue bucket in the list. Only they show a source label, under the "Sumber" column (BR11). */
+    sourcedItems: ReadonlySet<string>;
     /** Failure note of the last bulk WO approval by Work Order id (wo-single-approval AC25), shown under Status WO. */
     approvalFailures?: ReadonlyMap<number, string>;
 }
@@ -29,30 +31,36 @@ interface Props {
 const header = (label: string) => () => <span className="text-[9px] font-black uppercase">{label}</span>;
 const formatQty = (value: number): string => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-/** The RM name; with the source label when the RM has a Prodev or Discontinue bucket, so the rows of one RM differ for a reader. */
-const rowName = (row: Row, sourcedRms: ReadonlySet<string>): string => {
-    const source = candidateRowSourceLabel(row, sourcedRms);
-    return source === null ? row.rm_name : `${row.rm_name} · ${source}`;
+/** The item name; with the source label when the item has a Prodev or Discontinue bucket, so the rows of one item differ for a reader. */
+const rowName = (row: Row, sourcedItems: ReadonlySet<string>): string => {
+    const source = candidateRowSourceLabel(row, sourcedItems);
+    return source === null ? lineItemName(row) : `${lineItemName(row)} · ${source}`;
 };
 
-export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourcedRms, approvalFailures }: Props): ColumnDef<Row>[] => [
+export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourcedItems, approvalFailures }: Props): ColumnDef<Row>[] => [
     {
-        id: "rm",
-        header: header("Bahan Baku / Barcode"),
-        meta: { label: "Bahan Baku / Barcode", getCellClassName: () => "whitespace-normal min-w-[200px]" },
+        id: "sku",
+        header: header("SKU"),
+        meta: { label: "SKU", getCellClassName: () => "whitespace-nowrap" },
+        cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{lineSku(row.original)}</span>,
+    },
+    {
+        id: "item",
+        header: header("Nama"),
+        meta: { label: "Nama", getCellClassName: () => "whitespace-normal min-w-[200px]" },
         cell: ({ row }) => (
-            <div className="flex flex-col">
-                <span className="text-sm font-bold text-foreground">{row.original.rm_name}</span>
-                <span className="font-mono text-[9px] text-muted-foreground">{row.original.rm_code ?? "-"}</span>
-            </div>
+            <span className="text-sm font-bold text-foreground">
+                {lineItemName(row.original)}
+                <PoItemTypeChip type={row.original.item?.type} />
+            </span>
         ),
     },
-    ...(sourcedRms.size > 0
+    ...(sourcedItems.size > 0
         ? [{
             id: "work_order_source",
             meta: { label: "Sumber" },
             header: header("Sumber"),
-            cell: ({ row }) => <span className="whitespace-normal text-xs text-foreground">{candidateRowSourceLabel(row.original, sourcedRms) ?? "—"}</span>,
+            cell: ({ row }) => <span className="whitespace-normal text-xs text-foreground">{candidateRowSourceLabel(row.original, sourcedItems) ?? "—"}</span>,
         } satisfies ColumnDef<Row>]
         : []),
     {
@@ -73,11 +81,11 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
         cell: ({ row }) => (
             <div className="flex flex-col text-right">
                 <span className="font-mono text-sm font-bold tabular-nums text-foreground">
-                    {formatQty(row.original.work_order_quantity)} {row.original.uom ?? ""}
+                    {formatQty(row.original.work_order_quantity)} {candidateUnitName(row.original) ?? ""}
                 </span>
                 {row.original.correction?.quantity != null && (
                     <span className="text-[9px] font-semibold text-info">
-                        Usulan koreksi: {formatQty(row.original.correction.quantity)} {row.original.uom ?? ""}
+                        Usulan koreksi: {formatQty(row.original.correction.quantity)} {candidateUnitName(row.original) ?? ""}
                     </span>
                 )}
             </div>
@@ -157,7 +165,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
                 <Button
                     variant="outline"
                     size="sm"
-                    aria-label={`Detail ${rowName(row.original, sourcedRms)}`}
+                    aria-label={`Detail ${rowName(row.original, sourcedItems)}`}
                     onClick={() => onDetail(row.original.work_order_id)}
                 >
                     Detail

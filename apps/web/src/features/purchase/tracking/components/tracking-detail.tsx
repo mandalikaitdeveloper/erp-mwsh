@@ -13,6 +13,7 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { ObjectPageBackLink, ObjectPageHeader, ObjectPageSection } from "@/components/layout/object-page";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingDate } from "../tracking-format";
+import { trackingItemLabel } from "../tracking-item-display";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-status-badge";
@@ -101,7 +102,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, deliveryOrigin, reload
     const shipmentRows = firstShipments.data?.items;
     const changeLabels = useMemo<TrackingChangeLabels>(
         () => ({
-            items: Object.fromEntries(detail.items.map((item) => [item.slug, { label: item.rm.code ? `${item.rm.name} (${item.rm.code})` : item.rm.name, unit: item.unit }])),
+            items: Object.fromEntries(detail.items.map((item) => [item.slug, { label: trackingItemLabel(item), unit: item.unit }])),
             shipments: Object.fromEntries((shipmentRows ?? []).map((entry) => [entry.slug, entry.reference ?? entry.transport_method])),
             incomings: Object.fromEntries((shipmentRows ?? []).flatMap((entry) => (entry.qc_incoming ? [[entry.qc_incoming.slug, entry.qc_incoming.code]] : []))),
         }),

@@ -44,6 +44,30 @@ describe("buildPurchaseOrderAmendPayload", () => {
             payment_terms: [{ slug: "pot-1", amount: 24200, due_date: "2026-12-01" }],
         });
     });
+    it("AC27, BR24: a unit change sends unit_id with the quantity and the price, even when both are equal", () => {
+        const before: AmendSnapshot = { ...initial, items: [{ slug: "poi-1", unitPrice: 100000, orderedQty: 3, syncMasterPrice: false, unitId: 12 }] };
+        const body = buildPurchaseOrderAmendPayload({
+            expectedVersion: 4, reason: "Ganti satuan", initial: before,
+            current: { ...before, items: [{ slug: "poi-1", unitPrice: 100000, orderedQty: 3, syncMasterPrice: false, unitId: 11 }] },
+        });
+        expect(body.items).toEqual([{ item_slug: "poi-1", unit_id: 11, unit_price: 100000, ordered_qty: 3 }]);
+    });
+    it("FE1-s5-F2: a unit change counts when the initial snapshot lacks unitId but the line sends its stored unit id", () => {
+        const before: AmendSnapshot = { ...initial, items: [{ slug: "poi-1", unitPrice: 100000, orderedQty: 3, syncMasterPrice: false }] };
+        const body = buildPurchaseOrderAmendPayload({
+            expectedVersion: 4, reason: "Ganti satuan", initial: before,
+            current: { ...before, items: [{ slug: "poi-1", unitPrice: 100000, orderedQty: 3, syncMasterPrice: false, unitId: 11, initialUnitId: 12 }] },
+        });
+        expect(body.items).toEqual([{ item_slug: "poi-1", unit_id: 11, unit_price: 100000, ordered_qty: 3 }]);
+    });
+    it("an unchanged unit sends no unit_id", () => {
+        const before: AmendSnapshot = { ...initial, items: [{ slug: "poi-1", unitPrice: 1000, orderedQty: 3, syncMasterPrice: false, unitId: 12 }] };
+        const body = buildPurchaseOrderAmendPayload({
+            expectedVersion: 4, reason: "Harga", initial: before,
+            current: { ...before, items: [{ slug: "poi-1", unitPrice: 1200, orderedQty: 3, syncMasterPrice: false, unitId: 12 }] },
+        });
+        expect(body.items).toEqual([{ item_slug: "poi-1", unit_price: 1200 }]);
+    });
     it("sends a rate-only change with the rebalanced terms", () => {
         const usd: AmendSnapshot = { ...initial, currency: "USD", exchangeRate: 15800, items: [{ slug: "poi-1", unitPrice: 0.07, syncMasterPrice: false }], charges: [], terms: [{ slug: "pot-1", amount: 0.7, due_date: "2026-12-01" }] };
         expect(buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "Kurs", initial: usd, current: { ...usd, exchangeRate: 16000 }, totalChanged: true }))

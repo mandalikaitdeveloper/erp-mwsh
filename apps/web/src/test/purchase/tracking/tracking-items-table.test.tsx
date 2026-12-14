@@ -3,7 +3,7 @@ import { describe, test, expect, vi, beforeAll, beforeEach } from "vitest";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { ResponsePurchaseTrackingDetailSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { TrackingItemsTable } from "@/features/purchase/tracking/components/tracking-items-table";
-import { detail, production, trackingItem } from "./fixtures";
+import { detail, lineItem, production, trackingItem } from "./fixtures";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 const onEditProduction = vi.fn();
@@ -67,12 +67,29 @@ describe("AC46: finish status in the Produksi cell (BR33)", () => {
     });
 });
 
+describe("T21 (AC19 screen part): PO Tracking item identity", () => {
+    test("an item row shows the SKU, the name with the FG chip, and the quantity in the line unit with the item unit under it", () => {
+        const data = parseDetail({
+            items: [trackingItem({
+                ...lineItem("shr-10", "SHR-10", "Shirt Ten", { type: "FG", itemUnit: "PCS", lineUnitId: 2, itemUnitQty: 1500 }),
+                unit: "ROLL", net_ordered_qty: 3, ordered_qty: 3, shipped_qty: 0, shippable_qty: 3, remaining_to_ship_qty: 3, received_qty: 0, supplier_open_qty: 3,
+            })],
+        });
+        render(<TrackingItemsTable detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        const row = screen.getByText("SHR-10").closest("tr") as HTMLElement;
+        expect(within(row).getByText("Shirt Ten")).toBeTruthy();
+        expect(within(row).getByText("FG")).toBeTruthy();
+        const ordered = within(row).getByText("= 1.500 PCS").closest("td") as HTMLElement;
+        expect(ordered.textContent).toBe("3 ROLL= 1.500 PCS");
+    });
+});
+
 describe("AC39: PO Tracking item table columns", () => {
-    test("AC39: the item table shows the columns Item PO, Dipesan, Progres and Produksi Supplier", () => {
+    test("AC39: the item table shows the columns SKU, Nama, Dipesan, Progres and Produksi Supplier", () => {
         const data = parseDetail({ items: [bankItem()] });
         render(<TrackingItemsTable detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
-        expect(headers).toEqual(["Item PO", "Dipesan", "Progres", "Produksi Supplier"]);
+        expect(headers).toEqual(["SKU", "Nama", "Dipesan", "Progres", "Produksi Supplier"]);
     });
 });
 

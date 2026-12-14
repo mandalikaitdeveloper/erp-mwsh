@@ -8,6 +8,8 @@ import { formatIdr } from "@/lib/utils";
 import { brand } from "@/lib/brand";
 import { printHtmlInHost } from "@/lib/utils/print-host";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
+import { lineItemName, lineSku } from "../po-item-display";
+import { candidateUnitName } from "./candidates.source";
 import {
     CANDIDATE_RATE_ESTIMATE_NOTE,
     candidateLineTotal,
@@ -81,7 +83,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
     const periodLabel = formatCandidatePeriod(period);
     const now = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
     const totals = summarizeCandidateTotals(rows, rateSnapshot);
-    const columnCount = 8;
+    const columnCount = 9;
 
     const tbody = rows
         .map((row, i) => {
@@ -93,14 +95,16 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
                 : lock
                     ? `<span class="sub">${escapeHtml(lock)}</span>`
                     : "";
+            const unit = candidateUnitName(row) ?? "";
             const correction = row.correction?.quantity != null
-                ? `<span class="sub">Usulan koreksi: ${escapeHtml(formatQty(row.correction.quantity))} ${escapeHtml(row.uom ?? "")}</span>`
+                ? `<span class="sub">Usulan koreksi: ${escapeHtml(formatQty(row.correction.quantity))} ${escapeHtml(unit)}</span>`
                 : "";
             return `<tr>
                 <td class="num">${i + 1}</td>
-                <td><strong>${escapeHtml(row.rm_name)}</strong><span class="sub mono">${escapeHtml(row.rm_code ?? "-")}</span></td>
+                <td class="mono"><strong>${escapeHtml(lineSku(row))}</strong></td>
+                <td><strong>${escapeHtml(lineItemName(row))}</strong>${row.item ? `<span class="sub">${escapeHtml(row.item.type)}</span>` : ""}</td>
                 <td>${escapeHtml(row.supplier_name)}<span class="sub">${escapeHtml(row.source)}</span></td>
-                <td class="num"><strong>${escapeHtml(formatQty(row.work_order_quantity))} ${escapeHtml(row.uom ?? "")}</strong>${correction}</td>
+                <td class="num"><strong>${escapeHtml(formatQty(row.work_order_quantity))} ${escapeHtml(unit)}</strong>${correction}</td>
                 <td class="num">${row.min_buy != null ? escapeHtml(formatQty(row.min_buy)) : "-"}</td>
                 <td class="num">${escapeHtml(formatCandidateUnitPrice(row.unit_price, row.currency))}</td>
                 <td class="num"><strong>${escapeHtml(formatCandidateAmount(lineTotal, row.currency))}</strong>${idrLine}</td>
@@ -129,7 +133,8 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
         <thead>
             <tr>
                 <th style="width:32px">#</th>
-                <th>Bahan Baku / Barcode</th>
+                <th>SKU</th>
+                <th>Nama</th>
                 <th>Supplier</th>
                 <th class="num">Kuantitas WO</th>
                 <th class="num">Min. Order</th>
