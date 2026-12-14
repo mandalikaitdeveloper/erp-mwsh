@@ -19,3 +19,16 @@
 | R5-s2-F3 | medium | AC19 covers only two responses and few fields | Accepted. AC19 covers every response row type, every item field, and the audit line |
 | R5-s2-F4 | medium | T10 still asks the compat parse; the compat test list is incomplete | Accepted. T10 wording changed; T34 names the three test files |
 | R5-s2-F5 | medium | BE and FE task wording keeps RM-shaped responses | Accepted. T10–T13, T19, T20 require the item fields and no RM field |
+
+## Round 6 (delta `5ab5de287..424187bcc`, reviewed commit `424187bcc`)
+
+- s1: APPROVED. R5-s1-F1 to F4 fixed; no new finding.
+- s2: REVISE. R5-s2-F1 to F5 fixed. New R6-s2-F1 (medium): T33 kept the RM and FG fields optional while BR18 says no
+  S4-1 response has them. Accepted: T33 is labeled a transition contract (L212), BR18 names T34 as the final
+  contract, and the BE tasks send none of the fields (`a3f5e01fc`).
+
+## Round 7 (delta `424187bcc..a3f5e01fc`, slice s2 only)
+
+- s2: APPROVED. No finding.
+
+Closed: APPROVED (both slices) at `a3f5e01fc`.
