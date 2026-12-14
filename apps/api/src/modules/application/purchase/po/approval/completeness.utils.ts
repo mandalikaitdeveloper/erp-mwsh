@@ -6,6 +6,8 @@ import { Prisma } from "@prisma/client";
 export type CompletenessItem = {
     slug: string;
     rmActive: boolean;
+    // An item line (item_id set) reports a missing item as `.item`; the web accepts both keys until T34.
+    itemLine?: boolean;
     orderedQty: Prisma.Decimal;
     unitPrice: Prisma.Decimal;
     // Master price of the supplier for this RM; undefined when no comparable master price exists.
@@ -44,7 +46,7 @@ export function findMissingFields(input: CompletenessInput): string[] {
     if (!input.supplierActive) missing.push("supplier");
     if (input.items.length === 0 || input.items.some((item) => item.orderedQty.lte(0) || item.unitPrice.lte(0))) missing.push("items");
     for (const item of input.items) {
-        if (!item.rmActive) missing.push(`items[${item.slug}].rm`);
+        if (!item.rmActive) missing.push(`items[${item.slug}].${item.itemLine ? "item" : "rm"}`);
         if (item.woOpenQty !== null && !item.orderedQty.equals(item.woOpenQty) && !hasText(item.manualReason) && required("manual_reason")) {
             missing.push(`items[${item.slug}].manual_reason`);
         }

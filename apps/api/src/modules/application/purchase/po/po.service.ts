@@ -1310,7 +1310,7 @@ export async function readCompletenessInput(
         noAdditionalCharges: flags.no_additional_charges,
         vatExempt: flags.vat_exempt,
         items: [...items].sort((a, b) => (a.id < b.id ? -1 : 1)).map((item) => ({
-            slug: item.slug, rmActive: state.activeRmIds.has(item.item_id ?? item.rm_id ?? ""), orderedQty: item.ordered_qty, unitPrice: item.unit_price,
+            slug: item.slug, rmActive: state.activeRmIds.has(item.item_id ?? item.rm_id ?? ""), itemLine: item.item_id !== null, orderedQty: item.ordered_qty, unitPrice: item.unit_price,
             masterPrice: item.item_id === null
                 ? priceByRm.get(item.rm_id ?? "")
                 : item.unit_id === itemUnitById.get(item.item_id) ? priceByItem.get(item.item_id) : undefined,

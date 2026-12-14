@@ -144,6 +144,16 @@ describe("PO draft line unit (BR6, BR7, BR8)", () => {
         expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierS.id } })).toBe(0);
     });
 
+    test("AC9: a second SHR-10 ROLL line in the same save is refused with 400 and a field error at its unit", async () => {
+        const response = await post(superToken, body(supplierS.slug, [line(shr.id, shr.roll, 3, 100_000), line(shr.id, shr.roll, 1, 100_000)]));
+
+        expect(response.status).toBe(400);
+        const text = await messageOf(response);
+        expect(text).toContain("items");
+        expect(text).toContain("unit_id");
+        expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierS.id } })).toBe(0);
+    });
+
     test("BR6: a save that keeps the unit keeps the ratio stored at insert, also after the conversion changes", async () => {
         const created = await draftOf(supplierS.slug, [line(shr.id, shr.roll, 3, 100_000)]);
         const conversionId = (await prisma.item.findUniqueOrThrow({ where: { id: shr.id }, select: { unit_conversion_id: true } })).unit_conversion_id!;

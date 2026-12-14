@@ -7,7 +7,8 @@ import { releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
 // supplier code), so `cleanup` is scoped. Test code only.
 export const PO_ITEM_ACTOR = "po-item-fixture@test.local";
 
-export type PoItemFixture = ReturnType<typeof poItemFixture>;
+export type PoItemRef = { id: string; sku: string; unitId: number };
+export type PoItemFixture =ReturnType<typeof poItemFixture>;
 
 export function poItemFixture(prefix: string) {
     const upper = prefix.toUpperCase();
@@ -39,6 +40,18 @@ export function poItemFixture(prefix: string) {
         return order;
     }
 
+    /** An RM item in the item unit (default KG) without a conversion; `sku` must start with the suite prefix. */
+    async function createItem(sku: string, unit = "KG"): Promise<PoItemRef> {
+        const rm = await planning.createRm({ sku, unit });
+        const row = await prisma.item.findUniqueOrThrow({ where: { id: rm.id }, select: { unit_id: true } });
+        return { id: rm.id, sku: rm.sku, unitId: row.unit_id };
+    }
+
+    /** A request line on an item in its item unit: the item-draft form of the old `rm_slug` line. */
+    function itemLine(item: PoItemRef, fields: Record<string, unknown>) {
+        return { item_id: item.id, unit_id: item.unitId, ...fields };
+    }
+
     /** Deletes the PO rows of the prefixed suppliers first (Restrict FKs), then the item fixture. */
     async function cleanup(): Promise<void> {
         const mine = { supplier: { code: { startsWith: `${upper}S-` } } };
@@ -54,5 +67,5 @@ export function poItemFixture(prefix: string) {
         await prisma.loggingActivity.deleteMany({ where: { email: PO_ITEM_ACTOR } });
     }
 
-    return { ...planning, createSupplier, linkSupplier, createWorkOrder, cleanup };
+    return { ...planning, createSupplier, linkSupplier, createWorkOrder, createItem, itemLine, cleanup };
 }

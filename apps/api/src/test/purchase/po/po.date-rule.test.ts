@@ -2,42 +2,31 @@ import { afterAll, beforeEach, afterEach, describe, expect, setSystemTime, test 
 import prisma from "../../../config/prisma.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
-import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T7 (BR2, BR3): the PO date of a draft is checked at save and at publish. A WO-locked PO keeps the
 // WO month (AC2, AC4, AC29); a free PO accepts any month up to the current business month (AC5–AC7,
 // AC31). The clock is fixed: the suite must not depend on the wall clock (plan N5).
 
 const RUN = Date.now().toString(36).slice(-6);
-const PREFIX = `dr-${RUN}-`;
-const RM_OCT = `${PREFIX}oct`;
-const RM_NOV = `${PREFIX}nov`;
-const CODE = `DR${RUN}`.slice(0, 15);
+const PREFIX = `DR${RUN}-`;
+const fixture = poItemFixture(PREFIX);
 const ACTOR = "date-rule@test.local";
 const SUBMITTER = "date-rule-submitter@test.local";
 const APPROVER = "date-rule-approver@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
 const NOVEMBER_25 = new Date("2026-11-25T03:00:00Z");
 
-let supplierId = 0;
+let supplierSlug = "";
+let RM_OCT: PoItemRef;
+let RM_NOV: PoItemRef;
 let octoberWorkOrder = 0;
 let novemberWorkOrder = 0;
 
 async function cleanup(): Promise<void> {
-    const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } })).map((po) => po.id);
-    await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
-    await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
-    await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: { in: poIds } } } });
-    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
-    await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
-    await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
-    await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
-    await prisma.supplier.deleteMany({ where: { code: CODE } });
+    await fixture.cleanup();
     await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO", period_key: { in: ["202610", "202611"] } } });
     await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: { in: ["20261031", "20261126"] } } });
 }
@@ -45,15 +34,13 @@ async function cleanup(): Promise<void> {
 beforeEach(async () => {
     setSystemTime(NOVEMBER_25);
     await cleanup();
-    const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `${PREFIX}sup`, name: `DR ${RUN}`, source: "LOCAL", currency: "IDR" } });
-    supplierId = supplier.id;
-    for (const id of [RM_OCT, RM_NOV]) {
-        await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: `RM ${id}`, is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: "IDR", raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    }
-    const october = await prisma.rMWorkOrder.create({ data: { rm_id: RM_OCT, month: 10, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
-    const november = await prisma.rMWorkOrder.create({ data: { rm_id: RM_NOV, month: 11, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
-    await releaseUnitsOf([october.id, november.id]);
+    const supplier = await fixture.createSupplier("SUP");
+    supplierSlug = supplier.slug;
+    RM_OCT = await fixture.createItem(`${PREFIX}OCT`);
+    RM_NOV = await fixture.createItem(`${PREFIX}NOV`);
+    for (const item of [RM_OCT, RM_NOV]) await fixture.linkSupplier(item.id, supplier.id, 1000);
+    const october = await fixture.createWorkOrder(RM_OCT.id, 10, 2026, 100);
+    const november = await fixture.createWorkOrder(RM_NOV.id, 11, 2026, 100);
     octoberWorkOrder = october.id;
     novemberWorkOrder = november.id;
 });
@@ -65,16 +52,16 @@ afterEach(async () => {
 });
 afterAll(() => { setSystemTime(); });
 
-const woLine = (rm: string, workOrder: number, qty = 60) => ({
-    rm_slug: rm, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
+const woLine = (rm: PoItemRef, workOrder: number, qty = 60) => fixture.itemLine(rm, {
+    ordered_qty: qty, manual_qty: 0, unit_price: 1000,
     allocations: [{ work_order_id: workOrder, allocated_qty: qty }],
 });
-const manualLine = (rm: string, qty = 5) => ({
-    rm_slug: rm, ordered_qty: qty, manual_qty: qty, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [],
+const manualLine = (rm: PoItemRef, qty = 5) => fixture.itemLine(rm, {
+    ordered_qty: qty, manual_qty: qty, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [],
 });
 type DraftLine = ReturnType<typeof woLine> | ReturnType<typeof manualLine>;
 const draftBody = (poDate: string, items: DraftLine[]) => ({
-    supplier_slug: `${PREFIX}sup`, po_date: new Date(`${poDate}T00:00:00Z`), items,
+    supplier_slug: supplierSlug, po_date: new Date(`${poDate}T00:00:00Z`), items,
 });
 const dayOf = (value: Date | null | undefined): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
