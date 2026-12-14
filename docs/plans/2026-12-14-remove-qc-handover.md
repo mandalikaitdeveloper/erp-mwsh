@@ -40,7 +40,7 @@ Branch: `refactor/remove-qc-handover` · Tier: Full (shared contract, permission
 | BR5 | Lot and total responses of QC incoming have no `handed_over_qty`; the web shows no such column. The database column stays. | User 2026-12-14 (schema stays) |
 | BR6 | Guards that read handover tables (warehouse archive and delete, issue free quantity, count guard) read no handover table. Their other conditions stay. | Finding on `warehouse.service.ts`, `issue.service.ts` |
 | BR7 | No Prisma migration. `schema.prisma` keeps `QCHandover`, `QCHandoverItem`, `handed_over_qty`, and the handover enums as dormant objects. A later PR drops them after the production check. | User answer 2026-12-14: "Hapus kode saja, tabel dibiarkan" |
-| BR8 | Rollout note, not code: before the deploy, the owner checks that production has no handover in a state other than `RECEIVED`, `REJECTED`, `CANCELLED`, `REVERSED`, and no GOOD lot waiting in a QC warehouse. | Weak point 1 |
+| BR8 | Deploy prerequisite, outside the acceptance criteria and outside this change's code (the user owns the deploy). Rollout note: before the deploy, the owner checks that production has no handover in a state other than `RECEIVED`, `REJECTED`, `CANCELLED`, `REVERSED`, and no GOOD lot waiting in a QC warehouse. | Weak point 1 |
 | BR9 | Module docs, legacy API docs of the handover, skill references, and the Postman collection hold no handover feature text after the change. History (`docs/plans`, `docs/reviews`, `docs/qa`, `docs/superpowers`, migrations) stays. | User 2026-12-14 ("tidak ada lagi codebase") |
 
 ### Acceptance criteria
@@ -53,7 +53,7 @@ Branch: `refactor/remove-qc-handover` · Tier: Full (shared contract, permission
 | AC4 | BR2 (negative) | Given a Kertas Tester RM with no paired FG, when `Terima Fisik` runs, then the same refusal as today. | existing test |
 | AC5 | BR3 | Given the registry, when the keys are listed, then none starts with `qc.handover`; the permission tests and the level and dependency maps agree. | shared tests |
 | AC6 | BR4 | Given `POST` of an attachment with owner `HANDOVER`, then 422 from the request schema. | api route test |
-| AC7 | BR5, BR9 | Given the final tree, when `grep -rli handover apps packages` runs (migrations and `prisma/schema.prisma` excluded), then every hit is in the allowed list recorded in the plan (Prisma-mirrored enums, if D1 keeps them). | grep in the plan Verification |
+| AC7 | BR5, BR9 | Given the final tree, when `grep -rli handover apps packages` runs (migrations and `prisma/schema.prisma` excluded), then every hit is in the allowed list recorded in the plan (the dormant Prisma objects, the mixed shared enums of D1, and the frozen compat copies of N2). | grep in the plan Verification |
 | AC8 | BR6 | Given a warehouse with no other use, when it is archived, then the call succeeds and reads no handover table. | existing warehouse tests |
 | AC9 | all | Given the final commit, the API gate, the shared gate, the web gate, `test:ui`, the parity check, and the affected API tests pass. | `branch-finish` |
 
@@ -140,7 +140,7 @@ The full gate runs once on the final commit in `branch-finish` §2. It is not a 
 
 Notes:
 - N1: Order. T5 first (green move), then T4 (the contract lock breaks the callers on purpose), then T6 and T9 repair them, then T7. T6 and T9 can run in either order after T4.
-- N2: AC7 allowed paths after the change: `apps/api/prisma/schema.prisma` (dormant models, enums, columns), `packages/shared/src/enums.ts` (mixed enums `QCAttachmentOwnerType` and the audit event enum), `apps/api/src/modules/application/qc/internal/qc.shared.ts` only if the audit column write remains, and the migration files. Every other hit is a defect.
+- N2: AC7 allowed paths after the change: the three frozen compat copies `packages/shared/src/purchase/po/compat-main/po.schema.frozen.ts`, `compat-pre-discount/po.schema.frozen.ts`, and `compat-pre-discount/po.schema.discount-enum.frozen.ts` (frozen snapshots of old contracts; one comment line each, review round 1 F1/F3: kept untouched), `apps/api/prisma/schema.prisma` (dormant models, enums, columns), `packages/shared/src/enums.ts` (mixed enums `QCAttachmentOwnerType` and the audit event enum), `apps/api/src/modules/application/qc/internal/qc.shared.ts` only if the audit column write remains, and the migration files. Every other hit is a defect.
 - N3: Where a hit is a comment that now lies, change the comment; do not keep dead code (AGENTS.md Coding guidelines 6).
 - N4: `apps/api/prisma/seed*` and `apps/api/scripts/` have no handover reference today; T6 greps them again.
 
