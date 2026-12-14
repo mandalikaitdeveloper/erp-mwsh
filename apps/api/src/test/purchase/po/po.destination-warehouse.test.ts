@@ -106,6 +106,6 @@ describe("PO without destination warehouse (BR7, AC11)", () => {
         const draft = await createDraft({ ...draftBody(fixture.fg), items: [oldLine(fixture.kt), oldLine(`${PREFIX}rm`.toLowerCase())] } as never, systemActor, undefined, ACTOR_EMAIL);
         const po = await detail(draft.slug, systemActor);
         await expect(submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL)).resolves.toBeDefined();
-        expect(draft.items?.find((item) => item.rm.slug === fixture.kt)?.rm.paired_fg).toMatchObject({ code: fixture.ktFg });
+        expect(draft.items?.find((item) => item.rm?.slug === fixture.kt)?.rm?.paired_fg).toMatchObject({ code: fixture.ktFg });
     });
 });

@@ -1,3 +1,4 @@
+import type { SupplierCurrency } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { itemPlanningFixture } from "../../forecast/rm/fixtures/item-planning.fixture.js";
 import { releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
@@ -16,14 +17,14 @@ export function poItemFixture(prefix: string) {
     const slugOf = (value: string): string => `${prefix}${value}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
     /** A supplier whose code and slug carry the prefix; `cleanup` removes it with its POs. */
-    async function createSupplier(suffix: string, currency: "IDR" | "USD" = "IDR") {
+    async function createSupplier(suffix: string, currency: SupplierCurrency = "IDR") {
         return prisma.supplier.create({
             data: { code: `${upper}S-${suffix}`, slug: slugOf(`supplier-${suffix}`), name: `${upper}S ${suffix}`, source: "LOCAL", currency, updated_by: PO_ITEM_ACTOR },
         });
     }
 
     /** The `item_suppliers` row of an item at a supplier: the master price of BR12. */
-    async function linkSupplier(itemId: string, supplierId: number, unitPrice: number, currency: "IDR" | "USD" = "IDR") {
+    async function linkSupplier(itemId: string, supplierId: number, unitPrice: number, currency: SupplierCurrency = "IDR") {
         // An item with supplier rows needs exactly one preferred row (item suppliers BR4): the first link is it.
         const preferred = (await prisma.itemSupplier.count({ where: { item_id: itemId } })) === 0;
         return prisma.itemSupplier.create({
@@ -48,7 +49,7 @@ export function poItemFixture(prefix: string) {
     }
 
     /** A request line on an item in its item unit: the item-draft form of the old `rm_slug` line. */
-    function itemLine(item: PoItemRef, fields: Record<string, unknown>) {
+    function itemLine<T extends Record<string, unknown>>(item: PoItemRef, fields: T) {
         return { item_id: item.id, unit_id: item.unitId, ...fields };
     }
 
