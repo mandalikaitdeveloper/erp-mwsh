@@ -221,6 +221,12 @@ export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promis
             }
             const [reasons] = await readTrashReasons(tx, id);
             await refuseIfReferenced(tx, id, reasons!);
+            // S4-1 D11: a PO line holds a Restrict key and is never deleted after posting. The row lock above blocks a new line.
+            const [purchase] = await tx.$queryRaw<Array<{ has_purchase: boolean }>>`
+                SELECT EXISTS (SELECT 1 FROM purchase_order_items WHERE purchase_order_items.item_id = ${id}) AS has_purchase`;
+            if (purchase?.has_purchase) {
+                throw new ConflictError("Item tidak dapat dihapus permanen karena memiliki data pembelian", "ITEM_HAS_PURCHASE");
+            }
             await tx.$executeRaw`DELETE FROM finish_good_forecast_params WHERE item_id = ${id}`;
             await tx.$executeRaw`DELETE FROM items WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL`;
             return { sku: held.sku };
