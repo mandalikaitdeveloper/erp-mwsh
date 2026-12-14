@@ -53,13 +53,13 @@ State of one batch (stage is derived, PB-BR9):
 ```
 WAITING --days set--> IN_PRODUCTION --Tandai Selesai--> READY_TO_SHIP
                         ^                                   |
-                        +--------- Batalkan Selesai --------+   (refused while shipments use the quantity)
+                        +--------- Batalkan Selesai --------+   (refused when the shipped quantity of the item would exceed the finished quantity)
 ```
 
 Batch command (add, set progress, remove), in one transaction:
 
 1. Lock the PO row. Check the PO status, the batch ownership, the expected revision, and the command key (replay returns the stored result).
-2. Check the quantity rules: the sum of batch quantities at most the net quantity; `finished: false` not while active shipments use the quantity.
+2. Check the quantity rules: the sum of batch quantities at most the net quantity (the trigger repeats it); `finished: false` only while `finished_qty` after the undo is at least the shipped quantity of the item; a finished batch cannot be removed.
 3. Write the batch. Recompute the item summary row from all batches of the item (start, ETA, ATA, stage, `check_required`) and bump its revision.
 4. Write one change row. Commit.
 
