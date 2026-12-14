@@ -6,8 +6,11 @@ import {
     RequestPurchaseTrackingProductionBaseSchema,
     RequestPurchaseTrackingShipmentCreateBaseSchema,
     type RequestPurchaseTrackingProductionDTO,
+    type RequestPurchaseTrackingBatchCreateDTO,
+    type RequestPurchaseTrackingBatchUpdateDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingBatchDTO,
     type ResponsePurchaseTrackingItemDTO,
     type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
@@ -163,6 +166,67 @@ export function finishProductionRequest(saved: ResponsePurchaseTrackingProductio
     return productionFormToRequest(productionFormDefaults(saved), saved.revision, finished, saved.actual_finish_date !== null);
 }
 
+/* ─── Production batches ────────────────────────────────────────────────── */
+
+const BATCH_QUANTITY_MESSAGE = "Isi kuantitas lebih dari 0, maksimal 2 angka desimal.";
+
+/** The batch dialog: the typed quantity, days, note, and (on a completed PO) the correction note. The stage and the dates are the server's. */
+export const batchFormSchema = ({ requireReason }: { requireReason: boolean }) =>
+    z
+        .object({
+            quantity: z.string().trim(),
+            production_days: z.string().trim(),
+            blocker_note: optionalTextFrom(production.blocker_note),
+            reason: FormReasonSchema,
+        })
+        .superRefine((value, ctx) => {
+            const quantity = parseQuantity(value.quantity);
+            if (quantity === null || !PurchaseTrackingQuantitySchema.safeParse(quantity).success) {
+                ctx.addIssue({ code: "custom", path: ["quantity"], message: BATCH_QUANTITY_MESSAGE });
+            }
+            if (value.production_days !== "" && parseProductionDays(value.production_days) === null) {
+                ctx.addIssue({ code: "custom", path: ["production_days"], message: PRODUCTION_DAYS_MESSAGE });
+            }
+            if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Catatan koreksi wajib diisi" });
+        });
+export type BatchFormValues = z.input<ReturnType<typeof batchFormSchema>>;
+
+/** A new batch starts with the unallocated quantity (empty at 0); a saved batch fills the form from its values. */
+export function batchFormDefaults(saved: ResponsePurchaseTrackingBatchDTO | null, unallocated: number): BatchFormValues {
+    return {
+        quantity: saved === null ? (unallocated > 0 ? String(unallocated) : "") : String(saved.quantity),
+        production_days: saved?.production_days == null ? "" : String(saved.production_days),
+        blocker_note: saved?.blocker_note ?? "",
+        reason: "",
+    };
+}
+
+export function batchFormToCreateRequest(values: BatchFormValues): WithoutKey<RequestPurchaseTrackingBatchCreateDTO> {
+    return {
+        quantity: parseQuantity(values.quantity) ?? 0,
+        production_days: parseProductionDays(values.production_days),
+        blocker_note: trimmed(values.blocker_note),
+    };
+}
+
+/** `finished` is `true` for `Tandai Selesai`, `false` for `Batalkan Selesai`, and left out for a plain save (PB-BR2). */
+export function batchFormToUpdateRequest(values: BatchFormValues, expectedRevision: number, finished?: boolean): WithoutKey<RequestPurchaseTrackingBatchUpdateDTO> {
+    const reason = trimmed(values.reason);
+    return {
+        expected_revision: expectedRevision,
+        quantity: parseQuantity(values.quantity) ?? 0,
+        production_days: parseProductionDays(values.production_days),
+        blocker_note: trimmed(values.blocker_note),
+        ...(finished === undefined ? {} : { finished }),
+        ...(reason === null ? {} : { reason }),
+    };
+}
+
+/** The row buttons: the saved days and note stay, the revision of the batch goes with the request. The server derives the stage (PB-BR9). */
+export function finishBatchRequest(saved: ResponsePurchaseTrackingBatchDTO, finished: boolean): WithoutKey<RequestPurchaseTrackingBatchUpdateDTO> {
+    return { expected_revision: saved.revision, production_days: saved.production_days, blocker_note: saved.blocker_note, finished };
+}
+
 /* ─── Shipment ──────────────────────────────────────────────────────────── */
 
 const selection = z.custom<QCFileSelection>(
@@ -180,9 +244,12 @@ export function isShipmentItemFinished(item: ResponsePurchaseTrackingItemDTO): b
     return item.production?.actual_finish_date != null;
 }
 
-/** BR38: the item can start a shipment: production finished and quantity left to ship. */
+/**
+ * BR38 with production batches (PB-BR3, PB-AC17): the item can start a shipment when it has quantity left to ship. The server holds
+ * back the quantity whose batches are not finished, so `shippable_qty` above 0 already means a finished batch is waiting.
+ */
 export function canShipItem(item: ResponsePurchaseTrackingItemDTO): boolean {
-    return isShipmentItemFinished(item) && item.shippable_qty > 0;
+    return item.shippable_qty > 0;
 }
 
 /**

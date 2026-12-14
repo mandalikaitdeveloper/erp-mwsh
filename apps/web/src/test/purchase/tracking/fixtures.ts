@@ -19,6 +19,25 @@ export const production = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 });
 
+/** One production batch of the wire schema (production batches plan). */
+export const batch = (overrides: Record<string, unknown> = {}) => ({
+    slug: "pbt-a",
+    batch_no: 1,
+    quantity: 600,
+    stage: "IN_PRODUCTION",
+    planned_start_date: "2026-12-14T00:00:00.000Z",
+    planned_finish_date: "2026-12-21T00:00:00.000Z",
+    production_days: 7,
+    check_required: false,
+    actual_start_date: "2026-12-14T00:00:00.000Z",
+    actual_finish_date: null,
+    blocker_note: null,
+    revision: 2,
+    updated_by: "buyer@test.local",
+    updated_at: TS,
+    ...overrides,
+});
+
 export const total = (overrides: Record<string, unknown> = {}) => ({
     unit: "KG",
     ordered_qty: 100,
