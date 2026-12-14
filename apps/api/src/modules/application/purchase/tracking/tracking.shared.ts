@@ -473,6 +473,7 @@ const OPERATIONS_OF_TARGET: Record<ResponsePurchaseTrackingChangeDTO["target"], 
     PRODUCTION: ["SET", "AUTO_START"],
     SHIPMENT: ["CREATE", "UPDATE"],
     REMARK: ["SET"],
+    PRODUCTION_BATCH: ["CREATE", "SET", "DELETE"],
 };
 
 const eventOf = (row: Pick<TrackingChangeRow, "id" | "target" | "operation">): Pick<ResponsePurchaseTrackingChangeDTO, "target" | "operation"> => {
