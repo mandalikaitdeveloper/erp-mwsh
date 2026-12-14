@@ -79,6 +79,7 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.qCIncoming.deleteMany({ where: { id: { in: incomingIds } } });
     await prisma.purchaseTrackingShipmentItem.deleteMany({ where: { po_id: inPos } });
     await prisma.purchaseTrackingShipment.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseTrackingProductionBatch.deleteMany({ where: { po_id: inPos } });
     await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: inPos } });
     // The remark row restricts its PO (L290).
     await prisma.purchaseTrackingPoRemark.deleteMany({ where: { po_id: inPos } });
