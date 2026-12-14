@@ -33,9 +33,12 @@ export const seedFinishedPo = async (input: Parameters<typeof seedTrackingPo>[0]
     return po;
 };
 
-/** Sets `actual_finish_date` on the production row of every item of the PO; creates a row where none exists. */
+/**
+ * Sets `actual_finish_date` on the production row of every item of the PO; creates a row where none exists. Production batches
+ * (PB-BR3): the same call keeps one finished batch 1 of the whole net quantity, because the shipment gate reads the batches.
+ */
 export const finishProduction = async (poSlug: string): Promise<void> => {
-    const po = await prisma.purchaseOrder.findFirst({ where: { slug: poSlug }, select: { id: true, items: { select: { id: true } } } });
+    const po = await prisma.purchaseOrder.findFirst({ where: { slug: poSlug }, select: { id: true, items: { select: { id: true, ordered_qty: true, cancelled_qty: true } } } });
     if (!po) return; // a missing PO answers 404 from the service itself
     const start = new Date("2020-01-01T00:00:00.000Z");
     const finish = new Date("2020-01-10T00:00:00.000Z");
@@ -52,6 +55,19 @@ export const finishProduction = async (poSlug: string): Promise<void> => {
         } else if (row.actual_finish_date === null) {
             // The finish never lies before the actual start (CHECK actual_dates_coherent).
             await prisma.purchaseTrackingProduction.update({ where: { id: row.id }, data: { actual_finish_date: row.actual_start_date ?? finish } });
+        }
+        const net = item.ordered_qty.minus(item.cancelled_qty);
+        if (net.greaterThan(0)) {
+            const batchFinish = row?.actual_finish_date ?? row?.actual_start_date ?? finish;
+            await prisma.purchaseTrackingProductionBatch.upsert({
+                where: { po_item_id_batch_no: { po_item_id: item.id, batch_no: 1 } },
+                create: {
+                    slug: `pbt-${crypto.randomUUID()}`, po_id: po.id, po_item_id: item.id, batch_no: 1, quantity: net, stage: "READY_TO_SHIP",
+                    planned_start_date: start, actual_start_date: start, actual_finish_date: batchFinish > start ? batchFinish : start,
+                    created_by: "ship-fixture@test.local", updated_by: "ship-fixture@test.local",
+                },
+                update: { actual_finish_date: batchFinish > start ? batchFinish : start, stage: "READY_TO_SHIP" },
+            }).catch((error: { code?: string }) => { if (error.code !== "P2002") throw error; });
         }
     }
 };

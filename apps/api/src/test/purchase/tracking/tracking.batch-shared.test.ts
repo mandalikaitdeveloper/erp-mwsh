@@ -19,6 +19,7 @@ const dec = (value: number) => new Prisma.Decimal(value);
 const batch = (over: Partial<BatchFacts> = {}): BatchFacts => ({
     batch_no: 1,
     quantity: dec(100),
+    stage: "WAITING",
     planned_start_date: null,
     planned_finish_date: null,
     actual_start_date: null,
@@ -55,11 +56,28 @@ describe("total of the batches (PB-BR2, PB-AC2)", () => {
 });
 
 describe("shippable quantity by batches (PB-BR3, PB-AC3 to PB-AC5)", () => {
-    test("finished minus shipped, never below 0", () => {
-        expect(shippableByBatches(dec(600), dec(0)).toNumber()).toBe(600);
-        expect(shippableByBatches(dec(600), dec(600)).toNumber()).toBe(0);
-        expect(shippableByBatches(dec(600), dec(700)).toNumber()).toBe(0);
-        expect(shippableByBatches(dec(0), dec(0)).toNumber()).toBe(0);
+    // room = the BR31 arrival room; the quantity not finished yet (net minus finished) is held back.
+    test("PB-AC3: net 1000, room 1000, finished 600: 600 may ship", () => {
+        expect(shippableByBatches({ room: dec(1000), net: dec(1000), finished: dec(600) }).toNumber()).toBe(600);
+    });
+
+    test("PB-AC5: after 600 shipped the room is 400 and 400 stay unfinished: nothing more may ship until batch 2 is finished", () => {
+        expect(shippableByBatches({ room: dec(400), net: dec(1000), finished: dec(600) }).toNumber()).toBe(0);
+        expect(shippableByBatches({ room: dec(400), net: dec(1000), finished: dec(1000) }).toNumber()).toBe(400);
+    });
+
+    test("nothing finished: 0; an unallocated remainder is held back like an unfinished batch", () => {
+        expect(shippableByBatches({ room: dec(1000), net: dec(1000), finished: dec(0) }).toNumber()).toBe(0);
+        expect(shippableByBatches({ room: dec(1000), net: dec(1000), finished: dec(900) }).toNumber()).toBe(900);
+    });
+
+    test("AC45: a QC shortage follow-up keeps working: everything finished, room 2, so 2 may ship", () => {
+        expect(shippableByBatches({ room: dec(2), net: dec(100), finished: dec(100) }).toNumber()).toBe(2);
+    });
+
+    test("never below 0, and a finished quantity above the net quantity holds nothing back", () => {
+        expect(shippableByBatches({ room: dec(10), net: dec(100), finished: dec(0) }).toNumber()).toBe(0);
+        expect(shippableByBatches({ room: dec(50), net: dec(100), finished: dec(120) }).toNumber()).toBe(50);
     });
 });
 
@@ -137,6 +155,11 @@ describe("summary of the batches (PB-BR5, PB-AC7, PB-AC14)", () => {
 
     test("a batch without days and start: WAITING", () => {
         expect(summarizeBatches([batch({ quantity: dec(1000) })], net).summary?.stage).toBe("WAITING");
+    });
+
+    test("one batch of the whole net quantity keeps its own stage; one partial batch is derived", () => {
+        expect(summarizeBatches([batch({ quantity: dec(1000), stage: "READY_TO_SHIP" })], net).summary?.stage).toBe("READY_TO_SHIP");
+        expect(summarizeBatches([batch({ quantity: dec(600), stage: "READY_TO_SHIP", production_days: 7, planned_start_date: day("2026-12-14"), planned_finish_date: day("2026-12-21"), actual_start_date: day("2026-12-14"), actual_finish_date: day("2026-12-20") })], net).summary?.stage).toBe("IN_PRODUCTION");
     });
 });
 

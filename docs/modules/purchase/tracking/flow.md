@@ -59,10 +59,10 @@ WAITING --days set--> IN_PRODUCTION --Tandai Selesai--> READY_TO_SHIP
 Batch command (add, set progress, remove), in one transaction:
 
 1. Lock the PO row. Check the PO status, the batch ownership, the expected revision, and the command key (replay returns the stored result).
-2. Check the quantity rules: the sum of batch quantities at most the net quantity (the trigger repeats it); `finished: false` only while `finished_qty` after the undo is at least the shipped quantity of the item; a finished batch cannot be removed; on a completed PO only a correction of an existing batch with a reason is allowed (no add, no remove).
+2. Check the quantity rules: the sum of batch quantities at most the net quantity (the trigger repeats it); `finished: false` only while `finished_qty` after the undo is at least the quantity that shipments use (net minus the BR31 room); a finished batch cannot be removed; on a completed PO only a correction of an existing batch with a reason is allowed (no add, no remove).
 3. Write the batch. Recompute the item summary row from all batches of the item (start, ETA, ATA, stage, `check_required`) and bump its revision.
 4. Write one change row. Commit.
 
-Shipment save (BR37 replaced): under the same PO lock, the item quantity of the shipment is at most `finished_qty` minus the quantity of the other active shipments of the item.
+Shipment save (BR37 replaced): under the same PO lock, the item quantity of the shipment is at most the BR31 room minus `max(0, net - finished_qty)`. A pre-check before any file is stored refuses an item that has no finished batch.
 
 First payment (BR30): the auto start creates batch 1 with the whole net quantity for an item without batches, and sets `check_required`. An item that already has batches is left as it is.

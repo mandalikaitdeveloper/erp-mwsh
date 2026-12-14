@@ -16,6 +16,7 @@ export const deriveBatchStage = (input: { days: number | null; finished: boolean
 export type BatchFacts = {
     batch_no: number;
     quantity: Prisma.Decimal;
+    stage: PurchaseTrackingProductionStageDTO;
     planned_start_date: Date | null;
     planned_finish_date: Date | null;
     actual_start_date: Date | null;
@@ -33,13 +34,19 @@ export const assertBatchTotal = (input: { others: Prisma.Decimal; quantity: Pris
     if (input.others.plus(input.quantity).greaterThan(input.net)) throw fieldRefused("quantity", "Total batch melebihi jumlah pesanan.");
 };
 
-/** PB-BR3: what an item may still ship by its finished batches: finished minus shipped, never below 0. */
-export const shippableByBatches = (finished: Prisma.Decimal, shipped: Prisma.Decimal): Prisma.Decimal => {
-    const room = finished.minus(shipped);
-    return room.isNegative() ? ZERO : room;
+/**
+ * PB-BR3: what an item may ship by its batches. The arrival room of BR31 (`room`, which already counts what was shipped, arrived,
+ * and received) minus the quantity that is not finished yet (`net` minus `finished`, an unallocated remainder included), never
+ * below 0. A follow-up shipment for a QC shortage keeps working: with every batch finished the held back quantity is 0.
+ */
+export const shippableByBatches = (input: { room: Prisma.Decimal; net: Prisma.Decimal; finished: Prisma.Decimal }): Prisma.Decimal => {
+    const unfinished = input.net.minus(input.finished);
+    const held = unfinished.isNegative() ? ZERO : unfinished;
+    const left = input.room.minus(held);
+    return left.isNegative() ? ZERO : left;
 };
 
-/** PB-BR7: the finished quantity after an undo must still cover the quantity already shipped for the item. */
+/** PB-BR7: the finished quantity after an undo must still cover the quantity already used by shipments (`shipped`: net minus the BR31 room). */
 export const assertUndoAllowed = (input: { finished_after: Prisma.Decimal; shipped: Prisma.Decimal }): void => {
     if (input.finished_after.lessThan(input.shipped)) {
         throw new ValidationError(
@@ -92,7 +99,8 @@ export const summarizeBatches = (batches: readonly BatchFacts[], net: Prisma.Dec
         allocated_qty: allocated,
         unallocated_qty: unallocated,
         summary: {
-            stage: allFinished ? "READY_TO_SHIP" : started ? "IN_PRODUCTION" : "WAITING",
+            // One batch of the whole net quantity (every migrated row, and the legacy production PUT) keeps its own stage.
+            stage: batches.length === 1 && allocated.equals(net) ? batches[0]!.stage : allFinished ? "READY_TO_SHIP" : started ? "IN_PRODUCTION" : "WAITING",
             planned_start_date: earliest(batches.map((row) => row.planned_start_date)),
             planned_finish_date: latest(batches.map((row) => row.planned_finish_date)),
             actual_start_date: earliest(batches.map((row) => row.actual_start_date)),

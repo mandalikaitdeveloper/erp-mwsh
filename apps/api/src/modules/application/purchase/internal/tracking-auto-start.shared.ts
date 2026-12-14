@@ -75,13 +75,16 @@ export async function startProductionOnFirstPayment(
     if (!STARTABLE_PO_STATUSES.includes(po.status)) return 0;
     const items = await tx.purchaseOrderItem.findMany({
         where: { po_id: po.id },
-        select: { id: true, slug: true, rm_id: true, ordered_qty: true, cancelled_qty: true, tracking_production: true },
+        select: { id: true, slug: true, rm_id: true, ordered_qty: true, cancelled_qty: true, tracking_production: true, tracking_production_batches: { orderBy: { batch_no: "asc" } } },
         orderBy: { id: "asc" },
     });
     // A18: net quantity above 0. BR15: no row, or a WAITING row with no actual start. A row that already has an actual
     // finish is not waiting: an actual start on the payment date could pass its finish and break the CHECK (D13).
     const candidates = items.filter((item) => {
         if (!item.ordered_qty.minus(item.cancelled_qty).greaterThan(0)) return false;
+        // Production batches (PB-BR4): an item with two or more batches, or with a batch that already started, is left as it is.
+        const [only, ...rest] = item.tracking_production_batches;
+        if (rest.length > 0 || (only !== undefined && (only.stage !== "WAITING" || only.actual_start_date !== null || only.actual_finish_date !== null))) return false;
         const row = item.tracking_production;
         return row === null || (row.stage === "WAITING" && row.actual_start_date === null && row.actual_finish_date === null);
     });
@@ -111,6 +114,22 @@ export async function startProductionOnFirstPayment(
     const updated = await Promise.all(existing.map(({ item, values }) =>
         tx.purchaseTrackingProduction.update({ where: { id: item.tracking_production!.id }, data: { ...values, revision: { increment: 1 } } })));
     const rowByItem = new Map([...created, ...updated].map((row) => [row.po_item_id, row]));
+    // PB-BR4: the first payment gives each started item batch 1 of the whole net quantity (a waiting batch 1 is started in place).
+    const withBatch = started.filter(({ item }) => item.tracking_production_batches.length === 1);
+    const withoutBatch = started.filter(({ item }) => item.tracking_production_batches.length === 0);
+    await tx.purchaseTrackingProductionBatch.createMany({
+        data: withoutBatch.map(({ item, values }) => ({
+            ...values,
+            slug: `pbt-${randomUUID()}`,
+            po_id: po.id,
+            po_item_id: item.id,
+            batch_no: 1,
+            quantity: item.ordered_qty.minus(item.cancelled_qty),
+            created_by: actor.email,
+        })),
+    });
+    await Promise.all(withBatch.map(({ item, values }) =>
+        tx.purchaseTrackingProductionBatch.update({ where: { id: item.tracking_production_batches[0]!.id }, data: { ...values, revision: { increment: 1 } } })));
     await tx.purchaseTrackingChange.createMany({
         data: started.map(({ item }) => {
             const row = rowByItem.get(item.id)!;
