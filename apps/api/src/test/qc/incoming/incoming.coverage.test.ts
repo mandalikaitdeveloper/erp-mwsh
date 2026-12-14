@@ -16,10 +16,13 @@ import {
     receivePhysical,
     seedCountPo,
     seedCoverageWarehouse,
+    seedItemUncountedLot,
 } from "./incoming.coverage.fixture.js";
 import { day, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
 import { attachSjFile } from "../qc.fixture.js";
-import { arrivalRoomQty, toItemQuantities } from "../../../lib/purchase-coverage/coverage.js";
+import { arrivalRoomQty, loadSupplierCoverage, toItemQuantities } from "../../../lib/purchase-coverage/coverage.js";
+import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import { cleanupItemQcPos, seedItemOrderedPo } from "../../purchase/po/po-item-qc.fixture.js";
 
 // bun test --serial src/test/qc/incoming/incoming.coverage.test.ts
 // Receipt flow T5: a COUNT incoming posts HOLD at the physical receipt and supplier coverage at the QC count
@@ -171,6 +174,31 @@ describe("AC6: the arrival room subtracts received but uncounted quantities", ()
 
         // The floor of the amend is 600: an ordered quantity of 599 is below it.
         expect(await amendFloorOf(po)).toBe(600);
+    });
+
+    // BE2-d4-F1: the real amend service on an item line (T11). An old-row PO is hidden from it (BR3, N14).
+    test("the amend of an item line refuses an ordered quantity below the received but uncounted goods, and accepts the floor", async () => {
+        const po = await seedItemOrderedPo([1000]);
+        try {
+            await seedItemUncountedLot(po, 600);
+            const row = (await loadSupplierCoverage(prisma, [po.po_id]))[0]!;
+            expect([num(row.uncounted_received_qty), num(row.supplier_received_qty)]).toEqual([600, 0]);
+            const amend = async (orderedQty: number) => {
+                const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
+                return amendPurchaseOrder(po.po_slug, {
+                    expected_version: stored.version, reason: "Kurangi qty", idempotency_key: crypto.randomUUID(),
+                    items: [{ item_slug: po.po_item_slugs[0]!, ordered_qty: orderedQty }],
+                } as never, SYSTEM_ACTOR, "cov5@test.local");
+            };
+
+            await expect(amend(599)).rejects.toMatchObject({
+                statusCode: 422, message: expect.stringContaining("Qty minimal 600.00"),
+                details: [expect.objectContaining({ path: ["items", 0, "ordered_qty"] })],
+            });
+            await expect(amend(600)).resolves.toBeTruthy();
+        } finally {
+            await cleanupItemQcPos();
+        }
     });
 });
 

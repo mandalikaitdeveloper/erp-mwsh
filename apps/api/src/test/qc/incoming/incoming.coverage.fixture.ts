@@ -5,6 +5,7 @@ import { arrivalRoomQty, loadSupplierCoverage } from "../../../lib/purchase-cove
 import { ConflictError, ValidationError } from "../../../lib/errors.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupQcRows } from "../qc.fixture.js";
+import { seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // Receipt flow T5 support: COUNT incomings are created through the Tracking arrival (the only create path after the
@@ -176,4 +177,30 @@ export const amendFloorOf = async (po: TrackingPoFixture): Promise<number> => {
     const [line] = await prisma.purchaseOrderItem.findMany({ where: { po_id: po.po_id }, select: { cancelled_qty: true } });
     const row = await coverageOf(po);
     return line!.cancelled_qty.plus(row.supplier_received_qty).plus(row.legacy_missing_qty).plus(row.active_incoming_qty).plus(row.uncounted_received_qty).toNumber();
+};
+
+/**
+ * Item twin of a physical receipt of a COUNT incoming that nobody counted yet: the receipt row, the COUNT incoming, its item,
+ * and one lot with `counted_at` null (direct rows: the QC receive service of an item line is S4-2). The coverage shows
+ * `qty` as received but uncounted.
+ */
+export const seedItemUncountedLot = async (po: ItemQcPo, qty: number) => {
+    const receipt = await seedItemReceipt(po, { qty });
+    const tag = crypto.randomUUID().slice(0, 8);
+    const line = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: receipt.po_item_id }, select: { item_id: true, item_type: true } });
+    const incoming = await prisma.qCIncoming.create({ data: {
+        slug: `piqc-in-${tag}`, incoming_number: `QCI-PIQC-${tag}`.slice(0, 30), po_id: po.po_id, qc_warehouse_id: po.qc_warehouse_id, destination_warehouse_id: po.warehouse_id,
+        coverage_rule: "COUNT", sj_number: `SJ-${tag}`, sj_date: new Date(), status: "QUALITY_CHECK", received_on: new Date(), receipt_id: receipt.receipt_id,
+        created_by: "cov-item@test.local", created_by_id: "cov-item-fixture",
+    } });
+    const incomingItem = await prisma.qCIncomingItem.create({ data: {
+        slug: `piqc-in-item-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: receipt.po_item_id, item_id: line.item_id, item_type: line.item_type,
+        sj_qty: qty, received_qty: qty,
+    } });
+    await prisma.qCLot.create({ data: {
+        slug: `piqc-lot-${tag}`, lot_code: `LOT-PIQC-${tag}`, incoming_id: incoming.id, incoming_item_id: incomingItem.id, po_item_id: receipt.po_item_id,
+        item_id: line.item_id, item_type: line.item_type, qc_warehouse_id: po.qc_warehouse_id, destination_warehouse_id: po.warehouse_id,
+        receipt_item_id: receipt.receipt_item_id, received_qty: qty, accepted_qty: qty, hold_qty: qty,
+    } });
+    return incoming;
 };
