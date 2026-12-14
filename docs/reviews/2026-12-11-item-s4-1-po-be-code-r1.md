@@ -28,3 +28,15 @@ six `src/test/qc` tests red after T10 and T11; arch S1 new cross-feature import 
 - BE1-b2-F1: not reproducible; the detail already sends `unit_locked: false`. A guard test was added (green without a
   code change). Disposition changed to: rejected with evidence (`po.read-items.test.ts` guard).
 - BE1-b3-F1: fixed (active PO of the Work Order month; tests for a future-month candidate).
+
+## Round 2 (delta `862c4eefb..a2f8933bc`: T13 and fixes A, B, R003; 4 slices, high)
+
+- d1 APPROVED (tracking, Delivery, BR22, N14), d2 APPROVED (auto-start, payment 404), d3 APPROVED (fix A and the R003 move).
+- d4 REVISE: BE2-d4-F1 (medium) `incoming.coverage.test.ts:169` lost the amend refusal assertion. Accepted; fixed in
+  `3a93030d6` (item-line test calls the real `amendPurchaseOrder`: 599 → 422 at `items.0.ordered_qty`, 600 passes).
+
+## Round 3 (`3a93030d6`, slice d4)
+
+- d4 APPROVED. No finding.
+
+Closed: APPROVED (all slices) at `3a93030d6`.
