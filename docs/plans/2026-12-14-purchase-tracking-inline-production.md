@@ -234,3 +234,13 @@ Notes:
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| design | T1 | claude:sonnet-5.5 | 1eb1c3648 → 0384b7ceb | discovery and ui.md delta | – | Ready stop 2026-12-14; Codex DESIGN+PLAN review r1 to r3 in `/tmp/purchase-tracking-inline/`, findings fixed (rounds beyond the Standard cap of 2 ran on the user's cap 5) |
+| self-review SA | T2 | claude:sonnet-5.5 | – | checklist | 0 | every BR has an AC, IP-AC6 and IP-AC12 are negative cases, every Elements row names its source |
+| self-review ARC | T4 | claude:sonnet-5.5 | – | plan checks | 0 | no contract task; grep of removed symbols found only the tracking tests and dialog (all owned by T6, T7); sidebar tests assert titles only |
+| T6 | T6 | claude:sonnet-5.5 | bd15933b0~1 → 3c7141173 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts` | 0 | RED 20 failed, GREEN 109 passed; typecheck went green with T7 (the dialog still read `stage`) |
+| T7 | T7 | claude:sonnet-5.5 | 3c7141173 → bd15933b0 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-production-dialog.test.tsx` | 0 | RED 4 failed, GREEN 58 passed; typecheck green; no lesson |
+| T8 | T8 | claude:sonnet-5.5 | bd15933b0 → f93078d47 | `test:ui src/test/purchase/tracking` | 0 | status-button test RED (module missing), 519 passed; `tracking-detail.tsx` got one prop line (`onReload`), outside the T8 file list, listed in T9 |
+| T9 | T9 | claude:sonnet-5.5 | f93078d47 → c01544d56 | `test:ui` items table and detail | 0 | 120 passed; narrow-screen pop-in not built (ASSUMPTION A3, DataTable has none); docs synced |
+| T10 | T10 | claude:sonnet-5.5 | c01544d56 → 27baee2a1 | `test:logic src/test/purchase/tracking/tracking-menu.test.ts`, `test:logic src/test/layout` | 0 | RED 1 failed; GREEN 21 and 269 passed; typecheck green |
+| security | T11 | claude:sonnet-5.5 | – | `bun run check:security -- --base 0f476e92f --head HEAD` | 0 | `docs/reviews/2026-12-14-purchase-tracking-inline-production-fe-security.md`: Status PASS, no findings |
+| self-review FE | T11 | claude:sonnet-5.5 | – | frontend-security-review checklist | 0 | see the evidence file; ui.md Elements rows and the permission matrix checked against the components |

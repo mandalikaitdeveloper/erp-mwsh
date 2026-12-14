@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/tracking (tracking-status-button, tracking
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: all checklist items below checked on the committed diff. The scan result is in the line `Scan` below.
+Re-review: all checklist items below checked on the committed diff. Scan: `bun run check:security -- --base 0f476e92f --head HEAD` → `security-quality: PASS (15 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed: 3
