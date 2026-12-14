@@ -156,7 +156,7 @@ flowchart LR
 
 ### Formulir Draf PO
 
-Three steps for a manual draft, a WO draft, and an edit of a draft: 1 Supplier dan Tujuan, 2 Material, 3 Ringkasan. The step "Biaya dan Termin" is gone. The field "Catatan" moves to step 1. The form keeps the charges, terms, and flags of an existing draft in its state, so a save from the wizard never clears them. A new draft sends none.
+The wizard summary only saves the draft ("Buat Draf" or "Simpan Perubahan"), as before. The submit is a separate command on `Detail PO` with its own recap dialog (ERP decision on DS-F05). Three steps for a manual draft, a WO draft, and an edit of a draft: 1 Supplier dan Tujuan, 2 Material, 3 Ringkasan. The step "Biaya dan Termin" is gone. The field "Catatan" moves to step 1. The form keeps the charges, terms, and flags of an existing draft in its state, so a save from the wizard never clears them. A new draft sends none.
 
 ### Form Biaya dan Termin
 
@@ -166,7 +166,7 @@ A side sheet (`Sheet`, like the Amend drawer). It holds the switches "Tanpa biay
 |---|---|---|---|---|
 | Ubah Biaya dan Termin | Opens the sheet. On the card "Biaya dan Termin" of a `DRAFT` PO. Not shown for any other status. | none | Category PO write | AC8, AC12 |
 | Simpan | Saves charges, terms, and flags. Closes the sheet. | PATCH /purchase/po/{slug}/financials | Category PO write | AC10 |
-| Simpan dan Lanjut | Shown when the sheet opened from "Ajukan Persetujuan". Saves, then opens the recap with the new version. | PATCH /purchase/po/{slug}/financials | Category PO write and order | AC4, AC5, AC6 |
+| Simpan dan Lanjut | Shown when the sheet opened from "Ajukan Persetujuan". Saves, then opens the recap with the PO of the save response. A lost answer is checked by a refetch (BR8). | PATCH /purchase/po/{slug}/financials | Category PO write and order | AC4, AC5, AC6 |
 
 ### Ringkasan pengajuan (SubmitDialog)
 

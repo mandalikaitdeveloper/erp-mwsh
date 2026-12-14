@@ -43,6 +43,8 @@ Modules: [purchase](../modules/purchase/README.md), [wo-single-approval](../modu
 | BR5 | A buyer can open the same form from the draft detail while the PO is `DRAFT`, without submitting. | user 2026-12-14 ("edit/ubah PO jika masih draft") |
 | BR6 | The recap shows charges, VAT choice, terms, and the supplier payable. An empty terms list shows a warning: no payment can be recorded until terms are added by Amend. | L195; payment guard trigger |
 | BR7 | Terms that are given must total the supplier payable. The form shows the difference and blocks the save when it is not zero. | completeness.utils.ts:61 |
+| BR8 | `PATCH /financials` sets absolute values and has no idempotency key. A lost answer is handled by a refetch of the draft: if the draft version moved and its charges, terms, and flags equal the form, the save counts as done. Otherwise the form stays open with the refetched version, and a second save sends the same values. | review F1; po.service.ts replace/financials delete and recreate rows |
+| BR9 | A wizard save (PUT) of a draft that has charges, terms, or flags sends them again unchanged, for a manual draft and a WO draft. | review F3; po.service.ts replace uses `body.charges ?? []` |
 
 ### Acceptance criteria
 
@@ -60,6 +62,9 @@ Modules: [purchase](../modules/purchase/README.md), [wo-single-approval](../modu
 | AC10 | BR7 | Given terms that total 90% of the payable, when the buyer saves, then the form shows the gap and does not save. |
 | AC11 | BR4 | Given the financials save succeeds and the submit fails, then the draft keeps the saved values, and the message says the submit failed. |
 | AC12 | BR5 | Given a buyer without the write permission of the category, then no form action shows. The server still refuses the call. |
+| AC13 | BR8 | Given the financials answer is lost, when the refetch shows a newer version with the form values, then the flow goes on to the recap with that version. When the refetch shows the old version, then the form stays open and the second save sends the same values with the refetched version. |
+| AC14 | BR9 | Given a manual draft and a WO draft that each have a charge, two terms, and the flag "Non-PPN", when the buyer changes a quantity in the wizard and saves, then the PUT body carries the same charge, terms, and flag. |
+| AC15 | BR4 | Given a stale version, then the financials save and the submit each show the stale notice, reload the draft, and send nothing a second time on their own. |
 
 ### Abuse cases
 
@@ -105,7 +110,9 @@ Ready: 2026-12-14, mikaeladityan.99@gmail.com (SA)
 
 - Delta: [flow-simplify/ui.md](../modules/purchase/flow-simplify/ui.md) → "Change 2026-12-14". No API, contract, or data change.
 - `WIZARD_STEPS` becomes supplier, material, summary. The editor keeps the charge fields in its form state, so a wizard save sends the saved charges and terms again.
-- New `PoFinancialsSheet` reuses `POChargesEditor`, `POPaymentTermsEditor`, `PoChargeFlagSwitches`, and the charge preview. It saves with `useFormPO().updateFinancials`. It runs on the idempotent command path of the other PO actions only if `PATCH /financials` takes an idempotency key (check in T1; the schema has none, so the save is a plain mutation with `expected_version`).
+- New `PoFinancialsSheet` reuses `POChargesEditor`, `POPaymentTermsEditor`, `PoChargeFlagSwitches`, and the charge preview. It saves with `useFormPO().updateFinancials`. `PATCH /financials` has no idempotency key and sets absolute values, so a repeat with the same values is safe. T1 widens the hook and the service type with `no_additional_charges` and `vat_exempt` (review F2). A lost answer follows BR8.
+- The recap receives the PO from the PATCH response, not from a later refetch (review F4). `SubmitDialog` gets it as its `po` and submits with its version.
+- DS-F05 note (review F5): the wizard "Ringkasan" only saves the draft ("Buat Draf" or "Simpan Perubahan"), as before. The submit is a separate command on the detail page, with its own recap dialog. This is an ERP decision that the delta of ui.md records.
 - `needsFinancialsForm(po)` is a pure function: true when `charges`, `payment_terms`, `no_additional_charges`, and `vat_exempt` are all empty or false.
 - `SubmitDialog` adds the recap block and the terms warning. It receives the saved version through the refetch of the PO detail.
 - Risk to test: editing items after terms exist. Terms are percentages of the payable, so amounts follow. T1 proves it with a payload test.
@@ -114,8 +121,8 @@ Ready: 2026-12-14, mikaeladityan.99@gmail.com (SA)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | fe | FE | logic | `features/purchase/po/form/po-wizard-steps.ts`, new `po-financials.ts` (`needsFinancialsForm`, form schema, converter), `po-incomplete.ts` | `frontend-api-client`, `frontend-testing` | `bun run --cwd apps/web test:logic -- src/test/purchase/po` (fails first: 3 steps, `needsFinancialsForm`, financials converter) | – |
-| T2 | fe | FE | ui | `po-editor.tsx` (step removed, Catatan to step 1), new `actions/financials-sheet.tsx`, `po-detail-actions.tsx`, `actions/submit-dialog.tsx`, `po-payment-terms-card.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms` | `bun run --cwd apps/web test:ui -- src/test/purchase/po` (fails first) | T1 |
+| T1 | fe | FE | logic | `features/purchase/po/components/form/po-wizard-steps.ts`, new `features/purchase/po/po-financials.ts` (`needsFinancialsForm`, form schema, converter, lost-answer check), `po.service.ts` and `use.po.ts` (flags in the financials type), `po-incomplete.ts` | `frontend-api-client`, `frontend-testing` · FA01, FA02, FA05, FF05, FQ01 | `bun run --cwd apps/web test:logic -- src/test/purchase/po/po-wizard-steps.test.ts src/test/purchase/po/po-financials.test.ts src/test/purchase/po/po-form-wizard-payload.test.ts src/test/purchase/po/po.service.test.ts` (fails first: 3 steps, `needsFinancialsForm`, flags in the service body, PUT keeps charges, terms, and flags for a manual and a WO draft) | – |
+| T2 | fe | FE | ui | `components/form/po-editor.tsx` (step removed, Catatan to step 1), new `components/actions/financials-sheet.tsx`, `components/po-detail-actions.tsx`, `components/actions/submit-dialog.tsx`, `components/po-payment-terms-card.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms` · FS01, FS10, FS12, FF02, FF08, DS-F05, DS-M07, DS-B | `bun run --cwd apps/web test:ui -- src/test/purchase/po/components/po-editor.wizard.integration.test.tsx src/test/purchase/po/components/financials-sheet.test.tsx src/test/purchase/po/components/submit-dialog.financials.test.tsx src/test/purchase/po/components/po-detail-actions.financials.test.tsx` (fails first) | T1 |
 | T3 | fe | FE | docs | `docs/modules/purchase/flow-simplify/ui.md`, `docs/prd/README.md` | `module-documentation` | `bun run check:workflow` | T2 |
 
 Gates after T3: FE security review with evidence file, CODE review Codex `gpt-6-luna` medium, `frontend-verify`. Then live QA of the updated screens (user), then push and a draft PR to `main`.
