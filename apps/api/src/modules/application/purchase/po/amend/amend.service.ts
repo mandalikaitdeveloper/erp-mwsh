@@ -345,8 +345,10 @@ export const amendPurchaseOrder = async (
                     throw new ValidationError(message, [{ path: ["items", index, "ordered_qty"], message }]);
                 }
                 const ratio = unitPlan === undefined ? undefined : { n: new Prisma.Decimal(unitPlan.ratio.n), d: new Prisma.Decimal(unitPlan.ratio.d) };
+                const purchasable = purchasableById.get(itemIdOf(item));
                 qtyPlans.set(item.id, planAmendLineQuantity({
                     ordered: item.ordered_qty, cancelled: item.cancelled_qty, manual: item.manual_qty, next: orderedQty, ...(ratio === undefined ? {} : { ratio }),
+                    ...(purchasable === undefined ? {} : { precision: { itemType: purchasable.type, itemUnitName: purchasable.unit.name, path: ["items", index, "ordered_qty"] } }),
                     allocations: allocationRows.filter((row) => row.po_item_id === item.id).map((row) => ({
                         id: row.id, workOrderId: row.work_order_id, month: row.work_order.month, year: row.work_order.year,
                         allocated: row.allocated_qty, cancelled: row.cancelled_qty,

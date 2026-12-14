@@ -185,6 +185,21 @@ describe("AC10, BR10: Add To PO creates a line in the item unit", () => {
     expect(await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: itemWo.id } })).toBe(1);
   });
 
+  test("BE1-b3-F1: a candidate of a future or past month shows the active PO of its own Work Order month, none from the current month", async () => {
+    const futureWo = await fixture.createWorkOrder(shr.id, 3, 2027, 800);
+    const pastWo = await fixture.createWorkOrder(shr.id, 11, 2026, 600);
+    expect((await postAs(superToken, `/general/local/${shr.id}/add-to-draft`, addBody(futureWo, 300, { month: 3 }))).status).toBe(201);
+    expect((await postAs(superToken, `/general/local/${shr.id}/add-to-draft`, addBody(pastWo, 200, { month: 11, year: 2026 }))).status).toBe(201);
+
+    const future = (await (await getAs(superToken, "/general/local?month=3&year=2027")).json() as { data: Array<Record<string, unknown>> }).data;
+    const past = (await (await getAs(superToken, "/general/local?month=11&year=2026")).json() as { data: Array<Record<string, unknown>> }).data;
+    const current = await rowsOf();
+
+    expect(future).toMatchObject([{ work_order_id: futureWo.id, active_po: { status: "DRAFT" } }]);
+    expect(past).toMatchObject([{ work_order_id: pastWo.id, active_po: { status: "DRAFT" } }]);
+    expect(current).toEqual([]);
+  });
+
   test("a second add of the same item merges into the PCS line of the draft", async () => {
     const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 1000);
 

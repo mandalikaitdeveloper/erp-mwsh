@@ -366,9 +366,9 @@ const listCandidatesForSupplierWhere = async (
   const remainingOf = (row: (typeof rows)[number]): Prisma.Decimal =>
     Prisma.Decimal.max(0, row.quantity.sub(allocatedByWorkOrder.get(row.id) ?? 0));
   const open = rows.filter((row) => remainingOf(row).gt(0));
-  // Audit review F3: BR-1 keeps one Work Order PO per item per month. Add to draft dates the PO today,
-  // so show which active PO of this month holds the item; the rest goes into that PO.
-  const activePoByItem = await findActivePoByItem(open.map((row) => row.item_id), now);
+  // Audit review F3: BR-1 keeps one Work Order PO per item per month. Add to draft dates the PO in the Work Order
+  // month (BR4), so show which active PO of that same month holds the item; the rest goes into that PO.
+  const activePoByItem = await findActivePoByItem(open.map((row) => row.item_id), addToPoDefaultDate(workOrderMonthKey(month, year), now));
 
   // BR21: a correction belongs to the General recommendation; the item Work Orders of this list are General only.
   const corrections = open.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({

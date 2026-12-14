@@ -1494,7 +1494,7 @@ export function assertPoDateIsNotInClosedMonth(poDate: Date): void {
  * ids are generated client-side so both tables can be persisted with exactly
  * one `createMany` each, regardless of item count.
  */
-async function createItemsAndAllocationsBatch(
+export async function createItemsAndAllocationsBatch(
     tx: Prisma.TransactionClient,
     poId: string,
     validated: ValidatedDraftItem[],
@@ -1510,8 +1510,8 @@ async function createItemsAndAllocationsBatch(
         ...item,
     }));
 
-    // BR7: the body check refuses a duplicate item and unit before this insert; a P2002 of the unique key
-    // `(po_id, item_id, unit_id)` maps to the same 422 (the key stays the last guard).
+    // BR7: the body check refuses a duplicate item and unit before this insert with 422; a P2002 of the unique key
+    // `(po_id, item_id, unit_id)` comes from a concurrent save and maps to 409 (AC9, the key stays the last guard).
     await tx.purchaseOrderItem.createMany({
         data: preparedItems.map((item) => ({
             id: item.id,
@@ -1538,8 +1538,9 @@ async function createItemsAndAllocationsBatch(
             override_reason: item.overrideReason,
         })),
     }).catch((error: unknown) => {
+        // AC9: the body check already refused a duplicate in the payload, so a hit here is a line that a concurrent save wrote.
         if (isPrismaUniqueError(error)) {
-            throw new ValidationError("Item dengan satuan yang sama tidak boleh duplikat dalam satu PO");
+            throw new ConflictError("PO berubah oleh penyimpanan lain; muat ulang lalu coba lagi", "STALE_PURCHASE_ORDER_VERSION");
         }
         throw error;
     });

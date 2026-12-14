@@ -1,10 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import { Client } from "pg";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { createDraft, detail, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { createDraft, createItemsAndAllocationsBatch, detail, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 import { PO_ITEM_ACTOR, poItemFixture } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -142,6 +143,22 @@ describe("PO draft line unit (BR6, BR7, BR8)", () => {
 
         expect(await prisma.purchaseOrderItem.count({ where: { po: { supplier_id: supplierS.id } } })).toBe(0);
         expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierS.id } })).toBe(0);
+    });
+
+    // The body check cannot see a line that a concurrent save committed after its read; the unique key is the last guard.
+    test("BE1-b1-F1, AC9: a P2002 on (po_id, item_id, unit_id) from a concurrent save is 409, not 422, and writes nothing", async () => {
+        const created = await draftOf(supplierS.slug, [line(shr.id, shr.roll, 3, 100_000)]);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+        const duplicate = {
+            item: { id: shr.id, type: "RM", sku: `${PREFIX}SHR-10`, name: "SHR" }, unit: { id: shr.roll, name: "ROLL" },
+            ratio: { n: "500", d: "1" }, orderedQty: new Prisma.Decimal(1), manualQty: new Prisma.Decimal(1), manualReason: null,
+            unitPrice: new Prisma.Decimal(100_000), expectedDeliveryDate: null, notes: null, overrideReason: null, allocations: [],
+        } as unknown as Parameters<typeof createItemsAndAllocationsBatch>[2][number];
+
+        await expect(prisma.$transaction((tx) => createItemsAndAllocationsBatch(tx, po.id, [duplicate], PO_ITEM_ACTOR, new Prisma.Decimal(1))))
+            .rejects.toMatchObject({ statusCode: 409 });
+
+        expect(await prisma.purchaseOrderItem.count({ where: { po_id: po.id } })).toBe(1);
     });
 
     test("AC9: a second SHR-10 ROLL line in the same save is refused with 400 and a field error at its unit", async () => {

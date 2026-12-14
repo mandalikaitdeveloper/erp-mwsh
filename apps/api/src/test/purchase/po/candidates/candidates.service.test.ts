@@ -230,10 +230,11 @@ describe("purchase PO candidate service", () => {
     expect(ownedIds(rows).some((id) => full.has(id))).toBe(false);
   });
 
-  test("audit review F3: a candidate names the active PO of this month that holds its item (BR-1)", async () => {
+  // BE1-b3-F1 (BR4): the month is the Work Order month of the candidate (8/2026 here), the month add-to-draft dates the PO in.
+  test("audit review F3: a candidate names the active PO of its Work Order month that holds its item (BR-1)", async () => {
     await prisma.rMWorkOrder.update({ where: { id: (await fragranceWorkOrder()).id }, data: { quantity: 10 } });
     const workOrder = await fragranceWorkOrder();
-    const item = await createWoPo("active-this-month", "ORDERED", { workOrderId: workOrder.id, qty: 4 }, new Date().toISOString().slice(0, 10));
+    const item = await createWoPo("active-this-month", "ORDERED", { workOrderId: workOrder.id, qty: 4 }, "2026-08-05");
 
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
     const row = rows.find((candidate) => candidate.item?.id === item.id)!;
@@ -246,7 +247,7 @@ describe("purchase PO candidate service", () => {
     const localSupplier = await supplierBySlug("general-local");
     await prisma.purchaseOrder.create({
       data: {
-        ...poBase("csv-supplier-local-active", localSupplier.id, "FORECAST_WORK_ORDER", "ORDERED", "IDR", new Date()),
+        ...poBase("csv-supplier-local-active", localSupplier.id, "FORECAST_WORK_ORDER", "ORDERED", "IDR", new Date("2026-08-05")),
         items: { create: poLine("csv-local-active-item", "fragrance-import", 1, 1) },
       },
     });
@@ -268,7 +269,7 @@ describe("purchase PO candidate service", () => {
     const supplier = await supplierBySlug("fragrance-import");
     await prisma.purchaseOrder.create({
       data: {
-        ...poBase("csv-supplier-manual-active", supplier.id, "MANUAL", "DRAFT", "USD", new Date()),
+        ...poBase("csv-supplier-manual-active", supplier.id, "MANUAL", "DRAFT", "USD", new Date("2026-08-05")),
         items: { create: poLine("csv-manual-active-item", "fragrance-import", 1, 1) },
       },
     });

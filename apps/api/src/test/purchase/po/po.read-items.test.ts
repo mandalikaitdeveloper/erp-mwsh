@@ -111,6 +111,19 @@ describe("PO detail and change history carry the item fields (BR18, AC19)", () =
         for (const key of ["rm", "rm_slug", "rm_code", "rm_name", "uom", "paired_fg"]) expect(Object.keys(line)).not.toContain(key);
     });
 
+    test("BE1-b2-F1, BR24: every unlocked item line sends unit_locked: false (the key is present), in the service, the create answer, and the route", async () => {
+        const created = await draftOf([lineBody(shr.id, shr.roll, 3, 100_000), lineBody(alc.id, alc.unitId, 2, 500)]);
+        const token = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
+
+        const response = await app.request(`/api/app/purchase/po/${created.slug}`, { headers: { Authorization: `Bearer ${token}` } });
+        const routeItems = ((await response.json()) as { data: { items: Array<Record<string, unknown>> } }).data.items;
+
+        for (const lines of [created.items ?? [], (await detail(created.slug, system)).items ?? [], routeItems]) {
+            expect(lines).toHaveLength(2);
+            for (const line of lines) expect(line).toHaveProperty("unit_locked", false);
+        }
+    });
+
     test("AC19: an amend audit line shows the SKU, the item name, and the line unit, and no rm_name", async () => {
         const created = await draftOf([lineBody(shr.id, shr.roll, 3, 100_000)]);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true, items: { select: { slug: true } } } });

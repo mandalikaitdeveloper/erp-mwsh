@@ -303,6 +303,36 @@ describe("amend quantity on item lines (BR15, BR8)", () => {
         expect(data.items?.[0]).toMatchObject({ ordered_qty: 4, item_unit_qty: 2000, item_unit_ratio: { n: "500", d: "1" } });
     });
 
+    // KA: 1 PACK = 100/3 KG. A cut past the manual quantity moves to the item unit in exact ratio math (BR8, BR15).
+    test("BE1-b5-F1: a 0.01 PACK cut past the manual quantity would take 1/3 KG from the allocation and is refused with 422 on the quantity", async () => {
+        const wo = await fixture.createWorkOrder(ka.id, poDate.getUTCMonth() + 1, poDate.getUTCFullYear(), 400);
+        // 6 PACK = 200 KG = 100 KG allocated + 3 PACK (100 KG) manual.
+        const po = await ordered([line(ka, ka.pack, 6, 1000, { manual_qty: 3, manual_reason: "Stok cadangan", allocations: [{ work_order_id: wo.id, allocated_qty: 100 }] })]);
+        const kaLine = po.items[0]!;
+        // 0.01 PACK of the manual quantity is cancelled, so 2.99 PACK of it is still active.
+        await prisma.purchaseOrderItem.update({ where: { id: kaLine.id }, data: { cancelled_qty: 0.01 } });
+
+        // 6 → 3 PACK cuts 2.99 PACK of manual, then 0.01 PACK (= 1/3 KG) of the allocation.
+        await expect(amend(po.slug, { expected_version: po.version, reason: "Kurangi", items: [{ item_slug: kaLine.slug, ordered_qty: 3 }] }))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "ordered_qty"] }] });
+
+        const stored = await storedLine(kaLine.id);
+        const allocation = await prisma.pOWorkOrderAllocation.findFirstOrThrow({ where: { po_item_id: kaLine.id } });
+        expect([stored.ordered_qty.toFixed(2), stored.manual_qty.toFixed(2), allocation.allocated_qty.toFixed(2)]).toEqual(["6.00", "3.00", "100.00"]);
+    });
+
+    test("BE1-b5-F1: a 3 PACK cut (= 100 KG) of an allocated line passes and lowers the allocation by exactly 100 KG", async () => {
+        const wo = await fixture.createWorkOrder(ka.id, poDate.getUTCMonth() + 1, poDate.getUTCFullYear(), 400);
+        const po = await ordered([line(ka, ka.pack, 6, 1000, { manual_qty: 0, allocations: [{ work_order_id: wo.id, allocated_qty: 200 }] })]);
+        const kaLine = po.items[0]!;
+
+        await amend(po.slug, { expected_version: po.version, reason: "Kurangi", items: [{ item_slug: kaLine.slug, ordered_qty: 3 }] });
+
+        const stored = await storedLine(kaLine.id);
+        const allocation = await prisma.pOWorkOrderAllocation.findFirstOrThrow({ where: { po_item_id: kaLine.id } });
+        expect([stored.ordered_qty.toFixed(2), stored.manual_qty.toFixed(2), allocation.allocated_qty.toFixed(2)]).toEqual(["3.00", "0.00", "100.00"]);
+    });
+
     test("a cut takes the manual quantity first, then the allocation, counted in the item unit", async () => {
         const month = poDate.getUTCMonth() + 1;
         const wo = await fixture.createWorkOrder(shr.id, month, poDate.getUTCFullYear(), 2000);
