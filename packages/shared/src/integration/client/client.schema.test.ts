@@ -34,21 +34,21 @@ test("scopes must be non-empty, known, and unique", () => {
   expect(RequestIntegrationClientSchema.safeParse({ ...validClient, scopes: ["integration:catalog:read", "integration:catalog:read"] }).success).toBe(false);
 });
 
-test("BR12: create and update accept any subset of the PO category scopes and drop a form-only group field", () => {
+test("S4-1 BR19: create and update refuse the removed purchase order scopes and drop a form-only group field", () => {
   const update = RequestIntegrationClientSchema.omit({ code: true }).partial();
-  const subsets = [
+  const removed = [
     ["integration:purchase-order:local:read"],
     ["integration:purchase-order:fragrance:read", "integration:purchase-order:import:read"],
-    ["integration:purchase-order:fragrance:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read"],
-    ["integration:catalog:read"],
+    ["integration:catalog:read", "integration:purchase-order:local:read"],
+    ["integration:purchase-order:read"],
   ];
-  for (const scopes of subsets) {
-    expect(RequestIntegrationClientSchema.safeParse({ ...validClient, scopes }).success, scopes.join(",")).toBe(true);
-    expect(update.safeParse({ scopes }).success, scopes.join(",")).toBe(true);
+  for (const scopes of removed) {
+    expect(RequestIntegrationClientSchema.safeParse({ ...validClient, scopes }).success, scopes.join(",")).toBe(false);
+    expect(update.safeParse({ scopes }).success, scopes.join(",")).toBe(false);
   }
-  const withGroup = { ...validClient, scopes: ["integration:purchase-order:local:read"], purchase_order_enabled: true };
+  expect(update.safeParse({ scopes: ["integration:catalog:read"] }).success).toBe(true);
+  const withGroup = { ...validClient, purchase_order_enabled: true };
   expect(RequestIntegrationClientSchema.parse(withGroup)).not.toHaveProperty("purchase_order_enabled");
-  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, scopes: ["integration:purchase-order:read"] }).success).toBe(false);
 });
 
 test("update body is the partial request without code", () => {
