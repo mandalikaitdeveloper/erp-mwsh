@@ -52,6 +52,14 @@ describe("buildPurchaseOrderAmendPayload", () => {
         });
         expect(body.items).toEqual([{ item_slug: "poi-1", unit_id: 11, unit_price: 100000, ordered_qty: 3 }]);
     });
+    it("FE1-s5-F2: a unit change counts when the initial snapshot lacks unitId but the line sends its stored unit id", () => {
+        const before: AmendSnapshot = { ...initial, items: [{ slug: "poi-1", unitPrice: 100000, orderedQty: 3, syncMasterPrice: false }] };
+        const body = buildPurchaseOrderAmendPayload({
+            expectedVersion: 4, reason: "Ganti satuan", initial: before,
+            current: { ...before, items: [{ slug: "poi-1", unitPrice: 100000, orderedQty: 3, syncMasterPrice: false, unitId: 11, initialUnitId: 12 }] },
+        });
+        expect(body.items).toEqual([{ item_slug: "poi-1", unit_id: 11, unit_price: 100000, ordered_qty: 3 }]);
+    });
     it("an unchanged unit sends no unit_id", () => {
         const before: AmendSnapshot = { ...initial, items: [{ slug: "poi-1", unitPrice: 1000, orderedQty: 3, syncMasterPrice: false, unitId: 12 }] };
         const body = buildPurchaseOrderAmendPayload({

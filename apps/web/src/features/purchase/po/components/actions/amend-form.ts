@@ -144,7 +144,7 @@ export function snapshotFromState(state: AmendState, exchangeRateHistoryId: stri
         currency: state.currency,
         exchangeRate: state.currency === "IDR" ? 1 : Number(state.exchangeRate),
         exchangeRateHistoryId,
-        items: state.lines.map((line) => ({ slug: line.slug, unitPrice: Number(line.price), orderedQty: Number(line.qty), syncMasterPrice: line.syncMasterPrice, unitId: line.unitId })),
+        items: state.lines.map((line) => ({ slug: line.slug, unitPrice: Number(line.price), orderedQty: Number(line.qty), syncMasterPrice: line.syncMasterPrice, unitId: line.unitId, initialUnitId: line.initialUnitId })),
         charges: chargesFromState(state.charges),
         terms: state.terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: term.due_date })),
         flags: state.flags,

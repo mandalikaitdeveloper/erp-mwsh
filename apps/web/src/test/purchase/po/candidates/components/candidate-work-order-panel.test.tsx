@@ -134,6 +134,8 @@ describe("CandidateWorkOrderPanel", () => {
         expect(apiFetchMock).not.toHaveBeenCalled();
         const dialog = await screen.findByRole("dialog");
         expect(dialog.textContent).toMatch(/tidak bisa dibatalkan/i);
+        expect(dialog.textContent).toContain("akan dihapus dari Rekomendasi.");
+        expect(dialog.textContent).not.toContain("rekomendasi RM");
 
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "Correction berubah"));
         fireEvent.click(screen.getByRole("button", { name: /^Hapus$/ }));

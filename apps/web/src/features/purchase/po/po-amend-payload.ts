@@ -15,7 +15,8 @@ export type AmendSnapshot = {
     exchangeRateHistoryId: string | null;
     // orderedQty: new line quantity (hotfix 2026-11-04); undefined keeps the stored quantity.
     // unitId: the line unit (BR6); a changed unit sends the unit with the quantity and the price (BR24).
-    items: Array<{ slug: string; unitPrice: number; orderedQty?: number; syncMasterPrice: boolean; unitId?: number }>;
+    // initialUnitId: the stored line unit of the response; it stands in when the initial snapshot has no unitId.
+    items: Array<{ slug: string; unitPrice: number; orderedQty?: number; syncMasterPrice: boolean; unitId?: number; initialUnitId?: number }>;
     charges: AmendCharge[];
     terms: Array<{ slug?: string; amount: number; due_date: string }>;
     // "Tanpa biaya tambahan" and "Non-PPN" (BR14). Optional so an older caller sends none.
@@ -62,7 +63,8 @@ export function buildPurchaseOrderAmendPayload(input: {
         const before = initialBySlug.get(item.slug);
         const priceChanged = currencyChanged || before?.unitPrice !== item.unitPrice;
         const qtyChanged = item.orderedQty !== undefined && before?.orderedQty !== item.orderedQty;
-        const unitChanged = item.unitId !== undefined && before?.unitId !== undefined && before.unitId !== item.unitId;
+        const storedUnitId = before?.unitId ?? item.initialUnitId;
+        const unitChanged = item.unitId !== undefined && storedUnitId !== undefined && storedUnitId !== item.unitId;
         if (!priceChanged && !qtyChanged && !unitChanged) return [];
         return [{
             item_slug: item.slug,

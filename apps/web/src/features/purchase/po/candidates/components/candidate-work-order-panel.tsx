@@ -234,7 +234,7 @@ export function CandidateWorkOrderPanel({ scope, itemId, itemLabel, month, year,
                                 </div>
                             </DialogHeader>
                             <p className="text-sm text-muted-foreground">
-                                Usulan koreksi {correction?.quantity != null ? <strong className="text-foreground">{formatQty(correction.quantity)} {uom ?? ""}</strong> : null} akan dihapus dari rekomendasi RM. Kuantitas dan status Work Order tidak berubah. Tindakan ini tidak bisa dibatalkan.
+                                Usulan koreksi {correction?.quantity != null ? <strong className="text-foreground">{formatQty(correction.quantity)} {uom ?? ""}</strong> : null} akan dihapus dari Rekomendasi. Kuantitas dan status Work Order tidak berubah. Tindakan ini tidak bisa dibatalkan.
                             </p>
                             <div className="flex justify-end gap-2 pt-2">
                                 <Button type="button" variant="ghost" size="sm" className="font-bold text-muted-foreground" onClick={() => setConfirmDelete(false)} disabled={deleteCorrection.isPending}>

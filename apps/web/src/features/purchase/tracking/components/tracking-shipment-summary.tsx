@@ -2,7 +2,7 @@ import type { ResponsePurchaseTrackingItemDTO, ResponsePurchaseTrackingShipmentD
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
 import { UNAVAILABLE, formatTrackingDate, formatTransitDays } from "../tracking-format";
-import { trackingItemName } from "../tracking-item-display";
+import { trackingItemEquivalent, trackingItemName, trackingItemSku } from "../tracking-item-display";
 
 export type TrackingShipmentSummaryProps = {
     /** The latest shipment record, not the one the page opened with. */
@@ -47,8 +47,14 @@ export function TrackingShipmentSummary({ shipment, items }: TrackingShipmentSum
                             const remaining = items.find((item) => item.slug === entry.po_item_slug)?.remaining_to_ship_qty;
                             return (
                                 <TableRow key={entry.po_item_slug}>
-                                    <TableCell className="text-sm font-bold">{trackingItemName(entry)}</TableCell>
-                                    <TableCell className="tabular-nums">{formatQuantity(entry.quantity)}</TableCell>
+                                    <TableCell className="whitespace-normal">
+                                        <span className="text-sm font-bold break-words">{trackingItemName(entry)}</span>
+                                        {entry.item && <span className="block font-mono text-[11px] text-muted-foreground break-words">{trackingItemSku(entry)}</span>}
+                                    </TableCell>
+                                    <TableCell className="tabular-nums">
+                                        {formatQuantity(entry.quantity)}
+                                        {trackingItemEquivalent(entry) !== null && <span className="block text-[11px] text-muted-foreground">{trackingItemEquivalent(entry)}</span>}
+                                    </TableCell>
                                     <TableCell className="text-sm">{entry.unit ?? "—"}</TableCell>
                                     <TableCell className="tabular-nums">{remaining === undefined || remaining === null ? UNAVAILABLE : formatQuantity(remaining)}</TableCell>
                                 </TableRow>

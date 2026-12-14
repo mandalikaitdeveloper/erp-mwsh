@@ -1,4 +1,5 @@
 import { Checkbox } from "@/components/ui/checkbox";
+import { useRef, type MutableRefObject } from "react";
 import { useFormContext } from "react-hook-form";
 import { Card, CardContent } from "@/components/ui/card";
 import { InputForm } from "@/components/ui/form/input";
@@ -13,17 +14,24 @@ import { amendQtyError, type AmendLine, type AmendFormValues } from "./amend-for
 
 export const UNIT_LOCKED_HINT = "Satuan terkunci setelah ada pengiriman";
 
+// The qty and price typed per unit while the drawer is open, keyed by line slug and unit id.
+type UnitValueMemory = Map<string, { qty: string; price: string }>;
+
 // BR24: a line without a shipment or receipt may change its unit; the new unit needs a new quantity and a new price
-// (the server refuses a unit without both). The stored unit restores the stored values.
-function unitPatch(line: AmendLine, unitId: number, unitName: string): Partial<AmendLine> {
-    const restored = unitId === line.initialUnitId;
-    return { unitId, unitName, qty: restored ? String(line.initialQty) : "", price: restored ? String(line.initialPrice) : "", syncMasterPrice: false };
+// (the server refuses a unit without both). A unit the user already filled gets its latest values back; the stored
+// unit starts from the stored values; any other unit starts empty.
+function unitPatch(line: AmendLine, unitId: number, unitName: string, memory: UnitValueMemory): Partial<AmendLine> {
+    memory.set(`${line.slug}:${line.unitId}`, { qty: line.qty, price: line.price });
+    const kept = memory.get(`${line.slug}:${unitId}`);
+    const stored = unitId === line.initialUnitId ? { qty: String(line.initialQty), price: String(line.initialPrice) } : { qty: "", price: "" };
+    return { unitId, unitName, ...(kept ?? stored), syncMasterPrice: false };
 }
 
-function AmendUnitField({ line, index, supplierSlug, onChange }: {
+function AmendUnitField({ line, index, supplierSlug, memory, onChange }: {
     line: AmendLine;
     index: number;
     supplierSlug: string | undefined;
+    memory: MutableRefObject<UnitValueMemory>;
     onChange: (index: number, patch: Partial<AmendLine>) => void;
 }) {
     const { control } = useFormContext<AmendFormValues>();
@@ -48,7 +56,7 @@ function AmendUnitField({ line, index, supplierSlug, onChange }: {
         description={line.unitLocked ? UNIT_LOCKED_HINT : undefined}
         onValueChange={(value) => {
             const unit = option?.units.find((candidate) => String(candidate.unit_id) === value);
-            if (unit) onChange(index, unitPatch(line, unit.unit_id, unit.name));
+            if (unit) onChange(index, unitPatch(line, unit.unit_id, unit.name, memory.current));
         }}
     />;
 }
@@ -63,6 +71,7 @@ export function AmendPriceLines({ lines, currency, supplierSlug, syncHint, field
     onChange: (index: number, patch: Partial<AmendLine>) => void;
 }) {
     const { control } = useFormContext<AmendFormValues>();
+    const memory = useRef<UnitValueMemory>(new Map());
     return <section className="flex flex-col gap-3" aria-label="Qty dan harga item">
         <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Qty dan Harga Item</h3>
         {lines.map((line, index) => {
@@ -85,7 +94,7 @@ export function AmendPriceLines({ lines, currency, supplierSlug, syncHint, field
                         {line.minQty > 0 && <p className="text-[11px] text-muted-foreground">Minimal {line.minQty.toLocaleString("id-ID")} (dibatalkan, diterima, atau di Incoming)</p>}
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <AmendUnitField line={line} index={index} supplierSlug={supplierSlug} onChange={onChange} />
+                        <AmendUnitField line={line} index={index} supplierSlug={supplierSlug} memory={memory} onChange={onChange} />
                         {fieldErrors[`items.${index}.unit_id`] && <p role="alert" className="text-xs text-destructive">{fieldErrors[`items.${index}.unit_id`]}</p>}
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">

@@ -121,6 +121,31 @@ describe("AmendDrawer ordered quantity", () => {
         expect(amendMock.mock.calls[0]![1]).toMatchObject({ items: [{ item_slug: "item-1", unit_id: UNIT_PCS, ordered_qty: 1500, unit_price: 200 }] });
     });
 
+    test("FE1-s5-F1: returning to the first unit keeps the values typed for that unit", async () => {
+        itemOptionsMock.mockResolvedValue(shr10Options);
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={{ ...basePo, no_additional_charges: true, vat_exempt: true }} />, { wrapper });
+        await waitFor(() => expect((screen.getByRole("combobox", { name: /Satuan/ }) as HTMLButtonElement).disabled).toBe(false));
+        const qty = () => screen.getByLabelText("Qty pesan SHR-10 Sachet Shrink 10") as HTMLInputElement;
+        const price = () => screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10") as HTMLInputElement;
+        // Edit the stored unit (ROLL), switch to PCS and fill it, then switch back to ROLL.
+        fireEvent.change(qty(), { target: { value: "12" } });
+        fireEvent.change(price(), { target: { value: "150" } });
+        fireEvent.click(screen.getByRole("combobox", { name: /Satuan/ }));
+        fireEvent.click(await screen.findByRole("option", { name: "PCS" }));
+        expect(qty().value).toBe("");
+        fireEvent.change(qty(), { target: { value: "1500" } });
+        fireEvent.change(price(), { target: { value: "200" } });
+        fireEvent.click(screen.getByRole("combobox", { name: /Satuan/ }));
+        fireEvent.click(await screen.findByRole("option", { name: /ROLL/ }));
+        expect(qty().value).toBe("12");
+        expect(price().value).toBe("150");
+        // And PCS comes back with its own latest values.
+        fireEvent.click(screen.getByRole("combobox", { name: /Satuan/ }));
+        fireEvent.click(await screen.findByRole("option", { name: "PCS" }));
+        expect(qty().value).toBe("1500");
+        expect(price().value).toBe("200");
+    });
+
     test("a quantity below the floor shows the error and does not send", async () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={{ ...basePo, no_additional_charges: true, vat_exempt: true }} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Qty pesan SHR-10 Sachet Shrink 10"), { target: { value: "5" } });
