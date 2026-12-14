@@ -286,7 +286,7 @@ list with only a category shows the normal empty text. The control is one shared
 ## Change 2026-12-14 (planned: inline production status, item layout, sidebar icons)
 
 Plan: [2026-12-14-purchase-tracking-inline-production](../../../plans/2026-12-14-purchase-tracking-inline-production.md)
-(BR1–BR11, AC1–AC12). This change replaces the `Item PO` columns of the 2026-12-13 change and the stage field of the
+(IP-BR1–IP-BR11, IP-AC1–IP-AC15). This change replaces the `Item PO` columns of the 2026-12-13 change and the stage field of the
 dialog `Progres Produksi Supplier`. The API, the shared contract, and the permission keys do not change.
 
 ### Item table
@@ -308,8 +308,8 @@ Floorplan: the `Item PO` section of the object page. One table with five columns
 | `Item PO` | Name in bold above the code. First column, always visible | DS-G02 |
 | `Dipesan` | Net ordered quantity, right aligned. A cancelled quantity shows in a small second line | DS-G03 |
 | `Progres` | The progress bar of the item | — |
-| `Produksi Supplier` | Stage pill, the edit icon (`Ubah progres <item>`), one line with ETA and actual dates, the finish status pill, and a blocker line when set. No production: `Belum ada progres` | BR8 |
-| `Aksi` | At most two buttons: the status button, then `PO Delivery` | BR1, DS-G04 |
+| `Produksi Supplier` | Stage pill, the edit icon (`Ubah progres <item>`), one line with ETA and actual dates, the finish status pill, and a blocker line when set. No production: `Belum ada progres` | IP-BR8 |
+| `Aksi` | At most two buttons: the status button, then `PO Delivery` | IP-BR1, DS-G04 |
 
 On a narrow screen, `Produksi Supplier` and `Progres` wrap under `Item PO` (pop-in) and `Aksi` stays last.
 
@@ -317,28 +317,29 @@ On a narrow screen, `Produksi Supplier` and `Progres` wrap under `Item PO` (pop-
 
 | Item state | Button | Result |
 |---|---|---|
-| No started production, EDIT mode | `Atur Produksi` | Opens the dialog (BR4) |
-| Started, not finished, EDIT mode | `Tandai Selesai` | Saves at once, toast `Produksi <item> ditandai selesai.` (BR2, BR3) |
-| Finished, EDIT mode | `Batalkan Selesai` | `ConfirmDialog` `Batalkan status selesai <item>?` with the text `Item tidak bisa dikirim sampai ditandai selesai lagi.` Then saves (BR3) |
-| CORRECTION mode, no tracking write key, or PO not editable | No status button | The edit icon (CORRECTION mode) opens the dialog with the correction note (BR5, BR11) |
+| No started production, EDIT mode | `Atur Produksi` | Opens the dialog (IP-BR4) |
+| Started, not finished, EDIT mode | `Tandai Selesai` | Saves at once, toast `Produksi <item> ditandai selesai.` (IP-BR2, IP-BR3) |
+| Finished, EDIT mode | `Batalkan Selesai` | `ConfirmDialog` `Batalkan status selesai <item>?` with the text `Item tidak bisa dikirim sampai ditandai selesai lagi.` Then saves (IP-BR3) |
+| CORRECTION mode (completed PO), record exists | No status button | The edit icon opens the dialog with the correction note (IP-BR5) |
+| No tracking write key, or read-only mode (cancelled PO) | No status button, no edit icon | `PO Delivery` only (IP-BR11, IP-AC15) |
 
-While a status request is pending, the button of that row is disabled and shows `Menyimpan...` (BR7). A stale revision
+While a status request is pending, the button of that row is disabled and shows `Menyimpan...` (IP-BR7). A stale revision
 shows the existing refresh notice. An unknown outcome shows the existing notice and not a failure. A server refusal
 (for example `Tanggal mulai produksi belum tiba`) shows as an `Alert` above the table.
 
 ### Dialog `Progres Produksi Supplier`
 
-The field `Tahap produksi supplier` is removed (BR6). The dialog keeps `Lama Produksi (hari)`, `Estimasi Selesai`
+The field `Tahap produksi supplier` is removed (IP-BR6). The dialog keeps `Lama Produksi (hari)`, `Estimasi Selesai`
 (text), `Selesai Aktual` (text, with `Tandai Selesai` and `Batalkan Selesai`), `Catatan kendala supplier`, and
-`Catatan koreksi`. The stage of a save: `WAITING` when the days are empty, `IN_PRODUCTION` when they are set. The server
-sets the stage on `finished`.
+`Catatan koreksi`. The stage of a save: `READY_TO_SHIP` for a finished item; otherwise `WAITING` when the days are empty and
+`IN_PRODUCTION` when they are set (IP-BR6, IP-AC14). The server sets the stage on `finished`.
 
 ### PO Delivery
 
 This replaces the column list of PO Delivery in the 2026-12-13 change (`Item PO`, `Dipesan`, `Progres`, `Pengiriman`). The
 first three columns stay the same as the table above. The last column is now named `Aksi` and holds the button `Kirim`.
 The BR38 rules of `Kirim` (finished item, shippable quantity, editable PO, document keys) stay unchanged. The page has no
-production cell, no production edit, and no status button (BR9). A row shows at most one button.
+production cell, no production edit, and no status button (IP-BR9). A row shows at most one button.
 
 ### Action set per row
 
@@ -353,23 +354,23 @@ production cell, no production edit, and no status button (BR9). A row shows at 
 
 ### Save and errors
 
-The inline action uses the same save hook as the dialog (BR7). One request per row at a time. A stale revision
+The inline action uses the same save hook as the dialog (IP-BR7). One request per row at a time. A stale revision
 (409 `STALE_VERSION`) reads the detail again and shows the `Alert` `Data item berubah. Periksa baris lalu ulangi.`
 A network error or a server error shows the `Alert` `Hasil belum pasti. Periksa baris item.` with the button `Muat ulang`.
 The retry sends the same payload and key.
 
 ### Sidebar
 
-`PO Delivery` uses `Truck`. `PO Tracking` uses `Gauge`. No other sidebar entry uses these two icons (BR10).
+`PO Delivery` uses `Truck`. `PO Tracking` uses `Gauge`. No other sidebar entry uses these two icons (IP-BR10).
 
 ### Elements
 
 | Element | Data | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
-| `Tandai Selesai` / `Batalkan Selesai` | `item.production` (revision, days, blocker) | Saves `finished: true \| false` | `PUT /api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` (existing) | tracking write + category | AC1, AC2, AC6, AC7, AC12 |
-| `Atur Produksi`, edit icon | `item.production` | Opens the dialog | same | tracking write + category | AC3, AC4, AC5 |
-| `PO Delivery` | `detail.slug`, item slug | Opens `/purchase/delivery/$poSlug` | — | tracking read + category | AC8, AC10 |
-| Sidebar entries | — | Navigate | — | tracking read | AC11 |
+| `Tandai Selesai` / `Batalkan Selesai` | `item.production` (revision, days, blocker) | Saves `finished: true \| false` | `PUT /api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` (existing) | tracking write + category | IP-AC1, IP-AC2, IP-AC6, IP-AC7, IP-AC12 |
+| `Atur Produksi`, edit icon | `item.production` | Opens the dialog | same | tracking write + category | IP-AC3, IP-AC4, IP-AC5, IP-AC13, IP-AC14 |
+| `PO Delivery` | `detail.slug`, item slug | Opens `/purchase/delivery/$poSlug` | — | tracking read + category | IP-AC8, IP-AC10, IP-AC15 |
+| Sidebar entries | — | Navigate | — | tracking read | IP-AC11 |
 
 ### Permission matrix (delta)
 

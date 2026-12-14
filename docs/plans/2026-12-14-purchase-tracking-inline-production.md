@@ -66,43 +66,45 @@ Status: discovery (Ready stop pending). The plan, design delta, and tasks follow
 
 | ID | Rule | Source |
 |---|---|---|
-| BR1 | An item row on PO Tracking shows one status button and the `PO Delivery` button, at most two buttons in `Aksi` (DS-G04). The production edit is a small icon in the `Produksi Supplier` cell, not in `Aksi`. A row on PO Delivery shows only `Kirim` (BR38 rules unchanged). | User Q1 (2026-12-14); Fiori Action Placement |
-| BR2 | The status button reads `Tandai Selesai` for a started, unfinished item and `Batalkan Selesai` for a finished item. It sends the saved `production_days` and `blocker_note` with `finished: true` or `false` and the row `expected_revision`. | User Q1; `tracking.service.ts:752-766` |
-| BR3 | `Tandai Selesai` saves at once and shows a toast. `Batalkan Selesai` asks `ConfirmDialog` first because it locks shipment again. | User Q3 |
-| BR4 | An item with no started production (EDIT mode) shows `Atur Produksi` in the status slot. It opens the dialog. | Weak point 2; ASSUMPTION A2 |
-| BR5 | A completed PO (CORRECTION mode) shows no inline status button. The edit icon opens the dialog, which asks the correction note. | `tracking.service.ts:737-741` |
-| BR6 | The dialog has no stage field. The request still carries `stage`. The FE derives it: a plain save sends `WAITING` when the days are empty and `IN_PRODUCTION` when they are set; `Tandai Selesai` sends `READY_TO_SHIP` with `finished: true`; `Batalkan Selesai` sends `IN_PRODUCTION` with `finished: false`. The server decides the final stage on `finished` and clears `check_required` on every save. The page shows the stage and the check flag from the response. | User Q (Tahap); `tracking.service.ts:752-784` |
-| BR7 | An inline status action uses `useFormTrackingProduction` (one hook instance per row). The key lives per payload and stays after an error, so a retry with the same payload resends the same key; it ends on success. The payload holds the row `expected_revision`, so a success starts a new payload. One pending request per item: the button is disabled while pending. A 409 `STALE_VERSION` refetches the detail and shows an `Alert` `Data item berubah. Periksa baris lalu ulangi.` A network error or a 5xx shows an `Alert` `Hasil belum pasti. Periksa baris item.` with `Muat ulang`, and the user retries only after the row is read again (DS-M07). | `use.tracking.ts:263-277`; `use-command-key.ts:10-55`; DS-M07; FS10 |
-| BR8 | The item table has five columns: `Item PO` (bold name above code, first), `Dipesan` (right), `Progres`, `Produksi Supplier` (stage pill, ETA and ATA on one line with the finish pill, blocker on a second line), `Aksi` (last). On a narrow screen the lower-priority parts wrap under the item. | User Q2; DS-G02, DS-G03, DS-G04; Fiori |
-| BR9 | PO Delivery uses the same first three columns and the same `Aksi` column position with `Kirim`. It has no production edit. | User Q4 (answer "2") |
-| BR10 | The sidebar shows distinct icons: `PO Delivery` uses `Truck`. `PO Tracking` uses `Gauge`, which no other entry uses. | User; ASSUMPTION A1 |
-| BR11 | A user without the tracking write key, or a PO that is not editable, sees no status button and no edit icon. `PO Delivery` stays. | `tracking-items-table.tsx:77-83`; DS-O03 |
+| IP-BR1 | An item row on PO Tracking shows one status button and the `PO Delivery` button, at most two buttons in `Aksi` (DS-G04). The production edit is a small icon in the `Produksi Supplier` cell, not in `Aksi`. A row on PO Delivery shows only `Kirim` (BR38 rules unchanged). | User Q1 (2026-12-14); Fiori Action Placement |
+| IP-BR2 | The status button reads `Tandai Selesai` for a started, unfinished item and `Batalkan Selesai` for a finished item. It sends the saved `production_days` and `blocker_note` with `finished: true` or `false` and the row `expected_revision`. | User Q1; `tracking.service.ts:752-766` |
+| IP-BR3 | `Tandai Selesai` saves at once and shows a toast. `Batalkan Selesai` asks `ConfirmDialog` first because it locks shipment again. | User Q3 |
+| IP-BR4 | An item with no started production (EDIT mode) shows `Atur Produksi` in the status slot. It opens the dialog. | Weak point 2; ASSUMPTION A2 |
+| IP-BR5 | A completed PO (CORRECTION mode) shows no inline status button. The edit icon opens the dialog, which asks the correction note. | `tracking.service.ts:737-741` |
+| IP-BR6 | The dialog has no stage field. The request still carries `stage`. The FE derives it: a plain save of a finished item (a saved `actual_finish_date`) sends `READY_TO_SHIP`, whatever the days; a plain save of an unfinished item sends `WAITING` when the days are empty and `IN_PRODUCTION` when they are set; `Tandai Selesai` sends `READY_TO_SHIP` with `finished: true`; `Batalkan Selesai` sends `IN_PRODUCTION` with `finished: false`. The server decides the final stage on `finished` and clears `check_required` on every save. The page shows the stage and the check flag from the response. | User Q (Tahap); `tracking.service.ts:752-784` |
+| IP-BR7 | An inline status action uses `useFormTrackingProduction` (one hook instance per row). The key lives per payload and stays after an error, so a retry with the same payload resends the same key; it ends on success. The payload holds the row `expected_revision`, so a success starts a new payload. One pending request per item: the button is disabled while pending. A 409 `STALE_VERSION` refetches the detail and shows an `Alert` `Data item berubah. Periksa baris lalu ulangi.` A network error or a 5xx shows an `Alert` `Hasil belum pasti. Periksa baris item.` with `Muat ulang`, and the user retries only after the row is read again (DS-M07). | `use.tracking.ts:263-277`; `use-command-key.ts:10-55`; DS-M07; FS10 |
+| IP-BR8 | The item table has five columns: `Item PO` (bold name above code, first), `Dipesan` (right), `Progres`, `Produksi Supplier` (stage pill, ETA and ATA on one line with the finish pill, blocker on a second line), `Aksi` (last). On a narrow screen the lower-priority parts wrap under the item. | User Q2; DS-G02, DS-G03, DS-G04; Fiori |
+| IP-BR9 | PO Delivery uses the same first three columns and the same `Aksi` column position with `Kirim`. It has no production edit. | User Q4 (answer "2") |
+| IP-BR10 | The sidebar shows distinct icons: `PO Delivery` uses `Truck`. `PO Tracking` uses `Gauge`, which no other entry uses. | User; ASSUMPTION A1 |
+| IP-BR11 | A user without the tracking write key, or a PO that is not editable, sees no status button and no edit icon. `PO Delivery` stays. | `tracking-items-table.tsx:77-83`; DS-O03 |
 
 ### Acceptance criteria
 
 | ID | Rule | Example |
 |---|---|---|
-| AC1 | BR2 | Given a started, unfinished item, when the buyer clicks `Tandai Selesai` on its row, then one request with `finished: true` goes out, the row shows `Selesai`, and a toast shows. |
-| AC2 | BR2, BR3 | Given a finished item, when the buyer clicks `Batalkan Selesai` and confirms, then `finished: false` goes out and the row returns to `Diproduksi supplier`. Cancel in the confirm sends nothing. |
-| AC3 | BR4 | Given an item with no production, when the page opens, then the slot shows `Atur Produksi` and no `Tandai Selesai`. |
-| AC4 | BR5 | Given a completed PO with a saved record, then no `Tandai Selesai` or `Batalkan Selesai` shows. The edit icon opens the dialog with the required correction note. |
-| AC5 | BR6 | Given the dialog, then there is no field `Tahap produksi supplier`. Saving 7 days on an empty item sends `stage: IN_PRODUCTION`. Clearing the days sends `WAITING`. |
-| AC6 | BR7 | Given a stale revision, when the buyer clicks `Tandai Selesai`, then the detail is read again, the `Alert` `Data item berubah. Periksa baris lalu ulangi.` shows, and no second request goes out. Given a lost answer, then the `Alert` `Hasil belum pasti. Periksa baris item.` shows, and a retry after `Muat ulang` with the same payload sends the same key. |
-| AC13 | BR6 | Given a started item whose days change from 7 to 10 in the dialog, then the request carries `stage: IN_PRODUCTION` and no `finished`. Given `Tandai Selesai`, then `stage: READY_TO_SHIP, finished: true`. Given `Batalkan Selesai`, then `stage: IN_PRODUCTION, finished: false`. Given an auto-started item (`Cek Produksi`) saved once, then the response has no `check_required` and the pill is gone. |
-| AC7 | BR7 | Given two quick clicks on `Tandai Selesai`, then one request goes out. |
-| AC8 | BR1, BR11 | Given a read-only user, then the row has no status button and no edit icon. Given a writer, then a row shows at most two buttons. |
-| AC9 | BR8 | Given an item with a blocker note and a late finish, then the `Produksi Supplier` cell shows stage, dates, finish status, and blocker. |
-| AC10 | BR9 | Given PO Delivery, then the columns `Item PO`, `Dipesan`, `Progres`, `Aksi` show with `Kirim` for a shippable item. |
-| AC11 | BR10 | Given the sidebar, then `PO Tracking` and `PO Delivery` have different icons and neither icon appears on another entry. |
-| AC12 | BR2 | Given a finish before the start date, then the server error `Tanggal mulai produksi belum tiba` shows as a message on the page and the row does not change. |
+| IP-AC1 | IP-BR2 | Given a started, unfinished item, when the buyer clicks `Tandai Selesai` on its row, then one request with `finished: true` goes out, the row shows `Selesai`, and a toast shows. |
+| IP-AC2 | IP-BR2, IP-BR3 | Given a finished item, when the buyer clicks `Batalkan Selesai` and confirms, then `finished: false` goes out and the row returns to `Diproduksi supplier`. Cancel in the confirm sends nothing. |
+| IP-AC3 | IP-BR4 | Given an item with no production, when the page opens, then the slot shows `Atur Produksi` and no `Tandai Selesai`. |
+| IP-AC4 | IP-BR5 | Given a completed PO with a saved record, then no `Tandai Selesai` or `Batalkan Selesai` shows. The edit icon opens the dialog with the required correction note. |
+| IP-AC5 | IP-BR6 | Given the dialog, then there is no field `Tahap produksi supplier`. Saving 7 days on an empty item sends `stage: IN_PRODUCTION`. Clearing the days sends `WAITING`. |
+| IP-AC6 | IP-BR7 | Given a stale revision, when the buyer clicks `Tandai Selesai`, then the detail is read again, the `Alert` `Data item berubah. Periksa baris lalu ulangi.` shows, and no second request goes out. Given a lost answer, then the `Alert` `Hasil belum pasti. Periksa baris item.` shows, and a retry after `Muat ulang` with the same payload sends the same key. |
+| IP-AC14 | IP-BR6 | Given a finished item, when the buyer changes the days from 7 to 10 or clears them in the dialog and saves, then the request carries `stage: READY_TO_SHIP` and no `finished`, and the row still shows `Selesai`. |
+| IP-AC15 | IP-BR5, IP-BR11 | Given a writer on a cancelled PO (read-only mode), then the row has no status button and no edit icon, and `PO Delivery` stays. |
+| IP-AC13 | IP-BR6 | Given a started item whose days change from 7 to 10 in the dialog, then the request carries `stage: IN_PRODUCTION` and no `finished`. Given `Tandai Selesai`, then `stage: READY_TO_SHIP, finished: true`. Given `Batalkan Selesai`, then `stage: IN_PRODUCTION, finished: false`. Given an auto-started item (`Cek Produksi`) saved once, then the response has no `check_required` and the pill is gone. |
+| IP-AC7 | IP-BR7 | Given two quick clicks on `Tandai Selesai`, then one request goes out. |
+| IP-AC8 | IP-BR1, IP-BR11 | Given a read-only user, then the row has no status button and no edit icon. Given a writer, then a row shows at most two buttons. |
+| IP-AC9 | IP-BR8 | Given an item with a blocker note and a late finish, then the `Produksi Supplier` cell shows stage, dates, finish status, and blocker. |
+| IP-AC10 | IP-BR9 | Given PO Delivery, then the columns `Item PO`, `Dipesan`, `Progres`, `Aksi` show with `Kirim` for a shippable item. |
+| IP-AC11 | IP-BR10 | Given the sidebar, then `PO Tracking` and `PO Delivery` have different icons and neither icon appears on another entry. |
+| IP-AC12 | IP-BR2 | Given a finish before the start date, then the server error `Tanggal mulai produksi belum tiba` shows as a message on the page and the row does not change. |
 
 ### Abuse cases
 
 | Case | Handling |
 |---|---|
 | Forged `finished` without the write key | The API refuses (existing `requirePerm`). The UI hides the button (UX only). |
-| Double click or two tabs | One pending request per item. The second tab gets a stale revision (BR7). |
-| Mark finished before the start date | The API refuses (422). The row shows the message (AC12). |
+| Double click or two tabs | One pending request per item. The second tab gets a stale revision (IP-BR7). |
+| Mark finished before the start date | The API refuses (422). The row shows the message (IP-AC12). |
 
 ### Coverage
 
@@ -111,16 +113,16 @@ Status: discovery (Ready stop pending). The plan, design delta, and tasks follow
 | C1 | Problem and outcome | Clear (user, 2026-12-14) |
 | C2 | Actors, permissions, scope | Clear (`tracking-access.ts`, no key change) |
 | C3 | Scope and non-goals | Clear (Q4: both pages; no API change) |
-| C4 | Rules and examples | Clear (BR1-BR11, AC1-AC12) |
+| C4 | Rules and examples | Clear (IP-BR1-BR11, IP-AC1-AC15) |
 | C5 | Data, lifecycle, delete | N/A (no data change) |
 | C6 | States and transitions | Clear (stage derived, server sets finish) |
 | C7 | UX flow and list mode | Clear (Q1-Q3; lists unchanged) |
-| C8 | Edge, failure, abuse | Clear (BR7, AC6, AC7, AC12) |
+| C8 | Edge, failure, abuse | Clear (IP-BR7, IP-AC6, IP-AC7, IP-AC12) |
 | C9 | Integrations, background | N/A |
 | C10 | Non-functional, privacy | N/A (no new data) |
 | C11 | Impact on modules, contract | Clear (web only; shared contract unchanged) |
 | C12 | Terminology | Clear (`Tandai Selesai`, `Batalkan Selesai`, `PO Delivery`) |
-| C13 | Completion signal | Clear (AC1-AC12 as `test:logic`, `test:ui`, live QA) |
+| C13 | Completion signal | Clear (IP-AC1-AC12 as `test:logic`, `test:ui`, live QA) |
 
 ### Clarifications
 
@@ -150,8 +152,10 @@ Run shape: inline. Doc and code reviewer: Codex gpt-6-luna medium, cap 5. Finish
   dialog `Progres Produksi Supplier` loses the stage field. The sidebar shows `Gauge` for PO Tracking and `Truck` for PO Delivery.
 - **Why.** A buyer finishes an item without opening a dialog. The table follows the SAP Fiori responsive table and DS-G02 to DS-G04.
 - **Design.** [ui.md delta](../modules/purchase/tracking/ui.md#change-2026-12-14-planned-inline-production-status-item-layout-sidebar-icons).
-  Rules BR1 to BR11 and AC1 to AC13 are in `## Discovery` above.
-- **Contract.** None. The shared request keeps `stage`. The FE sends the derived stage (BR6). No migration, no endpoint, no permission key.
+  Rules IP-BR1 to IP-BR11 and IP-AC1 to IP-AC15 are in `## Discovery` above.
+- **Contract.** None. The shared request keeps `stage`. The FE sends the derived stage (IP-BR6). No migration, no endpoint, no permission key.
+- **IDs.** The rules and examples of this change use the prefix `IP-` (`IP-BR1`, `IP-AC1`). The tracking README already holds
+  `BR1` to `BR43` and `AC1` to `AC43` (L146).
 - **Non-goals.** No API change, no list change, no shipment rule change.
 - **Codebase findings.** See `## Discovery` → Codebase findings. Recommendation: reuse `useFormTrackingProduction`
   (`use.tracking.ts:263`) for the inline action, so the stale and uncertain-outcome rules stay in one place.
@@ -175,20 +179,20 @@ The full gate (`frontend-verify`) runs once on the final commit in `branch-finis
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
 | T1 | docs | SA | discovery | `docs/plans/2026-12-14-purchase-tracking-inline-production.md` (Discovery), `docs/modules/purchase/tracking/ui.md` (delta) | `feature-discovery`, `feature-design` | – | Ready stop recorded 2026-12-14 (done) | – |
-| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, AC6 and AC12 are negative cases, every `Elements` row names its source | T1 |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, IP-AC6 and IP-AC12 are negative cases, every `Elements` row names its source | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note: commit, next ARC. SA stops unless the holder also holds ARC | T2 |
 | T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist and `plan-checks.md` greps; no contract task (shared contract unchanged) | T3 |
 | T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit `docs(plan): ... approved` is the hand-off SHA; next FE | T4 |
-| T6 | fe | FE | form | `apps/web/src/features/purchase/tracking/tracking-form.schema.ts`, `apps/web/src/test/purchase/tracking/tracking-form.test.ts` | `frontend-forms`, `frontend-testing` | FF05, FD09, FQ07 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts` (AC13: derived stage `WAITING`, `IN_PRODUCTION`, `READY_TO_SHIP`; fails first); `bun run --cwd apps/web typecheck` | T5 |
-| T7 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-production-dialog.tsx`, `apps/web/src/test/purchase/tracking/tracking-production-dialog.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-O03, DS-M07, FQ07 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-production-dialog.test.tsx` (AC5: no `Tahap produksi supplier`, request carries the derived stage; fails first); `bun run --cwd apps/web typecheck` | T6 |
-| T8 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-status-button.tsx` (new), `tracking-items-table.tsx`, `apps/web/src/test/purchase/tracking/tracking-status-button.test.tsx` (new), `tracking-items-table.test.tsx` | `frontend-ui`, `frontend-api-client`, `frontend-testing` | DS-G04, DS-B01, DS-M07, FS10, FS12, FF08, FQ07 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-status-button.test.tsx src/test/purchase/tracking/tracking-items-table.test.tsx` (AC1 to AC4, AC6 to AC8, AC12, AC13; exact call list per click, same key on a retry; fails first); `bun run --cwd apps/web typecheck` | T6 |
-| T9 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-items-table.tsx`, `tracking-detail.tsx`, `apps/web/src/test/purchase/tracking/tracking-items-table.test.tsx`, `tracking-detail.test.tsx` | `frontend-ui`, `frontend-design`, `frontend-testing` | DS-G02, DS-G03, DS-G04, FQ07 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-items-table.test.tsx src/test/purchase/tracking/tracking-detail.test.tsx` (AC9, AC10: columns, order, `Aksi` last on both views; fails first); `bun run --cwd apps/web typecheck` | T8 |
-| T10 | fe | FE | ui | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/purchase/tracking/tracking-menu.test.ts` (grep of `apps/web/src/test` finds no other test that asserts a sidebar icon, only titles and permissions) | `frontend-ui`, `frontend-testing` | DS-N01, FQ07 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-menu.test.ts` (AC11: distinct icons, none shared with another entry; fails first); `bun run --cwd apps/web typecheck` | T5 |
+| T6 | fe | FE | form | `apps/web/src/features/purchase/tracking/tracking-form.schema.ts`, `apps/web/src/test/purchase/tracking/tracking-form.test.ts` | `frontend-forms`, `frontend-testing` | FF05, FD09, FQ07 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts` (IP-AC13, IP-AC14: derived stage `WAITING`, `IN_PRODUCTION`, `READY_TO_SHIP`, finished item keeps `READY_TO_SHIP`; fails first); `bun run --cwd apps/web typecheck` | T5 |
+| T7 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-production-dialog.tsx`, `apps/web/src/test/purchase/tracking/tracking-production-dialog.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-O03, DS-M07, FQ07 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-production-dialog.test.tsx` (IP-AC5, IP-AC14: no `Tahap produksi supplier`, request carries the derived stage; fails first); `bun run --cwd apps/web typecheck` | T6 |
+| T8 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-status-button.tsx` (new), `tracking-items-table.tsx`, `apps/web/src/test/purchase/tracking/tracking-status-button.test.tsx` (new), `tracking-items-table.test.tsx` | `frontend-ui`, `frontend-api-client`, `frontend-testing` | DS-G04, DS-B01, DS-M07, FS10, FS12, FF08, FQ07 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-status-button.test.tsx src/test/purchase/tracking/tracking-items-table.test.tsx` (IP-AC1 to IP-AC4, IP-AC6 to IP-AC8, IP-AC12, IP-AC13, IP-AC15; exact call list per click, same key on a retry; fails first); `bun run --cwd apps/web typecheck` | T6 |
+| T9 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-items-table.tsx`, `tracking-detail.tsx`, `apps/web/src/test/purchase/tracking/tracking-items-table.test.tsx`, `tracking-detail.test.tsx` | `frontend-ui`, `frontend-design`, `frontend-testing` | DS-G02, DS-G03, DS-G04, FQ07 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-items-table.test.tsx src/test/purchase/tracking/tracking-detail.test.tsx` (IP-AC9, IP-AC10: columns, order, `Aksi` last on both views; fails first); `bun run --cwd apps/web typecheck` | T8 |
+| T10 | fe | FE | ui | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/purchase/tracking/tracking-menu.test.ts` (grep of `apps/web/src/test` finds no other test that asserts a sidebar icon, only titles and permissions) | `frontend-ui`, `frontend-testing` | DS-N01, FQ07 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-menu.test.ts` (IP-AC11: distinct icons, none shared with another entry; fails first); `bun run --cwd apps/web typecheck` | T5 |
 | T11 | fe | FE | self-review | – | `frontend-security-review` | FS01, FS10, FS12 | Affected tests and `bun run --cwd apps/web typecheck` green; evidence file `docs/reviews/2026-12-14-purchase-tracking-inline-production-fe-security.md`; each `ui.md` `Elements` row and permission matrix line checked against the components (L230); ledger row `self-review FE` | T7, T9, T10 |
 | T12 | docs | ARC | docs | `docs/modules/purchase/tracking/ui.md`, `docs/prd/README.md` | `module-documentation` | – | Delta set to `implemented`; links resolve; committed before the CODE branch review | T11 |
 | T13 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off message: records commit, next QA. ARC stops unless the holder also holds QA | T12 |
-| T14 | qa | QA | black box | `docs/qa/2026-12-14-purchase-tracking-inline-production.md` → Black box | `frontend-testing` | – | One BB case per AC (AC1 to AC13) with negative and permission cases; live QA on the clone database; every row PASS | T13 |
-| T15 | qa | QA | white box | `docs/qa/2026-12-14-purchase-tracking-inline-production.md` → White box, Security review | `frontend-security-review`, `frontend-code-review` | – | One WB row per BR (BR1 to BR11) with `path:line` and test; CODE branch review `APPROVED` | T13 |
+| T14 | qa | QA | black box | `docs/qa/2026-12-14-purchase-tracking-inline-production.md` → Black box | `frontend-testing` | – | One BB case per AC (IP-AC1 to IP-AC15) with negative and permission cases; live QA on the clone database; every row PASS | T13 |
+| T15 | qa | QA | white box | `docs/qa/2026-12-14-purchase-tracking-inline-production.md` → White box, Security review | `frontend-security-review`, `frontend-code-review` | – | One WB row per BR (IP-BR1 to IP-BR11) with `path:line` and test; CODE branch review `APPROVED` | T13 |
 | T16 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR a WB row, every finding a status | T14, T15 |
 | T17 | qa | QA | hand-off | `docs/qa/2026-12-14-purchase-tracking-inline-production.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (finish: stop before push); end stop to the user | T16 |
 
