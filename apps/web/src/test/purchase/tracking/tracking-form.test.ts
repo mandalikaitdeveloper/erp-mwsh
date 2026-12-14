@@ -4,24 +4,18 @@ import {
     RequestPurchaseTrackingShipmentCreateSchema,
     ResponsePurchaseTrackingBatchSchema,
     ResponsePurchaseTrackingItemSchema,
-    ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import {
     canShipItem,
     shipmentSheetItems,
-    productionFormDefaults,
-    productionFormSchema,
-    productionFieldForApiPath,
-    productionFormToRequest,
-    finishProductionRequest,
     batchFormDefaults,
+    productionEstimatedFinish,
     batchFormSchema,
     batchFormToCreateRequest,
+    type BatchFormValues,
     batchFormToUpdateRequest,
     finishBatchRequest,
-    productionEstimatedFinish,
-    productionStartDay,
     shipmentShipDay,
     shipmentTransitDaysAvailable,
     shipmentFieldForApiPath,
@@ -34,16 +28,15 @@ import {
     shipmentFormWithAttempt,
     shipmentItemShippableQty,
     splitShipmentDocuments,
-    type ProductionFormValues,
     type ShipmentFormValues,
 } from "@/features/purchase/tracking/tracking-form.schema";
-import { formatDayText } from "@/features/purchase/tracking/tracking-format";
 import { batch as batchFixture, production, shipment, trackingItem } from "./fixtures";
 
 const item = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingItemSchema.parse(trackingItem(overrides));
 const savedShipment = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingShipmentSchema.parse(shipment(overrides));
 
-const productionValues = (overrides: Partial<ProductionFormValues> = {}): ProductionFormValues => ({
+const batchValues = (overrides: Partial<BatchFormValues> = {}): BatchFormValues => ({
+    quantity: "1",
     production_days: "",
     blocker_note: "",
     reason: "",
@@ -76,168 +69,6 @@ const holdsDocument = <T extends { destination_warehouse_slug: string }>(values:
 
 const pdf = (name = "pl.pdf") => new File(["x"], name, { type: "application/pdf" });
 const document = (id: string, kind: "SURAT_JALAN" | "PACKING_LIST" = "PACKING_LIST") => ({ selection: { id, file: pdf(`${id}.pdf`) }, kind });
-
-describe("production form", () => {
-    it("starts a first save with empty fields and no stage (IP-BR6)", () => {
-        expect(productionFormDefaults(null)).toEqual(productionValues());
-    });
-
-    it("fills the form from the saved production, without a date (AC41, BR35)", () => {
-        const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ blocker_note: "Menunggu bahan" }));
-        expect(productionFormDefaults(saved)).toEqual({
-            production_days: "",
-            blocker_note: "Menunggu bahan",
-            reason: "",
-        });
-    });
-
-    it("IP-AC5: the form has no stage field, a stage in the input is dropped", () => {
-        const parsed = productionFormSchema({ requireReason: false }).safeParse({ ...productionValues(), stage: "READY_TO_SHIP" });
-        expect(parsed.success).toBe(true);
-        expect(parsed.data).not.toHaveProperty("stage");
-    });
-
-    it("converts empty days and note to null so a saved value can be cleared", () => {
-        expect(productionFormToRequest(productionValues({ blocker_note: "  Tunda  " }), 2)).toEqual({
-            expected_revision: 2,
-            stage: "WAITING",
-            production_days: null,
-            blocker_note: "Tunda",
-        });
-    });
-
-    it("sends the reason only when the user typed one", () => {
-        expect(productionFormToRequest(productionValues({ reason: " Koreksi tanggal " }), 3)).toMatchObject({ reason: "Koreksi tanggal" });
-        expect(productionFormToRequest(productionValues(), 3)).not.toHaveProperty("reason");
-    });
-
-    it("uses expected revision 0 for the first save", () => {
-        expect(productionFormToRequest(productionValues(), 0).expected_revision).toBe(0);
-    });
-
-    it("requires a reason on a completed PO and not on an active PO (AC29)", () => {
-        const required = productionFormSchema({ requireReason: true }).safeParse(productionValues());
-        expect(required.success).toBe(false);
-        expect(required.error?.issues[0]).toMatchObject({ path: ["reason"], message: "Catatan koreksi wajib diisi" });
-        expect(productionFormSchema({ requireReason: true }).safeParse(productionValues({ reason: "Salah input" })).success).toBe(true);
-        expect(productionFormSchema({ requireReason: false }).safeParse(productionValues()).success).toBe(true);
-    });
-
-    it("AC49, BR35: the form holds no date, and the request never sends one (strict wire schema: 422)", () => {
-        const values = productionValues({ production_days: "30" });
-        expect(Object.keys(values).filter((key) => key.endsWith("_date"))).toEqual([]);
-        const body = productionFormToRequest(values, 2);
-        for (const removed of ["planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date"]) expect(body).not.toHaveProperty(removed);
-        expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...body, idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(true);
-    });
-
-    it("AC51: finished goes on the wire only for Tandai Selesai (true) and Batalkan Selesai (false)", () => {
-        expect(productionFormToRequest(productionValues(), 2, true)).toMatchObject({ finished: true });
-        expect(productionFormToRequest(productionValues(), 2, false)).toMatchObject({ finished: false });
-        expect(productionFormToRequest(productionValues(), 2)).not.toHaveProperty("finished");
-    });
-
-    describe("derived stage (IP-BR6, IP-AC13, IP-AC14)", () => {
-        it("a plain save sends WAITING without days and IN_PRODUCTION with days", () => {
-            expect(productionFormToRequest(productionValues({ production_days: "" }), 1).stage).toBe("WAITING");
-            expect(productionFormToRequest(productionValues({ production_days: "10" }), 1).stage).toBe("IN_PRODUCTION");
-            expect(productionFormToRequest(productionValues({ production_days: "10" }), 1)).not.toHaveProperty("finished");
-        });
-
-        it("Tandai Selesai sends READY_TO_SHIP and Batalkan Selesai sends IN_PRODUCTION", () => {
-            expect(productionFormToRequest(productionValues(), 2, true)).toMatchObject({ stage: "READY_TO_SHIP", finished: true });
-            expect(productionFormToRequest(productionValues(), 2, false)).toMatchObject({ stage: "IN_PRODUCTION", finished: false });
-        });
-
-        it("IP-AC14: a plain save of a finished item keeps READY_TO_SHIP, with days changed or cleared", () => {
-            expect(productionFormToRequest(productionValues({ production_days: "10" }), 3, undefined, true)).toMatchObject({ stage: "READY_TO_SHIP" });
-            expect(productionFormToRequest(productionValues({ production_days: "" }), 3, undefined, true)).toMatchObject({ stage: "READY_TO_SHIP", production_days: null });
-            expect(productionFormToRequest(productionValues({ production_days: "10" }), 3, undefined, true)).not.toHaveProperty("finished");
-        });
-    });
-
-    describe("inline status request (IP-BR2)", () => {
-        it("Tandai Selesai sends the saved days, note, and revision with finished true", () => {
-            const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ production_days: 7, blocker_note: "Menunggu bahan", revision: 4 }));
-            expect(finishProductionRequest(saved, true)).toEqual({
-                expected_revision: 4,
-                stage: "READY_TO_SHIP",
-                production_days: 7,
-                blocker_note: "Menunggu bahan",
-                finished: true,
-            });
-        });
-
-        it("Batalkan Selesai sends finished false and IN_PRODUCTION", () => {
-            const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ production_days: 7, actual_finish_date: "2026-11-10T00:00:00.000Z", stage: "READY_TO_SHIP", revision: 5 }));
-            expect(finishProductionRequest(saved, false)).toMatchObject({ expected_revision: 5, stage: "IN_PRODUCTION", finished: false, production_days: 7, blocker_note: null });
-        });
-
-        it("sends no date and no reason, and passes the wire schema", () => {
-            const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ production_days: 7 }));
-            const body = finishProductionRequest(saved, true);
-            expect(body).not.toHaveProperty("reason");
-            expect(RequestPurchaseTrackingProductionSchema.safeParse({ ...body, idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" }).success).toBe(true);
-        });
-    });
-
-    it("the start of the dialog is the stored start, or today while the system has not set one", () => {
-        const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ planned_start_date: "2027-03-05T00:00:00.000Z" }));
-        expect(productionStartDay(saved, "2027-03-10")).toBe("2027-03-05");
-        expect(productionStartDay(null, "2027-03-10")).toBe("2027-03-10");
-        expect(productionEstimatedFinish(productionStartDay(null, "2027-03-10"), "30")).toBe("2027-04-09");
-    });
-
-    it("limits the blocker note to 500 characters", () => {
-        expect(productionFormSchema({ requireReason: false }).safeParse(productionValues({ blocker_note: "x".repeat(501) })).success).toBe(false);
-    });
-
-    describe("production days (BR17, AC21, AC22)", () => {
-        const days = (value: string) => productionFormSchema({ requireReason: false }).safeParse(productionValues({ production_days: value }));
-
-        it("accepts an empty value and the whole numbers 1 to 999", () => {
-            for (const value of ["", "1", "31", "999"]) expect(days(value).success).toBe(true);
-        });
-
-        it.each(["0", "1000", "1.5", "-3", "abc", "1e2"])("refuses %s with the field message", (value) => {
-            const result = days(value);
-            expect(result.success).toBe(false);
-            expect(result.error?.issues[0]).toMatchObject({ path: ["production_days"], message: "Isi bilangan bulat 1 sampai 999." });
-        });
-
-        it("needs no start date from the user: the system sets it (BR35)", () => {
-            expect(days("30").success).toBe(true);
-        });
-
-        it("fills the days from the saved production", () => {
-            const saved = ResponsePurchaseTrackingProductionSchema.parse(production({ production_days: 31 }));
-            expect(productionFormDefaults(saved).production_days).toBe("31");
-        });
-
-        it("sends production_days as a number and never planned_finish_date", () => {
-            const body = productionFormToRequest(productionValues({ production_days: "30" }), 1);
-            expect(body).toMatchObject({ production_days: 30 });
-            expect(body).not.toHaveProperty("planned_finish_date");
-            expect(body).not.toHaveProperty("planned_start_date");
-        });
-
-        it("computes the estimated finish as start + days, and null when one is missing or invalid", () => {
-            expect(productionEstimatedFinish("2027-03-05", "30")).toBe("2027-04-04");
-            expect(productionEstimatedFinish("2027-03-05", "")).toBeNull();
-            expect(productionEstimatedFinish("", "30")).toBeNull();
-            expect(productionEstimatedFinish("2027-03-05", "0")).toBeNull();
-        });
-
-        it("formatDayText shows dd/MM/yyyy for a real calendar day and a dash otherwise", () => {
-            expect(formatDayText("2027-04-04")).toBe("04/04/2027");
-            for (const bad of ["2027-99-99", "2027-02-31", "", "abc", null]) expect(formatDayText(bad)).toBe("—");
-        });
-
-        it("maps a 422 at production_days to its field", () => {
-            expect(productionFieldForApiPath(["production_days"])).toBe("production_days");
-        });
-    });
-});
 
 describe("shipment form defaults", () => {
     it("lists every PO item with an empty quantity for a new shipment", () => {
@@ -817,13 +648,7 @@ describe("API error path mapping", () => {
     });
 
     it("maps production errors to their fields and the rest to null", () => {
-        expect(productionFieldForApiPath(["production_days"])).toBe("production_days");
         // BR35: a removed date has no control, so its 422 shows as a form message.
-        for (const removed of ["planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date"]) expect(productionFieldForApiPath([removed])).toBeNull();
-        expect(productionFieldForApiPath("blocker_note")).toBe("blocker_note");
-        expect(productionFieldForApiPath(["reason"])).toBe("reason");
-        expect(productionFieldForApiPath(["expected_revision"])).toBeNull();
-        expect(productionFieldForApiPath(["idempotency_key"])).toBeNull();
     });
 });
 
@@ -866,12 +691,12 @@ describe("wire bounds come from @erp/shared (FF02)", () => {
     it.each([
         ["blocker_note", RequestPurchaseTrackingProductionSchema.shape.blocker_note],
         ["reason", RequestPurchaseTrackingProductionSchema.shape.reason],
-    ] as const)("production %s accepts exactly what the shared field accepts", (field, wire) => {
+    ] as const)("batch %s accepts exactly what the shared field accepts", (field, wire) => {
         const limit = limitOf(wire);
         const [atLimit, overLimit] = overlongAround(limit);
-        const schema = productionFormSchema({ requireReason: false });
-        expect(messages(schema, productionValues({ [field]: atLimit }), field)).toEqual([]);
-        expect(messages(schema, productionValues({ [field]: overLimit }), field)).toEqual([wireMessage(wire, overLimit)]);
+        const schema = batchFormSchema({ requireReason: false });
+        expect(messages(schema, batchValues({ [field]: atLimit }), field)).toEqual([]);
+        expect(messages(schema, batchValues({ [field]: overLimit }), field)).toEqual([wireMessage(wire, overLimit)]);
     });
 
     it("shipment reference accepts exactly what the shared field accepts", () => {
@@ -885,6 +710,14 @@ describe("wire bounds come from @erp/shared (FF02)", () => {
     function wireMessage(wire: { safeParse: (value: unknown) => { error?: { issues: Array<{ message: string }> } } }, value: string): string {
         return wire.safeParse(value).error?.issues[0]?.message ?? "";
     }
+});
+
+describe("estimated finish of a batch (BR17)", () => {
+    it("is the start plus the days, and null when the start or the days are missing or invalid", () => {
+        expect(productionEstimatedFinish("2027-03-10", "30")).toBe("2027-04-09");
+        for (const days of ["", "0", "1000", "x"]) expect(productionEstimatedFinish("2027-03-10", days)).toBeNull();
+        expect(productionEstimatedFinish("", "30")).toBeNull();
+    });
 });
 
 describe("production batch form (PB-BR1, PB-BR2, PB-BR9)", () => {

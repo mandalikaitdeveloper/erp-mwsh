@@ -77,6 +77,9 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
     const [reloading, setReloading] = useState(false);
     const [reloadError, setReloadError] = useState<string | null>(null);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
+    // A lost answer, a server error, or an answer without a body leaves the outcome unknown (FS12, PB-BR10). The form stays
+    // locked until `Muat ulang` reads the item again, so a changed payload cannot send a second create under a new key.
+    const [uncertain, setUncertain] = useState(false);
     const locked = create.isPending || update.isPending || remove.isPending;
     const unallocated = base.item.unallocated_qty ?? 0;
     const unit = base.item.unit;
@@ -89,12 +92,20 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
     const days = form.watch("production_days");
     const label = base.batch === null ? `batch baru ${base.item.rm.name}` : `batch ${base.batch.batch_no} ${base.item.rm.name}`;
 
-    const onError = (error: ApiClientError) => {
+    const onError = (error: unknown) => {
+        if (!(error instanceof ApiClientError)) {
+            setUncertain(true);
+            return;
+        }
         if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION) {
             setStale(true);
             return;
         }
-        applyTrackingApiError(error, form.setError, fieldOfPath);
+        if (error.status >= 400 && error.status < 500 && error.body !== undefined) {
+            applyTrackingApiError(error, form.setError, fieldOfPath);
+            return;
+        }
+        setUncertain(true);
     };
     const done = (message: string) => {
         notify({ title: "PO Tracking", message });
@@ -102,7 +113,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
     };
 
     const send = (values: BatchFormValues) => {
-        if (!writable || locked || stale) {
+        if (!writable || locked || stale || uncertain) {
             submitting.current = false;
             return;
         }
@@ -119,7 +130,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
     // The guard is a ref, set before the asynchronous validation: two quick submits in one render cannot both pass.
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        if (submitting.current || locked || stale || !writable) return;
+        if (submitting.current || locked || stale || uncertain || !writable) return;
         submitting.current = true;
         void form.handleSubmit(send, () => { submitting.current = false; })(event);
     };
@@ -132,8 +143,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
             done(`Batch ${base.batch.batch_no} ${base.item.rm.name} dihapus.`);
         } catch (error) {
             setConfirmingDelete(false);
-            if (error instanceof ApiClientError) onError(error);
-            else form.setError("root", { message: "Batch gagal dihapus. Coba lagi." });
+            onError(error);
         }
     };
 
@@ -151,6 +161,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
             setBase({ item: fresh, batch: freshBatch });
             form.reset(batchFormDefaults(freshBatch, fresh.unallocated_qty ?? 0));
             setStale(false);
+            setUncertain(false);
         } catch {
             setReloadError(TRACKING_RELOAD_FAILED_MESSAGE);
         } finally {
@@ -214,9 +225,18 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
                             </Alert>
                         )}
                         {stale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
+                        {uncertain && (
+                            <Alert role="alert">
+                                <AlertDescription className="flex flex-col items-start gap-2">
+                                    <span>Hasil belum pasti. Muat ulang untuk memeriksa batch sebelum menyimpan lagi.</span>
+                                    {reloadError !== null && <span className="text-destructive">{reloadError}</span>}
+                                    <Button type="button" variant="outline" size="sm" disabled={reloading} onClick={() => void reload()}>Muat ulang</Button>
+                                </AlertDescription>
+                            </Alert>
+                        )}
 
                         <Form methods={form} onSubmit={submit} noValidate className="space-y-4">
-                            <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+                            <fieldset disabled={locked || uncertain} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
                                 <InputForm
                                     control={form.control}
                                     name="quantity"
@@ -273,14 +293,14 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
                                 <div>
                                     {canRemove && (
                                         <Can perm={TRACKING_WRITE}>
-                                            <Button type="button" variant="outline" className="text-destructive" disabled={locked || reloading || stale} onClick={() => setConfirmingDelete(true)}>Hapus Batch</Button>
+                                            <Button type="button" variant="outline" className="text-destructive" disabled={locked || reloading || stale || uncertain} onClick={() => setConfirmingDelete(true)}>Hapus Batch</Button>
                                         </Can>
                                     )}
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <Button type="button" variant="outline" disabled={locked} onClick={() => requestOpenChange(false)}>Batal</Button>
                                     <Can perm={TRACKING_WRITE}>
-                                        <Button type="submit" variant="success" disabled={locked || reloading || stale}>{create.isPending || update.isPending ? "Menyimpan..." : "Simpan"}</Button>
+                                        <Button type="submit" variant="success" disabled={locked || reloading || stale || uncertain}>{create.isPending || update.isPending ? "Menyimpan..." : "Simpan"}</Button>
                                     </Can>
                                 </div>
                             </div>

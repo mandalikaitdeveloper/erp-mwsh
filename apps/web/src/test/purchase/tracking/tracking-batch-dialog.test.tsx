@@ -177,3 +177,64 @@ describe("completed PO and read-only (IP-AC4, IP-AC15)", () => {
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
     });
 });
+
+describe("uncertain answer (PB-BR10, FS12)", () => {
+    const UNCERTAIN = "Hasil belum pasti. Muat ulang untuk memeriksa batch sebelum menyimpan lagi.";
+
+    test.each([
+        ["a lost answer", new TypeError("Failed to fetch")],
+        ["a server error", new ApiClientError(500, "Internal")],
+        ["a 4xx without a body", new ApiClientError(400, "Bad request")],
+    ])("create after %s locks the form, so a changed quantity cannot send a second create", async (_name, error) => {
+        createMutate.mockImplementationOnce((_variables, options) => options.onError?.(error as ApiClientError));
+        view();
+        save();
+        expect(await screen.findByText(UNCERTAIN)).toBeTruthy();
+        // jsdom keeps `disabled` of a control inside a disabled fieldset false: ask the selector.
+        expect(field(/Kuantitas/).matches(":disabled")).toBe(true);
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        expect(createMutate).toHaveBeenCalledTimes(1);
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    test("Muat ulang reads the item again, shows the fresh unallocated quantity, and unlocks the form", async () => {
+        createMutate.mockImplementationOnce((_variables, options) => options.onError?.(new TypeError("Failed to fetch") as unknown as ApiClientError));
+        // The first create had committed: the fresh item holds batch 1 of 400 and nothing is unallocated.
+        onReload.mockResolvedValue(item({ batches: [batchFx({ quantity: 400 }), batchFx({ slug: "pbt-b", batch_no: 2, quantity: 600 })], finished_qty: 0, unallocated_qty: 0 }));
+        view();
+        save();
+        await screen.findByText(UNCERTAIN);
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(screen.queryByText(UNCERTAIN)).toBeNull());
+        expect(field(/Kuantitas/).matches(":disabled")).toBe(false);
+        expect(field(/Kuantitas/).value).toBe("");
+        expect(onReload).toHaveBeenCalledWith("item-a");
+    });
+
+    test("a failed reload keeps the lock and shows the reload message", async () => {
+        createMutate.mockImplementationOnce((_variables, options) => options.onError?.(new TypeError("Failed to fetch") as unknown as ApiClientError));
+        onReload.mockRejectedValue(new Error("offline"));
+        view();
+        save();
+        await screen.findByText(UNCERTAIN);
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        expect(await screen.findByText(/Data gagal dimuat ulang|gagal/i)).toBeTruthy();
+        // jsdom keeps `disabled` of a control inside a disabled fieldset false: ask the selector.
+        expect(field(/Kuantitas/).matches(":disabled")).toBe(true);
+    });
+
+    test("update and delete after a lost answer lock the form too", async () => {
+        updateMutate.mockImplementationOnce((_variables, options) => options.onError?.(new TypeError("Failed to fetch") as unknown as ApiClientError));
+        view({ batch: savedBatch() });
+        save();
+        expect(await screen.findByText(UNCERTAIN)).toBeTruthy();
+        cleanup();
+        deleteMutate.mockRejectedValue(new TypeError("Failed to fetch"));
+        view({ batch: savedBatch() });
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Batch" }));
+        fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+        expect(await screen.findByText(UNCERTAIN)).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Hapus Batch" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+});

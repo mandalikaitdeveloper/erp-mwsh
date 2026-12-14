@@ -1,18 +1,15 @@
 import { z } from "zod";
 import { StockBusinessDateSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
-import type { PurchaseTrackingProductionStageDTO } from "@erp/shared/enums";
 import {
     PurchaseTrackingQuantitySchema,
     RequestPurchaseTrackingProductionBaseSchema,
     RequestPurchaseTrackingShipmentCreateBaseSchema,
-    type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingBatchCreateDTO,
     type RequestPurchaseTrackingBatchUpdateDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingBatchDTO,
     type ResponsePurchaseTrackingItemDTO,
-    type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { QC_ARRIVAL_MAX_FILES } from "@erp/shared/qc/incoming/incoming.schema";
@@ -80,11 +77,6 @@ function parseProductionDays(text: string): number | null {
     return parsed.success ? (parsed.data ?? null) : null;
 }
 
-/** The start of the production the dialog shows: the stored start, or today (Asia/Jakarta) while the system has not set one. */
-export function productionStartDay(saved: ResponsePurchaseTrackingProductionDTO | null, today: string = todayInJakarta()): string {
-    return saved?.planned_start_date ? dateInputValue(saved.planned_start_date) : today;
-}
-
 /** BR17: the estimated finish is start + days. Returns "YYYY-MM-DD", or null when the start or the days are missing or invalid. */
 export function productionEstimatedFinish(start: string, days: string): string | null {
     const count = parseProductionDays(days);
@@ -92,78 +84,6 @@ export function productionEstimatedFinish(start: string, days: string): string |
     const finish = new Date(`${start}T00:00:00.000Z`);
     finish.setUTCDate(finish.getUTCDate() + count);
     return finish.toISOString().slice(0, 10);
-}
-
-/**
- * BR35: the form holds no date. The system sets the start and the actual start; `Tandai Selesai` and `Batalkan Selesai`
- * send `finished` (not a form value: it is the action of a button).
- */
-export const productionFormSchema = ({ requireReason }: { requireReason: boolean }) =>
-    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true, finished: true, stage: true })
-        .extend({
-            production_days: z.string().trim(),
-            blocker_note: optionalTextFrom(production.blocker_note),
-            reason: FormReasonSchema,
-        })
-        .strip()
-        .superRefine((value, ctx) => {
-            if (value.production_days !== "" && parseProductionDays(value.production_days) === null) {
-                ctx.addIssue({ code: "custom", path: ["production_days"], message: PRODUCTION_DAYS_MESSAGE });
-            }
-            if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Catatan koreksi wajib diisi" });
-        });
-export type ProductionFormValues = z.input<ReturnType<typeof productionFormSchema>>;
-
-export function productionFormDefaults(saved: ResponsePurchaseTrackingProductionDTO | null): ProductionFormValues {
-    return {
-        production_days: saved?.production_days == null ? "" : String(saved.production_days),
-        blocker_note: saved?.blocker_note ?? "",
-        reason: "",
-    };
-}
-
-/**
- * IP-BR6: the form has no stage field, so the stage follows from the action. `Tandai Selesai` is `READY_TO_SHIP` and
- * `Batalkan Selesai` is `IN_PRODUCTION` (the server decides again on `finished`). A plain save keeps `READY_TO_SHIP` for a
- * finished item, and otherwise is `IN_PRODUCTION` with days and `WAITING` without.
- */
-function derivedProductionStage(days: number | null, finished: boolean | undefined, savedFinished: boolean): PurchaseTrackingProductionStageDTO {
-    if (finished === true) return "READY_TO_SHIP";
-    if (finished === false) return "IN_PRODUCTION";
-    if (savedFinished) return "READY_TO_SHIP";
-    return days === null ? "WAITING" : "IN_PRODUCTION";
-}
-
-/**
- * A cleared note becomes null, so a saved value can be cleared. `expectedRevision` is 0 for the first save. `finished` is
- * `true` for `Tandai Selesai`, `false` for `Batalkan Selesai`, and left out for a plain save. `savedFinished` tells a plain
- * save that the item already has an actual finish.
- */
-export function productionFormToRequest(
-    values: ProductionFormValues,
-    expectedRevision: number,
-    finished?: boolean,
-    savedFinished = false,
-): WithoutKey<RequestPurchaseTrackingProductionDTO> {
-    const reason = trimmed(values.reason);
-    const days = parseProductionDays(values.production_days);
-    return {
-        expected_revision: expectedRevision,
-        stage: derivedProductionStage(days, finished, savedFinished),
-        // BR17: the server computes the finish from the start and the days; the form sends no date at all (BR35).
-        production_days: days,
-        blocker_note: trimmed(values.blocker_note),
-        ...(finished === undefined ? {} : { finished }),
-        ...(reason === null ? {} : { reason }),
-    };
-}
-
-/**
- * IP-BR2: the request of the row button `Tandai Selesai` (`finished` true) or `Batalkan Selesai` (false). It carries the saved
- * days and note unchanged and the saved revision. It sends no reason: a completed PO has no inline button (IP-BR5).
- */
-export function finishProductionRequest(saved: ResponsePurchaseTrackingProductionDTO, finished: boolean): WithoutKey<RequestPurchaseTrackingProductionDTO> {
-    return productionFormToRequest(productionFormDefaults(saved), saved.revision, finished, saved.actual_finish_date !== null);
 }
 
 /* ─── Production batches ────────────────────────────────────────────────── */
@@ -605,9 +525,6 @@ function pathParts(path: ApiPath): Array<string | number> {
 const SHIPMENT_FIELDS: readonly string[] = [
     "transport_method", "reference", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug", "documents",
 ];
-const PRODUCTION_FIELDS: readonly string[] = [
-    "stage", "production_days", "finished", "blocker_note", "reason",
-];
 
 /**
  * Form field for an API error path of a shipment write. The request only holds the populated rows, so an item index is
@@ -636,11 +553,4 @@ export function shipmentFieldForApiPath(
         return transportChoice === "OTHER" ? "other_transport_method" : "transport_choice";
     }
     return typeof head === "string" && SHIPMENT_FIELDS.includes(head) && pathParts(path).length === 1 ? head : null;
-}
-
-/** Form field for an API error path of a production write, or null when the path has no control. */
-export function productionFieldForApiPath(path: ApiPath): string | null {
-    const parts = pathParts(path);
-    const [head] = parts;
-    return parts.length === 1 && typeof head === "string" && PRODUCTION_FIELDS.includes(head) ? head : null;
 }

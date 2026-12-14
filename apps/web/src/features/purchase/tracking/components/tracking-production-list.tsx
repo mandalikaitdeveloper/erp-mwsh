@@ -22,7 +22,7 @@ const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 tex
 const EMPTY_CELL = "-";
 const RIGHT = { getCellClassName: () => "text-right tabular-nums", headerClassName: "text-right" } as const;
 
-type RowTarget = { poSlug: string; poItemSlug: string };
+type RowTarget = { poSlug: string; poItemSlug: string; opener: HTMLElement | null };
 
 type RowDialogProps = { target: RowTarget; onClose: () => void };
 
@@ -66,6 +66,7 @@ function TrackingProductionRowDialog({ target, onClose }: RowDialogProps) {
             item={item}
             batch={batches[0] ?? null}
             liveItem={item}
+            restoreFocusTo={target.opener}
             capabilities={detail.capabilities}
             onReload={async (itemSlug) => {
                 const fresh = await query.refetch({ throwOnError: true });
@@ -152,7 +153,7 @@ export function TrackingProductionList({ search, filtered }: TrackingProductionL
                         const name = `${item.po.po_number ?? item.po.slug} ${item.rm.name}`;
                         return (
                             <Can perm={TRACKING_WRITE}>
-                                <Button type="button" variant="outline" size="sm" aria-label={`Ubah Progres ${name}`} onClick={() => setEditing({ poSlug: item.po.slug, poItemSlug: item.po_item_slug })}>Ubah Progres</Button>
+                                <Button type="button" variant="outline" size="sm" aria-label={`Ubah Progres ${name}`} onClick={(event) => setEditing({ poSlug: item.po.slug, poItemSlug: item.po_item_slug, opener: event.currentTarget })}>Ubah Progres</Button>
                             </Can>
                         );
                     },

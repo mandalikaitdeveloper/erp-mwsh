@@ -13,13 +13,11 @@ import {
     type RequestPurchaseTrackingBatchCreateDTO,
     type RequestPurchaseTrackingBatchDeleteDTO,
     type RequestPurchaseTrackingBatchUpdateDTO,
-    type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
     type ResponsePurchaseTrackingRemarkResultDTO,
     type ResponsePurchaseTrackingBatchDTO,
     type ResponsePurchaseTrackingBatchDeleteDTO,
-    type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
@@ -233,11 +231,6 @@ export function useRefreshTracking(): () => Promise<void> {
 
 type WithoutKey<T> = Omit<T, "idempotency_key">;
 
-export type TrackingProductionVariables = {
-    poSlug: string;
-    poItemSlug: string;
-    body: WithoutKey<RequestPurchaseTrackingProductionDTO>;
-};
 /** Files of a shipment save. Missing lists mean no files. The selection id tells two choices of one file apart for the key (FS10). */
 type ShipmentFiles = { sj_files?: readonly QCFileSelection[]; packing_list_files?: readonly QCFileSelection[] };
 export type TrackingShipmentCreateVariables = ShipmentFiles & { poSlug: string; body: WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> };
@@ -260,24 +253,6 @@ export const TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES = ["PO_NOT_EDITABLE"] as
 export const TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"] as const;
 export const trackingShipmentIdentity = (scope: string, poSlug: string, shipmentSlug?: string): string =>
     JSON.stringify([scope, poSlug, shipmentSlug ?? null]);
-
-/**
- * Production progress save. A stale save (409 `STALE_VERSION`) does not refetch: the dialog keeps the attempted
- * input until the user reloads through the reload action or closes the form.
- */
-export function useFormTrackingProduction() {
-    const queryClient = useQueryClient();
-    const command = useCommandKey();
-    return useMutation<ResponsePurchaseTrackingProductionDTO, ApiClientError, TrackingProductionVariables>({
-        mutationFn: (variables) =>
-            command.send(variables, (key) =>
-                trackingService.setProduction(variables.poSlug, variables.poItemSlug, { ...variables.body, idempotency_key: key }),
-            ),
-        onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
-        },
-    });
-}
 
 // ─── Production batches (production batches plan) ────────────────────────────
 // Same rule as the production save: one idempotency key per payload that stays after an error and ends on success, and a stale
