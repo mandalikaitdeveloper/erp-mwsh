@@ -26,15 +26,24 @@ export type TrackingBatchRowProps = {
 /** One production batch of an item (PB-BR11): number and quantity, pills, one date line, the blocker, and at most two buttons. */
 export function TrackingBatchRow({ poSlug, item, batch, mode, writable, onEditBatch, onNotice, onReload, blocked }: TrackingBatchRowProps) {
     const finish = arrivalOfDates(batch.planned_finish_date, batch.actual_finish_date);
-    const showStatus = writable && mode === "EDIT";
-    const showEdit = writable && (mode === "EDIT" || mode === "CORRECTION");
+    // PB-BR7: a finished batch whose quantity is in a shipment is read only. The server refuses the change too.
+    const inDelivery = batch.in_delivery === true;
+    const showStatus = writable && mode === "EDIT" && !inDelivery;
+    const showEdit = writable && (mode === "EDIT" || mode === "CORRECTION") && !inDelivery;
+    const dateLine = [
+        batch.planned_start_date ? `Mulai ${formatTrackingDate(batch.planned_start_date)}` : "Belum dimulai",
+        batch.production_days != null ? `${batch.production_days} hari` : null,
+        batch.planned_finish_date ? `ETA ${formatTrackingDate(batch.planned_finish_date)}` : null,
+        batch.actual_start_date ? `Aktual: ${formatTrackingDate(batch.actual_start_date)}${batch.actual_finish_date ? ` – ${formatTrackingDate(batch.actual_finish_date)}` : ""}` : null,
+    ].filter((part): part is string => part !== null).join(" · ");
     const label = `batch ${batch.batch_no} ${item.rm.name}`;
     return (
         <div className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/60 p-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs font-bold text-foreground">Batch {batch.batch_no} · {formatTrackingQuantity(batch.quantity, item.unit)}</span>
-                    <span className={`${PILL} border-info/25 bg-info/10 text-info`}>{TRACKING_STAGE_LABELS[batch.stage]}</span>
+                    {!inDelivery && <span className={`${PILL} border-info/25 bg-info/10 text-info`}>{TRACKING_STAGE_LABELS[batch.stage]}</span>}
+                    {inDelivery && <span className={`${PILL} border-border bg-muted text-muted-foreground`}>Sudah masuk pengiriman</span>}
                     {batch.check_required && <span className={`${PILL} border-warning/25 bg-warning/10 text-warning`}>Cek Produksi</span>}
                     {finish !== null && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[finish.status]]}`}>{trackingArrivalLabel(finish.status, finish.days)}</span>}
                 </div>
@@ -55,12 +64,7 @@ export function TrackingBatchRow({ poSlug, item, batch, mode, writable, onEditBa
                     </div>
                 )}
             </div>
-            <span className="text-muted-foreground">
-                Mulai {formatTrackingDate(batch.planned_start_date)}
-                {batch.production_days != null && ` · ${batch.production_days} hari`}
-                {` · ETA ${formatTrackingDate(batch.planned_finish_date)}`}
-                {` · Aktual: ${formatTrackingDate(batch.actual_start_date)} – ${formatTrackingDate(batch.actual_finish_date)}`}
-            </span>
+            <span className="text-muted-foreground">{dateLine}</span>
             {batch.blocker_note && <span className="font-medium text-warning">Kendala: {batch.blocker_note}</span>}
         </div>
     );

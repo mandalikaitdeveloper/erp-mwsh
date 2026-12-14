@@ -27,7 +27,7 @@ export function POPaymentTermRow({ poSlug, term, index, corrected, currency, doc
         <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <p className="text-[11px] font-black uppercase tracking-widest text-muted-foreground">
-                    Termin {index + 1} — {term.percent_of_total}%
+                    Termin {index + 1} — {new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(Number(term.percent_of_total))}%
                     {corrected && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}
                 </p>
                 <p className="text-xs font-bold">Jatuh tempo {new Date(term.due_date).toLocaleDateString("id-ID")}</p>

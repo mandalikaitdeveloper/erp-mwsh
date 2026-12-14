@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/table/data";
 import type { LoadMoreState } from "@/components/ui/table/load-more-status";
-import { formatCalendarDate, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -113,7 +113,7 @@ export function PurchaseOrderListTable({
         {
             id: "ordered_qty",
             header: "Qty Pesan",
-            cell: ({ row }) => <span className="block text-right font-mono text-sm font-bold tabular-nums text-foreground">{row.original.ordered_qty}</span>,
+            cell: ({ row }) => <span className="block text-right font-mono text-sm font-bold tabular-nums text-foreground">{formatQuantity(row.original.ordered_qty)}</span>,
         },
         {
             id: "net_received_qty",
@@ -123,7 +123,7 @@ export function PurchaseOrderListTable({
         {
             id: "open_qty",
             header: "Open",
-            cell: ({ row }) => <span className="block text-right font-mono text-sm font-bold tabular-nums text-info">{row.original.open_qty}</span>,
+            cell: ({ row }) => <span className="block text-right font-mono text-sm font-bold tabular-nums text-info">{formatQuantity(row.original.open_qty)}</span>,
         },
         {
             id: "qc",
@@ -131,7 +131,7 @@ export function PurchaseOrderListTable({
             cell: ({ row }) => row.original.qc ? (
                 <div className="flex flex-col text-right">
                     <span className="font-mono text-sm font-bold tabular-nums text-foreground">{row.original.qc.in_qc_qty}</span>
-                    <span className="font-mono text-[10px] tabular-nums text-info">Sisa {row.original.qc.supplier_open_qty}</span>
+                    <span className="font-mono text-[10px] tabular-nums text-info">Sisa {formatQuantity(row.original.qc.supplier_open_qty)}</span>
                 </div>
             ) : <span className="text-xs text-muted-foreground">—</span>,
         },

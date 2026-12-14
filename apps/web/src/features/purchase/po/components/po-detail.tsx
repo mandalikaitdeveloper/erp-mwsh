@@ -286,7 +286,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
          paymentPermission={poPermission(po.category, "pay")}
          documentPermission={poPermission(po.category, "document")}
          onRecordPayment={() => setRecordPaymentOpen(true)}
-         onCancelPayment={setCancelPaymentTarget}
+         onCancelPayment={(payment) => { setPaymentSaved(false); setCancelPaymentTarget(payment); }}
          onAddDocument={setDocumentTarget}
          correctedIndexes={corrected.termIndexes}
          paymentSaved={paymentSaved}

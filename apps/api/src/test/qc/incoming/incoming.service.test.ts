@@ -205,13 +205,17 @@ describe("QC Incoming Purchase category access (QC-24)", () => {
         await expect(incomingService.detail("qci-unknown", SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_DOCUMENT_NOT_FOUND", statusCode: 404 });
     });
 
-    test("list filters by status and prefix search on the Incoming or SJ number", async () => {
+    test("list filters by status and prefix search on the Incoming, SJ, or PO number", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
         const { incoming } = await incomingService.create(createInput(ctx, { sj_number: "SJ-FIND-1", items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
         const bySj = await incomingService.list({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc", search: "SJ-FIND" }, SYSTEM_ACTOR);
         expect(bySj.items.map((item) => item.slug)).toEqual([incoming.slug]);
         const byNumber = await incomingService.list({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc", search: incoming.incoming_number }, SYSTEM_ACTOR);
         expect(byNumber.items.map((item) => item.slug)).toEqual([incoming.slug]);
+        // The PO number finds the Incoming of that PO too (QA 2026-12-14: the list search ignored it).
+        const poNumber = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ctx.po.po_slug }, select: { po_number: true } })).po_number;
+        const byPo = await incomingService.list({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc", search: poNumber ?? undefined }, SYSTEM_ACTOR);
+        expect(byPo.items.map((item) => item.slug)).toEqual([incoming.slug]);
         const cancelledOnly = await incomingService.list({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc", status: "CANCELLED" }, SYSTEM_ACTOR);
         expect(cancelledOnly.items).toHaveLength(0);
         expect(bySj.items[0]?.items).toBeUndefined();

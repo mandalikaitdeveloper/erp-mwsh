@@ -25,7 +25,7 @@ const view = (rows: ReturnType<typeof row>[]) => render(<IncomingListTable rows=
 describe("IncomingListTable SJ before the receive (AC5)", () => {
     it("AC5: shows - for a missing SJ number and a missing SJ date", () => {
         view([row({ sj_number: null, sj_date: null })]);
-        expect(screen.getByText("SJ - · -")).toBeTruthy();
+        expect(screen.getByText("SJ belum diisi")).toBeTruthy();
     });
 });
 
@@ -37,7 +37,7 @@ describe("IncomingListTable destination (AC12)", () => {
 
     it("reads a null destination of an incoming created by an arrival without failing", () => {
         view([row({ destination_warehouse: null })]);
-        expect(screen.getByText(/Gudang QC → —/)).toBeTruthy();
+        expect(screen.getByText(/Gudang QC → Per item/)).toBeTruthy();
     });
 });
 

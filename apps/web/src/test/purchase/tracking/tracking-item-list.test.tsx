@@ -122,6 +122,43 @@ describe("IP-AC9: PO Tracking item cards", () => {
         expect(screen.getByText("Kendala: Menunggu bahan")).toBeTruthy();
     });
 
+    describe("a batch in delivery is read only (PB-BR7)", () => {
+        const withBatches = (rows: Record<string, unknown>[]) => parseDetail({ items: [bankItem({ production: production({}), batches: rows, finished_qty: 600, unallocated_qty: 0 })] });
+        const finished = { actual_finish_date: "2026-12-21T00:00:00.000Z", stage: "READY_TO_SHIP" };
+
+        test("a batch flagged in_delivery shows the pill and no Batalkan Selesai and no Ubah Progres", () => {
+            const data = withBatches([batchFx({ ...finished, in_delivery: true })]);
+            render(<TrackingItemList view="production" detail={data} writable onEditBatch={onEditBatch} />, { store: signInWith(WRITER_PERMISSIONS) });
+            expect(screen.getByText("Sudah masuk pengiriman")).toBeTruthy();
+            // The stage pill "Siap kirim" would mislead next to it.
+            expect(screen.queryByText("Siap kirim")).toBeNull();
+            expect(screen.queryByRole("button", { name: /Batalkan Selesai/ })).toBeNull();
+            expect(screen.queryByRole("button", { name: /Ubah progres/i })).toBeNull();
+        });
+
+        test("a finished batch that is not in delivery keeps both buttons", () => {
+            const data = withBatches([batchFx({ ...finished, in_delivery: false })]);
+            render(<TrackingItemList view="production" detail={data} writable onEditBatch={onEditBatch} />, { store: signInWith(WRITER_PERMISSIONS) });
+            expect(screen.queryByText("Sudah masuk pengiriman")).toBeNull();
+            expect(screen.getByRole("button", { name: /Batalkan Selesai/ })).toBeTruthy();
+            expect(screen.getByRole("button", { name: /Ubah progres/i })).toBeTruthy();
+        });
+
+        test("only the locked batch loses its buttons when two batches show", () => {
+            const data = withBatches([batchFx({ ...finished, in_delivery: true }), batchFx({ slug: "pbt-b", batch_no: 2, ...finished, in_delivery: false })]);
+            render(<TrackingItemList view="production" detail={data} writable onEditBatch={onEditBatch} />, { store: signInWith(WRITER_PERMISSIONS) });
+            expect(screen.getAllByText("Sudah masuk pengiriman")).toHaveLength(1);
+            expect(screen.getAllByRole("button", { name: /Ubah progres/i })).toHaveLength(1);
+        });
+    });
+
+    test("a batch with no start and no dates reads Belum dimulai, with no run of dashes", () => {
+        const data = parseDetail({ items: [bankItem({ production: production({}), batches: [batchFx({ stage: "WAITING", planned_start_date: null, planned_finish_date: null, production_days: null, actual_start_date: null, actual_finish_date: null })], finished_qty: 0, unallocated_qty: 0 })] });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.getByText("Belum dimulai")).toBeTruthy();
+        expect(screen.queryByText(/— – —/)).toBeNull();
+    });
+
     test("an item with no production says so", () => {
         const data = parseDetail({ items: [bankItem({ production: null })] });
         render(<TrackingItemList view="production" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
@@ -141,6 +178,24 @@ describe("AC39: PO Tracking item progress bar", () => {
         expect(numbers.queryByText("Dalam QC", { selector: "dt" })).toBeNull();
         expect(numbers.getByText("Dalam QC 100 KG")).toBeTruthy();
         expect(numbers.queryByText("Open", { selector: "dt" })).toBeNull();
+    });
+
+    test("QA S6: with 1.800 of 3.000 finished the card says Siap kirim 1.800 next to Sisa Kirim 3.000", () => {
+        const data = parseDetail({ items: [bankItem({ net_ordered_qty: 3000, ordered_qty: 3000, shipped_qty: 0, remaining_to_ship_qty: 3000, shippable_qty: 1800 })] });
+        render(<TrackingItemList view="delivery" detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.getByText(/Sisa Kirim 3\.000/)).toBeTruthy();
+        expect(screen.getByText(/Siap kirim 1\.800 KG, sisanya menunggu produksi selesai/)).toBeTruthy();
+    });
+
+    test("QA S6: when nothing is finished the card says so; when all of the rest can ship it adds no extra line", () => {
+        const none = parseDetail({ items: [bankItem({ remaining_to_ship_qty: 1000, shippable_qty: 0 })] });
+        render(<TrackingItemList view="delivery" detail={none} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.getByText("Belum ada yang siap kirim: menunggu produksi selesai")).toBeTruthy();
+        cleanup();
+        const all = parseDetail({ items: [bankItem({ remaining_to_ship_qty: 1000, shippable_qty: 1000 })] });
+        render(<TrackingItemList view="delivery" detail={all} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.queryByText(/Siap kirim/)).toBeNull();
+        expect(screen.queryByText(/menunggu produksi/)).toBeNull();
     });
 
     test("AC39: the bar widths are the disjoint shares of the ordered quantity: 60, 20 and 20 percent", () => {

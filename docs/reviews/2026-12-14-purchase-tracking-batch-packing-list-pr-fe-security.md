@@ -23,3 +23,8 @@ Checklist: 1 authorization: no screen, route, or button added. 2 tokens, 3 trans
 
 - Idempotency and race conditions: unchanged (the dialog keeps its command key logic; tests pass). N+1: none.
 - A01 / API1 / API5: no change. A02 to A10 and API2 to API10: n/a, presentation only.
+
+## T3 addendum (QA fixes of PR #927)
+
+Files: the PO and tracking components named in T3 and their tests. No route, input, storage, URL, or network call was added. The batch row hides two buttons for \`in_delivery\` (UX only; the server refuses the same writes). New text is static Indonesian labels. \`DatePickerField\` and the table formatting are unchanged by T3. Findings: 0. Status: PASS.
+

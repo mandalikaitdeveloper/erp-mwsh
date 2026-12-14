@@ -39,7 +39,7 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
         <div className="flex flex-col">
           <span className="font-mono text-sm font-bold text-foreground">{row.original.po.po_number ?? "—"}</span>
           <span className="text-[9px] text-muted-foreground">
-            SJ {formatSjNumber(row.original.sj_number)} · {formatSjDate(row.original.sj_date)}
+            {row.original.sj_number ? `SJ ${formatSjNumber(row.original.sj_number)} · ${formatSjDate(row.original.sj_date)}` : "SJ belum diisi"}
           </span>
         </div>
       ),
@@ -59,7 +59,7 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
       header: "Gudang QC → Tujuan",
       cell: ({ row }) => (
         <span className="text-xs text-foreground">
-          {row.original.qc_warehouse.name} → {row.original.destination_warehouse?.name ?? "—"}
+          {row.original.qc_warehouse.name} → {row.original.destination_warehouse?.name ?? "Per item"}
         </span>
       ),
     },
