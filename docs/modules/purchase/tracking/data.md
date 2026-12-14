@@ -65,5 +65,5 @@ One migration, `migrate deploy` only (never a reset). Steps: create the table, i
 ### Read calculations (delta)
 
 - `finished_qty` of an item = the sum of `quantity` of batches with an actual finish. `shippable_qty` (BR31) becomes the minimum of the present BR31 value and `finished_qty` minus the quantity of the item in all shipments (PB-BR3). The web eligibility of `Kirim` reads `shippable_qty` above 0.
-- Item status (PB-BR5): `Selesai` when `finished_qty` = net quantity; an open batch drives late or nearest; all batches finished with `unallocated_qty` above 0 gives `Perlu Follow Up`. The item ETA is the latest batch ETA; the item ATA is the latest batch ATA, set only when `finished_qty` = net quantity.
+- Item status (PB-BR5): `Selesai` when `finished_qty` = net quantity; an open batch drives late or nearest; all batches finished with `unallocated_qty` above 0 leaves the item without an ATA, so BR21 (date based, on the latest ETA) decides the status; the card shows the unallocated quantity. The item ETA is the latest batch ETA; the item ATA is the latest batch ATA, set only when `finished_qty` = net quantity.
 - `unallocated_qty` = net ordered quantity minus the sum of batch quantities.
