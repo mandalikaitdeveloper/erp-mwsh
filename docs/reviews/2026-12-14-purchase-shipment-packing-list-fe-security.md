@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/tracking/components/tracking-shipment-docu
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: the change swaps display text and the order of a fixed list. Scan: see the line `Scan` below.
+Re-review: the change swaps display text and the order of a fixed list. Scan: `bun run check:security -- --base origin/main --head HEAD` → `security-quality: PASS (5 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed: 1
