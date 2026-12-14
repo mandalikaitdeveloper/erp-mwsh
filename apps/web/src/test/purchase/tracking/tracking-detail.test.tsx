@@ -860,10 +860,11 @@ describe("TrackingDetail items", () => {
         expect(screen.queryByRole("button", { name: "Ubah progres Bahan B" })).toBeNull();
     });
 
-    test("an active PO offers a first progress record for an item without one", () => {
+    test("IP-AC3: an active PO offers a first progress record for an item without one through Atur Produksi", () => {
         detailState = ok(parseDetail({ items: [trackingItem({ production: null })] }));
         render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Atur Produksi Bahan A" }));
+        expect(screen.getByRole("dialog", { name: "Progres Produksi" })).toBeTruthy();
     });
 
     test("without the tracking write grant a reader of an ORDERED PO has no write control even if the API says writable", () => {
@@ -953,13 +954,13 @@ describe("TrackingDetail without shipment data (AC37, AC38)", () => {
     });
 });
 
-describe("TrackingDetail item table layout", () => {
-    test("aligns the Dipesan header and cell to the right and keeps text columns left", () => {
+describe("TrackingDetail item cards", () => {
+    test("IP-AC9: shows the items as cards with Dipesan at the right of the header, not as a table", () => {
         render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);
         const items = within(screen.getByRole("region", { name: "Item PO" }));
-        expect(items.getByRole("columnheader", { name: /^Dipesan/ }).className).toContain("text-right");
-        expect(items.getByRole("columnheader", { name: /^Item PO/ }).className).not.toContain("text-right");
-        expect(items.getByText("100 KG").closest("td")?.className).toContain("text-right");
+        expect(items.queryAllByRole("columnheader")).toHaveLength(0);
+        expect(items.getByText("Dipesan").parentElement?.className).toContain("text-right");
+        expect(items.getByText("100 KG")).toBeTruthy();
     });
 });
 

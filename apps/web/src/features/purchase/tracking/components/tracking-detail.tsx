@@ -27,7 +27,7 @@ import { canShipItem } from "../tracking-form.schema";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
 import type { TrackingDeliverySearch, TrackingListSearch } from "../tracking-search";
 import { TrackingChangesSection } from "./tracking-changes-section";
-import { TrackingItemsTable } from "./tracking-items-table";
+import { TrackingItemList } from "./tracking-item-list";
 import { TrackingTotalsTiles } from "./tracking-totals-tiles";
 import { TrackingProductionDialog } from "./tracking-production-dialog";
 import { TrackingRemarkDialog } from "./tracking-remark-dialog";
@@ -175,7 +175,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
             <TrackingTotalsTiles items={detail.items} />
 
             <ObjectPageSection id="tracking-items" label="Item PO">
-                <TrackingItemsTable
+                <TrackingItemList
                     detail={detail}
                     view={view}
                     writable={writable}

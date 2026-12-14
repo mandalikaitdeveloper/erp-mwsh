@@ -3,7 +3,7 @@ import { describe, test, expect, vi, beforeAll, beforeEach } from "vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { ResponsePurchaseTrackingDetailSchema } from "@erp/shared/purchase/tracking/tracking.schema";
-import { TrackingItemsTable } from "@/features/purchase/tracking/components/tracking-items-table";
+import { TrackingItemList } from "@/features/purchase/tracking/components/tracking-item-list";
 import { detail, production, trackingItem } from "./fixtures";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
@@ -61,7 +61,7 @@ describe("AC46: finish status in the Produksi cell (BR33)", () => {
             items: [bankItem({ production: production({ planned_start_date: "2027-03-01T00:00:00.000Z", planned_finish_date: eta, actual_finish_date: ata }) })],
         });
     const view = (ata: string | null, eta?: string | null) => {
-        render(<TrackingItemsTable view="production" detail={finished(ata, eta)} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={finished(ata, eta)} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
     };
 
     test.each([
@@ -82,26 +82,25 @@ describe("AC46: finish status in the Produksi cell (BR33)", () => {
     });
 });
 
-describe("AC39: PO Tracking item table columns", () => {
-    test("IP-AC9: the item table shows the columns Item PO, Dipesan, Progres, Produksi Supplier and Aksi, Aksi last", () => {
+describe("IP-AC9: PO Tracking item cards", () => {
+    test("IP-AC9: the list is cards, not a table: no table header", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
-        const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
-        expect(headers).toEqual(["Item PO", "Dipesan", "Progres", "Produksi Supplier", "Aksi"]);
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
+        expect(screen.queryByRole("table")).toBeNull();
+        expect(screen.getAllByRole("listitem")).toHaveLength(1);
     });
 
-    test("IP-AC9: the item name is bold above its code, and the ordered quantity aligns right with its header", () => {
+    test("IP-AC9: the card names the item in bold above its code, and shows Dipesan with the quantity", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const name = screen.getByText("Bahan A");
         expect(name.className).toContain("font-bold");
         expect(name.nextElementSibling?.textContent).toBe("RM-A");
-        const header = screen.getByRole("columnheader", { name: "Dipesan" });
-        expect(header.className).toContain("text-right");
-        expect(screen.getByText("1.000 KG").closest("td")?.className).toContain("text-right");
+        expect(screen.getByText("Dipesan").nextElementSibling?.textContent).toBe("1.000 KG");
     });
 
-    test("IP-AC9: the Produksi cell shows stage, the finish status, ETA and actual dates on one line, and the blocker", () => {
+    test("IP-AC9: the Produksi part shows stage, the finish status, ETA and actual dates on one line, and the blocker", () => {
         const data = parseDetail({
             items: [
                 bankItem({
@@ -116,18 +115,24 @@ describe("AC39: PO Tracking item table columns", () => {
                 }),
             ],
         });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
         expect(screen.getByText("Terlambat 5 hari")).toBeTruthy();
         expect(screen.getByText("Mulai 05 Mar 2027 · 30 hari · ETA 04 Apr 2027 · Aktual: 06 Mar 2027 – 09 Apr 2027")).toBeTruthy();
         expect(screen.getByText("Kendala: Menunggu bahan")).toBeTruthy();
+    });
+
+    test("an item with no production says so", () => {
+        const data = parseDetail({ items: [bankItem({ production: null })] });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.getByText("Belum ada progres")).toBeTruthy();
     });
 });
 
 describe("AC39: PO Tracking item progress bar", () => {
     test("AC39: the item row shows the disjoint parts Diterima 600 KG, Dikirim belum diterima 200 KG and Belum dikirim 200 KG of 1.000 KG, with Dalam QC 100 KG as text", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const bar = screen.getByRole("img", { name: "Progres Bahan A: Diterima 600 KG, Dikirim belum diterima 200 KG, Belum dikirim 200 KG" });
         const numbers = within(bar.parentElement as HTMLElement);
         expect(numbers.getByText("Diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("600 KG");
@@ -140,14 +145,14 @@ describe("AC39: PO Tracking item progress bar", () => {
 
     test("AC39: the bar widths are the disjoint shares of the ordered quantity: 60, 20 and 20 percent", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const row = screen.getByRole("img", { name: /Progres Bahan A/ }).parentElement as HTMLElement;
         expect(segmentWidths(row)).toEqual({ received: "60%", shipping: "20%", open: "20%" });
     });
 
     test("QA-B: received 10, shipped 10 and ordered 40 (DIRECT) show Diterima 10, Dikirim belum diterima 0, Belum dikirim 30, and Dalam QC 10 as text", () => {
         const data = parseDetail({ items: [bankItem({ net_ordered_qty: 40, ordered_qty: 40, shipped_qty: 10, remaining_to_ship_qty: 30, excess_shipped_qty: 0, received_qty: 10, in_qc_qty: 10, open_qty: 30, supplier_open_qty: 30 })] });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const bar = screen.getByRole("img", { name: "Progres Bahan A: Diterima 10 KG, Dikirim belum diterima 0 KG, Belum dikirim 30 KG" });
         const numbers = within(bar.parentElement as HTMLElement);
         expect(numbers.getByText("Diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("10 KG");
@@ -158,7 +163,7 @@ describe("AC39: PO Tracking item progress bar", () => {
 
     test("QA-B: a COUNT uncounted case (received 0, in QC 10, shipped 10, ordered 40) shows Dikirim belum diterima 10", () => {
         const data = parseDetail({ items: [bankItem({ net_ordered_qty: 40, ordered_qty: 40, shipped_qty: 10, remaining_to_ship_qty: 30, excess_shipped_qty: 0, received_qty: 0, in_qc_qty: 10, open_qty: 40, supplier_open_qty: 30 })] });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const bar = screen.getByRole("img", { name: /Progres Bahan A/ });
         const numbers = within(bar.parentElement as HTMLElement);
         expect(numbers.getByText("Dikirim belum diterima", { selector: "dt" }).nextElementSibling?.textContent).toBe("10 KG");
@@ -169,7 +174,7 @@ describe("AC39: PO Tracking item progress bar", () => {
         const data = parseDetail({
             items: [bankItem({ net_ordered_qty: 100, ordered_qty: 100, shipped_qty: 120, remaining_to_ship_qty: 0, excess_shipped_qty: 20, received_qty: 90, in_qc_qty: 0, open_qty: 10, supplier_open_qty: 10 })],
         });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const row = screen.getByRole("img", { name: /Progres Bahan A/ }).parentElement as HTMLElement;
         expect(segmentWidths(row)).toEqual({ received: "90%", shipping: "10%", open: "0%" });
         expect(within(row).getByText("Lebih 20 KG")).toBeTruthy();
@@ -180,7 +185,7 @@ describe("AC39: PO Tracking item progress bar", () => {
             shipment_data_available: false,
             items: [bankItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })],
         });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const row = screen.getByRole("img", { name: /Progres Bahan A/ }).parentElement as HTMLElement;
         expect(within(row).getByText("Tidak tersedia")).toBeTruthy();
         expect(segmentWidths(row).shipping).toBe("0%");
@@ -190,7 +195,7 @@ describe("AC39: PO Tracking item progress bar", () => {
 describe("AC39: PO Tracking item row action", () => {
     test("AC39: the row action opens the production dialog for the item it names", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable onEditProduction={onEditProduction} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable onEditProduction={onEditProduction} />, { store: signInWith(WRITER_PERMISSIONS) });
         fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
         expect(onEditProduction).toHaveBeenCalledTimes(1);
         expect(onEditProduction.mock.calls[0][0].slug).toBe("item-a");
@@ -198,7 +203,7 @@ describe("AC39: PO Tracking item row action", () => {
 
     test("AC39: a reader sees no row action", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: "Ubah progres Bahan A" })).toBeNull();
     });
 });
@@ -208,7 +213,7 @@ const finishedItem = (overrides: Record<string, unknown> = {}) => bankItem({ shi
 describe("PO Tracking: the PO Delivery button of each item", () => {
     test("each item has a PO Delivery link to the PO Delivery detail of the PO", () => {
         const data = parseDetail({ items: [bankItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable={false} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable={false} />, { store: signInWith(READER_PERMISSIONS) });
         const link = screen.getByRole("link", { name: "PO Delivery Bahan A" });
         expect(link.getAttribute("data-to")).toBe("/purchase/delivery/$poSlug");
         expect(JSON.parse(link.getAttribute("data-params") ?? "null")).toEqual({ poSlug: data.slug });
@@ -218,29 +223,31 @@ describe("PO Tracking: the PO Delivery button of each item", () => {
 
     test("a writer who may send, on a finished item, gets the item in the link so the shipment form opens there", () => {
         const data = parseDetail({ items: [finishedItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable canShip onEditProduction={onEditProduction} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable canShip onEditProduction={onEditProduction} />, { store: signInWith(WRITER_PERMISSIONS) });
         const link = screen.getByRole("link", { name: "PO Delivery Bahan A" });
         expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual({ tab: "in_transit", category: data.category, item: "item-a" });
     });
 
     test("a writer who may not send gets no item in the link", () => {
         const data = parseDetail({ items: [finishedItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable canShip={false} onEditProduction={onEditProduction} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable canShip={false} onEditProduction={onEditProduction} />, { store: signInWith(WRITER_PERMISSIONS) });
         expect(JSON.parse(screen.getByRole("link", { name: "PO Delivery Bahan A" }).getAttribute("data-search") ?? "null")).not.toHaveProperty("item");
     });
 
     test("the production view has no Kirim button", () => {
         const data = parseDetail({ items: [finishedItem()] });
-        render(<TrackingItemsTable view="production" detail={data} writable canShip onEditProduction={onEditProduction} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable canShip onEditProduction={onEditProduction} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
     });
 });
 
 describe("PO Delivery: item table", () => {
-    test("IP-AC10: shows Item PO, Dipesan, Progres and Aksi; no production column, no pencil, no PO Delivery link", () => {
+    test("IP-AC10: a card shows the name, Dipesan and Progres; no Produksi part, no Ubah Progres, no PO Delivery link", () => {
         const data = parseDetail({ items: [finishedItem()] });
-        render(<TrackingItemsTable view="delivery" detail={data} writable canShip onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
-        expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Item PO", "Dipesan", "Progres", "Aksi"]);
+        render(<TrackingItemList view="delivery" detail={data} writable canShip onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
+        expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
+        expect(screen.getByText("Dipesan")).toBeTruthy();
+        expect(screen.queryByText("Diproduksi supplier")).toBeNull();
         expect(screen.queryByRole("button", { name: /Ubah progres/ })).toBeNull();
         expect(screen.queryByRole("link", { name: /PO Delivery/ })).toBeNull();
     });
@@ -248,7 +255,7 @@ describe("PO Delivery: item table", () => {
     test("Kirim opens the shipment form of its item", () => {
         const onShip = vi.fn();
         const data = parseDetail({ items: [finishedItem()] });
-        render(<TrackingItemsTable view="delivery" detail={data} writable canShip onShip={onShip} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="delivery" detail={data} writable canShip onShip={onShip} />, { store: signInWith(WRITER_PERMISSIONS) });
         fireEvent.click(screen.getByRole("button", { name: "Kirim Bahan A" }));
         expect(onShip).toHaveBeenCalledTimes(1);
         expect(onShip.mock.calls[0][0].slug).toBe("item-a");
@@ -256,13 +263,13 @@ describe("PO Delivery: item table", () => {
 
     test("no Kirim without the document keys, for a reader, or for an item without shippable quantity", () => {
         const data = parseDetail({ items: [finishedItem()] });
-        render(<TrackingItemsTable view="delivery" detail={data} writable canShip={false} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="delivery" detail={data} writable canShip={false} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
         cleanup();
-        render(<TrackingItemsTable view="delivery" detail={data} writable={false} canShip onShip={vi.fn()} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="delivery" detail={data} writable={false} canShip onShip={vi.fn()} />, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
         cleanup();
-        render(<TrackingItemsTable view="delivery" detail={parseDetail({ items: [finishedItem({ shippable_qty: 0 })] })} writable canShip onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="delivery" detail={parseDetail({ items: [finishedItem({ shippable_qty: 0 })] })} writable canShip onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
     });
 });
@@ -270,15 +277,16 @@ describe("PO Delivery: item table", () => {
 describe("PO Tracking: status button in the row (IP-BR1, IP-BR4, IP-BR5, IP-BR11)", () => {
     const startedItem = (overrides: Record<string, unknown> = {}) => bankItem({ production: production({ planned_start_date: "2027-03-05T00:00:00.000Z", production_days: 7 }), ...overrides });
     const writer = (data: ReturnType<typeof parseDetail>, extra: { onReload?: () => Promise<unknown> } = {}) =>
-        render(<TrackingItemsTable view="production" detail={data} writable canShip onEditProduction={onEditProduction} {...extra} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={data} writable canShip onEditProduction={onEditProduction} {...extra} />, { store: signInWith(WRITER_PERMISSIONS) });
 
     test("IP-AC8: a started, unfinished item in an active PO shows Tandai Selesai and PO Delivery, at most two buttons in the Aksi cell", () => {
         writer(parseDetail({ items: [startedItem()] }));
-        const link = screen.getByRole("link", { name: "PO Delivery Bahan A" });
-        expect(screen.getByRole("button", { name: "Tandai Selesai Bahan A" })).toBeTruthy();
-        expect(link.parentElement?.querySelectorAll("button, a").length).toBe(2);
-        // The production edit is the small icon in the Produksi cell, not a button of the Aksi cell.
-        expect(link.parentElement?.contains(screen.getByRole("button", { name: "Ubah progres Bahan A" }))).toBe(false);
+        const footer = screen.getByRole("group", { name: "Aksi Bahan A" });
+        expect(within(footer).getByRole("button", { name: "Tandai Selesai Bahan A" })).toBeTruthy();
+        expect(within(footer).getByRole("button", { name: "Ubah progres Bahan A" }).textContent).toBe("Ubah Progres");
+        expect(within(footer).getAllByRole("button")).toHaveLength(2);
+        // PO Delivery is a link at the right of the footer, not a third button.
+        expect(within(footer).getByRole("link", { name: "PO Delivery Bahan A" })).toBeTruthy();
     });
 
     test("IP-AC3: an item with no production shows Atur Produksi and no Tandai Selesai", () => {
@@ -286,6 +294,7 @@ describe("PO Tracking: status button in the row (IP-BR1, IP-BR4, IP-BR5, IP-BR11
         fireEvent.click(screen.getByRole("button", { name: "Atur Produksi Bahan A" }));
         expect(onEditProduction).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole("button", { name: "Tandai Selesai Bahan A" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Ubah progres Bahan A" })).toBeNull();
         expect(mutate).not.toHaveBeenCalled();
     });
 
@@ -308,12 +317,12 @@ describe("PO Tracking: status button in the row (IP-BR1, IP-BR4, IP-BR5, IP-BR11
     });
 
     test("IP-AC8: a reader sees no status button", () => {
-        render(<TrackingItemsTable view="production" detail={parseDetail({ items: [startedItem()] })} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        render(<TrackingItemList view="production" detail={parseDetail({ items: [startedItem()] })} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi/ })).toBeNull();
     });
 
     test("PO Delivery has no status button", () => {
-        render(<TrackingItemsTable view="delivery" detail={parseDetail({ items: [startedItem()] })} writable canShip onEditProduction={onEditProduction} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
+        render(<TrackingItemList view="delivery" detail={parseDetail({ items: [startedItem()] })} writable canShip onEditProduction={onEditProduction} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi/ })).toBeNull();
     });
 
