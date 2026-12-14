@@ -94,6 +94,7 @@ describe("PurchaseOrderListTable", () => {
             ...idrPo,
             items: ["RM A", "RM B"].map((name, index) => ({
                 slug: `item-${index}`, item: { id: `00000000-0000-4000-8000-00000000000${index}`, sku: `RM-${index}`, name, type: "RM" }, unit: { id: 11, name: "Pcs" },
+                item_unit: { id: 11, name: "Pcs" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 50, unit_locked: false,
                 ordered_qty: 50, net_received_qty: 20, missing_qty: 0, cancelled_qty: 0, open_qty: 30,
                 manual_qty: 50, unit_price: 10, unit_price_idr: 10, line_total: 500, line_total_idr: 500,
                 expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],

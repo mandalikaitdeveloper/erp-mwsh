@@ -8,19 +8,21 @@ const guidOf = (key: string): string =>
     `00000000-0000-4000-8000-${Array.from(key).map((ch) => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("").padEnd(12, "0").slice(0, 12)}`;
 
 /**
- * The item fields of a tracking line row (BR18): the item, the line unit id, and the item unit. `unit` of the row stays the
- * line unit name. A row in a bigger unit than the item unit passes `lineUnit` and `itemUnitQty`.
+ * The item fields of a tracking line row (BR18, required since T34): the item, the line unit id, the frozen ratio, the item
+ * unit, and the row quantity in the item unit. `unit` of the row stays the line unit name. A row in a bigger unit than the
+ * item unit passes `lineUnitId`, `ratio`, and `itemUnitQty`.
  */
 export const lineItem = (
     key: string,
     sku: string,
     name: string,
-    extra: { type?: "FG" | "RM"; itemUnit?: string; lineUnitId?: number; itemUnitQty?: number } = {},
+    extra: { type?: "FG" | "RM"; itemUnit?: string; lineUnitId?: number; ratio?: { n: string; d: string }; itemUnitQty?: number } = {},
 ) => ({
     item: { id: guidOf(key), sku, name, type: extra.type ?? "RM" },
     unit_id: extra.lineUnitId ?? 1,
+    item_unit_ratio: extra.ratio ?? { n: "1", d: "1" },
     item_unit: { id: 1, name: extra.itemUnit ?? "KG" },
-    ...(extra.itemUnitQty === undefined ? {} : { item_unit_qty: extra.itemUnitQty }),
+    item_unit_qty: extra.itemUnitQty ?? 0,
 });
 
 export const production = (overrides: Record<string, unknown> = {}) => ({

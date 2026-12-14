@@ -69,21 +69,13 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
         ]);
     });
 
-    test("a purchase order path in the document never reaches the endpoint list (BR19)", () => {
+    test("the generated document and the endpoint list have no purchase order path (BR19)", () => {
         const raw = JSON.parse(INTEGRATION_OPENAPI_RAW) as { paths: Record<string, unknown> };
-        raw.paths["/purchase-orders"] = {
-            get: {
-                operationId: "listPurchaseOrders", summary: "Daftar purchase order", tags: ["purchase-order"], parameters: [],
-                responses: { "200": { description: "OK", content: { "application/json": { schema: {
-                    type: "object", properties: { data: { type: "object", properties: { items: { type: "array", items: { $ref: "#/components/schemas/IntegrationFG" } } } } },
-                } } } } },
-            },
-        };
+        expect(Object.keys(raw.paths).filter((path) => path.includes("purchase-order"))).toEqual([]);
 
-        const parsed = parseIntegrationOpenApi(JSON.stringify(raw));
+        const parsed = parseIntegrationOpenApi(INTEGRATION_OPENAPI_RAW);
 
         expect(parsed.endpoints.map((e) => e.tag)).not.toContain("purchase-order");
-        expect(parsed.endpoints.map((e) => e.operationId)).not.toContain("listPurchaseOrders");
     });
 
     test("a detail GET whose 200 data is one object parses with its schema name; pages stay pages", () => {

@@ -26,10 +26,10 @@ const RM_A_LINE_SEED = {
     slug: "poi-rm-a", itemId: RM_IDS["rm-a"], sku: "RM-A", name: "RM A", type: "RM" as const,
     unitId: UNIT_KG, unitName: "KG", itemUnitId: UNIT_KG, itemUnitName: "KG", ratio: { n: "1", d: "1" }, qty: 1, price: 1250,
 };
-/** The item fields of a stored PO line of RM-A in KG (BR18). */
+/** The item fields of a stored PO line of RM-A in KG (BR18, required since T34); the unit is not locked. */
 const RM_A_LINE_FIELDS = {
     item: { id: RM_IDS["rm-a"], sku: "RM-A", name: "RM A", type: "RM" as const },
-    unit: KG, item_unit: KG, item_unit_ratio: { n: "1", d: "1" },
+    unit: KG, item_unit: KG, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 10, unit_locked: false,
 };
 /** One item option as `GET /purchase/po/item-options` sends it: the item unit KG only, a master price when given. */
 const rmItem = (slug: keyof typeof RM_IDS, over: { master_price?: number; master_currency?: "IDR" | "USD" } = {}) => ({

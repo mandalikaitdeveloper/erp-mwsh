@@ -66,7 +66,8 @@ describe("useActionBulkApproveWorkOrders (AC25)", () => {
 // wo-single-approval AC24, AC25, AB8: the Purchase Draft review of the shared selection (one category per panel).
 describe("useDraftBulkApprove", () => {
     const candidate = (id: number, patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}): ResponsePurchaseRmCandidateBucketDTO => ({
-        item: { id: `item-${id}`, sku: `SKU-${id}`, name: `Item ${id}`, type: "RM" }, item_unit: { id: 4, name: "KG" }, month: 8, year: 2026, approved_qty: 0,
+        item: { id: `item-${id}`, sku: `SKU-${id}`, name: `Item ${id}`, type: "RM" }, item_unit: { id: 4, name: "KG" },
+        unit: { id: 4, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 0, month: 8, year: 2026, approved_qty: 0,
         work_order_id: id, work_order_version: 1, work_order_released: true, work_order_status: "DRAFT", work_order_quantity: id * 10, correction: null,
         supplier_slug: "sup", supplier_name: "Sup", source: "LOCAL", unit_price: 1, currency: "IDR", min_buy: null, locked_rate: null,
         ...patch,

@@ -102,8 +102,13 @@ import type { ResponsePurchaseApprovalCorrectionDTO, ResponsePurchaseApprovalDTO
 type ItemSeed = { rmSlug: string; code?: string; name?: string; qty: number; price: number };
 type ApprovalSeed = { submission_no: number; decision: ResponsePurchaseApprovalDTO["decision"]; reason?: string | null; corrections: ResponsePurchaseApprovalCorrectionDTO[] };
 
+// T34 (BR18, N8): a PO line carries the required item fields and no `rm`. The seed key names the line and the SKU.
+const seedItemId = (key: string): string =>
+    `00000000-0000-4000-8000-${Array.from(key).map((ch) => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("").padEnd(12, "0").slice(0, 12)}`;
+
 export const buildItem = ({ rmSlug, code = rmSlug.toUpperCase(), name = rmSlug, qty, price }: ItemSeed) => ({
-    slug: `poi-${rmSlug}`, rm: { slug: rmSlug, code, name, uom: "kg" },
+    slug: `poi-${rmSlug}`, item: { id: seedItemId(rmSlug), sku: code, name, type: "RM" as const },
+    unit: { id: 13, name: "kg" }, item_unit: { id: 13, name: "kg" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: qty, unit_locked: false,
     ordered_qty: qty, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: qty, manual_qty: qty, manual_reason: null,
     unit_price: price, unit_price_idr: price, line_total: qty * price, line_total_idr: qty * price,
     expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],

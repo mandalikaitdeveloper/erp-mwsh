@@ -22,8 +22,8 @@ const correction = (overrides: Partial<ResponsePurchaseApprovalCorrectionDTO>): 
 });
 const itemQty = correction({});
 const itemPrice = correction({ id: "c2", field: "unit_price", previous_value: 2.5, suggested_value: 2.3 });
-const termDue = correction({ id: "t", scope: "PAYMENT_TERM", field: "due_date", anchor_rm_slug: null, anchor_sort_order: 0, previous_value: "2026-11-01", suggested_value: "2026-12-01" });
-const chargeFixed = correction({ id: "ch", scope: "CHARGE", field: "fixed_amount", anchor_rm_slug: null, anchor_sort_order: 0, previous_value: 120, suggested_value: 90 });
+const termDue = correction({ id: "t", scope: "PAYMENT_TERM", field: "due_date", anchor_sort_order: 0, previous_value: "2026-11-01", suggested_value: "2026-12-01" });
+const chargeFixed = correction({ id: "ch", scope: "CHARGE", field: "fixed_amount", anchor_sort_order: 0, previous_value: 120, suggested_value: 90 });
 
 const savedPo = () => buildPurchaseOrder({
     currency: "USD",
@@ -143,7 +143,7 @@ describe("buildCorrectionRequest", () => {
 
 describe("correctedAnchors", () => {
     it("lists anchors of active structured corrections only", () => {
-        const po = buildPurchaseOrder({ approvals: [{ submission_no: 1, decision: "CORRECTION_REQUESTED", corrections: [itemQty, termDue, chargeFixed, correction({ id: "l", is_legacy: true, field: null, anchor_rm_slug: null })] }] });
+        const po = buildPurchaseOrder({ approvals: [{ submission_no: 1, decision: "CORRECTION_REQUESTED", corrections: [itemQty, termDue, chargeFixed, correction({ id: "l", is_legacy: true, field: null })] }] });
         expect(correctedAnchors(po)).toEqual({ lineSlugs: ["poi-rm-a"], termIndexes: [0], chargeIndexes: [0] });
         expect(correctedAnchors({ ...po, status: "ORDERED" })).toEqual({ lineSlugs: [], termIndexes: [], chargeIndexes: [] });
     });

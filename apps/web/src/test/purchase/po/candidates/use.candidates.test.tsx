@@ -30,7 +30,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 describe("category-scoped candidate hooks", () => {
     test("supplier comparison uses the exact category endpoint", async () => {
-        apiFetchMock.mockResolvedValueOnce({ item: { id: ITEM_ID, sku: "SKU-A", name: "Item A", type: "RM" }, suppliers: [] });
+        apiFetchMock.mockResolvedValueOnce({ item: { id: ITEM_ID, sku: "SKU-A", name: "Item A", type: "RM" }, item_unit: { id: 4, name: "KG" }, suppliers: [] });
         const { result } = renderHook(() => useRmCandidateSuppliers("IMPORT", ITEM_ID), { wrapper });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(apiFetchMock).toHaveBeenCalledWith(`/purchase/po/candidates/general/import/${ITEM_ID}/suppliers`);

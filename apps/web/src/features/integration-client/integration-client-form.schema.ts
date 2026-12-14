@@ -6,7 +6,6 @@ import {
     type RequestIntegrationApiKeyDTO, type RequestIntegrationClientDTO, type RequestIntegrationSsoSettingsDTO,
     type ResponseIntegrationClientDetailDTO,
 } from "@erp/shared/integration/client/client.schema";
-import { isRemovedPurchaseOrderScope } from "./integration-client.labels";
 
 const STOCK_WRITE_SCOPE = "integration:stock:write";
 
@@ -19,15 +18,14 @@ export const IntegrationClientFormSchema = RequestIntegrationClientSchema.extend
 });
 export type IntegrationClientFormValues = z.input<typeof IntegrationClientFormSchema>;
 
-// Dialog values when it opens: a new client, or the saved client without the purchase order scopes
-// removed in S4-1 BR19 (saving the client drops them).
+// Dialog values when it opens: a new client, or the saved client.
 export function toIntegrationClientFormValues(client: ResponseIntegrationClientDetailDTO | null): IntegrationClientFormValues {
     if (!client) {
         return { code: "", name: "", domain: "", description: "", scopes: ["integration:catalog:read"], stock_outlet_codes: [] };
     }
     return {
         code: client.code, name: client.name, domain: client.domain ?? "", description: client.description ?? "",
-        scopes: client.scopes.filter((scope) => !isRemovedPurchaseOrderScope(scope)),
+        scopes: [...client.scopes],
         stock_outlet_codes: client.stock_outlets.map((outlet) => outlet.code),
     };
 }

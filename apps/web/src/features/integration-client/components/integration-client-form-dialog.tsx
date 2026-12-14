@@ -16,7 +16,7 @@ import {
     IntegrationClientFormSchema, formErrorMessage, stockOutletErrorMessage, toIntegrationClientFormValues, toIntegrationClientRequest,
     type IntegrationClientFormValues,
 } from "../integration-client-form.schema";
-import { INTEGRATION_SCOPE_LABELS, isOfferedScope } from "../integration-client.labels";
+import { INTEGRATION_SCOPE_LABELS } from "../integration-client.labels";
 import { useFormIntegrationClient } from "../use.integration-client";
 import { StockOutletPicker } from "./stock-outlet-picker";
 
@@ -27,8 +27,6 @@ interface Props {
 }
 
 const STOCK_WRITE_SCOPE = "integration:stock:write";
-// The three purchase order scopes stay in @erp/shared until T25 removes them (S4-1 BR19).
-const OFFERED_SCOPES = INTEGRATION_SCOPES.filter(isOfferedScope);
 
 export function IntegrationClientFormDialog({ client, open, onOpenChange }: Props) {
     const isEdit = client !== null;
@@ -85,7 +83,7 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
                         render={({ field, fieldState }) => (
                             <fieldset className="flex flex-col gap-2">
                                 <legend className="mb-1 text-[10px] font-extrabold uppercase text-muted-foreground">Scope</legend>
-                                {OFFERED_SCOPES.map((scope) => (
+                                {INTEGRATION_SCOPES.map((scope) => (
                                     <div key={scope} className="flex items-start gap-2">
                                         <Checkbox
                                             className="mt-0.5"

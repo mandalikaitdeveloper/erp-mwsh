@@ -22,13 +22,12 @@ export const isNonGeneralBucket = (row: Pick<ResponsePurchaseRmCandidateBucketDT
 /** The ids of the items that have a Prodev or Discontinue bucket in the list. Only these show a source label (BR11). */
 export const sourcedItemIds = (rows: readonly SourcedBucket[]): ReadonlySet<string> => {
     const ids = new Set<string>();
-    for (const row of rows) if (row.item !== undefined && isNonGeneralBucket(row)) ids.add(row.item.id);
+    for (const row of rows) if (isNonGeneralBucket(row)) ids.add(row.item.id);
     return ids;
 };
 
-/** Unit of every quantity of a candidate row: the item unit (BR18); the line unit when the API sends no item unit. */
-export const candidateUnitName = (row: Pick<ResponsePurchaseRmCandidateBucketDTO, "item_unit" | "unit">): string | undefined =>
-    row.item_unit?.name ?? row.unit?.name;
+/** Unit of every quantity of a candidate row and of the supplier compare: the item unit (BR18, required since T34). */
+export const candidateUnitName = (row: Pick<ResponsePurchaseRmCandidateBucketDTO, "item_unit">): string => row.item_unit.name;
 
 /** The label of one row; null when its item has no Prodev or Discontinue bucket, so a General-only list shows nothing extra. */
 export function candidateRowSourceLabel(row: SourcedBucket, sourcedItems: ReadonlySet<string>): string | null {

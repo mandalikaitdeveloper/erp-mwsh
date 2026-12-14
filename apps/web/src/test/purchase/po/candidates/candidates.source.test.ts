@@ -21,7 +21,6 @@ const bucket = (itemId: string, work_order_source?: Source) => ({
     work_order_source,
 });
 
-const withoutItem = (work_order_source?: Source) => ({ work_order_source });
 
 describe("candidateSourceLabel", () => {
     test("names a General bucket", () => {
@@ -50,10 +49,6 @@ describe("sourcedItemIds", () => {
         const rows = [bucket("rm-a", general), bucket("rm-a", prodev), bucket("rm-b", general), bucket("rm-c", finished), bucket("rm-d"), bucket("rm-e", discontinue)];
 
         expect([...sourcedItemIds(rows)].sort()).toEqual(["rm-a", "rm-c", "rm-e"]);
-    });
-
-    test("skips a row that carries no item", () => {
-        expect([...sourcedItemIds([withoutItem(prodev), bucket("rm-a", prodev)])]).toEqual(["rm-a"]);
     });
 
     test("is empty without a non-General bucket", () => {

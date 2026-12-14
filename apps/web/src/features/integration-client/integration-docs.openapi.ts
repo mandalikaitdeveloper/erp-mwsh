@@ -133,10 +133,6 @@ const envelopeFieldsOf = (operation: z.infer<typeof OperationSchema>): DocField[
     return data ? fieldsOf(data).filter((field) => !PAGE_FIELDS.has(field.name)) : [];
 };
 
-// Removed in S4-1 BR19. The generated document still lists the purchase order paths until the backend
-// track regenerates it; the panel must not show them.
-const REMOVED_TAGS: readonly string[] = ["purchase-order"];
-
 export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
     const doc = DocumentSchema.parse(JSON.parse(raw));
     return {
@@ -145,7 +141,7 @@ export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
         description: doc.info.description,
         serverPath: doc.servers[0]!.url,
         bearerFormat: doc.components.securitySchemes.apiKey.bearerFormat,
-        endpoints: Object.entries(doc.paths).flatMap(([path, { get }]) => (get && !REMOVED_TAGS.includes(get.tags[0]!) ? [{
+        endpoints: Object.entries(doc.paths).flatMap(([path, { get }]) => (get ? [{
             method: "GET" as const,
             path,
             operationId: get.operationId,

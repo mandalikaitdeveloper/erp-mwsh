@@ -129,7 +129,7 @@ describe("tracking.service S3 lists (BR23, BR25)", () => {
         const result = await trackingService.productionItems({ search: "SKU-A", page: 1, take: 50 });
         expect(calls()).toEqual([["/purchase/tracking/production-items", { searchParams: { search: "SKU-A", page: 1, take: 50 } }]]);
         expect(result.items[0]).toMatchObject({ item: { sku: "SKU-A" }, item_unit: { name: "PCS" }, item_unit_qty: 450000, unit_id: 5, unit: "ROLL" });
-        expect(result.items[0]?.rm).toBeUndefined();
+        expect(result.items[0]).not.toHaveProperty("rm");
     });
 
     test("deliveries sends the tab and the canonical query to GET /purchase/tracking/deliveries", async () => {

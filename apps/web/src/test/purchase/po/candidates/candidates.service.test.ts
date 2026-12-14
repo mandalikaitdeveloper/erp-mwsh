@@ -18,12 +18,14 @@ const ITEM_FIELDS = {
     item: { id: ITEM_ID, sku: "SKU-A", name: "Item A", type: "RM" as const },
     item_unit: { id: 4, name: "KG" },
 };
+// T34 (BR18): a candidate or bucket row adds the required line unit, ratio, and item-unit quantity.
+const ROW_FIELDS = { ...ITEM_FIELDS, unit: { id: 4, name: "KG" }, item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 10 };
 
 describe("candidates.service", () => {
     test("listCandidateByCategory calls the scoped endpoint and parses bucket rows", async () => {
         apiFetchMock.mockResolvedValueOnce([
             {
-                ...ITEM_FIELDS, month: 8, year: 2026,
+                ...ROW_FIELDS, month: 8, year: 2026,
                 approved_qty: 100, work_order_id: 1, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED",
                 work_order_quantity: 100, correction: null, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
                 unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
@@ -97,7 +99,7 @@ describe("candidates.service", () => {
 
 describe("bucket candidate services", () => {
     const bucketRow = {
-        ...ITEM_FIELDS,
+        ...ROW_FIELDS,
         month: 8,
         year: 2026,
         approved_qty: 10,

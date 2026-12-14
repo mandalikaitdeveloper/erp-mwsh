@@ -127,14 +127,10 @@ describe("IntegrationClientFormDialog (review M8)", () => {
     });
 
     describe("removed purchase order scopes (BR19)", () => {
-        test("a client that still holds the purchase order scopes opens without them and saves only the other scopes", async () => {
-            updateMock.mockResolvedValue(baseClient);
-            renderDialog({ ...baseClient, scopes: ["integration:catalog:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read"] });
+        test("the dialog offers no purchase order scope", () => {
+            renderDialog(baseClient);
 
             expect(screen.queryByRole("checkbox", { name: /Purchase order/ })).toBeNull();
-            fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-            await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
-            expect(updateMock.mock.calls[0]?.[1]).toMatchObject({ scopes: ["integration:catalog:read"] });
         });
     });
 });

@@ -26,7 +26,7 @@ describe("PurchaseOrderCorrectionsTable", () => {
             payment_terms: [{ percent_of_total: 100, due_date: "2026-11-01T00:00:00.000Z" }],
             approvals: [{ submission_no: 1, decision: "CORRECTION_REQUESTED", reason: "Cek", corrections: [
                 correction({}),
-                correction({ id: "c2", scope: "PAYMENT_TERM", field: "percent_of_total", anchor_rm_slug: null, anchor_sort_order: 0, anchor_label: "Termin #1", previous_value: 100, suggested_value: 50 }),
+                correction({ id: "c2", scope: "PAYMENT_TERM", field: "percent_of_total", anchor_sort_order: 0, anchor_label: "Termin #1", previous_value: 100, suggested_value: 50 }),
             ] }],
         });
         render(<PurchaseOrderCorrectionsTable po={po} />);

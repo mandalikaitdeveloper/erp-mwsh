@@ -80,16 +80,11 @@ describe("integration client form", () => {
             });
         });
 
-        test("edit values drop the purchase order scopes a saved client still holds", () => {
-            const values = toIntegrationClientFormValues({ ...client, scopes: ["integration:catalog:read", ...PO_SCOPES] });
-            expect(values.scopes).toEqual(["integration:catalog:read"]);
-        });
-
-        test("a client with only purchase order scopes cannot save until another scope is ticked", () => {
-            const edited = toIntegrationClientFormValues({ ...client, scopes: [...PO_SCOPES] });
-            const result = IntegrationClientFormSchema.safeParse(edited);
-            expect(result.success).toBe(false);
-            expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([["scopes", "Pilih minimal 1 scope"]]);
+        test("the form refuses each removed purchase order scope (BR19, T25)", () => {
+            for (const scope of PO_SCOPES) {
+                const result = IntegrationClientFormSchema.safeParse({ ...toIntegrationClientFormValues(client), scopes: ["integration:catalog:read", scope] });
+                expect(result.success, scope).toBe(false);
+            }
         });
     });
 });
