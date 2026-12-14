@@ -47,6 +47,37 @@ describe("S4-1: item candidates", () => {
   });
 });
 
+// S4-1 T33 (BR18, AC19, N8, L212): items replace RM. Rows carry the full item field set; the RM fields are optional.
+describe("T33: candidate rows without RM fields", () => {
+  const fullItemFields = {
+    item: { id: ITEM_ID, sku: "SHR-10", name: "Shrink 10", type: "RM" },
+    unit: { id: 1, name: "PCS" },
+    item_unit_ratio: { n: "1", d: "1" },
+    item_unit: { id: 1, name: "PCS" },
+    item_unit_qty: 1_500,
+  };
+  const candidate = { month: 1, year: 2027, approved_qty: 1_500, ...fullItemFields };
+  const bucket = {
+    ...candidate, work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED",
+    work_order_quantity: 1_500, work_order_released: true, correction: null,
+    supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+    unit_price: 250, currency: "IDR", min_buy: null, locked_rate: null,
+  };
+
+  test("candidate, bucket, and supplier compare rows parse the item fields without rm_slug, rm_code, rm_name, uom", () => {
+    expect(ResponsePurchaseRmCandidateSchema.parse(candidate)).toMatchObject(fullItemFields);
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse(bucket)).toMatchObject(fullItemFields);
+    expect(ResponsePurchaseRmSupplierCompareSchema.parse({ suppliers: [], ...fullItemFields })).toMatchObject(fullItemFields);
+  });
+
+  test("refuses a broken ratio", () => {
+    const broken = { item_unit_ratio: { n: "0", d: "1" } };
+    expect(ResponsePurchaseRmCandidateSchema.safeParse({ ...candidate, ...broken }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...bucket, ...broken }).success).toBe(false);
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse({ suppliers: [], ...fullItemFields, ...broken }).success).toBe(false);
+  });
+});
+
 describe("canonical purchase RM candidate contract", () => {
   test("candidate contract is available from one canonical module", () => {
     expect(QueryPurchaseRmCandidateSchema.parse({ month: "9", year: "2026" })).toEqual({ month: 9, year: 2026 });

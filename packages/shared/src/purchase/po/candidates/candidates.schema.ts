@@ -4,7 +4,7 @@ import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
 import { PurchaseOrderStatus, RMWorkOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
 import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
-import { PurchaseItemRefSchema, PurchaseUnitRefSchema } from "../item-options.schema.js";
+import { purchaseItemLineFields } from "../item-options.schema.js";
 
 export const QueryPurchaseRmCandidateSchema = z.object({
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
@@ -14,16 +14,16 @@ export type QueryPurchaseRmCandidateDTO = z.infer<typeof QueryPurchaseRmCandidat
 // S4-1 (BR4, BR18, api.md): the candidate paths name the item Work Order's item by id; replaces `:rm_slug`.
 export const ParamPurchaseRmCandidateSchema = z.object({ item_id: z.guid() });
 export type ParamPurchaseRmCandidateDTO = z.infer<typeof ParamPurchaseRmCandidateSchema>;
-// S4-1, additive (L212): the item of the row and its item unit, the unit of every quantity of a candidate row.
-// `rm_slug` = item id, `rm_code` = SKU, `rm_name` = item name, `uom` = item unit name until S12 (api.md).
-const candidateItemFields = {
-  item: PurchaseItemRefSchema.optional(),
-  item_unit: PurchaseUnitRefSchema.optional(),
+// S4-1 (BR18, AC19), additive (L212): a candidate row carries `purchaseItemLineFields`. The item unit is the unit of
+// every quantity of a candidate row.
+// Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
+const candidateRmFields = {
+  rm_slug: z.string().optional(), rm_code: z.string().nullable().optional(), rm_name: z.string().optional(), uom: z.string().nullable().optional(),
 };
 export const ResponsePurchaseRmCandidateSchema = z.object({
-  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
+  ...candidateRmFields,
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
-  ...candidateItemFields,
+  ...purchaseItemLineFields,
 });
 export type ResponsePurchaseRmCandidateDTO = z.infer<typeof ResponsePurchaseRmCandidateSchema>;
 export const ResponsePurchaseRmCandidateCorrectionSchema = z.object({
@@ -50,9 +50,9 @@ export const ResponsePurchaseRmCandidateWorkOrderSourceSchema = z.discriminatedU
 export type ResponsePurchaseRmCandidateWorkOrderSourceDTO = z.infer<typeof ResponsePurchaseRmCandidateWorkOrderSourceSchema>;
 
 export const ResponsePurchaseRmCandidateBucketSchema = z.object({
-  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
+  ...candidateRmFields,
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
-  ...candidateItemFields,
+  ...purchaseItemLineFields,
   work_order_id: z.number().int().positive(), work_order_version: z.number().int().positive(),
   work_order_status: z.enum(RMWorkOrderStatus), work_order_quantity: z.number().nonnegative(),
   // True when the unit of the Work Order is DIRILIS or the Work Order is legacy (BR28, BR30): "Tambah ke PO" is allowed.
@@ -135,8 +135,8 @@ export type RequestPurchaseRmCandidateCorrectionDeleteDTO = z.input<typeof Reque
 export const ResponsePurchaseRmCandidateCorrectionDeleteSchema = z.object({ message: z.string() });
 export type ResponsePurchaseRmCandidateCorrectionDeleteDTO = z.infer<typeof ResponsePurchaseRmCandidateCorrectionDeleteSchema>;
 export const ResponsePurchaseRmSupplierCompareSchema = z.object({
-  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
-  ...candidateItemFields,
+  ...candidateRmFields,
+  ...purchaseItemLineFields,
   suppliers: z.array(z.object({
     supplier_slug: z.string(), supplier_code: z.string(), supplier_name: z.string(), currency: z.enum(SupplierCurrency),
     unit_price: z.number(), min_buy: z.number().nullable(), lead_time: z.number().nullable(), is_preferred: z.boolean(),

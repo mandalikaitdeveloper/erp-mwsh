@@ -798,6 +798,20 @@ describe("S4-1: item identity on tracking rows", () => {
     expect(ResponsePurchaseTrackingProductionItemSchema.safeParse({ ...row, ...itemFields, item_unit_ratio: { n: "0", d: "1" } }).success).toBe(false);
   });
 
+  test("T33 (AC19, BR26, N8): each row parses the item fields without rm, rm_code, rm_name, paired_fg", () => {
+    const { rm: _trackingRm, ...trackingItemNoRm } = trackingItem;
+    const { rm_code: _code, rm_name: _name, ...shipmentItemNoRm } = shipmentItem;
+    expect(ResponsePurchaseTrackingItemSchema.parse({ ...trackingItemNoRm, ...itemFields })).toMatchObject(itemFields);
+    expect(ResponsePurchaseTrackingShipmentItemSchema.parse({ ...shipmentItemNoRm, ...itemFields })).toMatchObject(itemFields);
+    const production = {
+      po: { slug: "po-1", po_number: "PO-1", po_date: "2027-03-01", category: "IMPORT", supplier: { slug: "sup-1", name: "Supplier A" } },
+      po_item_slug: "poi-1", unit: "ROLL", net_ordered_qty: 3, shipped_qty: 0, outstanding_qty: -3,
+      production: null, timeline_status: null, days_left: null, can_edit_production: true,
+    };
+    expect(ResponsePurchaseTrackingProductionItemSchema.parse({ ...production, ...itemFields })).toMatchObject(itemFields);
+    expect(ResponsePurchaseTrackingShipmentItemSchema.safeParse({ ...shipmentItemNoRm, ...itemFields, item_unit_ratio: { n: "2", d: "x" } }).success).toBe(false);
+  });
+
   test("names the BR22 error code QC_ITEM_FLOW_PENDING", () => {
     expect(PURCHASE_TRACKING_ERROR_CODE.QC_ITEM_FLOW_PENDING).toBe("QC_ITEM_FLOW_PENDING");
   });

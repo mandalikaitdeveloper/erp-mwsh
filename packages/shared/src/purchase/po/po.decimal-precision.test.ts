@@ -26,10 +26,10 @@ describe("Purchase and forecast decimal rules accept large valid values (#144)",
   });
   test("approval correction quantity and charge amount", () => {
     for (const value of LARGE_VALID) {
-      expect(PurchaseOrderCorrectionInputSchema.safeParse({ scope: "PO_ITEM", rm_slug: "rm-a", field: "ordered_qty", suggested_value: value }).success).toBe(true);
+      expect(PurchaseOrderCorrectionInputSchema.safeParse({ scope: "PO_ITEM", po_item_slug: "poi-a", field: "ordered_qty", suggested_value: value }).success).toBe(true);
       expect(PurchaseOrderCorrectionInputSchema.safeParse({ scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: value }).success).toBe(true);
     }
-    expect(PurchaseOrderCorrectionInputSchema.safeParse({ scope: "PO_ITEM", rm_slug: "rm-a", field: "ordered_qty", suggested_value: 1.005 }).success).toBe(false);
+    expect(PurchaseOrderCorrectionInputSchema.safeParse({ scope: "PO_ITEM", po_item_slug: "poi-a", field: "ordered_qty", suggested_value: 1.005 }).success).toBe(false);
   });
   test("forecast final_forecast", () => {
     for (const value of LARGE_VALID) expect(RequestForecastSchema.safeParse({ final_forecast: value }).success).toBe(true);

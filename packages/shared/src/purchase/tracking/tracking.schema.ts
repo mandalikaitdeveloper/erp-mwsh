@@ -15,7 +15,7 @@ import {
   StockReasonSchema,
   StockSlugSchema,
 } from "../../inventory/stock-condition/stock-condition.schema.js";
-import { PurchaseItemRefSchema, PurchaseRatioTextSchema, PurchaseUnitRefSchema } from "../po/item-options.schema.js";
+import { purchaseItemIdentityFields } from "../po/item-options.schema.js";
 
 // Purchase Order Tracking wire contract (docs/modules/purchase/tracking/api.md).
 // Base path /api/app/purchase/tracking. Requests use YYYY-MM-DD calendar dates; responses carry dates through zDate.
@@ -312,25 +312,24 @@ export const ResponsePurchaseTrackingProductionSchema = z.object({
 });
 export type ResponsePurchaseTrackingProductionDTO = z.infer<typeof ResponsePurchaseTrackingProductionSchema>;
 
-// S4-1 (BR6, BR8, BR9, BR18), additive (L212): the item identity of an item line. `unit` stays the line unit name and
-// `rm` carries the item (api.md); unit_id is the line unit id, item_unit_ratio the frozen line factor.
+// S4-1 (BR6, BR8, BR9, BR18, AC19), additive (L212): the item field set of an item line. `unit` stays the line unit
+// name; unit_id is the line unit id.
 const trackingItemLineFields = {
-  item: PurchaseItemRefSchema.optional(),
+  ...purchaseItemIdentityFields,
   unit_id: z.number().int().positive().optional(),
-  item_unit_ratio: PurchaseRatioTextSchema.optional(),
-  item_unit: PurchaseUnitRefSchema.optional(),
-  item_unit_qty: z.number().nonnegative().optional(),
 };
 
 export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   po_item_slug: z.string(),
-  rm_code: z.string().nullable(),
-  rm_name: z.string(),
+  // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
+  rm_code: z.string().nullable().optional(),
+  // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
+  rm_name: z.string().optional(),
   unit: z.string().nullable(),
   quantity: z.number().positive(),
   // Additive: the room the Tandai Tiba dialog offers for this PO item (receipt flow BR5).
   arrival_room_qty: z.number().nonnegative().optional(),
-  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
+  // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
   // Additive (single form): the destination of this item; null when the shipment destination applies.
   destination: z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema }).nullable().optional(),
@@ -487,7 +486,8 @@ export type ResponsePurchaseTrackingListDTO = z.infer<typeof ResponsePurchaseTra
 
 export const ResponsePurchaseTrackingItemSchema = z.object({
   slug: z.string(),
-  rm: z.object({ slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable() }),
+  // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
+  rm: z.object({ slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable() }).optional(),
   unit: z.string().nullable(),
   ordered_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
@@ -504,7 +504,7 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   // Shippable quantity (BR31): arrival room minus the other shipments that have not arrived.
   shippable_qty: z.number().nonnegative(),
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
-  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
+  // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
   // S4-1: quantities are in the line unit; item_unit_qty is net_ordered_qty in the item unit.
   ...trackingItemLineFields,
@@ -533,7 +533,8 @@ export const ResponsePurchaseTrackingProductionItemSchema = z.object({
     supplier: z.object({ slug: z.string(), name: z.string() }),
   }),
   po_item_slug: z.string(),
-  rm: z.object({ code: z.string().nullable(), name: z.string() }),
+  // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
+  rm: z.object({ code: z.string().nullable(), name: z.string() }).optional(),
   unit: z.string().nullable(),
   net_ordered_qty: z.number().nonnegative(),
   shipped_qty: z.number().nonnegative(),

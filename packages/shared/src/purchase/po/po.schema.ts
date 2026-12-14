@@ -23,7 +23,7 @@ import {
 import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document/term-document.schema.js";
 import { ResponsePurchaseRejectFollowupSchema } from "./reject-followup/reject-followup.schema.js";
 import { PurchaseItemQuantitiesSchema } from "./item-quantities.schema.js";
-import { PurchaseItemRefSchema, PurchaseRatioTextSchema, PurchaseUnitRefSchema } from "./item-options.schema.js";
+import { purchaseItemLineFields } from "./item-options.schema.js";
 export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
   .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
@@ -317,7 +317,6 @@ export type QueryPurchaseOrderApprovalDTO = z.infer<typeof QueryPurchaseOrderApp
 
 export const ParamPurchaseOrderSchema = z.object({
   slug: z.string().trim().min(1).max(255),
-  rm_slug: z.string().trim().min(1).max(255).optional(),
 });
 export type ParamPurchaseOrderDTO = z.infer<typeof ParamPurchaseOrderSchema>;
 
@@ -390,6 +389,7 @@ export type PurchaseOrderPaymentSummaryResponseDTO = z.infer<typeof PurchaseOrde
 
 const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
+  // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
   rm: z.object({
     slug: z.string(),
     code: z.string().nullable(),
@@ -397,7 +397,12 @@ const PurchaseOrderItemResponseSchema = z.object({
     uom: z.string().nullable(),
     // Additive: the paired FG (Kertas Tester); the editor offers FG warehouses when every item has one.
     paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
-  }),
+  }).optional(),
+  // S4-1 (BR6, BR8, BR18, AC19): the item, the line unit (the unit of ordered_qty, cancelled_qty, manual_qty,
+  // unit_price, and line_total), the frozen line ratio, the item unit, and ordered_qty in the item unit.
+  ...purchaseItemLineFields,
+  // True after the first shipment or receipt of the line: an amend cannot change the unit (BR24). UX only.
+  unit_locked: z.boolean().optional(),
   ordered_qty: z.number().positive(),
   net_received_qty: z.number().nonnegative(),
   missing_qty: z.number().nonnegative(),
@@ -426,21 +431,6 @@ const PurchaseOrderItemResponseSchema = z.object({
   ),
   qc: PurchaseOrderQCSummarySchema.optional(),
 }).strict();
-// S4-1: the item identity of one PO line (`ResponsePurchaseOrderSchema.item_lines`).
-export const PurchaseOrderItemLineSchema = z.object({
-  item: PurchaseItemRefSchema,
-  // The line unit (BR6): the unit of ordered_qty, cancelled_qty, manual_qty, unit_price, and line_total.
-  unit: PurchaseUnitRefSchema,
-  // The frozen line factor (BR8): the exact item-unit quantity of 1 line unit.
-  item_unit_ratio: PurchaseRatioTextSchema,
-  item_unit: PurchaseUnitRefSchema,
-  // ordered_qty in the item unit (ordered_qty × n ÷ d); whole for an FG item, at most 2 decimals for an RM item (BR15).
-  item_unit_qty: z.number().nonnegative(),
-  // True after the first shipment or receipt of the line: an amend cannot change the unit (BR24). UX only.
-  unit_locked: z.boolean(),
-}).strict();
-export type PurchaseOrderItemLineDTO = z.infer<typeof PurchaseOrderItemLineSchema>;
-
 export const PurchaseOrderChargeResponseSchema = z.object({
   slug: z.string(), label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
   percent_value: z.number().nullable(), amount: z.number(), amount_idr: z.number(),
@@ -482,7 +472,17 @@ export const PurchaseOrderAmendAuditSchema = z.object({
   exchange_rate: z.number().positive().optional(),
   exchange_rate_history_id: z.string().nullable().optional(),
   // ordered_qty: present on both sides when the amend changed the line quantity (hotfix 2026-11-04).
-  items: z.array(z.object({ item_slug: z.string(), rm_name: z.string(), unit_price: z.number().nonnegative(), ordered_qty: z.number().positive().optional() }).strict()).optional(),
+  // S4-1 (BR18): an item line names the SKU, the item name, and the line unit.
+  items: z.array(z.object({
+    item_slug: z.string(),
+    // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
+    rm_name: z.string().optional(),
+    sku: z.string().optional(),
+    item_name: z.string().optional(),
+    unit_name: z.string().optional(),
+    unit_price: z.number().nonnegative(),
+    ordered_qty: z.number().positive().optional(),
+  }).strict()).optional(),
   charges: z.array(z.object({
     label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
     percent_value: z.number().nullable(), amount: z.number().nonnegative(),
@@ -715,11 +715,6 @@ export const ResponsePurchaseOrderSchema = z.object({
   // stored before the release do not carry it. The number prefix and its format; null when a FRAGRANCE
   // PO has no fragrance prefix on this deployment (BR8). UX only; the server builds the number.
   number_series: PurchaseOrderNumberSeriesSchema.nullable().optional(),
-  // S4-1 (BR6, BR8, BR18, BR24; ARC decision Q1), detail-only, additive: the item identity of each line, keyed by
-  // the PO line slug. It sits beside `items` because the line object of the frozen compat schemas is strict. The line
-  // `rm` object carries the item for those schemas: slug = item id, code = SKU, name = item name, uom = line unit name.
-  // Optional until the BE task fills it (L212); null on a list row.
-  item_lines: z.record(z.string(), PurchaseOrderItemLineSchema).nullable().optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema
@@ -759,12 +754,15 @@ export const ResponsePurchaseOrderLineSchema = z.object({
   }).strict(),
   line: z.object({
     slug: z.string(),
+    // Deprecated (S4-1 BR18): removed in plan T34; the API sends none on item lines.
     rm: z.object({
       slug: z.string(),
       code: z.string().nullable(),
       name: z.string(),
       uom: z.string().nullable(),
-    }).strict(),
+    }).strict().optional(),
+    // S4-1 (BR18, AC19): the item fields of the PO detail line, without the detail-only unit_locked.
+    ...purchaseItemLineFields,
     ordered_qty: z.number().positive(),
     net_received_qty: z.number().nonnegative(),
     missing_qty: z.number().nonnegative(),

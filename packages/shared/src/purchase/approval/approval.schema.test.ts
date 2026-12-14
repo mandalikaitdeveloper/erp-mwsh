@@ -28,7 +28,7 @@ describe("Purchase approval shared contract", () => {
       expected_version: 2,
       idempotency_key,
       reason: "Perbaiki kuantitas item",
-      corrections: [{ scope: "PO_ITEM", rm_slug: "rm-1", field: "ordered_qty", suggested_value: 12, reason: "Sesuaikan forecast" }],
+      corrections: [{ scope: "PO_ITEM", po_item_slug: "poi-1", field: "ordered_qty", suggested_value: 12, reason: "Sesuaikan forecast" }],
     }).success).toBe(true);
   });
 
@@ -89,8 +89,8 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
     const parsed = RequestPurchaseOrderCorrectionSchema.safeParse({
       ...base,
       corrections: [
-        { scope: "PO_ITEM", rm_slug: "rm-ethanol", field: "ordered_qty", suggested_value: 80 },
-        { scope: "PO_ITEM", rm_slug: "rm-ethanol", field: "unit_price", suggested_value: 2.3, reason: "harga nego" },
+        { scope: "PO_ITEM", po_item_slug: "poi-ethanol", field: "ordered_qty", suggested_value: 80 },
+        { scope: "PO_ITEM", po_item_slug: "poi-ethanol", field: "unit_price", suggested_value: 2.3, reason: "harga nego" },
         { scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total", suggested_value: 50 },
         { scope: "PAYMENT_TERM", sort_order: 1, field: "due_date", suggested_value: "2026-12-01" },
         { scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 90 },
@@ -103,9 +103,9 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
   test("anchored rows reject client previous_value, target_id and wrong field types", () => {
     const accepts = (correction: Record<string, string | number>) =>
       RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: [correction] }).success;
-    expect(accepts({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 1, previous_value: 2 })).toBe(false);
-    expect(accepts({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 1, target_id: "uuid" })).toBe(false);
-    expect(accepts({ scope: "PO_ITEM", rm_slug: "x", field: "due_date", suggested_value: 1 })).toBe(false);
+    expect(accepts({ scope: "PO_ITEM", po_item_slug: "x", field: "ordered_qty", suggested_value: 1, previous_value: 2 })).toBe(false);
+    expect(accepts({ scope: "PO_ITEM", po_item_slug: "x", field: "ordered_qty", suggested_value: 1, target_id: "uuid" })).toBe(false);
+    expect(accepts({ scope: "PO_ITEM", po_item_slug: "x", field: "due_date", suggested_value: 1 })).toBe(false);
   });
 
   test("legacy row shape and header scope are rejected", () => {
@@ -117,7 +117,7 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
   test("reason-only stays valid; 100 corrections pass and 101 are rejected", () => {
     expect(RequestPurchaseOrderCorrectionSchema.safeParse(base).success).toBe(true);
     // 101 distinct anchors, so only the max(100) rule can fail.
-    const many = Array.from({ length: 101 }, (_, i) => ({ scope: "PO_ITEM", rm_slug: `rm-${i}`, field: "ordered_qty", suggested_value: 1 }));
+    const many = Array.from({ length: 101 }, (_, i) => ({ scope: "PO_ITEM", po_item_slug: `poi-${i}`, field: "ordered_qty", suggested_value: 1 }));
     expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: many.slice(0, 100) }).success).toBe(true);
     expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: many }).success).toBe(false);
   });
@@ -125,11 +125,11 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
   test("enforces precision and ranges", () => {
     const one = (correction: Record<string, string | number>) =>
       RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, corrections: [correction] }).success;
-    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 0 })).toBe(false);
-    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "ordered_qty", suggested_value: 1.234 })).toBe(false);
-    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0 })).toBe(true);
-    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0.0035 })).toBe(true);
-    expect(one({ scope: "PO_ITEM", rm_slug: "x", field: "unit_price", suggested_value: 0.00001 })).toBe(false);
+    expect(one({ scope: "PO_ITEM", po_item_slug: "x", field: "ordered_qty", suggested_value: 0 })).toBe(false);
+    expect(one({ scope: "PO_ITEM", po_item_slug: "x", field: "ordered_qty", suggested_value: 1.234 })).toBe(false);
+    expect(one({ scope: "PO_ITEM", po_item_slug: "x", field: "unit_price", suggested_value: 0 })).toBe(true);
+    expect(one({ scope: "PO_ITEM", po_item_slug: "x", field: "unit_price", suggested_value: 0.0035 })).toBe(true);
+    expect(one({ scope: "PO_ITEM", po_item_slug: "x", field: "unit_price", suggested_value: 0.00001 })).toBe(false);
     expect(one({ scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 1.234 })).toBe(false);
     expect(one({ scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total", suggested_value: 100.5 })).toBe(false);
     expect(one({ scope: "PAYMENT_TERM", sort_order: -1, field: "percent_of_total", suggested_value: 10 })).toBe(false);
@@ -141,8 +141,8 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
     const parsed = RequestPurchaseOrderCorrectionSchema.safeParse({
       ...base,
       corrections: [
-        { scope: "PO_ITEM", rm_slug: "rm-a", field: "ordered_qty", suggested_value: 2 },
-        { scope: "PO_ITEM", rm_slug: "rm-a", field: "ordered_qty", suggested_value: 3 },
+        { scope: "PO_ITEM", po_item_slug: "poi-a", field: "ordered_qty", suggested_value: 2 },
+        { scope: "PO_ITEM", po_item_slug: "poi-a", field: "ordered_qty", suggested_value: 3 },
       ],
     });
     expect(parsed.success).toBe(false);
@@ -241,10 +241,12 @@ describe("S4-1: PO_ITEM correction on an item line (BR7, BR21)", () => {
     expect(correct([{ scope: "PO_ITEM", po_item_slug: "poi-1", field: "ordered_qty", suggested_value: 3 }]).success).toBe(true);
   });
 
-  test("needs exactly one of rm_slug and po_item_slug", () => {
+  test("T33: needs po_item_slug and refuses rm_slug (BR21)", () => {
     const both = correct([{ scope: "PO_ITEM", rm_slug: "rm-1", po_item_slug: "poi-1", field: "ordered_qty", suggested_value: 3 }]);
+    const rmOnly = correct([{ scope: "PO_ITEM", rm_slug: "rm-1", field: "ordered_qty", suggested_value: 3 }]);
     const none = correct([{ scope: "PO_ITEM", field: "ordered_qty", suggested_value: 3 }]);
     expect(both.success).toBe(false);
+    expect(rmOnly.success).toBe(false);
     expect(none.success).toBe(false);
     expect(none.error?.issues.map((issue) => issue.message)).toContain("Baris PO wajib dipilih");
   });
@@ -270,5 +272,22 @@ describe("S4-1: PO_ITEM correction on an item line (BR7, BR21)", () => {
     expect(ResponsePurchaseApprovalCorrectionSchema.parse({ ...row, anchor_po_item_slug: "poi-1" }).anchor_po_item_slug).toBe("poi-1");
     expect(ResponsePurchaseApprovalCorrectionSchema.safeParse({ ...row, anchor_po_item_slug: null }).success).toBe(true);
     expect(ResponsePurchaseApprovalCorrectionSchema.safeParse(row).success).toBe(true);
+  });
+
+  test("T33: the correction row carries the item fields without anchor_rm_slug and refuses a broken ratio (AC19)", () => {
+    const itemFields = {
+      item: { id: "5f0c2a8e-3b1d-4c6a-9e7f-2a1b3c4d5e6f", sku: "SHR-10", name: "Shrink 10", type: "RM" },
+      unit: { id: 2, name: "ROLL" },
+      item_unit_ratio: { n: "500", d: "1" },
+      item_unit: { id: 1, name: "PCS" },
+      item_unit_qty: 1_500,
+    };
+    const row = {
+      id: "c1", scope: "PO_ITEM", field: "ordered_qty", anchor_po_item_slug: "poi-1", anchor_sort_order: null, anchor_label: "SHR-10",
+      previous_value: 1, suggested_value: 2, reason: null, status: "OPEN", outcome: null, outcome_value: null, is_legacy: false,
+      addressed_at: null, created_at: new Date(), ...itemFields,
+    };
+    expect(ResponsePurchaseApprovalCorrectionSchema.parse(row)).toMatchObject(itemFields);
+    expect(ResponsePurchaseApprovalCorrectionSchema.safeParse({ ...row, item_unit_ratio: { n: "500", d: "0" } }).success).toBe(false);
   });
 });

@@ -22,6 +22,24 @@ export const PurchaseItemRefSchema = z.object({
 }).strict();
 export type PurchaseItemRefDTO = z.infer<typeof PurchaseItemRefSchema>;
 
+// S4-1 (BR18, AC19): the item field set of every purchase line row (PO line, PO line list row, candidate row,
+// approval correction, tracking item, shipment item, Delivery production row). Optional in the transition contract
+// (plan T33, L212); plan T34 makes them required.
+export const purchaseItemIdentityFields = {
+  item: PurchaseItemRefSchema.optional(),
+  // The frozen line factor (BR8): the exact item-unit quantity of 1 line unit.
+  item_unit_ratio: PurchaseRatioTextSchema.optional(),
+  item_unit: PurchaseUnitRefSchema.optional(),
+  // The row quantity in the item unit (quantity × n ÷ d); whole for an FG item, at most 2 decimals for an RM item (BR15).
+  item_unit_qty: z.number().nonnegative().optional(),
+};
+// The line unit (BR6) as an object. A row whose `unit` is already the line unit name (tracking rows) uses
+// `purchaseItemIdentityFields` with `unit_id` instead.
+export const purchaseItemLineFields = {
+  ...purchaseItemIdentityFields,
+  unit: PurchaseUnitRefSchema.optional(),
+};
+
 // GET /api/app/purchase/po/item-options: the item picker of the PO line editor and the item filter (BR1, BR6, BR12).
 export const QueryPurchaseOrderItemOptionsSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255),
