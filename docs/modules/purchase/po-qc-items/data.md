@@ -5,10 +5,10 @@ Pattern: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md); pr
 
 Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2 planned (plan after S4-1 merges). Migrations:
 
-- **S4-1** `20261214130000_po_qc_item_key` (implemented): the item key and the line unit on the PO line, the item key on the QC chain, and the
+- **S4-1** `20261214140000_po_qc_item_key` (implemented): the item key and the line unit on the PO line, the item key on the QC chain, and the
   removal of the integration purchase order scopes from stored API keys. Additive for the key chain: no table is
   created, renamed, or dropped, and no PO or QC row is inserted, updated, or deleted.
-- **S4-1** `20261214130100_po_line_sku_snapshot_length` (implemented): `rm_code_snapshot` VARCHAR(50) → VARCHAR(100)
+- **S4-1** `20261214140100_po_line_sku_snapshot_length` (implemented): `rm_code_snapshot` VARCHAR(50) → VARCHAR(100)
   (plan N10, Field meaning below).
 - **S4-2** `purchase_receipt_item_stock_link` (planned): the link from a receipt row to an item stock movement.
 
@@ -63,7 +63,7 @@ can change (`plan_purchase`), so the service owns it.
 | `purchase_order_items.item_unit_ratio_n`, `item_unit_ratio_d` | The exact item-unit quantity of 1 line unit as a reduced fraction n/d (`Ratio` of `packages/shared/src/lib/unit-ratio.ts`), computed by unit conversion BR5 from the levels as entered (BR2). Written at line insert and at an amend or draft save that changes the line unit; never recomputed otherwise, also not when an editor later changes the conversion (unit conversion BR9 applies to new lines only; design Q2). 1/1 when the line unit is the item unit. Called "the line factor" in the other files |
 | `ordered_qty`, `cancelled_qty`, `manual_qty`, `unit_price`, `line_total` | In the line unit (BR6) |
 | Item-unit quantity | `qty × n / d`, computed exactly with `Ratio`, not stored. It must be whole for FG items and have at most 2 decimals for RM items (BR15); no rounding step exists. Example: `5000 KG = 150 PACK` gives 100/3 KG per PACK; 1 PACK = 33.333… KG is refused; 3 PACK = 100 KG passes |
-| `rm_code_snapshot`, `rm_name_snapshot`, `rm_uom_snapshot` | Column names stay (T5). An item line stores the SKU, the item name, and the line unit name. `rm_code_snapshot` widens from VARCHAR(50) to VARCHAR(100), the length of `items.sku` (migration `20261214130100_po_line_sku_snapshot_length`, 2026-12-14, implemented) |
+| `rm_code_snapshot`, `rm_name_snapshot`, `rm_uom_snapshot` | Column names stay (T5). An item line stores the SKU, the item name, and the line unit name. `rm_code_snapshot` widens from VARCHAR(50) to VARCHAR(100), the length of `items.sku` (migration `20261214140100_po_line_sku_snapshot_length`, 2026-12-14, implemented) |
 | QC quantities (`qc_incoming_items`, `qc_lots`, receipt rows, counts, corrections, issue rows) | In the line unit of their PO line (BR9). Postings multiply by the line ratio |
 | `qc_incoming_items.destination_kind` | Unchanged meaning: the kind of the destination Warehouse. An FG item line may have `FG` (BR13); an RM item line always `RM` |
 
