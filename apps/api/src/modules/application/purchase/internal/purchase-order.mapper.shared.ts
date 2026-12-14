@@ -29,11 +29,17 @@ export type WorkOrderAllocationPayload = {
 
 export type PurchaseOrderItemPayload = {
     slug: string;
-    rm_slug: string;
-    rm_code: string | null;
-    rm_name: string;
-    rm_uom: string | null;
-    rm_paired_fg: { code: string; name: string } | null;
+    // S4-1 (BR18): an item line carries the item fields and no RM field; an old row carries the RM fields.
+    rm_slug?: string;
+    rm_code?: string | null;
+    rm_name?: string;
+    rm_uom?: string | null;
+    rm_paired_fg?: { code: string; name: string } | null;
+    item?: { id: string; sku: string; name: string; type: "FG" | "RM" };
+    unit?: { id: number; name: string };
+    item_unit_ratio?: { n: string; d: string };
+    item_unit?: { id: number; name: string };
+    item_unit_qty?: Prisma.Decimal;
     ordered_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     manual_qty: Prisma.Decimal;
@@ -242,13 +248,26 @@ export function mapPurchaseOrderDetail(
         updated_at: payload.po.updated_at,
         items: payload.items.map((item) => ({
             slug: item.slug,
-            rm: {
-                slug: item.rm_slug,
-                code: item.rm_code,
-                name: item.rm_name,
-                uom: item.rm_uom,
-                paired_fg: item.rm_paired_fg,
-            },
+            ...(item.rm_slug === undefined
+                ? {}
+                : {
+                    rm: {
+                        slug: item.rm_slug,
+                        code: item.rm_code ?? null,
+                        name: item.rm_name ?? "",
+                        uom: item.rm_uom ?? null,
+                        paired_fg: item.rm_paired_fg ?? null,
+                    },
+                }),
+            ...(item.item === undefined
+                ? {}
+                : {
+                    item: item.item,
+                    unit: item.unit,
+                    item_unit_ratio: item.item_unit_ratio,
+                    item_unit: item.item_unit,
+                    item_unit_qty: item.item_unit_qty === undefined ? undefined : toNumber(item.item_unit_qty),
+                }),
             ordered_qty: toNumber(item.ordered_qty),
             net_received_qty: toNumber(item.net_received_qty),
             missing_qty: toNumber(item.missing_qty),
