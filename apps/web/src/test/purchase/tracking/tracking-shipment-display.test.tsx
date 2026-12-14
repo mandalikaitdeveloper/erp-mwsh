@@ -24,7 +24,7 @@ describe("TrackingShipmentCard items", () => {
     test("shows the item name, the line unit, and the equivalent in the item unit from the server value", () => {
         render(<TrackingShipmentCard shipment={boxShipment} canWrite canOpenIncoming={false} onOpenShipment={vi.fn()} />);
         const line = screen.getByText(/Bahan A × 3 BOX/);
-        expect(line.textContent).toBe("RM-ABahan A × 3 BOX (= 1.500 PCS)");
+        expect(line.textContent).toBe("RM-A Bahan A × 3 BOX (= 1.500 PCS)");
         expect(within(line).getByText("RM-A")).toBeDefined();
     });
 
@@ -41,6 +41,6 @@ describe("TrackingShipmentSummary items", () => {
         render(<TrackingShipmentSummary shipment={boxShipment} items={items} />);
         const table = screen.getByRole("region", { name: "Item pengiriman" });
         const cells = within(table).getAllByRole("cell").map((cell) => cell.textContent);
-        expect(cells).toEqual(["Bahan ARM-A", "3= 1.500 PCS", "BOX", "60"]);
+        expect(cells).toEqual(["Bahan A RM-A", "3 = 1.500 PCS", "BOX", "60"]);
     });
 });

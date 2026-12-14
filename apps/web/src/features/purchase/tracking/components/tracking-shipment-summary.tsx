@@ -48,11 +48,12 @@ export function TrackingShipmentSummary({ shipment, items }: TrackingShipmentSum
                             return (
                                 <TableRow key={entry.po_item_slug}>
                                     <TableCell className="whitespace-normal">
-                                        <span className="text-sm font-bold break-words">{trackingItemName(entry)}</span>
+                                        <span className="text-sm font-bold break-words">{trackingItemName(entry)}</span>{entry.item ? " " : null}
                                         {entry.item && <span className="block font-mono text-[11px] text-muted-foreground break-words">{trackingItemSku(entry)}</span>}
                                     </TableCell>
                                     <TableCell className="tabular-nums">
                                         {formatQuantity(entry.quantity)}
+                                        {trackingItemEquivalent(entry) !== null && " "}
                                         {trackingItemEquivalent(entry) !== null && <span className="block text-[11px] text-muted-foreground">{trackingItemEquivalent(entry)}</span>}
                                     </TableCell>
                                     <TableCell className="text-sm">{entry.unit ?? "—"}</TableCell>
