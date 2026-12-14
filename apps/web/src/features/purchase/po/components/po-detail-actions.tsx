@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
     Ban,
     Calculator,
-    CalendarClock,
     MoreHorizontal,
     Printer,
     Send,
@@ -97,12 +96,11 @@ export function PurchaseOrderDetailActions({
     const showAmend = isOrderedOrPartiallyReceived && canAmend && (attemptKind === null || attemptKind === "amend");
 
     const showMorePrint = !showPrimaryPrint;
-    const showMoreCharges = isDraft && canEdit;
-    const showMoreTerms = isDraft && canEdit;
+    const showMoreFinancials = isDraft && canEdit;
     const showMoreCancel = !isDraft && canOrder && (po.items ?? []).some((item) => item.open_qty > 0);
     const showMoreDelete = isDraft && canDelete;
 
-    const hasMore = showMorePrint || showMoreCharges || showMoreTerms || showMoreCancel || showMoreDelete;
+    const hasMore = showMorePrint || showMoreFinancials || showMoreCancel || showMoreDelete;
 
     return (
         <div className="flex flex-wrap items-center gap-2 md:justify-end">
@@ -167,16 +165,10 @@ export function PurchaseOrderDetailActions({
                                 Cetak PDF
                             </DropdownMenuItem>
                         )}
-                        {showMoreCharges && (
+                        {showMoreFinancials && (
                             <DropdownMenuItem onSelect={() => onOpenEditor("charges")}>
                                 <Calculator className="mr-2 size-4" />
-                                Kelola Biaya
-                            </DropdownMenuItem>
-                        )}
-                        {showMoreTerms && (
-                            <DropdownMenuItem onSelect={() => onOpenEditor("terms")}>
-                                <CalendarClock className="mr-2 size-4" />
-                                Kelola Termin
+                                Kelola Biaya dan Termin
                             </DropdownMenuItem>
                         )}
                         {showMoreCancel && (

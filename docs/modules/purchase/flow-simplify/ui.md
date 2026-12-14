@@ -146,7 +146,7 @@ Plan: [2026-12-14-purchase-po-draft-submit-form](../../../plans/2026-12-14-purch
 ```mermaid
 flowchart LR
   New["Formulir Draf PO (3 langkah)"] -->|Buat Draf| Detail["Detail PO (DRAFT)"]
-  Detail -->|Ubah Biaya dan Termin| Form["Form Biaya dan Termin"]
+  Detail -->|Kelola Biaya dan Termin| Form["Form Biaya dan Termin"]
   Form -->|Simpan| Detail
   Detail -->|Ajukan Persetujuan, biaya dan termin kosong| Form
   Form -->|Simpan dan Lanjut| Recap["Ringkasan pengajuan"]
@@ -164,12 +164,14 @@ A side sheet (`Sheet`, like the Amend drawer). It holds the switches "Tanpa biay
 
 | Element | Data and action | Endpoint | Permission | AC |
 |---|---|---|---|---|
-| Ubah Biaya dan Termin | Opens the sheet. On the card "Biaya dan Termin" of a `DRAFT` PO. Not shown for any other status. | none | Category PO write | AC8, AC12 |
+| Kelola Biaya dan Termin | Opens the sheet. A menu item "Aksi lainnya" of a `DRAFT` PO (one item, it replaces "Kelola Biaya" and "Kelola Termin"). The button "Lengkapi" of a financial gap in "Yang perlu dilengkapi sebelum terbit" opens it too. Not shown for any other status. | none | Category PO write | AC8, AC12 |
 | Simpan | Saves charges, terms, and flags. Closes the sheet. | PATCH /purchase/po/{slug}/financials | Category PO write | AC10 |
 | Simpan dan Lanjut | Shown when the sheet opened from "Ajukan Persetujuan". Saves, then opens the recap with the PO of the save response. A lost answer is checked by a refetch (BR8). | PATCH /purchase/po/{slug}/financials | Category PO write and order | AC4, AC5, AC6 |
 
 ### Ringkasan pengajuan (SubmitDialog)
 
 "Ajukan Persetujuan" first checks the draft. If charges, terms, and both flags are all unset, it opens the sheet in the "Simpan dan Lanjut" mode. Otherwise the recap opens at once. The recap adds a block "Biaya dan Termin": each charge, the VAT choice, each term with its amount and due date, and the supplier payable. With no terms, the block shows this warning: "Tanpa termin, pembayaran belum bisa dicatat. Tambahkan termin lewat Amend setelah PO disetujui." If the save passes and the submit fails, the dialog says that the submit failed and that the saved values stay.
+
+After a stale-version reload in the wizard, the saved charges, terms, and flags stay, and the review lists only what the buyer typed (BR10). A link with `step=charges` opens step 1 (BR11). A problem in charges or terms on the wizard summary shows as text, because no step owns it.
 
 Verification: unit tests per [plan](../../../plans/2026-12-14-purchase-po-draft-submit-form.md); live QA of the updated screens.

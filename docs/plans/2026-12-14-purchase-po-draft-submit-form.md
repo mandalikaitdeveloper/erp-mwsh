@@ -44,7 +44,9 @@ Modules: [purchase](../modules/purchase/README.md), [wo-single-approval](../modu
 | BR6 | The recap shows charges, VAT choice, terms, and the supplier payable. An empty terms list shows a warning: no payment can be recorded until terms are added by Amend. | L195; payment guard trigger |
 | BR7 | Terms that are given must total the supplier payable. The form shows the difference and blocks the save when it is not zero. | completeness.utils.ts:61 |
 | BR8 | `PATCH /financials` sets absolute values and has no idempotency key. A lost answer is handled by a refetch of the draft: if the draft version moved and its charges, terms, and flags equal the form, the save counts as done. Otherwise the form stays open with the refetched version, and a second save sends the same values. | review F1; po.service.ts replace/financials delete and recreate rows |
-| BR9 | A wizard save (PUT) of a draft that has charges, terms, or flags sends them again unchanged, for a manual draft and a WO draft. | review F3; po.service.ts replace uses `body.charges ?? []` |
+| BR9 | A wizard save (PUT) of a draft that has charges and terms sends them again unchanged, for a manual draft and a WO draft. A flag that the wizard did not change is left out, and the server keeps it (BR14). | review F3; po.service.ts replace uses `body.charges ?? []` |
+| BR10 | After a stale-version reload, the wizard keeps the saved charges, terms, and flags. The review lists only what the buyer typed, and "Pakai perubahan saya" never puts the old charges, terms, or flags back. The wizard cannot edit them, and another buyer may have saved them in the sheet. | found in T2: `diffDraftValues` compared every field |
+| BR11 | An old link with `step=charges` opens the first wizard step, not an error page. | T2: `validateSearch` of the draft routes |
 
 ### Acceptance criteria
 
@@ -63,8 +65,10 @@ Modules: [purchase](../modules/purchase/README.md), [wo-single-approval](../modu
 | AC11 | BR4 | Given the financials save succeeds and the submit fails, then the draft keeps the saved values, and the message says the submit failed. |
 | AC12 | BR5 | Given a buyer without the write permission of the category, then no form action shows. The server still refuses the call. |
 | AC13 | BR8 | Given the financials answer is lost, when the refetch shows a newer version with the form values, then the flow goes on to the recap with that version. When the refetch shows the old version, then the form stays open and the second save sends the same values with the refetched version. |
-| AC14 | BR9 | Given a manual draft and a WO draft that each have a charge, two terms, and the flag "Non-PPN", when the buyer changes a quantity in the wizard and saves, then the PUT body carries the same charge, terms, and flag. |
+| AC14 | BR9 | Given a manual draft and a WO draft that each have a charge, two terms, and the flag "Non-PPN", when the buyer changes a quantity in the wizard and saves, then the PUT body carries the same charge and terms, and omits the unchanged flag. |
 | AC15 | BR4 | Given a stale version, then the financials save and the submit each show the stale notice, reload the draft, and send nothing a second time on their own. |
+| AC16 | BR10 | Given another buyer saved a charge, a term, and "Non-PPN" (version 2), when this buyer types a note on version 1, saves, gets a stale notice, reloads, and picks "Pakai perubahan saya", then the review lists only the note, and the next PUT carries the saved charge and terms with version 2. |
+| AC17 | BR11 | Given the URL `/purchase/po/<slug>/edit?step=charges`, then the route accepts it and opens step 1. |
 
 ### Abuse cases
 
@@ -99,7 +103,7 @@ Modules: [purchase](../modules/purchase/README.md), [wo-single-approval](../modu
 - Order of work → build first, live QA of the updated parts after, then push and a draft PR to `main` (user).
 - A1 → confirmed (user): the form opens when charges, terms, and flags are all unset. If any one is set, the recap opens at once (AC7).
 - A2 → confirmed (user): a PO with empty terms may be submitted, with the warning of BR6.
-- ASSUMPTION A3: the edit action of BR5 sits on the "Biaya dan Termin" card of the draft detail.
+- A3 → changed in T2: the edit action of BR5 is the existing menu item of the draft detail, now one item "Kelola Biaya dan Termin" (it replaces the two items "Kelola Biaya" and "Kelola Termin"). The requirement list "Lengkapi" button opens the same sheet.
 - ASSUMPTION A4: the field "Catatan" moves to step 1 of the wizard, because `PATCH /financials` does not carry notes.
 
 ### Ready
@@ -121,8 +125,8 @@ Ready: 2026-12-14, mikaeladityan.99@gmail.com (SA)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | fe | FE | logic | `features/purchase/po/components/form/po-wizard-steps.ts`, new `features/purchase/po/po-financials.ts` (`needsFinancialsForm`, form schema, converter, lost-answer check), `po.service.ts` and `use.po.ts` (flags in the financials type), `po-incomplete.ts` | `frontend-api-client`, `frontend-testing` · FA01, FA02, FA05, FF05, FQ01 | `bun run --cwd apps/web test:logic -- src/test/purchase/po/po-wizard-steps.test.ts src/test/purchase/po/po-financials.test.ts src/test/purchase/po/po-form-wizard-payload.test.ts src/test/purchase/po/po.service.test.ts` (fails first: 3 steps, `needsFinancialsForm`, flags in the service body, PUT keeps charges, terms, and flags for a manual and a WO draft) | – |
-| T2 | fe | FE | ui | `components/form/po-editor.tsx` (step removed, Catatan to step 1), new `components/actions/financials-sheet.tsx`, `components/po-detail-actions.tsx`, `components/actions/submit-dialog.tsx`, `components/po-payment-terms-card.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms` · FS01, FS10, FS12, FF02, FF08, DS-F05, DS-M07, DS-B | `bun run --cwd apps/web test:ui -- src/test/purchase/po/components/po-editor.wizard.integration.test.tsx src/test/purchase/po/components/financials-sheet.test.tsx src/test/purchase/po/components/submit-dialog.financials.test.tsx src/test/purchase/po/components/po-detail-actions.financials.test.tsx` (fails first) | T1 |
+| T1 | fe | FE | logic | `features/purchase/po/components/form/po-wizard-steps.ts`, new `features/purchase/po/po-financials.ts` (`needsFinancialsForm`, form schema, converter, lost-answer check), `po.service.ts` and `use.po.ts` (flags in the financials type), `po-incomplete.ts` | `frontend-api-client`, `frontend-testing` · FA01, FA02, FA05, FF05, FQ01 | `bun run --cwd apps/web test:logic -- src/test/purchase/po/form/po-wizard-steps.test.ts src/test/purchase/po/form/po-financials.test.ts src/test/purchase/po/form/po-form-wizard-payload.test.ts src/test/purchase/po/po.service.test.ts src/test/purchase/po/routes.wizard.test.ts` (fails first: 3 steps, `needsFinancialsForm`, flags in the service body, PUT keeps charges, terms, and flags for a manual and a WO draft) | – |
+| T2 | fe | FE | ui | `components/form/po-editor.tsx` (step removed, Catatan to step 1), `components/form/use-stale-draft-reload.ts` (BR10), `components/form/po-wizard-summary.tsx`, `po-wizard-search.ts` (BR11), new `components/actions/financials-sheet.tsx` and `submit-financials-recap.tsx`, `components/po-detail.tsx`, `components/po-detail-actions.tsx`, `components/po-draft-requirements.tsx`, `components/actions/submit-dialog.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms` · FS01, FS10, FS12, FF02, FF08, DS-F05, DS-M07, DS-B | `bun run --cwd apps/web test:ui -- src/test/purchase/po/components/po-editor.wizard.integration.test.tsx src/test/purchase/po/components/financials-sheet.test.tsx src/test/purchase/po/components/po-detail.financials-flow.test.tsx src/test/purchase/po/components/po-wizard-summary.test.tsx` (fails first) | T1 |
 | T3 | fe | FE | docs | `docs/modules/purchase/flow-simplify/ui.md`, `docs/prd/README.md` | `module-documentation` | `bun run check:workflow` | T2 |
 
 Gates after T3: FE security review with evidence file, CODE review Codex `gpt-6-luna` medium, `frontend-verify`. Then live QA of the updated screens (user), then push and a draft PR to `main`.
@@ -144,3 +148,5 @@ Gates after T3: FE security review with evidence file, CODE review Codex `gpt-6-
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| review-PLAN | r1, r2 | codex:gpt-6-luna medium | dcc8a44eb, 1f4ce05fb | `codex exec -s read-only` | 0 | r1 REVISE (3 high, 2 medium, 1 low, all fixed), r2 APPROVED: [r1](../reviews/2026-12-14-purchase-po-draft-submit-form-plan-r1.md), [r2](../reviews/2026-12-14-purchase-po-draft-submit-form-plan-r2.md) |
+| task | T1 | claude:sonnet-5-5 | bf0e23130 → 98ddf84a6 | `test:logic` on the five T1 files | 1 → 0 | RED first: steps and financials files failed. The payload test (BR9, AC14) passed at once, as a guard of existing behavior |

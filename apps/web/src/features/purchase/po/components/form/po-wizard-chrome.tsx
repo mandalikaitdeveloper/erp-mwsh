@@ -4,7 +4,7 @@ import { WIZARD_STEPS, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 
 type PoWizardStepperProps = { step: PurchaseOrderWizardStep };
 
-/** The shared Stepper over the four wizard steps; the current step comes from the wizard state. */
+/** The shared Stepper over the three wizard steps; the current step comes from the wizard state. */
 export function PoWizardStepper({ step }: PoWizardStepperProps) {
     // `relative` makes this scroll area the containing block of the Stepper's sr-only labels (position: absolute). Without it they
     // sit against the page and widen the document on a narrow screen (QA Q3).

@@ -484,7 +484,12 @@ export function useFormPurchaseOrder() {
     });
     const updateFinancials = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: RequestPurchaseOrderFinancialsDTO }>({
         mutationFn: ({ slug, body }) => poService.updateDraftFinancials(slug, body),
-        onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
+        // The response is the new draft: the recap that follows reads its version from the cache, not from a later refetch (review F4).
+        onSuccess: (data, { slug }) => {
+            queryClient.setQueryData(purchasePoKeys.detail(slug), data);
+            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+            void invalidate();
+        },
     });
     const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number }>({
         mutationFn: ({ slug, expected_version }) => poService.deleteDraft(slug, { expected_version }),

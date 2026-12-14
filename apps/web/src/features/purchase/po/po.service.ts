@@ -169,7 +169,7 @@ export const updateDraftFinancials = (
     slug: string,
     body: RequestPurchaseOrderFinancialsDTO,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/financials`, { method: "PATCH", json: body })
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/financials`, { method: "PATCH", json: body, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 export const deleteDraft = (

@@ -43,6 +43,9 @@ export function wizardStepForPath(path: string): PurchaseOrderWizardStep {
 const HEADER_KEYS = new Set(["supplier", "expected_delivery_date", "exchange_rate"]);
 const FINANCIAL_KEYS = new Set(["payment_terms", "charges", "vat"]);
 
+/** A completeness key that the financials sheet answers (charges, terms, VAT choice), not a wizard step. */
+export const isFinancialIncompleteKey = (key: string): boolean => FINANCIAL_KEYS.has(key);
+
 /** The step that owns a server completeness key (AC27). A key the web does not know opens the summary, which lists all issues. */
 export function wizardStepForIncompleteKey(key: string): PurchaseOrderWizardStep {
     if (key === "items" || key.startsWith("items[")) return "material";

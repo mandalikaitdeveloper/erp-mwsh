@@ -867,21 +867,25 @@ describe("PurchaseOrderDetail hand-offs", () => {
         expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, search: { step: "supplier" } });
     });
 
-    test("Kelola Biaya opens the wizard at Biaya dan Termin", async () => {
+    test("Kelola Biaya dan Termin opens the financials sheet and leaves the wizard alone (BR5)", async () => {
         grantDraft();
         render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
         fireEvent.keyDown(screen.getByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Kelola Biaya" }));
-        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, search: { step: "charges" } }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Kelola Biaya dan Termin" }));
+        expect(await screen.findByRole("dialog", { name: "Biaya dan Termin" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeDefined();
+        expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    test("AC27: a draft names its unmet publication requirements, each linking to its wizard step", () => {
+    test("AC27: a draft names its unmet publication requirements; a wizard gap links to its step, a financial gap opens the sheet", async () => {
         grantDraft();
         render(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: ["expected_delivery_date", "payment_terms"] }} />, { wrapper });
         const region = screen.getByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" });
         expect(within(region).getByText("Tanggal kirim wajib diisi")).toBeDefined();
         expect(within(region).getByText("Termin pembayaran wajib diisi")).toBeDefined();
-        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit", "/purchase/po/$slug/edit"]);
+        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit"]);
+        fireEvent.click(within(region).getByRole("button", { name: "Lengkapi" }));
+        expect(await screen.findByRole("dialog", { name: "Biaya dan Termin" })).toBeDefined();
     });
 
     test("a complete draft has no requirements list; a reader without draft access sees the text but no link", () => {
