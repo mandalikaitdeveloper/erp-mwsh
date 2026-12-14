@@ -1,7 +1,7 @@
 # Plan: Supplier production in batches (partial production) on PO Tracking
 
 Branch: `feature/purchase-production-batch` (stacked on `feature/purchase-tracking-inline-production`) · Tier: Full · Module: `docs/modules/purchase/tracking/`
-Status: discovery (Ready stop pending). Design, contract, and tasks follow after Ready.
+Status: Ready 2026-12-14. Design and tasks follow.
 
 ## Discovery
 
@@ -110,5 +110,5 @@ Full list with `path:line`: `/tmp/purchase-production-batch/findings.md` (16 con
 
 ### Ready
 
-Pending. Next: the Ready stop, then `feature-design` (ARC: `data.md`, `api.md`, `flow.md`; SA: `ui.md`).
+Ready: 2026-12-14, user (assumptions A1 to A4 accepted). Next: `feature-design` (ARC: `data.md`, `api.md`, `flow.md`; SA: `ui.md`).
 Roster: inline, Codex gpt-6-luna medium as the reviewer, cap 5 (Full). Finish: stop before push. GitHub tracking: no.
