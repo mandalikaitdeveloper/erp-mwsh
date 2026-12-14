@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po (components/form, components/actions, p
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: all checklist items below checked on the committed diff. The scan result follows in the last line.
+Re-review: all checklist items below checked on the committed diff. `bun run check:security -- --base 0f476e92f --head HEAD` → `security-quality: PASS (38 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed: 3
