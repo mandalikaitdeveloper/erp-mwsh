@@ -1,7 +1,7 @@
 # Plan: Supplier production in batches (partial production) on PO Tracking
 
 Branch: `feature/purchase-production-batch` (stacked on `feature/purchase-tracking-inline-production`) · Tier: Full · Module: `docs/modules/purchase/tracking/`
-Status: Ready 2026-12-14. Design and tasks follow.
+Status: approved 2026-12-14 (start bundle: design and plan, mode 1, A5 confirmed, executors this session).
 
 ## Discovery
 
@@ -190,13 +190,13 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (full execution)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:sonnet-5.5`
 - Doc reviewer: `codex:gpt-6-luna medium`
-- Main executor: `PENDING`
-- Parallel executors: `be = PENDING; fe = PENDING`
+- Main executor: `claude:sonnet-5.5 (this session)`
+- Parallel executors: `be = claude:sonnet-5.5 (this session); fe = claude:sonnet-5.5 (this session)`
 - Code reviewer: `codex:gpt-6-luna medium`
 - Review cap: `5`
 - Finish: `stop before push`
