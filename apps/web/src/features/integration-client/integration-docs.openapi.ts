@@ -75,7 +75,7 @@ const DocumentSchema = z.object({
 export type DocField = { name: string; type: string; required: boolean; description?: string; enumValues?: string[] };
 export type DocParam = { name: string; in: "query" | "path"; type: string; required: boolean; description?: string; constraints: string };
 export type DocResponse = { status: string; description: string };
-// page = { items, next_cursor, server_time }; object = one record in data (a detail such as one purchase order).
+// page = { items, next_cursor, server_time }; object = one record in data (a detail such as one warehouse).
 export type DocResponseKind = "page" | "object";
 export type DocEndpoint = {
     method: "GET"; path: string; operationId: string; summary: string; tag: string;
@@ -133,6 +133,10 @@ const envelopeFieldsOf = (operation: z.infer<typeof OperationSchema>): DocField[
     return data ? fieldsOf(data).filter((field) => !PAGE_FIELDS.has(field.name)) : [];
 };
 
+// Removed in S4-1 BR19. The generated document still lists the purchase order paths until the backend
+// track regenerates it; the panel must not show them.
+const REMOVED_TAGS: readonly string[] = ["purchase-order"];
+
 export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
     const doc = DocumentSchema.parse(JSON.parse(raw));
     return {
@@ -141,7 +145,7 @@ export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
         description: doc.info.description,
         serverPath: doc.servers[0]!.url,
         bearerFormat: doc.components.securitySchemes.apiKey.bearerFormat,
-        endpoints: Object.entries(doc.paths).flatMap(([path, { get }]) => (get ? [{
+        endpoints: Object.entries(doc.paths).flatMap(([path, { get }]) => (get && !REMOVED_TAGS.includes(get.tags[0]!) ? [{
             method: "GET" as const,
             path,
             operationId: get.operationId,

@@ -6,7 +6,7 @@ import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ResponseIntegrationClientDTO } from "@erp/shared/integration/client/client.schema";
-import { INTEGRATION_CLIENT_STATUS_LABELS, INTEGRATION_SCOPE_LABELS } from "@/features/integration-client/integration-client.labels";
+import { INTEGRATION_CLIENT_STATUS_LABELS, scopePillLabel } from "@/features/integration-client/integration-client.labels";
 
 export const pill = "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest";
 
@@ -38,7 +38,7 @@ export const IntegrationClientColumns = (): ColumnDef<ResponseIntegrationClientD
         cell: ({ row }) => (
             <div className="flex flex-wrap gap-1">
                 {row.original.scopes.map((scope) => (
-                    <span key={scope} className={cn(pill, "border-info/25 bg-info/10 text-info")}>{INTEGRATION_SCOPE_LABELS[scope].label}</span>
+                    <span key={scope} className={cn(pill, "border-info/25 bg-info/10 text-info")}>{scopePillLabel(scope)}</span>
                 ))}
             </div>
         ),

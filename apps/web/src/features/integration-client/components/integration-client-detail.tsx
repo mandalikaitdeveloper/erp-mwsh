@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { cn } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { MAX_ACTIVE_INTEGRATION_KEYS } from "@erp/shared/integration/client/client.schema";
-import { INTEGRATION_CLIENT_STATUS_LABELS, INTEGRATION_SCOPE_LABELS } from "../integration-client.labels";
+import { INTEGRATION_CLIENT_STATUS_LABELS, scopePillLabel } from "../integration-client.labels";
 import { useActionIntegrationClient, useIntegrationClient } from "../use.integration-client";
 import { lastUsedLabel, pill } from "./table/columns";
 import { ApiKeyTable } from "./api-key-table";
@@ -70,7 +70,7 @@ export function IntegrationClientDetail({ code }: { code: string }) {
                     <div>
                         <p className="text-[11px] uppercase text-muted-foreground">Scope</p>
                         <div className="mt-1 flex flex-wrap gap-1">
-                            {client.scopes.map((scope) => <span key={scope} className={cn(pill, "border-info/25 bg-info/10 text-info")}>{INTEGRATION_SCOPE_LABELS[scope].label}</span>)}
+                            {client.scopes.map((scope) => <span key={scope} className={cn(pill, "border-info/25 bg-info/10 text-info")}>{scopePillLabel(scope)}</span>)}
                         </div>
                     </div>
                     {client.scopes.includes("integration:stock:write") && (
