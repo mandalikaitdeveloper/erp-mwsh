@@ -22,6 +22,8 @@ export type TrackingStatusButtonProps = {
     onNotice: (notice: TrackingStatusNotice | null) => void;
     /** Reads the detail again. A rejection is ignored: the notice already tells the user to check the row. */
     onReload?: () => Promise<unknown>;
+    /** An uncertain answer is open: no new request until the user reads the row again (`Muat ulang`, IP-BR7). */
+    blocked?: boolean;
 };
 
 /**
@@ -29,7 +31,7 @@ export type TrackingStatusButtonProps = {
  * writer. It is `Atur Produksi` until the production has a start, then `Tandai Selesai`, then `Batalkan Selesai`.
  * The save is the one of the production dialog, so the key stays per payload and a retry sends the same key.
  */
-export function TrackingStatusButton({ poSlug, item, onAdjust, onNotice, onReload }: TrackingStatusButtonProps) {
+export function TrackingStatusButton({ poSlug, item, onAdjust, onNotice, onReload, blocked = false }: TrackingStatusButtonProps) {
     const save = useFormTrackingProduction();
     const notify = useSetAtom(setNotificationAtom);
     // The guard is a ref, set before the request: two quick clicks in one render cannot both pass.
@@ -38,7 +40,7 @@ export function TrackingStatusButton({ poSlug, item, onAdjust, onNotice, onReloa
     const production = item.production;
     const started = production !== null && production.planned_start_date !== null;
     const isFinished = production !== null && production.actual_finish_date !== null;
-    const locked = save.isPending;
+    const locked = save.isPending || blocked;
 
     const failureNotice = async (error: unknown): Promise<TrackingStatusNotice> => {
         if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION) {
@@ -49,8 +51,9 @@ export function TrackingStatusButton({ poSlug, item, onAdjust, onNotice, onReloa
             }
             return { message: TRACKING_STATUS_STALE_MESSAGE, reload: false };
         }
-        // A refusal the server answered (for example 422) is certain. A lost answer or a server error is not.
-        if (error instanceof ApiClientError && error.status >= 400 && error.status < 500) return { message: error.message, reload: false };
+        // A refusal the server answered (a 4xx with its body, for example 422) is certain. A lost answer, a server error, or an
+        // answer without a body is not.
+        if (error instanceof ApiClientError && error.status >= 400 && error.status < 500 && error.body !== undefined) return { message: error.message, reload: false };
         return { message: TRACKING_STATUS_UNCERTAIN_MESSAGE, reload: true };
     };
 
@@ -90,14 +93,14 @@ export function TrackingStatusButton({ poSlug, item, onAdjust, onNotice, onReloa
     if (!isFinished) {
         return (
             <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" aria-label={`Tandai Selesai ${item.rm.name}`} disabled={locked} onClick={() => void send(true)}>
-                {locked ? "Menyimpan..." : "Tandai Selesai"}
+                {save.isPending ? "Menyimpan..." : "Tandai Selesai"}
             </Button>
         );
     }
     return (
         <>
             <Button type="button" variant="outline" size="sm" className="h-7 shrink-0" aria-label={`Batalkan Selesai ${item.rm.name}`} disabled={locked} onClick={() => setConfirming(true)}>
-                {locked ? "Menyimpan..." : "Batalkan Selesai"}
+                {save.isPending ? "Menyimpan..." : "Batalkan Selesai"}
             </Button>
             <ConfirmDialog
                 open={confirming}

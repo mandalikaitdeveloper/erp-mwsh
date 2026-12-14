@@ -151,7 +151,7 @@ export function TrackingItemsTable({ detail, view, writable, onEditProduction, o
                     <div className="flex flex-wrap items-center gap-2">
                         {onEditProduction && writable && mode === "EDIT" && (
                             <Can perm={TRACKING_WRITE}>
-                                <TrackingStatusButton poSlug={detail.slug} item={row.original} onAdjust={onEditProduction} onNotice={setNotice} onReload={onReload} />
+                                <TrackingStatusButton poSlug={detail.slug} item={row.original} onAdjust={onEditProduction} onNotice={setNotice} onReload={onReload} blocked={notice?.reload === true} />
                             </Can>
                         )}
                         <Button asChild variant="outline" size="sm" className="h-7 shrink-0">
@@ -168,7 +168,7 @@ export function TrackingItemsTable({ detail, view, writable, onEditProduction, o
                 ),
             },
         ];
-    }, [view, writable, canShip, mode, detail.slug, detail.category, onEditProduction, onShip, onReload]);
+    }, [view, writable, canShip, mode, detail.slug, detail.category, onEditProduction, onShip, onReload, notice?.reload]);
     return (
         <Card className="rounded-md border-border shadow-none">
             <CardHeader><h2 className="text-sm font-bold text-foreground">Item PO</h2></CardHeader>

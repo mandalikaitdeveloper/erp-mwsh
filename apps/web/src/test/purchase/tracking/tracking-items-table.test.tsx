@@ -324,8 +324,12 @@ describe("PO Tracking: status button in the row (IP-BR1, IP-BR4, IP-BR5, IP-BR11
         fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai Bahan A" }));
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toContain("Hasil belum pasti. Periksa baris item.");
+        // IP-BR7: no new status request before the row is read again.
+        expect((screen.getByRole("button", { name: "Tandai Selesai Bahan A" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(mutate).toHaveBeenCalledTimes(1);
         fireEvent.click(within(alert).getByRole("button", { name: "Muat ulang" }));
         await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+        expect((screen.getByRole("button", { name: "Tandai Selesai Bahan A" }) as HTMLButtonElement).disabled).toBe(false);
     });
 });

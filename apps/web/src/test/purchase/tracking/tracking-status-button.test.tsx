@@ -38,9 +38,9 @@ const onAdjust = vi.fn();
 const onNotice = vi.fn();
 const onReload = vi.fn<() => Promise<unknown>>();
 
-const view = (row = started()) => {
+const view = (row = started(), blocked = false) => {
     const store = signInWith(WRITER_PERMISSIONS);
-    render(<TrackingStatusButton poSlug="po-a" item={row} onAdjust={onAdjust} onNotice={onNotice} onReload={onReload} />, { store });
+    render(<TrackingStatusButton poSlug="po-a" item={row} onAdjust={onAdjust} onNotice={onNotice} onReload={onReload} blocked={blocked} />, { store });
     return store;
 };
 const STALE = new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" });
@@ -139,7 +139,7 @@ describe("IP-AC6, IP-AC12: failures", () => {
 
     test("a refusal of the server (422) shows its message and no reload notice", async () => {
         view();
-        mutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(422, "Tanggal mulai produksi belum tiba")));
+        mutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(422, "Tanggal mulai produksi belum tiba", { success: false, code: "FIELD_REFUSED" })));
         fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai Bahan A" }));
         await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ message: "Tanggal mulai produksi belum tiba", reload: false }));
         expect(onReload).not.toHaveBeenCalled();
@@ -148,11 +148,20 @@ describe("IP-AC6, IP-AC12: failures", () => {
     test.each([
         ["a lost answer (network)", new TypeError("Failed to fetch")],
         ["a server error (500)", new ApiClientError(500, "Internal")],
+        ["a 4xx answer without a body", new ApiClientError(400, "Bad request")],
     ])("%s is not shown as a failure: the notice says the result is uncertain and offers Muat ulang", async (_name, error) => {
         view();
         mutate.mockImplementation((_variables, options) => options.onError?.(error));
         fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai Bahan A" }));
         await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ message: "Hasil belum pasti. Periksa baris item.", reload: true }));
+    });
+
+    test("IP-BR7: while an uncertain answer is open, the button is disabled and sends nothing", () => {
+        view(started(), true);
+        const button = screen.getByRole("button", { name: "Tandai Selesai Bahan A" }) as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        fireEvent.click(button);
+        expect(mutate).not.toHaveBeenCalled();
     });
 
     test("a retry sends the same payload (the hook keeps the key for it)", async () => {

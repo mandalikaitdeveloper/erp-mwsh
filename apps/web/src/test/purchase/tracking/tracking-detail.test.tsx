@@ -796,6 +796,42 @@ describe("TrackingDetail items", () => {
         expect(screen.queryByText("Cek Produksi")).toBeNull();
     });
 
+    describe("row status button (IP-AC1, IP-AC2, IP-AC12)", () => {
+        const startedRow = (extra: Record<string, unknown> = {}) =>
+            trackingItem({ production: { ...trackingItem().production, planned_start_date: "2027-03-05T00:00:00.000Z", production_days: 7, actual_finish_date: null, ...extra } });
+
+        test("IP-AC1: after Tandai Selesai the refreshed row shows Selesai and offers Batalkan Selesai", async () => {
+            detailState = ok(parseDetail({ items: [startedRow({ planned_finish_date: "2027-03-12T00:00:00.000Z" })] }));
+            productionMutate.mockImplementation((_variables, options) => {
+                detailState = ok(parseDetail({ items: [startedRow({ planned_finish_date: "2027-03-12T00:00:00.000Z", actual_finish_date: "2027-03-12T00:00:00.000Z", stage: "READY_TO_SHIP" })] }));
+                options.onSuccess?.();
+                options.onSettled?.();
+            });
+            const view = render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+            fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai Bahan A" }));
+            await waitFor(() => expect(productionMutate).toHaveBeenCalledTimes(1));
+            // The mocked query hook is not reactive: render the page again as the query observer does after the refetch.
+            view.rerender(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+            expect(screen.getByText("Siap kirim")).toBeTruthy();
+            expect(screen.getByText("Tepat waktu")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Batalkan Selesai Bahan A" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Tandai Selesai Bahan A" })).toBeNull();
+        });
+
+        test("IP-AC12: a refusal of the server shows its message on the page and the row does not change", async () => {
+            detailState = ok(parseDetail({ items: [startedRow()] }));
+            productionMutate.mockImplementation((_variables, options) => {
+                (options as { onError?: (error: unknown) => void }).onError?.(new ApiClientError(422, "Tanggal mulai produksi belum tiba", { success: false, code: "FIELD_REFUSED" }));
+                options.onSettled?.();
+            });
+            render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+            fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai Bahan A" }));
+            expect((await screen.findByRole("alert")).textContent).toContain("Tanggal mulai produksi belum tiba");
+            expect(screen.getByRole("button", { name: "Tandai Selesai Bahan A" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Batalkan Selesai Bahan A" })).toBeNull();
+        });
+    });
+
     test("opens the production dialog for a writer and offers no edit button to a reader (AC8)", () => {
         const { unmount } = render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
         fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
