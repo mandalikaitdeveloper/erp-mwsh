@@ -130,6 +130,9 @@ export function planAmendLineQuantity(input: {
     manual: Prisma.Decimal;
     allocations: readonly AmendQtyAllocation[];
     next: Prisma.Decimal;
+    // BR8: the frozen line ratio n/d (item-unit quantity of 1 line unit). The ordered and manual quantities are in the
+    // line unit; the allocations are in the item unit. Without it the line unit is the item unit.
+    ratio?: { n: Prisma.Decimal; d: Prisma.Decimal };
 }): AmendQtyPlan {
     const delta = input.next.minus(input.ordered);
     if (delta.greaterThanOrEqualTo(0)) return { manualQty: input.manual.plus(delta), allocations: [], removed: [] };
@@ -139,6 +142,8 @@ export function planAmendLineQuantity(input: {
     let rest = delta.negated();
     const fromManual = Prisma.Decimal.min(rest, Prisma.Decimal.max(manualActive, ZERO));
     rest = rest.minus(fromManual);
+    // What is left is cut from the allocations, so it moves to the item unit.
+    if (input.ratio !== undefined) rest = rest.mul(input.ratio.n).div(input.ratio.d);
 
     const allocations: AmendQtyPlan["allocations"] = [];
     const removed: string[] = [];

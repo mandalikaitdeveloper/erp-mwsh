@@ -40,6 +40,8 @@ export type PurchaseOrderItemPayload = {
     item_unit_ratio?: { n: string; d: string };
     item_unit?: { id: number; name: string };
     item_unit_qty?: Prisma.Decimal;
+    // BR24: true after the first shipment or receipt of the item line; the detail only.
+    unit_locked?: boolean;
     ordered_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     manual_qty: Prisma.Decimal;
@@ -285,6 +287,7 @@ export function mapPurchaseOrderDetail(
                     item_unit_ratio: item.item_unit_ratio,
                     item_unit: item.item_unit,
                     item_unit_qty: item.item_unit_qty === undefined ? undefined : toNumber(item.item_unit_qty),
+                    ...(item.unit_locked === undefined ? {} : { unit_locked: item.unit_locked }),
                 }),
             ordered_qty: toNumber(item.ordered_qty),
             net_received_qty: toNumber(item.net_received_qty),

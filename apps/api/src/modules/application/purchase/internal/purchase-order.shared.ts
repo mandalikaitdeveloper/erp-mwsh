@@ -427,6 +427,21 @@ export const resolveLineRatio = (item: PurchasableItem, unitId: number, keptRati
 };
 
 /**
+ * BR24: the PO lines that hold a shipment item or a receipt item. The unit of such a line cannot change. An amend
+ * calls it inside its transaction after the PO row lock, so a shipment save that committed first is seen (L381).
+ */
+export async function findUnitLockedLineIds(
+    db: Pick<Prisma.TransactionClient, "purchaseTrackingShipmentItem" | "purchaseReceiptItem">,
+    poItemIds: readonly string[],
+): Promise<Set<string>> {
+    if (poItemIds.length === 0) return new Set();
+    const where = { po_item_id: { in: [...poItemIds] } };
+    const shipped = await db.purchaseTrackingShipmentItem.findMany({ where, select: { po_item_id: true }, distinct: ["po_item_id"] });
+    const received = await db.purchaseReceiptItem.findMany({ where, select: { po_item_id: true }, distinct: ["po_item_id"] });
+    return new Set([...shipped, ...received].map((row) => row.po_item_id));
+}
+
+/**
  * BR18: the item fields of one PO line (item, line unit, frozen ratio, item unit, quantity in the item unit).
  * Read from a stored row, so the quantity is divided without the BR15 check and kept at 2 decimals.
  */

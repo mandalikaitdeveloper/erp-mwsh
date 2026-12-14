@@ -4,7 +4,7 @@ import { zDate } from "@erp/shared/lib/boundary";
 import { buildPurchaseOrderNumber, isConformingPurchaseOrderNumber, parsePurchaseOrderNumber, type RequestPurchaseOrderNumberChangeDTO } from "@erp/shared/purchase/po/po-number-series";
 import { prisma } from "../../../../../config/prisma.js";
 import { auditIdentityOf, logActivityForTransaction } from "../../../../../lib/activity-logger.js";
-import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type { ResponsePurchaseOrderDTO } from "../po.schema.js";
 import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
@@ -18,7 +18,12 @@ import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../../../../
 import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, NUMBER_CHANGE_BLOCK_MESSAGE, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
 import { amendRequestKey, findDecisionReplay, storeDecisionRequest } from "../../internal/purchase-request-replay.shared.js";
-import { assertNoActivePoLineForRm } from "../po.service.js";
+import { assertNoActivePoLineForItem } from "../po.service.js";
+import { findUnitLockedLineIds, itemUnitQuantity, purchasableItemSelect, resolveLineRatio, toPurchasableItem, type PurchasableItem } from "../../internal/purchase-order.shared.js";
+import type { RatioText } from "@erp/shared/lib/unit-ratio";
+
+/** BR6, BR8: the unit a line has after the amend, with its frozen ratio. `changed`: the amend moves the line to it (BR24). */
+type LineUnitPlan = { unitId: number; unitName: string; ratio: RatioText; changed: boolean };
 
 /** `replayed`: the stored first response of the key (BR17). `auditLogged`: the service wrote the activity log. */
 export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string; replayed: boolean; auditLogged: boolean };
@@ -45,6 +50,11 @@ const requestDay = (field: "po_date" | "expected_delivery_date", value: Date | s
         throw new ValidationError(DATE_NOT_HOLDABLE_MESSAGE, [{ path: [field], message: DATE_NOT_HOLDABLE_MESSAGE }]);
     }
     return day;
+};
+/** After the BR3 check every line of the PO is an item line. */
+const itemIdOf = (line: { item_id: string | null; slug: string }): string => {
+    if (line.item_id === null) throw new Error(`PO line ${line.slug} has no item`);
+    return line.item_id;
 };
 const numberChangeError = (message: string): ValidationError => new ValidationError(message, [{ path: ["po_number_change"], message }]);
 
@@ -117,6 +127,8 @@ export const amendPurchaseOrder = async (
     return prisma.$transaction(async (tx): Promise<AmendPurchaseOrderResult> => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "amend");
+        // BR3 (AC4, N9): a PO with an old RM line is not found, like a PO that does not exist.
+        if ((await tx.purchaseOrderItem.count({ where: { po_id: po.id, item_id: null } })) > 0) throw new NotFoundError("Purchase Order tidak ditemukan");
         // BR17, S11 (flow.md step 2): the replay lookup comes right after the permission check, before any state rule.
         const key = amendRequestKey(po.id, actor, body);
         const replay = await findDecisionReplay(tx, key);
@@ -158,9 +170,9 @@ export const amendPurchaseOrder = async (
             })).map((row) => workOrderMonthKey(row.work_order.month, row.work_order.year));
             assertPurchaseOrderDateAllowed(woMonths, nextPoDate);
             if (purchasePeriodKey(nextPoDate) !== purchasePeriodKey(po.po_date) && po.source !== "MANUAL") {
-                // po-number-edit BR13: a moved free PO still passes the one-active-PO rule of the new month.
+                // BR11 (AC11): a moved free PO still passes the one-active-PO rule of the new month, per item.
                 try {
-                    await assertNoActivePoLineForRm(tx, items.map((item) => item.rm_id), nextPoDate, po.id);
+                    await assertNoActivePoLineForItem(tx, items.flatMap((item) => item.item_id === null ? [] : [item.item_id]), nextPoDate, po.id);
                 } catch (error) {
                     if (error instanceof ValidationError) {
                         throw new ValidationError(error.message, [{ path: ["po_date"], message: error.message }]);
@@ -228,9 +240,76 @@ export const amendPurchaseOrder = async (
         const priceInputs = lineInputs.flatMap(({ item, index, input }) => input.unit_price === undefined ? []
             : [{ item, index, unitPrice: new Prisma.Decimal(input.unit_price), sync: input.sync_master_price === true }]);
 
+        // S4-1 (BR6, BR8, BR15, BR24): the unit, the frozen ratio, and the item-unit quantity of every line the amend names.
+        const lineRows = new Map((await tx.purchaseOrderItem.findMany({
+            where: { po_id: po.id },
+            select: { id: true, item_unit_ratio_n: true, item_unit_ratio_d: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true },
+        })).map((row) => [row.id, row] as const));
+        const unitNames = new Map((await tx.unit.findMany({
+            where: { id: { in: [...new Set([
+                ...items.flatMap((item) => item.unit_id === null ? [] : [item.unit_id]),
+                ...lineInputs.flatMap(({ input }) => input.unit_id === undefined ? [] : [input.unit_id]),
+            ])] } },
+            select: { id: true, name: true },
+        })).map((unit) => [unit.id, unit.name] as const));
+        const named = lineInputs.filter(({ input }) => input.ordered_qty !== undefined || input.unit_id !== undefined || input.sync_master_price === true);
+        const purchasableById = new Map<string, PurchasableItem>((await tx.item.findMany({
+            where: { id: { in: [...new Set(named.map(({ item }) => itemIdOf(item)))] } },
+            select: purchasableItemSelect,
+        })).map((row) => [row.id, toPurchasableItem(row)] as const));
+        const unitChangeInputs = lineInputs.filter(({ item, input }) => input.unit_id !== undefined && input.unit_id !== item.unit_id);
+        if (unitChangeInputs.length > 0) {
+            // BR24, L381: the PO row is locked above; the shipment and receipt rows are read after that lock, in this transaction.
+            const locked = await findUnitLockedLineIds(tx, unitChangeInputs.map(({ item }) => item.id));
+            const hit = unitChangeInputs.find(({ item }) => locked.has(item.id));
+            if (hit) {
+                const message = "Satuan tidak dapat diganti: item PO sudah punya pengiriman atau penerimaan";
+                throw new ConflictError(message, "PO_LINE_UNIT_LOCKED", [{ path: ["items", hit.index, "unit_id"], message }]);
+            }
+        }
+        const unitPlans = new Map<string, LineUnitPlan>();
+        for (const { item, index, input } of named) {
+            const purchasable = purchasableById.get(itemIdOf(item));
+            const row = lineRows.get(item.id);
+            if (purchasable === undefined || row === undefined || item.unit_id === null || row.item_unit_ratio_n === null || row.item_unit_ratio_d === null) {
+                throw new Error(`PO line ${item.slug} has no item identity`);
+            }
+            const refuse = (field: "unit_id" | "ordered_qty", message: string): never => {
+                throw new ValidationError(message, [{ path: ["items", index, field], message }]);
+            };
+            let plan: LineUnitPlan = {
+                unitId: item.unit_id, unitName: row.rm_uom_snapshot ?? unitNames.get(item.unit_id) ?? "",
+                ratio: { n: row.item_unit_ratio_n.toFixed(), d: row.item_unit_ratio_d.toFixed() }, changed: false,
+            };
+            if (input.unit_id !== undefined && input.unit_id !== item.unit_id) {
+                if (input.ordered_qty === undefined || input.unit_price === undefined) refuse("unit_id", "Qty dan harga wajib diisi saat satuan diganti");
+                // The cancelled quantity of the line is in the old unit, so it would change its meaning.
+                if (item.cancelled_qty.greaterThan(0)) refuse("unit_id", "Satuan tidak dapat diganti setelah qty item PO dibatalkan");
+                // BR6, BR8: the new unit must be the item unit or a unit of its conversion; the ratio is read now and frozen.
+                const ratio = resolveLineRatio(purchasable, input.unit_id);
+                const unitName = unitNames.get(input.unit_id);
+                if (ratio === null || unitName === undefined) refuse("unit_id", `Satuan bukan satuan item ${purchasable.sku} atau satuan konversinya`);
+                plan = { unitId: input.unit_id, unitName: unitName ?? "", ratio: ratio ?? plan.ratio, changed: true };
+            }
+            // BR15: the item-unit quantity of an amended quantity is whole for FG and has at most 2 decimals for RM.
+            if (input.ordered_qty !== undefined) itemUnitQuantity(purchasable, input.ordered_qty, plan.ratio, plan.unitName, ["items", index, "ordered_qty"]);
+            unitPlans.set(item.id, plan);
+        }
+        for (const { item, index } of unitChangeInputs) {
+            const plan = unitPlans.get(item.id);
+            // BR7: one line per item and unit. The unique key stays the last guard.
+            const clash = items.some((other) => other.id !== item.id && other.item_id === item.item_id && (unitPlans.get(other.id)?.unitId ?? other.unit_id) === plan?.unitId);
+            if (clash) {
+                const message = "Item dengan satuan yang sama tidak boleh duplikat dalam satu PO";
+                throw new ValidationError(message, [{ path: ["items", index, "unit_id"], message }]);
+            }
+        }
+        const unitLineIds = new Set(unitChangeInputs.map(({ item }) => item.id));
+
         // Hotfix 2026-11-04: a line quantity can change on an open PO. Lower bound: cancelled + received
         // + legacy missing + quantity still in Incoming documents. Work Order rows never change.
-        const qtyInputs = lineInputs.flatMap(({ item, index, input }) => input.ordered_qty === undefined || item.ordered_qty.equals(input.ordered_qty) ? []
+        // A unit change always restates the quantity, even to the same number.
+        const qtyInputs = lineInputs.flatMap(({ item, index, input }) => input.ordered_qty === undefined || (item.ordered_qty.equals(input.ordered_qty) && !unitLineIds.has(item.id)) ? []
             : [{ item, index, orderedQty: new Prisma.Decimal(input.ordered_qty) }]);
         const qtyPlans = new Map<string, AmendQtyPlan>();
         if (qtyInputs.length > 0) {
@@ -242,6 +321,19 @@ export const amendPurchaseOrder = async (
                 select: { id: true, po_item_id: true, work_order_id: true, allocated_qty: true, cancelled_qty: true, work_order: { select: { month: true, year: true } } },
             });
             for (const { item, index, orderedQty } of qtyInputs) {
+                const unitPlan = unitPlans.get(item.id);
+                if (unitPlan?.changed === true) {
+                    // BR8, BR24: the line has no shipment, no receipt, and no cancelled quantity, so the lower bound is 0.
+                    // The allocations stay in the item unit; the manual part is what the new quantity leaves.
+                    const allocated = allocationRows.filter((row) => row.po_item_id === item.id).reduce((sum, row) => sum.plus(row.allocated_qty), new Prisma.Decimal(0));
+                    const manualNext = orderedQty.minus(allocated.mul(unitPlan.ratio.d).div(unitPlan.ratio.n));
+                    if (manualNext.lessThan(0) || !manualNext.equals(manualNext.toDecimalPlaces(2))) {
+                        const message = "Qty tidak cukup untuk alokasi Work Order, atau sisa manual lebih dari 2 desimal dalam satuan baru";
+                        throw new ValidationError(message, [{ path: ["items", index, "ordered_qty"], message }]);
+                    }
+                    qtyPlans.set(item.id, { manualQty: manualNext, allocations: [], removed: [] });
+                    continue;
+                }
                 const line = coverage.get(item.id);
                 const floor = item.cancelled_qty
                     .plus(line?.supplier_received_qty ?? 0)
@@ -252,8 +344,9 @@ export const amendPurchaseOrder = async (
                     const message = `Qty minimal ${floor.toFixed(2)} (sudah dibatalkan, diterima, atau sedang di Incoming)`;
                     throw new ValidationError(message, [{ path: ["items", index, "ordered_qty"], message }]);
                 }
+                const ratio = unitPlan === undefined ? undefined : { n: new Prisma.Decimal(unitPlan.ratio.n), d: new Prisma.Decimal(unitPlan.ratio.d) };
                 qtyPlans.set(item.id, planAmendLineQuantity({
-                    ordered: item.ordered_qty, cancelled: item.cancelled_qty, manual: item.manual_qty, next: orderedQty,
+                    ordered: item.ordered_qty, cancelled: item.cancelled_qty, manual: item.manual_qty, next: orderedQty, ...(ratio === undefined ? {} : { ratio }),
                     allocations: allocationRows.filter((row) => row.po_item_id === item.id).map((row) => ({
                         id: row.id, workOrderId: row.work_order_id, month: row.work_order.month, year: row.work_order.year,
                         allocated: row.allocated_qty, cancelled: row.cancelled_qty,
@@ -264,22 +357,32 @@ export const amendPurchaseOrder = async (
         const qtyBySlug = new Map(qtyInputs.map((input) => [input.item.slug, input.orderedQty]));
 
         const syncInputs = priceInputs.filter((input) => input.sync);
-        const syncWrites: Array<{ supplierMaterialId: number; unitPrice: Prisma.Decimal }> = [];
+        const syncWrites: Array<{ itemSupplierId: number; unitPrice: Prisma.Decimal }> = [];
         if (syncInputs.length > 0) {
-            const materials = await tx.$queryRaw<Array<{ id: number; raw_material_id: string }>>(Prisma.sql`
-                SELECT id, raw_material_id FROM "supplier_materials"
-                WHERE supplier_id = ${po.supplier_id} AND raw_material_id IN (${Prisma.join(syncInputs.map((input) => input.item.rm_id))})
-                ORDER BY id
+            // BR12: only a line in the item unit has a master price, so a sync of another unit is refused (also after a unit change).
+            for (const input of syncInputs) {
+                const purchasable = purchasableById.get(itemIdOf(input.item));
+                const unitId = unitPlans.get(input.item.id)?.unitId ?? input.item.unit_id;
+                if (purchasable !== undefined && unitId !== purchasable.unit.id) {
+                    const message = `Harga master hanya dapat disinkronkan untuk satuan item ${purchasable.unit.name}`;
+                    throw new ValidationError(message, [{ path: ["items", input.index, "sync_master_price"], message }]);
+                }
+            }
+            // The `item_suppliers` rows are locked in item order, like the draft save does (D14).
+            const links = await tx.$queryRaw<Array<{ id: number; item_id: string }>>(Prisma.sql`
+                SELECT id, item_id FROM "item_suppliers"
+                WHERE supplier_id = ${po.supplier_id} AND item_id IN (${Prisma.join(syncInputs.map((input) => itemIdOf(input.item)))})
+                ORDER BY item_id, id
                 FOR UPDATE
             `);
-            const materialByRm = new Map(materials.map((row) => [row.raw_material_id, row.id]));
+            const linkByItem = new Map(links.map((row) => [row.item_id, row.id]));
             for (const input of syncInputs) {
-                const path = ["items", input.index, "sync_master_price"];
-                const supplierMaterialId = materialByRm.get(input.item.rm_id);
-                if (supplierMaterialId === undefined) {
-                    throw new ValidationError("Supplier belum terdaftar untuk RM ini", [{ path, message: "Supplier belum terdaftar untuk RM ini" }]);
+                const itemSupplierId = linkByItem.get(itemIdOf(input.item));
+                if (itemSupplierId === undefined) {
+                    const message = "Supplier belum terdaftar untuk item ini";
+                    throw new ValidationError(message, [{ path: ["items", input.index, "sync_master_price"], message }]);
                 }
-                syncWrites.push({ supplierMaterialId, unitPrice: input.unitPrice });
+                syncWrites.push({ itemSupplierId, unitPrice: input.unitPrice });
             }
         }
 
@@ -287,8 +390,9 @@ export const amendPurchaseOrder = async (
         const nextLines = items.map((item) => ({ item, unitPrice: priceBySlug.get(item.slug) ?? item.unit_price, orderedQty: qtyBySlug.get(item.slug) ?? item.ordered_qty }));
         const pricedLines = currencyChanged ? nextLines : nextLines.filter((line) => !line.unitPrice.equals(line.item.unit_price));
         const qtyLines = nextLines.filter((line) => !line.orderedQty.equals(line.item.ordered_qty));
-        // The audit lists re-priced and re-quantified lines; a rate change moves every IDR line snapshot.
-        const changedLines = nextLines.filter((line) => pricedLines.includes(line) || qtyLines.includes(line));
+        const unitLines = nextLines.filter((line) => unitLineIds.has(line.item.id));
+        // The audit lists re-priced, re-quantified, and re-united lines; a rate change moves every IDR line snapshot.
+        const changedLines = nextLines.filter((line) => pricedLines.includes(line) || qtyLines.includes(line) || unitLines.includes(line));
         const snapshotLines = rateChanged ? nextLines : changedLines;
 
         const chargeRows = await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
@@ -358,7 +462,7 @@ export const amendPurchaseOrder = async (
         const nextPoNumber = nextNumber.poNumber;
         const poNumberChanged = nextPoNumber !== po.po_number;
         const poDateOrNumberChanged = poDateChanged || poNumberChanged;
-        if (!etaChanged && !rateChanged && pricedLines.length === 0 && qtyLines.length === 0 && !chargesChanged && !termsChanged
+        if (!etaChanged && !rateChanged && pricedLines.length === 0 && qtyLines.length === 0 && unitLines.length === 0 && !chargesChanged && !termsChanged
             && choiceChanges.length === 0 && !poDateOrNumberChanged) {
             throw new ValidationError("Tidak ada perubahan pada PO");
         }
@@ -374,6 +478,20 @@ export const amendPurchaseOrder = async (
                 SET unit_price = v.unit_price, unit_price_idr = v.unit_price_idr, line_total = v.line_total, line_total_idr = v.line_total_idr,
                     ordered_qty = v.ordered_qty, manual_qty = v.manual_qty, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(rows)}) AS v(id, unit_price, unit_price_idr, line_total, line_total_idr, ordered_qty, manual_qty)
+                WHERE i.id = v.id
+            `);
+        }
+        if (unitLines.length > 0) {
+            // BR8, BR24: the new line unit, its ratio frozen now, and the unit name snapshot (one statement, no loop).
+            const unitRows = unitLines.map((line) => {
+                const plan = unitPlans.get(line.item.id);
+                if (plan === undefined) throw new Error(`PO line ${line.item.slug} has no unit plan`);
+                return Prisma.sql`(${line.item.id}::text, ${plan.unitId}::integer, ${plan.ratio.n}::numeric, ${plan.ratio.d}::numeric, ${plan.unitName}::text)`;
+            });
+            await tx.$executeRaw(Prisma.sql`
+                UPDATE purchase_order_items AS i
+                SET unit_id = v.unit_id, item_unit_ratio_n = v.ratio_n, item_unit_ratio_d = v.ratio_d, rm_uom_snapshot = v.unit_name, updated_at = NOW() AT TIME ZONE 'UTC'
+                FROM (VALUES ${Prisma.join(unitRows)}) AS v(id, unit_id, ratio_n, ratio_d, unit_name)
                 WHERE i.id = v.id
             `);
         }
@@ -394,11 +512,12 @@ export const amendPurchaseOrder = async (
             throw new ValidationError("Qty baru membatalkan seluruh PO; gunakan Batalkan Sisa PO");
         }
         if (syncWrites.length > 0) {
+            // BR12: the master price is the `item_suppliers` row of the PO supplier; the sync writes the PO currency with it.
             await tx.$executeRaw(Prisma.sql`
-                UPDATE supplier_materials AS sm
+                UPDATE item_suppliers AS s
                 SET unit_price = v.unit_price, currency = CAST(${nextCurrency} AS "SupplierCurrency"), updated_at = NOW() AT TIME ZONE 'UTC'
-                FROM (VALUES ${Prisma.join(syncWrites.map((w) => Prisma.sql`(${w.supplierMaterialId}::integer, ${w.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric)`))}) AS v(id, unit_price)
-                WHERE sm.id = v.id
+                FROM (VALUES ${Prisma.join(syncWrites.map((w) => Prisma.sql`(${w.itemSupplierId}::integer, ${w.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric)`))}) AS v(id, unit_price)
+                WHERE s.id = v.id
             `);
         }
         if (chargesChanged && computed) {
@@ -480,8 +599,9 @@ export const amendPurchaseOrder = async (
             const categoryIds = [...new Set([...chargeRows.map((row) => row.category_id), ...amounts.resolvedCharges.map((charge) => charge.categoryId)])];
             const categoryNames = new Map((await tx.purchaseChargeCategory.findMany({ where: { id: { in: categoryIds } }, select: { id: true, name: true } }))
                 .map((row) => [row.id, row.name]));
-            const names = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: changedLines.map((line) => line.item.id) } }, select: { id: true, rm_name_snapshot: true } }))
-                .map((row) => [row.id, row.rm_name_snapshot]));
+            // BR18, N8: an audit line names the SKU, the item, and the line unit from the line snapshots.
+            const beforeUnitName = (line: (typeof nextLines)[number]): string => lineRows.get(line.item.id)?.rm_uom_snapshot ?? unitNames.get(line.item.unit_id ?? 0) ?? "";
+            const afterUnitName = (line: (typeof nextLines)[number]): string => unitPlans.get(line.item.id)?.unitName ?? beforeUnitName(line);
             // BR12: a side carries the PO date and number only when the amend changed them.
             const dateNumberSide = (poDate: Date, poNumber: string | null) => ({
                 ...(poDateChanged ? { po_date: poDate.toISOString() } : {}),
@@ -490,16 +610,23 @@ export const amendPurchaseOrder = async (
             const side = (version: number, eta: Date | null, currency: string, exchangeRate: Prisma.Decimal, snapshot: string | null,
                 price: (line: (typeof nextLines)[number]) => Prisma.Decimal,
                 qty: (line: (typeof nextLines)[number]) => Prisma.Decimal,
+                unitName: (line: (typeof nextLines)[number]) => string,
                 charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number; category_name: string; treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy }>,
                 totals: { subtotal: Prisma.Decimal; total: Prisma.Decimal; totalIdr: Prisma.Decimal; supplierPayable: Prisma.Decimal; supplierPayableIdr: Prisma.Decimal }) => ({
                 version, expected_delivery_date: iso(eta), ...choiceSide(version === po.version ? storedChoices : choices),
                 // Money values are only meaningful with their currency, which may change in a later amend.
                 ...(rateChanged ? { currency, exchange_rate: exchangeRate.toNumber(), exchange_rate_history_id: snapshot }
                     : hasMoney ? { currency } : {}),
-                ...(changedLines.length > 0 ? { items: changedLines.map((line) => ({
-                    item_slug: line.item.slug, rm_name: names.get(line.item.id) ?? "", unit_price: price(line).toNumber(),
-                    ...(qtyLines.includes(line) ? { ordered_qty: qty(line).toNumber() } : {}),
-                })) } : {}),
+                ...(changedLines.length > 0 ? { items: changedLines.map((line) => {
+                    const row = lineRows.get(line.item.id);
+                    return {
+                        item_slug: line.item.slug,
+                        ...(row?.rm_code_snapshot ? { sku: row.rm_code_snapshot } : {}),
+                        item_name: row?.rm_name_snapshot ?? "", unit_name: unitName(line), unit_price: price(line).toNumber(),
+                        // A unit change restates the quantity in the new unit, so both sides show it.
+                        ...(qtyLines.includes(line) || unitLines.includes(line) ? { ordered_qty: qty(line).toNumber() } : {}),
+                    };
+                }) } : {}),
                 ...(chargesChanged ? { charges } : {}),
                 ...(totalChanged || supplierPayableChanged ? {
                     subtotal_amount: totals.subtotal.toNumber(), total_amount: totals.total.toNumber(), total_amount_idr: totals.totalIdr.toNumber(),
@@ -509,14 +636,14 @@ export const amendPurchaseOrder = async (
             await tx.purchaseOrderChange.create({ data: {
                 po_id: po.id, type: "AMENDED", reason: body.reason, created_by: actorEmail,
                 before: {
-                    ...side(po.version, po.expected_delivery_date, po.currency, po.exchange_rate, po.exchange_rate_history_id, (line) => line.item.unit_price, (line) => line.item.ordered_qty,
+                    ...side(po.version, po.expected_delivery_date, po.currency, po.exchange_rate, po.exchange_rate_history_id, (line) => line.item.unit_price, (line) => line.item.ordered_qty, beforeUnitName,
                         chargeRows.map((row) => ({ label: row.label, charge_type: row.charge_type, percent_value: row.percent_value?.toNumber() ?? null, amount: row.amount.toNumber(),
                             category_name: categoryNames.get(row.category_id) ?? "", treatment: row.treatment, billed_by: row.billed_by })),
                         { subtotal: po.subtotal_amount, total: po.total_amount, totalIdr: po.total_amount_idr, supplierPayable: po.supplier_payable_amount, supplierPayableIdr: po.supplier_payable_amount_idr }),
                     ...dateNumberSide(po.po_date, po.po_number),
                 },
                 after: {
-                    ...side(po.version + 1, nextEta, nextCurrency, rate, historyId, (line) => line.unitPrice, (line) => line.orderedQty,
+                    ...side(po.version + 1, nextEta, nextCurrency, rate, historyId, (line) => line.unitPrice, (line) => line.orderedQty, afterUnitName,
                         amounts.resolvedCharges.map((charge) => ({ label: charge.label, charge_type: charge.chargeType, percent_value: charge.percentValue?.toNumber() ?? null, amount: charge.amount.toNumber(),
                             category_name: categoryNames.get(charge.categoryId) ?? "", treatment: charge.treatment, billed_by: charge.billedBy })),
                         { subtotal: amounts.subtotalAmount, total: amounts.totalAmount, totalIdr: amounts.totalAmountIdr, supplierPayable: amounts.supplierPayableAmount, supplierPayableIdr: amounts.supplierPayableAmountIdr }),
@@ -548,6 +675,7 @@ export const amendPurchaseOrder = async (
             !currencyChanged && rateChanged ? `kurs ${po.exchange_rate.toNumber()}→${rate.toNumber()}` : null,
             pricedLines.length > 0 ? `harga ${pricedLines.length} item` : null,
             qtyLines.length > 0 ? `qty ${qtyLines.length} item` : null,
+            unitLines.length > 0 ? `satuan ${unitLines.length} item` : null,
             chargesChanged ? "biaya" : null,
             termsChanged ? "termin" : null,
             ...choiceChanges.map((field) => `${CHOICE_LABELS[field]} ${storedChoices[field]}→${choices[field]}`),
