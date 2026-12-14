@@ -278,6 +278,18 @@ describe("bulk approve takes item Work Orders only", () => {
 });
 
 describe("single approve and correction by item id", () => {
+  test("AB7: approve without the category key is 403 and the Work Order stays DRAFT", async () => {
+    const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 100);
+    await prisma.rMWorkOrder.update({ where: { id: itemWo.id }, data: { status: "DRAFT", approved_by: null, approved_at: null } });
+    await submitUnitsOf([itemWo.id]);
+    const current = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemWo.id } });
+
+    const response = await postAs(readToken, `/general/local/${shr.id}/work-order/approve`, { work_order_id: current.id, expected_version: current.version, month: 1, year: 2027 });
+
+    expect(response.status).toBe(403);
+    expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: itemWo.id } })).status).toBe("DRAFT");
+  });
+
   test("approve of an item Work Order by :item_id returns 200 and the Work Order changes; another item id is 403", async () => {
     const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 100);
     await prisma.rMWorkOrder.update({ where: { id: itemWo.id }, data: { status: "DRAFT", approved_by: null, approved_at: null } });

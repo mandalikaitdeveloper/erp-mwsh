@@ -34,8 +34,10 @@ beforeEach(cleanup);
 afterEach(cleanup);
 afterAll(cleanup);
 
-describe("Purchase candidates ignore item Work Orders (BR21)", () => {
-  test("bulk approve of an item Work Order fails as NOT_FOUND and changes nothing", async () => {
+// S4-1 BR4: the candidate list, the bulk approval, and the allocation of Kandidat WO take item Work Orders (see
+// candidates.item-candidates.test.ts). An item without a preferred supplier row is no candidate (BR5, AC6).
+describe("an item Work Order of an item without a preferred supplier (BR5)", () => {
+  test("bulk approve fails as NOT_FOUND and changes nothing", async () => {
     const order = await itemWorkOrder();
 
     const result = await approveWorkOrdersBulk("LOCAL", { rows: [{ work_order_id: order.id, expected_version: order.version }] }, system, ACTOR);
@@ -47,7 +49,7 @@ describe("Purchase candidates ignore item Work Orders (BR21)", () => {
     expect(await prisma.rMWorkOrderChange.count({ where: { work_order_id: order.id } })).toBe(0);
   });
 
-  test("the candidate list never shows an item Work Order", async () => {
+  test("the candidate list does not show it", async () => {
     await itemWorkOrder();
 
     const buckets = await listCandidates("LOCAL", { month: MONTH, year: YEAR }, system);
