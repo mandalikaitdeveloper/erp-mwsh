@@ -20,6 +20,14 @@ const SummaryLine = ({ label, value, strong = false }: { label: string; value: s
     <div className={`flex justify-between gap-6 ${strong ? "font-bold text-foreground" : "text-muted-foreground"}`}><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>
 );
 
+/** A charge field with a visible label, so the row reads clearly in the narrow financials sheet. */
+const ChargeField = ({ id, label, children }: { id: string; label: string; children: React.ReactNode }) => (
+    <div className="flex min-w-0 flex-col gap-1.5">
+        <label htmlFor={id} className="block text-[10px] font-extrabold uppercase text-muted-foreground">{label}</label>
+        {children}
+    </div>
+);
+
 export function POChargesEditor({ subtotal, currency }: { subtotal: number; currency: SupplierCurrencyDTO }) {
     const { control, register, setValue, formState } = useFormContext<PoFinancialsFormValues>();
     const picker = useChargeCategorySelector();
@@ -57,16 +65,22 @@ export function POChargesEditor({ subtotal, currency }: { subtotal: number; curr
         setValue(`charges.${index}.treatment`, category.treatment, { shouldDirty: true });
         setFlags(reconcileChargeFlags(flags, charges.map((item, i) => i === index ? { ...item, treatment: category.treatment } : item)));
     };
-    return <section className="flex flex-col gap-3">
+    // Each charge is one panel. The layout follows the width of this section, not the screen: in the 544px financials sheet the
+    // four fields sit in two columns and the amount wraps to its own line; from @3xl (the wizard) the panel becomes one row.
+    return <section className="@container flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3"><h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">Biaya Tambahan</h3><Button type="button" variant="outline" size="sm" onClick={addCharge}><Plus className="mr-1.5 size-4" />Tambah Biaya</Button></div>
         <PoChargeFlagSwitches flags={flags} charges={charges} onChange={setFlags} />
         {fields.map((field, index) => {
             const row = charges[index];
             const amount = rowAmounts[index]?.amount ?? 0;
             const isDiscount = previewCharges[index]?.treatment === "DISCOUNT";
-            return <div key={field.id} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[170px_minmax(0,1fr)_140px_120px_auto]" role="row" aria-label={`Biaya ${index + 1}`}>
+            const labelId = `charge-label-${field.id}`;
+            const valueId = `charge-value-${field.id}`;
+            return <div key={field.id} className="grid grid-cols-1 items-end gap-x-4 gap-y-4 rounded-lg border border-border bg-card p-4 @md:grid-cols-2 @3xl:grid-cols-[170px_minmax(120px,1fr)_140px_120px_auto] @3xl:gap-x-3 @3xl:rounded-none @3xl:border-0 @3xl:bg-transparent @3xl:p-0" role="row" aria-label={`Biaya ${index + 1}`}>
                 <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} label={`Jenis biaya ${index + 1}`} options={picker.options} isLoading={picker.isLoading} loadFailed={picker.error !== null} error={formState.errors.charges?.[index]?.category_slug} onValueChange={(slug) => applyCategory(index, slug)} />
-                <Input placeholder="Label biaya" {...register(`charges.${index}.label`)} className="h-9 text-xs" />
+                <ChargeField id={labelId} label="Label">
+                    <Input id={labelId} placeholder="Label biaya" {...register(`charges.${index}.label`)} className="h-9 text-xs" />
+                </ChargeField>
                 <SelectForm
                     name={`charges.${index}.charge_type`}
                     control={control}
@@ -78,8 +92,13 @@ export function POChargesEditor({ subtotal, currency }: { subtotal: number; curr
                         setValue(`charges.${index}.fixed_amount`, type === "FIXED" ? row?.fixed_amount ?? "" : "");
                     }}
                 />
-                <Input inputMode="decimal" placeholder={row?.charge_type === "FIXED" ? "Nominal" : "%"} {...register(`charges.${index}.${row?.charge_type === "FIXED" ? "fixed_amount" : "percent_value"}`)} className="h-9 text-xs" />
-                <div className="flex items-center gap-1"><span className="min-w-24 text-right text-xs font-black tabular-nums">{isDiscount ? formatDeduction(amount, currency) : formatCurrencyAmount(amount, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label="Hapus biaya" onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
+                <ChargeField id={valueId} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase (%)"}>
+                    <Input id={valueId} inputMode="decimal" placeholder={row?.charge_type === "FIXED" ? "Nominal" : "%"} {...register(`charges.${index}.${row?.charge_type === "FIXED" ? "fixed_amount" : "percent_value"}`)} className="h-9 text-xs" />
+                </ChargeField>
+                <div className="flex items-center justify-between gap-2 border-t border-border pt-3 @md:col-span-2 @3xl:col-span-1 @3xl:justify-end @3xl:border-0 @3xl:pt-0">
+                    <span className="text-[10px] font-extrabold uppercase text-muted-foreground @3xl:hidden">Jumlah biaya</span>
+                    <span className="flex items-center gap-1"><span className="min-w-24 text-right text-xs font-black tabular-nums">{isDiscount ? formatDeduction(amount, currency) : formatCurrencyAmount(amount, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label="Hapus biaya" onClick={() => remove(index)}><Trash2 className="size-4" /></Button></span>
+                </div>
             </div>;
         })}
         {sectionError && <p role="alert" className="text-xs text-destructive">{sectionError}</p>}

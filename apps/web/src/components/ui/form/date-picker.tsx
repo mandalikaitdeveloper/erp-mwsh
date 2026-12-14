@@ -35,6 +35,108 @@ interface DatePickerFormProps<
     isDateDisabled?: (date: Date) => boolean;
 }
 
+interface DatePickerFieldProps {
+    /** `YYYY-MM-DD`, or empty for no date. */
+    value?: string | undefined;
+    /** Fired only on picking a date. */
+    onChange: (date: string) => void;
+    /** Fired when a clearable field is emptied by its inline clear button. */
+    onClear?: () => void;
+    placeholder?: string;
+    disabled?: boolean;
+    clearable?: boolean;
+    invalid?: boolean;
+    /** Accessible name of the trigger button. */
+    "aria-label"?: string;
+    "aria-describedby"?: string;
+    isDateDisabled?: (date: Date) => boolean;
+}
+
+/** The date picker without react-hook-form: a button that opens a calendar. Never use a native `<input type="date">` (DS-N). */
+export function DatePickerField({
+    value,
+    onChange,
+    onClear,
+    placeholder = "Pilih tanggal",
+    disabled,
+    clearable,
+    invalid,
+    "aria-label": ariaLabel,
+    "aria-describedby": ariaDescribedBy,
+    isDateDisabled,
+}: DatePickerFieldProps) {
+    const [open, setOpen] = React.useState(false);
+    return (
+        <div className="relative">
+            <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
+                    <Button
+                        variant={"outline"}
+                        aria-label={ariaLabel}
+                        aria-describedby={ariaDescribedBy}
+                        aria-invalid={invalid ? true : undefined}
+                        className={cn(
+                            "w-full justify-start pr-10 text-left font-medium border-border h-9 px-3 text-sm shadow-none focus:ring-1 focus:ring-primary/40",
+                            !value && "text-muted-foreground",
+                            invalid && "border-destructive",
+                            disabled && "opacity-50 cursor-not-allowed",
+                        )}
+                        disabled={disabled}
+                    >
+                        <CalendarIcon className="mr-2 h-4 w-4 opacity-50" />
+                        {value ? (
+                            <>
+                                {format(parseISO(value), "PPP", { locale: id })}
+                            </>
+                        ) : (
+                            <span>{placeholder}</span>
+                        )}
+                    </Button>
+                </PopoverTrigger>
+                {value && clearable && (
+                    <button
+                        type="button"
+                        className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded p-1 text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 disabled:focus-visible:ring-0"
+                        aria-label="Hapus tanggal"
+                        disabled={disabled}
+                        onClick={(event) => {
+                            if (disabled) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onClear?.();
+                        }}
+                        onKeyDown={(event) => {
+                            if (disabled) return;
+                            if (event.key !== "Enter" && event.key !== " ") return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onClear?.();
+                        }}
+                    >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                )}
+                <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                        mode="single"
+                        selected={value ? parseISO(value) : undefined}
+                        onSelect={(date) => {
+                            if (date) {
+                                // Simpan dalam format string YYYY-MM-DD untuk kompatibilitas form
+                                onChange(format(date, "yyyy-MM-dd"));
+                                setOpen(false);
+                            }
+                        }}
+                        locale={id}
+                        disabled={isDateDisabled}
+                        autoFocus
+                    />
+                </PopoverContent>
+            </Popover>
+        </div>
+    );
+}
+
 export function DatePickerForm<
     TFieldValues extends FieldValues,
     TName extends FieldPath<TFieldValues>,
@@ -53,7 +155,6 @@ export function DatePickerForm<
     onClear,
     isDateDisabled,
 }: DatePickerFormProps<TFieldValues, TName>) {
-    const [open, setOpen] = React.useState(false);
     return (
         <Controller
             name={name}
@@ -66,75 +167,23 @@ export function DatePickerForm<
                             {required && <span className="text-destructive ml-1">*</span>}
                         </label>
                     )}
-                    <div className="relative">
-                        <Popover open={open} onOpenChange={setOpen}>
-                            <PopoverTrigger asChild>
-                                <Button
-                                    variant={"outline"}
-                                    aria-label={label}
-                                    className={cn(
-                                        "w-full justify-start pr-10 text-left font-medium border-border h-9 px-3 text-sm shadow-none focus:ring-1 focus:ring-primary/40",
-                                        !field.value && "text-muted-foreground",
-                                        error && "border-destructive",
-                                        disabled && "opacity-50 cursor-not-allowed",
-                                    )}
-                                    disabled={disabled}
-                                >
-                                    <CalendarIcon className="mr-2 h-4 w-4 opacity-50" />
-                                    {field.value ? (
-                                        <>
-                                            {format(parseISO(field.value), "PPP", { locale: id })}
-                                        </>
-                                    ) : (
-                                        <span>{placeholder}</span>
-                                    )}
-                                </Button>
-                            </PopoverTrigger>
-                            {field.value && clearable && (
-                                <button
-                                    type="button"
-                                    className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded p-1 text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 disabled:focus-visible:ring-0"
-                                    aria-label="Hapus tanggal"
-                                    disabled={disabled}
-                                    onClick={(event) => {
-                                        if (disabled) return;
-                                        event.preventDefault();
-                                        event.stopPropagation();
-                                        field.onChange(undefined);
-                                        onClear?.();
-                                    }}
-                                    onKeyDown={(event) => {
-                                        if (disabled) return;
-                                        if (event.key !== "Enter" && event.key !== " ") return;
-                                        event.preventDefault();
-                                        event.stopPropagation();
-                                        field.onChange(undefined);
-                                        onClear?.();
-                                    }}
-                                >
-                                    <X className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                            )}
-                            <PopoverContent className="w-auto p-0" align="start">
-                                <Calendar
-                                    mode="single"
-                                    selected={field.value ? parseISO(field.value) : undefined}
-                                    onSelect={(date) => {
-                                        if (date) {
-                                            // Simpan dalam format string YYYY-MM-DD untuk kompatibilitas form
-                                            const next = format(date, "yyyy-MM-dd");
-                                            field.onChange(next);
-                                            onChange?.(next);
-                                            setOpen(false);
-                                        }
-                                    }}
-                                    locale={id}
-                                    disabled={isDateDisabled}
-                                    autoFocus
-                                />
-                            </PopoverContent>
-                        </Popover>
-                    </div>
+                    <DatePickerField
+                        value={field.value}
+                        placeholder={placeholder}
+                        disabled={disabled}
+                        clearable={clearable}
+                        invalid={Boolean(error)}
+                        aria-label={label}
+                        isDateDisabled={isDateDisabled}
+                        onChange={(next) => {
+                            field.onChange(next);
+                            onChange?.(next);
+                        }}
+                        onClear={() => {
+                            field.onChange(undefined);
+                            onClear?.();
+                        }}
+                    />
                     {description && (
                         <p className="text-[0.8rem] text-muted-foreground">{description}</p>
                     )}
