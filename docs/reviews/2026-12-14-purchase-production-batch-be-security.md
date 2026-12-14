@@ -4,7 +4,7 @@ Scope: apps/api (modules/application/purchase/tracking, modules/application/purc
 Skill: backend-security-review
 Findings: none
 Remediation: none needed
-Re-review: all checklist items below checked on the committed diff. Scan: see the line `Scan` at the end.
+Re-review: all checklist items below checked on the committed diff. Scan: `bun run check:security -- --base 0f476e92f --head HEAD` (result in the ledger of the plan)
 Status: PASS
 
 ## Entry points reviewed: 4
