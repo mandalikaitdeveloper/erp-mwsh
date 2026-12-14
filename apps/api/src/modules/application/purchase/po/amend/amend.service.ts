@@ -623,7 +623,8 @@ export const amendPurchaseOrder = async (
                     const row = lineRows.get(line.item.id);
                     return {
                         item_slug: line.item.slug,
-                        ...(row?.rm_code_snapshot ? { sku: row.rm_code_snapshot } : {}),
+                        // T34: sku, item_name, and unit_name are required on the audit line; the change history parses it strictly.
+                        sku: row?.rm_code_snapshot ?? "",
                         item_name: row?.rm_name_snapshot ?? "", unit_name: unitName(line), unit_price: price(line).toNumber(),
                         // A unit change restates the quantity in the new unit, so both sides show it.
                         ...(qtyLines.includes(line) || unitLines.includes(line) ? { ordered_qty: qty(line).toNumber() } : {}),
