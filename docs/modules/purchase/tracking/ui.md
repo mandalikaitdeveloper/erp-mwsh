@@ -282,3 +282,80 @@ Both lists use the control of the PO list (`Kategori PO`, one radio choice): `Fr
 `Semua kategori`. A URL without a category, or with a category the user may not read, uses the first readable category.
 A user who may read one category sees its name as text. The category is a view, not a filter: `Reset` keeps it and a
 list with only a category shows the normal empty text. The control is one shared component, `PurchaseOrderCategoryRadio`.
+
+## Change 2026-12-14 (planned: inline production status, item layout, sidebar icons)
+
+Plan: [2026-12-14-purchase-tracking-inline-production](../../../plans/2026-12-14-purchase-tracking-inline-production.md)
+(BR1–BR11, AC1–AC12). This change replaces the `Item PO` columns of the 2026-12-13 change and the stage field of the
+dialog `Progres Produksi Supplier`. The API, the shared contract, and the permission keys do not change.
+
+### Item table
+
+Floorplan: the `Item PO` section of the object page. One table with five columns, the action column last
+([SAP Fiori Responsive Table](https://www.sap.com/design-system/fiori-design-web/v1-145/ui-elements/responsive-table), DS-G02 to DS-G04).
+
+```
+┌ Item PO ─────────────────────────────────────────────────────────────────────────────────────┐
+│ Item PO              Dipesan   Progres        Produksi Supplier              Aksi            │
+│ BOX 10ML MAGNET      1.000 pcs ▓▓▓░░░ 60%     [Diproduksi supplier] ✎        [Tandai Selesai] [PO Delivery] │
+│ PB10M-DB                                      ETA 21 Des · Aktual 14 Des –                    │
+│                                               Kendala: menunggu bahan                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Column | Content | Rule |
+|---|---|---|
+| `Item PO` | Name in bold above the code. First column, always visible | DS-G02 |
+| `Dipesan` | Net ordered quantity, right aligned. A cancelled quantity shows in a small second line | DS-G03 |
+| `Progres` | The progress bar of the item | — |
+| `Produksi Supplier` | Stage pill, the edit icon (`Ubah progres <item>`), one line with ETA and actual dates, the finish status pill, and a blocker line when set. No production: `Belum ada progres` | BR8 |
+| `Aksi` | At most two buttons: the status button, then `PO Delivery` | BR1, DS-G04 |
+
+On a narrow screen, `Produksi Supplier` and `Progres` wrap under `Item PO` (pop-in) and `Aksi` stays last.
+
+### Status button (the first button of `Aksi`)
+
+| Item state | Button | Result |
+|---|---|---|
+| No started production, EDIT mode | `Atur Produksi` | Opens the dialog (BR4) |
+| Started, not finished, EDIT mode | `Tandai Selesai` | Saves at once, toast `Produksi <item> ditandai selesai.` (BR2, BR3) |
+| Finished, EDIT mode | `Batalkan Selesai` | `ConfirmDialog` `Batalkan status selesai <item>?` with the text `Item tidak bisa dikirim sampai ditandai selesai lagi.` Then saves (BR3) |
+| CORRECTION mode, no tracking write key, or PO not editable | No status button | The edit icon (CORRECTION mode) opens the dialog with the correction note (BR5, BR11) |
+
+While a status request is pending, the button of that row is disabled and shows `Menyimpan...` (BR7). A stale revision
+shows the existing refresh notice. An unknown outcome shows the existing notice and not a failure. A server refusal
+(for example `Tanggal mulai produksi belum tiba`) shows as an `Alert` above the table.
+
+### Dialog `Progres Produksi Supplier`
+
+The field `Tahap produksi supplier` is removed (BR6). The dialog keeps `Lama Produksi (hari)`, `Estimasi Selesai`
+(text), `Selesai Aktual` (text, with `Tandai Selesai` and `Batalkan Selesai`), `Catatan kendala supplier`, and
+`Catatan koreksi`. The stage of a save: `WAITING` when the days are empty, `IN_PRODUCTION` when they are set. The server
+sets the stage on `finished`.
+
+### PO Delivery
+
+`Item PO` keeps the same first three columns as above and the `Aksi` column last (`Kirim`, same rules as before). It has no
+production cell and no production edit (BR9).
+
+### Sidebar
+
+`PO Delivery` uses `Truck`. `PO Tracking` uses `ListChecks`. No other sidebar entry uses these two icons (BR10).
+
+### Elements
+
+| Element | Data | Action | Endpoint | Permission | AC |
+|---|---|---|---|---|---|
+| `Tandai Selesai` / `Batalkan Selesai` | `item.production` (revision, days, blocker) | Saves `finished: true \| false` | `PUT /api/app/purchase/tracking/:poSlug/items/:poItemSlug/production` (existing) | tracking write + category | AC1, AC2, AC6, AC7, AC12 |
+| `Atur Produksi`, edit icon | `item.production` | Opens the dialog | same | tracking write + category | AC3, AC4, AC5 |
+| `PO Delivery` | `detail.slug`, item slug | Opens `/purchase/delivery/$poSlug` | — | tracking read + category | AC8, AC10 |
+| Sidebar entries | — | Navigate | — | tracking read | AC11 |
+
+### Permission matrix (delta)
+
+| Actor | Status button | Edit icon | `PO Delivery` |
+|---|---|---|---|
+| Tracking reader only | deny | deny | allow |
+| Tracking writer, active PO | allow | allow | allow |
+| Tracking writer, completed PO | deny | allow (correction note) | allow |
+| Tracking writer, cancelled PO | deny | deny | allow |
