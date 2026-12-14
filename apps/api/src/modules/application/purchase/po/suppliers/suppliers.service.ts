@@ -49,8 +49,6 @@ export const findMergeDrafts = async (
 
 const MAX_SUPPLIER_COMPARISONS = 500; // ponytail: fixed capacity; add pagination when an RM has more than one comparison view.
 
-/** Old name for the candidates caller; T12 moves `candidates.service.ts` to `listSuppliersForItemWithClient` and removes it. */
-export const listSuppliersForRmWithClient = (...args: Parameters<typeof listSuppliersForItemWithClient>) => listSuppliersForItemWithClient(...args);
 /** The supplier comparison of an item from its `item_suppliers` rows; the price is per item unit (BR12). */
 export const listSuppliersForItemWithClient = async (
   client: Prisma.TransactionClient | typeof prisma,
