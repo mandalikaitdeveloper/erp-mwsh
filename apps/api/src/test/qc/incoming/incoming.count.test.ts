@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
-import * as poService from "../../../modules/application/purchase/po/po.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { attachSjFile } from "../qc.fixture.js";
 import {
@@ -101,9 +100,9 @@ describe("QC count (QC-05, QC-06, QC-07)", () => {
         expect(Number(receiptItem.qty)).toBe(100);
         expect(Number(receiptItem.missing_qty)).toBe(0);
 
-        // Purchase sees the shortage on the PO detail and open lines (QC-06).
-        const detail = await poService.detail(ctx.po.po_slug, SYSTEM_ACTOR);
-        expect(detail.items?.[0]).toMatchObject({ open_qty: 2, missing_qty: 0, net_received_qty: 98 });
+        // Purchase sees the shortage on the open lines (QC-06). BR3 hides an old-row PO detail (N14): the coverage rows carry it.
+        const coverage = (await loadSupplierCoverage(prisma, [ctx.po.po_id]))[0]!;
+        expect([coverage.open_qty.toNumber(), coverage.legacy_missing_qty.toNumber(), coverage.supplier_received_qty.toNumber()]).toEqual([2, 0, 98]);
         expect(incoming.timeline?.map((event) => event.event_type)).toContain("INCOMING_COUNTED");
     });
 

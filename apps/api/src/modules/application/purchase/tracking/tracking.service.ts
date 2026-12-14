@@ -175,9 +175,9 @@ const isTrackedStatus = (status: string): status is TrackingPoRow["status"] =>
 const poNotFound = (): NotFoundError => new NotFoundError("Purchase Order tidak ditemukan");
 
 /**
- * BR3: a PO with one old line (`item_id` null) never shows, counts, or changes in PO Tracking until S12. The shipment save,
- * the shipment reads, and the change journal keep the old row: the old QC flow enters through the shipment save
- * (flow.md → Legacy paths kept).
+ * BR3: a PO with one old line (`item_id` null) never shows, counts, or changes in PO Tracking until S12. The detail, the
+ * shipment reads, and the change journal answer 404 for it. N14 (ARC): the shipment save keeps the old row until S4-2,
+ * because it is the legacy entry of the old QC flow (flow.md → Legacy paths kept).
  */
 const itemPoOnly: Prisma.PurchaseOrderWhereInput = { items: { none: { item_id: null } } };
 
@@ -545,7 +545,7 @@ export const listShipments = async (
 ): Promise<ResponsePurchaseTrackingShipmentListDTO> => {
     const { skip, take } = GetPagination(query.page, query.take);
     return readSnapshot(async (db) => {
-        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: false });
+        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const where: Prisma.PurchaseTrackingShipmentWhereInput = { po_id: po.id };
         const rows = await db.purchaseTrackingShipment.findMany({
             where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
@@ -563,7 +563,7 @@ export const getShipment = async (
     now: Date = new Date(),
 ): Promise<ResponsePurchaseTrackingShipmentDTO> => {
     return readSnapshot(async (db) => {
-        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: false });
+        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
         if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
         return toShipment(po.slug, po.status, row, now, arrivalRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id])));
@@ -578,7 +578,7 @@ export const listChanges = async (
 ): Promise<ResponsePurchaseTrackingChangeListDTO> => {
     const { skip, take } = GetPagination(query.page, query.take);
     return readSnapshot(async (db) => {
-        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: false });
+        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const where: Prisma.PurchaseTrackingChangeWhereInput = { po_id: po.id };
         const rows = await db.purchaseTrackingChange.findMany({
             where,
@@ -640,7 +640,7 @@ type Command<T> = {
     actor: Actor;
     idempotencyKey: string;
     hash: string;
-    /** BR3: the command refuses a PO with an old line (404). The shipment save keeps the old row (the legacy QC flow). */
+    /** BR3: the command refuses a PO with an old line (404). The shipment save does not set it (N14). */
     itemLinesOnly?: boolean;
     /** Extra grants of the command, checked after the category scope and before a replay is returned. */
     authorize?: (category: PurchaseOrderCategoryDTO) => void;

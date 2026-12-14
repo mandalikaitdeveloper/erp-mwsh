@@ -14,6 +14,7 @@ import {
     TRACKING_WRITER,
     cleanupTracking,
     day,
+    readAsItemPo,
     seedItemTrackingPo,
     seedProduction,
     seedShipment,
@@ -892,7 +893,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const corrected = await updateShipmentDoc(po.po_slug, shipment.slug, update(1, { reference: "BL-2", note: "Salah input referensi" }), WRITER);
 
         expect(corrected.shipment).toMatchObject({ reference: "BL-2", arrived_on: day("2026-01-09"), revision: 2 });
-        const page = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
+        const page = await readAsItemPo(po, () => trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER));
         expect(page.items).toHaveLength(1);
         expect(page.items[0]).toMatchObject({
             operation: "UPDATE", target: "SHIPMENT", actor_email: WRITER.email, reason: "Salah input referensi",
@@ -909,8 +910,9 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         await expect(updateShipmentDoc(po.po_slug, shipment.slug, update(2, { transit_days: 21, note: "x" }), WRITER))
             .rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
 
-        expect((await trackingService.getShipment(po.po_slug, shipment.slug, WRITER, NOW))).toMatchObject({ revision: 2, eta_date: day("2026-01-22"), arrived_on: null });
-        expect((await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER)).total).toBe(1);
+        // BR3 hides the shipment reads of an old-row PO (N14): the history is read from the rows.
+        expect(await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: shipment.slug } })).toMatchObject({ revision: 2, eta_date: day("2026-01-22"), arrived_on: null });
+        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(1);
         expect(trackingCapabilities("CANCELLED", WRITER)).toEqual({ mode: "READ_ONLY", can_write: false });
     });
 
@@ -1046,7 +1048,9 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
             },
         });
 
-        const page = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
+        // BR3 hides the journal read of an old-row PO (N14): the journal rows are read directly.
+        const rows = await prisma.purchaseTrackingChange.findMany({ where: { po_id: po.po_id } });
+        const page = { items: rows.map((row) => ({ ...row, actor_email: row.created_by })) };
         const byOperation = (operation: string) => page.items.find((item) => item.operation === operation && item.actor_email === WRITER.email);
 
         expect(byOperation("CREATE")).toMatchObject({ after: expect.objectContaining({ shipment_slug: created.shipment.slug }) });

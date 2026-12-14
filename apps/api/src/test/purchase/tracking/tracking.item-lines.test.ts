@@ -158,6 +158,15 @@ describe("old-row POs never show (BR3, N9)", () => {
         expect(await prisma.purchaseTrackingPoRemark.count({ where: { po_id: old.po_id } })).toBe(0);
     });
 
+    test("a shipment read and a journal read on an old-row PO answer 404 (BR3, N14)", async () => {
+        const old = await seedTrackingPo({ quantities: [5] });
+        const shipment = await seedShipment(old, { shipped_on: day("2027-03-01"), items: [{ index: 0, qty: 1 }] });
+
+        await expect(trackingService.listShipments(old.po_slug, { page: 1, take: 25 }, TRACKING_READER, NOW)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(trackingService.getShipment(old.po_slug, shipment.slug, TRACKING_READER, NOW)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(trackingService.listChanges(old.po_slug, { page: 1, take: 25 }, TRACKING_READER)).rejects.toMatchObject({ statusCode: 404 });
+    });
+
     test("a production save on an item PO still works (BR22 keeps production tracking)", async () => {
         const po = await seedItemTrackingPo({ quantities: [5] });
 

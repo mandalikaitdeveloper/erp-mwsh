@@ -25,8 +25,7 @@ import * as poService from "../po.service.js";
 import { assertPurchaseOrderPermission, derivePurchaseOrderCategory, purchaseOrderCategoriesForAction, RESERVING_PO_STATUSES, supplierCategoryFilter, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { addToPoDefaultDate } from "@erp/shared/purchase/po/po-date-rule";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
-import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
-import { lockWritableItem } from "../../../forecast/rm/internal/rm-write-eligibility.shared.js";
+import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockWritableItem, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 import { lockFinalizedItemPeriods } from "./candidates.bulk-approve.shared.js";
 
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";

@@ -35,24 +35,16 @@ const pairRm = async (po: TrackingPoFixture, index: number, over: { deleted?: bo
     return fg;
 };
 
-const poItemSlug = async (po: TrackingPoFixture, index: number): Promise<string> =>
-    (await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.po_item_ids[index]! }, select: { slug: true } })).slug;
-
 // S4-1 (BR18, N8): the detail items of an item PO carry no `paired_fg`: the two detail tests of this file are retired, and
 // `tracking.item-lines.test.ts` proves that no tracking item, shipment item, or production row sends an RM field. An old-row PO is
-// hidden from the detail (BR3). The shipment item of an old row keeps `paired_fg` on the legacy path (the old QC flow, until S12).
-describe("BR13: shipment items of an old-row PO carry the paired FG (legacy path)", () => {
-    test("BR13: the shipment item of a Kertas Tester shows its paired FG; a normal RM shows null", async () => {
+// hidden from the detail, the shipment reads, and the journal (BR3, N14): the `paired_fg` of an old shipment item has no reader left.
+describe("BR13: the shipment read of an old-row PO with a paired FG (BR3, N14)", () => {
+    test("a Kertas Tester shipment of an old-row PO answers 404 on the list and the single read", async () => {
         const po = await seedTrackingPo({ quantities: [100, 200] });
-        const fg = await pairRm(po, 0);
-        await seedShipment(po, { shipped_on: new Date("2026-12-01T00:00:00.000Z"), items: [{ index: 0, qty: 10 }, { index: 1, qty: 20 }] });
-        const kertas = await poItemSlug(po, 0);
-        const normal = await poItemSlug(po, 1);
+        await pairRm(po, 0);
+        const shipment = await seedShipment(po, { shipped_on: new Date("2026-12-01T00:00:00.000Z"), items: [{ index: 0, qty: 10 }, { index: 1, qty: 20 }] });
 
-        const shipments = await trackingService.listShipments(po.po_slug, { page: 1, take: 25 }, TRACKING_READER, NOW);
-        const items = shipments.items[0]!.items;
-
-        expect(items.find((item) => item.po_item_slug === kertas)?.paired_fg).toEqual({ slug: fg.slug, name: fg.name });
-        expect(items.find((item) => item.po_item_slug === normal)?.paired_fg).toBeNull();
+        await expect(trackingService.listShipments(po.po_slug, { page: 1, take: 25 }, TRACKING_READER, NOW)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(trackingService.getShipment(po.po_slug, shipment.slug, TRACKING_READER, NOW)).rejects.toMatchObject({ statusCode: 404 });
     });
 });

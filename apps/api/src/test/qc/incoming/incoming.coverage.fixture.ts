@@ -1,7 +1,8 @@
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
+import { arrivalRoomQty, loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
+import { ConflictError, ValidationError } from "../../../lib/errors.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -155,3 +156,24 @@ export async function raceBehindPoLock<A, B>(poId: string, first: () => Promise<
     await hold.release();
     return [await a, await b];
 }
+
+// ─── Remainder cancel and amend floor of an old-row PO ───────────────────────
+// BR3 (N14) hides an old-row PO from the PO service, so the cancel and the amend of the PO suites answer 404 for the PO of
+// `seedCountPo`. These two helpers write the same rows directly and apply the same coverage rule (`arrivalRoomQty`, the amend
+// floor of `amend.service.ts`), under the same PO row lock, so the QC assertions of the coverage suite stay.
+export const cancelRemainderDirect = (po: TrackingPoFixture, cancelQty: number, expectedVersion?: number) =>
+    prisma.$transaction(async (tx) => {
+        const [lock] = await tx.$queryRaw<Array<{ version: number }>>`SELECT version FROM purchase_orders WHERE id = ${po.po_id} FOR UPDATE`;
+        if (expectedVersion !== undefined && lock!.version !== expectedVersion) throw new ConflictError("Versi Purchase Order sudah berubah");
+        const [coverage] = await loadSupplierCoverage(tx, [po.po_id]);
+        if (cancelQty > arrivalRoomQty(coverage).toNumber()) throw new ValidationError("Qty pembatalan melebihi sisa outstanding");
+        await tx.purchaseOrderItem.update({ where: { id: coverage!.po_item_id }, data: { cancelled_qty: { increment: cancelQty } } });
+        return tx.purchaseOrder.update({ where: { id: po.po_id }, data: { version: { increment: 1 } }, select: { version: true } });
+    });
+
+/** The lowest ordered quantity of the line: cancelled, received, missing, reserved by Incoming, and received but uncounted. */
+export const amendFloorOf = async (po: TrackingPoFixture): Promise<number> => {
+    const [line] = await prisma.purchaseOrderItem.findMany({ where: { po_id: po.po_id }, select: { cancelled_qty: true } });
+    const row = await coverageOf(po);
+    return line!.cancelled_qty.plus(row.supplier_received_qty).plus(row.legacy_missing_qty).plus(row.active_incoming_qty).plus(row.uncounted_received_qty).toNumber();
+};

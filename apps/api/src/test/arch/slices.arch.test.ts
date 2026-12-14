@@ -20,12 +20,12 @@ test("S1: modules do not import across top-level features", async () => {
     expect(checkS1(await scanFiles(), S1_BASELINE, S1_ALLOWED_EDGES).violations).toEqual([]);
 });
 
-test("S1 allow list holds the five edges of ADR 0030 and covers 26 imports", async () => {
+test("S1 allow list holds the five edges of ADR 0030 and covers 27 imports", async () => {
     const hits = findCrossFeatureImports(await scanFiles());
     const { remaining } = applyAllowedEdges(hits, S1_ALLOWED_EDGES);
 
     expect(S1_ALLOWED_EDGES.map((edge) => edge.reason.slice(0, 2))).toEqual(["E1", "E2", "E3", "E4", "E5"]);
-    expect(hits.length - remaining.length).toBe(26);
+    expect(hits.length - remaining.length).toBe(27);
     expect(remaining).toHaveLength(S1_BASELINE.length);
 });
 
