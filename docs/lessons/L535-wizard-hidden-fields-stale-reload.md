@@ -5,19 +5,19 @@ Keywords: wizard, stale, reload, diff, charges, terms, financials
 
 ## Symptom
 
-The draft wizard lost its charges and terms step. Its stale-version review still compared every field, so charges that another buyer saved would show as the buyer's own old edit. "Pakai perubahan saya" would then restore the old charges and terms.
+The draft wizard lost its charges and terms step. Its stale-version review still compared every field. Charges that another buyer saved would show as the buyer's own old edit. "Pakai perubahan saya" would then restore the old charges and terms.
 
 ## Cause
 
-The diff and the keep-mine copy came from the whole form state. A part that the form can no longer edit stayed in that state with its old value, so it looked like a typed edit.
+The diff and the keep-mine copy came from the whole form state. A part that the form can no longer edit stayed in that state with its old value. It then looked like a typed edit.
 
 ## Rule
 
-When a form stops editing a field, a stale-reload review keeps the saved value and never lists it as the buyer's edit.
+After a form stops editing a field, a stale reload keeps the saved value, not the buyer's old copy.
 
 ## Guard
 
-`useStaleDraftReload` option `savedFinancialsWin`, and the integration test "a stale reload keeps the charges, terms, and flags that another buyer saved" (AC16). It fails without the option (checked).
+The option `savedFinancialsWin` of `useStaleDraftReload`. The integration test for AC16 fails without it (checked).
 
 ## Evidence
 

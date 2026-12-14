@@ -495,4 +495,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L532 | 2026-12-12 | frontend | Place a status message about a save inside the section the user saved from, not at the page top. | banner, alert, DS-M01, scroll, section, save, in-view | active |
 | L533 | 2026-12-12 | frontend | When a list gains a column, add the value to its narrow-screen card view too, and test both. | list, column, card, mobile, narrow, responsive, DataTable | active |
 | L534 | 2026-12-12 | tooling | Give a worktree's development REDIS_DB an index above the parallel test worker indexes, even on another Redis port. | REDIS_DB, parallel, worker, benchmark, guard, worktree, env | active |
-| L535 | 2026-12-14 | frontend | When a form stops editing a field, a stale-reload review keeps the saved value and never lists it as the buyer's edit. | wizard, stale, reload, diff, charges, terms, financials | active |
+| L535 | 2026-12-14 | frontend | After a form stops editing a field, a stale reload keeps the saved value, not the buyer's old copy. | wizard, stale, reload, diff, charges, terms, financials | active |
