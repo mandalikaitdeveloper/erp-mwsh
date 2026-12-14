@@ -170,8 +170,9 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
     };
 
     const requestOpenChange = (next: boolean) => {
-        // A save in flight cannot be dismissed: its result would close the form under the user.
-        if (!next && locked) return;
+        // A save in flight cannot be dismissed: its result would close the form under the user. An uncertain answer cannot be
+        // dismissed either: a reopened dialog would start without the lock and could send a second create (FS12).
+        if (!next && (locked || uncertain)) return;
         onOpenChange(next);
     };
 
@@ -228,7 +229,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
                         {uncertain && (
                             <Alert role="alert">
                                 <AlertDescription className="flex flex-col items-start gap-2">
-                                    <span>Hasil belum pasti. Muat ulang untuk memeriksa batch sebelum menyimpan lagi.</span>
+                                    <span>Hasil belum pasti. Muat ulang untuk memeriksa batch sebelum menyimpan lagi. Form ini tidak dapat ditutup sebelum itu.</span>
                                     {reloadError !== null && <span className="text-destructive">{reloadError}</span>}
                                     <Button type="button" variant="outline" size="sm" disabled={reloading} onClick={() => void reload()}>Muat ulang</Button>
                                 </AlertDescription>
@@ -298,7 +299,7 @@ export function TrackingBatchDialog({ open, onOpenChange, poSlug, item, batch, l
                                     )}
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <Button type="button" variant="outline" disabled={locked} onClick={() => requestOpenChange(false)}>Batal</Button>
+                                    <Button type="button" variant="outline" disabled={locked || uncertain} onClick={() => requestOpenChange(false)}>Batal</Button>
                                     <Can perm={TRACKING_WRITE}>
                                         <Button type="submit" variant="success" disabled={locked || reloading || stale || uncertain}>{create.isPending || update.isPending ? "Menyimpan..." : "Simpan"}</Button>
                                     </Can>

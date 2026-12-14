@@ -179,7 +179,7 @@ describe("completed PO and read-only (IP-AC4, IP-AC15)", () => {
 });
 
 describe("uncertain answer (PB-BR10, FS12)", () => {
-    const UNCERTAIN = "Hasil belum pasti. Muat ulang untuk memeriksa batch sebelum menyimpan lagi.";
+    const UNCERTAIN = "Hasil belum pasti. Muat ulang untuk memeriksa batch sebelum menyimpan lagi. Form ini tidak dapat ditutup sebelum itu.";
 
     test.each([
         ["a lost answer", new TypeError("Failed to fetch")],
@@ -210,6 +210,20 @@ describe("uncertain answer (PB-BR10, FS12)", () => {
         expect(field(/Kuantitas/).matches(":disabled")).toBe(false);
         expect(field(/Kuantitas/).value).toBe("");
         expect(onReload).toHaveBeenCalledWith("item-a");
+    });
+
+    test("the dialog cannot be closed while the answer is uncertain: Batal is disabled, and a reload releases it", async () => {
+        createMutate.mockImplementationOnce((_variables, options) => options.onError?.(new TypeError("Failed to fetch") as unknown as ApiClientError));
+        onReload.mockResolvedValue(item({ batches: [batchFx({ quantity: 600 })], finished_qty: 0, unallocated_qty: 400 }));
+        view();
+        save();
+        await screen.findByText(UNCERTAIN);
+        const cancel = screen.getByRole("button", { name: "Batal" }) as HTMLButtonElement;
+        expect(cancel.disabled).toBe(true);
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect((screen.getByRole("button", { name: "Batal" }) as HTMLButtonElement).disabled).toBe(false));
     });
 
     test("a failed reload keeps the lock and shows the reload message", async () => {
