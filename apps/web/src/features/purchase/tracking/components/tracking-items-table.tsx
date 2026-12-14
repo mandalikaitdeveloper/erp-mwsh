@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
-import { Pencil } from "lucide-react";
+import { CircleAlert, Pencil } from "lucide-react";
 import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLAS
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingIconButton } from "./tracking-icon-button";
 import { TrackingProgressBar } from "./tracking-progress-bar";
+import { TrackingStatusButton, type TrackingStatusNotice } from "./tracking-status-button";
 
 // Quantity columns align to the right, header and cells.
 const NUMERIC = { headerClassName: "text-right", getCellClassName: () => "text-right tabular-nums" } as const;
@@ -63,6 +64,8 @@ export type TrackingItemsTableProps = {
     onShip?: (item: ResponsePurchaseTrackingItemDTO) => void;
     /** The user may send a shipment (write grant and document keys): the `PO Delivery` link then opens the form of that item. */
     canShip?: boolean;
+    /** Reads the detail again (`Muat ulang` of the status notice, and after a stale status save). Only the `production` view uses it. */
+    onReload?: () => Promise<unknown>;
 };
 
 /**
@@ -70,8 +73,10 @@ export type TrackingItemsTableProps = {
  * supplier production and leads each item to PO Delivery; PO Delivery sends the shipment. Production stays visible
  * when shipment data is unavailable.
  */
-export function TrackingItemsTable({ detail, view, writable, onEditProduction, onShip, canShip = false }: TrackingItemsTableProps) {
+export function TrackingItemsTable({ detail, view, writable, onEditProduction, onShip, canShip = false, onReload }: TrackingItemsTableProps) {
     const mode = detail.capabilities.mode;
+    const [notice, setNotice] = useState<TrackingStatusNotice | null>(null);
+    const [reloading, setReloading] = useState(false);
     const columns = useMemo<ColumnDef<ResponsePurchaseTrackingItemDTO>[]>(() => {
         // An active PO takes a first progress record. A completed PO only corrects a record that exists.
         const canEditItem = (item: ResponsePurchaseTrackingItemDTO): boolean =>
@@ -141,24 +146,53 @@ export function TrackingItemsTable({ detail, view, writable, onEditProduction, o
                 id: "delivery",
                 header: "Pengiriman",
                 cell: ({ row }) => (
-                    <Button asChild variant="outline" size="sm" className="h-7 shrink-0">
-                        <Link
-                            to="/purchase/delivery/$poSlug"
-                            params={{ poSlug: detail.slug }}
-                            search={deliveryDetailSearchForItem(canOpenShipment(row.original) ? row.original.slug : undefined, detail.category)}
-                            aria-label={`PO Delivery ${row.original.rm.name}`}
-                        >
-                            PO Delivery
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {onEditProduction && writable && mode === "EDIT" && (
+                            <Can perm={TRACKING_WRITE}>
+                                <TrackingStatusButton poSlug={detail.slug} item={row.original} onAdjust={onEditProduction} onNotice={setNotice} onReload={onReload} />
+                            </Can>
+                        )}
+                        <Button asChild variant="outline" size="sm" className="h-7 shrink-0">
+                            <Link
+                                to="/purchase/delivery/$poSlug"
+                                params={{ poSlug: detail.slug }}
+                                search={deliveryDetailSearchForItem(canOpenShipment(row.original) ? row.original.slug : undefined, detail.category)}
+                                aria-label={`PO Delivery ${row.original.rm.name}`}
+                            >
+                                PO Delivery
+                            </Link>
+                        </Button>
+                    </div>
                 ),
             },
         ];
-    }, [view, writable, canShip, mode, detail.slug, detail.category, onEditProduction, onShip]);
+    }, [view, writable, canShip, mode, detail.slug, detail.category, onEditProduction, onShip, onReload]);
     return (
         <Card className="rounded-md border-border shadow-none">
             <CardHeader><h2 className="text-sm font-bold text-foreground">Item PO</h2></CardHeader>
-            <CardContent>
+            <CardContent className="space-y-3">
+                {notice !== null && (
+                    <div role="alert" className="flex items-start gap-3 rounded-md border border-warning/25 bg-warning/10 p-3 text-warning">
+                        <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+                        <div className="flex flex-col items-start gap-2">
+                            <p className="text-sm font-bold">{notice.message}</p>
+                            {notice.reload && onReload && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={reloading}
+                                    onClick={() => {
+                                        setReloading(true);
+                                        void onReload().then(() => setNotice(null), () => undefined).finally(() => setReloading(false));
+                                    }}
+                                >
+                                    Muat ulang
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+                )}
                 <TrackingDataTable tableId={view === "delivery" ? "purchase-delivery-items" : "purchase-tracking-items"} columns={columns} data={detail.items} getRowId={(row) => row.slug} />
             </CardContent>
         </Card>

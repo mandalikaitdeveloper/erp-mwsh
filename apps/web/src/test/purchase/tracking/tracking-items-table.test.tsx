@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeAll, beforeEach } from "vitest";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { ResponsePurchaseTrackingDetailSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { TrackingItemsTable } from "@/features/purchase/tracking/components/tracking-items-table";
@@ -8,6 +8,12 @@ import { detail, production, trackingItem } from "./fixtures";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 const onEditProduction = vi.fn();
+const mutate = vi.fn();
+
+// The row status button saves through the production hook; these tests only check what the row shows and sends.
+vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+    useFormTrackingProduction: () => ({ mutate, isPending: false }),
+}));
 
 // The `PO Delivery` link needs no router here: the mock keeps the target and the search for the assertions.
 vi.mock("@tanstack/react-router", () => ({
@@ -22,6 +28,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     onEditProduction.mockReset();
+    mutate.mockReset();
 });
 
 const parseDetail = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingDetailSchema.parse(detail(overrides));
@@ -224,5 +231,68 @@ describe("PO Delivery: item table", () => {
         cleanup();
         render(<TrackingItemsTable view="delivery" detail={parseDetail({ items: [finishedItem({ shippable_qty: 0 })] })} writable canShip onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: "Kirim Bahan A" })).toBeNull();
+    });
+});
+
+describe("PO Tracking: status button in the row (IP-BR1, IP-BR4, IP-BR5, IP-BR11)", () => {
+    const startedItem = (overrides: Record<string, unknown> = {}) => bankItem({ production: production({ planned_start_date: "2027-03-05T00:00:00.000Z", production_days: 7 }), ...overrides });
+    const writer = (data: ReturnType<typeof parseDetail>, extra: { onReload?: () => Promise<unknown> } = {}) =>
+        render(<TrackingItemsTable view="production" detail={data} writable canShip onEditProduction={onEditProduction} {...extra} />, { store: signInWith(WRITER_PERMISSIONS) });
+
+    test("IP-AC8: a started, unfinished item in an active PO shows Tandai Selesai and PO Delivery, at most two buttons in the Aksi cell", () => {
+        writer(parseDetail({ items: [startedItem()] }));
+        const link = screen.getByRole("link", { name: "PO Delivery Bahan A" });
+        expect(screen.getByRole("button", { name: "Tandai Selesai Bahan A" })).toBeTruthy();
+        expect(link.parentElement?.querySelectorAll("button, a").length).toBe(2);
+        // The production edit is the small icon in the Produksi cell, not a button of the Aksi cell.
+        expect(link.parentElement?.contains(screen.getByRole("button", { name: "Ubah progres Bahan A" }))).toBe(false);
+    });
+
+    test("IP-AC3: an item with no production shows Atur Produksi and no Tandai Selesai", () => {
+        writer(parseDetail({ items: [bankItem({ production: null })] }));
+        fireEvent.click(screen.getByRole("button", { name: "Atur Produksi Bahan A" }));
+        expect(onEditProduction).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("button", { name: "Tandai Selesai Bahan A" })).toBeNull();
+        expect(mutate).not.toHaveBeenCalled();
+    });
+
+    test("a finished item shows Batalkan Selesai", () => {
+        writer(parseDetail({ items: [finishedItem()] }));
+        expect(screen.getByRole("button", { name: "Batalkan Selesai Bahan A" })).toBeTruthy();
+    });
+
+    test("IP-AC4: a completed PO (CORRECTION mode) has no status button; the edit icon stays", () => {
+        writer(parseDetail({ items: [startedItem()], capabilities: { mode: "CORRECTION", can_write: true } }));
+        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi/ })).toBeNull();
+        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+        expect(screen.getByRole("link", { name: "PO Delivery Bahan A" })).toBeTruthy();
+    });
+
+    test("IP-AC15: a writer on a read-only PO sees no status button and no edit icon, only PO Delivery", () => {
+        writer(parseDetail({ items: [startedItem()], capabilities: { mode: "READ_ONLY", can_write: false } }));
+        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi|Ubah progres/ })).toBeNull();
+        expect(screen.getByRole("link", { name: "PO Delivery Bahan A" })).toBeTruthy();
+    });
+
+    test("IP-AC8: a reader sees no status button", () => {
+        render(<TrackingItemsTable view="production" detail={parseDetail({ items: [startedItem()] })} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi/ })).toBeNull();
+    });
+
+    test("PO Delivery has no status button", () => {
+        render(<TrackingItemsTable view="delivery" detail={parseDetail({ items: [startedItem()] })} writable canShip onEditProduction={onEditProduction} onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
+        expect(screen.queryByRole("button", { name: /Tandai Selesai|Batalkan Selesai|Atur Produksi/ })).toBeNull();
+    });
+
+    test("IP-AC6: a lost answer shows the uncertain notice above the table, and Muat ulang reads the detail again", async () => {
+        const onReload = vi.fn().mockResolvedValue(null);
+        writer(parseDetail({ items: [startedItem()] }), { onReload });
+        mutate.mockImplementation((_variables, options) => options.onError?.(new TypeError("Failed to fetch")));
+        fireEvent.click(screen.getByRole("button", { name: "Tandai Selesai Bahan A" }));
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toContain("Hasil belum pasti. Periksa baris item.");
+        fireEvent.click(within(alert).getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     });
 });

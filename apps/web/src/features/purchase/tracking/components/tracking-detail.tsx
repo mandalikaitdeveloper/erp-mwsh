@@ -181,6 +181,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
                     writable={writable}
                     canShip={canSend}
                     onEditProduction={view === "production" ? openEditor : undefined}
+                    onReload={view === "production" ? reload : undefined}
                     onShip={view === "delivery" && pendingShipment === null && canSend ? openShipment : undefined}
                 />
             </ObjectPageSection>
