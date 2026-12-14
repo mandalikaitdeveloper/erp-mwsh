@@ -11,6 +11,7 @@ import {
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingShipmentListSchema,
     ResponsePurchaseTrackingShipmentSchema,
+    TrackingShipmentSaveResultSchema,
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { pdfFile } from "../../qc/incoming/incoming.fixture.js";
@@ -399,7 +400,8 @@ describe("POST /:poSlug/shipments", () => {
         const first = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(first.status).toBe(201);
         const firstBody = await body<unknown>(first);
-        const created = ResponsePurchaseTrackingShipmentSchema.parse(firstBody);
+        // The save of an old-row PO returns the legacy save result (N14): its items keep the RM snapshot.
+        const created = TrackingShipmentSaveResultSchema.parse(firstBody);
         expect(created).toMatchObject({ po_slug: po.po_slug, revision: 1, is_shipped: true, reference: "RAHASIA-REF-1" });
         const retry = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(retry.status).toBe(200);
@@ -497,7 +499,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const first = await send(tokens.writer, "PATCH", path, payload);
         expect(first.status).toBe(200);
         const firstBody = await body<unknown>(first);
-        expect(ResponsePurchaseTrackingShipmentSchema.parse(firstBody)).toMatchObject({ revision: 2, arrived_on: null });
+        expect(TrackingShipmentSaveResultSchema.parse(firstBody)).toMatchObject({ revision: 2, arrived_on: null });
         const replay = await send(tokens.writer, "PATCH", path, payload);
         expect(replay.status).toBe(200);
         // L3: the replay returns the first DTO unchanged.

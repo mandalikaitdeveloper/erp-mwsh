@@ -29,19 +29,14 @@ export type WorkOrderAllocationPayload = {
 
 export type PurchaseOrderItemPayload = {
     slug: string;
-    // S4-1 (BR18): an item line carries the item fields and no RM field; an old row carries the RM fields.
-    rm_slug?: string;
-    rm_code?: string | null;
-    rm_name?: string;
-    rm_uom?: string | null;
-    rm_paired_fg?: { code: string; name: string } | null;
-    item?: { id: string; sku: string; name: string; type: "FG" | "RM" };
-    unit?: { id: number; name: string };
-    item_unit_ratio?: { n: string; d: string };
-    item_unit?: { id: number; name: string };
-    item_unit_qty?: Prisma.Decimal;
-    // BR24: true after the first shipment or receipt of the item line; the detail only.
-    unit_locked?: boolean;
+    // S4-1 (BR18, T34): the item fields of an item line; the detail shows no old row (BR3), so no RM field.
+    item: { id: string; sku: string; name: string; type: "FG" | "RM" };
+    unit: { id: number; name: string };
+    item_unit_ratio: { n: string; d: string };
+    item_unit: { id: number; name: string };
+    item_unit_qty: Prisma.Decimal;
+    // BR24: true after the first shipment or receipt of the item line.
+    unit_locked: boolean;
     ordered_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     manual_qty: Prisma.Decimal;
@@ -178,7 +173,7 @@ const mapApprovalCorrection = (
     const isLegacy = field === null || (lineSlug === null && correction.anchor_sort_order === null);
     const line = lineSlug === null ? undefined : lines.get(lineSlug);
     const anchorLabel = isLegacy ? null
-        : lineSlug !== null ? (line?.item ? `${line.item.sku} · ${line.item.name}` : null)
+        : lineSlug !== null ? (line ? `${line.item.sku} · ${line.item.name}` : null)
         : correction.scope === "PAYMENT_TERM" ? `Termin #${(correction.anchor_sort_order ?? 0) + 1}`
         : `Biaya #${(correction.anchor_sort_order ?? 0) + 1}`;
     return {
@@ -187,12 +182,13 @@ const mapApprovalCorrection = (
         field: isLegacy ? null : field,
         // BR21, BR18 (AC19): an item correction names its line and shows the item fields of that line.
         ...(isLegacy || lineSlug === null ? {} : { anchor_po_item_slug: lineSlug }),
-        ...(line?.item === undefined ? {} : {
+        // A correction whose line a later draft save removed has no line and no item fields.
+        ...(line === undefined ? {} : {
             item: line.item,
             unit: line.unit,
             item_unit_ratio: line.item_unit_ratio,
             item_unit: line.item_unit,
-            item_unit_qty: line.item_unit_qty === undefined ? undefined : toNumber(line.item_unit_qty),
+            item_unit_qty: toNumber(line.item_unit_qty),
         }),
         anchor_sort_order: correction.anchor_sort_order,
         anchor_label: anchorLabel,
@@ -268,27 +264,12 @@ export function mapPurchaseOrderDetail(
         updated_at: payload.po.updated_at,
         items: payload.items.map((item) => ({
             slug: item.slug,
-            ...(item.rm_slug === undefined
-                ? {}
-                : {
-                    rm: {
-                        slug: item.rm_slug,
-                        code: item.rm_code ?? null,
-                        name: item.rm_name ?? "",
-                        uom: item.rm_uom ?? null,
-                        paired_fg: item.rm_paired_fg ?? null,
-                    },
-                }),
-            ...(item.item === undefined
-                ? {}
-                : {
-                    item: item.item,
-                    unit: item.unit,
-                    item_unit_ratio: item.item_unit_ratio,
-                    item_unit: item.item_unit,
-                    item_unit_qty: item.item_unit_qty === undefined ? undefined : toNumber(item.item_unit_qty),
-                    ...(item.unit_locked === undefined ? {} : { unit_locked: item.unit_locked }),
-                }),
+            item: item.item,
+            unit: item.unit,
+            item_unit_ratio: item.item_unit_ratio,
+            item_unit: item.item_unit,
+            item_unit_qty: toNumber(item.item_unit_qty),
+            unit_locked: item.unit_locked,
             ordered_qty: toNumber(item.ordered_qty),
             net_received_qty: toNumber(item.net_received_qty),
             missing_qty: toNumber(item.missing_qty),

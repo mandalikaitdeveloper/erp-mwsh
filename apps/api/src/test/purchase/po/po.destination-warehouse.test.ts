@@ -108,6 +108,6 @@ describe("PO without destination warehouse (BR7, AC11)", () => {
         const po = await detail(draft.slug, systemActor);
         await expect(submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL)).resolves.toBeDefined();
         expect(po.destination_warehouse).toBeNull();
-        expect(po.items?.every((item) => item.rm === undefined)).toBe(true);
+        expect(po.items?.every((item) => !("rm" in item))).toBe(true);
     });
 });

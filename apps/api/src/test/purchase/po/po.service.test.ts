@@ -112,7 +112,8 @@ describe("mapPurchaseOrderTimeline", () => {
         const before = { version: 2, expected_delivery_date: null, currency: "USD", total_amount: 10, ...metadata };
         const after = {
             version: 3, expected_delivery_date: "2026-10-05T00:00:00.000Z", currency: "USD", total_amount: 12,
-            items: [{ item_slug: "poi-legacy", rm_name: "RM legacy", unit_price: 12 }], ...metadata,
+            // T34 (BR18, N8): an audit line names the SKU, the item name, and the line unit; rm_name is gone.
+            items: [{ item_slug: "poi-legacy", sku: "SKU-LEGACY", item_name: "Item legacy", unit_name: "PCS", unit_price: 12 }], ...metadata,
         };
         const timeline = mapPurchaseOrderTimeline([{
             type: "AMENDED", reason: "Audit legacy", before, after,
@@ -122,7 +123,7 @@ describe("mapPurchaseOrderTimeline", () => {
         expect(timeline?.[0]?.before).toEqual({ version: 2, expected_delivery_date: null, currency: "USD", total_amount: 10 });
         expect(timeline?.[0]?.after).toEqual({
             version: 3, expected_delivery_date: new Date("2026-10-05T00:00:00.000Z"), currency: "USD", total_amount: 12,
-            items: [{ item_slug: "poi-legacy", rm_name: "RM legacy", unit_price: 12 }],
+            items: [{ item_slug: "poi-legacy", sku: "SKU-LEGACY", item_name: "Item legacy", unit_name: "PCS", unit_price: 12 }],
         });
         expect(before).toHaveProperty("audit_repair", true);
         expect(after).toHaveProperty("sourceHash", "legacy-hash");

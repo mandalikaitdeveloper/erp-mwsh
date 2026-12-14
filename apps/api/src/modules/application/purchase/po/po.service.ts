@@ -121,17 +121,7 @@ export async function resolveDetail(
             destination_warehouse: { select: { slug: true, name: true } },
             items: {
                 include: {
-                    rm: {
-                        select: {
-                            slug: true,
-                            barcode: true,
-                            name: true,
-                            deleted_at: true,
-                            unit: { select: { name: true } },
-                            paired_fg: { select: { code: true, name: true, deleted_at: true } },
-                        },
-                    },
-                    // S4-1 (BR18): the item and the line unit of an item line; null on an old row.
+                    // S4-1 (BR18): the item and the line unit of an item line; null on an old row (BR3 refuses it below).
                     item: { select: { id: true, sku: true, name: true, type: true, deleted_at: true, unit: { select: { id: true, name: true } } } },
                     unit: { select: { id: true, name: true } },
                     allocations: {
@@ -199,13 +189,6 @@ export async function resolveDetail(
     if (!po || po.items.some((item) => item.item_id === null)) throw new NotFoundError("Purchase Order tidak ditemukan");
     if (enforceRead) assertPurchaseOrderPermission(actor, po.supplier, "read");
 
-    const supplierMaterials = await db.supplierMaterial.findMany({
-        where: {
-            supplier_id: po.supplier_id,
-            raw_material_id: { in: po.items.flatMap((item) => (item.rm_id === null ? [] : [item.rm_id])) },
-        },
-        select: { raw_material_id: true, lead_time: true },
-    });
     const itemSuppliers = await db.itemSupplier.findMany({
         where: {
             supplier_id: po.supplier_id,
@@ -213,11 +196,7 @@ export async function resolveDetail(
         },
         select: { item_id: true, lead_time: true },
     });
-    // The key is the RM id of an old line or the item id of an item line; the two never overlap.
-    const leadTimeByRmId = new Map<string, number | null>([
-        ...supplierMaterials.map((material) => [material.raw_material_id, material.lead_time] as const),
-        ...itemSuppliers.map((row) => [row.item_id, row.lead_time] as const),
-    ]);
+    const leadTimeByItemId = new Map<string, number | null>(itemSuppliers.map((row) => [row.item_id, row.lead_time] as const));
     const exchangeRate = new Prisma.Decimal(po.exchange_rate);
     // BR24: the item lines with a shipment or a receipt (the amend cannot change their unit).
     const unitLockedLineIds = await findUnitLockedLineIds(db, po.items.map((item) => item.id));
@@ -237,37 +216,28 @@ export async function resolveDetail(
         // Rows written by the previous API during rollout have null snapshots.
         const fallback = lineSnapshot(orderedQty, item.unit_price, exchangeRate);
         const openQty = coverage?.open_qty ?? orderedQty.minus(item.cancelled_qty);
-        // An item line sends the item fields and no RM field (BR18, N8); an old row keeps the RM fields.
-        const identity = item.item !== null && item.unit !== null && item.item_unit_ratio_n !== null && item.item_unit_ratio_d !== null
-            // The SKU and the name come from the line snapshot, so a later rename shows the old name (AC24).
-            ? lineItemIdentity(
-                { ...item.item, sku: item.rm_code_snapshot ?? item.item.sku, name: item.rm_name_snapshot },
-                { id: item.unit.id, name: item.rm_uom_snapshot ?? item.unit.name },
-                { n: item.item_unit_ratio_n.toFixed(), d: item.item_unit_ratio_d.toFixed() },
-                orderedQty,
-            )
-            : item.rm !== null
-                ? {
-                    rm_slug: item.rm.slug,
-                    rm_code: item.rm.barcode,
-                    rm_name: item.rm.name,
-                    rm_uom: item.rm.unit?.name ?? null,
-                    rm_paired_fg: item.rm.paired_fg && item.rm.paired_fg.deleted_at === null
-                        ? { code: item.rm.paired_fg.code, name: item.rm.paired_fg.name }
-                        : null,
-                }
-                : {};
+        // An item line sends the item fields and no RM field (BR18, N8). BR3 above leaves no old row (N11 (3)).
+        if (item.item === null || item.unit === null || item.item_unit_ratio_n === null || item.item_unit_ratio_d === null) {
+            throw new Error("PO line has no item identity");
+        }
+        // The SKU and the name come from the line snapshot, so a later rename shows the old name (AC24).
+        const identity = lineItemIdentity(
+            { ...item.item, sku: item.rm_code_snapshot ?? item.item.sku, name: item.rm_name_snapshot },
+            { id: item.unit.id, name: item.rm_uom_snapshot ?? item.unit.name },
+            { n: item.item_unit_ratio_n.toFixed(), d: item.item_unit_ratio_d.toFixed() },
+            orderedQty,
+        );
         return {
             slug: item.slug,
             ...identity,
-            ...(item.item === null ? {} : { unit_locked: unitLockedLineIds.has(item.id) }),
+            unit_locked: unitLockedLineIds.has(item.id),
             ordered_qty: orderedQty,
             cancelled_qty: item.cancelled_qty,
             manual_qty: item.manual_qty,
             unit_price: item.unit_price,
             unit_price_idr: item.unit_price_idr ?? fallback.unit_price_idr,
             expected_delivery_date: item.expected_delivery_date,
-            lead_time: leadTimeByRmId.get(item.item_id ?? item.rm_id ?? "") ?? null,
+            lead_time: leadTimeByItemId.get(item.item.id) ?? null,
             notes: item.notes,
             override_reason: item.override_reason,
             manual_reason: item.manual_reason,
@@ -357,10 +327,7 @@ export async function resolveDetail(
     // The gate function read-only, without locks, for DRAFT and PENDING_APPROVAL (flow.md); submit decides.
     const completenessMissing = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
         ? findMissingFields(await readCompletenessInput(db, po, po.items, {
-            activeRmIds: new Set(po.items.flatMap((item) => {
-                if (item.item !== null) return item.item.deleted_at === null ? [item.item.id] : [];
-                return item.rm !== null && item.rm.deleted_at === null && item.rm_id !== null ? [item.rm_id] : [];
-            })),
+            activeRmIds: new Set(po.items.flatMap((item) => (item.item !== null && item.item.deleted_at === null ? [item.item.id] : []))),
             woOpenQty,
         }))
         : null;
@@ -1328,7 +1295,7 @@ export async function readCompletenessInput(
         noAdditionalCharges: flags.no_additional_charges,
         vatExempt: flags.vat_exempt,
         items: [...items].sort((a, b) => (a.id < b.id ? -1 : 1)).map((item) => ({
-            slug: item.slug, rmActive: state.activeRmIds.has(item.item_id ?? item.rm_id ?? ""), itemLine: item.item_id !== null, orderedQty: item.ordered_qty, unitPrice: item.unit_price,
+            slug: item.slug, rmActive: state.activeRmIds.has(item.item_id ?? item.rm_id ?? ""), orderedQty: item.ordered_qty, unitPrice: item.unit_price,
             masterPrice: item.item_id === null
                 ? priceByRm.get(item.rm_id ?? "")
                 : item.unit_id === itemUnitById.get(item.item_id) ? priceByItem.get(item.item_id) : undefined,

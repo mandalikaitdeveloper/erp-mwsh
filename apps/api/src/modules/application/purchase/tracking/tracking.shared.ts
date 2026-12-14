@@ -17,6 +17,7 @@ import {
     type ResponsePurchaseTrackingRowDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingTotalDTO,
+    type TrackingShipmentSaveResultDTO,
 } from "./tracking.schema.js";
 
 // Pure read calculations of Purchase Order Tracking (docs/modules/purchase/tracking/data.md → Read calculations).
@@ -420,6 +421,16 @@ const itemDestinationOf = (
         : null;
 };
 
+type ShipmentRowItem = TrackingShipmentRow["items"][number];
+
+/** BR18: the item fields of a shipment item. The caller passes item lines only (the shipment read of an old-row PO is 404, N14). */
+const itemShipmentFields = (item: ShipmentRowItem) => lineItemFields(item.po_item, item.quantity);
+
+/** N4, N14: an old-row line (no item) keeps its RM snapshot and paired FG in the save result until S4-2. */
+const saveShipmentFields = (item: ShipmentRowItem) => (item.po_item.item === null
+    ? { rm_code: item.po_item.rm_code_snapshot, rm_name: item.po_item.rm_name_snapshot, paired_fg: item.po_item.rm ? pairedFgOf(item.po_item.rm) : null }
+    : itemShipmentFields(item));
+
 /**
  * `arrivalRoom` (PO item slug → arrival room, BR5) adds `arrival_room_qty` to every item for the Tandai Tiba
  * dialog. Write paths that return their own result leave it out.
@@ -430,7 +441,24 @@ export const toShipment = (
     row: TrackingShipmentRow,
     now: Date,
     arrivalRoom?: ReadonlyMap<string, Prisma.Decimal>,
-): ResponsePurchaseTrackingShipmentDTO => ({
+): ResponsePurchaseTrackingShipmentDTO => shipmentOf(poSlug, poStatus, row, now, itemShipmentFields, arrivalRoom);
+
+/** The shipment of a save result: item lines, or old-row lines of the legacy save (N14). */
+export const toSavedShipment = (
+    poSlug: string,
+    poStatus: string,
+    row: TrackingShipmentRow,
+    now: Date,
+): TrackingShipmentSaveResultDTO => shipmentOf(poSlug, poStatus, row, now, saveShipmentFields);
+
+const shipmentOf = <ItemFields extends object>(
+    poSlug: string,
+    poStatus: string,
+    row: TrackingShipmentRow,
+    now: Date,
+    fieldsOf: (item: ShipmentRowItem) => ItemFields,
+    arrivalRoom?: ReadonlyMap<string, Prisma.Decimal>,
+) => ({
     slug: row.slug,
     po_slug: poSlug,
     transport_method: row.transport_method,
@@ -470,9 +498,7 @@ export const toShipment = (
         quantity: toQty(item.quantity),
         ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
         destination: itemDestinationOf(row.qc_incoming, item.po_item.slug),
-        ...(item.po_item.item === null
-            ? { rm_code: item.po_item.rm_code_snapshot, rm_name: item.po_item.rm_name_snapshot, paired_fg: item.po_item.rm ? pairedFgOf(item.po_item.rm) : null }
-            : lineItemFields(item.po_item, item.quantity)),
+        ...fieldsOf(item),
     })),
     created_by: row.created_by,
     updated_by: row.updated_by,

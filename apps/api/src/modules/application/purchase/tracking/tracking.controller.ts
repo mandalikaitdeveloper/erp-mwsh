@@ -26,7 +26,7 @@ import {
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
-    type ResponsePurchaseTrackingShipmentDTO,
+    type TrackingShipmentSaveResultDTO,
 } from "./tracking.schema.js";
 import * as trackingService from "./tracking.service.js";
 
@@ -130,7 +130,7 @@ async function parseShipmentParts<T>(c: TrackingContext, schema: z.ZodType<T>): 
     };
 }
 
-const incomingSuffix = (shipment: ResponsePurchaseTrackingShipmentDTO): string =>
+const incomingSuffix = (shipment: TrackingShipmentSaveResultDTO): string =>
     shipment.incoming_created && shipment.qc_incoming ? `, created QC Incoming ${shipment.qc_incoming.code}` : "";
 
 export const createShipmentHandler = async (c: TrackingContext) => {
