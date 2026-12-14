@@ -41,7 +41,7 @@ Tanggal Kirim (wajib jika ada dokumen) | ETA
 Item @muted
 Item PO | Kuantitas * | Satuan | Sisa dapat dikirim | Tujuan @table
 Dokumen dan tujuan @muted
-Dokumen (min. 1 untuk dikirim ke QC) @primary
+Packing List (min. 1 dokumen untuk dikirim ke QC) @primary
 [ Tarik file ke sini atau Pilih file ] @muted
 packing-list.pdf [Jenis: Packing List v] (x)
 Tersimpan: sj-0123.pdf · Surat Jalan (lihat) (hapus)
@@ -166,3 +166,13 @@ No new list. PO Tracking list and QC Incoming list keep their present mode.
 | Keterangan dialog | empty textarea | – | field error or `Alert` | `Menyimpan...`, close blocked |
 | Dokumen tersimpan (sheet) | hidden before the first document | – (comes with the shipment) | – (the sheet error state) | the delete ConfirmDialog shows `Memproses...` |
 | Shipment sheet | as today | as today | as today (uncertain outcome kept) | `Menyimpan...` |
+
+## Change 2026-12-14 (implemented: Packing List as the main document)
+
+Plan: [2026-12-14-purchase-shipment-packing-list](../../../plans/2026-12-14-purchase-shipment-packing-list.md). Wording and order only. No rule, API, or permission changes.
+
+- The document area of the shipment sheet is titled `Packing List (min. 1 dokumen untuk dikirim ke QC)`. This replaces the title `Dokumen (min. 1 untuk dikirim ke QC)` of the wireframe above.
+- The kind menu of a file lists `Packing List`, then `Surat Jalan`. A new file defaults to `Packing List`.
+- A line above `Nomor SJ` and `Tanggal SJ` says `Surat Jalan opsional. Gudang dapat mengunggah SJ saat Terima Fisik.`
+- The hint before the first document reads `Simpan dengan minimal 1 dokumen (Packing List) untuk mengirim pengiriman ini ke QC.`
+- A save still needs one active document of any kind (termin-tracking BR36). `Terima Fisik` still needs the SJ number, date, and file (arrival-document BR3, BR14).
