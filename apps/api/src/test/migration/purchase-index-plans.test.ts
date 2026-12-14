@@ -260,7 +260,10 @@ describe("Purchase hardening: measured normal-planner access", () => {
 
   const prefixes = [
     ["purchase_order_items", "rm_id", "rm-5000", ["purchase_order_items_rm_id_po_id_idx"]],
-    ["purchase_order_items", "po_id", "po-5000", ["purchase_order_items_po_id_rm_id_key"]],
+    // S4-1 (T30): both unique keys start with po_id. The planner now picks the new key (po_id, item_id, unit_id)
+    // for a po_id lookup (measured in this fixture). The old key stays listed first: `uses` throws when its copy
+    // is missing, so the old index must still exist. Either key keeps the FK prefix indexed.
+    ["purchase_order_items", "po_id", "po-5000", ["purchase_order_items_po_id_rm_id_key", "purchase_order_items_po_id_item_id_unit_id_key"]],
     ["purchase_order_charges", "po_id", "po-5000", ["purchase_order_charges_po_id_sort_order_key"]],
     ["purchase_order_payment_terms", "po_id", "po-5000", ["purchase_order_payment_terms_po_id_sort_order_key", "purchase_order_payment_terms_po_id_status_idx"]],
     ["po_work_order_allocations", "work_order_id", 5000, ["po_work_order_allocations_work_order_id_po_item_id_key"]],
@@ -395,7 +398,8 @@ describe("Purchase hardening: measured normal-planner access", () => {
         { search: "qzxneedle", category: "LOCAL", supplier_slug: "supplier-1" },
         { search: "qzxneedle", category: "IMPORT" }, { search: "qzxneedle", category: "FRAGRANCE" },
         { search: "qzxneedle", supplier_slug: "supplier-2" },
-        { search: "qzxneedle", rm_slug: "rm-5000" },
+        // S4-1: the contract replaced the rm_slug filter by item_id (BR18). T10 moves the service to it.
+        { search: "qzxneedle", item_id: "00000000-0000-4000-8000-000000005000" },
         { search: "qzxneedle", status: "DRAFT" }, { search: "qzxneedle", status: "ORDERED" },
         { search: "qzxneedle", payment_status: "PAID" }, { search: "qzxneedle", payment_status: "UNPAID" },
         { search: "qzxneedle", po_month: 1 }, { search: "qzxneedle", po_year: 2025 },
