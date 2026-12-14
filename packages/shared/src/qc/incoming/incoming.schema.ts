@@ -25,7 +25,7 @@ import {
 } from "../../inventory/stock-condition/stock-condition.schema.js";
 import { ResponseQCAttachmentSchema } from "../attachment/attachment.schema.js";
 
-// ─── QC primitives shared by the incoming, issue, and handover contracts ─────
+// ─── QC primitives shared by the incoming and issue contracts ─────
 // RM quantities reuse the Purchase/stock rules: commands 0.01–1,000,000,000 with two decimals.
 export const QCVersionSchema = z.number().int("Versi harus bilangan bulat").positive("Versi harus > 0");
 export type QCVersionDTO = z.infer<typeof QCVersionSchema>;
@@ -61,11 +61,11 @@ export const QCRawMaterialReferenceSchema = z.object({
 });
 export type QCRawMaterialReferenceDTO = z.infer<typeof QCRawMaterialReferenceSchema>;
 
-// Paired FG of a Kertas Tester RM (handover to an FG warehouse).
+// Paired FG of a Kertas Tester RM (received to an FG warehouse).
 export const QCFinishedGoodReferenceSchema = z.object({ code: z.string(), name: z.string() });
 export type QCFinishedGoodReferenceDTO = z.infer<typeof QCFinishedGoodReferenceSchema>;
 
-// Lot identity with its Incoming, PO, SJ, and warehouse snapshots (issue and handover items).
+// Lot identity with its Incoming, PO, SJ, and warehouse snapshots (issue items).
 export const QCLotReferenceSchema = z.object({
   slug: z.string(),
   lot_code: z.string(),
@@ -78,9 +78,9 @@ export const QCLotReferenceSchema = z.object({
   sj_number: z.string(),
   rm: QCRawMaterialReferenceSchema,
   qc_warehouse: QCWarehouseReferenceSchema,
-  // Null for a lot of a new arrival: QC picks the destination at the handover (receipt flow BR7, plan N6).
+  // Null for a lot of an old arrival; a new arrival takes the destination of its shipment (shipment-arrival).
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
-  // Additive: the stock kind the lot becomes at the handover receive, and the paired FG of an FG lot.
+  // Additive: the stock kind the lot becomes at the receive, and the paired FG of an FG lot.
   destination_kind: QCDestinationKindEnumSchema.optional(),
   fg: QCFinishedGoodReferenceSchema.nullable().optional(),
 });
@@ -411,7 +411,6 @@ const QCIncomingLotResponseSchema = z.object({
   free_good_qty: RMStockBalanceQuantitySchema,
   permanent_issue_qty: RMStockBalanceQuantitySchema,
   outstanding_loan_qty: RMStockBalanceQuantitySchema,
-  handed_over_qty: RMStockBalanceQuantitySchema,
   counts: z.array(QCIncomingCountResponseSchema),
   decisions: z.array(QCIncomingDecisionResponseSchema),
   corrections: z.array(QCIncomingCorrectionResponseSchema),
@@ -443,7 +442,7 @@ const QCIncomingItemResponseSchema = z.object({
   paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
 
-// Condition balances, Goods Issue, handover, and supplier coverage stay separate (contract §7).
+// Condition balances, Goods Issue, and supplier coverage stay separate (contract §7).
 const QCIncomingSummarySchema = z.object({
   sj_qty: RMStockBalanceQuantitySchema,
   received_qty: RMStockBalanceQuantitySchema,
@@ -455,7 +454,6 @@ const QCIncomingSummarySchema = z.object({
   allocated_good_qty: RMStockBalanceQuantitySchema,
   permanent_issue_qty: RMStockBalanceQuantitySchema,
   outstanding_loan_qty: RMStockBalanceQuantitySchema,
-  handed_over_qty: RMStockBalanceQuantitySchema,
   supplier_open_qty: RMStockBalanceQuantitySchema,
   lot_count: z.number().int().nonnegative(),
   counted_lot_count: z.number().int().nonnegative(),
@@ -479,7 +477,7 @@ export const ResponseQCIncomingSchema = z.object({
   sj_date: StockBusinessDateSchema.nullable(),
   received_on: StockBusinessDateSchema.nullable(),
   qc_warehouse: QCWarehouseReferenceSchema,
-  // Null for an incoming created by an arrival: QC picks the destination at the handover (receipt flow BR7, plan N6).
+  // Null for an incoming created by an old arrival; a new arrival takes the destination of its shipment.
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
   // Additive: the arrival shipment; null for an incoming created before the release.
   // Additive (single form): eta_date and overdue_days for the "Dalam Perjalanan" list; overdue_days is null after the receive.

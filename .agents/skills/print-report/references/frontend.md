@@ -20,8 +20,8 @@ Shared building blocks, service, request builder, action hook, selection, and bu
 5. Write the HTML, close the document, focus. The HTML calls `window.print()` on load.
 6. Any error → close the popup and rethrow. `useActionTableReport` shows the `errorAtom` toast.
 
-A document print uses the same order. Example: `handover-detail.tsx` loads the print data with a
-query first, then opens the popup in the click and writes `renderDocumentPrintHtml(...)`.
+A document print uses the same order. Example: `features/warehouse/transfer/transfer-print.ts` writes `renderDocumentPrintHtml(...)` in the click
+handler, after the data is loaded.
 
 This flow keeps the popup in the browsing context group of the ERP tab. Its scripted `print()`
 pauses the ERP tab until the dialog closes (L057). New and changed prints use the host flow.
@@ -67,7 +67,7 @@ export function renderXReport(report: ResponseTableReportDTO, preparedBy?: Print
 - Format values before you pass them (example: `formatProductSize` in `fg-print.ts`). The
   renderer escapes them (FS03).
 - One business document → `renderDocumentPrintHtml` with `fields`, `columns`, `rows`,
-  `signatures`, and an optional `watermark` (example: `qc/handover/components/handover-print.ts`).
+  `signatures`, and an optional `watermark` (example: `features/warehouse/transfer/transfer-print.ts`).
 - `preparedBy` comes from the current user (`fullName`, `position`, `division`). Approver names
   in a document come from the server DTO (FS09).
 

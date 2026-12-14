@@ -42,12 +42,6 @@ const BR7_ROUTES = [
     "POST /api/app/prodev/projections/:id/sign-off/revoke",
     "POST /api/app/prodev/projections/:id/sign-off/approver",
     "POST /api/app/prodev/projections/:id/sign-off/approver/revoke",
-    "POST /api/app/qc/handover",
-    "POST /api/app/qc/handover/:slug/submit",
-    "POST /api/app/qc/handover/:slug/approve-qc",
-    "POST /api/app/qc/handover/:slug/approve-rm",
-    "POST /api/app/qc/handover/:slug/reject",
-    "POST /api/app/qc/handover/:slug/receive",
     // S7e disposal approval (security review be F1).
     "POST /api/app/warehouse/stock/fg/disposal/:slug/approve",
 ];
@@ -218,7 +212,7 @@ describe("an act-as token (BR7, BR8)", () => {
 
     test("an unauthorized call still answers 403 FORBIDDEN first (N4)", async () => {
         const token = await actAsToken("tono"); // holds no key
-        for (const route of ["POST /api/app/purchase/po/:slug/approve", "POST /api/app/qc/handover/:slug/approve-qc", "POST /api/app/qc/handover", ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES]) {
+        for (const route of ["POST /api/app/purchase/po/:slug/approve", ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES]) {
             const res = await call(route, token);
             expect(res.status).toBe(403);
             expect(((await res.json()) as { code: string }).code).toBe("FORBIDDEN");
@@ -238,7 +232,7 @@ describe("an act-as token (BR7, BR8)", () => {
         const token = await actAsToken("sari");
 
         expect((await app.request("/api/app/me", { headers: { Authorization: `Bearer ${token}` } })).status).toBe(200);
-        expect((await app.request("/api/app/qc/handover", { headers: { Authorization: `Bearer ${token}` } })).status).toBe(200);
+        expect((await app.request("/api/app/qc/incoming", { headers: { Authorization: `Bearer ${token}` } })).status).toBe(200);
         const created = await app.request("/api/app/master/unit", {
             method: "POST",
             headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },

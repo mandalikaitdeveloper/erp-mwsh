@@ -22,7 +22,7 @@ export async function createActAsFixture(prefix: string): Promise<ActAsFixture> 
         const position_id = ids[`pos:${positionKey}`]!;
         const role = await prisma.role.upsert({
             where: { division_id_position_id: { division_id, position_id } },
-            create: { slug: `${prefix}-${divisionKey}-${positionKey}`, division_id, position_id, permissions: ["qc:handover:read"] },
+            create: { slug: `${prefix}-${divisionKey}-${positionKey}`, division_id, position_id, permissions: ["qc:incoming:read"] },
             update: {},
             select: { id: true },
         });

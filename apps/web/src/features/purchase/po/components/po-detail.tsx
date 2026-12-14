@@ -15,6 +15,8 @@ import { PurchaseOrderCorrectionsTable } from "./po-corrections-table";
 import { PoCorrectionOutcomes } from "./po-correction-outcomes";
 import { correctedAnchors, getPreviousOutcomes } from "../po-corrections";
 import { SubmitDialog } from "./actions/submit-dialog";
+import { PoFinancialsSheet } from "./actions/financials-sheet";
+import { needsFinancialsForm } from "./form/po-financials";
 import { ApproveDialog } from "./actions/approve-dialog";
 import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
 import { AmendDrawer } from "./actions/amend-drawer";
@@ -96,8 +98,9 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
   );
 }
 
-const WIZARD_STEP_OF_SECTION: Record<PurchaseOrderEditorSection, "supplier" | "material" | "charges"> = {
-  general: "supplier", items: "material", charges: "charges", terms: "charges",
+// The wizard has no step for charges and terms: those sections open the financials sheet (BR3, BR5).
+const WIZARD_STEP_OF_SECTION: Record<"general" | "items", "supplier" | "material"> = {
+  general: "supplier", items: "material",
 };
 
 function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult }: { po: ResponsePurchaseOrderDTO } & Required<Pick<CommandProps, "slot">> & CommandProps) {
@@ -159,7 +162,14 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
     ...((po.approvals ?? []).length > 0 ? [{ id: "po-approval", label: "Persetujuan" }] : []),
     { id: "po-history", label: "Riwayat" },
   ];
+  const [financialsMode, setFinancialsMode] = useState<"submit" | "edit" | null>(null);
+  // The draft that the financials save returned. The recap submits with its version, not with the version of a later refetch (review F4).
+  const [recapPo, setRecapPo] = useState<ResponsePurchaseOrderDTO | null>(null);
   const openEditorWithSection = (section: PurchaseOrderEditorSection = "general") => {
+    if (section === "charges" || section === "terms") {
+      setFinancialsMode("edit");
+      return;
+    }
     void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug }, search: { step: WIZARD_STEP_OF_SECTION[section] } });
   };
 
@@ -186,7 +196,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             showApprovalControls={showApprovalControls}
             onPrint={() => printDocument(po, setPrintError)}
             onOpenEditor={openEditorWithSection}
-            onOrder={() => setEditor("submit")}
+            // A buyer without the draft write keys cannot save financials (the server refuses the PATCH), so the recap opens at once.
+            onOrder={() => (canEdit && needsFinancialsForm(po) ? setFinancialsMode("submit") : setEditor("submit"))}
             onApprove={() => setEditor("approve")}
             onRequestCorrection={() => setRequestCorrectionOpen(true)}
             onAmend={() => setEditor("amend")}
@@ -207,7 +218,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         </Alert>
       )}
 
-      <PoDraftRequirements po={po} canEdit={canEdit} />
+      <PoDraftRequirements po={po} canEdit={canEdit} onOpenFinancials={() => setFinancialsMode("edit")} />
 
       <PurchaseOrderDetailSummary po={po} />
       {remove.error && (
@@ -299,7 +310,16 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       </Card>
       </PoDetailSection>
 
-      {activeEditor === "submit" && <SubmitDialog open onOpenChange={(open) => open ? setEditor("submit") : closeEditor("submit")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
+      {po.status === "DRAFT" && canEdit && (
+        <PoFinancialsSheet
+          open={financialsMode !== null}
+          onOpenChange={(open) => { if (!open) setFinancialsMode(null); }}
+          po={po}
+          mode={financialsMode ?? "edit"}
+          onSaved={(saved) => { if (financialsMode === "submit") { setRecapPo(saved); setEditor("submit"); } }}
+        />
+      )}
+      {activeEditor === "submit" && <SubmitDialog open onOpenChange={(open) => { if (open) setEditor("submit"); else { setRecapPo(null); closeEditor("submit"); } }} po={recapPo !== null && recapPo.version >= po.version ? recapPo : po} slot={slot} onRefreshResult={onRefreshResult} />}
       {activeEditor === "approve" && <ApproveDialog
         open
         onOpenChange={(open) => open ? setEditor("approve") : closeEditor("approve")}

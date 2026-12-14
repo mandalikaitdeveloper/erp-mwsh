@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, Warehouse, FileText, ShieldCheck, Undo2, XCircle } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, FileText, ShieldCheck, Undo2, XCircle } from "lucide-react";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -27,7 +27,6 @@ import {
   QCError,
   QCLoading,
   QCField,
-  QCQty,
   QCStatusBadge,
   QCTimeline,
   formatAuditTime,
@@ -39,12 +38,10 @@ import { IncomingCountDialog } from "./incoming-count-dialog";
 import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
 import { isCountableLot } from "../incoming-forms";
 import { DecisionStatusNotice, IncomingDecisionDialog } from "./incoming-decision-dialog";
-import { QueryQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
-import { HandoverEditor } from "@/features/qc/handover/components/handover-editor";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 
-type Dialog = "receive" | "count" | "cancel" | "attach" | "issue" | "handover" | "sj" | null;
+type Dialog = "receive" | "count" | "cancel" | "attach" | "issue" | "sj" | null;
 
 function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLanded, decisionOpen, allowDecision, openDecision, resend }: {
   incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; recovery: DecisionRecovery;
@@ -64,7 +61,6 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
   const lots = items.flatMap((item) => item.lots);
   const uncounted = lots.filter(isCountableLot).length;
   const ready = lots.filter((lot) => lot.hold_qty > 0 && lot.counted_at !== null).length;
-  const freeItems = items.map((item) => ({ item, free: item.lots.reduce((total, lot) => total + lot.free_good_qty, 0) })).filter(({ free }) => free > 0);
   const [tab, setTab] = useState("inspection");
   // QC keys never grant Purchase category access: actions that touch the PO also need the category key (contract §5).
   const category = incoming.po.category;
@@ -94,11 +90,8 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
 
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
-  const handoverRead = has(PERMISSIONS.qc.handoverRead);
-  const hasHandover = lots.some((lot) => lot.allocated_good_qty > 0 || lot.handed_over_qty > 0);
-  // Part B: a DIRECT incoming puts its goods in the destination warehouse at receipt, so it has no Penyerahan RM step.
+  // Part B: a DIRECT incoming puts its goods in the destination warehouse at receipt.
   const direct = incoming.coverage_rule === "DIRECT";
-  const canDraft = received && !direct && freeItems.length > 0 && handoverRead && has(PERMISSIONS.qc.handoverWrite);
   let inspectionTitle = status.label;
   if (canCount) inspectionTitle = "Cocokkan jumlah fisik per lot";
   else if (canDecide) inspectionTitle = "Tentukan jumlah GOOD dan REJECT";
@@ -221,34 +214,6 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
             </CardHeader>
             <CardContent><IncomingLots items={items} direct={direct} /></CardContent>
           </Card>
-          {received && !direct && (freeItems.length > 0 || hasHandover) && (
-            <Card>
-              <CardHeader><CardTitle>Penyerahan ke gudang</CardTitle></CardHeader>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-1 text-sm">
-                  {freeItems.length === 0 && <p>Seluruh jumlah GOOD sudah dialokasikan atau diserahkan.</p>}
-                  {freeItems.length > 0 && (
-                    <ul>
-                      {freeItems.map(({ item, free }) => (
-                        <li key={item.slug}>{item.rm.name} · <strong><QCQty value={free} uom={item.rm.uom} /> GOOD bebas</strong></li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                {canDraft ? (
-                  <Can allOf={[PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite]}>
-                    <Button size="sm" variant={canCount || canDecide ? "outline" : "default"} onClick={() => setDialog("handover")}>
-                      <Warehouse aria-hidden /> Buat draft penyerahan
-                    </Button>
-                  </Can>
-                ) : handoverRead && (
-                  <Button asChild size="sm" variant="outline">
-                    <Link to="/qc/handover" search={QueryQCHandoverSchema.parse({})}>Lihat daftar penyerahan</Link>
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          )}
           {canIssue && (
             <Button type="button" size="sm" variant="outline" onClick={() => setDialog("issue")}>
               <PackageMinus className="mr-1.5 size-3.5" aria-hidden /> Keluarkan Barang
@@ -288,7 +253,6 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
         </TabsContent>
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
-      {dialog === "handover" && has(PERMISSIONS.qc.handoverWrite) && handoverRead && <HandoverEditor open onOpenChange={close} sourceIncoming={incoming} />}
       <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={recovery.reload} canPreview={categoryRead} />
       <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
       {correction?.kind === "COUNT" && (

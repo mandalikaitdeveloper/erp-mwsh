@@ -219,7 +219,7 @@ describe("AttachmentUploadDialog Tipe dokumen", () => {
         expect(options.map((option) => option.textContent)).toEqual(["Surat Jalan", "Packing List", "Lainnya"]);
     });
 
-    it.each(["ISSUE", "HANDOVER"] as const)("owner %s: shows no Tipe dokumen and sends no document_type", async (ownerType) => {
+    it.each(["ISSUE"] as const)("owner %s: shows no Tipe dokumen and sends no document_type", async (ownerType) => {
         vi.mocked(attachmentService.upload).mockResolvedValueOnce({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO);
         const { wrapper } = setupQueryClient();
         render(<AttachmentUploadDialog open onOpenChange={vi.fn()} ownerType={ownerType} ownerSlug="own-1" ownerVersion={2} />, { wrapper });
@@ -339,7 +339,7 @@ describe("AttachmentList", () => {
         expect(screen.queryByRole("columnheader", { name: /Ukuran|Tipe File/ })).toBeNull();
     });
 
-    it.each(["ISSUE", "HANDOVER"] as const)("owner %s: shows no Tipe column, the other columns stay", (ownerType) => {
+    it.each(["ISSUE"] as const)("owner %s: shows no Tipe column, the other columns stay", (ownerType) => {
         renderList({ ownerType, incomingStatus: undefined, attachments: [{ ...other, owner_type: ownerType }] });
 
         expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Judul", "File", "Diunggah oleh", "Tanggal", "Aksi"]);

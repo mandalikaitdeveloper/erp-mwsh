@@ -19,7 +19,7 @@ const path = (ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string, ...rest: s
   [BASE, ownerType, ownerSlug, ...rest].map((part, index) => (index === 0 ? part : encodeURIComponent(part))).join("/");
 
 // The owner goes in the path; the strict multipart fields are file, title, document_type (owner INCOMING
-// requires it; ISSUE and HANDOVER send none), expected_version, idempotency_key.
+// requires it; ISSUE sends none), expected_version, idempotency_key.
 export const upload = async (
   ownerType: QCAttachmentOwnerTypeDTO,
   ownerSlug: string,

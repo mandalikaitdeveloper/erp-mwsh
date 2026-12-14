@@ -15,18 +15,14 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "aaaaaaaa-0000-4000-8000-000000000009", email: "kepala.qc@example.com" } }) }));
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn(), count: vi.fn() }));
 vi.mock("@/features/qc/issue/issue.service", () => ({ detail: vi.fn(), settle: vi.fn() }));
-vi.mock("@/features/qc/handover/handover.service", () => ({ detail: vi.fn(), printData: vi.fn(), approveQc: vi.fn() }));
 
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import * as issueService from "@/features/qc/issue/issue.service";
-import * as handoverService from "@/features/qc/handover/handover.service";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { IssueDetailPage } from "@/features/qc/issue/components/issue-detail";
-import { HandoverDetailPage } from "@/features/qc/handover/components/handover-detail";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { ResponseQCHandoverPrintDataSchema, ResponseQCHandoverSchema, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
-import { wireHandover, wireHandoverPrintData, wireIncoming, wireIssue } from "./qc.fixtures";
+import { wireIncoming, wireIssue } from "./qc.fixtures";
 import { setupQueryClient } from "./qc.render";
 
 // The Radix checkbox measures its size; jsdom has no ResizeObserver.
@@ -69,7 +65,7 @@ const wireLot = (slug: string, counted: boolean) => ({
     free_good_qty: 0,
     permanent_issue_qty: 0,
     outstanding_loan_qty: 0,
-    handed_over_qty: 0,
+   
     counts: [],
     decisions: [],
     corrections: [],
@@ -178,31 +174,5 @@ describe("IssueDetailPage dialog session", () => {
 
         await act(async () => settle.resolve(issue));
         expect(dialogTitle()).toBe("Balik Pengeluaran");
-    });
-});
-
-describe("HandoverDetailPage dialog session", () => {
-    const handover: ResponseQCHandoverDTO = ResponseQCHandoverSchema.parse({ ...wireHandover, timeline: [], attachments: [], approvals: [] });
-
-    it("keeps the reject dialog open when an approval from a closed approval dialog completes", async () => {
-        vi.mocked(handoverService.detail).mockResolvedValue(handover);
-        // The approval refreshes the print data too; the mutation settles only after that refresh.
-        vi.mocked(handoverService.printData).mockResolvedValue(ResponseQCHandoverPrintDataSchema.parse(wireHandoverPrintData));
-        const approve = pending<ResponseQCHandoverDTO>();
-        vi.mocked(handoverService.approveQc).mockReturnValueOnce(approve.promise);
-        const { wrapper } = setupQueryClient();
-        render(<HandoverDetailPage slug="hdo-1" />, { wrapper });
-
-        fireEvent.click(await screen.findByRole("button", { name: "Setujui (Kepala QC)" }));
-        expect(dialogTitle()).toBe("Setujui sebagai Kepala QC");
-        fireEvent.click(within(openDialog()).getByRole("button", { name: "Setujui" }));
-        await waitFor(() => expect(handoverService.approveQc).toHaveBeenCalledTimes(1));
-
-        fireEvent.click(within(openDialog()).getByRole("button", { name: "Batal" }));
-        fireEvent.click(screen.getByRole("button", { name: "Tolak" }));
-        expect(dialogTitle()).toBe("Tolak Penyerahan (Kepala QC)");
-
-        await act(async () => approve.resolve(handover));
-        expect(dialogTitle()).toBe("Tolak Penyerahan (Kepala QC)");
     });
 });

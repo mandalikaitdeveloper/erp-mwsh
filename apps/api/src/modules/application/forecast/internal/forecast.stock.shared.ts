@@ -163,8 +163,8 @@ export const loadQcRmStock = async (
 /**
  * Kertas Tester member RM in QC that becomes FG (README handover-to-fg BR11): the exact-month RM in
  * QC (BR9 snapshot) less the current HOLD + GOOD of lots of kind RM received by the end of the read
- * month. A lot of kind RM is not counted, so a handover to an RM warehouse does not change the cover.
- * When every lot of the RM is of kind FG, the value equals the month snapshot; a later handover does
+ * month. A lot of kind RM is not counted, so RM that stays RM does not change the cover.
+ * When every lot of the RM is of kind FG, the value equals the month snapshot; a later receive does
  * not change a past month. A KT lot of kind RM is a setup mistake (anchor-group BR8).
  */
 export const loadQcFgLotStock = async (

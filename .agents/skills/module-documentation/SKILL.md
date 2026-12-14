@@ -14,7 +14,7 @@ updates it. `feature-context-load` reads it before code.
 This replaces a per-change spec. The per-change part (tasks, owners, order) lives in the plan
 (`feature-plan`).
 
-A module with several features (for example `qc` with `incoming`, `issue`, `handover`,
+A module with several features (for example `qc` with `incoming`, `issue`,
 `attachment`) keeps one folder. Each file has one section per feature. When the README grows
 over 200 lines, split it: `docs/modules/<module>/<feature>/` with the same file set.
 

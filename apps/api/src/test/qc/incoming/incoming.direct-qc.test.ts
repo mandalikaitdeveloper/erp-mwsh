@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { postStockEntries } from "../../../lib/stock-ledger.js";
@@ -155,7 +154,7 @@ describe("AC36: a non-QC stock movement out of the destination makes a REJECT re
 });
 
 describe("AC37: an incoming received before the release keeps the old flow (BR20)", () => {
-    test("AC37: a COUNT incoming counts and decides on HOLD of the QC warehouse, and Penyerahan RM still works for it", async () => {
+    test("AC37: a COUNT incoming counts and decides on HOLD of the QC warehouse and keeps its GOOD there", async () => {
         const s = await seedDirectScenario();
         await prisma.qCIncoming.update({ where: { slug: s.incoming.slug }, data: { coverage_rule: "COUNT" } });
         await receiveBoth(s);
@@ -167,16 +166,6 @@ describe("AC37: an incoming received before the release keeps the old flow (BR20
         expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(0);
         expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "GOOD", jakartaPeriod())).toBe(60);
         expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBeNull();
-
-        const lot = await lotOf(s, 0);
-        const { handover } = await handoverService.create({
-            source_warehouse_slug: s.qcWarehouse.slug,
-            destination_warehouse_slug: s.gudangRmB.slug,
-            occurred_on: jakartaDate(),
-            idempotency_key: crypto.randomUUID(),
-            items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, qty: 60 }],
-        }, SYSTEM_ACTOR);
-        expect(handover).toMatchObject({ status: "DRAFT", summary: { item_count: 1, total_qty: 60 } });
     });
 });
 

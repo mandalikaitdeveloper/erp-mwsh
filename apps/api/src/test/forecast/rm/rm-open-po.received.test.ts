@@ -40,7 +40,7 @@ describe("AC15: a received, uncounted quantity leaves the forecast Open PO (BR6)
 });
 
 describe("AC16: the QC count moves the quantity from Di QC to Open PO (BR6)", () => {
-    test("AC16: QC counts 58 of the 60 received, before Penyerahan RM: Open 42, Di QC 58", async () => {
+    test("AC16: QC counts 58 of the 60 received, before the QC decision: Open 42, Di QC 58", async () => {
         const po = await seedCountPo(100);
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 60, warehouse);

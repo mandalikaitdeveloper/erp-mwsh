@@ -2,20 +2,20 @@
 
 Canonical implementation: `apps/api/src/modules/application/suppliers/` (`supplier.route.ts`,
 `supplier.controller.ts`, `supplier.service.ts` → `reportRows`). It is the smallest dataset that
-uses every part of the contract. Document print data: `qc/handover/` (`printData`).
+uses every part of the contract. Document print data: no module has an example now (the QC handover held it and was removed 2026-12-14); the template is below.
 
 Shared parts (contract, route, controller, `reportRows`, tests): `../../export-csv/references/table-report-core.md`.
 
 ## Document print data
 
 Use a separate endpoint only when the print needs data that the detail DTO does not hold, or a
-separate permission. Example: `qc/handover/handover.route.ts`.
+separate permission.
 
 ```ts
-handoverRoute.get("/:slug/print-data",
-    requirePerm(PERMISSIONS.qc.handoverRead),
-    requirePerm(PERMISSIONS.qc.handoverPrint),
-    validate("param", ParamQCHandoverSchema),
+documentRoute.get("/:slug/print-data",
+    requirePerm(PERMISSIONS.<module>.read),
+    requirePerm(PERMISSIONS.<module>.print),
+    validate("param", Param<Document>Schema),
     printDataHandler,
 );
 ```

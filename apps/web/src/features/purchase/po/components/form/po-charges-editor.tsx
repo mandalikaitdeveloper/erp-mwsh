@@ -13,7 +13,7 @@ import { useChargeCategorySelector } from "@/features/master/charge-category/use
 import { applyChargeCategoryDefaults } from "@/features/purchase/po/po-charge-defaults";
 import { PoChargeFlagSwitches } from "../charge-flag-switches";
 import { reconcileChargeFlags, type PoChargeFlags } from "@/features/purchase/po/po-flags";
-import type { PurchaseOrderFormValues } from "./po.form.schema";
+import type { PoFinancialsFormValues } from "./po.form.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 
 const SummaryLine = ({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) => (
@@ -21,7 +21,7 @@ const SummaryLine = ({ label, value, strong = false }: { label: string; value: s
 );
 
 export function POChargesEditor({ subtotal, currency }: { subtotal: number; currency: SupplierCurrencyDTO }) {
-    const { control, register, setValue, formState } = useFormContext<PurchaseOrderFormValues>();
+    const { control, register, setValue, formState } = useFormContext<PoFinancialsFormValues>();
     const picker = useChargeCategorySelector();
     const { fields, append, remove } = useFieldArray({ control, name: "charges" });
     const charges = useWatch({ control, name: "charges" }) ?? [];

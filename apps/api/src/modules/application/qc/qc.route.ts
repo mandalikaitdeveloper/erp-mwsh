@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import type { RequestUser } from "../../../types/index.js";
 import incomingRoute from "./incoming/incoming.route.js";
 import issueRoute from "./issue/issue.route.js";
-import handoverRoute from "./handover/handover.route.js";
 import attachmentRoute from "./attachment/attachment.route.js";
 import samplingStandardRoute from "./sampling-standard/sampling-standard.route.js";
 
@@ -10,7 +9,6 @@ import samplingStandardRoute from "./sampling-standard/sampling-standard.route.j
 const qcRoute = new Hono<{ Variables: { user: RequestUser } }>();
 qcRoute.route("/incoming", incomingRoute);
 qcRoute.route("/issue", issueRoute);
-qcRoute.route("/handover", handoverRoute);
 qcRoute.route("/attachment", attachmentRoute);
 qcRoute.route("/sampling-standard", samplingStandardRoute);
 

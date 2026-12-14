@@ -62,9 +62,9 @@ test("N1 folders: src/modules has no unlisted shared/ or internal/ folder and no
     expect(checkModuleFolders(folders, SHARED_BASELINE, INTERNAL_BASELINE).violations).toEqual([]);
 });
 
-test("N1 folders: the baselines hold no shared/ and the 10 internal/ folders of 2026-12-09", () => {
+test("N1 folders: the baselines hold no shared/ and the 9 internal/ folders left after the handover removal of 2026-12-14", () => {
     expect(SHARED_BASELINE).toEqual([]);
-    expect(INTERNAL_BASELINE).toHaveLength(10);
+    expect(INTERNAL_BASELINE).toHaveLength(9);
     for (const entry of INTERNAL_BASELINE) expect(existsSync(`../../${entry.doc}`)).toBe(true);
 });
 

@@ -103,8 +103,12 @@ describe("route guards during auth bootstrap and across permissions (B)", () => 
 
 describe("draft edit route /purchase/po/$slug/edit", () => {
     it("reads an optional step", () => {
-        expect(validate(EditRoute, { step: "charges" })).toEqual({ step: "charges" });
+        expect(validate(EditRoute, { step: "material" })).toEqual({ step: "material" });
         expect(validate(EditRoute, {})).toEqual({});
+    });
+
+    it("maps an old step=charges link to the first step instead of failing (BR1)", () => {
+        expect(validate(EditRoute, { step: "charges" })).toEqual({ step: "supplier" });
     });
 
     it("needs a PO read, and the page checks the draft capability of the real category", () => {
