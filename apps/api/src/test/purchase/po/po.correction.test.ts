@@ -9,6 +9,7 @@ import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import type { PurchaseOrderChargeInputDTO } from "@erp/shared/purchase/po/po.schema";
+import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const PREFIX = `PC${Date.now().toString(36).slice(-8)}-`;
@@ -23,7 +24,7 @@ const systemActor: RequestUser = { id: "system", role: "staff", perms: [], email
 
 const createdPoIds: string[] = [];
 const createdSupplierIds: number[] = [];
-const createdRawMaterialIds: string[] = [];
+const itemFixture = poItemFixture(PREFIX);
 const createdWarehouseIds: string[] = [];
 const createdSnapshotIds: string[] = [];
 
@@ -41,11 +42,10 @@ const cleanupFixtures = async (): Promise<void> => {
         await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     }
+    await itemFixture.cleanup();
     if (supplierIds.length > 0) {
-        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
         await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: createdRawMaterialIds } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: createdWarehouseIds } } });
     // Snapshots last: purchase_orders.exchange_rate_history_id is ON DELETE RESTRICT.
     await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: createdSnapshotIds } } });
@@ -55,7 +55,6 @@ beforeEach(async () => {
     await cleanupFixtures();
     createdPoIds.length = 0;
     createdSupplierIds.length = 0;
-    createdRawMaterialIds.length = 0;
     createdWarehouseIds.length = 0;
     createdSnapshotIds.length = 0;
 });
@@ -79,16 +78,10 @@ const seedDraftPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions = 
         data: { code: suffix, slug: suffix.toLowerCase(), name: suffix, source: category, currency, updated_by: creatorEmail },
     });
     createdSupplierIds.push(supplier.id);
-    const rawMaterials = [];
+    const rawMaterials: PoItemRef[] = [];
     for (let line = 0; line < (options.lines ?? 1); line += 1) {
-        const rawMaterialId = line === 0 ? `${suffix}-RM` : `${suffix}-RM${line}`;
-        const rawMaterial = await prisma.rawMaterial.create({
-            data: { id: rawMaterialId, slug: rawMaterialId.toLowerCase(), barcode: rawMaterialId, name: rawMaterialId, is_others: false, updated_by: creatorEmail },
-        });
-        createdRawMaterialIds.push(rawMaterial.id);
-        await prisma.supplierMaterial.create({
-            data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rawMaterial.id, unit_price: unitPrice, min_buy: 1, lead_time: 7, is_preferred: true },
-        });
+        const rawMaterial = await itemFixture.createItem(line === 0 ? `${suffix}-RM` : `${suffix}-RM${line}`);
+        await itemFixture.linkSupplier(rawMaterial.id, supplier.id, unitPrice, supplier.currency);
         rawMaterials.push(rawMaterial);
     }
     const warehouse = await prisma.warehouse.create({
@@ -100,7 +93,7 @@ const seedDraftPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions = 
         destination_warehouse_slug: warehouse.slug,
         po_date: new Date(),
         ...(currency === "IDR" ? {} : { exchange_rate: exchangeRate, exchange_rate_date: new Date() }),
-        items: rawMaterials.map((rawMaterial) => ({ rm_slug: rawMaterial.slug, ordered_qty: qty, manual_qty: qty, manual_reason: "Correction fixture", unit_price: unitPrice, allocations: [] })),
+        items: rawMaterials.map((rawMaterial) => itemFixture.itemLine(rawMaterial, { ordered_qty: qty, manual_qty: qty, manual_reason: "Correction fixture", unit_price: unitPrice, allocations: [] })),
         ...(options.charges ? { charges: options.charges } : {}),
         ...(options.terms ? { payment_terms: options.terms } : {}),
     }, systemActor, undefined, creatorEmail);
@@ -125,14 +118,15 @@ const replaceDraftFixture = async (slug: string, change: { qty: number; charges:
         supplier_slug: po.supplier.slug,
         po_date: po.po_date,
         ...(po.currency === "IDR" ? {} : { exchange_rate: po.exchange_rate, exchange_rate_date: po.exchange_rate_date }),
-        items: [{ rm_slug: item.rm.slug, ordered_qty: change.qty, manual_qty: change.qty, manual_reason: "Correction fixture", unit_price: item.unit_price, allocations: [] }],
+        items: [{ item_id: item.item?.id ?? "", unit_id: item.unit?.id ?? 0, ordered_qty: change.qty, manual_qty: change.qty, manual_reason: "Correction fixture", unit_price: item.unit_price, allocations: [] }],
         charges: change.charges,
         payment_terms: (po.payment_terms ?? []).map((term) => ({ percent_of_total: term.percent_of_total, due_date: term.due_date })),
     }, systemActor, undefined, creatorEmail);
 };
+// The PO line slug names the line of a correction (S4-1 BR21: an item line has no RM anchor).
 const rmSlugOf = async (slug: string): Promise<string> => {
-    const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } }, select: { rm: { select: { slug: true } } } });
-    return item.rm.slug;
+    const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } }, select: { slug: true } });
+    return item.slug;
 };
 
 describe("PO item snapshots and correction mapping", () => {
@@ -186,7 +180,7 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
     test("a 4-decimal unit price is kept as the previous value", async () => {
         const slug = await seedPendingPo("LOCAL", { qty: 100, unitPrice: 0.1234 });
         const rmSlug = await rmSlugOf(slug);
-        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "Nego", corrections: [{ scope: "PO_ITEM", rm_slug: rmSlug, field: "unit_price", suggested_value: 0.1201 }] }, approver, approverEmail);
+        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "Nego", corrections: [{ scope: "PO_ITEM", po_item_slug: rmSlug, field: "unit_price", suggested_value: 0.1201 }] }, approver, approverEmail);
         const row = await prisma.purchaseApprovalCorrection.findFirstOrThrow({ where: { approval: { purchase_order: { slug } } } });
         expect([row.previous_value, row.suggested_value]).toEqual([0.1234, 0.1201]);
     });
@@ -198,7 +192,7 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
         const po = await requestPurchaseOrderCorrection(slug, {
             expected_version: 2, reason: "Nego ulang",
             corrections: [
-                { scope: "PO_ITEM", rm_slug: rmSlug, field: "ordered_qty", suggested_value: 80 },
+                { scope: "PO_ITEM", po_item_slug: rmSlug, field: "ordered_qty", suggested_value: 80 },
                 { scope: "PAYMENT_TERM", sort_order: 0, field: "due_date", suggested_value: "2026-12-01", reason: "mundur" },
                 { scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 90 },
             ],
@@ -208,13 +202,15 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
         expect(rows.map((row) => [row.field, row.previous_value, row.suggested_value])).toEqual([
             ["due_date", "2026-11-10", "2026-12-01"], ["fixed_amount", 120, 90], ["ordered_qty", 100, 80],
         ]);
-        expect(rows[2]?.anchor_rm_id).not.toBeNull();
+        // BR21 (AC22): a correction on an item line has no RM anchor.
+        expect(rows[2]?.anchor_rm_id).toBeNull();
         expect(rows[0]?.anchor_sort_order).toBe(0);
         expect(rows[0]?.reason).toBe("mundur");
         expect(rows[2]?.reason).toBeNull();
         const mapped = (await detail(slug, systemActor)).approvals?.at(-1)?.corrections.find((row) => row.field === "ordered_qty");
-        const rm = await prisma.rawMaterial.findFirstOrThrow({ where: { slug: rmSlug }, select: { barcode: true, name: true } });
-        expect(mapped).toMatchObject({ is_legacy: false, anchor_rm_slug: rmSlug, anchor_label: `${rm.barcode} · ${rm.name}` });
+        const line = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { slug: rmSlug }, select: { rm_code_snapshot: true, rm_name_snapshot: true } });
+        // T10 (BR18, N8) owns the label of an item anchor; this assumes the SKU and name of the line snapshot.
+        expect(mapped).toMatchObject({ is_legacy: false, anchor_po_item_slug: rmSlug, anchor_label: `${line.rm_code_snapshot} · ${line.rm_name_snapshot}` });
     });
 
     test("rejects unknown anchors with 400 PURCHASE_CORRECTION_ANCHOR_NOT_FOUND and keeps PENDING_APPROVAL", async () => {
@@ -227,7 +223,7 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
     test("rejects a suggestion equal to the current value", async () => {
         const slug = await seedPendingPo("LOCAL", { qty: 100 });
         const rmSlug = await rmSlugOf(slug);
-        await expect(requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "PO_ITEM", rm_slug: rmSlug, field: "ordered_qty", suggested_value: 100 }] }, approver, approverEmail))
+        await expect(requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "PO_ITEM", po_item_slug: rmSlug, field: "ordered_qty", suggested_value: 100 }] }, approver, approverEmail))
             .rejects.toMatchObject({ statusCode: 400, code: "PURCHASE_CORRECTION_NO_CHANGE" });
     });
 
@@ -253,7 +249,7 @@ describe("resubmit freezes outcomes", () => {
             charges: [{ label: "Ongkir", charge_type: "FIXED", fixed_amount: 120, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }, { label: "Asuransi", charge_type: "FIXED", fixed_amount: 50, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }] });
         const rmSlug = await rmSlugOf(slug);
         await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [
-            { scope: "PO_ITEM", rm_slug: rmSlug, field: "ordered_qty", suggested_value: 80 },
+            { scope: "PO_ITEM", po_item_slug: rmSlug, field: "ordered_qty", suggested_value: 80 },
             { scope: "PAYMENT_TERM", sort_order: 0, field: "percent_of_total", suggested_value: 50 },
             { scope: "CHARGE", sort_order: 1, field: "fixed_amount", suggested_value: 40 },
             { scope: "CHARGE", sort_order: 0, field: "fixed_amount", suggested_value: 90 },
@@ -284,7 +280,7 @@ describe("resubmit freezes outcomes", () => {
     test("stale resubmit writes no outcome", async () => {
         const slug = await seedPendingPo("LOCAL", { qty: 100 });
         const rmSlug = await rmSlugOf(slug);
-        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "PO_ITEM", rm_slug: rmSlug, field: "ordered_qty", suggested_value: 80 }] }, approver, approverEmail);
+        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: [{ scope: "PO_ITEM", po_item_slug: rmSlug, field: "ordered_qty", suggested_value: 80 }] }, approver, approverEmail);
         await expect(submitPurchaseOrder(slug, { expected_version: 99 }, submitterActor, submitterEmail)).rejects.toMatchObject({ statusCode: 409 });
         const row = await prisma.purchaseApprovalCorrection.findFirstOrThrow({ where: { approval: { purchase_order: { slug } } } });
         expect([row.status, row.outcome]).toEqual(["OPEN", null]);
@@ -382,7 +378,7 @@ describe("approval rate lock", () => {
         const snap = await snapshot(60_000, 16000);
         const approved = await approvePurchaseOrder(slug, { expected_version: 2 }, approver, approverEmail);
         await snapshot(120_000, 17000);
-        await prisma.supplierMaterial.updateMany({ where: { supplier: { slug: approved.supplier.slug } }, data: { unit_price: 9 } });
+        await prisma.itemSupplier.updateMany({ where: { supplier: { slug: approved.supplier.slug } }, data: { unit_price: 9 } });
         const po = await detail(slug, systemActor);
         expect(po).toMatchObject({ exchange_rate: 15000, exchange_rate_history_id: snap.id });
         expect(po.items?.[0]).toMatchObject({ unit_price: 3, unit_price_idr: 45000 });
@@ -444,9 +440,9 @@ describe("approval writes stay bounded by the line count", () => {
 
     const resubmitCount = async (lines: number): Promise<{ slug: string; queries: number }> => {
         const slug = await seedPendingPo("LOCAL", { lines, qty: 100 });
-        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug } }, orderBy: { rm_id: "asc" }, select: { id: true, rm: { select: { slug: true } } } });
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug } }, orderBy: { item_id: "asc" }, select: { id: true, slug: true } });
         await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: items.map((item) => (
-            { scope: "PO_ITEM" as const, rm_slug: item.rm.slug, field: "ordered_qty" as const, suggested_value: 80 }
+            { scope: "PO_ITEM" as const, po_item_slug: item.slug, field: "ordered_qty" as const, suggested_value: 80 }
         )) }, approver, approverEmail);
         // Even lines take the suggestion, odd lines keep 100.
         await prisma.purchaseOrderItem.updateMany({ where: { id: { in: items.filter((_, index) => index % 2 === 0).map((item) => item.id) } }, data: { ordered_qty: 80, manual_qty: 80 } });
@@ -459,7 +455,7 @@ describe("approval writes stay bounded by the line count", () => {
         expect(single.queries).toBeGreaterThan(0);
         expect(thirty.queries).toBe(single.queries);
         const rows = await prisma.purchaseApprovalCorrection.findMany({
-            where: { approval: { purchase_order: { slug: thirty.slug } } }, orderBy: { anchor_rm_id: "asc" },
+            where: { approval: { purchase_order: { slug: thirty.slug } } }, orderBy: { target_id: "asc" }, // T10 sets target_id to the line id (assumed); the rows follow the item order
         });
         expect(rows).toHaveLength(30);
         expect(rows.every((row) => row.status === "ADDRESSED" && row.addressed_at !== null)).toBe(true);
