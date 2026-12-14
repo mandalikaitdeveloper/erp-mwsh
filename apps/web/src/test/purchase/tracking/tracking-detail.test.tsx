@@ -772,7 +772,7 @@ describe("TrackingDetail items", () => {
         }));
         render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.getByText(/ETA 04 Apr 2027/)).toBeTruthy();
-        expect(screen.getByText("Aktual: 06 Mar 2027 – 09 Apr 2027")).toBeTruthy();
+        expect(screen.getByText(/Aktual: 06 Mar 2027 – 09 Apr 2027/)).toBeTruthy();
     });
 
     test("AC36: an auto-started item shows the badge Cek Produksi, and the badge is gone after the production save", async () => {

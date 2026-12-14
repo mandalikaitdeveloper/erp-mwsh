@@ -29,24 +29,26 @@ function ProductionCell({ item }: ProductionCellProps) {
     // BR33: ATA − ETA of the production row, from the detail dates. No status without the ETA or the ATA.
     const finish = arrivalOfDates(production.planned_finish_date, production.actual_finish_date);
     return (
-        <div className="flex flex-col gap-0.5 text-xs">
-            <span className="w-fit rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-info">
-                {TRACKING_STAGE_LABELS[production.stage]}
-            </span>
-            {production.check_required === true && (
-                <span className="w-fit rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">
-                    Cek Produksi
+        <div className="flex flex-col gap-1 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+                <span className="w-fit rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-info">
+                    {TRACKING_STAGE_LABELS[production.stage]}
                 </span>
-            )}
+                {production.check_required === true && (
+                    <span className="w-fit rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">
+                        Cek Produksi
+                    </span>
+                )}
+                {finish !== null && (
+                    <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[finish.status]]}`}>{trackingArrivalLabel(finish.status, finish.days)}</span>
+                )}
+            </div>
             <span className="text-muted-foreground">
                 Mulai {formatTrackingDate(production.planned_start_date)}
                 {production.production_days != null && ` · ${production.production_days} hari`}
                 {` · ETA ${formatTrackingDate(production.planned_finish_date)}`}
+                {` · Aktual: ${formatTrackingDate(production.actual_start_date)} – ${formatTrackingDate(production.actual_finish_date)}`}
             </span>
-            <span className="text-muted-foreground">Aktual: {formatTrackingDate(production.actual_start_date)} – {formatTrackingDate(production.actual_finish_date)}</span>
-            {finish !== null && (
-                <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[finish.status]]}`}>{trackingArrivalLabel(finish.status, finish.days)}</span>
-            )}
             {production.blocker_note && <span className="font-medium text-warning">Kendala: {production.blocker_note}</span>}
         </div>
     );
@@ -112,7 +114,7 @@ export function TrackingItemsTable({ detail, view, writable, onEditProduction, o
                 ...base,
                 {
                     id: "shipment",
-                    header: "Pengiriman",
+                    header: "Aksi",
                     cell: ({ row }) =>
                         onShip && canOpenShipment(row.original) ? (
                             <Can perm={TRACKING_WRITE}>
@@ -144,7 +146,7 @@ export function TrackingItemsTable({ detail, view, writable, onEditProduction, o
             },
             {
                 id: "delivery",
-                header: "Pengiriman",
+                header: "Aksi",
                 cell: ({ row }) => (
                     <div className="flex flex-wrap items-center gap-2">
                         {onEditProduction && writable && mode === "EDIT" && (

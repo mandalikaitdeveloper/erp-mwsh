@@ -83,11 +83,44 @@ describe("AC46: finish status in the Produksi cell (BR33)", () => {
 });
 
 describe("AC39: PO Tracking item table columns", () => {
-    test("AC39: the item table shows the columns Item PO, Dipesan, Progres, Produksi Supplier and Pengiriman", () => {
+    test("IP-AC9: the item table shows the columns Item PO, Dipesan, Progres, Produksi Supplier and Aksi, Aksi last", () => {
         const data = parseDetail({ items: [bankItem()] });
         render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
         const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
-        expect(headers).toEqual(["Item PO", "Dipesan", "Progres", "Produksi Supplier", "Pengiriman"]);
+        expect(headers).toEqual(["Item PO", "Dipesan", "Progres", "Produksi Supplier", "Aksi"]);
+    });
+
+    test("IP-AC9: the item name is bold above its code, and the ordered quantity aligns right with its header", () => {
+        const data = parseDetail({ items: [bankItem()] });
+        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        const name = screen.getByText("Bahan A");
+        expect(name.className).toContain("font-bold");
+        expect(name.nextElementSibling?.textContent).toBe("RM-A");
+        const header = screen.getByRole("columnheader", { name: "Dipesan" });
+        expect(header.className).toContain("text-right");
+        expect(screen.getByText("1.000 KG").closest("td")?.className).toContain("text-right");
+    });
+
+    test("IP-AC9: the Produksi cell shows stage, the finish status, ETA and actual dates on one line, and the blocker", () => {
+        const data = parseDetail({
+            items: [
+                bankItem({
+                    production: production({
+                        planned_start_date: "2027-03-05T00:00:00.000Z",
+                        planned_finish_date: "2027-04-04T00:00:00.000Z",
+                        production_days: 30,
+                        actual_start_date: "2027-03-06T00:00:00.000Z",
+                        actual_finish_date: "2027-04-09T00:00:00.000Z",
+                        blocker_note: "Menunggu bahan",
+                    }),
+                }),
+            ],
+        });
+        render(<TrackingItemsTable view="production" detail={data} writable={false} onEditProduction={onEditProduction} />, { store: signInWith(READER_PERMISSIONS) });
+        expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
+        expect(screen.getByText("Terlambat 5 hari")).toBeTruthy();
+        expect(screen.getByText("Mulai 05 Mar 2027 · 30 hari · ETA 04 Apr 2027 · Aktual: 06 Mar 2027 – 09 Apr 2027")).toBeTruthy();
+        expect(screen.getByText("Kendala: Menunggu bahan")).toBeTruthy();
     });
 });
 
@@ -204,10 +237,10 @@ describe("PO Tracking: the PO Delivery button of each item", () => {
 });
 
 describe("PO Delivery: item table", () => {
-    test("shows Item PO, Dipesan, Progres and Pengiriman; no production column, no pencil, no PO Delivery link", () => {
+    test("IP-AC10: shows Item PO, Dipesan, Progres and Aksi; no production column, no pencil, no PO Delivery link", () => {
         const data = parseDetail({ items: [finishedItem()] });
         render(<TrackingItemsTable view="delivery" detail={data} writable canShip onShip={vi.fn()} />, { store: signInWith(WRITER_PERMISSIONS) });
-        expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Item PO", "Dipesan", "Progres", "Pengiriman"]);
+        expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Item PO", "Dipesan", "Progres", "Aksi"]);
         expect(screen.queryByRole("button", { name: /Ubah progres/ })).toBeNull();
         expect(screen.queryByRole("link", { name: /PO Delivery/ })).toBeNull();
     });

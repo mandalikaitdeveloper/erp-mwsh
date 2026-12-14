@@ -308,10 +308,10 @@ Floorplan: the `Item PO` section of the object page. One table with five columns
 | `Item PO` | Name in bold above the code. First column, always visible | DS-G02 |
 | `Dipesan` | Net ordered quantity, right aligned. A cancelled quantity shows in a small second line | DS-G03 |
 | `Progres` | The progress bar of the item | — |
-| `Produksi Supplier` | Stage pill, the edit icon (`Ubah progres <item>`), one line with ETA and actual dates, the finish status pill, and a blocker line when set. No production: `Belum ada progres` | IP-BR8 |
+| `Produksi Supplier` | Line 1: stage pill, `Cek Produksi`, finish status pill. One text line: start, days, ETA, actual dates. A blocker line when set. The edit icon (`Ubah progres <item>`) sits at the right of the cell. No production: `Belum ada progres` | IP-BR8 |
 | `Aksi` | At most two buttons: the status button, then `PO Delivery` | IP-BR1, DS-G04 |
 
-On a narrow screen, `Produksi Supplier` and `Progres` wrap under `Item PO` (pop-in) and `Aksi` stays last.
+On a narrow screen the table scrolls sideways inside its card, as every `DataTable` does. The Fiori pop-in is not built (plan ASSUMPTION A3).
 
 ### Status button (the first button of `Aksi`)
 
