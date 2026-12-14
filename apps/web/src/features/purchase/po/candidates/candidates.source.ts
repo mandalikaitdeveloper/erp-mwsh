@@ -26,6 +26,10 @@ export const sourcedItemIds = (rows: readonly SourcedBucket[]): ReadonlySet<stri
     return ids;
 };
 
+/** Unit of every quantity of a candidate row: the item unit (BR18); the line unit when the API sends no item unit. */
+export const candidateUnitName = (row: Pick<ResponsePurchaseRmCandidateBucketDTO, "item_unit" | "unit">): string | undefined =>
+    row.item_unit?.name ?? row.unit?.name;
+
 /** The label of one row; null when its item has no Prodev or Discontinue bucket, so a General-only list shows nothing extra. */
 export function candidateRowSourceLabel(row: SourcedBucket, sourcedItems: ReadonlySet<string>): string | null {
     if (row.item === undefined || !sourcedItems.has(row.item.id)) return null;

@@ -18,7 +18,9 @@ import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection,
 
 export type CandidateWorkOrderPanelProps = {
     scope: PurchaseOrderCategoryDTO;
-    rmSlug: string;
+    itemId: string;
+    /** SKU of the item, shown in the delete-correction dialog. */
+    itemLabel?: string | undefined;
     month: number;
     year: number;
     /** `null`: the period has no Work Order yet. Only the correction step shows (Recommendation). */
@@ -49,7 +51,7 @@ const conflictMessage = (error: unknown, fallback: string) =>
  * enters a Draft PO. Once APPROVED the correction step is over and the sheet
  * moves straight to supplier selection.
  */
-export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, canCorrect = true, sourceLabel = null, uom, estimate }: CandidateWorkOrderPanelProps) {
+export function CandidateWorkOrderPanel({ scope, itemId, itemLabel, month, year, workOrder, correction, canCorrect = true, sourceLabel = null, uom, estimate }: CandidateWorkOrderPanelProps) {
     const approve = useActionApproveCandidateWorkOrder(scope);
     const saveCorrection = useFormCandidateCorrection(scope);
     const deleteCorrection = useActionDeleteCandidateCorrection(scope);
@@ -62,7 +64,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
     useEffect(() => {
         setQuantity(correction?.quantity != null ? String(correction.quantity) : "");
         setReason(correction?.reason ?? "");
-    }, [correction?.quantity, correction?.reason, correction?.version, rmSlug]);
+    }, [correction?.quantity, correction?.reason, correction?.version, itemId]);
 
     // A correction is open with no Work Order or a DRAFT one; APPROVED closes it.
     const isDraft = workOrder === null || workOrder.status === "DRAFT";
@@ -75,7 +77,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
     const handleApprove = async () => {
         if (!workOrder) return;
         try {
-            await approve.mutateAsync({ rmSlug, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month, year } });
+            await approve.mutateAsync({ itemId, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month, year } });
             setNotification({ title: "Work Order disetujui", message: "Supplier dapat dipilih untuk bahan baku ini." });
         } catch (error) {
             setError({ message: conflictMessage(error, "Gagal menyetujui Work Order") });
@@ -85,7 +87,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
     const submitCorrection = async (nextQuantity: number) => {
         try {
             await saveCorrection.mutateAsync({
-                rmSlug,
+                itemId,
                 body: { month, year, quantity: nextQuantity, reason: reason.trim() === "" ? null : reason.trim(), expected_version: expectedVersion },
             });
             setNotification({ title: "Usulan koreksi", message: "Usulan koreksi disimpan" });
@@ -96,7 +98,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
 
     const handleDelete = async () => {
         try {
-            await deleteCorrection.mutateAsync({ rmSlug, body: { month, year, expected_version: expectedVersion } });
+            await deleteCorrection.mutateAsync({ itemId, body: { month, year, expected_version: expectedVersion } });
             setNotification({ title: "Usulan koreksi", message: "Usulan koreksi dihapus" });
             setConfirmDelete(false);
         } catch (error) {
@@ -228,7 +230,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                                 </div>
                                 <div>
                                     <DialogTitle className="text-base font-bold text-foreground">Hapus Usulan Koreksi</DialogTitle>
-                                    <p className="text-[11px] text-muted-foreground">{rmSlug} · {month}/{year}</p>
+                                    <p className="text-[11px] text-muted-foreground">{itemLabel ?? itemId} · {month}/{year}</p>
                                 </div>
                             </DialogHeader>
                             <p className="text-sm text-muted-foreground">

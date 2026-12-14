@@ -24,6 +24,7 @@ import { Can } from "@/components/auth/can";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import { arrivalOfDates, formatDayText, formatTrackingDate } from "../tracking-format";
+import { trackingItemName, trackingItemSku } from "../tracking-item-display";
 import {
     dateInputValue,
     productionEstimatedFinish,
@@ -121,7 +122,7 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
             {
                 onSettled: () => { submitting.current = false; },
                 onSuccess: () => {
-                    notify({ title: "PO Tracking",message: `Progres produksi ${base.rm.name} disimpan.` });
+                    notify({ title: "PO Tracking",message: `Progres produksi ${trackingItemName(base)} disimpan.` });
                     onOpenChange(false);
                 },
                 onError: (error) => {
@@ -196,7 +197,7 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">Progres Produksi Supplier</DialogTitle>
                         <DialogDescription className="text-[11px] text-muted-foreground">
-                            {base.rm.name}{base.rm.code ? ` · ${base.rm.code}` : ""}
+                            {trackingItemName(base)}{base.item ? ` · ${trackingItemSku(base)}` : ""}
                         </DialogDescription>
                         <p className="text-[11px] text-muted-foreground">Diisi dari kabar supplier. Bukan produksi internal perusahaan.</p>
                     </div>

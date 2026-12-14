@@ -44,12 +44,15 @@ import type {
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { candidatesNeedLiveRate, formatCandidateUnitPrice, lockStatusLabel, rateForRow, resolveRate } from "../candidates.totals";
+import { candidateUnitName } from "../candidates.source";
 import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
 import { CandidateRateInputs, MergeDraftNote, useCandidateRates, type CandidateRowRateChoice, type TypedCandidateRate } from "./candidate-rate-input";
 
 export type RmSupplierCompareDialogProps = {
     scope?: PurchaseOrderCategoryDTO;
-    rmSlug: string | null;
+    itemId: string | null;
+    /** SKU shown in the delete-correction dialog of the panel. */
+    itemSku?: string | undefined;
     defaultQty: number;
     workOrderId?: number;
     workOrderVersion?: number;
@@ -83,7 +86,8 @@ export type RmSupplierCompareDialogProps = {
 
 export function RmSupplierCompareDialog({
     scope = "LOCAL",
-    rmSlug,
+    itemId,
+    itemSku,
     defaultQty,
     workOrderId = 1,
     workOrderVersion = 1,
@@ -106,7 +110,7 @@ export function RmSupplierCompareDialog({
     const canReadPo = has(poPermission(scope, "read"));
     const { data, isLoading, isError, isFetching: quotesRefreshing, refetch } = useRmCandidateSuppliers(
         scope,
-        workOrderStatus === "DRAFT" ? null : rmSlug,
+        workOrderStatus === "DRAFT" ? null : itemId,
     );
     const addToPo = useActionAddRmCandidateToPo(scope, open);
     const setError = useSetAtom(errorAtom);
@@ -124,12 +128,12 @@ export function RmSupplierCompareDialog({
     const rateQuery = useQuery({
         ...exchangeRateQueries.rates(),
         // DRAFT skips supplier compare; its estimate needs the live rate only when it cannot use a locked snapshot.
-        enabled: open && rmSlug !== null && (workOrderStatus !== "DRAFT" || (estimate !== undefined && candidatesNeedLiveRate([{ currency: estimate.currency, work_order_status: workOrderStatus, locked_rate: estimate.lockedRate }]))),
+        enabled: open && itemId !== null && (workOrderStatus !== "DRAFT" || (estimate !== undefined && candidatesNeedLiveRate([{ currency: estimate.currency, work_order_status: workOrderStatus, locked_rate: estimate.lockedRate }]))),
     });
     const rateSnapshot = rateQuery.data, isRateLoading = rateQuery.isLoading;
 
     // Another RM or WO starts clean; a newer quantity or version of the same row keeps typed rates and only clamps the quantity.
-    useEffect(() => { setQty(defaultQty); setTypedRates({}); }, [rmSlug, workOrderId]);
+    useEffect(() => { setQty(defaultQty); setTypedRates({}); }, [itemId, workOrderId]);
     useEffect(() => { setQty((current) => Math.min(current, defaultQty)); }, [defaultQty]);
     useEffect(() => { if (open) setOpenedAt(new Date()); else setConflicted(false); }, [open]);
 
@@ -152,7 +156,7 @@ export function RmSupplierCompareDialog({
     const unitSuffix = uom ? ` ${uom}` : "";
 
     const handleAddToPo = async (supplier: (typeof sortedSuppliers)[number], choice: CandidateRowRateChoice | null) => {
-        if (!rmSlug || qty <= 0 || overRemaining || blockedByActivePo(supplier.supplier_slug) || !workOrderId || !workOrderVersion || !month || !year) return;
+        if (!itemId || qty <= 0 || overRemaining || blockedByActivePo(supplier.supplier_slug) || !workOrderId || !workOrderVersion || !month || !year) return;
         if (workOrderStatus === "DRAFT") return;
 
         const base = {
@@ -166,7 +170,7 @@ export function RmSupplierCompareDialog({
 
         setPendingSupplier(supplier.supplier_slug);
         try {
-            const po = await addToPo.mutateAsync({ rmSlug, body });
+            const po = await addToPo.mutateAsync({ itemId, body });
             setNotification({
                 title: "Bahan baku ditambahkan ke draf PO",
                 message: canReadPo ? (
@@ -197,7 +201,7 @@ export function RmSupplierCompareDialog({
                             <SheetTitle className="text-base font-bold text-foreground">
                                 {workOrderStatus === "DRAFT"
                                     ? "WO Menunggu Persetujuan"
-                                    : data ? `${data.rm_name} (${data.rm_code ?? "-"})` : "Bandingkan Supplier"}
+                                    : data?.item ? `${data.item.name} (${data.item.sku})` : "Bandingkan Supplier"}
                             </SheetTitle>
                             <SheetDescription className="text-[11px] text-muted-foreground">
                                 {workOrderStatus === "DRAFT"
@@ -209,17 +213,18 @@ export function RmSupplierCompareDialog({
                 </SheetHeader>
 
                 <div className="flex flex-col gap-5 p-4 md:p-6">
-                    {rmSlug && (
+                    {itemId && (
                         <CandidateWorkOrderPanel
                             scope={scope}
-                            rmSlug={rmSlug}
+                            itemId={itemId}
+                            itemLabel={itemSku}
                             month={month}
                             year={year}
                             workOrder={{ id: workOrderId, version: workOrderVersion, status: workOrderStatus, quantity: workOrderQuantity }}
                             correction={correction}
                             canCorrect={canCorrect}
                             sourceLabel={sourceLabel}
-                            uom={uom ?? data?.uom}
+                            uom={uom ?? (data ? candidateUnitName(data) : undefined)}
                             estimate={estimate ? {
                                 unit_price: estimate.unit_price, currency: estimate.currency, supplier_name: estimate.supplier_name,
                                 rate: rateForRow({ currency: estimate.currency, work_order_status: workOrderStatus, locked_rate: estimate.lockedRate }, rateSnapshot),
@@ -269,7 +274,7 @@ export function RmSupplierCompareDialog({
                                         onChange={(event) => setQty(Number(event.target.value))}
                                         className="h-9 w-full text-sm sm:w-44"
                                     />
-                                    <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
+                                    <span className="text-xs font-semibold text-muted-foreground">{uom ?? candidateUnitName(data) ?? ""}</span>
                                 </div>
                                 {conflicted && <p role="status" className="text-xs text-warning">Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.</p>}
                                 {refreshIncomplete && <CandidateRefreshAlert onRetry={() => onRefresh?.()} />}

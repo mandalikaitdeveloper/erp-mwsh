@@ -19,6 +19,7 @@ import { useFormTrackingShipment, type TrackingShipmentAttemptSlot } from "../us
 import { Can } from "@/components/auth/can";
 import { TRACKING_WRITE, useTrackingDocumentAccess, useTrackingWriteAccess } from "../tracking-access";
 import { useDestinationWarehouseOptions } from "@/features/qc/incoming/use.incoming";
+import { QC_ITEM_FLOW_PENDING_MESSAGE, isQcItemFlowPendingError } from "../tracking-errors";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import {
     changesExistingDate,
@@ -183,6 +184,11 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
             // The conflict notice belongs to the writable form. A read-only sheet shows the message instead.
             if (readOnly) form.setError("root", { message: error.message });
             else setStale(true);
+            return;
+        }
+        // BR22: the refusal is definite and comes before any write. The sheet stays open with its data and its files.
+        if (isQcItemFlowPendingError(error)) {
+            form.setError("root", { message: QC_ITEM_FLOW_PENDING_MESSAGE });
             return;
         }
         // A read-only sheet renders no field: every detail of the rejection goes to the form-level message.

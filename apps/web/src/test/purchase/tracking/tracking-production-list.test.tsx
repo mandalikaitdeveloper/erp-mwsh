@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import type { ReactNode } from "react";
 import { ResponsePurchaseTrackingDetailSchema, ResponsePurchaseTrackingProductionItemListSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
-import { detail, productionItem, productionItemList, productionSummary } from "./fixtures";
+import { detail, lineItem, productionItem, productionItemList, productionSummary } from "./fixtures";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 type Feed = {
@@ -29,8 +29,8 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useTrackingDetail: () => detailState,
 }));
 vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", () => ({
-    TrackingProductionDialog: ({ poSlug, item, open }: { poSlug: string; item: { slug: string; rm: { name: string } }; open: boolean }) =>
-        open ? <div role="dialog" aria-label="Progres Produksi" data-po={poSlug} data-item={item.slug}>{item.rm.name}</div> : null,
+    TrackingProductionDialog: ({ poSlug, item, open }: { poSlug: string; item: { slug: string; item: { name: string } }; open: boolean }) =>
+        open ? <div role="dialog" aria-label="Progres Produksi" data-po={poSlug} data-item={item.slug}>{item.item.name}</div> : null,
 }));
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children, to, params, search }: { children: ReactNode; to?: string; params?: { poSlug?: string }; search?: unknown }) => (
@@ -96,7 +96,7 @@ describe("PO Tracking tab Produksi: rows (BR23, AC26)", () => {
     test("shows the columns in the order of ui.md, the PO number first, and the action column last", () => {
         view();
         expect(headers()).toEqual([
-            "Nomor PO", "Tanggal PO", "Supplier", "Kode RM", "Nama RM", "Qty Order", "Qty Dikirim", "Outstanding", "Tahap", "Status Timeline", "Sisa Hari", "Aksi",
+            "Nomor PO", "Tanggal PO", "Supplier", "SKU", "Nama", "Qty Order", "Qty Dikirim", "Outstanding", "Tahap", "Status Timeline", "Sisa Hari", "Aksi",
         ]);
     });
 
@@ -106,13 +106,35 @@ describe("PO Tracking tab Produksi: rows (BR23, AC26)", () => {
         expect(cells[1]?.textContent).toBe("01/03/2027");
         expect(cells[2]?.textContent).toBe("Supplier A");
         expect(cells[3]?.textContent).toBe("RM-01");
-        expect(cells[4]?.textContent).toBe("Bahan A");
+        // The name cell carries the item type chip after the name.
+        expect(cells[4]?.textContent).toBe("Bahan ARM");
         expect(cells[5]?.textContent).toBe("900 KG");
         expect(cells[6]?.textContent).toBe("600 KG");
         expect(cells[7]?.textContent).toBe("-300 KG");
         expect(cells[7]?.className).toContain("text-right");
         expect(cells[5]?.className).toContain("text-right");
         expect(cells[2]?.className).not.toContain("text-right");
+    });
+
+    // T21 (AC32 screen part, BR26): SKU, name with the chip, the line unit, and the item unit under the quantity.
+    test("AC32: an item row shows SKU, name with the FG chip, 3 ROLL, and = 1.500 PCS", () => {
+        feed = feedOf(parseList([productionItem({
+            ...lineItem("shr-10", "SHR-10", "Shirt Ten", { type: "FG", itemUnit: "PCS", lineUnitId: 2, itemUnitQty: 1500 }),
+            unit: "ROLL", net_ordered_qty: 3, shipped_qty: 0, outstanding_qty: -3,
+        })]));
+        view();
+        const cells = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell");
+        expect(cells[3]?.textContent).toBe("SHR-10");
+        expect(within(cells[4] as HTMLElement).getByText("Shirt Ten")).toBeTruthy();
+        expect(within(cells[4] as HTMLElement).getByText("FG")).toBeTruthy();
+        expect(cells[5]?.textContent).toBe("3 ROLL= 1.500 PCS");
+        expect(cells[7]?.textContent).toBe("-3 ROLL");
+    });
+
+    test("a row in the item unit shows no equivalent line", () => {
+        view();
+        const cells = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell");
+        expect(cells[5]?.textContent).toBe("900 KG");
     });
 
     test("the PO number is the detail link and carries the list search back", () => {

@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { printCandidates, renderCandidatesPrintHtml } from "@/features/purchase/po/candidates/candidates-print";
+import { itemFields } from "./item-fixtures";
 
 vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 const host = vi.hoisted(() => ({ printHtmlInHost: vi.fn(async (_load: () => Promise<string>) => undefined) }));
@@ -9,7 +10,7 @@ vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: host.printHtmlInHost
 const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
 
 const idrRow: ResponsePurchaseRmCandidateBucketDTO = {
-    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Bergamot Oil", uom: "ML",
+    ...itemFields("rm-a", "Bergamot Oil", "RM-A", "ML"),
     month: 10, year: 2026, approved_qty: 150_000,
     work_order_id: 1, work_order_version: 1,
     work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 150_000, correction: null,
@@ -17,7 +18,7 @@ const idrRow: ResponsePurchaseRmCandidateBucketDTO = {
     unit_price: 0.09, currency: "IDR", min_buy: 500, locked_rate: null,
 };
 const usdRow: ResponsePurchaseRmCandidateBucketDTO = {
-    ...idrRow, rm_slug: "rm-b", rm_code: null, rm_name: "Musk <Synthetic>", uom: "KG",
+    ...idrRow, ...itemFields("rm-b", "Musk <Synthetic>", "RM-B", "KG"),
     work_order_released: true, work_order_status: "DRAFT", work_order_quantity: 10,
     correction: { quantity: 12.5, reason: "Buffer", version: 1, updated_by: "a@b.c", updated_at: null },
     supplier_name: "Euro & Co", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null, locked_rate: null,
@@ -40,7 +41,7 @@ describe("renderCandidatesPrintHtml", () => {
         expect(html).toContain("Oktober 2026");
         expect(html).toContain("Tanggal Cetak:");
         expect(html).toContain(`${escapedBrand} - AUTO GENERATED`);
-        for (const label of ["Bahan Baku / Barcode", "Supplier", "Kuantitas WO", "Min. Order", "Harga/Unit", "Estimasi", "Status WO"]) expect(html).toContain(label);
+        for (const label of ["SKU", "Nama", "Supplier", "Kuantitas WO", "Min. Order", "Harga/Unit", "Estimasi", "Status WO"]) expect(html).toContain(label);
         expect(html).toContain("tbody tr:nth-child(even) td");
         expect(html).toContain("size: A4 landscape;");
         expect(html).toContain("thead { display: table-header-group; }");
@@ -88,7 +89,7 @@ describe("renderCandidatesPrintHtml", () => {
     });
 
     test("locked rows print the locked rate and date; the total note lists every rate source", () => {
-        const lockedRow = { ...usdRow, rm_slug: "rm-c", rm_name: "Oud", work_order_status: "APPROVED" as const,
+        const lockedRow = { ...usdRow, ...itemFields("rm-c", "Oud", "RM-C", "KG"), work_order_status: "APPROVED" as const,
             locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
         const html = render([idrRow, usdRow, lockedRow], rates);
         expect(html).toContain("≈ Rp375.000");
@@ -109,9 +110,9 @@ describe("renderCandidatesPrintHtml", () => {
     });
 
     test("a locked row's rate source is still listed when another row lacks a rate", () => {
-        const lockedRow = { ...usdRow, rm_slug: "rm-c", work_order_status: "APPROVED" as const,
+        const lockedRow = { ...usdRow, ...itemFields("rm-c", "Oud", "RM-C", "KG"), work_order_status: "APPROVED" as const,
             locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") } };
-        const eurDraft = { ...usdRow, rm_slug: "rm-d", currency: "EUR" as const, work_order_status: "DRAFT" as const };
+        const eurDraft = { ...usdRow, ...itemFields("rm-d", "Rose", "RM-D", "KG"), currency: "EUR" as const, work_order_status: "DRAFT" as const };
         const html = render([lockedRow, eurDraft], undefined);
         expect(html).toContain("Kurs EUR belum tersedia");
         expect(html).toContain("USD 1 = Rp15.000 · kurs terkunci 9/10/2026");
@@ -130,6 +131,17 @@ describe("renderCandidatesPrintHtml", () => {
         const html = render([lockedRow], undefined);
         expect(html).toContain("≈ Rp375.000");
         expect(html).not.toContain("belum tersedia");
+    });
+
+    // T21 (AC19 screen part): the print shows the SKU, the name with the type, and the item unit; no RM column.
+    test("print shows the SKU column, the item name with its type, and the unit", () => {
+        const html = render([idrRow]);
+        expect(html).toContain("<th>SKU</th>");
+        expect(html).toContain("<th>Nama</th>");
+        expect(html).not.toContain("Bahan Baku");
+        expect(html).toContain('<td class="mono"><strong>RM-A</strong></td>');
+        expect(html).toContain("<strong>Bergamot Oil</strong><span class=\"sub\">RM</span>");
+        expect(html).toContain("150.000 ML");
     });
 
     test("escapes user-controlled text and uses no screen palette classes", () => {

@@ -31,7 +31,7 @@ import {
     type ShipmentFormValues,
 } from "@/features/purchase/tracking/tracking-form.schema";
 import { formatDayText } from "@/features/purchase/tracking/tracking-format";
-import { production, shipment, trackingItem } from "./fixtures";
+import { lineItem, production, shipment, trackingItem } from "./fixtures";
 
 const item = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingItemSchema.parse(trackingItem(overrides));
 const savedShipment = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingShipmentSchema.parse(shipment(overrides));
@@ -648,7 +648,7 @@ describe("shipment update request", () => {
 
     it("sends the items with a changed item destination", () => {
         const saved = savedShipment({
-            items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40, destination: { slug: "gudang-fg", name: "Gudang FG", kind: "FG" } }],
+            items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 40, destination: { slug: "gudang-fg", name: "Gudang FG", kind: "FG" } }],
         });
         const values = shipmentFormDefaults(saved, [item()]);
         expect(values.item_destinations).toEqual({ "item-a": "gudang-fg" });
@@ -672,7 +672,7 @@ describe("shipment update request", () => {
 });
 
 describe("shipment form restored from a pending attempt", () => {
-    const items = [item(), item({ slug: "item-b", rm: { slug: "rm-b", code: "RM-B", name: "Bahan B", uom: "KG" } })];
+    const items = [item(), item({ slug: "item-b", ...lineItem("rm-b", "RM-B", "Bahan B") })];
 
     it("puts the pending create body on the empty defaults", () => {
         const values = shipmentFormWithAttempt(shipmentFormDefaults(null, items), {
@@ -784,22 +784,22 @@ describe("shipment item shippable quantity (BR31)", () => {
     });
 
     it("adds this shipment's saved item quantity back when editing", () => {
-        const saved = savedShipment({ items: [{ po_item_slug: "item-a", rm_code: null, rm_name: "A", unit: "KG", quantity: 7.5 }] });
+        const saved = savedShipment({ items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "A"), unit: "KG", quantity: 7.5 }] });
         expect(shipmentItemShippableQty(item({ shippable_qty: 12.5 }), saved)).toBe(20);
     });
 
     it("does not add an arrived shipment's quantity back", () => {
-        const saved = savedShipment({ arrived_on: "2026-11-18T00:00:00.000Z", items: [{ po_item_slug: "item-a", rm_code: null, rm_name: "A", unit: "KG", quantity: 7.5 }] });
+        const saved = savedShipment({ arrived_on: "2026-11-18T00:00:00.000Z", items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "A"), unit: "KG", quantity: 7.5 }] });
         expect(shipmentItemShippableQty(item({ shippable_qty: 0 }), saved)).toBe(0);
     });
 
     it("adds back a planned shipment's quantity before arrival", () => {
-        const saved = savedShipment({ shipped_on: null, is_shipped: false, items: [{ po_item_slug: "item-a", rm_code: null, rm_name: "A", unit: "KG", quantity: 7.5 }] });
+        const saved = savedShipment({ shipped_on: null, is_shipped: false, items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "A"), unit: "KG", quantity: 7.5 }] });
         expect(shipmentItemShippableQty(item({ shippable_qty: 12.5 }), saved)).toBe(20);
     });
 
     it("does not add a saved quantity for another item", () => {
-        const saved = savedShipment({ items: [{ po_item_slug: "item-b", rm_code: null, rm_name: "B", unit: "KG", quantity: 7.5 }] });
+        const saved = savedShipment({ items: [{ po_item_slug: "item-b", ...lineItem("rm-b", "RM-B", "B"), unit: "KG", quantity: 7.5 }] });
         expect(shipmentItemShippableQty(item({ shippable_qty: 12.5 }), saved)).toBe(12.5);
     });
 });
