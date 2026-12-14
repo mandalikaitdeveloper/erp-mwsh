@@ -16,3 +16,16 @@
 | FE1-s8-F1 | medium | Kandidat WO print shows quantities in the item unit | Rejected. `ui.md:18`: Kandidat WO quantity is in the item unit (BR10: a Work Order is in the item unit) |
 | FE1-s9-F1 | low | Delete-correction dialog says "rekomendasi RM" (`candidate-work-order-panel.tsx:237`) | Accepted. The screen is named "Rekomendasi" (`sidebar.config.ts:835`); fix dispatched to FE |
 | FE1-s11-L1, s7 limitation | low | No rendered test for `tracking-shipment-card.tsx` and `tracking-shipment-summary.tsx` | Accepted. Tests dispatched to FE |
+
+## Round 2 (delta `fec1a6dce..f5e217562`, slices s5, s9, s11, high effort)
+
+- s5: APPROVED (FE1-s5-F1 and F2 fixed with tests).
+- s9: APPROVED (FE1-s9-F1 fixed; card and summary tests added).
+- s11: REVISE. FE2-s11-F1 (medium, L217): the SKU span joins the item name in the text ("RM-ABahan A"). Accepted;
+  fixed in `c477bfd33` (text separator in the card and the summary, assertions updated).
+
+## Round 3 (delta `f5e217562..c477bfd33`, slice s11)
+
+- s11: APPROVED. No finding.
+
+Closed: APPROVED (all 13 slices) at `c477bfd33`.
