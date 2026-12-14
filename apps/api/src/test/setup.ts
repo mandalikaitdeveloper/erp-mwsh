@@ -63,6 +63,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseTrackingChange.deleteMany();
   await prisma.purchaseTrackingShipmentItem.deleteMany();
   await prisma.purchaseTrackingShipment.deleteMany();
+  // Batches restrict their PO and PO Items (L144): before the summary production row and both parents.
+  await prisma.purchaseTrackingProductionBatch.deleteMany();
   await prisma.purchaseTrackingProduction.deleteMany();
   // The remark row restricts its PO (L290).
   await prisma.purchaseTrackingPoRemark.deleteMany();

@@ -14,6 +14,7 @@ import {
     PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
     RequestPurchaseTrackingShipmentCreateSchema,
     RequestPurchaseTrackingShipmentUpdateSchema,
+    type ParamPurchaseTrackingBatchDTO,
     type ParamPurchaseTrackingPoDTO,
     type ParamPurchaseTrackingProductionDTO,
     type ParamPurchaseTrackingShipmentDTO,
@@ -22,6 +23,9 @@ import {
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
+    type RequestPurchaseTrackingBatchCreateDTO,
+    type RequestPurchaseTrackingBatchDeleteDTO,
+    type RequestPurchaseTrackingBatchUpdateDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
@@ -80,6 +84,31 @@ export const setProductionHandler = async (c: TrackingContext) => {
     const { production, replayed } = await trackingService.setProduction(poSlug, poItemSlug, body, c.get("user"));
     if (!replayed) await logActivity(c, "UPDATE", `Set tracking production of PO ${poSlug} item ${poItemSlug}: ${production.stage}`);
     return sendSuccess(c, production, 200);
+};
+
+// Production batches (PB-BR1 to PB-BR12). Same rule as production: a replay returns the first result and writes no second event.
+export const createBatchHandler = async (c: TrackingContext) => {
+    const { poSlug, poItemSlug } = getValidated<ParamPurchaseTrackingProductionDTO>(c, "param");
+    const body = getValidated<RequestPurchaseTrackingBatchCreateDTO>(c, "json");
+    const { batch, replayed } = await trackingService.createBatch(poSlug, poItemSlug, body, c.get("user"));
+    if (!replayed) await logActivity(c, "CREATE", `Add tracking batch ${batch.batch_no} of PO ${poSlug} item ${poItemSlug}`);
+    return sendSuccess(c, batch, 201);
+};
+
+export const setBatchHandler = async (c: TrackingContext) => {
+    const { poSlug, poItemSlug, batchSlug } = getValidated<ParamPurchaseTrackingBatchDTO>(c, "param");
+    const body = getValidated<RequestPurchaseTrackingBatchUpdateDTO>(c, "json");
+    const { batch, replayed } = await trackingService.setBatch(poSlug, poItemSlug, batchSlug, body, c.get("user"));
+    if (!replayed) await logActivity(c, "UPDATE", `Set tracking batch ${batch.batch_no} of PO ${poSlug} item ${poItemSlug}: ${batch.stage}`);
+    return sendSuccess(c, batch, 200);
+};
+
+export const deleteBatchHandler = async (c: TrackingContext) => {
+    const { poSlug, poItemSlug, batchSlug } = getValidated<ParamPurchaseTrackingBatchDTO>(c, "param");
+    const body = getValidated<RequestPurchaseTrackingBatchDeleteDTO>(c, "json");
+    const { removed, replayed } = await trackingService.deleteBatch(poSlug, poItemSlug, batchSlug, body, c.get("user"));
+    if (!replayed) await logActivity(c, "DELETE", `Remove tracking batch ${removed.batch_no} of PO ${poSlug} item ${poItemSlug}`);
+    return sendSuccess(c, removed, 200);
 };
 
 // PATCH /:poSlug/remark (BR21). The activity event names the PO only; the old and new text live in the change journal (X8).

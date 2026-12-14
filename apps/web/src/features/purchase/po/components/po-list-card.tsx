@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { CURRENCY_SYMBOL, formatCalendarDate, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { CURRENCY_SYMBOL, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -60,7 +60,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false }: { po: Respon
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-md border border-border bg-muted/40 p-2">
                     <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Qty Pesan</dt>
-                    <dd className="font-mono text-sm font-bold text-foreground">{po.ordered_qty}</dd>
+                    <dd className="font-mono text-sm font-bold text-foreground">{formatQuantity(po.ordered_qty)}</dd>
                 </div>
                 <div className="rounded-md border border-border bg-muted/40 p-2">
                     <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Diterima</dt>
@@ -68,7 +68,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false }: { po: Respon
                 </div>
                 <div className="rounded-md border border-info/25 bg-info/10 p-2">
                     <dt className="text-[10px] font-black uppercase tracking-widest text-info">Open</dt>
-                    <dd className="font-mono text-sm font-bold text-info">{po.open_qty}</dd>
+                    <dd className="font-mono text-sm font-bold text-info">{formatQuantity(po.open_qty)}</dd>
                 </div>
             </dl>
             <div className="mt-3 flex items-center justify-between gap-2 pt-3 border-t border-border">

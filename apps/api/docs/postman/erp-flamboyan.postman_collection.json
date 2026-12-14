@@ -19900,6 +19900,140 @@
                 "description": "Active STANDARD warehouses { slug, name, kind RM|FG } for the destination of a shipment with documents (shipment-arrival BR3; arrival-document BR12, BR13). Requires purchase:tracking:write and qc:incoming:create. 200; 401; 403."
               },
               "response": []
+            },
+            {
+              "name": "Add production batch",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"quantity\": 600,\n  \"production_days\": 7\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/{{po_slug}}/items/{{po_item_slug}}/batches",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    "{{po_slug}}",
+                    "items",
+                    "{{po_item_slug}}",
+                    "batches"
+                  ]
+                },
+                "description": "Production batches (PB-BR1, PB-BR2): adds a quantity slice of one PO item. The server numbers the batch, sets the start (today, Asia/Jakarta) when days are given, and derives the stage. A total above the net ordered quantity answers 422. Needs purchase:tracking:read and purchase:tracking:write. A completed PO answers 409 PO_NOT_EDITABLE."
+              }
+            },
+            {
+              "name": "Set production batch progress",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"finished\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/{{po_slug}}/items/{{po_item_slug}}/batches/{{batch_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    "{{po_slug}}",
+                    "items",
+                    "{{po_item_slug}}",
+                    "batches",
+                    "{{batch_slug}}"
+                  ]
+                },
+                "description": "Sets quantity, days, blocker note, or finished (Tandai Selesai true, Batalkan Selesai false) of one batch (PB-BR2, PB-BR7). Stale revision 409 STALE_VERSION; undo after the quantity shipped 422 QUANTITY_ALREADY_SHIPPED; a completed PO needs a reason."
+              }
+            },
+            {
+              "name": "Remove production batch",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/{{po_slug}}/items/{{po_item_slug}}/batches/{{batch_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    "{{po_slug}}",
+                    "items",
+                    "{{po_item_slug}}",
+                    "batches",
+                    "{{batch_slug}}"
+                  ]
+                },
+                "description": "Removes an unfinished batch (PB-BR12). JSON body with the key and the revision. A finished batch answers 422; a completed PO answers 409 PO_NOT_EDITABLE."
+              }
             }
           ]
         },

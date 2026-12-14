@@ -205,8 +205,10 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
         "actor_id", "created_by", "after", "response")
       VALUES (gen_random_uuid(), 'ptmig-po-a', '${target}', 'x', '${operation}', gen_random_uuid(), '${HASH}', 'actor-3', 'a@test.local', '{}'::jsonb, '{}'::jsonb)`;
     expect(await sqlState(change("OTHER", "CREATE"))).toBe(CHECK_VIOLATION);
-    expect(await sqlState(change("SHIPMENT", "DELETE"))).toBe(CHECK_VIOLATION);
+    expect(await sqlState(change("SHIPMENT", "PURGE"))).toBe(CHECK_VIOLATION);
     expect(await sqlState(change("PRODUCTION", "SET"))).toBeNull();
+    // The production batches migration adds the target PRODUCTION_BATCH and the operation DELETE (PB-BR12).
+    expect(await sqlState(change("PRODUCTION_BATCH", "DELETE"))).toBeNull();
     expect(await sqlState(change("SHIPMENT", "UPDATE"))).toBeNull();
   });
 

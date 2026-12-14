@@ -4,6 +4,7 @@ import { correctionAnchorKey } from "@erp/shared/purchase/approval/approval.sche
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePickerField } from "@/components/ui/form/date-picker";
 import { Label } from "@/components/ui/label";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
 import { formatCorrectionValue, type SuggestionDraft, type SuggestionDrafts } from "@/features/purchase/po/po-corrections";
@@ -16,18 +17,30 @@ const SuggestionField = ({ spec, draft, error, onChange }: { spec: FieldSpec; dr
     const errorId = `${id}-error`;
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
-            <Label htmlFor={id} className="text-[10px] font-extrabold uppercase text-muted-foreground">{spec.label}</Label>
-            <Input
-                id={id}
-                type={spec.type}
-                step={spec.type === "number" ? spec.step ?? "0.01" : undefined}
-                inputMode={spec.type === "number" ? "decimal" : undefined}
-                value={draft?.value ?? ""}
-                onChange={(event) => onChange({ value: event.target.value, reason: draft?.reason ?? "" })}
-                className={error ? "h-8 border-destructive text-xs" : "h-8 text-xs"}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? errorId : undefined}
-            />
+            <Label htmlFor={spec.type === "date" ? undefined : id} className="text-[10px] font-extrabold uppercase text-muted-foreground">{spec.label}</Label>
+            {spec.type === "date" ? (
+                <DatePickerField
+                    value={draft?.value || undefined}
+                    clearable
+                    invalid={Boolean(error)}
+                    aria-label={spec.label}
+                    aria-describedby={error ? errorId : undefined}
+                    onChange={(next) => onChange({ value: next, reason: draft?.reason ?? "" })}
+                    onClear={() => onChange({ value: "", reason: draft?.reason ?? "" })}
+                />
+            ) : (
+                <Input
+                    id={id}
+                    type="number"
+                    step={spec.step ?? "0.01"}
+                    inputMode="decimal"
+                    value={draft?.value ?? ""}
+                    onChange={(event) => onChange({ value: event.target.value, reason: draft?.reason ?? "" })}
+                    className={error ? "h-8 border-destructive text-xs" : "h-8 text-xs"}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? errorId : undefined}
+                />
+            )}
             {error && <p id={errorId} className="text-[11px] text-destructive">{error}</p>}
         </div>
     );

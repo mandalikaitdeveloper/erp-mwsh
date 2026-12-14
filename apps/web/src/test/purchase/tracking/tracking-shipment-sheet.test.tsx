@@ -1251,7 +1251,8 @@ describe("legacy PO without shipment data", () => {
 
 describe("shipment of finished items with a document and a destination (BR36, BR37, BR38)", () => {
     const DOCUMENT_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
-    const unfinishedB = () => itemB({ production: production({ po_item_slug: "item-b", actual_finish_date: null }), shippable_qty: 100 });
+    // The server holds back the quantity whose batches are not finished (PB-BR3): its shippable_qty is 0 for an unfinished item.
+    const unfinishedB = () => itemB({ production: production({ po_item_slug: "item-b", actual_finish_date: null }), shippable_qty: 0 });
 
     test("AC54: a save without a document shows the field message before any request, and nothing is sent", async () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
@@ -1289,7 +1290,7 @@ describe("shipment of finished items with a document and a destination (BR36, BR
     });
 
     test("AC56: an item without a production row counts as unfinished and is not listed", () => {
-        setDetail({ items: [trackingItem(), itemB({ production: null, shippable_qty: 100 })] });
+        setDetail({ items: [trackingItem(), itemB({ production: null, shippable_qty: 0 })] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.queryByText("Bahan B")).toBeNull();
     });
