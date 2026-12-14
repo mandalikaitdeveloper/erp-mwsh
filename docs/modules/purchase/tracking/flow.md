@@ -44,7 +44,7 @@ Record an operational activity event after the first successful write. Use the e
 
 The read path combines scoped PO data, tracking data and QC supplier coverage. Reuse coverage in batches for the selected PO Items. The tracking service reads external domain facts through the existing Purchase helpers. PO lifecycle, Forecast RM, integration PO readers and QC posting keep their existing contracts.
 
-## Change 2026-12-14 (planned: production batches)
+## Change 2026-12-14 (implemented: production batches)
 
 Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-production-batch.md).
 

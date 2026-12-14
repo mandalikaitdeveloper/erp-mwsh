@@ -61,13 +61,13 @@ production days and transit days replace the finish date and ETA inputs (BR17, B
 (BR15). The termin-tracking `ui.md`, `api.md`, `data.md`, and `flow.md` (sections S2 and S3) are the design. This module's
 rules BR22 (manual ETA) and BR29 (production dates) apply with days as the input.
 
-## Change 2026-12-14 (planned: production batches)
+## Change 2026-12-14 (implemented: production batches)
 
 Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-production-batch.md). Additive contract (H06). Permission keys do not change.
 
 | Method | Path | Purpose | Permission | Success | Errors | Consumer |
 | --- | --- | --- | --- | --- | --- | --- |
-| POST | `/:poSlug/items/:poItemSlug/batches` | Add a batch (`quantity`, optional `production_days`, optional `blocker_note`, `idempotency_key`). Refuses a total above the net quantity: 422. | Tracking write | 201 | 400, 401, 403, 404, 409, 422 | [Item card](ui.md#change-2026-12-14-planned-production-batches) |
+| POST | `/:poSlug/items/:poItemSlug/batches` | Add a batch (`quantity`, optional `production_days`, optional `blocker_note`, `idempotency_key`). Refuses a total above the net quantity: 422. | Tracking write | 201 | 400, 401, 403, 404, 409, 422 | [Item card](ui.md#change-2026-12-14-implemented-production-batches) |
 | PUT | `/:poSlug/items/:poItemSlug/batches/:batchSlug` | Set the progress of one batch: `expected_revision`, `quantity`, `production_days`, `blocker_note`, `finished`, `reason` (completed PO), `idempotency_key`. The request has no stage and no date: the server derives the stage (PB-BR9) and owns the dates. `finished: false` is refused (422 `QUANTITY_ALREADY_SHIPPED`) when `finished_qty` after the undo would be below the quantity shipments already use, net minus the BR31 room (PB-BR7). | Tracking write | 200 | 400, 401, 403, 404, 409, 413, 422 | Item card, dialog |
 | DELETE | `/:poSlug/items/:poItemSlug/batches/:batchSlug` | Remove a batch that is not finished (ASSUMPTION A5). JSON body: `expected_revision`, `idempotency_key`, optional `reason`. The journal entry has the operation `DELETE`. | Tracking write | 200 | 401, 403, 404, 409, 422 | Item card |
 

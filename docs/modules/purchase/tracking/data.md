@@ -36,7 +36,7 @@ Foreign keys restrict deletion of referenced PO data. Retain current tracking re
 - For active POs, flag follow-up for overdue arrival, a production blocker or excess shipped quantity. Show a missing ETA separately. History shows recorded facts and the quantity discrepancy.
 - Keep the unit on each quantity. Scope first, then group totals by unit. Index the PO history and shipment list access paths and use stable paging.
 
-## Change 2026-12-14 (planned: production batches)
+## Change 2026-12-14 (implemented: production batches)
 
 Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-production-batch.md) (PB-BR1 to PB-BR12).
 

@@ -124,7 +124,7 @@ Roster: inline, Codex gpt-6-luna medium as the reviewer, cap 5 (Full). Finish: s
 
 - **What.** Purchasing records supplier production as batches of a PO item. A finished batch can ship up to its quantity. The item level production row stays as a summary written by the batch command.
 - **Why.** A supplier produces in partial runs. Today the shipment gate waits for the whole item (termin-tracking BR37, BR38).
-- **Design.** Delta in [data.md](../modules/purchase/tracking/data.md), [api.md](../modules/purchase/tracking/api.md), [flow.md](../modules/purchase/tracking/flow.md), [ui.md](../modules/purchase/tracking/ui.md) (sections `Change 2026-12-14 (planned: production batches)`). Rules PB-BR1 to PB-BR12 and examples PB-AC1 to PB-AC13 are in `## Discovery`.
+- **Design.** Delta in [data.md](../modules/purchase/tracking/data.md), [api.md](../modules/purchase/tracking/api.md), [flow.md](../modules/purchase/tracking/flow.md), [ui.md](../modules/purchase/tracking/ui.md) (sections `Change 2026-12-14 (implemented: production batches)`). Rules PB-BR1 to PB-BR12 and examples PB-AC1 to PB-AC13 are in `## Discovery`.
 - **Contract.** New table `purchase_tracking_production_batches` with a data migration, the CHECK of `purchase_tracking_changes.target` gets `PRODUCTION_BATCH` (L525), new shared request and response schemas, additive response fields (`batches[]`, `finished_qty`, `unallocated_qty`), new error codes. No new permission key.
 - **Non-goals.** No batch link on shipment rows, no change to the shipment form, QC, receipt, or payment terms.
 - **Codebase findings.** `/tmp/purchase-production-batch/findings.md` and `## Discovery`. Recommendation followed: option A (summary row stays).

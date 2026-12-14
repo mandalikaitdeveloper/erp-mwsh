@@ -372,7 +372,7 @@ with the button `Muat ulang`. The status buttons stay disabled until `Muat ulang
 | Tracking writer, completed PO | deny | allow (correction note) | allow |
 | Tracking writer, cancelled PO | deny | deny | allow |
 
-## Change 2026-12-14 (planned: production batches)
+## Change 2026-12-14 (implemented: production batches)
 
 Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-production-batch.md) (PB-BR1 to PB-BR12, PB-AC1 to PB-AC13). This extends the item cards of the change 2026-12-14 (inline production status). The `Produksi` part of a card lists the batches of the item. PO Delivery cards do not change.
 
