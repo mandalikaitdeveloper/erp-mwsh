@@ -329,7 +329,7 @@ test("system role management key is registered", () => {
   expect(isValidPermissionKey("system:role:manage")).toBe(true);
 });
 
-test("registers QC Incoming, Goods Issue, and handover permissions", () => {
+test("registers QC Incoming and Goods Issue permissions, and no handover permission", () => {
   expect(PERMISSIONS.qc.incomingRead).toBe("qc:incoming:read");
   expect(PERMISSIONS.qc.incomingCreate).toBe("qc:incoming:create");
   expect(PERMISSIONS.qc.incomingReceive).toBe("qc:incoming:receive");
@@ -342,17 +342,11 @@ test("registers QC Incoming, Goods Issue, and handover permissions", () => {
   expect(PERMISSIONS.qc.issueReturn).toBe("qc:issue:return");
   expect(PERMISSIONS.qc.issueSettle).toBe("qc:issue:settle");
   expect(PERMISSIONS.qc.issueReverse).toBe("qc:issue:reverse");
-  expect(PERMISSIONS.qc.handoverRead).toBe("qc:handover:read");
-  expect(PERMISSIONS.qc.handoverWrite).toBe("qc:handover:write");
-  expect(PERMISSIONS.qc.handoverSubmit).toBe("qc:handover:submit");
-  expect(PERMISSIONS.qc.handoverApproveQc).toBe("qc:handover:approve-qc");
-  expect(PERMISSIONS.qc.handoverApproveRm).toBe("qc:handover:approve-rm");
-  expect(PERMISSIONS.qc.handoverReceive).toBe("qc:handover:receive");
-  expect(PERMISSIONS.qc.handoverCancel).toBe("qc:handover:cancel");
-  expect(PERMISSIONS.qc.handoverReverse).toBe("qc:handover:reverse");
-  expect(PERMISSIONS.qc.handoverPrint).toBe("qc:handover:print");
   const qcKeys = getAllPermissions().filter((permission) => permission.module === "qc");
-  expect(qcKeys).toHaveLength(25);
+  expect(qcKeys).toHaveLength(16);
+  // AC5 (remove-qc-handover): no key of the removed handover remains.
+  expect(qcKeys.some((permission) => permission.key.startsWith("qc:handover:"))).toBe(false);
+  expect(Object.keys(PERMISSIONS.qc).some((name) => name.startsWith("handover"))).toBe(false);
   expect(qcKeys.every((permission) => permission.key.startsWith("qc:") && permission.group !== undefined)).toBe(true);
 });
 

@@ -134,9 +134,8 @@ export const QCIssueType = ["CONSUMPTION", "LOAN"] as const;
 export const QCIssuePurpose = ["SAMPLING", "CUSTOMS", "OTHER"] as const;
 export const QCIssueStatus = ["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"] as const;
 export const QCIssueCorrectionKind = ["ISSUE", "RETURN", "SETTLEMENT"] as const;
-// Stock kind a QC lot becomes at the handover receive (Kertas Tester become their paired FG).
+// Stock kind a QC lot becomes at the receive (Kertas Tester become their paired FG).
 export const QCDestinationKind = ["RM", "FG"] as const;
-export const QCHandoverStatus = ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"] as const;
 export const STOCK_OPNAME_STATUS = ["PLANNED", "COUNTING", "COUNTED", "WAITING_APPROVAL", "POSTED", "CANCELLED"] as const;
 export const STOCK_OPNAME_DECISION_TYPE = ["APPROVE", "RETURN"] as const;
 export const QCApprovalStage = ["QC", "RM"] as const;
@@ -234,13 +233,13 @@ export const QCIssueTypeEnumSchema = z.enum(QCIssueType, { error: "Jenis pengelu
 export const QCIssuePurposeEnumSchema = z.enum(QCIssuePurpose, { error: "Tujuan pengeluaran harus SAMPLING, CUSTOMS, atau OTHER" });
 export const QCIssueStatusEnumSchema = z.enum(QCIssueStatus, { error: "Status Goods Issue tidak valid" });
 export const QCIssueCorrectionKindEnumSchema = z.enum(QCIssueCorrectionKind);
-export const QCHandoverStatusEnumSchema = z.enum(QCHandoverStatus, { error: "Status penyerahan tidak valid" });
 export const QCDestinationKindEnumSchema = z.enum(QCDestinationKind, { error: "Jenis tujuan tidak valid" });
 export const StockOpnameStatusEnumSchema = z.enum(STOCK_OPNAME_STATUS, { error: "Status Stock Opname tidak valid" });
 export const StockOpnameDecisionTypeEnumSchema = z.enum(STOCK_OPNAME_DECISION_TYPE, { error: "Keputusan Stock Opname harus APPROVE atau RETURN" });
 export const QCApprovalStageEnumSchema =z.enum(QCApprovalStage, { error: "Tahap approval harus QC atau RM" });
 export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
-export const QCAttachmentOwnerTypeEnumSchema = z.enum(QCAttachmentOwnerType, { error: "Pemilik lampiran harus INCOMING, ISSUE, atau HANDOVER" });
+// The request contract allows two owners. `QCAttachmentOwnerType` above still lists HANDOVER because it mirrors the dormant Prisma enum (check:parity).
+export const QCAttachmentOwnerTypeEnumSchema = z.enum(["INCOMING", "ISSUE"], { error: "Pemilik lampiran harus INCOMING atau ISSUE" });
 export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, atau OTHER" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
 export const QCSamplingStandardStatusEnumSchema = z.enum(QCSamplingStandardStatus, { error: "Status standar sampling harus DRAFT, PUBLISHED, atau ARCHIVED" });
@@ -314,7 +313,6 @@ export type QCIssueTypeDTO = z.infer<typeof QCIssueTypeEnumSchema>;
 export type QCIssuePurposeDTO = z.infer<typeof QCIssuePurposeEnumSchema>;
 export type QCIssueStatusDTO = z.infer<typeof QCIssueStatusEnumSchema>;
 export type QCIssueCorrectionKindDTO = z.infer<typeof QCIssueCorrectionKindEnumSchema>;
-export type QCHandoverStatusDTO = z.infer<typeof QCHandoverStatusEnumSchema>;
 export type QCDestinationKindDTO = z.infer<typeof QCDestinationKindEnumSchema>;
 export type QCApprovalStageDTO = z.infer<typeof QCApprovalStageEnumSchema>;
 export type QCApprovalDecisionDTO = z.infer<typeof QCApprovalDecisionEnumSchema>;
