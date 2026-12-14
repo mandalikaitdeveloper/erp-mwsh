@@ -75,7 +75,7 @@ Status: discovery (Ready stop pending). The plan, design delta, and tasks follow
 | BR7 | An inline status action follows the dialog rules: one idempotency key per intent, one pending request per item, stale revision (409 `STALE_VERSION`) shows the refresh notice, an uncertain answer is not shown as a failure. | `use.tracking.ts:263`; DS-M07; FS10, FS12 |
 | BR8 | The item table has five columns: `Item PO` (bold name above code, first), `Dipesan` (right), `Progres`, `Produksi Supplier` (stage pill, ETA and ATA on one line with the finish pill, blocker on a second line), `Aksi` (last). On a narrow screen the lower-priority parts wrap under the item. | User Q2; DS-G02, DS-G03, DS-G04; Fiori |
 | BR9 | PO Delivery uses the same first three columns and the same `Aksi` column position with `Kirim`. It has no production edit. | User Q4 (answer "2") |
-| BR10 | The sidebar shows distinct icons: `PO Delivery` uses `Truck`. `PO Tracking` uses a production icon that no other entry uses. | User; ASSUMPTION A1 |
+| BR10 | The sidebar shows distinct icons: `PO Delivery` uses `Truck`. `PO Tracking` uses `Gauge`, which no other entry uses. | User; ASSUMPTION A1 |
 | BR11 | A user without the tracking write key, or a PO that is not editable, sees no status button and no edit icon. `PO Delivery` stays. | `tracking-items-table.tsx:77-83`; DS-O03 |
 
 ### Acceptance criteria
@@ -133,7 +133,8 @@ Status: discovery (Ready stop pending). The plan, design delta, and tasks follow
 - Q5 Remove the stage dropdown? → Yes, the stage is automatic.
 - Q6 Sidebar icon? → `PO Delivery` = `Truck`; `PO Tracking` = a production-style icon, unique in the sidebar.
 
-ASSUMPTION A1: the icon for `PO Tracking` is `ListChecks` (the group icon `Factory` is taken). Confirm at the Ready stop.
+ASSUMPTION A1: the icon for `PO Tracking` is `Gauge`. `Factory` and `ListChecks` are taken by other entries
+(`sidebar.config.ts:157`, `:142`). The Ready stop named `ListChecks`; the design check replaced it.
 ASSUMPTION A2: an item with no started production shows `Atur Produksi` in the status slot (opens the dialog).
 
 ### Ready

@@ -340,7 +340,7 @@ production cell and no production edit (BR9).
 
 ### Sidebar
 
-`PO Delivery` uses `Truck`. `PO Tracking` uses `ListChecks`. No other sidebar entry uses these two icons (BR10).
+`PO Delivery` uses `Truck`. `PO Tracking` uses `Gauge`. No other sidebar entry uses these two icons (BR10).
 
 ### Elements
 
