@@ -141,3 +141,90 @@ ASSUMPTION A2: an item with no started production shows `Atur Produksi` in the s
 
 Ready: 2026-12-14, user. Next: SA writes the `ui.md` delta (`feature-design`).
 Run shape: inline. Doc and code reviewer: Codex gpt-6-luna medium, cap 5. Finish: stop before push. GitHub tracking: no.
+
+## Change brief
+
+- **What.** PO Tracking item rows get a one-click status button (`Tandai Selesai`, `Batalkan Selesai` with a confirm, or
+  `Atur Produksi`). The item table gets five columns with the action column last, on PO Tracking and PO Delivery. The
+  dialog `Progres Produksi Supplier` loses the stage field. The sidebar shows `Gauge` for PO Tracking and `Truck` for PO Delivery.
+- **Why.** A buyer finishes an item without opening a dialog. The table follows the SAP Fiori responsive table and DS-G02 to DS-G04.
+- **Design.** [ui.md delta](../modules/purchase/tracking/ui.md#change-2026-12-14-planned-inline-production-status-item-layout-sidebar-icons).
+  Rules BR1 to BR11 and AC1 to AC12 are in `## Discovery` above.
+- **Contract.** None. The shared request keeps `stage`. The FE sends the derived stage (BR6). No migration, no endpoint, no permission key.
+- **Non-goals.** No API change, no list change, no shipment rule change.
+- **Codebase findings.** See `## Discovery` → Codebase findings. Recommendation: reuse `useFormTrackingProduction`
+  (`use.tracking.ts:263`) for the inline action, so the stale and uncertain-outcome rules stay in one place.
+
+## Per position
+
+Team mode, one holder for all positions: Mikael Aditya N. This session acts for SA, ARC, FE, and QA. `BE` is `n/a`.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed; hand-off note | ARC |
+| ARC | Mikael Aditya N | T4–T5, T12–T13 | `self-review ARC`; approved plan commit is the hand-off SHA (no contract lock); records: `ui.md` implemented, PRD note | FE; after T12: QA |
+| BE | n/a | – | No backend change | – |
+| FE | Mikael Aditya N | T6–T11 | Tasks in the ledger, affected tests and web type check green, security self-review | ARC (records) |
+| QA | Mikael Aditya N | T14–T17 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+The full gate (`frontend-verify`) runs once on the final commit in `branch-finish`. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/plans/2026-12-14-purchase-tracking-inline-production.md` (Discovery), `docs/modules/purchase/tracking/ui.md` (delta) | `feature-discovery`, `feature-design` | – | Ready stop recorded 2026-12-14 (done) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, AC6 and AC12 are negative cases, every `Elements` row names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note: commit, next ARC. SA stops unless the holder also holds ARC | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist and `plan-checks.md` greps; no contract task (shared contract unchanged) | T3 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit `docs(plan): ... approved` is the hand-off SHA; next FE | T4 |
+| T6 | fe | FE | form | `apps/web/src/features/purchase/tracking/tracking-form.schema.ts`, `apps/web/src/test/purchase/tracking/tracking-form.test.ts` | `frontend-forms`, `frontend-testing` | FF05, FD09, FQ07 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts` (new cases fail first: no `stage` value, derived stage `WAITING` or `IN_PRODUCTION`); `bun run --cwd apps/web typecheck` | T5 |
+| T7 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-production-dialog.tsx`, `apps/web/src/test/purchase/tracking/tracking-production-dialog.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-O03, DS-M07, FQ07 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-production-dialog.test.tsx` (AC5: no `Tahap produksi supplier`, request carries the derived stage; fails first); `bun run --cwd apps/web typecheck` | T6 |
+| T8 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-status-button.tsx` (new), `tracking-items-table.tsx`, `apps/web/src/test/purchase/tracking/tracking-status-button.test.tsx` (new), `tracking-items-table.test.tsx` | `frontend-ui`, `frontend-api-client`, `frontend-testing` | DS-G04, DS-B01, DS-M07, FS10, FS12, FF08, FQ07 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-status-button.test.tsx src/test/purchase/tracking/tracking-items-table.test.tsx` (AC1 to AC4, AC6 to AC8, AC12; exact call list per click; fails first); `bun run --cwd apps/web typecheck` | T6 |
+| T9 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-items-table.tsx`, `tracking-detail.tsx`, `apps/web/src/test/purchase/tracking/tracking-items-table.test.tsx`, `tracking-detail.test.tsx` | `frontend-ui`, `frontend-design`, `frontend-testing` | DS-G02, DS-G03, DS-G04, FQ07 | `bun run --cwd apps/web test:ui --maxWorkers=2 src/test/purchase/tracking/tracking-items-table.test.tsx src/test/purchase/tracking/tracking-detail.test.tsx` (AC9, AC10: columns, order, `Aksi` last on both views; fails first); `bun run --cwd apps/web typecheck` | T8 |
+| T10 | fe | FE | ui | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/purchase/tracking/tracking-menu.test.ts` | `frontend-ui`, `frontend-testing` | DS-N01, FQ07 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-menu.test.ts` (AC11: distinct icons, none shared with another entry; fails first); `bun run --cwd apps/web typecheck` | T5 |
+| T11 | fe | FE | self-review | – | `frontend-security-review` | FS01, FS10, FS12 | Affected tests and `bun run --cwd apps/web typecheck` green; evidence file `docs/reviews/2026-12-14-purchase-tracking-inline-production-fe-security.md`; each `ui.md` `Elements` row and permission matrix line checked against the components (L230); ledger row `self-review FE` | T7, T9, T10 |
+| T12 | docs | ARC | docs | `docs/modules/purchase/tracking/ui.md`, `docs/prd/README.md` | `module-documentation` | – | Delta set to `implemented`; links resolve; committed before the CODE branch review | T11 |
+| T13 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off message: records commit, next QA. ARC stops unless the holder also holds QA | T12 |
+| T14 | qa | QA | black box | `docs/qa/2026-12-14-purchase-tracking-inline-production.md` → Black box | `frontend-testing` | – | One BB case per AC (AC1 to AC12) with negative and permission cases; live QA on the clone database; every row PASS | T13 |
+| T15 | qa | QA | white box | `docs/qa/2026-12-14-purchase-tracking-inline-production.md` → White box, Security review | `frontend-security-review`, `frontend-code-review` | – | One WB row per BR (BR1 to BR11) with `path:line` and test; CODE branch review `APPROVED` | T13 |
+| T16 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR a WB row, every finding a status | T14, T15 |
+| T17 | qa | QA | hand-off | `docs/qa/2026-12-14-purchase-tracking-inline-production.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (finish: stop before push); end stop to the user | T16 |
+
+Notes:
+- N1: T8 and T9 both edit `tracking-items-table.tsx` and its test. They run in order in one session (T9 depends on T8), so no track conflict.
+- N2: T8 sends `finished: true | false` with `production_days` and `blocker_note` from the saved production and the row `expected_revision`. It reuses `useFormTrackingProduction`. `Atur Produksi` and the edit icon call the existing `onEditProduction`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| fe | Mikael Aditya N (this session) | `feature/purchase-tracking-inline-production` | `apps/web/src/features/purchase/tracking/`, `apps/web/src/test/purchase/tracking/`, `apps/web/src/components/layout/sidebar.config.ts` | `apps/api/`, `packages/` |
+| docs | plan owner (`ARC`, this session) | same branch, after T11 | `docs/modules/purchase/tracking/`, `docs/prd/README.md`, `docs/reviews/`, the plan ledger | `apps/*/src/`, `packages/` |
+| qa | `QA` holder (this session) | same branch, after T13 | `docs/qa/2026-12-14-purchase-tracking-inline-production.md`, `docs/reviews/`, the plan ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:sonnet-5.5`
+- Doc reviewer: `codex:gpt-6-luna medium`
+- Main executor: `PENDING`
+- Parallel executors: `be = none; fe = PENDING`
+- Code reviewer: `codex:gpt-6-luna medium`
+- Review cap: `5`
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `team`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=n/a; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-12-14-purchase-tracking-inline-production.md`
+- Contract SHA: `n/a` (no contract lock; shared contract unchanged)
+- Fork SHA: `n/a` (single track, no worktree)
+- Base commit: `0f476e92f` (`origin/main`)
+- Environment per track: `PENDING` (web tests need no database; live QA uses the clone database `flamboyan_qalive`, API :3000, web :3001)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
