@@ -17,6 +17,8 @@ import { Check, ChevronDown, Loader2, X } from "lucide-react";
 export type Option = {
     value: string | number;
     label: string;
+    /** Shorter text for the closed trigger when the label is long (the list keeps the full label). */
+    triggerLabel?: string;
     description?: string; // Tambah ini untuk info detail di bawah label
     disabled?: boolean;
     /** Heading of the group the option sits in. Options without a group share one list without a heading. */
@@ -89,8 +91,8 @@ export function SelectForm({
                     if (!next && onSearchChange) handleSearchChange("");
                 };
 
-                const selectedLabel =
-                    options.find((opt) => String(opt.value) === String(field.value))?.label ?? "";
+                const selectedOption = options.find((opt) => String(opt.value) === String(field.value));
+                const selectedLabel = selectedOption?.triggerLabel ?? selectedOption?.label ?? "";
 
                 const filteredOptions = canSearching && !onSearchChange
                     ? options.filter((opt) =>

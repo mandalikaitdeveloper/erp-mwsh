@@ -17,7 +17,7 @@ import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { cn, formatQuantity } from "@/lib/utils";
 import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
-import { itemQuantityText, lineMasterPrice, linkCurrencyMismatch, unitOptionLabel } from "./po-editor-defaults";
+import { itemQuantityText, lineMasterPrice, linkCurrencyMismatch, unitEquivalenceText, unitOptionLabel } from "./po-editor-defaults";
 
 // Stable empty list for "no supplier yet" and "no answer yet": `options` is an effect dependency.
 const NO_ITEMS: ResponsePurchaseOrderItemOptionDTO[] = [];
@@ -229,7 +229,9 @@ export function PoLineEditor({
     const unitOptions = (selectedItem?.units ?? []).map((unit) => ({
         value: unit.unit_id,
         label: unitOptionLabel(unit, selectedItem?.unit.name ?? "", unit.unit_id === selectedItem?.unit.id),
+        triggerLabel: unit.name,
     }));
+    const unitEquivalence = selectedItem && selectedUnit ? unitEquivalenceText(selectedUnit, selectedItem.unit.name, isItemUnit) : null;
     const itemMasterOptions = (supplierTransitioning ? [] : items).map((option) => ({
         value: option.item_id,
         label: `${itemLabel(option)} (${option.item_type})`,
@@ -305,6 +307,7 @@ export function PoLineEditor({
                         error={errors?.unit_id}
                         required
                     />
+                    {unitEquivalence !== null && <p className="mt-1.5 text-[11px] tabular-nums text-muted-foreground">{unitEquivalence}</p>}
                 </div>
                 {/* One grid cell: the chip must sit under the Qty input, not take the next column. */}
                 <div className="flex flex-col gap-1.5">

@@ -16,6 +16,13 @@ export const linkCurrencyMismatch = (link: MasterLink | undefined, poCurrency: S
 export const lineMasterPrice = (link: MasterLink | undefined, poCurrency: SupplierCurrencyDTO): string | null =>
     link && !linkCurrencyMismatch(link, poCurrency) && Number.isFinite(link.unit_price) ? String(link.unit_price) : null;
 
+// The factor of a conversion unit as muted text under the "Satuan" Select ("= 500 PCS"); null for the item unit.
+export const unitEquivalenceText = (unit: { ratio: RatioText }, itemUnitName: string, isItemUnit: boolean): string | null => {
+    if (isItemUnit) return null;
+    const factor = itemQuantityText(1, unit.ratio, 4);
+    return factor === null ? null : `= ${factor} ${itemUnitName}`;
+};
+
 // One entry of the "Satuan" Select: the item unit by name, a conversion unit with its factor ("ROLL (= 500 PCS)").
 export const unitOptionLabel = (unit: { name: string; ratio: RatioText }, itemUnitName: string, isItemUnit: boolean): string => {
     if (isItemUnit) return unit.name;

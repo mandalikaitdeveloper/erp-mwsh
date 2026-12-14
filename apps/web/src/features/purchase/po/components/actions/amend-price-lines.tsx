@@ -9,7 +9,7 @@ import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import { SelectForm } from "@/components/ui/form/select";
 import { usePurchaseOrderItemOptions } from "@/features/purchase/po/use.po";
-import { unitOptionLabel } from "../form/po-editor-defaults";
+import { unitEquivalenceText, unitOptionLabel } from "../form/po-editor-defaults";
 import { amendQtyError, type AmendLine, type AmendFormValues } from "./amend-form";
 
 export const UNIT_LOCKED_HINT = "Satuan terkunci setelah ada pengiriman";
@@ -44,9 +44,12 @@ function AmendUnitField({ line, index, supplierSlug, memory, onChange }: {
     });
     const option = options.find((candidate) => candidate.item_id === line.itemId);
     const units = !line.unitLocked && option
-        ? option.units.map((unit) => ({ value: unit.unit_id, label: unitOptionLabel(unit, option.unit.name, unit.unit_id === option.unit.id) }))
+        ? option.units.map((unit) => ({ value: unit.unit_id, label: unitOptionLabel(unit, option.unit.name, unit.unit_id === option.unit.id), triggerLabel: unit.name }))
         : [{ value: line.unitId, label: line.unitName }];
-    return <SelectForm
+    const current = !line.unitLocked ? option?.units.find((unit) => unit.unit_id === line.unitId) : undefined;
+    const equivalence = option && current ? unitEquivalenceText(current, option.unit.name, current.unit_id === option.unit.id) : null;
+    return <>
+        <SelectForm
         name={`lines.${index}.unitId`}
         control={control}
         label="Satuan"
@@ -58,7 +61,9 @@ function AmendUnitField({ line, index, supplierSlug, memory, onChange }: {
             const unit = option?.units.find((candidate) => String(candidate.unit_id) === value);
             if (unit) onChange(index, unitPatch(line, unit.unit_id, unit.name, memory.current));
         }}
-    />;
+        />
+        {equivalence !== null && <p className="text-[11px] tabular-nums text-muted-foreground">{equivalence}</p>}
+    </>;
 }
 
 export function AmendPriceLines({ lines, currency, supplierSlug, syncHint, fieldErrors, onChange }: {

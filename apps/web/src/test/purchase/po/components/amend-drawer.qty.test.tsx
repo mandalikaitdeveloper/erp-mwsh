@@ -107,6 +107,9 @@ describe("AmendDrawer ordered quantity", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={{ ...basePo, no_additional_charges: true, vat_exempt: true }} />, { wrapper });
         await waitFor(() => expect((screen.getByRole("combobox", { name: /Satuan/ }) as HTMLButtonElement).disabled).toBe(false));
         expect(itemOptionsMock).toHaveBeenCalledWith({ supplier_slug: "sup-a", search: "SHR-10", take: 50 });
+        // L217: the trigger shows the unit name only; the equivalence sits under the select as muted text.
+        expect(screen.getByRole("combobox", { name: /Satuan/ }).textContent).toBe("ROLL");
+        expect(screen.getByText("= 500 PCS")).toBeDefined();
         fireEvent.click(screen.getByRole("combobox", { name: /Satuan/ }));
         const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
         expect(options).toEqual(["PCS", "ROLL (= 500 PCS)"]);
