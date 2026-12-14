@@ -30,7 +30,7 @@ sequenceDiagram
 | Every quantity write on the line or its QC rows | `qty × n / d` (exact) must be whole (FG) or have at most 2 decimals (RM), else 422 | BR15 |
 | Allocation of Work Orders | `allocated_qty` (item unit) ≤ open line quantity × factor | BR8 |
 | Amend unit change with allocations | `manual_qty` (line unit) = new `ordered_qty` − Σ `allocated_qty` × d / n; refused when negative or with more than 2 decimals; refused when the line has a cancelled quantity | BR24 (T11) |
-| Open PO in RM Recommendation | Σ open line quantity × factor per item and month, by the existing open quantity rules | BR17 |
+| Open PO in RM Recommendation | Σ open line quantity × factor per item (total outstanding, as the RM variant: staging has no monthly Open PO), by the existing open quantity rules; `itemUnitQuantitySql` in `coverage.ts` divides once per row in NUMERIC | BR17 (T14) |
 | Ledger posting | `delta = qty × n / d` (exact, already checked by BR15), `item_type` of the line | BR9, BR14 |
 | AQL lot size | line unit `PCS` → lot qty; else item unit `PCS` → lot qty × factor; else not applicable | BR16 |
 
