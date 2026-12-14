@@ -66,7 +66,7 @@ import {
     samplingStandardInclude,
     toSamplingPlanStandard,
 } from "../internal/sampling-standard.shared.js";
-import { resolvePairedFgs } from "../handover/internal/fg-pair.shared.js";
+import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
 import { directEntry, directTargets, postDirectStock } from "../internal/direct-stock.shared.js";
 import {
     assertReceivablePo,

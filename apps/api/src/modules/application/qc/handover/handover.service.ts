@@ -1,7 +1,8 @@
 import { Prisma, type QCDestinationKind, type QCHandoverStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
-import { assertFgDestinationLots, resolvePairedFgs } from "./internal/fg-pair.shared.js";
+import { assertFgDestinationLots } from "./internal/fg-pair.shared.js";
+import { resolvePairedFgs } from "../internal/fg-pair.shared.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";

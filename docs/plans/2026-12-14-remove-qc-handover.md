@@ -182,3 +182,5 @@ Format: `docs/ai-development-flow.md` §7.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | T1 | claude:sonnet-5.5 | – | checklist | 0 | every BR has an AC; AC1 to AC9 include negative cases (AC4, AC6); no screen is added |
+| T5 | T5 | claude:sonnet-5.5 | fd03a5309 → (this commit) | `incoming.direct-receive.test.ts` 13 pass (new AC4 test written first, red on the code name), `incoming.fg.test.ts` 5, `tracking.paired-fg.test.ts` 3, API typecheck | 0 | `resolvePairedFgs` now in `qc/internal/fg-pair.shared.ts`; `assertFgDestinationLots` stays in the old file until T6 deletes it. The code `HANDOVER_FG_PAIR_INVALID` became `FG_PAIR_INVALID` (no web consumer; only the deleted handover test used it). Design correction: at `Terima Fisik` an earlier guard refuses a missing pair with a ValidationError (`Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif`); the 409 code is a race-only defense, so the AC4 test asserts the real refusal. no lesson |
+

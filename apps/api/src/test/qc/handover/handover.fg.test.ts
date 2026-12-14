@@ -112,10 +112,10 @@ describe("Handover of Kertas Tester to an FG warehouse", () => {
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "GOOD", jakartaPeriod())).toBe(0);
     });
 
-    test("AB5: a pair removed before the receive answers 409 HANDOVER_FG_PAIR_INVALID and posts nothing", async () => {
+    test("AB5: a pair removed before the receive answers 409 FG_PAIR_INVALID and posts nothing", async () => {
         const { ctx, approved } = await seedApproved({ good: 90, reject: 10 }, 90);
         await prisma.rawMaterial.update({ where: { id: ctx.po.rm_ids[0]! }, data: { paired_fg_id: null } });
-        await expect(receive(approved)).rejects.toMatchObject({ statusCode: 409, code: "HANDOVER_FG_PAIR_INVALID" });
+        await expect(receive(approved)).rejects.toMatchObject({ statusCode: 409, code: "FG_PAIR_INVALID" });
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "GOOD", jakartaPeriod())).toBe(90);
     });
 
