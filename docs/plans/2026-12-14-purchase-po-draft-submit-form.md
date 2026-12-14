@@ -156,4 +156,16 @@ Gates after T3: FE security review with evidence file, CODE review Codex `gpt-6-
 | review-CODE | r1 | codex:gpt-6-luna medium | 7f14bf257 | two parallel slices | 0 | REVISE: c1 (1 medium, 2 low), c2 (3 medium, 1 low), all fixed: [r1](../reviews/2026-12-14-purchase-po-draft-submit-form-code-branch-r1.md) |
 | review-CODE | r2 | codex:gpt-6-luna medium | 23b1586b9 | delta | 0 | APPROVED: [r2](../reviews/2026-12-14-purchase-po-draft-submit-form-code-branch-r2.md) |
 | verify | final | claude:sonnet-5-5 | 23b1586b9 | `gate`; `test:ui` (all); `build`; `check:security`; `check:workflow`; `check-parity --strict` | 0 | logic 4921 pass; UI 4232 pass; build 0, route tree unchanged; security PASS; workflow 0 error; parity 0 error |
+| QA | live | haiku subagent, main session verifies | HEAD | Orca browser on `flamboyan_qalive` | 0 | H1 manual draft, H2 WO draft and sheet, H3 approve, pay, Ubah PO: [QA report](../qa/2026-12-14-purchase-po-draft-submit-form.md). One finding fixed (payment card hint) |
+
+## Record
+
+Feature: PO draft without charges and terms in the wizard; a financials sheet at "Ajukan Persetujuan" and from the draft menu; a recap with the saved charges, terms, and an empty-terms warning.
+Verification: `gate` (logic 4921+), `test:ui` all, `build` 0, `check:security` PASS, `check:workflow` 0 error, `check-parity --strict` 0 error.
+Review: PLAN r2 APPROVED; CODE r2 APPROVED (r1: 7 findings fixed).
+Security: none open; evidence file in `docs/reviews/`.
+QA: live QA by a Haiku runner, checked by the main session; user black box sign-off pending.
+Related risks: a PO approved without terms cannot take a payment until Ubah PO adds terms (the recap and the payment card say so). Other buyers who save financials during a wizard edit: the saved ones win after a stale reload (BR10).
+Process slip: T2 UI tests for the sheet and the flow were written after the code (no RED run). The old 4-step tests broke first and were updated.
+Lessons: none recorded yet; candidate: "A wizard that stops editing a part of the form must still send that part, and a stale-reload review must not list it as the buyer's edit."
 

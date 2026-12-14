@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildPurchaseOrder } from "../fixtures";
 
@@ -108,6 +109,21 @@ describe("Ajukan Persetujuan with the financials sheet", () => {
         expect(updateFinancialsMock).toHaveBeenCalledTimes(1);
         expect(updateFinancialsMock.mock.invocationCallOrder[0]!).toBeLessThan(submitMock.mock.invocationCallOrder[0]!);
         expect(submitMock.mock.calls[0]?.[1]).toMatchObject({ expected_version: 5 });
+    });
+
+    test("AC11: the financials save works and the submit fails: the recap says so, and the saved terms stay", async () => {
+        const saved = draft({ version: 5 }, { payment_terms: [{ percent_of_total: 100, due_date: "2026-12-21T00:00:00.000Z" }] });
+        updateFinancialsMock.mockImplementation(() => { serverPo = saved; return Promise.resolve(saved); });
+        // A coded 4xx refusal is final (a bare error would show the unknown-outcome notice of the existing command slot).
+        submitMock.mockRejectedValue(new ApiClientError(422, "PO belum lengkap", { code: "PO_INCOMPLETE", details: { missing: [] } }));
+        renderPage();
+        fireEvent.click(await enabledSubmit());
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan dan Lanjut" }));
+        const recap = await screen.findByRole("dialog", { name: "Ajukan Approval" });
+        fireEvent.click(await within(recap).findByRole("button", { name: "Ajukan approval" }));
+        expect(await within(recap).findByText("PO belum lengkap")).toBeDefined();
+        expect(within(recap).getByRole("region", { name: "Biaya dan Termin" }).textContent).toContain("Termin 100%");
+        expect(updateFinancialsMock).toHaveBeenCalledTimes(1);
     });
 
     test("the recap says which choices are still open (BR6, review F3)", async () => {
