@@ -71,6 +71,16 @@ export const supplierCoverageCtes = (items: Prisma.Sql): Prisma.Sql => Prisma.sq
     )`;
 
 /**
+ * BR8 (item lines): a line quantity in the item unit = quantity × n / d with the line factor frozen in
+ * `item_unit_ratio_n` and `item_unit_ratio_d`. The multiplication comes first and the division once per row, in
+ * NUMERIC, so a factor such as 100/3 stays exact whenever the result is exact (BR15 keeps every written quantity so).
+ * `line` names a constant alias of a row that carries both ratio columns, never request input. An old RM line has no
+ * ratio columns; callers apply this to item lines only.
+ */
+export const itemUnitQuantitySql = (quantity: Prisma.Sql, line: Prisma.Sql): Prisma.Sql =>
+    Prisma.sql`((${quantity}) * ${line}.item_unit_ratio_n / ${line}.item_unit_ratio_d)`;
+
+/**
  * BR6 (forecast Open PO): the received quantity of COUNT lots that QC has not counted yet, per PO item. The physical
  * receipt leaves the forecast Open PO at `Terima Fisik`; the QC count adds it to the supplier coverage (BR3, BR4).
  * Callers pass a constant identifier, never request input. One fragment for every reader (note N3).
