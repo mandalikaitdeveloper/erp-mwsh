@@ -254,10 +254,11 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
         ORDER BY id
         FOR UPDATE`;
     const lockedIds = locked.map((row) => row.id);
-    const skips: CleanTrashSkips = { issuance: 0, stock: 0, recipe: 0, component: 0, forecast: 0 };
+    const skips: CleanTrashSkips = { issuance: 0, stock: 0, recipe: 0, component: 0, forecast: 0, purchase: 0 };
     if (lockedIds.length === 0) return { count: 0, skipped: 0, skus: [], skips };
-    const reasons = await tx.$queryRaw<Array<{ id: string } & TrashReasons>>`
+    const reasons = await tx.$queryRaw<Array<{ id: string; has_purchase: boolean } & TrashReasons>>`
         SELECT id,
+            EXISTS (SELECT 1 FROM purchase_order_items WHERE purchase_order_items.item_id = items.id) AS has_purchase,
             EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
             (EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
                 OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)
@@ -278,9 +279,10 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
         else if (row.has_recipe) skips.recipe += 1;
         else if (row.is_component) skips.component += 1;
         else if (row.has_forecast) skips.forecast += 1;
+        else if (row.has_purchase) skips.purchase += 1;
         else ids.push(row.id);
     }
-    const skipped = skips.issuance + skips.stock + skips.recipe + skips.component + skips.forecast;
+    const skipped = skips.issuance + skips.stock + skips.recipe + skips.component + skips.forecast + skips.purchase;
     if (ids.length === 0) return { count: 0, skipped, skus: [], skips };
     // S8 BR6: the parameter rows of the deleted items go first (Restrict key; configuration, not history).
     await tx.$executeRaw`DELETE FROM finish_good_forecast_params WHERE item_id = ANY(${ids}::text[])`;
