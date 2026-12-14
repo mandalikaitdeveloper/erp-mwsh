@@ -99,13 +99,15 @@ describe("PO without destination warehouse (BR7, AC11)", () => {
         expect(replaced.destination_warehouse?.slug).toBe(fixture.standard);
     });
 
-    test("BR8 moved to the handover: a PO with a non-paired item still saves and submits without a destination", async () => {
-        // KEPT RED (T9 part 2, N4): the paired FG of a KT RM exists on old RM rows only, and an old RM draft cannot be
-        // created through the service any more. Listed in the T9 report for the owner of the legacy RM paths.
-        const oldLine = (rm_slug: string) => ({ rm_slug, ordered_qty: 1, manual_qty: 1, manual_reason: "Destination fixture", unit_price: 1000, allocations: [] });
-        const draft = await createDraft({ ...draftBody(fixture.fg), items: [oldLine(fixture.kt), oldLine(`${PREFIX}rm`.toLowerCase())] } as never, systemActor, undefined, ACTOR_EMAIL);
+    test("BR8 moved to the handover: a PO with two items still saves and submits without a destination", async () => {
+        // The paired FG of a KT RM is an old-row concept (BR18, N8): an item line has no pair and the response sends none.
+        const second = await items.createItem(`${PREFIX}RM2`);
+        const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fixture.supplier } });
+        await items.linkSupplier(second.id, supplier.id, 1000);
+        const draft = await createDraft(draftBody(fixture.fg, [rmItem, second]), systemActor, undefined, ACTOR_EMAIL);
         const po = await detail(draft.slug, systemActor);
         await expect(submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL)).resolves.toBeDefined();
-        expect(draft.items?.find((item) => item.rm?.slug === fixture.kt)?.rm?.paired_fg).toMatchObject({ code: fixture.ktFg });
+        expect(po.destination_warehouse).toBeNull();
+        expect(po.items?.every((item) => item.rm === undefined)).toBe(true);
     });
 });

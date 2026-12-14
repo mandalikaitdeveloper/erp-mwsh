@@ -52,6 +52,10 @@ const post = (t: string | null, scenario: RejectScenario, payload: Record<string
 const errorBody = async (response: Response) => await response.json() as { code?: string; message?: string };
 const dataOf = async <T>(response: Response): Promise<T> => (await response.json() as { data: T }).data;
 
+// KEPT RED (T10, BR3, N4): three tests below (AC8 "the PO detail lists the follow-up as DONE", and the two
+// `viewer_can_follow_up` tests of AC10 and AC21) read the PO detail of an old `rm_id` PO from the QC fixtures, and the
+// detail answers 404 for it (AC4). A REJECT follow-up on an item PO needs the QC Incoming of S4-2 (BR22), so the owner
+// of S4-2 (or ARC at T26) moves them to an item PO. The service-level follow-up tests of this file stay green.
 describe("AC8: REPLACE raises Open by the rejected quantity", () => {
     test("picking 'minta pengganti' gives Diterima 550, Open 450, a quantity correction, no PO change row, and one version bump", async () => {
         const scenario = await seedRejectScenario();

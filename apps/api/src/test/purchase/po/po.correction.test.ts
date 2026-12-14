@@ -454,9 +454,10 @@ describe("approval writes stay bounded by the line count", () => {
         const thirty = await resubmitCount(30);
         expect(single.queries).toBeGreaterThan(0);
         expect(thirty.queries).toBe(single.queries);
-        const rows = await prisma.purchaseApprovalCorrection.findMany({
-            where: { approval: { purchase_order: { slug: thirty.slug } } }, orderBy: { target_id: "asc" }, // T10 sets target_id to the line id (assumed); the rows follow the item order
-        });
+        // BR21: `target_id` is the PO line slug; the rows follow the item order of the lines (resubmitCount).
+        const lines = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: thirty.slug } }, orderBy: { item_id: "asc" }, select: { slug: true } });
+        const stored = await prisma.purchaseApprovalCorrection.findMany({ where: { approval: { purchase_order: { slug: thirty.slug } } } });
+        const rows = lines.flatMap((line) => stored.filter((row) => row.target_id === line.slug));
         expect(rows).toHaveLength(30);
         expect(rows.every((row) => row.status === "ADDRESSED" && row.addressed_at !== null)).toBe(true);
         expect(new Set(rows.map((row) => row.addressed_at?.getTime())).size).toBe(1);

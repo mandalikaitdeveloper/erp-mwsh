@@ -8,6 +8,8 @@ beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
 
 // Q12R CR-7: the PO cancel outstanding quantity subtracts the allocation of an AWAITING_RECEIPT Incoming.
+// KEPT RED (T10, BR3, N4): `seedQcContext` writes an old `rm_id` PO and the PO detail answers 404 for it (AC4). A QC
+// Incoming on an item PO is S4-2 (BR22), so the owner of S4-2 (or ARC at T26) moves this test to an item PO.
 describe("PO cancel with an AWAITING_RECEIPT Incoming allocation", () => {
     test("PO 100 with an Incoming of 60 cancels at most 40; after the Incoming cancel the full 100 is outstanding", async () => {
         const ctx = await seedQcContext({ ordered: [100] });

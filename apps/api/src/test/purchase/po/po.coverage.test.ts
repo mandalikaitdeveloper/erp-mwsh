@@ -39,6 +39,10 @@ const receive = async (po: OrderedPoFixture, qty: number, itemIndex = 0) => {
     return { response, target };
 };
 
+// KEPT RED (T10, BR3, N4): `seedOrderedPo` and `seedLegacyReceipt` write old `rm_id` rows, and the PO detail, list, and
+// open lines no longer show an old PO (AC4). The four tests that call `poService.*` fail with 404 "Purchase Order tidak
+// ditemukan". The coverage readers themselves still run on old rows. Receipts of item lines are S4-2 (BR22), so the
+// owner of S4-2 (or ARC at T26) decides: move the readers to an item PO fixture, or retire the PO-reader asserts.
 describe("loadSupplierCoverage and Purchase readers (DB)", () => {
     test("count correction -2 reopens 2 on status, detail, list, and open lines", async () => {
         const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });

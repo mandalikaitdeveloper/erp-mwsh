@@ -188,7 +188,7 @@ export async function resolveDetail(
             changes: { orderBy: { created_at: "asc" as const } },
             approvals: {
                 orderBy: { submission_no: "asc" as const },
-                include: { corrections: { orderBy: { created_at: "asc" as const }, include: { anchor_rm: { select: { slug: true, barcode: true, name: true } } } } },
+                include: { corrections: { orderBy: { created_at: "asc" as const } } },
             },
             charges: { orderBy: { sort_order: "asc" as const }, include: { category: { select: { slug: true, name: true } } } },
             payment_terms: { orderBy: { sort_order: "asc" as const } },
@@ -196,7 +196,8 @@ export async function resolveDetail(
             payments: { orderBy: [{ paid_on: "desc" as const }, { created_at: "desc" as const }], include: { legacy_term: { select: { sort_order: true } } } },
         },
     });
-    if (!po) throw new NotFoundError("Purchase Order tidak ditemukan");
+    // BR3 (AC4): an old PO with an `rm_id` line is not found, like a PO that does not exist.
+    if (!po || po.items.some((item) => item.item_id === null)) throw new NotFoundError("Purchase Order tidak ditemukan");
     if (enforceRead) assertPurchaseOrderPermission(actor, po.supplier, "read");
 
     const supplierMaterials = await db.supplierMaterial.findMany({
@@ -414,8 +415,10 @@ export const detailForWrite = async (slug: string, actor: RequestUser): Promise<
     resolveDetail(slug, actor, false);
 type PurchaseOrderListFilters = Pick<
     QueryPurchaseOrderDTO,
-    "status" | "scope" | "supplier_slug" | "rm_slug" | "po_month" | "po_year" | "payment_status"
+    "status" | "scope" | "supplier_slug" | "item_id" | "po_month" | "po_year" | "payment_status"
 >;
+/** BR3: a PO with an old `rm_id` line never shows, counts, or changes on `staging` until S12. */
+const noOldLines: Prisma.PurchaseOrderWhereInput = { items: { none: { item_id: null } } };
 const DRAFT_LIST_STATUSES: PurchaseOrderStatus[] = ["DRAFT", "PENDING_APPROVAL"];
 const OPEN_LIST_STATUSES: PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVED"];
 /**
@@ -445,7 +448,7 @@ const listStatusSql = (query: Pick<PurchaseOrderListFilters, "status" | "scope">
 function buildPurchaseOrderListWhere(
     query: PurchaseOrderListFilters,
     categories: readonly PurchaseOrderCategoryDTO[],
-    options: { includeRmFilter: boolean } = { includeRmFilter: true },
+    options: { includeItemFilter: boolean } = { includeItemFilter: true },
 ): Prisma.PurchaseOrderWhereInput {
     const poMonth = query.po_month !== undefined ? Number(query.po_month) : undefined;
     const poYear = query.po_year !== undefined ? Number(query.po_year) : undefined;
@@ -456,9 +459,7 @@ function buildPurchaseOrderListWhere(
         ...(query.supplier_slug
             ? { supplier: { is: { AND: [{ slug: query.supplier_slug }, categoryWhere] } } }
             : { supplier: { is: categoryWhere } }),
-        ...(options.includeRmFilter && query.rm_slug
-            ? { items: { some: { rm: { slug: query.rm_slug } } } }
-            : {}),
+        AND: [noOldLines, ...(options.includeItemFilter && query.item_id ? [{ items: { some: { item_id: query.item_id } } }] : [])],
         ...(poMonth !== undefined && poYear !== undefined
             ? {
                   po_date: {
@@ -487,7 +488,7 @@ const loadSmallestLeadTimeByPo = async (poIds: readonly string[]): Promise<Map<s
         SELECT item.po_id AS po_id, MIN(material.lead_time)::int AS lead_time
         FROM purchase_order_items item
         JOIN purchase_orders po ON po.id = item.po_id
-        JOIN supplier_materials material ON material.supplier_id = po.supplier_id AND material.raw_material_id = item.rm_id
+        JOIN item_suppliers material ON material.supplier_id = po.supplier_id AND material.item_id = item.item_id
         WHERE item.po_id IN (${Prisma.join(poIds)}) AND material.lead_time >= 1
         GROUP BY item.po_id
     `);
@@ -573,9 +574,9 @@ export const list = async (
                 WHERE (${categorySql})
                   AND ${statusSql}
                   ${query.supplier_slug ? Prisma.sql`AND supplier.slug = ${query.supplier_slug}` : Prisma.empty}
-                  ${query.rm_slug ? Prisma.sql`AND EXISTS (
-                      SELECT 1 FROM purchase_order_items item JOIN raw_materials rm ON rm.id = item.rm_id
-                      WHERE item.po_id = po.id AND rm.slug = ${query.rm_slug}
+                  AND NOT EXISTS (SELECT 1 FROM purchase_order_items old_line WHERE old_line.po_id = po.id AND old_line.item_id IS NULL)
+                  ${query.item_id ? Prisma.sql`AND EXISTS (
+                      SELECT 1 FROM purchase_order_items item WHERE item.po_id = po.id AND item.item_id = ${query.item_id}
                   )` : Prisma.empty}
                   ${dateFilter}
                   ${query.payment_status === undefined ? Prisma.empty
@@ -670,7 +671,7 @@ export const list = async (
 };
 /**
  * Lifecycle per-item list. PO-level filters come from the shared list builder;
- * rm_slug and search filter individual lines. One extra row on each side of the
+ * item_id and search filter individual lines. One extra row on each side of the
  * page tells whether the first/last PO group continues across the page boundary.
  */
 export const listLines = async (
@@ -689,8 +690,9 @@ export const listLines = async (
     const categories = query.category ? [query.category] : readableCategories;
 
     const where: Prisma.PurchaseOrderItemWhereInput = {
-        po: buildPurchaseOrderListWhere(query, categories, { includeRmFilter: false }),
-        ...(query.rm_slug ? { rm: { slug: query.rm_slug } } : {}),
+        po: buildPurchaseOrderListWhere(query, categories, { includeItemFilter: false }),
+        // BR3: an item line only; the item filter narrows the lines, not only the POs.
+        item_id: query.item_id ?? { not: null },
         ...(query.search
             ? {
                   OR: [
@@ -734,7 +736,8 @@ export const listLines = async (
                         supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
                     },
                 },
-                rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } },
+                item: { select: { id: true, sku: true, type: true, unit: { select: { id: true, name: true } } } },
+                unit: { select: { id: true, name: true } },
             },
         }),
         prisma.purchaseOrderItem.count({ where }),
@@ -747,17 +750,17 @@ export const listLines = async (
 
     const [coverageRows, supplierMaterials] = await Promise.all([
         loadSupplierCoverageForItems(prisma, rows.map((row) => row.id)),
-        prisma.supplierMaterial.findMany({
+        prisma.itemSupplier.findMany({
             where: {
                 supplier_id: { in: [...new Set(rows.map((row) => row.po.supplier_id))] },
-                raw_material_id: { in: [...new Set(rows.map((row) => row.rm_id))] },
+                item_id: { in: [...new Set(rows.flatMap((row) => (row.item_id === null ? [] : [row.item_id])))] },
             },
-            select: { supplier_id: true, raw_material_id: true, lead_time: true },
+            select: { supplier_id: true, item_id: true, lead_time: true },
         }),
     ]);
     const coverageByItemId = new Map(coverageRows.map((row) => [row.po_item_id, row]));
     const leadTimeByPair = new Map(
-        supplierMaterials.map((material) => [`${material.supplier_id}:${material.raw_material_id}`, material.lead_time]),
+        supplierMaterials.map((material) => [`${material.supplier_id}:${material.item_id}`, material.lead_time]),
     );
     const zero = new Prisma.Decimal(0);
 
@@ -768,7 +771,18 @@ export const listLines = async (
         const openQty = coverage?.open_qty ?? Prisma.Decimal.max(row.ordered_qty.minus(row.cancelled_qty), zero);
         // Rows written by the previous API during rollout have null snapshots.
         const fallback = lineSnapshot(row.ordered_qty, row.unit_price, new Prisma.Decimal(row.po.exchange_rate));
-        const leadTime = leadTimeByPair.get(`${row.po.supplier_id}:${row.rm_id}`) ?? null;
+        const leadTime = leadTimeByPair.get(`${row.po.supplier_id}:${row.item_id}`) ?? null;
+        // BR3 keeps the where on `item_id`; the ratio columns and the unit are set together with it (BR6, BR8).
+        if (row.item === null || row.unit === null || row.item_unit_ratio_n === null || row.item_unit_ratio_d === null) {
+            throw new Error(`PO line ${row.slug} has no item identity`);
+        }
+        const identity = lineItemIdentity(
+            // The SKU and the name come from the line snapshot (AC24).
+            { id: row.item.id, type: row.item.type, unit: row.item.unit, sku: row.rm_code_snapshot ?? row.item.sku, name: row.rm_name_snapshot },
+            { id: row.unit.id, name: row.rm_uom_snapshot ?? row.unit.name },
+            { n: row.item_unit_ratio_n.toFixed(), d: row.item_unit_ratio_d.toFixed() },
+            row.ordered_qty,
+        );
         return {
             po: {
                 slug: row.po.slug,
@@ -781,7 +795,8 @@ export const listLines = async (
             },
             line: {
                 slug: row.slug,
-                rm: { slug: row.rm.slug, code: row.rm.barcode, name: row.rm.name, uom: row.rm.unit?.name ?? null },
+                ...identity,
+                item_unit_qty: toNumber(identity.item_unit_qty),
                 ordered_qty: toNumber(row.ordered_qty),
                 net_received_qty: toNumber(netReceivedQty),
                 missing_qty: toNumber(missingQty),
@@ -835,6 +850,7 @@ export const listApprovals = async (
     const where: Prisma.PurchaseOrderWhereInput = {
         status: "PENDING_APPROVAL",
         supplier: { is: categoryWhere },
+        ...noOldLines,
         NOT: [
             { created_by: { equals: actorEmail, mode: "insensitive" } },
             {
@@ -1481,12 +1497,13 @@ async function createItemsAndAllocationsBatch(
     validated: ValidatedDraftItem[],
     actorEmail: string,
     exchangeRate: Prisma.Decimal,
+    previousSlugs: ReadonlyMap<string, string> = new Map(),
 ): Promise<void> {
     if (validated.length === 0) return;
 
     const preparedItems = validated.map((item) => ({
         id: randomUUID(),
-        slug: makeSlug("poi"),
+        slug: previousSlugs.get(`${item.item.id}:${item.unit.id}`) ?? makeSlug("poi"),
         ...item,
     }));
 
@@ -2090,6 +2107,12 @@ export const replaceDraft = async (
             await tx.pOWorkOrderAllocation.deleteMany({
                 where: { po_item: { po_id: po.id } },
             });
+            // BR21: a line of the same item and unit keeps its slug through the replace, so an open correction
+            // still finds its line at resubmit (the slug names the line, not the row id).
+            const previousSlugs = new Map((await tx.purchaseOrderItem.findMany({
+                where: { po_id: po.id, item_id: { not: null }, unit_id: { not: null } },
+                select: { slug: true, item_id: true, unit_id: true },
+            })).map((row) => [`${row.item_id}:${row.unit_id}`, row.slug] as const));
             await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
             await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
             await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
@@ -2136,6 +2159,7 @@ export const replaceDraft = async (
                 validated,
                 actorEmail,
                 exchangeRate,
+                previousSlugs,
             );
             await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
             await candidateHooks?.afterWrite(tx, po.id);

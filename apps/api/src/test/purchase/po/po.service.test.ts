@@ -311,6 +311,22 @@ const seedReceiptOn = async (poSlug: string, warehouseId: string, line: { qty: n
     return seedLegacyReceipt({ po_id: po.id, po_item_ids: [po.items[0]!.id], rm_ids: [po.items[0]!.rm_id ?? ""], warehouse_id: warehouseId },
         [{ item_index: 0, ...line }], { actor: ACTOR });
 };
+// An item PO gets no receipt before S4-2 (BR22), and the old receipt fixture needs `rm_id` stock. The coverage read
+// is the same for every line, so these tests write the receipt rows of an item line directly (T10, group e of N4).
+let receiptSeq = 0;
+const insertReceiptItem = async (poSlug: string, warehouseId: string, type: "RECEIPT" | "REVERSAL", line: { qty: number; missing_qty: number }, reversalOfItemId?: string) => {
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: poSlug }, select: { id: true, version: true, items: { select: { id: true } } } });
+    receiptSeq += 1;
+    const receipt = await prisma.purchaseReceipt.create({ data: {
+        slug: `po-svc-rc-${crypto.randomUUID()}`, receipt_number: `PSV${Date.now().toString(36)}${receiptSeq}`.slice(0, 20),
+        po_id: po.id, warehouse_id: warehouseId, type, receipt_date: new Date(), idempotency_key: crypto.randomUUID(),
+        request_hash: "0".repeat(64), po_version: po.version, created_by: ACTOR,
+    } });
+    return prisma.purchaseReceiptItem.create({ data: {
+        slug: `po-svc-rci-${crypto.randomUUID()}`, receipt_id: receipt.id, po_id: po.id, po_item_id: po.items[0]!.id, type,
+        qty: line.qty, missing_qty: line.missing_qty, reversal_of_item_id: reversalOfItemId ?? null, created_by: ACTOR,
+    } });
+};
 const localWriteActor = actorWith("purchase:po:local:write", "purchase:po:local:read");
 const fragranceWriteActor = actorWith("purchase:po:fragrance:write", "purchase:po:fragrance:read");
 const localReadActor = actorWith("purchase:po:local:read");
@@ -1854,7 +1870,7 @@ describe("Purchase Order draft lifecycle", () => {
         });
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
-        await seedReceiptOn(ordered.slug, warehouse.id, { qty: 770, missing_qty: 30 });
+        await insertReceiptItem(ordered.slug, warehouse.id, "RECEIPT", { qty: 770, missing_qty: 30 });
 
         expect(await detail(ordered.slug)).toMatchObject({
             net_received_qty: 770,
@@ -1881,13 +1897,8 @@ describe("Purchase Order draft lifecycle", () => {
         });
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
-        const receipt = await seedReceiptOn(ordered.slug, warehouse.id, { qty: 770, missing_qty: 30 });
-        await reverseReceipt(receipt.receipt_slug, {
-            expected_version: receipt.po_version,
-            idempotency_key: crypto.randomUUID(),
-            receipt_item_slug: receipt.items[0]!.slug,
-            reason: "Koreksi Missing",
-        }, ACTOR);
+        const received = await insertReceiptItem(ordered.slug, warehouse.id, "RECEIPT", { qty: 770, missing_qty: 30 });
+        await insertReceiptItem(ordered.slug, warehouse.id, "REVERSAL", { qty: 770, missing_qty: 30 }, received.id);
 
         expect(await detail(ordered.slug)).toMatchObject({
             status: "ORDERED", net_received_qty: 0, missing_qty: 0, open_qty: 800,

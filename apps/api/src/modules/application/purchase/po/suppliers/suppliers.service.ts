@@ -10,16 +10,16 @@ type MergeDraft = { slug: string; exchange_rate: Prisma.Decimal };
 export type MergeDraftTarget = { supplier_slug: string; currency: string };
 
 /**
- * Draft that "Add To PO" merges into, per supplier: same supplier and the link currency of the RM (BR8: one
+ * Draft that "Add To PO" merges into, per supplier: same supplier and the link currency of the item (BR8: one
  * PO has one currency). With `poDate` (BR5, the date that BR4 gives the new draft) only a draft whose PO date
- * sits in that month qualifies; a draft of that month that already holds the RM wins (BR-1 allows only that
+ * sits in that month qualifies; a draft of that month that already holds the item wins (BR-1 allows only that
  * PO), else the newest one. Without `poDate` the caller has no Work Order month: the compare list then keeps
  * the old ranking (this month first, else the newest draft of any month) and shows a hint only.
  * DISTINCT ON returns at most one row per supplier, so the compare list and the merge never load every draft.
  */
 export const findMergeDrafts = async (
   client: Prisma.TransactionClient | typeof prisma,
-  rmSlug: string,
+  itemId: string,
   targets: readonly MergeDraftTarget[],
   poDate?: Date,
 ): Promise<Map<string, MergeDraft>> => {
@@ -37,10 +37,10 @@ export const findMergeDrafts = async (
     JOIN (VALUES ${Prisma.join(wanted)}) AS wanted(supplier_slug, currency)
       ON wanted.supplier_slug = s.slug AND po.currency = CAST(wanted.currency AS "SupplierCurrency")
     WHERE po.status = 'DRAFT' ${monthFilter}
+      AND NOT EXISTS (SELECT 1 FROM purchase_order_items old_line WHERE old_line.po_id = po.id AND old_line.item_id IS NULL)
     ORDER BY s.slug,
       (po.po_date >= ${monthStart} AND po.po_date < ${monthEnd} AND EXISTS (
-        SELECT 1 FROM purchase_order_items i JOIN raw_materials r ON r.id = i.rm_id
-        WHERE i.po_id = po.id AND r.slug = ${rmSlug}
+        SELECT 1 FROM purchase_order_items i WHERE i.po_id = po.id AND i.item_id = ${itemId}
       )) DESC,
       po.created_at DESC, po.id ASC
   `);
@@ -49,16 +49,19 @@ export const findMergeDrafts = async (
 
 const MAX_SUPPLIER_COMPARISONS = 500; // ponytail: fixed capacity; add pagination when an RM has more than one comparison view.
 
-export const listSuppliersForRmWithClient = async (
+/** Old name for the candidates caller; T12 moves `candidates.service.ts` to `listSuppliersForItemWithClient` and removes it. */
+export const listSuppliersForRmWithClient = (...args: Parameters<typeof listSuppliersForItemWithClient>) => listSuppliersForItemWithClient(...args);
+/** The supplier comparison of an item from its `item_suppliers` rows; the price is per item unit (BR12). */
+export const listSuppliersForItemWithClient = async (
   client: Prisma.TransactionClient | typeof prisma,
-  rmSlug: string,
+  itemId: string,
   supplierWhere: Prisma.SupplierWhereInput = {},
 ): Promise<ResponsePurchaseRmSupplierCompareDTO> => {
-  const rm = await client.rawMaterial.findFirst({
-    where: { slug: rmSlug, deleted_at: null },
+  const item = await client.item.findFirst({
+    where: { id: itemId, deleted_at: null },
     include: {
       unit: true,
-      supplier_materials: {
+      suppliers: {
         where: { supplier: { deleted_at: null, ...supplierWhere } },
         orderBy: { unit_price: "asc" },
         take: MAX_SUPPLIER_COMPARISONS,
@@ -79,10 +82,10 @@ export const listSuppliersForRmWithClient = async (
       },
     },
   });
-  if (!rm) throw new NotFoundError("Raw Material tidak ditemukan");
+  if (!item) throw new NotFoundError("Item tidak ditemukan");
 
-  const mergeDrafts = await findMergeDrafts(client, rm.slug, rm.supplier_materials.map((row) => ({ supplier_slug: row.supplier.slug, currency: row.currency })));
-  const suppliers = rm.supplier_materials.map((supplierMaterial) => ({
+  const mergeDrafts = await findMergeDrafts(client, item.id, item.suppliers.map((row) => ({ supplier_slug: row.supplier.slug, currency: row.currency })));
+  const suppliers = item.suppliers.map((supplierMaterial) => ({
     supplier_slug: supplierMaterial.supplier.slug,
     supplier_code: supplierMaterial.supplier.code,
     supplier_name: supplierMaterial.supplier.name,
@@ -98,10 +101,9 @@ export const listSuppliersForRmWithClient = async (
   }));
 
   return ResponsePurchaseRmSupplierCompareSchema.parse({
-    rm_slug: rm.slug,
-    rm_code: rm.barcode,
-    rm_name: rm.name,
-    uom: rm.unit?.name ?? null,
+    // BR18, N8: the item and its unit; no RM field.
+    item: { id: item.id, sku: item.sku, name: item.name, type: item.type },
+    item_unit: { id: item.unit.id, name: item.unit.name },
     suppliers,
   });
 };

@@ -143,7 +143,7 @@ export type PurchaseOrderDetailPayload = {
         cancel_note: string | null; cancelled_by: string | null; cancelled_at: Date | null;
         legacy_term: { sort_order: number } | null;
     }>;
-    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: { include: { anchor_rm: { select: { slug: true; barcode: true; name: true } } } } } }>[];
+    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: true } }>[];
 };
 
 export type TimelinePayload = Array<{
@@ -161,20 +161,37 @@ type CorrectionWithAnchor = PurchaseOrderDetailPayload["approvals"][number]["cor
 // Prisma's JsonValue and Zod's JSON type differ structurally; validate instead of casting.
 const CorrectionJsonSchema = z.json().nullable();
 
+// The line of an item correction is `target_id`, the PO line slug (BR21). It carries no RM anchor (BR18, N8).
+const correctionLineSlug = (correction: CorrectionWithAnchor): string | null =>
+    correction.scope === "PO_ITEM" ? correction.target_id : null;
+
 // Legacy rows (free text, orphan target_id, field outside the enum) stay readable but carry no anchor.
-const mapApprovalCorrection = (correction: CorrectionWithAnchor): ResponsePurchaseApprovalCorrectionDTO => {
+const mapApprovalCorrection = (
+    correction: CorrectionWithAnchor,
+    lines: ReadonlyMap<string, PurchaseOrderItemPayload>,
+): ResponsePurchaseApprovalCorrectionDTO => {
     const parsedField = PurchaseApprovalCorrectionFieldEnumSchema.safeParse(correction.field);
     const field = parsedField.success ? parsedField.data : null;
-    const isLegacy = field === null || (correction.anchor_rm_id === null && correction.anchor_sort_order === null);
+    const lineSlug = correctionLineSlug(correction);
+    const isLegacy = field === null || (lineSlug === null && correction.anchor_sort_order === null);
+    const line = lineSlug === null ? undefined : lines.get(lineSlug);
     const anchorLabel = isLegacy ? null
-        : correction.anchor_rm ? [correction.anchor_rm.barcode, correction.anchor_rm.name].filter(Boolean).join(" · ")
+        : lineSlug !== null ? (line?.item ? `${line.item.sku} · ${line.item.name}` : null)
         : correction.scope === "PAYMENT_TERM" ? `Termin #${(correction.anchor_sort_order ?? 0) + 1}`
         : `Biaya #${(correction.anchor_sort_order ?? 0) + 1}`;
     return {
         id: correction.id,
         scope: correction.scope,
         field: isLegacy ? null : field,
-        anchor_rm_slug: correction.anchor_rm?.slug ?? null,
+        // BR21, BR18 (AC19): an item correction names its line and shows the item fields of that line.
+        ...(isLegacy || lineSlug === null ? {} : { anchor_po_item_slug: lineSlug }),
+        ...(line?.item === undefined ? {} : {
+            item: line.item,
+            unit: line.unit,
+            item_unit_ratio: line.item_unit_ratio,
+            item_unit: line.item_unit,
+            item_unit_qty: line.item_unit_qty === undefined ? undefined : toNumber(line.item_unit_qty),
+        }),
         anchor_sort_order: correction.anchor_sort_order,
         anchor_label: anchorLabel,
         previous_value: CorrectionJsonSchema.parse(correction.previous_value),
@@ -214,6 +231,7 @@ export function mapPurchaseOrderDetail(
         zero,
     );
     const chargeDiscount = chargeDiscountFromRows(payload.charges);
+    const linesBySlug = new Map(payload.items.map((item) => [item.slug, item] as const));
     const raw = {
         slug: payload.po.slug,
         po_number: payload.po.po_number,
@@ -363,7 +381,7 @@ export function mapPurchaseOrderDetail(
             decided_at: toDate(approval.decided_at),
             reason: approval.reason,
             created_at: approval.created_at,
-            corrections: approval.corrections.map(mapApprovalCorrection),
+            corrections: approval.corrections.map((correction) => mapApprovalCorrection(correction, linesBySlug)),
         })),
         pending_submission: payload.approvals.find((approval) => approval.decision === "PENDING")
             ? (() => {
